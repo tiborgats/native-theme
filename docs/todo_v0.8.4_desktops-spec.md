@@ -99,6 +99,7 @@ there, so that a file written for 0.8.2 still loads), the snapshots and `docs/pr
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key. Set by its field; `FocusIndicator::new` keeps its parameters | GNOME (3000) | backlog 2122 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | macOS (about 120); GNOME, whose caret fades too (to be read) | backlog 1689 |
 | `SystemOverrides::tooltip_show_ms` | `Option<u32>` | Windows' reader | backlog 5467 |
+| variant `SpinnerKind::Spokes` | - | macOS (iOS in 0.8.5) | macOS 19, 79 |
 | variants of `RequiredValue` | one per required value that the NO SOURCE rows of the three files name and 0.8.3 has no variant for (it has the spinner's two, macOS 19 and 79, and `StatusForeground`). Each has its named default (shared specification, §2.1), the value of a platform that states it; F1 writes down which | - | C5 |
 
 `SpinnerKind` (shared specification, §2.2): GNOME and Windows state `Arc`, macOS `Spokes`.
@@ -140,8 +141,8 @@ control's parts then stay unstated.
 | `marks.mixed` | a 12 x 4 bar with round ends in a canvas of 14 (gnome.md, *Backlog questions*) | the same file, its `Indeterminate` state | run RM1, a mixed box |
 | `marks.arrow` | `_dropdowns.scss`, `_lists.scss` and the icon they name | `ComboBox_themeresources.xaml`, the animated chevron | macOS 98 (5 x 9), 113; shape from the captures |
 | `menu.submenu_arrow` | 16 px at 30 % (gnome.md, *Backlog questions*) | `MenuFlyout_themeresources.xaml`, its sub-item's chevron | run RM2 |
-| `menu.check_style`, `check_column_width` | `_menus.scss`, `gtkmodelbutton.c` | `MenuFlyout_themeresources.xaml`, the toggle item | run RM2, a checked item |
-| `combo_box.list` | `_dropdowns.scss`, `_menus.scss`: a popover | `ComboBox_themeresources.xaml`, its `PopupBorder` and items | a pop-up's list is a menu: run RM2 |
+| `menu.check_style`, `check_column` | `_menus.scss`, `gtkmodelbutton.c` | `MenuFlyout_themeresources.xaml`, the toggle item | run RM2, a checked item |
+| `combo_box.list`, `row_padding` | `_dropdowns.scss`, `_menus.scss`: a popover | `ComboBox_themeresources.xaml`, its `PopupBorder` and items | a pop-up's list is a menu: run RM2 |
 | `menu.submenu_offset` | `gtkpopovermenu.c` | `MenuFlyout`'s code for its sub-item | run RM2 |
 | `menu.section_label` | `_menus.scss` | whether its menu has one | run RM2, a section's heading |
 | `segmented_control.segment_gap` | `_toggle-group.scss` | the Toolkit's `Segmented` panel | the captures K |

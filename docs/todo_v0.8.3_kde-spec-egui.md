@@ -157,7 +157,9 @@ goes.
   `menu.panel`, then from `popover.panel`. KDE's padding is -1 (K131), and `Margin` holds negative numbers: with the line's 1 px
   the rows start at the outer edge, and as egui paints the frame under its contents, a highlight lies over the line.
 - *Size:* egui makes the list as wide as the field by itself. The `Role::ComboBox` cell writes `spacing.combo_height`, which
-  `ComboBox` reads as the list's greatest height, as `combo_box.max_rows` (10) times the height of a `list.row`; unstated, egui's 200.
+  `ComboBox` reads as the list's greatest height, as `combo_box.max_rows` (10) times the height of a row; unstated, egui's 200. A row's text stands at
+  `combo_box.row_padding` from the row's outer edge (K132: 6 above and below, 3 at the sides, so a row of 30), and the row has no
+  margin; unstated, the padding is `list.row`'s own.
 - Where `combo_box.list` is stated, its rows are the list's (K132): `list.row`, `list.highlight` and `list.item_label`, under the
   pointer at `HOVER`. The chosen row has that same look when the list opens. KDE knows one current row, so our `ComboBox` gives the
   chosen one its look at rest while the pointer is in the list (`Ui::ui_contains_pointer`). Where no list is stated the rows
@@ -194,7 +196,8 @@ pub mod menu {
   Its accessibility role is `MenuItem`, with `checked` `MenuItemCheckBox`, with `chosen` `MenuItemRadio`.
 - *A checkable item* (`menu.check_style`): for `Indicator` it draws the whole box of `checkbox.indicator`, or the circle and dot of
   `radio`, with their hover line on a hovered item, empty where unchecked (K40). For `Mark` it draws `marks.check` alone, where
-  checked. Every item of a menu that has a checkable one starts after `menu.check_column_width` (K41). An item cannot see the
+  checked. In every item of a menu that has a checkable one, the indicator's place is `menu.check_column`'s first number from the item's
+  leading edge, whatever the item's padding is, and icon and text move by its second (K41: 6 and 19). An item cannot see the
   later ones, so the menu keeps in its data whether the last pass had one. A popup's first pass is its invisible sizing
   pass, so the first one seen is right.
 - `SubMenu` draws the same row with the arrow (E12's `marks::shape`) as an `Atom::paint`, in `menu.submenu_arrow`'s size, stroke, colour
@@ -601,8 +604,9 @@ nothing is stated. *Waits for:* no unit. **S**
   `show(ctx, body: impl FnOnce(&mut Ui) -> R, footer: impl FnOnce(&mut Ui) -> F)`, returning egui's `ModalResponse<(R, F)>`. It is `Modal` with
   `Area::fade_in(false)`, `colors.scrim` as `Modal::backdrop_color` (K63) and `dialog.panel`'s frame (K135) without its padding. Inside it the
   title has `dialog.header_padding`, the body `dialog.panel`'s padding and the footer `dialog.footer_padding` (K136: 8 each), the title in
-  `dialog.title`; a header or footer padding the theme does not state is the panel's. The body is a vertical `ScrollArea` between the two, as
-  high as the window leaves room. With `dialog.close_button` (K136) and an `on_close` the title's line ends in E4's flat tool button with
+  `dialog.title`; above a footer the body's lower padding is not applied. Where the theme does not state both the header's and the
+  footer's, one `panel.padding` goes round the whole dialog, as today. The body is a vertical `ScrollArea` between the two, as
+  high as the window leaves room. With `dialog.close_button` `Some(true)` (K136) and an `on_close` the title's line ends in E4's flat tool button with
   the icon of the window's close role. While it scrolls (`ScrollAreaOutput::content_size` higher than `inner_rect`), `dialog.area_line` is drawn under
   the header and above the footer, over the whole width (K136); unstated, no line. `dialog.placement` sets the area's anchor: `Centered` (K65) is egui's own.
   `dialog.entrance`, `entrance_distance` and `entrance_transition` (K62: 36 px up, 200 ms) set
@@ -623,7 +627,7 @@ or a dialog stays egui's: no field states it.
 *Tests:* with a clock set by hand: opacity and place at 0, half and the end, for `FadeRise`, `ScaleFade`, `Fade` and `None`; a menu's,
 tooltip's and popover's opacity at three moments; `ViewportOutput::repaint_delay` is 0 in every pass before the end and not after it, for a
 popup at 120 ms and a dialog; half a check mark; under `None` and under `Reduced`, with a preset that states durations and one
-that states none, the first visible pass is the last look; the scrim never moves; the three paddings of the dialog; its two lines for a body too high for the window, and none for a short one. *Waits for:* E3, E4, E6,
+that states none, the first visible pass is the last look; the scrim never moves; the three paddings of the dialog, 8 between body and buttons, and with neither stated the one of today; its two lines for a body too high for the window, and none for a short one. *Waits for:* E3, E4, E6,
 E10, E12, E14, E17; O4 and O8 first. **L**
 
 ## E17 — Icons in the user's colours
@@ -729,14 +733,14 @@ group. *Waits for:* E10. **S**
 | addition | unit | drawn by |
 |---|---|---|
 | `states`: `SpinnerStrokeWidth`, `SpinnerMinDiameter` (§2.1) | E18 | egui's `Spinner` where `false`; the least diameter is not read |
-| `states`: `StatusForeground` | - | nothing to build: `info_text_color` and `warning_text_color` return the field, which holds the named default, and egui has no colour of its own for it. The showcase's banners put no text on such a fill (E22) |
+| `states`: `StatusForeground(…)` | - | nothing to build: `info_text_color` and `warning_text_color` return the field, which holds the named default, and egui has no colour of its own for it. The showcase's banners put no text on such a fill (E22) |
 | `spinner.kind` `Icon`, 32 px, 2 s; `spinner.room` | E18 | the icon, turned, in its room |
 | focus on indicator and handle (§2.3) | E11 | the plugin's ring |
 | `marks.check`, `.mixed`, `.arrow` | E12; E3 (menu), E7 (sort), E19 | `marks::shape` |
 | `menu.submenu_arrow`, `menu.submenu_offset` | E3 | `menu::SubMenu`, `MenuConfig::submenu_gap` |
-| `menu.check_style`, `check_column_width` | E3 | `menu::Item::checked`, `chosen` |
+| `menu.check_style`, `check_column` | E3 | `menu::Item::checked`, `chosen` |
 | `menu.section_label`; the separator's margins | E3 | `menu::section`, `menu::separator` |
-| `combo_box.list`, `max_rows` | E3 | `Role::ComboBoxList`; `spacing.combo_height` |
+| `combo_box.list`, `row_padding`, `max_rows` | E3 | `Role::ComboBoxList`; `spacing.combo_height` |
 | `tooltip.glides` | E3 | nothing to build: egui's jumps |
 | `list.ascending_arrow_up`, `grid_shown`, `alternate_rows` | E7 | `table::Look::title`; `visuals.table`, `table::Rows` |
 | `slider.tick`'s colours (`CHECKED`: passed) and margin | E6 | `ticks` |
@@ -746,7 +750,7 @@ group. *Waits for:* E10. **S**
 | `transition` of menu, tooltip and popover panel | E16 | the plugin's fade |
 | `timings`: tooltip with `tooltip_reshow_delay_ms` and `tooltip_linger_ms`, submenu | E3, E16 | `native_tooltip`, `menu::SubMenu`; `tooltip_grace_time` |
 | `timings`: double click, drag distance | - | egui's `InputOptions` are the application's, as `Options` is; the README shows how to set `max_double_click_delay` and `max_click_dist` from the theme |
-| `dialog.entrance_distance`, `entrance_transition`, `placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line` | E16 | `dialog::Dialog`, `dialog::buttons` |
+| `dialog.entrance_distance`, `entrance_transition`, `placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button` | E16 | `dialog::Dialog`, `dialog::buttons` |
 | `layout.overscroll`, `scroll_edge_fade` | E13 | `kinetic.rubber_band`, `fade.strength` |
 | `layout.scroll_chaining` | E13 | nothing to build: egui's own way |
 | `sidebar.width` | E8 | `Panel::default_size`, given by the application |

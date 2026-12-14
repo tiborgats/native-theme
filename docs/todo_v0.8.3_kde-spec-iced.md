@@ -56,7 +56,7 @@ core lane's units in the [plan](todo_v0.8.3_kde-plan.md).
 | I16 | spinner and progress bar | M | I1, I17 | §2.2, §2.6 |
 | I17 | icons in the user's colours | S | - | §3.4 (N7) |
 | I18 | motion | M | I4, I5, I7, I8, I13, I14, I21 | §2.5 |
-| I19 | group box, message, tag, badge, breadcrumb; pickers, slide bar | L | I1, I4, I13 | §2.7 (N10) |
+| I19 | group box, badge; pickers, slide bar | M | I1, I4, I13 | §2.7 (N10) |
 | I20 | the layout dump; trials for `[toolkit]` | M | I4, I8, I9, I10, I11, I13 | the values |
 | I21 | `Fade` | S | - | §2.5 |
 
@@ -136,7 +136,8 @@ for:* nothing. K1 to K3, K7, K8 and K11 to K14 are values. T3 (O1, O2) first. **
   two and two sides now expects the border of width 0.
 - A stated shadow never fails it either. `styles::shadow` gives none or one already; the test keeps it so.
 - **C10's test:** every preset in every scheme, contrast and window state, and every reader's test data, maps in every public
-  function without an error.
+  function without an error. No preset of today holds the values this step is for, so the test also maps each preset patched with
+  them: a line on one edge of every part, no least width, and a shadow of two layers on every panel and the tooltip.
 
 **Then:**
 
@@ -158,8 +159,9 @@ pub fn close_button(r, on_press: M) -> Mapped<El>;
   with its padding and text colour. The status bar's line is so drawn at the top alone (B19). The tooltip's box is I15's.
 - The status classes take the widget's own geometry and `colors.accent`, `.success`, `.warning`, `.error`: fill, and the text on it.
   `Secondary` is `colors.window.foreground_muted` with `colors.window.background` on it. `container::rounded_box` becomes `card`.
-  For a message or a badge the README names I19's widgets, which put no text on a solid status colour.
-- **1005:** where `states(RequiredValue::StatusForeground)` is `false`, `override_colors` leaves the text iced itself pairs with the
+  For a message or a badge the README names `styles::aw::badge` and the parts `message` and `badge`, which put no text on a solid
+  status colour.
+- **1005:** where `states(RequiredValue::StatusForeground(kind))` is `false`, `override_colors` leaves the text iced itself pairs with that
   status colour (`palette::Pair::new`, which picks a readable one), and the status buttons and classes read that. Where a theme
   states it, it is the text on the fill, as today.
 - `close_button` is I4's `Flat` button with the icon of `IconRole::WindowClose`. The README tells an application to put it in the
@@ -339,10 +341,11 @@ pub struct ComboBox<'a, T, M, R>;   // the same, with a text field to filter by:
 - **List:** an overlay of ours (`iced_core::Overlay`) with the panel by I1 from `combo_box.list` (fill, line, corners, shadow K2, padding),
   and the rows in I7's area. Where the theme states no list it is today's source, `menu_source`. The rows are laid
   by its padding from the line's inner edge and cut by its corners: -1 on KDE, where a highlight lies over the line (K131), 0 or more
-  elsewhere, where it covers no frame. With `combo_box.max_rows` the list is as wide as the field and scrolls after that many rows, a
-  long label cut with an ellipsis; without it, it is as wide as its widest row asks, at least as the field, at most the window.
+  elsewhere, where it covers no frame. With `combo_box.max_rows` it scrolls after that many rows. Where `combo_box.list` is
+  stated it is as wide as the field, a long label cut with an ellipsis; else it is as wide as its widest row asks, at least as the field, at most the window.
   It opens directly below the field or above it.
-- **Rows** are the list's: `list.highlight(HOVER)` and `list.item_label` (K132). The pointer moves the current row, so there is one
+- **Rows** have the list's look: `list.highlight(HOVER)` and `list.item_label` (K132), the text at `combo_box.row_padding` from the row's
+  outer edge (6 above and below, 3 at the sides, so 30 high), without a margin; where that is unstated, `list.row`'s own. The pointer moves the current row, so there is one
   highlight. Where the theme states no `combo_box.list` they stay `menu.item` and `menu.item_label`.
 - **The row painter,** in the crate, is built here: fill, margin, corners, outline and text of a row by its state, cut by the view.
   It is the showcase's `list_row_fill`, moved; I10 and I11 paint with it.
@@ -355,7 +358,7 @@ pub struct ComboBox<'a, T, M, R>;   // the same, with a text field to filter by:
 its text; and iced's `ComboBox` implements no `operate`, so its field cannot be asked for the focus.
 *Tests:* first and last row highlighted leave the frame whole; a label of 335 letters ends in "…" in field and list; the list
 opens upwards near the window's foot; `combo_box.list` stated and unstated; keys; disabled. *Waits for:* I1, I6, I7, I13;
-`combo_box.list` (§2.6). **L**
+`combo_box.list`, `row_padding` (§2.6). **L**
 
 ## I9 — Menu
 
@@ -398,14 +401,15 @@ pub fn bar<'a>(r, menus: Vec<(El<'a>, Vec<Entry>)>) -> Mapped<El<'a>>;
   `draw` gets, so it does not wait. O13 tries it. If it does not hold, the delay ends as `[toolkit]`, with the trial. `panel` alone has no
   delay.
 - **Submenu's arrow** K43 by I13's `mark` from `marks.arrow`, in `menu.submenu_arrow`'s size, stroke and colour, in its column. **Check
-  marks:** with `menu.check_style` `Indicator` the row draws I13's whole box or circle (K40), and every row keeps
-  `menu.check_column_width` (K41); with `Mark` the bare mark.
+  marks:** with `menu.check_style` `Indicator` the row draws I13's whole box or circle (K40), at
+  `menu.check_column`'s first number from the row's leading edge, whatever the row's padding is, and every row of such a menu moves
+  icon and text by its second (K41: 6 and 19); with `Mark` the bare mark.
 
 *Decided:* iced_aw's menu stays under rows of ours; a menu of our own would be iced_aw's 3,600 lines written again for one shadow.
 *Tests:* the panel's left edge is its title's; its width is its widest row's and every highlight as wide; the open title's fill beside
 a hovered one; Tab stops at no title; a separator's room; each state of a row and its shortcut; a submenu's place; closed after
 100 ms on its row and open after 150; the shadow's pixels outside the panel for a menu and an open submenu. *Waits for:* I1, I4, I13;
-`check_style`, `check_column_width`, `submenu_offset`, `section_label`. O6 and O13 first. **L**
+`check_style`, `check_column`, `submenu_offset`, `section_label`. O6 and O13 first. **L**
 
 ## I10 — Tab bar and side bar
 
@@ -514,11 +518,12 @@ pub struct Dialog<'a, M, R>;   // new(r, base, content), title(), footer(), on_d
 pub struct Tooltip<'a, M, R>;  // new(r, content, tip, tooltip::Position)
 ```
 
-- `Dialog` lays its content over `base`: the scrim (`colors.scrim`, K63), the panel by I1 (K135), and its place: `Centered`, or `NearTop` where
-  `dialog.placement` says so (K65). It keeps the pointer and the Tab key inside. The showcase's `dialog` goes onto it.
-- **Its three parts** (K136): the title in `dialog.title` with I2's `close_button` at its right where `on_dismiss` is set and `dialog.close_button` is not `Some(false)`, inside
-  `dialog.header_padding`; the content inside `dialog.panel`'s padding; the footer, right aligned, inside `dialog.footer_padding`. Where the
-  theme states no padding for header or footer, the panel's holds for all three, as today. While the content scrolls,
+- `Dialog` lays its content over `base`: the scrim (`colors.scrim`, K63), the panel by I1 (K135), and its place by
+  `dialog.placement` (K65: `Centered`), centred as today where unstated. It keeps the pointer and the Tab key inside. The showcase's `dialog` goes onto it.
+- **Its three parts** (K136): the title in `dialog.title` with I2's `close_button` at its right where `on_dismiss` is set and `dialog.close_button` is `Some(true)`, inside
+  `dialog.header_padding`; the content inside `dialog.panel`'s padding; the footer, right aligned, inside `dialog.footer_padding`. Above a
+  footer the content's lower padding is not applied. Where the theme does not state both the header's and the footer's, one
+  `panel.padding` goes round the whole dialog, as today. While the content scrolls,
   `dialog.area_line` is drawn under the header and above the footer.
 - Entrance `FadeRise`: `dialog.entrance_distance` upwards (`Renderer::with_translation`) over `dialog.entrance_transition`.
 - **The tooltip is ours,** because iced's cannot do two things: its overlay has only `layout` and `draw`, so nothing inside it gets an event or
@@ -577,31 +582,24 @@ the switch's handle K54). Rows of menus and lists, titles and tabs' choice have 
 *Tests:* a button's colour half-way; the mark at a third of its line; under `None` and `Reduced` one frame (K109). *Waits for:* §2.5, I21 and
 the widgets. **M**
 
-## I19 — Group box, message, tag, badge, breadcrumb; pickers, slide bar
+## I19 — Group box, badge; pickers, slide bar
 
 *Ends:* backlog 829, 4148 (iced's parts); limits L177 (iced's part); exceptions 101, 103, 104, 106, 108, 109.
 
 ```rust
 pub fn group_box<'a>(r, title: Option<&'a str>, content: impl Into<El<'a>>) -> Mapped<El<'a>>;
-pub fn message<'a>(r, kind: StatusKind, icon: Option<Icon>, content: impl Into<El<'a>>) -> Mapped<El<'a>>;
-pub fn badge<'a>(r, kind: StatusKind, text: &'a str) -> Mapped<El<'a>>;
-pub struct Tag<'a, M, R>;          // new(r, label), icon(), checked(bool), on_press_maybe(), on_remove(), id()
-pub struct Breadcrumb<'a, M, R>;   // new(r, items: Vec<&'a str>, on_select), id()
 ```
 
-iced has none of the five; iced_aw has a badge and a frame with a title. Each reads its widget of §2.7.
+iced has none of §2.7's five; iced_aw has a badge and a frame with a title. So those two are drawn (shared §2.7). For a message, a tag and
+a breadcrumb the README names the parts, which an application hands to `part_box` (I1).
 
 - **Group box** (K112 to K114): `group_box.container` by I1, the title inside it at the top, placed by `title_align`, then the content. iced_aw's
   `LabeledFrame` puts the title into the line, which KDE does not do; it gets `styles::aw::labeled_frame` with the container's line
   and corners, and the README names ours.
-- **Message** (K117, K118): `message.container`, `.label` and `.icon` asked with the kind; the icon before the content.
-- **Badge** (K123): `badge.container` and `.label` with the kind, a pill where the corners say so. iced_aw's `Badge` gets
-  `styles::aw::badge` from the same part: its `Style` has background, radius, line and text colour; its padding is the application's call.
-- **Tag** (K122): `tag.container` and `.label` by state: rest, hover, checked, pressed. The remove button is I4's `Flat` with an icon.
-- **Breadcrumb** (K125, K126): `breadcrumb.container` by I1, hovered as a whole; each part a button in `breadcrumb.item` and `.item_label`, the
-  last one `SELECTED`; between them I13's `mark` of `marks.arrow`, to the right, in the text's colour.
-- **Where a preset leaves the parts unstated** the README says so: `styles::aw::*` then give iced_aw's own look, and our five widgets a plain
-  box without fill and line, with the body's text. iced has nothing of its own to fall back to.
+- **Badge** (K123): iced_aw's `Badge` gets `styles::aw::badge` from `badge.container` and `.label` asked with the kind: its `Style`
+  has background, radius, line and text colour; its padding is the application's call.
+- **Where a preset leaves the parts unstated** `styles::aw::*` give iced_aw's own look, and `group_box` returns
+  iced_aw's `LabeledFrame` itself, so it needs that feature.
 - **Pickers** (K133) are put together from the parts the model has: `styles::aw::date_picker` has `popover.panel`'s fill, line and corners,
   the chosen and the hovered day as a list's row has them, and the days of other months in the disabled text's colour.
   `styles::aw::color_picker` has the same panel, its bars in `input.field`'s line. `styles::aw::time_picker` has the panel, and its
@@ -612,8 +610,8 @@ iced has none of the five; iced_aw has a badge and a frame with a title. Each re
 - A label for a key has no KDE counterpart (K124), and iced has none.
 - The features of iced_aw's five widgets go into `Cargo.toml`, and each control gets a sample.
 
-*Tests:* each part's quads for every kind and state; a group box's title at its three places; a message's text is the normal one and not on
-a solid status colour; the breadcrumb's last part; every function with the parts unstated. *Waits for:* §2.7 (N10); I1, I4, I13. **L**
+*Tests:* the group box's quads and its title at the three places, with `title_padding`; the badge's style for every kind; every function with
+the parts unstated. *Waits for:* §2.7 (N10); I1, I4, I13. **M**
 
 ## I20 — The layout dump; trials for `[toolkit]`
 
@@ -650,24 +648,25 @@ frame (`Shell::request_redraw`).
 | `states()` (§2.1) | `false`: iced's own value where it has one (the text on a status colour), else the default (the spinner's) | I2, I16 |
 | spinner `Icon`, `spinner.room` | the icon turned by `Svg::rotation`, centred in the room | I16 |
 | `marks` | an SVG written from the points | I13; used by I8, I9, I11, I19 |
-| `menu.check_style`, `check_column_width`, `section_label`, the separator's margins | by our menu's rows | I9 |
+| `menu.check_style`, `check_column`, `section_label`, the separator's margins | by our menu's rows | I9 |
 | `menu.submenu_offset` | iced_aw's `Menu::offset`; the height follows the row by itself | I9 |
 | `Timing::QuadInOut` | one more curve | I21 |
 | `transition` on `menu.panel` | not on iced_aw's panel (O6); on our drop-down's list yes | I15 |
 | `transition` on `tooltip.panel`, `popover.panel` | box, line, shadow and our text colours fade | I15 |
 | `timings.tooltip_reshow_delay_ms` | by our `Tooltip` | I15 |
-| `dialog.entrance_distance`, `entrance_transition`, `placement`, `header_padding`, `footer_padding` | our `Dialog` | I15 |
+| `dialog.entrance_distance`, `entrance_transition`, `placement`, `header_padding`, `footer_padding`, `area_line`, `close_button` | our `Dialog` | I15 |
 | `dialog.button_icons` | read by whoever builds the buttons; `Button::icon` | I4, I15 |
 | `toolbar.button_takes_focus` | the button reports no `Focusable` | I4 |
 | `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` | defaults of our `Table` | I11 |
-| `combo_box.list` | the panel of our list | I8 |
+| `combo_box.list`, `row_padding`, `max_rows` | the panel of our list, its rows, its height | I8 |
 | `segmented_control.segment_gap` | spacing of the row; the highlighted segment drawn last | I14 |
 | `progress_bar.indeterminate_stripes` | quads in our bar | I16 |
 | `sidebar.width` | the side bar's width | I10 |
 | `layout.scroll_chaining` | our scroll area passes on a wheel event that moved nothing | I7 |
 | `layout.overscroll`, `layout.scroll_edge_fade`, `tooltip.glides` | nothing to do: iced overshoots, fades and glides nowhere | I7, I15 |
 | `colors.spelling_error` | no reader: no widget of iced marks words | I6 |
-| `group_box`, `message`, `tag`, `badge`, `breadcrumb` (§2.7) | five widgets of ours; iced_aw's badge and frame by a style | I19 |
+| `group_box`, `badge` (§2.7) | a widget of ours; iced_aw's badge and frame by a style | I19 |
+| `message`, `tag`, `breadcrumb` (§2.7) | neither iced nor iced_aw has them; the README names the parts | I19 |
 | window states of `window.frame` (K105 to K107) | nothing to do: the system draws the window's frame, and the connector reads only its fill | - |
 
 ## All rows
@@ -713,7 +712,7 @@ they are 0.8.4's and 0.8.5's. 4562: `combo_box_padding` keeps the arrow's column
 **How it was counted.** A script took every table row whose last column holds `0.8.3` and split them by whether the row says "iced":
 25, 23 and 15 do. The others were read one by one. Added, since iced draws the part or shows the difference: backlog 55, 177, 558, 829,
 2214, 2445, 2600, 3737, 3815, 4148, 4220, 4741; limits L176, L177, L218, L231; 24 exceptions. Left out: exceptions 493,
-549, 560, 769, 775, 797, 804, 831 and 862, whose cause is gpui's alone. A second script compared this table with that list: none missing, none extra.
+560, 769, 775, 797, 804, 831 and 862, whose cause is gpui's alone. A second script compared this table with that list: none missing, none extra.
 
 Rows that repeat each other: L124 = L165 = 5936, L131 = 1999, L132 is in 3606, L139 = 3635, L177 = 4148, L231 = 493, 993 = 400, 965 = 821,
 L118 and L144 are in no other row.
@@ -734,7 +733,7 @@ L118 and L144 are in no other row.
 | K59, K60, K62, K63, K65, K67, K82, K97, K98, K135, K136 | I15 |
 | K73, K74 | I6 |
 | K80, K91, K127 | I7 |
-| K112 to K114, K117, K118, K122, K123, K125, K126, K133 | I19 |
+| K112 to K114, K123, K133 | I19 |
 | K121 | I2 |
 | K129, K130 | I5 |
 

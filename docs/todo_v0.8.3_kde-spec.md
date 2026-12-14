@@ -44,9 +44,13 @@ Rules for every lane:
 All are new fields, methods or types. The fact files of the other platforms were asked first
 whether their values fit, since a released field stays. Each comes with its patch, its place in
 theme files (a new optional key), its line in the snapshots and in `docs/property-registry.toml`.
-`spacing_scale` scales `menu.check_column_width` as it does paddings, and none of the other new lengths;
-`segment_gap` may be negative, so it gets the `finite` check and not the one for sizes. `marks` and
-`layout.overscroll` can be patched too.
+`marks` and `layout.overscroll` can be patched too. Two rules for the lengths:
+
+- **Negative ones.** `segment_gap`, `submenu_offset` and the padding of `combo_box.list` may be negative and get the
+  `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
+- **`spacing_scale`** scales the paddings: `header_padding`, `footer_padding`, `title_padding`, `row_padding` and
+  `check_column`. It leaves a negative padding as it is, since that one stands for a line's width, and lines are not
+  scaled. No other new length is scaled.
 
 ### 2.1 Which required numbers the theme does not state (C5)
 
@@ -79,7 +83,7 @@ all stated, as today), and the answer needs the comparison anyway.
 |---|---|---|---|
 | `SpinnerStrokeWidth` | 2 | libadwaita, whose spinner of 16 px has a ring of 2 | D21, D22, U59, U60 |
 | `SpinnerMinDiameter` | 16 | libadwaita | the same |
-| `StatusForeground`, text on a solid status colour | libadwaita's `error_fg_color`, `warning_fg_color`, `success_fg_color`, and `accent_fg_color` for information, as `presets/adwaita.rs` cites them | libadwaita | K121: KDE writes no text on a solid status colour (backlog 1005) |
+| `StatusForeground(StatusKind)` (§2.7's enum), text on that solid status colour, asked and stated for each of the four by itself | libadwaita's `error_fg_color`, `warning_fg_color`, `success_fg_color`, and `accent_fg_color` for information, as `presets/adwaita.rs` cites them | libadwaita | K121: KDE writes no text on a solid status colour (backlog 1005) |
 
   0.8.4 and 0.8.5 add theirs.
 - A connector that finds `false` takes the toolkit's own value where the toolkit has one, and the
@@ -89,7 +93,7 @@ all stated, as today), and the answer needs the comparison anyway.
 
 ```rust
 #[non_exhaustive]
-pub enum SpinnerKind { Arc, Spokes, Icon }
+pub enum SpinnerKind { Arc, Icon }
 ```
 
 `SpinnerWidget` gets `kind: Option<SpinnerKind>`, `None` where nothing is stated (drawn as today).
@@ -97,9 +101,11 @@ KDE states `Icon`: the icon theme's cog, `process-working-symbolic`, 32 px, in
 the text colour, one turn in 2000 ms (KDE B9, D21; K68, K69). The role `StatusBusy` loads that name
 first from now on, instead of a still picture of three dots (backlog 544; in the plan's N1, so the lanes find it).
 The connectors load the role through the icon loader the theme names, and fall back to their arc
-where the theme has none.
-Spokes (macOS, iOS) and the ring under an arc (GNOME) are drawn in 0.8.4 and get their own fields
-then; the variant exists now so that the enum says what it will hold.
+where the theme has none. `StatusCheck` tries `dialog-ok`, Breeze's thin check mark, before today's names (K138).
+The core's own animated icon (`spinner_in_chain` in `freedesktop.rs`) prefers Breeze's sheet of 15 pictures and turns a
+single one in 1000 ms. Where the icon theme or one it inherits from is `breeze`, it takes the same cog, turned in
+2000 ms; other icon themes stay as they are. Both are in the plan's N1.
+Spokes (macOS, iOS) and the ring under an arc (GNOME) come with their variant and fields in 0.8.4, which draws them.
 
 ### 2.3 The part a focus ring goes round
 
@@ -140,7 +146,8 @@ part.
 
 `MenuWidget::check_style: Option<MenuCheckStyle>` (`Mark`, `Indicator`; non-exhaustive) says whether a
 checkable menu item shows a bare mark or the whole check box or radio button; KDE `Indicator` (K40),
-with `check_column_width: Option<f32>` for the room it takes in such a menu (K41).
+with `check_column: Option<[f32; 2]>` for its place in such a menu: the indicator's distance from the item's leading
+edge, and the room added before the icon or text of every item; KDE `[6, 19]` (K41).
 
 ### 2.5 Motion
 
@@ -174,17 +181,18 @@ The connectors take the stated durations where their toolkit lets them (each lan
 
 | field | type | KDE | for |
 |---|---|---|---|
-| `DialogWidget::placement` | `Option<DialogPlacement>`, `Centered` or `NearTop` (non-exhaustive) | `Centered` (K65) | backlog 2229 |
+| `DialogWidget::placement` | `Option<DialogPlacement>`, so far `Centered` alone (non-exhaustive) | `Centered` (K65); unstated, the toolkit's own place | backlog 2229 |
 | `DialogWidget::button_icons` | `Option<bool>` | `Some(true)` (K67) | OK and Cancel carry icons |
 | `ToolbarWidget::button_takes_focus` | `Option<bool>` | `Some(false)` (backlog 2214) | Breeze's tool buttons are no Tab stop |
 | `ListWidget::grid_shown`, `ListWidget::alternate_rows` | `Option<bool>` | `Some(true)` for a table (K75), `Some(false)` (K76) | backlog 2530 |
-| `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | the menu's fill, line, corners and shadow, with a padding of -1 (K2, K131): padding counts from the line's inner edge, so the rows reach the outer edge and a highlight lies over the line, as Breeze draws it. Where the padding is 0 or more the rows stay inside the line, which ends backlog 5661 for the others; its rows are the list's, with the hovered look (K132) | where a theme does not state it the connectors read what they read today. Backlog 5674 is no longer true: iced's fill is Breeze's |
-| `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls; it is as wide as the combo box (K131) | the same |
+| `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | the menu's fill, line, corners and shadow, with a padding of -1 (K2, K131): padding counts from the line's inner edge, so the rows reach the outer edge and a highlight lies over the line, as Breeze draws it. Where the padding is 0 or more the rows stay inside the line, which ends backlog 5661 for the others; its rows have the list's hovered look (K132). Its `transition` is 150 ms, linear (K59) | where a theme does not state it the connectors read what they read today. Backlog 5674 is no longer true: iced's fill is Breeze's |
+| `ComboBoxWidget::row_padding` | `Option<Edges>`: from the row's outer edge to its text; such a row has no margin | 6 above and below, 3 at the sides (K132): a row of 30, where `list.row` gives 24. Measured again 2026-12-14, the text too ([evidence](evidence/breeze-offscreen/2026-12-14/README.md)) | unstated: the list row's own padding |
+| `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131). As wide as the combo box wherever `combo_box.list` is stated | the same |
 | `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
 | `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
-| `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text |
+| `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | where both are stated, `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text, and above a footer its lower side is not applied (K136: "0 below where there are buttons"). Where either is unstated, one `panel.padding` goes round the whole dialog, as today |
 | `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
-| `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed |
+| `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed. `Some(false)`: none; unstated: what the toolkit's own dialog does |
 | `Typography::composition_underline` | `Option<TextDecoration>` | an underline with no colour and no thickness of its own: the text's colour, the font's thickness (K92 to K94) | limits L97 |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
@@ -206,18 +214,22 @@ the popover's (its own, K17, is a little stronger).
 Not taken, each with a line that says so in `docs/value-findings.toml` (§5): a modal drawer's edge shadow (K16),
 which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do otherwise than Qt Widgets'
 (K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
-takes the focus first (K35), behaviour and no look; KWin's own animation of a shadow (K64); the line
+takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look; what KWin does to a
+window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
+first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132); the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
 where the toolkits put an ellipsis. K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
 
-Toolkits draw them, so under a theme they have to look like the platform's (backlog 829, 4148; limits L177):
+Toolkits draw them, so under a theme they have to look like the platform's (backlog 829, 4148; limits L177). A connector
+draws one of them where its toolkit, or the widget library it supports, has that control. Where neither has, it
+draws none, and its README names the parts an application reads for its own.
 
 | new widget of `ResolvedTheme` | parts | KDE |
 |---|---|---|
 | `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`), `title_padding: Option<Edges>` | K112 to K114 |
-| `message` | `container`, `label`, `icon`, each asked with a `StatusKind` (error, warning, success, information) | K117, K118: the status colour as line, its 20 % tint as fill, normal text |
+| `message` | `container`, `label`, `icon`, each asked with a `StatusKind`, a new enum (`Error`, `Warning`, `Success`, `Information`) | K117, K118: the status colour as line, its 20 % tint as fill, normal text |
 | `tag` | `container`, `label`, with states | K122 |
 | `badge` | `container`, `label`, with a `StatusKind` | K123 |
 | `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126 |
@@ -287,7 +299,7 @@ effects use already; no code is taken from KColorScheme (its licence).
 
 ### 3.3 Other reader and detection errors
 
-By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 5295 (the window buttons' roles),
+By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 5295 (the window buttons' roles in the core's own role table; gpui's table is G11's),
 5915 and limits L151, L232. Their facts are kde-more.md's section 8. Decided after them:
 
 - **1090:** where the font string has a style name and the feature `system-fonts` finds a face of the family with
@@ -324,10 +336,11 @@ from the front to the back.
 **What KDE states:** menu, combo box list and tooltip K1 to K3, the window's frame K6, the line under a button,
 a combo box and a slider's handle K7 and K8 (layers without blur), popover K11, dialog K12, card K13 and
 K14, a segment K31. Breeze's blur is CSS's but for rounding. Kirigami's is a smooth step whose width
-also depends on the element's size (kde-more.md, *Kirigami's*), so its layers are fitted at one size, the
-one its row names: as few layers as stay within 1/255 of the curve at every distance. The script that
-fits them is committed beside the fact file, prints how far they are off at other sizes from 100 to
-600 px, and the citation gives that number. An addition to the model that knows the element's size was
+also depends on the element's size (kde-more.md, *Kirigami's*), so each is **one** layer, fitted at the size its row
+names: a blur of about 4.2, 5.1 and 10.7 for popover, dialog and card. It is off by at most 1.6 steps of 255 there. More
+layers would come within one step at that size and gain nothing, since the element's size alone moves the curve by up to
+2.5 steps between 100 and 600 px. The script that fits them is committed beside the fact file and prints both numbers,
+and the citation gives them. An addition to the model that knows the element's size was
 weighed and not taken: it would describe one toolkit's shader for a difference in a strip a few
 pixels wide.
 
@@ -337,16 +350,18 @@ shows no shadow. Where a theme states no shadow the toolkit's own stays; where i
 there is none (the bit `SHADOWS` set and no list) none is drawn. Where one shadow of the toolkit cannot come within 1/255 of the layer, several
 do, or a mesh of our own.
 
-**Test, in each connector:** a part with one layer (blur 0, 4 and 24; spread 0 and 2; offset 0 and 3),
-drawn by the connector and read back, against the Gaussian's formula, at most 1/255 apart at every
-pixel outside the box and untouched inside it. The formula is written once, in a test helper each
-connector uses.
+**Test, in each connector:** KDE's own layers, at their alphas, offsets, spreads and corners, over white: K1, K6, K7,
+K8, K11 to K14, K31. Drawn by the connector and read back, they are at most 1/255 from the formula at every pixel
+outside the box, and the box's inside is untouched. This decides pass or fail. A sweep over other layers (blur 0, 4, 24;
+spread -3, 0, 2; offset 0, 3) is only printed, for 0.8.4. The formula stands once, in `tools/test-fixtures`, which the tests of
+all five crates use already; it takes plain numbers and comes with N1's first commit.
 
 ## 5. The release check (C7)
 
 1. **`docs/value-findings.toml`**, one entry per final value: `row` (`"KDE D17"`), `release`, `preset`,
    `scheme`, `at` (the property's path as the snapshots write it, with the state), `context` where it is not the
-   usual one, `value` (`"none"` and `"unstated"` are values) and `source`; and one `[[not_taken]]` with `row` and
+   usual one, `value` (`"none"` and `"unstated"` are values) and `source`, and `test`, the name of a test, where a
+   row is no value of the preset but something another test holds (K102, K138); and one `[[not_taken]]` with `row` and
    `reason` for each row that gets no value. `scripts/generate_value_findings.py` makes the entries from the
    fact files' tables once; what it cannot read it prints, and those are written by hand.
 2. **The comparing test** in `native-theme` resolves the preset and compares every entry. It prints the open
@@ -380,10 +395,17 @@ connector uses.
 
 ## 6. The comparison with Breeze
 
-`docs/evidence/breeze-offscreen/` has the recipe that draws Breeze's own widgets. A sheet with every
-widget the preset states, in its states, light and dark, is drawn by Breeze and by each showcase
-under `kde-breeze`, and set side by side. For each difference the list says which row explains it and
+A sheet with every widget the preset states, light and dark, is drawn by KDE's own code and by each showcase under
+`kde-breeze`, and set side by side. For each difference the list says which row explains it and
 whether the row is open. A difference no row explains is a new error of 0.8.3.
+
+- **KDE's side** is drawn offscreen: Qt Widgets by the recipe in `docs/evidence/breeze-offscreen/`, Kirigami, its desktop
+  style and kirigami-addons by a QML sheet. Tried 2026-12-14: message, switch, link, card, tag, spinner, segmented
+  control and popup are drawn so, but for their shadows, which Kirigami leaves out under the software renderer.
+- **Pictures compare** the rest state and the states a page shows by itself (checked, disabled, selected).
+- **Hovered, pressed and focused** are compared by the lanes' own tests, which read what is drawn in each state,
+  against `value-findings.toml`.
+- **Kirigami's shadows** are compared with the formula (§4).
 
 It is made twice: with the values that need no addition to the model, right after they are in, and at
 the end. KWin's title bar is compared by one window capture, which is announced first.
@@ -393,9 +415,11 @@ the end. KWin's title bar is compared by one window capture, which is announced 
 - `check_known_errors.py` finds nothing open for 0.8.3.
 - Breeze through the reader equals the preset; every preset, scheme, contrast and window state maps in
   all three connectors without an error (C10). The readers' test data reaches the connectors' tests through a private
-  feature of the core, `__reader-cases`, with one hidden function that gives each case's name and its `Theme`. The data
-  stands in the core's tests (`reader/cases.rs`) and has private types, so the other ways are a second copy of it
-  or a published type for it. The feature is in no README and in no docs.rs build.
+  feature of the core, `__reader-cases = ["serde", "kde", "portal"]`, with one `#[doc(hidden)]` function that gives each
+  case's name and its `Theme`: GNOME's, Windows' and macOS' from `reader/cases.rs`, and KDE's seven files in
+  `native-theme/tests/fixtures/kde/`, with N5's second scheme later. The data has private types, so the other ways are a
+  second copy of it or a published type for it. The feature is in no README. It builds alone (`check_features.sh`) and with
+  all features on docs.rs's three targets.
 - The second comparison has no difference that no closed row or `[toolkit]` entry explains, and each
   `[toolkit]` entry has its trial.
 - The snapshots of the other six presets changed only where a row says so.

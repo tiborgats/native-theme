@@ -35,17 +35,17 @@ signatures of the calls that name it were read; each unit is tested on both engi
 | unit | what | size | waits for |
 |---|---|---|---|
 | G1 | the box of a part: fill, lines per side, shadows, looks; the marks; the tooltip's panel | L | nothing |
-| G2 | small corrections | M | G1's first step, which works in the same file; `StatusForeground` for 1005 alone |
+| G2 | small corrections | M | G1's first step, which works in the same file; `StatusForeground(…)` for 1005 alone |
 | G3 | button | L | G1; `toolbar.button_takes_focus` for 2214 alone |
 | G4 | text fields | M | G1; `marks.arrow` for the number field, `colors.spelling_error` |
 | G5 | splitter, dock, settings | M | nothing |
 | G6 | scroll bar, its room, the wheel | M | nothing; `layout.overscroll` and `scroll_chaining` for the last step |
 | G7 | list rows and tables | M | G1, G6; `list.grid_shown`, `alternate_rows`, `ascending_arrow_up`, `marks.arrow` |
-| G8 | drop-downs | L | G1, G6, G7; `combo_box.list`, `max_rows`, `marks.arrow` |
-| G9 | menu, menu bar, context menu | L | G1, G3, G4, G6, G14; `menu.submenu_arrow`, `submenu_offset`, `section_label`, `check_style`, `check_column_width`, the separator's margins, `marks` |
+| G8 | drop-downs | L | G1, G6, G7; `combo_box.list`, `row_padding`, `max_rows`, `marks.arrow` |
+| G9 | menu, menu bar, context menu | L | G1, G3, G4, G6, G14; `menu.submenu_arrow`, `submenu_offset`, `section_label`, `check_style`, `check_column`, the separator's margins, `marks` |
 | G10 | expander | S | G1; `marks.arrow`; KDE D9, D24 |
 | G11 | icons | L | nothing; `IconColors` (shared §3.4) for 493 alone |
-| G12 | dialog, sheet, toast, flat buttons inside component's widgets | L | G1, G3, G4, G6, G8; `dialog.placement`, `entrance_*`, `button_icons`, `header_padding`, `footer_padding`, `area_line` |
+| G12 | dialog, sheet, toast, flat buttons inside component's widgets | L | G1, G3, G4, G6, G8; `dialog.placement`, `entrance_*`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button` |
 | G13 | segmented control | M | G1; KDE's values K18 to K35, `segment_gap` |
 | G14 | check box, radio, switch, slider, progress bar, spinner | M | G1; `marks`, `SpinnerKind`, `spinner.room`, `indeterminate_stripes` |
 | G15 | durations and the tooltip's timing | M | G3, G9, G12, G13, G14; shared §2.5, `tooltip.glides` |
@@ -85,7 +85,9 @@ The plan's T0: merged before KDE's corrected values are, as some of these stop t
 - Every other read that can fail the theme or a builder gets component's own value where the theme states none.
 
 **Test:** every preset in every scheme, contrast and window state, and every reader's test data, through `to_theme`,
-every builder and every `…Look::of`; it fails at the first `Unmapped` and names it.
+every builder and every `…Look::of`; it fails at the first `Unmapped` and names it. No preset of today holds the values
+this step is for, so it also maps each preset patched with them: a line on one edge of every part, no least width, and
+a shadow of two layers on every panel and the tooltip.
 
 #### The rest
 
@@ -178,9 +180,9 @@ each mark at scale 1 and 2.
 
 Ends 1005, 3334, 4130, 5194, 5420, 5481, L171.
 
-- **1005:** KDE writes no text on a solid status colour (K121). Where `states(StatusForeground)` says `false`,
-  `danger_foreground`, `warning_foreground`, `success_foreground`, `info_foreground` and the four
-  `button_…_foreground` keep component's own colours of that scheme, which belong on such a fill. Where a theme states
+- **1005:** KDE writes no text on a solid status colour (K121). Where `states(StatusForeground(kind))` says `false`,
+  that kind's of `danger_foreground`, `warning_foreground`, `success_foreground`, `info_foreground` and of the four
+  `button_…_foreground` keeps component's own colour of that scheme, which belongs on such a fill. Where a theme states
   them they are the text *on* the fill, and a test says so. Messages, tags and badges put no text on the fill (G17).
 - **3334:** `widgets::Link::new(id)`, with `href`, `on_click`, `disabled`, on base's `Link` (`link.rs`), which has a
   focus handle and a role, where component's has neither. Label and underline from `link.label(state)`, states NONE,
@@ -418,11 +420,12 @@ impl<D> DropDown<D> {
   frame paints its line before its child, a highlighted row lies over the line. Where a theme does not state the part,
   `popover.panel`, which is what component's list is drawn from today. Base's `Positioner` places it, as wide as the
   trigger. It is at most `combo_box.max_rows` rows high (`List`'s `max_h`), then it scrolls; where that is unstated
-  component's greatest height holds.
+  component's greatest height holds. It appears by the list's `transition` (`PartFrame::appearing`; K59).
 - **Rows:** `List` is given a `ListDelegate` of ours, which draws G7's `ListRow` and hands every question on to the
   application's `SearchableListDelegate`; component's own such adapter is private (`searchable_list/adapter.rs`). The
   choice is reported from its `confirm`, which refuses a disabled row; `ListEvent::Confirm` comes for such a row too.
-  Where `combo_box.list` is stated, K132 holds: the pointer moves the current row (`ListState::set_selected_index`),
+  A row's text stands at `combo_box.row_padding` from the row's outer edge, and the row has no margin; where that is
+  unstated, `list.row`'s own. Where `combo_box.list` is stated, K132 holds: the pointer moves the current row (`ListState::set_selected_index`),
   which is drawn in `list.row`'s hovered look, and a single choice has no check mark.
 - **Bar:** `scrollbar_visible(false)`, and G6's bar with its room on `ListState::scroll_handle`.
 - **Above the trigger:** component keeps such a list at its first height while a search shortens it, through a private
@@ -444,7 +447,7 @@ cannot be reached. Its delegates and items are kept: an application hands over t
 
 **Tests.** Every state of the trigger in both schemes; placeholder, title and arrow in their own colours, disabled
 without a second fade; the arrow's column under kde-breeze (20) and windows-11 (38); the list's fill, line and shadow,
-a highlighted row over the line at the list's edge, ten rows of eleven, and under adwaita the popover's panel; Up,
+a highlighted row over the line at the list's edge, rows 30 high with the text 3 from the edge, ten rows of eleven, and under adwaita the popover's panel; Up,
 Down, Enter and Escape, a disabled row, the row in view; `on_change` once for each choice, by key and by click;
 search, several choices, the list above a trigger at the window's lower edge; the roles in the accessibility tree.
 
@@ -480,7 +483,7 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
   `icon_text_gap`. The highlight is the pointer's or the key's, one at a time, so the menu gives each row its one look
   (`PartFrame::new`); pressed wins over it. A shortcut is plain text; component's `Kbd` has no part here (K124).
 - **Separator:** `menu.separator`'s fill as a line, with the part's margins round it: on KDE 2 above and below and 4 at
-  each side (K86, K87). One at the start, at the end or after another is left out (K90).
+  each side (K86, K87). Which ones show is the application's matter, as today.
 - **Heading:** `section` letters its label in `menu.section_label` (K89), in the body's text where the theme states
   none.
 - **Submenu:** its arrow is `marks.arrow` turned to the side, at `menu.submenu_arrow(state)` (K43). It opens after
@@ -488,7 +491,8 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
   where it does not fit on that side at the same offset on the other. Where no offset is stated it lies as component's
   does (`popup_menu.rs`, `submenu_target`).
 - **Checked items:** with `check_style` `Indicator` the whole check box or radio button of G14 (K40), empty where off,
-  and the column `check_column_width` for every row of such a menu (K41); with `Mark` the bare `marks.check`.
+  in every row of such a menu at `check_column`'s first number from the row's leading edge, whatever the row's padding
+  is, with icon and text moved by its second (K41: 6 and 19); with `Mark` the bare `marks.check`.
 - **Menu bar:** `menu_bar.bar`, `item`, `item_label`, `item_gap`; the open title keeps its look under the pointer.
 - The panel appears by its `transition` (`PartFrame::appearing`; K59), its rows change at once (K51). Roles, positions
   and states for a screen reader as component's `PopupMenu` gives them.
@@ -502,7 +506,7 @@ dock), it stays component's; an application wraps the table in `native_context_m
 
 **Tests.** Rows in each state against the theme, both schemes; the panel's line and fill; keys (arrows, Enter, Escape,
 submenus, right to left), the focus handed back, an action dispatched from the element that had it; a menu higher than
-the window; a menu with one checkable row; the separator's line and room, and three separators in a row; a submenu's
+the window; a menu with one checkable row, its box 6 from the edge; the separator's line and room; a submenu's
 place at both sides; the showcase's three-way parity of the menu's keys, which then need no
 exception but what iced's lane leaves.
 
@@ -524,7 +528,7 @@ the frame only where `frame_enabled` is not `Some(false)`. For an application th
 Ends 493, 4626, 5295, L46, L48, L50.
 
 - **5295:** `WindowMaximize` and `WindowRestore` become Lucide's `square` and `copy`, both in the repository's folder,
-  in `lucide_name_for_gpui_icon` and in native-theme's role table. Material is 0.8.5's.
+  in `lucide_name_for_gpui_icon`. native-theme's own role table is the core's unit N6. Material is 0.8.5's.
 - **L48:** a path served by `WidgetIcons` names the size as well. `WidgetIcons::icon(name, size, cx) -> AnyElement`
   gives our widgets the drawing the theme has for the size they draw at. component's resolver receives a path and no
   size (`icon.rs`, `set_icon_resolver`), so the glyphs it draws itself are looked up at 16, which is right for all but
@@ -564,9 +568,10 @@ pub fn open_sheet(side: Side, …);  pub fn show_toast(toast: Toast, …);
   functions need `gpui_component::init` before the window is opened, as everywhere; our doc says so.
 - **Dialog:** `dialog.panel` in a `PartFrame` (K12, K135), `placement` (K65: centred), title, body, buttons of G3 in
   `button_order`, with icons where `button_icons` (K67: `dialog-ok`, `dialog-cancel` through the icon loader), our
-  flat close button, the body's bar with room, the scrim from `colors.scrim` (K63). `panel.padding` is the body's
-  alone; the title's row and the buttons' take `header_padding` and `footer_padding` (K136), and `panel.padding` where
-  these are not stated. `dialog.area_line` is drawn under the title's row and above the buttons', the panel's whole
+  flat close button unless `close_button` is `Some(false)` (component's dialog has one too), the body's bar with room, the scrim from `colors.scrim` (K63). Where `header_padding`
+  and `footer_padding` are both stated (K136), the title's row and the buttons' take them and `panel.padding` is the
+  body's alone, without its lower side above the buttons. Else one `panel.padding` goes round the whole dialog, as
+  today. `dialog.area_line` is drawn under the title's row and above the buttons', the panel's whole
   width, only while the body is higher than its room (the scroll handle's `max_offset` is not 0).
 - **Entrance** (K62): opacity and place, `FadeRise` over `entrance_distance` by `entrance_transition`, through base's
   `Presence`. Where they are not stated, component's distance and time. component's own dialog has a fixed distance
@@ -591,7 +596,7 @@ pub fn open_sheet(side: Side, …);  pub fn show_toast(toast: Toast, …);
 
 **Tests.** Place and size in three window sizes; focus in, trap, focus back; Escape with two dialogs open; a dialog of
 ours over one of component's; the shadow read back; body longer than the window, with the two area lines, and a short
-one without them; the entrance with a test clock:
+one without them; the space between body and buttons, 8 under kde-breeze and under adwaita what it is today; the entrance with a test clock:
 distance and opacity after half the time, and the end state in the first frame with a time of 0. **A window opened
 before the first `apply`, and one without a theme: dialog, sheet and toast appear as component's, and `close_dialog`
 closes the dialog.**
@@ -637,12 +642,11 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
   as base's private handler.
 - **L74:** `Slider::ticks(every: f32)`: lines `slider.tick_length` long in `slider.tick`'s fill, the part's margin
   away from the rail (K130: 2), off unless asked for; the first and the last stand under the handle's centre at the
-  rail's ends. Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, the rail's
-  outline colour.
+  rail's ends. Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, none is drawn.
 - **385:** `widgets::Spinner` reads `kind`. `Icon`: the icon of the role `StatusBusy`, which on KDE is the cog
   (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134), turned once
   per `period_ms` by gpui's `svg` transformation and still under reduced motion (K68); the arc where the icon theme has
-  none. `Arc` and `None`: as today. `Spokes`: the arc until 0.8.4. Where `states(SpinnerStrokeWidth)` or
+  none. `Arc` and `None`: as today. Where `states(SpinnerStrokeWidth)` or
   `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are component's own.
 - **Progress bar:** `indeterminate_stripes` `Some`: slanted or upright bands as the fact file's row says, two colours,
   moved by one pair per period, clipped to the bar's corners (K56), and still under reduced motion (shared §2.5). A
@@ -730,7 +734,7 @@ what is drawn today.
 - **Group box** (829; K112 to K114): `geometry::group_box(r) -> Mapped<GroupBoxStyles>` with the styles of root, title
   and content for component's `GroupBox` without a variant of its own (`Normal`). It is `Styled` and has `title_style`
   and `content_style` (`group_box.rs`). `group_box.container`'s fill, line, corners, padding and shadows go on the
-  root, which holds the title too, so the title stands inside the frame; `group_box.title` with `title_align` goes on
+  root, which holds the title too, so the title stands inside the frame; `group_box.title` with `title_align` and `title_padding` goes on
   the title; the content gets no surface. The showcase's card keeps `card.container`.
 - **Message** (4148; K117, K118): `widgets::Message::new(id, kind, text)`, with `title` and `on_close`:
   `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the status role's icon at its size
@@ -747,7 +751,7 @@ what is drawn today.
 - **Breadcrumb** (4148; K125, K126): component's `Breadcrumb` draws an arrow of its own and its items have no hovered
   look (`breadcrumb.rs`). `widgets::Breadcrumb`: `breadcrumb.container` in a `PartFrame::answering`, each part a
   `breadcrumb.item` in another on base's `Link`, the last at SELECTED, `marks.arrow` between them in the label's colour
-  at `combo_box.chevron`'s size and stroke.
+  at `combo_box.chevron`'s size and stroke, in the middle of `breadcrumb.arrow_room`.
 - **Key cap** (4148): component's `Kbd` stays as it is. KDE has none (K124), and the model no part.
 - **Sidebar** (4220; K116): `geometry::sidebar(r)` sets `sidebar.width` in pixels, which `Sidebar` reads from its
   caller's style, its opening and closing included (`sidebar/mod.rs`, `sidebar_expanded_width`). Where none is stated
@@ -780,12 +784,12 @@ Ends 2878, exceptions 148, 167, 267, 493, 548, 569, 615, 644, 662, 698, 711, 717
 | property | by | unit |
 |---|---|---|
 | `marks.check`, `mixed`, `arrow` | one painter, `Mark`, used by check box, menu, drop-down, expander, number field, sorted header, breadcrumb | G1 |
-| `menu.submenu_arrow`, `submenu_offset`, `section_label`, `check_style`, `check_column_width`, the separator's margins | the menu's rows and places | G9 |
-| `combo_box.list`, `max_rows` | the drop-down's panel, its greatest height and its rows' look | G8 |
+| `menu.submenu_arrow`, `submenu_offset`, `section_label`, `check_style`, `check_column`, the separator's margins | the menu's rows and places | G9 |
+| `combo_box.list`, `row_padding`, `max_rows` | the drop-down's panel, its greatest height and its rows' look | G8 |
 | `slider.tick` at rest and at `CHECKED` | `Slider::ticks` | G14 |
 | `segment_gap` | layout with overlap, highlighted segments painted last | G13 |
 | `progress_bar.indeterminate_stripes` | `widgets::ProgressBar` | G14 |
-| `dialog.placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `entrance_distance`, `entrance_transition` | `widgets::Dialog` | G12 |
+| `dialog.placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `entrance_distance`, `entrance_transition` | `widgets::Dialog` | G12 |
 | `layout.overscroll` | `ScrollBounce::enabled` of our areas | G6 |
 | `layout.scroll_chaining` | `WheelChain` | G6 |
 | `layout.scroll_edge_fade` | nothing draws one unless an application asks for it | G6 |

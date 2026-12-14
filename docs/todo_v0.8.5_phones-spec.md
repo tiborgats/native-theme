@@ -64,7 +64,7 @@ and 27.2 in the simulators C5 names; Android 17 in the emulator of `tools/androi
 | `Preset::Ios26` (`ios-26`, "iOS 26") | variant, in `ALL` after `Ios13` | - | backlog 944 |
 | `Preset::Ios27` | only if a value differs from iOS 26's (C14) | - | C14 |
 | `IconRole::DropDownArrow` | the caret of a drop-down; each icon set names its own | all sets | backlog 534 |
-| variants of `RequiredValue` | one per required value that the NO SOURCE rows of the two files name and the releases before have no variant for. Each has its named default (shared specification, §2.1), the value of a platform that states it; F1 writes down which. `StatusForeground` stands for all four status texts at once, so it is used only by a preset that states none of them | - | C5 |
+| variants of `RequiredValue` | one per required value that the NO SOURCE rows of the two files name and the releases before have no variant for. Each has its named default (shared specification, §2.1), the value of a platform that states it; F1 writes down which. `StatusForeground` is asked for each of the four status texts by itself | - | C5 |
 
 What the two releases before added holds the rest: `spinner.kind` is `Spokes` on iOS and `Arc` for Material;
 `spinner.spokes` for iOS's wheel, `splitter.grip` for Material's drag handle
@@ -82,7 +82,7 @@ files that stand in no fact row, and "whether", are meant as there.
 | `marks.check`, `marks.mixed` | WebKit's `RenderThemeIOS.mm`, the source of the check box | Compose's `Checkbox.kt`, where the mark's points are drawn |
 | `marks.arrow` | `chevron.up.chevron.down` at 12.33 x 14.67 (iOS 89), the disclosure chevron at 14 x 10.33 (96); their shapes from the captures | `ExposedDropdownMenu.kt`, the trailing icon |
 | `menu.submenu_arrow` | run RI2 | `Menu.kt`; whether Material has a submenu there at all |
-| `menu.check_style`, `check_column_width` | run RI2, a chosen item | `Menu.kt`, the items that can be selected |
+| `menu.check_style`, `check_column` | run RI2, a chosen item | `Menu.kt`, the items that can be selected |
 | `combo_box.list` | a pop-up's list is a menu: run RI2 | `ExposedDropdownMenu.kt`, `Menu.kt` |
 | `menu.submenu_offset` | run RI2 | `Menu.kt`, if it has a submenu |
 | `menu.section_label` | run RI2, a menu's title | `Menu.kt` |

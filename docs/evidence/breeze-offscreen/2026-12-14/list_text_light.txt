@@ -1,0 +1,9 @@
+style breeze bearing H 1 line 18 FocusFrameHMargin 2
+QListWidget row 0 0 0 276 24 ink x 7 32 y 8 16
+QListWidget row 1 0 24 276 24 ink x 7 32 y 8 16
+QListWidget row 2 0 48 276 24 ink x 7 32 y 8 16
+combo list row 0 0 0 259 31 ink x 4 30 y 11 19
+combo list row 1 0 31 259 30 ink x 4 29 y 11 19
+combo list row 2 0 61 259 30 ink x 4 29 y 11 19
+popup window 280 301 combo 280 32 view in window PySide6.QtCore.QPoint(0, 0) viewport offset PySide6.QtCore.QPoint(0, 0)
+delegate QItemDelegate QItemDelegate

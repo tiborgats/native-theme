@@ -669,8 +669,9 @@ things it must get right:
 
 **KDE:** its menu and tooltip are Qt Widgets' (C2, rule 2), so they take the shadow of Breeze's own
 helper; the popover, card and dialog take Kirigami's. Both were read (kde-more.md). Breeze's blur is
-CSS's. Kirigami's is another curve, whose width also depends on the element's size, so layers can
-be fitted to it exactly at one size only; the size and the difference at others are stated.
+CSS's. Kirigami's is another curve, whose width also depends on the element's size, so no list of layers
+meets it at every size. Each of its shadows is one layer, fitted at one size; the difference there (at most 1.6
+steps of 255) and at other sizes is stated.
 
 **Lines outside a box.** libadwaita and macOS 26 draw some outlines just outside a part's box
 (GNOME 1.37, 3.9, 3.13, 3.21, macOS 105). A shadow layer with a spread of 1 and no blur *is* that line,
