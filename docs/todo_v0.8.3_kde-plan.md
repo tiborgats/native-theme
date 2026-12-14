@@ -124,6 +124,6 @@ figure, and the maintainer gets it then.
   decision of their own; the values stay stated.
 - **Two lanes need the same core change.** Only the core lane changes the core crate. A lane that lacks something
   asks for it in the ledger, and gets it with the core's next merge.
-- **Four builds fill the disk.** Each worktree has its own build folder. The free space is looked at before the
-  worktrees are made, and folders of finished lanes go at once.
+- **Four builds fill the disk.** Each worktree has its own build folder, some tens of GB; the work drive normally has
+  1 TB free (the maintainer, 2026-12-14). Folders of finished lanes go at once all the same.
 - **A toolkit releases a new version meanwhile.** It waits for after 0.8.3, unless it fixes one of the errors.
