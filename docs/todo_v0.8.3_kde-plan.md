@@ -36,7 +36,7 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 
 | unit | what (specification) | size | agent, review |
 |---|---|---|---|
-| N1 | all additions of S §2, the five widgets of §2.7 among them, as types and fields that nobody fills, with patches and theme file keys; `states` with its set, which no snapshot shows; `StatusBusy`'s icon name; in the snapshots only new empty entries appear, no line changes | L | `implement`; `review` (public API) |
+| N1 | all additions of S §2 but the five widgets of §2.7 (N10), as types and fields that nobody fills, with patches and theme file keys; `states` with its set, which no snapshot shows; `StatusBusy`'s icon name; in the snapshots only new empty entries appear, no line changes | M | `implement`; `review` (public API) |
 | N2 | `docs/value-findings.toml` for KDE, its generator and the comparing test (S §5, 1) | M | `implement` |
 | T0 | in each connector, before N3's values reach it: a line on one edge, a missing least width and a stated tooltip shadow no longer cost the theme (G1's and I2's part on C10), and the test that maps every preset in every context (E1, I2, G1). A one-edge line may be drawn on that edge later, but never fails | S each | the lanes' builders; the session |
 | N3 | the values that need no addition (S §3.1), each group as the specification keeps them together; the snapshots; **the first comparison with Breeze** (S §6) | L | `implement`; `preset-validator` and `review` |
@@ -58,7 +58,7 @@ not a question to the maintainer unless a decision of the rationale falls.
 
 | lane | order |
 |---|---|
-| core | N4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · N5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · N6 reader and detection errors by their rows (S §3.3) **L** · N9 backlog 5727 **M** · N10 the five new widgets' values (S §2.7) **M** · N7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · N8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
+| core | N4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · N5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · N6 reader and detection errors by their rows (S §3.3) **L** · N9 backlog 5727 **M** · N10 the five new widgets, types and values (S §2.7), early enough for G17 and I19 **L** · N7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · N8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
 | gpui | G1, G2, G4, G5, G6 → G3, G7, G10, G11 → G8, G9, G13, G14 → G12, G15, G16 → G17, G18 |
 | egui | E1, E8, E5, E4, E3 → E10, E2, E6, E9, E7 → E11, E12, E13, E17, E18, E21 → E14, E15, E16, E19 → E20 |
 | iced | I1, I3, I6, I7, I12 → I2, I4, I5 → I8, I9, I10, I11 → I13, I14, I17, I16 → I15, I18, I19, I20 |
