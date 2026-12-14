@@ -1,4 +1,4 @@
-# v0.8.3 (every known error fixed): rationale
+# v0.8.3 to v0.8.5 (every known error fixed, KDE first): rationale
 
 Status: written 2026-12-13 against `main` at `41ce9e823`, from six fact files made that day by
 opening the platforms' own sources (§1.1). Reviewed in two parts (`doc-review`) and checked as a
@@ -9,7 +9,9 @@ errors (§1.4). The widened parts were checked once more (`design`) and the find
 **Approved by the maintainer 2026-12-13** (C1 to C14, and the one `unsafe` call of C13). Checked
 again at the maintainer's request on 2026-12-14, against the code and the platforms' current
 versions, and a second time that day, when the rows the first checks had passed over were read; §7
-lists what both changed. No specification, plan or code exists.
+lists what both changed. **Split into three releases the same day, at the maintainer's word** (C1):
+0.8.3 corrects KDE, 0.8.4 the other desktops, 0.8.5 iOS and Android. No specification, plan or code
+exists.
 
 The values themselves are in the fact files, not here: every row has the value today, the value
 the source gives, the source's line and the visible effect. This document says what went wrong,
@@ -161,22 +163,45 @@ by reading, and some errors share a cause. The larger ones a user meets most:
 
 ## 2. Decisions
 
-### C1 — One release that fixes every known error
+### C1 — Every known error fixed, in three releases: KDE, the other desktops, the phones
+
+First decided as one release with everything in it. On 2026-12-14 the maintainer changed that: the
+fixes are urgent and too many for one step, so "this time, we can do it in more steps", KDE first,
+then the other desktops, the phones last.
 
 | option | for | against |
 |---|---|---|
-| **a. One release, 0.8.3, with every known error fixed: the values, the backlog's errors, the exceptions' causes** | no release ships an error we know of; one asset run, one set of release checks | it takes weeks, and until it is out users keep 0.8.2 with its errors |
-| b. The values first, the other errors in 0.8.4 | the most visible corrections are out sooner | 0.8.3 would ship with more than 200 known errors. That is the mistake of §0 again, only written down |
-| c. One release per platform | KDE's fixes are out first | each ships the others' known errors, and the costly close-out comes six times |
-| d. Call it 0.9.0 | applications get the changed layouts only when they ask for them; types may change | every user of 0.8 keeps the errors; and no type has to change (C6) |
-| e. Withdraw (yank) 0.8.0 to 0.8.2 as well | nobody new takes the errors | 0.7.2, the version before, has the same values but for a few, so nothing correct is left to fall back to until 0.8.3 is out; after that Cargo picks 0.8.3 by itself |
+| a. One release with every known error fixed | no release ships an error we know of; one asset run | nobody gets a fix until the last one is done, and the least certain work, iOS and Android, holds up all the rest |
+| **b. Three releases: 0.8.3 KDE, 0.8.4 the other desktops, 0.8.5 the phones** | KDE's users get a correct look first; what is learned there goes into the rest; a delay holds up one part only | 0.8.3 and 0.8.4 ship with errors we know of in the other platforms (all of them in 0.8.2 already); the close-out comes three times |
+| c. One release per preset | smaller steps still | the close-out comes six times, and most errors in the connectors show under several presets |
+| d. The values first, the other errors later | many visible corrections at once | a corrected value that the connector does not draw corrects nothing (C10) |
+| e. Call it 0.9.0 | applications get the changed layouts only when they ask for them; types may change | every user of 0.8 keeps the errors; and no type has to change (C6) |
+| f. Withdraw (yank) 0.8.0 to 0.8.2 as well | nobody new takes the errors | 0.7.2, the version before, has the same values but for a few, so nothing correct is left to fall back to; Cargo picks the newest 0.8 by itself |
 
-**a.** The rule: an error we know of is fixed before the next release. Writing it down does not
-make it fit to ship. So the release date follows from the list, and not the other way round. The
-work is still built platform by platform, and each part joins the release branch when it is done.
+**b.** One rule gives each error its release, so that none is put where it is convenient:
 
-An error found while 0.8.3 is built goes on the list and is fixed in it too. A wish does not: it
-changes nothing that is wrong (§5).
+1. **0.8.3:** it shows in an application under `kde-breeze`, or comes from KDE's reader, whatever
+   its cause. An error every preset shows is one of these, so most of the connectors' errors are.
+2. **0.8.4:** it shows under `adwaita`, `windows-11` or the macOS presets, or on those systems; or
+   it is only in a showcase's own code, in a script, a test or a document.
+3. **0.8.5:** it shows only under `ios-13` or `material-3`, or only on iOS or Android.
+
+An error with a part in several releases is fixed in each for its part. A correction that ends the
+same error on other platforms at no extra cost is not held back there. The column `release` of the
+three sorted fact files gives each row's answer; the values' rows follow their file (kde.md 0.8.3;
+gnome.md, windows.md and macos.md 0.8.4; ios.md and material.md 0.8.5).
+
+Three things keep this from becoming the mistake of §0 again:
+
+- **Within a release nothing is put off.** 0.8.3 is out when its list is empty, not on a date. An
+  error found meanwhile gets its release by the same rule.
+- **An entry moves to a later release only by the maintainer's word,** and the release check sees
+  it (C7).
+- **The release says what is still wrong:** 0.8.3's CHANGELOG entry, its release page and the
+  README name the presets that are not corrected yet and the release that corrects them.
+
+A wish is in none of them: it changes nothing that is wrong (§5). Below, "the release" is the one a
+row belongs to.
 
 ### C2 — Which source decides where two sources disagree
 
@@ -361,7 +386,8 @@ differently:
 
 This replaces "leave unstated" and "keep" in the fact files' NO SOURCE rows wherever they differ.
 
-The runs, before the values they touch are built. The tools exist and get new
+None of the runs is needed for 0.8.3: KDE is read from its sources and drawn on this machine. They
+are made for 0.8.4 and 0.8.5, before the values they touch are built. The tools exist and get new
 specimens, but two are not on this branch: the WinUI host (`tools/winui-host` and its job in
 `os-probe.yml`) and `tools/gnome-host` are on the parked branch `v0.8.0-tools-hosts-m1b`. They are
 brought over, not written again, and the WinUI host is built with the newest stable WinUI (C2).
@@ -390,7 +416,7 @@ told before the release. It is then not a known error but something unknown.
 
 Where the model requires a number and no source has one (the spinner's ring on KDE, macOS and iOS,
 Material's warning and success colours, its monospace family and the gap between a check box and
-its label, a few sizes), the type stays, since Cargo hands 0.8.3 to every user of 0.8.2 as
+its label, a few sizes), the type stays, since Cargo hands each of these releases to every user of 0.8.2 as
 compatible. The widget gets a new field beside the number that says which of its numbers the
 theme states, as every part and every text style has already (`stated`); the colour roles get the
 same.
@@ -414,11 +440,14 @@ nothing; the CHANGELOG names this case. Tests: a palette, a patch, a transform, 
 after `resolve`. A method gives the answer, mark and comparison in one, and the connectors use it;
 an application that wants only the platform's numbers asks it too.
 
+0.8.3 builds the mark and uses it in `kde-breeze`. The other builders set it for every number they
+state today, so nothing changes under them until their own release takes the unsourced ones out.
+
 ### C6 — Additions to the model, no change of a type
 
-0.8.3 adds fields and parts to the model; it removes none and changes no type. That is enough:
+The three releases add fields and parts to the model; they remove none and change no type. That is enough:
 the model's structures are open to new fields (`#[non_exhaustive]`), so an application that
-compiles with 0.8.2 compiles with 0.8.3. `check_release.sh` only warns of a break today; for a
+compiles with 0.8.2 compiles with each of them. `check_release.sh` only warns of a break today; for a
 patch release it has to fail. What is added for the values:
 
 | addition | for |
@@ -433,16 +462,16 @@ patch release it has to fail. What is added for the values:
 The errors of §1.4 add more, such as the lines of a tab bar. Another is the part a focus ring goes
 round. Breeze rings a check box's indicator alone, which the indicator's own `focus` says already;
 libadwaita and WinUI ring the indicator and its label together, with a radius and margins of that
-ring's own (backlog 5784, 5875), and for that the model needs a part for the whole control. Each
-part of the specification lists the fields its platforms need, after looking at what the fact files
-ask for on the other ones. Until 0.8.3 is out such a field can still be changed freely; afterwards
-it cannot, so the second part looks at all of them once more.
+ring's own (backlog 5784, 5875), and for that the model needs a part for the whole control. A
+release adds only the fields its platforms need. But once it is out a field cannot be changed any
+more, so before one is added for KDE, the fact files of the other platforms are asked whether it
+can hold their values too.
 
 Three limits keep it compatible: a public constructor keeps its parameters, so new fields are set
 by methods of their own; the closed types (`ShadowLayer`, `Stroke`, `Paint` and the like) get no
 new field or variant; and theme files written for 0.8.2 still load. Core and connectors have to be
 updated together, because 0.8.2's gpui connector stops at a value it does not know (C10): the
-connectors of 0.8.3 ask for 0.8.3's core, and the CHANGELOG says to update both.
+connectors of each release ask for that release's core, and the CHANGELOG says to update both.
 
 The other way, to change the types now and call the release 0.9.0, would be cleaner in a few
 places (an optional number instead of a number and a mark), but then no user of 0.8 gets the
@@ -450,26 +479,29 @@ corrections without asking.
 
 ### C7 — What stops this from happening again
 
-Four mechanical checks, one per cause (§0). Checks 2 and 3 take one preset at a time, from the part
-on that corrects it (§4), so nobody goes through a builder twice. Check 4 compares corrected presets
-only, and the reasons are written in the later of the two parts: so none is written against a value
-that is about to go.
+Four mechanical checks, one per cause (§0). Checks 1 to 3 are built in 0.8.3 and take one preset at
+a time, from the release on that corrects it, so nobody goes through a builder twice. Check 4
+compares corrected presets with each other, so it comes in 0.8.4, when there is more than one.
 
 1. **A list of values the release check reads**, `docs/value-findings.toml`. An entry names its
    fact row, the preset, the scheme, the part with its state and kind, the context where it is not
    the usual one (contrast, an inactive window, a reader's test data), the final value and the
-   source. For 0.8.3 this list *is* the specification's table of final values, so nothing is
-   written twice. It is built first in each of the two parts (§4), with that part's entries.
+   source. This list *is* the specification's table of final values, so nothing is written twice.
+   Each release builds its presets' entries first.
    - *Nobody marks an entry as done.* A test resolves the preset as an application does and
      compares; the entry is open until the two agree. A few values only Windows itself can give
      (C3, V8): there the entry names its own test, and the check prints how many do. The final
      value may also be "none" or "unstated" (C5), and it may stand outside a widget (the layout, the
      typography, a duration).
-   - *No row is forgotten:* until 0.8.3 is out the check counts the wrong rows of the fact files,
-     the new ones included, the CHOICE rows C2 settles and the NO SOURCE rows C5 settles, and finds
-     each on the list.
-   - *No release with an open entry*, and there is no way past it: no acceptance, no exception for
-     one version. One script makes this check, for the values and for the classes below. Today
+   - *No row is forgotten:* for the presets of the release the check counts the wrong rows of the
+     fact files, the new ones included, the CHOICE rows C2 settles and the NO SOURCE rows C5
+     settles, and finds each on the list.
+   - *No release with an open entry of its own*, and there is no way past it: no acceptance, no
+     exception. An entry's class names its release until 0.8.5 is out (`[error 0.8.4]`), and the
+     check stops a version while an entry of that version, of an earlier one or of none is open.
+     An entry whose release became a later one than at the last release, or than in the fact files'
+     first sorting, is printed with the request to release, so that it cannot happen unseen. From
+     0.8.5 on no entry may name a later release. One script makes this check, for the values and for the classes below. Today
      nothing would force it: `publish_release.sh` and the gate in `publish.yml` look at the stamps
      and at CI, not at the release check. So all three run the script: the full release check,
      `publish_release.sh` before the tag, and the gate. While the work goes on, CI, `--quick` and
@@ -487,7 +519,7 @@ that is about to go.
      only perhaps the toolkit's doing (12 exceptions, one limit; C13). Otherwise the check would not
      see them. Every open entry there carries its class from now on: `[error]`, `[measure]`,
      `[toolkit]` (with what stopped the attempt), `[unknown]` (with the run that failed) or
-     `[wish]`. An `[error]`, a `[measure]` or an entry without a class stops the release.
+     `[wish]`. An `[error]`, a `[measure]` or an entry without a class stops its release.
    - *An entry does not vanish.* It leaves `docs/todo.md` in one of three ways, written with it in
      `docs/archive/todo_closed.md`: *fixed*, with the name of a test that exists or, where only an
      eye can judge, the two pictures, committed, or where a text was wrong, the commit that
@@ -500,8 +532,8 @@ that is about to go.
      release shows that list to the maintainer.
 2. **`(uncited)` is refused.** A citation names a source, or says `no platform source` with a
    reason. The second may stand only beside a value left unstated, beside "none", or beside one made
-   by a rule of C2, never beside a number stated as the platform's. 0.8.3's CHANGELOG entry states
-   how many say the second (C9), and the check compares the two numbers, since C9's untrue sentence
+   by a rule of C2, never beside a number stated as the platform's. Each release's CHANGELOG entry states
+   how many of its presets' values say the second (C9), and the check compares the two numbers, since C9's untrue sentence
    was one nobody compared. This rewrites the 661 citations that say `(uncited)` today; the fact
    files give the source or its absence for each.
 3. **A shared default needs a citation where it is used.** In a widget's function, each property
@@ -534,19 +566,19 @@ Weighed for each, and not taken:
 
 ### C8 — Contrast themes
 
-Windows' contrast themes and GNOME's high contrast are in the release (Windows D33–D35, GNOME
+Windows' contrast themes and GNOME's high contrast are in 0.8.4 (Windows D33–D35, GNOME
 1.37): for a user who needs them, a missing outline is worse than a wrong grey, and both tables
 are complete.
 
 Apple's Increase Contrast is in it too. It was measured on macOS 14, 15 and 26 (run 40348854007,
 `increase-contrast-on/`; on macOS 15, 85 of the readings of AppKit's named colours differ from the
 normal ones, light and dark counted apart, the separator's among them) and for iOS 18.6's colours
-(run 45230061151), but nobody has turned the readings into rows. That is the first task after
-approval; it needs no new run. The presets C14 adds get the level from their own runs, made with the
+(run 45230061151), but nobody has turned the readings into rows. That is done beside the work on
+0.8.3, macOS's for 0.8.4 and iOS's for 0.8.5; it needs no new run. The presets C14 adds get the level from their own runs, made with the
 setting and without it. The macOS reader reports the setting already (`Contrast::Increased`), but
 the macOS and iOS presets know only the normal contrast, so their own constants do not follow. This
-adds the level to them, which changes nothing public (C6). It is not among the 277 rows. It is in
-the release, because the readings exist, so the difference is known.
+adds the level to them, which changes nothing public (C6). It is not among the 277 rows. It is an
+error all the same, because the readings exist, so the difference is known.
 
 Adding the level alone would do harm: the reader files the user's colours under the normal contrast
 whatever the setting, and the preset asks for exactly the level it resolves. Every Mac user with
@@ -560,7 +592,8 @@ of the user's own proves it. On iOS the contrast is read with the other settings
 
 0.8.0's release page and its CHANGELOG entry say that each value is cited; the CHANGELOG says it of
 the values per state. A note in 0.8.3's entry corrects it; the sentence on the GitHub page was
-corrected on 2026-12-14. 0.8.3's own text says how many values have no platform source.
+corrected on 2026-12-14. Each release's own text says how many values of the presets it corrects
+have no platform source, and which presets are not corrected yet.
 
 ### C10 — The connectors must accept what the presets now say
 
@@ -599,11 +632,12 @@ a shape.
 
 | option | for | against |
 |---|---|---|
-| a. State the known ones, the rest later | less to measure | Windows and macOS stay wrong, against C1 |
+| a. State the known ones and leave the others | less to measure | Windows and macOS stay wrong for good |
 | **b. Measure Windows' and macOS's in C5's runs, state all, draw all** | right everywhere; macOS 12-15's buttons lose the line the platform does not draw (macOS 43) | new drawing in three connectors |
 | c. Approximate the last two without a measurement | no run | invented values |
 
-**b.** The model's shadow is that of CSS: a blur of 10 is a Gaussian with a sigma of 5. A measured
+**b,** in the order of C1: 0.8.3 teaches the three connectors to draw what KDE states, 0.8.4 measures
+and states the others. The model's shadow is that of CSS: a blur of 10 is a Gaussian with a sigma of 5. A measured
 shadow is fitted with as few such layers as it takes, drawn over the recording's background and
 compared with it, until no pixel differs by more than one step of 255. A shadow that layers of this
 kind cannot reach is an error like any other: the model gets an addition that can describe it,
@@ -675,7 +709,8 @@ When is an error the toolkit's doing? Only where its cause lies *below* the widg
 shapes text, rounds to pixels, renders, or talks to the window system), or where the fix needs
 something this project forbids (new `unsafe`, a changed copy of the toolkit). The work it takes is
 no reason. And it counts only after somebody has tried and written down what stopped it. Nobody has
-for the 15 rows of §1.4 that stand in this class, so until their trial each is an open `[error]`.
+for the 15 rows of §1.4 that stand in this class, so until their trial each is an open `[error]` of
+its release.
 One candidate already matters: gpui draws bold Adwaita Sans at normal weight on Linux, so GNOME's
 bold button labels (GNOME 3.1) would not show in gpui.
 
@@ -690,11 +725,11 @@ first whether a crate offers it as a safe call.
 ### C14 — What has to be measured or read first
 
 The entries that nobody could judge by reading are measured or read at their source, with the runs
-of C5, before the part of the specification that uses them: an entry then becomes an error, and is
+of C5, before the release they belong to is built: an entry then becomes an error, and is
 fixed, or is closed. The large errors need facts too: the check marks, the durations of animations,
 a dialog's place, the half-checked mark, a search match and the submenu's arrow, on every platform.
 
-macOS 27, iOS 26 and iOS 27 belong here; both 27s are out since the autumn. A Mac with macOS 27 gets
+macOS 27 (0.8.4), iOS 26 and iOS 27 (0.8.5) belong here; both 27s are out since the autumn. A Mac with macOS 27 gets
 the look of macOS 26 today, and applications on iOS 26 and 27 that of iOS 13 to 18. One can call
 each a new platform and so a wish; but the user sees a wrong look, so they are treated as errors.
 
@@ -706,7 +741,7 @@ whatever the version, so there it has to read the version first. That is a safe 
 library, for which the crate has no dependency on iOS yet; it must not hang on a feature an
 application can leave off.
 
-**On iOS and Android the user's settings are read too**, every one the model's context holds and the
+**On iOS and Android the user's settings are read too** (0.8.5), every one the model's context holds and the
 platform has: light or dark, contrast, reduced motion and the size of text, and on iOS also bold
 text, button shapes, differentiate without colour and reduced transparency. `detect` gives a preset
 there, but `Theme::from_system_or_default` then shows a light theme at the normal size whatever the
@@ -729,95 +764,95 @@ if CI can run one; a read that can be run nowhere is `[unknown]` (C5).
 | connectors | no value is written there. A connector that reads another role than the part's own (a track from the muted text, a menu from the popover) is corrected to read the part; the ones that demand a value learn to do without it (C10) |
 | connector contract tables, Widget Info, `docs/showcase-exceptions.toml` (138 entries: 79 groups of differences, 59 widgets not shown) | follow the values; an exception the corrected values end is removed. A value left out makes the three showcases differ, each in its toolkit's own look, so each value the platform has is stated, and what is left gets its reason. The 90 exceptions that are errors end with their causes |
 | `docs/platform-facts.md` | the cells the fact files list as wrong; iOS has no column, and gets its values by citation, not a new column |
-| screenshots and stamps | one full asset run at the end |
+| screenshots and stamps | one full asset run at the end of each release |
 
 ## 4. Order, cost and risk
 
-**The result that could refute this comes first: KDE, through all three connectors.** Breeze can
-be drawn on this machine, so the corrected preset is set beside Breeze's own pixels. If the
-showcases then do not look nearer to Breeze, the fault is in the connectors or the model, and it
-is found before five more presets are changed. GNOME is second: its translucent colours are the
-hardest for the toolkits that take only opaque ones, and libadwaita can be drawn here too.
+Each release has its own specification and plan:
 
-The work runs in four lanes side by side, since they touch different crates: the core (model,
-presets, readers), gpui, egui and iced. Each lane has one builder in a working tree of its own; the
-four share the two build slots this machine allows, as a builder mostly reads and writes.
+| release | holds | specification | plan |
+|---|---|---|---|
+| 0.8.3 | KDE | [spec](todo_v0.8.3_kde-spec.md) | [plan](todo_v0.8.3_kde-plan.md) |
+| 0.8.4 | GNOME, Windows, macOS; showcases, documents, scripts | [spec](todo_v0.8.4_desktops-spec.md) | [plan](todo_v0.8.4_desktops-plan.md) |
+| 0.8.5 | iOS and Android | [spec](todo_v0.8.5_phones-spec.md) | [plan](todo_v0.8.5_phones-plan.md) |
 
-1. *Core lane:* KDE's values through all three connectors, and the comparison with Breeze. That takes
-   three things the other platforms use later: the mark for stated numbers and the kind of a spinner
-   (C5, C6; KDE D21, D22), and the drawing of shadows in the connectors (C11; KDE B20, D31). Inside
-   this step the values that need none of the three come first, and the first comparison is made with
-   them alone, so that a fault in the design shows before the larger work. With the step go those
-   errors of the KDE preset and its reader that show in the compared pictures. The comparison lists
-   every difference that is left and the entry that explains it: a difference no entry explains is
-   what this step is meant to find. Before the first comparison stand only KDE's entries in the list
-   of values and the test that compares them (C7, 1).
-   *The three connector lanes, at the same time:* the 120 errors of under half a day that touch one
-   connector alone. By their entries they need no new value and no new field, so they wait for
-   nothing; one that does need it moves to step 2.
-   *Beside them, without a builder:* the classes in the backlog with their check, the readings and
-   runs, which GitHub's machines do in parallel (C5, C11, C14), and the rows for Increase Contrast
-   (C8) and Compose (C2).
-2. *Core lane:* the model's other additions (C6), when the facts are in. Then GNOME, Windows, macOS,
-   iOS and Material, each in files of its own, with its reader's errors, and KDE's other errors.
-   *Connector lanes:* the larger errors, and each addition to the model as soon as it is there.
-3. The showcases' errors that are left, documents, one asset run, the full release check.
+**The result that could refute this comes first: KDE's values through all three connectors.** Breeze
+can be drawn on this machine, so the corrected preset is set beside Breeze's own pixels, with the
+values that need nothing new. If the showcases then do not look nearer to Breeze, the fault is in
+the connectors or the model, and it is found before the larger work and before five more presets
+are changed. The comparison lists every difference that is left and the entry that explains it: a
+difference no entry explains is what this step is meant to find.
+
+**0.8.3** runs in four lanes side by side, since they touch different crates: the core (model,
+preset, reader), gpui, egui and iced. Each lane has one builder in a working tree of its own; the
+four share the two build slots this machine allows, as a builder mostly reads and writes. The core
+lane corrects the values and adds what KDE needs to the model; the connector lanes start at once
+with the errors that need no new value and no new field, and take each addition as soon as it is
+there. The runs for the next releases are made on GitHub's machines meanwhile, as they need no
+builder here.
+
+**0.8.4** starts with GNOME: its translucent colours are the hardest for the toolkits that take only
+opaque ones, and libadwaita can be drawn here too. Windows and macOS follow, each in files of its own,
+then the errors only in showcases, documents and scripts.
+
+**0.8.5** has the new iOS presets, the settings read on both systems and the corrections of `ios-13`
+and `material-3`, which moves to Compose (C2).
 
 Errors with one cause or in one widget are fixed together and tested and reviewed once. A button of
 our own for gpui, for one, ends several entries at once.
 
 **Tests:** while a fix is made, only the tests of its crate that the change reaches. The quick check
-runs once per batch of fixes, the commit check when lanes are merged, the full check once, at the end.
+runs once per batch of fixes, the commit check when lanes are merged, the full check once, at the end
+of a release.
 
-The specification and the plan are written in two parts: the first for step 1, the rest when the KDE
-part has shown its result and the facts are in. The list of values is made from the fact files by a
-script, not written again. The specification describes what has more than one way to be built: new
-fields, new widgets, shadows, readers. An error whose entry already says what is wrong and where needs
-no more text than that entry. The maintainer approves each plan. The new specimens in the probes are
-no product code and are built right after this approval, so now.
+The list of values is made from the fact files by a script, not written again. A specification
+describes what has more than one way to be built: new fields, new widgets, shadows, readers. An error
+whose entry already says what is wrong and where needs no more text than that entry. The
+maintainer approves each plan. The specifications and plans of 0.8.4 and 0.8.5 hold what is settled
+now; what waits for a run says which run, and both are looked through once more when their release is
+about to be built. The new specimens in the probes are no product code and can be built now.
 
 **Every platform's part ends with pictures:** the three showcases under that preset before and
 after, compared with what the rows promise. A layout nobody looked at is the most likely way for
-this release to go wrong.
+these releases to go wrong.
 
-**Cost: one to two weeks of building, as a rough estimate.** An earlier version said nine, then ten
-weeks. It added a guessed size for each error as if each were fixed alone, one after the other, and
-these sizes were a person's, not an agent's. What this project has measured says otherwise: 0.8.0, a
-new model with three connectors, took nine days with about a thousand commits; 0.8.2's move to egui
-0.38 took six hours from its approved plan to its last fix: four units, a review, CI. A check costs little
-beside that: 3 to 20 minutes for a batch. gpui's lane is the longest, with a third of all errors, and
-decides the length; if it lags, its showcase's errors go to a second builder. Not certain are the new
-presets and the settings on iOS and Android, which depend on the runs, and the widgets of our own.
-Step 1 gives the first real figure, and the maintainer gets it with the second plan.
+**Cost: one to two weeks of building for all three, as a rough estimate,** from what this project
+has measured and not from guessed sizes added up: 0.8.0, a new model with three connectors, took
+nine days with about a thousand commits; 0.8.2's move to egui 0.38 took six hours from its approved
+plan to its last fix. A check costs little beside that: 3 to 20 minutes for a batch. The split adds
+two close-outs. 0.8.3 is the largest of the three, as most of the connectors' errors show under KDE,
+and gpui's lane, with a third of all errors, decides its length. 0.8.5 is the least certain. The
+first comparison with Breeze gives the first real figure.
 
-**If it takes longer, the date moves, not the list.** Nothing is cut and nothing is put off. The
-order above puts what users see most first.
+**If it takes longer, the date moves, not the list.** The order puts what users see most first.
 
 **Risks.**
 
-- *Applications look different after a patch release.* Cargo gives 0.8.3 to every user of 0.8. That
-  is the purpose, and it must not come as a surprise: the CHANGELOG opens with the changes that move
-  layouts, which are Windows' text (12 to 14 px) and floating scroll bars, Material's body text (14
-  to 16), iOS's control heights (44 to 34) and KDE's check boxes (20 to 16), and says how an
-  application keeps the old text size on Windows (C3). It also names the numbers no platform states,
-  which become the same default under every preset (C5).
+- *Applications look different after a patch release.* Cargo gives each one to every user of 0.8. That
+  is the purpose, and it must not come as a surprise: each CHANGELOG entry opens with the changes
+  that move layouts, which are KDE's check boxes (20 to 16 px) in 0.8.3, Windows' text (12 to 14) and
+  floating scroll bars in 0.8.4, and Material's body text (14 to 16) and iOS's control heights (44 to
+  34) in 0.8.5. 0.8.4's says how an application keeps the old text size on Windows (C3). Each also
+  names the numbers no platform states, which become the same default under every preset (C5).
 - *A correction in one part spoils another that shared its value* (KDE's border, GNOME's muted
   text, Windows' disabled fill). The fact files name these; parts get their own value before the
   shared one changes, and the snapshot comparison shows the rest.
 - *A thin bar is hard to grab* (Material's 4 px scroll bar). The drawn width follows the source; a
   toolkit's pointer area is checked in the showcase and kept as wide as today.
-- *Something from outside forces a release before* (an advisory, a toolkit's patch that breaks
-  0.8.2). The finished parts therefore join the release branch `v0.8.3-rc1`, and `main` stays at
-  what 0.8.2 is: the one fix can then be released from `main` without half of this work. With the
-  parts merged into `main`, no such release would be possible before the whole is done. It would
-  ship known errors, so only the maintainer can decide it; it takes the number 0.8.3, and this work
-  the next. As `main` does not move, the branch does not drift from it.
-- *New toolkit versions appear meanwhile.* They wait until 0.8.3 is out, unless one fixes one of the
-  errors.
+- *Something from outside forces a release before* (an advisory, a toolkit's patch that breaks the
+  released version). The finished parts therefore join the release branch (`v0.8.3-rc1`, then
+  `v0.8.4-rc1` and `v0.8.5-rc1`), and `main` stays at the last release: the one fix can then be
+  released from `main` without half of this work. Only the maintainer can decide such a release; it
+  takes the next number, and the work after it the following ones.
+- *A shared change made for KDE spoils another preset.* The connectors and the model are shared, and
+  the other presets are corrected later. So 0.8.3 compares the snapshots and the pictures of all
+  seven presets: what changes under another one has to be nearer to its source or is undone.
+- *New toolkit versions appear meanwhile.* They wait until the release in work is out, unless one
+  fixes one of its errors.
 - *So many changes hide a new error.* Every part ends with its pictures and the snapshot
   comparison, and the audit before the asset run reads the whole difference once more.
 
-## 5. What is not in 0.8.3
+## 5. What is in none of the three
 
 No known error that our code can correct:
 
@@ -825,15 +860,16 @@ No known error that our code can correct:
 |---|---|
 | the entries sorted as wishes (41 of the backlog, 30 exceptions, 22 limits) | nothing that ships is wrong or unseen without them; layout helpers that paint nothing are among them |
 | a KDE style other than Breeze: Union (issue #4), Oxygen, Fusion | a look of its own, for which we have no preset and claim none; `kde-breeze` says in its name which it is. Union waits until KDE makes Union its default and a style exists that does not look like Breeze, as the reporter was told |
-| macOS 12 and 13, iOS 13 to 17, where they may differ from the versions measured | none of the runs so far had such a machine or simulator, so no difference is known. Whether one can be had is looked up with the runs of C5: where one can, it is measured, and what differs is an error of 0.8.3; only where none can is it left out, as `[unknown]` with what was tried |
+| macOS 12 and 13, iOS 13 to 17, where they may differ from the versions measured | none of the runs so far had such a machine or simulator, so no difference is known. Whether one can be had is looked up with the runs of C5: where one can, it is measured, and what differs is an error of its release; only where none can is it left out, as `[unknown]` with what was tried |
 | what a toolkit draws and our code was shown, by a trial, unable to change (C13) | not ours to fix; the list, with what was tried, is given to the maintainer before the release, and the README names each |
 
 ## 6. Approval
 
 The maintainer approved the decisions C1 to C14 and the correction of 0.8.0's release page on
 2026-12-13, and in the same message the one new `unsafe` call of C13 (Windows' dark or light title
-bar), nothing beyond it. The specification, with each row's final value, and the plan follow in two
-parts (§4); code starts after a plan is approved.
+bar), nothing beyond it. The split into three releases is the maintainer's word of 2026-12-14. Code
+for a release starts after its plan is approved. iOS's and Android's settings need `unsafe` calls of
+their own (C14), which are asked for before 0.8.5 is built.
 
 ## 7. What the checks of 2026-12-14 changed
 
@@ -866,3 +902,7 @@ The second check that day:
 | C14 | light or dark was not read on iOS and Android | it is |
 | §4 | the first comparison waited for the largest work | it comes first, with the values that need nothing new |
 | §4 | two builders at most, the connectors one after the other; ten weeks | four lanes side by side; one to two weeks, after what earlier releases really took |
+
+After the second check the maintainer split the release (C1). C5 to C9, C11, C14, §4 and §5 follow
+it: what was "the release" is now each error's own one. The decisions about the values did not
+change.
