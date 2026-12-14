@@ -156,7 +156,7 @@ preset fills them. `kde-breeze` states:
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
 | `dialog.entrance`, with the new `entrance_distance: Option<f32>` and `entrance_transition: Option<Transition>` | `FadeRise`, 36 px, 200 ms | K62 |
-| `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it | K82, K83 |
+| `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and counted from the moment the last one was shown, the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it, and the new `tooltip_linger_ms: Option<u32>` the 300 ms it stays after the pointer has left | K82, K83, K98 |
 
 `emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
 it one (K58). `Timing` gets `QuadInOut`; ease-out and ease-in cubic are exact Bézier curves.
@@ -178,10 +178,12 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::button_icons` | `Option<bool>` | `Some(true)` (K67) | OK and Cancel carry icons |
 | `ToolbarWidget::button_takes_focus` | `Option<bool>` | `Some(false)` (backlog 2214) | Breeze's tool buttons are no Tab stop |
 | `ListWidget::grid_shown`, `ListWidget::alternate_rows` | `Option<bool>` | `Some(true)` for a table (K75), `Some(false)` (K76) | backlog 2530 |
-| `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | the menu's fill, line, corners and shadow, with a padding of 0 (K2, K131); its rows are the list's, with the hovered look (K132) | where a theme does not state it the connectors read what they read today. Backlog 5674 is no longer true: iced's fill is Breeze's |
+| `ComboBoxWidget::list` | a part (`PartStyle` rules) with its query | the menu's fill, line, corners and shadow, with a padding of -1 (K2, K131): padding counts from the line's inner edge, so the rows reach the outer edge and a highlight lies over the line, as Breeze draws it. Where the padding is 0 or more the rows stay inside the line, which ends backlog 5661 for the others; its rows are the list's, with the hovered look (K132) | where a theme does not state it the connectors read what they read today. Backlog 5674 is no longer true: iced's fill is Breeze's |
+| `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls; it is as wide as the combo box (K131) | the same |
 | `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
 | `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text |
+| `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
 | `LayoutMetrics::scroll_edge_fade` | `Option<bool>` | `Some(false)` (K91) | limits L96 |
@@ -203,7 +205,8 @@ Not taken, each with a line that says so in `docs/value-findings.toml` (§5): a 
 which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do otherwise than Qt Widgets'
 (K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
 takes the focus first (K35), behaviour and no look; KWin's own animation of a shadow (K64); the line
-round a found setting (K72), which no toolkit widget draws. K16 and K77 to K79 go to the backlog as wishes.
+round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
+where the toolkits put an ellipsis. K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
 
@@ -252,7 +255,8 @@ the segments' own lines, the chosen segment pale grey in a blue line with normal
 `colors.shadow` is black at the strongest alpha of the menu's layers, the same in both schemes (K5). No
 part of KDE draws from it any more; gpui's scrim does today and changes to `colors.scrim` with it (its G12). The status colours (backlog 1005): `fill` and `standalone` are the scheme's status colour, `foreground` is unstated
 (§2.1), and what the connectors draw as a message, a tag or a badge reads §2.7's parts instead of putting text
-on the fill. `slider.tick` is K129 and K130, a checked box under the pointer K111, the menu separator's margins K86
+on the fill. `slider.tick` is K129 and K130: the state `CHECKED` is a passed
+mark, and the 2 px to the groove are the part's margin; a checked box under the pointer K111, the menu separator's margins K86
 and K87. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
