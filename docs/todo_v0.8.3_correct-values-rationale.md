@@ -136,10 +136,11 @@ rule of C13:
 | already fixed, or no longer true | 34 | 0 | 9 |
 | a wish: nothing is wrong without it | 41 | 30 | 22 |
 
-The last three classes fall out of the release, so all their rows were read once more at the code on
-2026-12-14: fifteen were errors after all, and two were open questions. Among them: on an iPhone or
-an Android device nobody reads whether the user chose light or dark; the list of presets can leave
-out the one `detect` gives; code text has the wrong font in iced and egui on a Mac.
+The rows sorted as the toolkit's doing, as fixed or as a wish fall out of the release, so all of
+them were read once more at the code on 2026-12-14: fifteen were errors after all, and two were open
+questions. Among them: on an iPhone or an Android device nobody reads whether the user chose light
+or dark; the list of presets can leave out the one `detect` gives; code text has the wrong font in
+iced and egui on a Mac.
 
 So 249 errors beside the wrong values: 178 of the backlog and 71 more from the limits. The
 exceptions mostly show the same errors in a picture, or widgets the showcases do not show. By size
@@ -238,7 +239,7 @@ reading is taken. These rows depart from one or the other:
 | Material 4, 5, 41, 64, 70, 72, 78, 83, C4, C5 and the drawer's row in "Body size" | Compose's value (the file: keep the old one) | the paragraph above |
 | Windows D23, U28 | the Toolkit's splitter whole: 8 px wide, no fill at rest, its hover and pressed fill over the 8 px, a grip of 4 x 24 with a radius of 2 in the strong control colour (the file: a line of 1 px) | rule 3 |
 | Windows D17 | what C11's run measures, in both schemes (the file: 14 %) | rule 1 |
-| Windows V9 | all WinUI does: a time of 0 counts as 500, the cap at 10000, the time-out after 5 s, and no blinking where Windows has it off, read through the wrapper the reader has | rule 4 |
+| Windows V9 | all WinUI does: a time of 0 counts as 500, the cap at 10000, the time-out by D37's rule, and no blinking where Windows has it off, read through the wrapper the reader has | rule 4 |
 | macOS 109 | no fill, as drawn | rule 1 |
 | iOS 109 | the tab bar's fill as it looks over the window's background, opaque | as iOS 36 |
 
@@ -285,17 +286,20 @@ px rows) is made for 14.
 | d. Leave the size to the application, by a new setting | nobody is surprised | the default stays wrong, and the setting exists already (below) |
 
 **b.** The family follows WinUI's own rule, by the user's default language: for Japanese and Korean
-the message font's; for a language written in the Latin script alone "Segoe UI Variable" on Windows
-11 (the reader knows the version; Windows 10 lacks the font); for every other "Segoe UI". Two WinRT
-calls give the language and its `Language.Script`; like those the reader makes already they need no
+the interface font Windows recommends for that language (`LanguageFontGroup`, Windows D1); for a
+language written in the Latin script alone "Segoe UI Variable" on Windows 11 (the reader knows the
+version; Windows 10 lacks the font); for every other "Segoe UI". Three WinRT calls give the
+language, its `Language.Script` and that font; like those the reader makes already they need no
 `unsafe` of ours, only one more feature of the `windows` crate. WinUI itself tests the locale's list
 of scripts; that the two agree for every language is not verified. The specification names the call
 for the language after WinUI's source, since Windows has more than one such list.
 
-"Segoe UI" has no Chinese letters: WinUI leaves them to Windows' fallback, and egui has none. So the
-reader also fills the list of fallback fonts, which the model has (`Typography::fallbacks`) and no
-connector reads today: the message font, then "Segoe UI". All three connectors learn to use it. That
-also settles Windows 10, where the first name is missing.
+"Segoe UI" has no Chinese letters: WinUI leaves them to Windows' fallback, and so does each toolkit
+in its own way. gpui draws through DirectWrite, which falls back by itself; iced's text engine has
+its own list for Windows; egui asks the system since 0.38.0, where the application uses eframe, and
+one without it adds the provider by one call, which the connector's README will say. So nothing is
+added to the model. The Windows run draws Chinese text in each toolkit (C5); one that fails there is
+an error of its connector.
 
 The reader states the family WinUI uses. Whether a toolkit finds the font under that name is a
 matter of the toolkit: the font answers to one name in Windows' older font list and to another in
@@ -366,8 +370,8 @@ brought over, not written again, and the WinUI host is built with the newest sta
 |---|---|
 | `tools/os-probe`, macOS | the tooltip's window (colour, padding, greatest width), an open menu, an alert's layout, a disabled pop-up button and text field, the resting overlay scroll handle, the default link look, a tool bar below a title bar; the shadows of button, pop-up button, selected segment, menu and popover (C11); the controls under six accents, under bold text, button shapes, differentiate without colour and reduced transparency; small and mini controls; the text area's padding; macOS 27 |
 | `tools/ios-host` | an open menu, a field with the focus, `UIProgressView`, a split view, a touched link, the large spinner, two list sections, a pressed and a selected bar button, a pressed checked button under two more accents (iOS 30); iOS 26 and 27, each also with Increase Contrast on (C8, C14) |
-| `tools/winui-host` | the dark menu's fill; the shadows of menu, dialog and tooltip in both schemes, shape and colour (C11, Windows D17); whether a text box shows a focus ring; the line height of the code font (D2) |
-| `tools/os-probe`, Windows | the font name each of the three toolkits finds, and Chinese text in each (C3); the title bar with the accent option on; the controls with reduced transparency |
+| `tools/winui-host` | the dark menu's fill; the shadows of menu, dialog and tooltip in both schemes, shape and colour (C11, Windows D17); whether a text box shows a focus ring; the line height of the code font (D2); the controls with reduced transparency |
+| `tools/os-probe`, Windows | the font name each of the three toolkits finds, and Chinese text in each (C3); the title bar with the accent option on |
 | this machine, offscreen | GNOME's dark hovered link and greatest tooltip width (GTK 4.24.2 and libadwaita 1.10.0 are installed) |
 
 The probe code stays inside the grant for read-only AppKit calls in `tools/os-probe`. The KDE
@@ -394,9 +398,11 @@ same.
 Where the mark is not set, the connector draws the toolkit's own, where the toolkit has one. The
 number itself is then a default the specification names, the same under every preset (a colour once
 for light and once for dark). It is not made up: it is the number of one platform that does state
-it, and its documentation names that platform and says that this one states none. It is not 0 and
-not transparent: applications lay out by `layout.section_gap` and colour text with the warning
-colour themselves, and after a patch release their controls would touch and their text be gone. Nor
+it, and its documentation names that platform and says that this one states none. If no platform
+states a number at all, the runs above measure it on one. It is not 0 and not transparent:
+applications space a check box from its label by `checkbox.label_gap` and colour text with the
+warning colour themselves, and after a patch release the two would touch and the text be gone.
+(Optional fields such as `layout.section_gap` need none of this: they are left out, as above.) Nor
 is it today's number of each preset, because that is how it came to look like the platform's own.
 
 A number somebody else states must not be lost by this. So a number that differs from the named
@@ -423,7 +429,6 @@ patch release it has to fail. What is added for the values:
 | the ring under a spinner's arc, and what a spinner is: an arc, spokes, or a turning icon | GNOME 3.10; macOS 19; iOS 103; KDE D21 |
 | the grip of a splitter | macOS 77, Windows U28 |
 | which of a widget's plain numbers are stated | C5 |
-| (there already, read by no connector) the list of fallback fonts | C3 |
 
 The errors of §1.4 add more, such as the lines of a tab bar. Another is the part a focus ring goes
 round. Breeze rings a check box's indicator alone, which the indicator's own `focus` says already;
@@ -445,8 +450,10 @@ corrections without asking.
 
 ### C7 — What stops this from happening again
 
-Four mechanical checks, one per cause (§0). The last three take one preset at a time: each applies
-to a preset from the part on that corrects it (§4), so nobody goes through a builder twice.
+Four mechanical checks, one per cause (§0). Checks 2 and 3 take one preset at a time, from the part
+on that corrects it (§4), so nobody goes through a builder twice. Check 4 compares corrected presets
+only, and the reasons are written in the later of the two parts: so none is written against a value
+that is about to go.
 
 1. **A list of values the release check reads**, `docs/value-findings.toml`. An entry names its
    fact row, the preset, the scheme, the part with its state and kind, the context where it is not
@@ -476,10 +483,11 @@ to a preset from the part on that corrects it (§4), so nobody goes through a bu
      value, `docs/todo.md` gets an entry that names the connector.
    - *The errors that are not values* stay in `docs/todo.md`. Those that stand only in the other two
      places come into it first: 71 errors and 19 measurements from the limits, and each exception
-     that is an error names its entry or gets one. Otherwise the check would not see them. Every
-     open entry there carries its class from now on: `[error]`, `[measure]`, `[toolkit]` (with what
-     stopped the attempt), `[unknown]` (with the run that failed) or `[wish]`. An `[error]`, a
-     `[measure]` or an entry without a class stops the release.
+     that is an error names its entry or gets one. So do the 13 rows outside the backlog that are
+     only perhaps the toolkit's doing (12 exceptions, one limit; C13). Otherwise the check would not
+     see them. Every open entry there carries its class from now on: `[error]`, `[measure]`,
+     `[toolkit]` (with what stopped the attempt), `[unknown]` (with the run that failed) or
+     `[wish]`. An `[error]`, a `[measure]` or an entry without a class stops the release.
    - *An entry does not vanish.* It leaves `docs/todo.md` in one of three ways, written with it in
      `docs/archive/todo_closed.md`: *fixed*, with the name of a test that exists or, where only an
      eye can judge, the two pictures, committed, or where a text was wrong, the commit that
@@ -698,14 +706,19 @@ whatever the version, so there it has to read the version first. That is a safe 
 library, for which the crate has no dependency on iOS yet; it must not hang on a feature an
 application can leave off.
 
-**On iOS and Android the user's settings are read too**: light or dark, contrast, reduced motion and
-the size of text. `detect` gives a preset there, but `Theme::from_system_or_default` then shows a
-light theme at the normal size whatever the user chose. One can call a reader for a new platform a
-wish; but these are settings the model holds already and fills wrongly, so it is an error. Colours
-need no reader there: iOS lets the user choose none, and Material's from the wallpaper are a wish.
-The same holds for iOS's own icons, which `detect` promises and nothing loads. Both are done by safe
-calls as far as those exist; where one needs new `unsafe`, the maintainer is asked with the call
-named, before that part is planned.
+**On iOS and Android the user's settings are read too**, every one the model's context holds and the
+platform has: light or dark, contrast, reduced motion and the size of text, and on iOS also bold
+text, button shapes, differentiate without colour and reduced transparency. `detect` gives a preset
+there, but `Theme::from_system_or_default` then shows a light theme at the normal size whatever the
+user chose. One can call a reader for a new platform a wish; but these are settings the model holds
+already and fills wrongly, so it is an error. Colours need no reader there: iOS lets the user choose
+none, and Material's from the wallpaper are a wish. The same holds for iOS's own icons, which
+`detect` promises and nothing loads. Both are done by safe calls as far as those exist. Known today:
+on iOS light or dark needs an `unsafe` call (`UITraitCollection::userInterfaceStyle`), and on
+Android every read does, through the Java VM, unless the application hands it over. The maintainer
+is asked with the calls named, before that part is planned. Each read is run before it counts as
+built: in the iOS simulator job, which has switches for these settings, and on an Android emulator
+if CI can run one; a read that can be run nowhere is `[unknown]` (C5).
 
 ## 3. What a change touches
 
@@ -730,12 +743,13 @@ hardest for the toolkits that take only opaque ones, and libadwaita can be drawn
    things the other platforms use later: the mark for stated numbers and the kind of a spinner (C5,
    C6; KDE D21, D22), and the drawing of shadows in the connectors (C11; KDE B20, D31). Inside this
    step the values that need none of the three come first, and the first comparison is made with
-   them alone, so that a fault in the design shows before the larger work. With them go those errors
-   of the KDE preset and its reader that show in the compared pictures; the connectors' own errors
-   stay in step 3. The comparison lists every difference that is left and the entry that explains
-   it: a difference no entry explains is what this step is meant to find. Before all this the list
-   of values and the classes in the backlog with their check (C7, 1). Beside it the readings and
-   runs (C5, C11, C14) and the rows for Increase Contrast (C8) and Compose (C2).
+   them alone, so that a fault in the design shows before the larger work. With the step go those
+   errors of the KDE preset and its reader that show in the compared pictures; the connectors' own
+   errors stay in step 3. The comparison lists every difference that is left and the entry that
+   explains it: a difference no entry explains is what this step is meant to find. Before the first
+   comparison stand only KDE's entries in the list of values and the test that compares them (C7,
+   1). Beside the step come the classes in the backlog with their check, the readings and runs (C5,
+   C11, C14) and the rows for Increase Contrast (C8) and Compose (C2).
 2. The model's other additions (C6), when the facts are in.
 3. KDE's other errors, GNOME and Windows, then macOS, iOS and Material, each in files of its own,
    with its reader's errors. Between them the connectors' errors, one connector at a time. At most
@@ -826,10 +840,10 @@ The second check that day:
 
 | where | was | is |
 |---|---|---|
-| §1.4 | fifteen errors stood among the wishes, the fixed entries and the toolkit's doing | 249 errors instead of 236 (two of the fifteen are exceptions, which are not added); the 15 rows left as the toolkit's doing are errors until somebody has tried |
+| §1.4 | fifteen errors stood among the wishes, the fixed entries and the toolkit's doing | 249 errors instead of 236 (two of the fifteen are exceptions, which are not added); the 15 rows left as the toolkit's doing are errors until somebody has tried, and they are on the list the release check reads |
 | C2 | Material's rows still said "keep" for ten old values; splitter, tab bars, caret and a few more had two possible values | each has one |
 | C2 | disabled sliders and switches on iOS would have been faded twice, GNOME's flat buttons too much under high contrast | one fade; 0.75 there |
-| C3 | the font rule was WinUI's for Japanese and Korean only, and the way back to 12 px lost the user's accent | WinUI's rule whole, with fallback fonts the connectors learn to read; the way back keeps the settings |
+| C3 | the font rule was WinUI's for Japanese and Korean only, and the way back to 12 px lost the user's accent | WinUI's rule whole, Chinese letters by each toolkit's own fallback, checked in the Windows run; the way back keeps the settings |
 | C5 | where the default of an unsourced number comes from | one named platform that states it |
 | C7 | a corrected text had no way to be closed; three checks came only at the end, so each builder would have been gone through twice | by its commit; per preset, with its part |
 | C14 | light or dark was not read on iOS and Android | it is |
