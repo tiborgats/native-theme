@@ -42,7 +42,7 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 | C3 | the values that need no addition (S §3.1), each group as the specification keeps them together; the snapshots; **the first comparison with Breeze** (S §6) | L | `implement`; `preset-validator` and `review` |
 | T1 | gpui: G1's shadow test on both engines | S | `implement` |
 | T2 | egui: O1 and O2 | S | `implement` |
-| T3 | iced: O1 and O2; beside the quads a shadow rendered once into an image and drawn in nine pieces, and the cheaper one that meets S §4 is taken | S | `implement` |
+| T3 | iced: O1 and O2; two ways, plain quads, and four unstretched corner pictures with the straight edges as strips of quads; the cheaper one that meets S §4 on both renderers is taken (a stretched picture is misplaced on tiny-skia) | S | `implement` |
 | A1 | `scripts/check_known_errors.py` with its self-test, the classes in `docs/todo.md`, the gates, the citation check, the hard semver check (S §5, 2 to 6) | M | `implement`, no cargo but the last |
 | A2 | the layout dump of the three showcases under `kde-breeze`; the exceptions with a `?` settled | S | `worker` |
 
