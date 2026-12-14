@@ -101,7 +101,8 @@ whole control; it is added in 0.8.4 beside this one and contradicts nothing here
 #[non_exhaustive]
 pub enum MarkShape {
     /// Open strokes through these points, one list per line; the width is the
-    /// mark's `IconStyle::stroke_width`.
+    /// mark's `IconStyle::stroke_width`. Without round ends a stroke is square
+    /// and reaches half its width beyond the last point; corners are mitred.
     Lines { lines: Arc<[Arc<[[f32; 2]]>]>, round_ends: bool },
     /// Filled rectangles, each `[left, top, width, height]`, with this corner radius.
     Boxes { boxes: Arc<[[f32; 4]]>, corner_radius: f32 },
@@ -115,8 +116,8 @@ pub struct Marks { pub check: Option<MarkShape>, pub mixed: Option<MarkShape>, p
 `ResolvedTheme` gets `marks: Marks`: one set for the theme, as Breeze draws every arrow alike (K42) and
 the same holds for the check marks. `arrow` points down; the others are turned from it, the one to the
 right mirrored from right to left. Size, colour and stroke width stay each part's `IconStyle`
-(`checkbox.checkmark`, `combo_box.chevron`, the expander's arrow); `MenuWidget` gets the missing one,
-`submenu_arrow` (K43). KDE: check K36, mixed K37, arrow K42. A platform whose mark is a filled outline or
+(`checkbox.checkmark`, `combo_box.chevron`, `menu.submenu_arrow`, the expander's arrow), all of which exist;
+KDE states the missing values (K43, K44). KDE: check K36, mixed K37, arrow K42. A platform whose mark is a filled outline or
 a font's glyph gets a variant of its own in 0.8.4, and one whose controls differ an override at the
 part.
 
