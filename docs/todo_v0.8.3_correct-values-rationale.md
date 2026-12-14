@@ -739,39 +739,56 @@ showcases then do not look nearer to Breeze, the fault is in the connectors or t
 is found before five more presets are changed. GNOME is second: its translucent colours are the
 hardest for the toolkits that take only opaque ones, and libadwaita can be drawn here too.
 
-1. KDE's values through all three connectors, and the comparison with Breeze. That takes three
-   things the other platforms use later: the mark for stated numbers and the kind of a spinner (C5,
-   C6; KDE D21, D22), and the drawing of shadows in the connectors (C11; KDE B20, D31). Inside this
-   step the values that need none of the three come first, and the first comparison is made with
-   them alone, so that a fault in the design shows before the larger work. With the step go those
-   errors of the KDE preset and its reader that show in the compared pictures; the connectors' own
-   errors stay in step 3. The comparison lists every difference that is left and the entry that
-   explains it: a difference no entry explains is what this step is meant to find. Before the first
-   comparison stand only KDE's entries in the list of values and the test that compares them (C7,
-   1). Beside the step come the classes in the backlog with their check, the readings and runs (C5,
-   C11, C14) and the rows for Increase Contrast (C8) and Compose (C2).
-2. The model's other additions (C6), when the facts are in.
-3. KDE's other errors, GNOME and Windows, then macOS, iOS and Material, each in files of its own,
-   with its reader's errors. Between them the connectors' errors, one connector at a time. At most
-   two builders work at once, over all of it.
-4. The showcases' errors, documents, one asset run.
+The work runs in four lanes side by side, since they touch different crates: the core (model,
+presets, readers), gpui, egui and iced. Each lane has one builder in a working tree of its own; the
+four share the two build slots this machine allows, as a builder mostly reads and writes.
 
-The specification and the plan are written in the same two parts: the KDE part first, the rest
-when the KDE part has shown its result and the facts are in. The maintainer approves each plan. The
-new specimens in the probes are no product code and are built right after this approval, so now.
+1. *Core lane:* KDE's values through all three connectors, and the comparison with Breeze. That takes
+   three things the other platforms use later: the mark for stated numbers and the kind of a spinner
+   (C5, C6; KDE D21, D22), and the drawing of shadows in the connectors (C11; KDE B20, D31). Inside
+   this step the values that need none of the three come first, and the first comparison is made with
+   them alone, so that a fault in the design shows before the larger work. With the step go those
+   errors of the KDE preset and its reader that show in the compared pictures. The comparison lists
+   every difference that is left and the entry that explains it: a difference no entry explains is
+   what this step is meant to find. Before the first comparison stand only KDE's entries in the list
+   of values and the test that compares them (C7, 1).
+   *The three connector lanes, at the same time:* the 120 errors of under half a day that touch one
+   connector alone. By their entries they need no new value and no new field, so they wait for
+   nothing; one that does need it moves to step 2.
+   *Beside them, without a builder:* the classes in the backlog with their check, the readings and
+   runs, which GitHub's machines do in parallel (C5, C11, C14), and the rows for Increase Contrast
+   (C8) and Compose (C2).
+2. *Core lane:* the model's other additions (C6), when the facts are in. Then GNOME, Windows, macOS,
+   iOS and Material, each in files of its own, with its reader's errors, and KDE's other errors.
+   *Connector lanes:* the larger errors, and each addition to the model as soon as it is there.
+3. The showcases' errors that are left, documents, one asset run, the full release check.
+
+Errors with one cause or in one widget are fixed together and tested and reviewed once. A button of
+our own for gpui, for one, ends several entries at once.
+
+**Tests:** while a fix is made, only the tests of its crate that the change reaches. The quick check
+runs once per batch of fixes, the commit check when lanes are merged, the full check once, at the end.
+
+The specification and the plan are written in two parts: the first for step 1, the rest when the KDE
+part has shown its result and the facts are in. The list of values is made from the fact files by a
+script, not written again. The specification describes what has more than one way to be built: new
+fields, new widgets, shadows, readers. An error whose entry already says what is wrong and where needs
+no more text than that entry. The maintainer approves each plan. The new specimens in the probes are
+no product code and are built right after this approval, so now.
 
 **Every platform's part ends with pictures:** the three showcases under that preset before and
 after, compared with what the rows promise. A layout nobody looked at is the most likely way for
 this release to go wrong.
 
-**Cost:** no total can be given yet. By the sizes of §1.4 the small errors take at most 12 working
-days, the middle ones at most 49 and the 61 large ones at least 31; the values were put at six to
-eight. With two builders beside each other that would be some ten weeks. Not counted are the move to
-Compose, the presets for macOS 27, iOS 26 and perhaps iOS 27, the shadows in three connectors, the
-661 and about 300 citations, the measuring runs and the widgets the showcases do not show. On the
-other hand, shared causes take something off, and such estimates have been too high before: 0.8.0, a
-new model with three connectors, took nine days from its plan to its release. The KDE part gives the
-first real figure, and the maintainer gets it with the second plan.
+**Cost: one to two weeks of building, as a rough estimate.** An earlier version said nine, then ten
+weeks. It added a guessed size for each error as if each were fixed alone, one after the other, and
+these sizes were a person's, not an agent's. What this project has measured says otherwise: 0.8.0, a
+new model with three connectors, took nine days with about a thousand commits; 0.8.2's move to egui
+0.38 took six hours from its approved plan to its last fix: four units, a review, CI. A check costs little
+beside that: 3 to 20 minutes for a batch. gpui's lane is the longest, with a third of all errors, and
+decides the length; if it lags, its showcase's errors go to a second builder. Not certain are the new
+presets and the settings on iOS and Android, which depend on the runs, and the widgets of our own.
+Step 1 gives the first real figure, and the maintainer gets it with the second plan.
 
 **If it takes longer, the date moves, not the list.** Nothing is cut and nothing is put off. The
 order above puts what users see most first.
@@ -848,3 +865,4 @@ The second check that day:
 | C7 | a corrected text had no way to be closed; three checks came only at the end, so each builder would have been gone through twice | by its commit; per preset, with its part |
 | C14 | light or dark was not read on iOS and Android | it is |
 | §4 | the first comparison waited for the largest work | it comes first, with the values that need nothing new |
+| §4 | two builders at most, the connectors one after the other; ten weeks | four lanes side by side; one to two weeks, after what earlier releases really took |
