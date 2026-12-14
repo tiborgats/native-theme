@@ -73,25 +73,25 @@ toml = ["native-theme/toml"]
 # is on only with the `gpui-pre` feature. Caret: an exact pin in a library
 # would conflict with any consumer whose other dependencies want a later
 # snapshot.
-gpui = { package = "gpui-pre", version = "0.3.16", optional = true }
+gpui = { version = "0.3.0", optional = true }
 # A hard floor: the code and tests are of 0.13.0, which a fresh resolve of
 # `^0.13.0` takes anyway (as for 0.8.1:
 # docs/archive/todo_v0.7.0_gpui-kit-0.8.1-rationale.md, P1). A citation of
 # upstream lines names the version it was read at. No default features: the
 # engine comes from this crate's `gpui-pre` and `gpui-fast` features.
-gpui-component = { version = "0.13.0", default-features = false }
+gpui-component = { version = "1.0.0", default-features = false }
 # For gpui_base::Theme, ScrollbarTheme, ResizableTheme and
 # apply_system_reduce_motion (not re-exported), and the headless primitives
 # the `widgets` feature builds on (Tabs, the slider and progress parts).
 # No default features: the engine comes from gpui-kit and gpui-component.
-gpui-base = { version = "0.13.0", default-features = false }
+gpui-base = { version = "1.0.0", default-features = false }
 # The crate roots name GPUI through gpui-kit (`extern crate gpui_kit as gpui;`),
 # which re-exports whichever engine it is built on; the engine comes from this
 # crate's `gpui-pre` and `gpui-fast` features, which turn on gpui-kit's and
 # gpui-component's. No default features: the library needs neither gpui-kit's
 # component layer nor its assets, and leaves `x11` and `web-threads` to the
 # application's own gpui-kit dependency.
-gpui-kit = { version = "0.13.0", default-features = false }
+gpui-kit = { version = "1.0.0", default-features = false }
 # `gpui::RenderImage::new` takes `image::Frame`s, so an icon can be handed to
 # gpui already decoded instead of as bytes gpui decodes again in the
 # background. Pinned to the version both GPUI engines resolve (gpui-pre
@@ -122,7 +122,7 @@ native-theme-showcase-support = { path = "../../tools/showcase-support" }
 # test-support: `#[gpui::test]` and TestAppContext through the alias.
 # Its default features stay, so the showcase and every test build keep both
 # `x11` and the `gpui-pre` engine.
-gpui-kit = { version = "0.13.0", features = ["tree-sitter-rust", "test-support"] }
+gpui-kit = { version = "1.0.0", features = ["tree-sitter-rust", "test-support"] }
 # The OS readers and the watcher, so the showcase, tests/seams.rs and every
 # test build read the OS theme without the `native` feature named.
 native-theme = { workspace = true, features = ["native", "watch", "toml"] }
