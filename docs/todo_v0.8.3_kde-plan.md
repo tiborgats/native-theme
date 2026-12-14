@@ -10,7 +10,7 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 | question | answer |
 |---|---|
 | What single result could refute the design? | Two. *That corrected values bring the showcases nearer to Breeze:* the first comparison, after C3. *That each toolkit can draw a stated shadow within 1/255:* one small test per toolkit, before any widget uses it (T1 to T3). |
-| Are they first? | Yes: T1 to T3 are each lane's first work, C3 the core's third unit. |
+| Are they first? | Yes: T1 to T3 follow the lanes' small T0, C3 is the core's third unit. |
 | What waits for them? | The units that draw shadows wait for T1 to T3. The values that need the model's additions (C4) wait for the first comparison. |
 | What is built twice? | Nothing on purpose. What the showcases draw by themselves today moves into the crates. |
 | What runs side by side? | Four lanes on separate crates, one builder each; the facts, scripts and documents beside them without a builder. |
@@ -36,8 +36,9 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 
 | unit | what (specification) | size | agent, review |
 |---|---|---|---|
-| C1 | all additions of S §2 as types and fields that nobody fills; `states` with its set; snapshots show no change | M | `implement`; `review` (public API) |
+| C1 | all additions of S §2 as types and fields that nobody fills, with patches and theme file keys; `states` with its set, which no snapshot shows; `StatusBusy`'s icon name; in the snapshots only new empty entries appear, no line changes | M | `implement`; `review` (public API) |
 | C2 | `docs/value-findings.toml` for KDE, its generator and the comparing test (S §5, 1) | M | `implement` |
+| T0 | in each connector, before C3's values reach it: a line on one edge, a missing least width and a stated tooltip shadow no longer cost the theme (G1's and I2's part on C10), and the test that maps every preset in every context (E1, I2, G1). A one-edge line may be drawn on that edge later, but never fails | S each | the lanes' builders; the session |
 | C3 | the values that need no addition (S §3.1), each group as the specification keeps them together; the snapshots; **the first comparison with Breeze** (S §6) | L | `implement`; `preset-validator` and `review` |
 | T1 | gpui: G1's shadow test on both engines | S | `implement` |
 | T2 | egui: O1 and O2 | S | `implement` |
@@ -45,7 +46,8 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 | A1 | `scripts/check_known_errors.py` with its self-test, the classes in `docs/todo.md`, the gates, the citation check, the hard semver check (S §5, 2 to 6) | M | `implement`, no cargo but the last |
 | A2 | the layout dump of the three showcases under `kde-breeze`; the exceptions with a `?` settled | S | `worker` |
 
-C1 goes in first, within hours: every lane waits for its names. A lane that has finished its test goes on with
+C1 goes in first, within hours: every lane waits for its names. T0 is each lane's first work, and C3 merges after
+it: today a line on one edge makes the whole gpui theme fail. A lane that has finished its test goes on with
 the units of its part that wait for nothing.
 
 **Stop and think** after step 1, if the comparison shows a difference that no row explains, or if a test of T1
@@ -56,7 +58,7 @@ not a question to the maintainer unless a decision of the rationale falls.
 
 | lane | order |
 |---|---|
-| core | C4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · C5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · C6 reader and detection errors by their rows (S §3.3) **M** · C7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · C8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
+| core | C4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · C5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · C6 reader and detection errors by their rows (S §3.3) **L** · C9 backlog 5727 **M** · C7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · C8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
 | gpui | G1, G2, G4, G5, G6 → G3, G7, G10, G11 → G8, G9, G13, G14 → G12, G15, G16 → G17, G18 |
 | egui | E1, E8, E5, E4, E3 → E10, E2, E6, E9, E7 → E11, E12, E13, E17, E18, E21 → E14, E15, E16, E19 → E20 |
 | iced | I1, I3, I6, I7, I12 → I2, I4, I5 → I8, I9, I10, I11 → I13, I14, I17, I16 → I15, I18, I19, I20 |
@@ -70,7 +72,8 @@ not a question to the maintainer unless a decision of the rationale falls.
 - An error found on the way gets its release by C1's rule and, if it is 0.8.3, a line in the lane's table.
 
 **Step 3: together.** The second comparison with Breeze; the window capture of KWin's title bar, announced first;
-the other six presets' snapshots and pictures read for changes no row explains; what is left over, fixed.
+the other six presets' snapshots and pictures read for changes no row explains; the contrast report over all
+presets and palettes (backlog 3649); what is left over, fixed.
 
 **Step 4: the close-out** (§4).
 
@@ -87,16 +90,18 @@ the other six presets' snapshots and pictures read for changes no row explains; 
 
 ## 4. The close-out
 
-1. `check_known_errors.py` finds nothing open for 0.8.3. What ended as `[toolkit]`, `[unknown]`, `[wish]` or *no longer
+1. `check_known_errors.py --version 0.8.3` finds nothing open. What ended as `[toolkit]`, `[unknown]`, `[wish]` or *no longer
    true* is listed for the maintainer.
 2. Dependencies refreshed, with a `--commit` run after it.
 3. Documents: CHANGELOG (first what moves in layouts; how many of KDE's values have no source; which presets are
    corrected later and in which release; the sentence of 0.8.0 that was untrue), README, release notes, ROADMAP,
    the platform-facts cells of kde.md's section 6.
-4. Version 0.8.3. A check of the whole difference by one `design` agent. Compatibility run and full check, CI green.
-5. The asset run, with the desktop unlocked and untouched for some minutes; then the full check on the release commit.
-6. The specification, this plan and the KDE fact files move to `docs/archive/`. The rationale and the other fact files
-   stay until 0.8.5.
+4. The specification and this plan move to `docs/archive/`, with the two KDE fact files; the check finds them there. The
+   rationale and the other fact files stay until 0.8.5.
+5. A check of the whole difference by one `design` agent. Version 0.8.3, which makes the comparing test strict.
+   Compatibility run, full check, CI green.
+6. The asset run, with the desktop unlocked and untouched for some minutes; then the release commit, and on it the full
+   check and CI. Nothing changes the tree after it.
 7. **The maintainer approves the release.** Only then `scripts/publish_release.sh`.
 8. Lane branches, worktrees and their build folders removed; `sweep-target.sh`; `v0.8.4-rc1` from `main`.
 
@@ -108,7 +113,7 @@ take a slot or an agent from 0.8.3.
 
 ## 6. Size and time
 
-C1 to C8, T1 to T3, A1, A2 and the lanes' 59 units are some 70 pieces of work, about 20 a lane. 0.8.2's move to egui
+C1 to C9, T0 to T3, A1, A2 and the lanes' 59 units are some 70 pieces of work, about 20 a lane. 0.8.2's move to egui
 0.38 took about an hour and a half for each unit, with its reviews, checks and CI. Four lanes that share two build slots
 therefore need **about four to seven days**. This is an estimate from one earlier case. The end of step 1 gives a measured
 figure, and the maintainer gets it then.

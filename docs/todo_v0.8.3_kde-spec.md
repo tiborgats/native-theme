@@ -42,7 +42,11 @@ Rules for every lane:
 ## 2. The model's additions
 
 All are new fields, methods or types. The fact files of the other platforms were asked first
-whether their values fit, since a released field stays.
+whether their values fit, since a released field stays. Each comes with its patch, its place in
+theme files (a new optional key), its line in the snapshots and in `docs/property-registry.toml`.
+`spacing_scale` scales `menu.check_column_width` as it does paddings, and none of the other new lengths;
+`segment_gap` may be negative, so it gets the `finite` check and not the one for sizes. `marks` and
+`layout.overscroll` can be patched too.
 
 ### 2.1 Which required numbers the theme does not state (C5)
 
@@ -69,7 +73,9 @@ all stated, as today), and the answer needs the comparison anyway.
   exactly the default. A transform does too, where it changes the value.
 - The default is one constant per variant, the same for every preset. Its documentation names the
   platform that states it and says that the preset in hand states none.
-- 0.8.3 adds the variants for the numbers KDE's NO SOURCE rows name; 0.8.4 and 0.8.5 add theirs.
+- 0.8.3 adds two variants, for the numbers KDE does not state (KDE D21, D22, U59, U60): `SpinnerStrokeWidth`,
+  default 2, and `SpinnerMinDiameter`, default 16, both libadwaita's (its spinner of 16 px has a ring of 2).
+  0.8.4 and 0.8.5 add theirs.
 - A connector that finds `false` takes the toolkit's own value where the toolkit has one, and the
   default otherwise.
 
@@ -81,9 +87,11 @@ pub enum SpinnerKind { Arc, Spokes, Icon }
 ```
 
 `SpinnerWidget` gets `kind: Option<SpinnerKind>`, `None` where nothing is stated (drawn as today).
-KDE states `Icon`: the icon theme's busy icon (`process-working-symbolic`, role `StatusBusy`), 32 px, in
-the text colour, one turn in 2000 ms (KDE B9, D21; K68, K69). The connectors load it by its role
-through the icon loader the theme names, and fall back to their arc where the theme has none.
+KDE states `Icon`: the icon theme's cog, `process-working-symbolic`, 32 px, in
+the text colour, one turn in 2000 ms (KDE B9, D21; K68, K69). The role `StatusBusy` loads that name
+first from now on, instead of a still picture of three dots (backlog 544; in C1, so the lanes find it).
+The connectors load the role through the icon loader the theme names, and fall back to their arc
+where the theme has none.
 Spokes (macOS, iOS) and the ring under an arc (GNOME) are drawn in 0.8.4 and get their own fields
 then; the variant exists now so that the enum says what it will hold.
 
@@ -118,7 +126,9 @@ pub struct Marks { pub check: Option<MarkShape>, pub mixed: Option<MarkShape>, p
 the same holds for the check marks. `arrow` points down; the others are turned from it, the one to the
 right mirrored from right to left. Size, colour and stroke width stay each part's `IconStyle`
 (`checkbox.checkmark`, `combo_box.chevron`, `menu.submenu_arrow`, the expander's arrow), all of which exist;
-KDE states the missing values (K43, K44). KDE: check K36, mixed K37, arrow K42. A platform whose mark is a filled outline or
+KDE states the missing values: the check mark's `size` 16, since K36 and K37 count in the box of 16, with a
+stroke of 2; every arrow's `size` 10 with a stroke of 1 (K42), their colours K43 and K44. The sorted
+header's arrow takes the combo box chevron's size and stroke. KDE: check K36, mixed K37, arrow K42. A platform whose mark is a filled outline or
 a font's glyph gets a variant of its own in 0.8.4, and one whose controls differ an override at the
 part.
 
@@ -140,14 +150,17 @@ preset fills them. `kde-breeze` states:
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
 | `dialog.entrance`, with the new `entrance_distance: Option<f32>` and `entrance_transition: Option<Transition>` | `FadeRise`, 36 px, 200 ms | K62 |
-| `timings` | tooltip and submenu; `tooltip_reshow_ms` is the window of 2000 ms, and the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it | K82, K83 |
+| `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it | K82, K83 |
 
 `emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
 it one (K58). `Timing` gets `QuadInOut`; ease-out and ease-in cubic are exact Bézier curves.
 
 The user's `AnimationDurationFactor`, which the reader reads already, multiplies every duration Breeze
 and Kirigami multiply by it, not the spinner's and the striped bar's (K56, K68), when the theme is
-resolved; 0 makes them 0. Reduced motion sets them to 0 as well, so a connector asks one thing only.
+resolved. A factor of 0 is `MotionPreference::None`, which sets every stated transition to 0 already.
+`MotionPreference::Reduced` stays as it is: KDE has no such setting. Under `None` the spinner stands still
+(K68). The striped bar does so too, although Breeze's would go on (K56): `None` can also be an application's
+or another system's wish for no motion, and a still striped bar is still understood. The citation says so.
 The connectors take the stated durations where their toolkit lets them (each lane's document says where).
 
 ### 2.6 Small fields
@@ -172,8 +185,11 @@ The arrows of trees, spin boxes and sorted headers have no part of their own. Th
 which `ListWidget::ascending_arrow_up: Option<bool>` says. A sheet takes the card's shadows (K15) and a toast
 the popover's (its own, K17, is a little stronger).
 
-Not taken into the model: a modal drawer's edge shadow (K16), which no toolkit widget we theme draws, and how far a
-notch of the wheel scrolls (K77 to K79), which is behaviour and no look. Both go to the backlog as wishes.
+Not taken, each with a line that says so in `docs/value-findings.toml` (§5): a modal drawer's edge shadow (K16),
+which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do otherwise than Qt Widgets'
+(K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
+takes the focus first (K35), behaviour and no look; KWin's own animation of a shadow (K64); the line
+round a found setting (K72), which no toolkit widget draws. K16 and K77 to K79 go to the backlog as wishes.
 
 ## 3. The core lane: preset, reader, detection
 
@@ -186,7 +202,8 @@ Every row of kde.md and kde-more.md that §1 names, through `docs/value-findings
   of 4.5; the combo box's height, paddings, line and shadow; the slider's groove, fill, pill and 18 px
   handle; the progress bar's groove, outline and radius.
 - **A part gets its own value before a shared one changes.** After `window_border` is corrected the
-  combo box, the tooltip, the window's frame and the dialog need lines of their own (KDE B4, B6, B16).
+  combo box, the tooltip and the window's frame need lines of their own (KDE B4, B6; B16 for the frame
+  alone, as the dialog is Kirigami's, below).
 - **A derived value keeps Qt's 16-bit steps** where the 8-bit sum is off by one (kde.md, section 7).
 
 KDE's segmented control follows kirigami-addons' `SegmentedButton` 1.16.2 whole (C12; K18 to K35): no track,
@@ -209,9 +226,17 @@ function gets its source (C7, checks 2 and 3).
 
 ### 3.2 Derived from the user's scheme (C4)
 
-KDE R1 and R3 to R9, D11, B2, B3, B9, D39: each is computed from the set the reader already reads, by
-the same function the preset uses for Breeze's own colours, so that Breeze through the reader gives
-exactly the preset. That equality is a test. `kwinrc` is one more file read and watched (R9).
+| what | from |
+|---|---|
+| KDE R1, R3 to R9, D11, D30, D39, B2, B3, B9, B16 | their rows |
+| the segmented control, K21 to K24 and K32 | the Window set |
+| arrows K43, K44; stripes K56; the sidebar's line S2; the card's second shadow K14 | their rows' formulas |
+
+Each is computed by the same function the preset uses for Breeze's own colours. The reader has to read more
+for it: `[Colors:Button] DecorationHover` (D39), `[Colors:Header][Inactive]` (R1, B17), `[Colors:Window]
+BackgroundAlternate` (K21), the amounts of `[ColorEffects:Disabled]` (R3, R5), and `kwinrc`, which is also
+watched (R9). Two tests: Breeze through the reader gives exactly the preset; and under a second scheme, in which
+every colour differs from Breeze's, none of these values is Breeze's.
 
 **A background window under a scheme that recolours it** (backlog 604): where
 `[ColorEffects:Inactive]` is enabled the reader keeps its three effects (intensity, colour,
@@ -222,9 +247,10 @@ effects use already; no code is taken from KColorScheme (its licence).
 
 ### 3.3 Other reader and detection errors
 
-By their rows: backlog 544, 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 5727, 5915 and
-limits L151, L232. One rule decides dark or light everywhere (5915): the reader's, so
-`detect::system_is_dark` calls the same function.
+By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 5295 (the window buttons' roles),
+5915 and limits L151, L232. Their missing facts are kde-more.md's section 8. One rule decides dark or light
+everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. Backlog 5727 is a unit
+of its own, as it holds several unlike things.
 
 **Font rendering** (backlog 31): KDE writes the user's choice to `kdeglobals` `[General]`
 (`XftAntialias`, `XftHintStyle`, `XftSubPixel`) and hands it to fontconfig. The reader fills
@@ -257,8 +283,8 @@ pixels wide.
 
 **What a connector does.** It draws every layer of every part that states some, from the back to the
 front, under the part. The part's own box is cut out of every outer layer, so that a translucent fill
-shows no shadow. Where a theme states no shadow the toolkit's own stays; where it states an empty
-list none is drawn. Where one shadow of the toolkit cannot come within 1/255 of the layer, several
+shows no shadow. Where a theme states no shadow the toolkit's own stays; where it states that
+there is none (the bit `SHADOWS` set and no list) none is drawn. Where one shadow of the toolkit cannot come within 1/255 of the layer, several
 do, or a mesh of our own.
 
 **Test, in each connector:** a part with one layer (blur 0, 4 and 24; spread 0 and 2; offset 0 and 3),
@@ -268,29 +294,39 @@ connector uses.
 
 ## 5. The release check (C7)
 
-1. **`docs/value-findings.toml`**, one entry per final value: `row` (`"KDE D17"`), `preset`, `scheme`,
-   `at` (the property's path as the snapshots write it, with the state), `context` where it is not the
-   usual one, `value` (`"none"` and `"unstated"` are values) and `source`. `scripts/generate_value_findings.py`
-   makes the entries from the fact files' tables once; what it cannot read it prints, and those are
-   written by hand. A test in `native-theme` resolves the preset and compares every entry. An entry
-   that disagrees is open; the test prints the open ones and fails only where an entry cannot be
-   read.
-2. **`scripts/check_known_errors.py`** reads `docs/value-findings.toml`, the test's list of open
-   entries, `docs/todo.md`, `docs/showcase-exceptions.toml` and the fact files, and fails where an
-   entry of the version in `Cargo.toml` or an earlier one is open, where an entry has no class, where a wrong
-   row of a preset of this release is not in the list, or where an entry vanished from
-   `docs/todo.md` since the last release without its line in `docs/archive/todo_closed.md`. With
-   `--form` it checks only the form and prints the numbers. With `--self-test` it runs its own
-   cases, as the other check scripts do.
-3. **Where it runs:** whole in `check_release.sh`'s full run, in `publish_release.sh` before the tag and
-   in `publish.yml`'s gate; with `--form` in `--quick`, `--commit` and CI.
-4. **The classes in `docs/todo.md`:** `[error 0.8.3]`, `[error 0.8.4]`, `[error 0.8.5]`, `[measure …]`
+1. **`docs/value-findings.toml`**, one entry per final value: `row` (`"KDE D17"`), `release`, `preset`,
+   `scheme`, `at` (the property's path as the snapshots write it, with the state), `context` where it is not the
+   usual one, `value` (`"none"` and `"unstated"` are values) and `source`; and one `[[not_taken]]` with `row` and
+   `reason` for each row that gets no value. `scripts/generate_value_findings.py` makes the entries from the
+   fact files' tables once; what it cannot read it prints, and those are written by hand.
+2. **The comparing test** in `native-theme` resolves the preset and compares every entry. It prints the open
+   ones, and **fails for each open entry whose release is not later than the crate's own version**
+   (`CARGO_PKG_VERSION`). So nothing has to carry a list from one program to another: the commit that sets the
+   version to 0.8.3 turns every test run red while an 0.8.3 entry is open, in the full check, in CI and
+   in the CI that `publish.yml` runs before it uploads.
+3. **`scripts/check_known_errors.py`** reads `docs/todo.md`, `docs/showcase-exceptions.toml`,
+   `docs/value-findings.toml` and the fact files (in `docs/` or, after a release, in `docs/archive/`). It fails where:
+   - an `[error]` or `[measure]` of this version or an earlier one is open, or an entry has no class;
+   - a row with the verdict WRONG, UNSTATED, CHOICE or NO SOURCE, of a preset of this release, has neither an entry
+     nor a `[[not_taken]]`;
+   - an entry is gone from `docs/todo.md` since the last release and has no line in `docs/archive/todo_closed.md`;
+   - the number of values without a platform source in the CHANGELOG's entry is not the counted one.
+
+   It prints every entry that since the last release became `[toolkit]`, `[unknown]` or `[wish]`, was closed as *no
+   longer true*, or got a later release than it had. The version is `Cargo.toml`'s, or `--version 0.8.3`
+   while the work goes on. `--form` checks only the form and prints the numbers; `--self-test` runs its own cases.
+4. **Where it runs:** whole in `check_release.sh`'s full run, in `publish_release.sh` before the tag and in
+   `publish.yml`'s gate, which fetches the last release's tag for it (the gate's checkout has no history);
+   with `--form` in `--quick`, `--commit` and CI.
+5. **The classes in `docs/todo.md`:** `[error 0.8.3]`, `[error 0.8.4]`, `[error 0.8.5]`, `[measure …]`
    with the same numbers, `[toolkit]`, `[unknown]`, `[wish]`, instead of today's tags. The rows of
    limits.md marked NEW and the exceptions that are errors get an entry there first. A script writes
    the classes from the fact files.
-5. **`check_preset_citations.py`** refuses `(uncited)` in a corrected preset and a shared default without a
-   citation where it is used; the list of corrected presets stands in the script: `kde-breeze` now.
-6. **`cargo semver-checks`** fails for a patch version instead of warning (C6).
+6. **`check_preset_citations.py`**, in a corrected preset (the list stands in the script: `kde-breeze` now):
+   refuses `(uncited)`; refuses a shared default without a citation where it is used; allows `no platform
+   source`, with its reason, only beside a value left unstated, beside "none" or beside one made by a rule of the
+   rationale's C2.
+7. **`cargo semver-checks`** fails for a patch version instead of warning (C6).
 
 ## 6. The comparison with Breeze
 

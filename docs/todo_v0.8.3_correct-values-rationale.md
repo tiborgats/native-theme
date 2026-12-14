@@ -10,8 +10,7 @@ errors (§1.4). The widened parts were checked once more (`design`) and the find
 again at the maintainer's request on 2026-12-14, against the code and the platforms' current
 versions, and a second time that day, when the rows the first checks had passed over were read; §7
 lists what both changed. **Split into three releases the same day, at the maintainer's word** (C1):
-0.8.3 corrects KDE, 0.8.4 the other desktops, 0.8.5 iOS and Android. No specification, plan or code
-exists.
+0.8.3 corrects KDE, 0.8.4 the other desktops, 0.8.5 iOS and Android. No code exists.
 
 The values themselves are in the fact files, not here: every row has the value today, the value
 the source gives, the source's line and the visible effect. This document says what went wrong,
