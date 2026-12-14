@@ -106,7 +106,7 @@ pub fn button_flat(r, checked: bool) -> Mapped<impl Fn(&Theme, button::Status) -
 pub fn link(r, visited: bool) -> Mapped<impl Fn(&Theme, button::Status) -> button::Style + ..>;
 pub fn button_background(r) -> ..;  // as iced's `button::background`
 pub fn checkbox_status(r, status: StatusRole) -> ..;      // and progress_bar_status, container_status
-pub enum StatusRole { Accent, Success, Warning, Danger }   // non-exhaustive
+pub enum StatusRole { Accent, Secondary, Success, Warning, Danger }   // non-exhaustive
 // widgets
 pub fn popover(r, content) -> Mapped<El>;   // and status_bar, tool_bar, card, dialog, tooltip_box
 pub fn close_button(r, on_press: M) -> Mapped<El>;
@@ -118,8 +118,7 @@ pub fn close_button(r, on_press: M) -> Mapped<El>;
   `tooltip.panel`) with its padding and text colour. The status bar's line is so drawn at the top alone (B19). iced's `Tooltip`
   takes `tooltip_box` as its content with `container::transparent` as its style.
 - The status classes take the widget's own geometry and `colors.accent`, `.success`, `.warning`, `.error`: fill and foreground.
-  `progress_bar::secondary` and `container::secondary` take `colors.window.foreground_muted`. `container::rounded_box` takes the
-  `card.container`.
+  `Secondary` is `colors.window.foreground_muted` with `colors.window.background` on it. `container::rounded_box` becomes `card`.
 - `close_button` is a flat button with the icon of the role the showcase uses, in `button.label(NONE; variant=Flat)`'s colour. The
   README tells an application to put it in the card's head instead of `Card::on_close`, whose closure reads the default class.
 - **1005:** the connector letters a status fill in `foreground`. It is right as soon as the core settles that this is the text on the
@@ -182,7 +181,7 @@ nothing; a tool button is passed over. *Waits for:* I1; `button_takes_focus` (§
 *Ends:* limits L74, L126 (sliders), L142 (slider); backlog 558 (the handle).
 
 ```rust
-pub struct Slider<'a, T, M>;   // new(r, range, value, on_change), vertical(), step(), on_release(), enabled(bool),
+pub struct Slider<'a, T, M>;   // new(r, range, value, on_change), vertical(), step(), shift_step(), on_release(), enabled(bool),
                                // ticks(impl IntoIterator<Item = T>), id()
 ```
 
@@ -191,7 +190,7 @@ pub struct Slider<'a, T, M>;   // new(r, range, value, on_change), vertical(), s
   else the ring goes round the whole slider.
 - A mark is `slider.tick_length` long and as wide as `slider.tick`'s least width, 1 px where none is stated (U51: a 1 px line), in
   `slider.tick`'s fill. Without a stated fill no mark is drawn.
-- Keys: arrows by a step, Page Up and Down by ten, Home and End.
+- Keys: arrows by `step`, Page Up and Down by `shift_step` (both named as iced's slider names them), Home and End.
 
 *Tests:* quads per state in both directions; a mark under each value at the handle's centre; keys; a disabled slider answers nothing.
 *Waits for:* I1. The ticks' colour is on no fact row. **M**
@@ -209,8 +208,8 @@ pub struct TextArea<'a, M, R>;    // new(r, &'a text_editor::Content<R>), on_act
 style gets a transparent `value` and `selection`, so it paints neither text nor caret nor selection. We paint them: the value with
 our own `text::Paragraph` in the same font and size; the caret at `Paragraph::grapheme_position` of
 `text_input::State::cursor`; the selection behind the text; and the selected text a second time in
-`colors.text_selection.foreground`, clipped to the selection. The scroll offset is computed by the rule iced documents by its
-behaviour: the caret stays 5 px inside the right edge.
+`colors.text_selection.foreground`, clipped to the selection. The scroll offset has to equal iced's own, which keeps
+the caret 5 px inside the right edge (`measure_cursor_and_scroll_offset`), or a click would miss its letter.
 
 **Area: settings of iced's `TextEditor`.** Its `Highlighter` gives each piece of text a colour
 (`TextEditor::highlight_with`). Ours gives the text colour, and the selected colour between the two ends of `Content::cursor`. So
@@ -281,8 +280,8 @@ opens upwards near the window's foot; keys; disabled. *Waits for:* I1, I6, I7; t
 
 ## I9 — Menu
 
-*Ends:* backlog 2074 (iced's part), 2445 (the arrow), 3606 (the menu bar's text); limits L134, L144 (menu bar titles); exceptions 182,
-189, 196, 203, 209, 221, 227, 236. Already right: 2102. `styles::menu`, `styles::aw::menu` and the showcase read `menu.panel`'s
+*Ends:* backlog 2074 (iced's part), 2102, 2445 (the arrow), 3606 (the menu bar's text); limits L134, L144 (menu bar titles); exceptions 182,
+189, 196, 203, 209, 221, 227, 236. 2102 is right already: `styles::menu`, `styles::aw::menu` and the showcase read `menu.panel`'s
 stroke first and the popover's only where it has none; only the preset's value (D30) is missing.
 
 ```rust
@@ -306,7 +305,7 @@ pub fn bar<'a>(r, menus: Vec<(El<'a>, Vec<Entry>)>) -> Mapped<iced_aw::MenuBar<'
   `menu.check_style` `Indicator` the row draws I13's whole box or circle (K40), and every row keeps `menu.check_column_width` (K41);
   with `Mark` the bare mark.
 
-*Decided:* iced_aw's menu stays under rows of ours; a menu of our own would be iced_aw's 2,700 lines of placing again for one shadow.
+*Decided:* iced_aw's menu stays under rows of ours; a menu of our own would be iced_aw's 3,600 lines written again for one shadow.
 *Tests:* the panel's left edge is its title's; a separator's room; each state of a row and its shortcut; the shadow's pixels outside the
 panel for a menu and an open submenu. *Waits for:* I1, I4; `marks`, `check_style`, `check_column_width` for the last point. The
 separator's margin is on no KDE row. O6 first. **L**
@@ -322,7 +321,8 @@ pub struct SideBar<'a, M, R>;  // the same, with icons and sections; width()
 ```
 
 - `TabBar` is the showcase's `tab_row` with `tab_indicator` and `tab_flares` inside: padding, least size, gap and corners from
-  `tab.*`, selected and hovered together. A focused tab has its ring inside the tab; arrows move, as in iced_aw nothing does.
+  `tab.*`, selected and hovered together. A focused bar rings its selected tab, inside the tab; the
+  arrow keys move the selection.
 - `SideBar`: rows as I11's, with `sidebar.item`, `.item_label` and `.item_icon` (U21: outline and translucent fill), the panel by
   I1, so its line is one edge (S2). `sidebar.width` where the theme states one, else the application's.
 - Choosing a tab moves nothing (K57).
@@ -363,7 +363,8 @@ edge. **S**
 
 ## I13 — Marks; check box, radio button, switch
 
-*Ends:* backlog 191, 2478, 55, 558 (indicators), 821 and 965 (iced's part, see below); limits L142 (radio button); exceptions 670, 951, 972.
+*Ends:* backlog 55, 191, 2478, 558 (indicators), 821 (iced's part, see below); limits L142 (radio button); exceptions 670, 951, 965,
+972.
 
 ```rust
 pub fn mark<'a>(shape: &MarkShape, style: &IconStyle, turn: Turn) -> El<'a>;   // Turn: Down, Up, Left, Right
@@ -469,8 +470,8 @@ above is a proposal and the rows stay open. iced_aw draws the buttons inside the
 
 ## I20 — The layout dump; trials for `[toolkit]`
 
-*Ends:* exceptions 148, 167, 409, 474, 569, 644, 711, 717, 738 by the dump; 174, 267, 424, 548, 615, 662, 698, 723, 869, backlog 31 and
-limits L119 by a trial each.
+*Ends:* by the dump exceptions 148, 167, 409, 474, 569, 644, 711, 717, 738; by a trial each exceptions 174, 267, 424, 548, 615, 662, 698,
+723, 869, backlog 31 and limits L119.
 
 - **The dump** of the three showcases under `kde-breeze` after the values and the units above. 409, 474 and 569 are sums and should
   be gone. For the others no cause on iced's side was found by reading: `switch.label_gap` is drawn. Each key left over gets its
@@ -504,7 +505,7 @@ limits L119 by a trial each.
 
 ## All rows
 
-Of the rows whose `release` names 0.8.3, **91** touch iced: 33 of backlog.md, 26 of limits.md, 32 of exceptions.md.
+Of the rows whose `release` names 0.8.3, **98** touch iced: 33 of backlog.md, 26 of limits.md, 39 of exceptions.md.
 
 | rows | unit |
 |---|---|
@@ -543,8 +544,9 @@ they are 0.8.4's and 0.8.5's. 4562: `combo_box_padding` keeps the arrow's column
 `frame_enabled`. 2102: see I9. 1649: 1 px is KDE's.
 
 **How it was counted.** A script took every table row whose last column holds `0.8.3` and split them by whether the row says "iced":
-@NAMED@. The others were read one by one. Added, since iced draws the part or shows the difference: @ADDED@. Left out: exceptions 493,
-560, 797, 804, 862 and others whose cause is gpui's alone. A second script compared this table with that list: none missing, none extra.
+25, 23 and 15 do. The others were read one by one. Added, since iced draws the part or shows the difference: backlog 55, 177, 558, 2214, 2445, 3737, 3815, 4220;
+limits L176, L218, L231; 24 exceptions. Left out: exceptions 493,
+560, 769, 775, 797, 804, 831 and 862, whose cause is gpui's alone. A second script compared this table with that list: none missing, none extra.
 
 Rows that repeat each other: L124 = L165 = 5936, L131 = 1999, L132 is in 3606, L139 = 3635, L231 = 493, 993 = 400, 965 = 821,
 L118 and L144 are in no other row.
@@ -559,8 +561,7 @@ L118 and L144 are in no other row.
 - **1005 is named and not decided:** is `StatusColors::foreground` the text on the fill or beside it, and where does the other go? This
   connector reads it as the text on the fill.
 - **Values on no row:** the colour of a slider's ticks, the room round a menu's separator, the looks of I19.
-- **`spinner.diameter`** has to become 32 (K69) while `min_size` of the control is 36; §2.2 says 32, so the control's size is
-  stated nowhere.
+- **The spinner's control** is 36 px with the icon of 32 in it (K69). §2.2 states the 32; the room round it is stated nowhere.
 
 ## Open
 
@@ -577,4 +578,4 @@ L118 and L144 are in no other row.
 | O9 | whether whole line boxes make 267, 548, 615, 662 and 723 go, and bring the labels nearer to Breeze's | the dump with the line box rounded, and Breeze's sheet |
 | O10 | that a renderer's default font and size cannot change while it lives | look for a second way through `iced::window::open`; else `[toolkit]` |
 | O11 | that hinting and LCD text are out of reach | one text through `graphics::text::Renderer::fill_raw` with a buffer whose attributes carry `DISABLE_HINTING`. That works for a text of ours, not for iced's widgets; then `[toolkit]` |
-| O12 | that the title bar's colour is out of reach: winit 0.30.13 was searched for a call, and only `set_theme` was found | under X11 KWin's property `_KDE_NET_WM_COLOR_SCHEME` set from outside on a showcase window; if it works, whether a crate sets it without `unsafe`. Wayland's way needs a raw handle |
+| O12 | that the title bar's colour is out of reach: winit 0.30.13 was searched for a call, and only `set_theme` was found | under X11, whether KWin takes a colour scheme from a property of the window (to be looked up in KWin's source; not read here), set from outside on a showcase window; if so, whether a crate sets it without `unsafe`. What Wayland offers was not read |

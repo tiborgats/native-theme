@@ -22,8 +22,9 @@ that added this document), exceptions 182.
 [exceptions.md](todo_v0.8.3_correct-values-facts/exceptions.md) and
 [limits.md](todo_v0.8.3_correct-values-facts/limits.md), and every row of
 [kde.md](todo_v0.8.3_correct-values-facts/kde.md) and
-[kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md) whose verdict is WRONG, CHOICE (as the
-rationale's C2 settles it) or NO SOURCE (as C5 settles it). Of a row with several releases only
+[kde-more.md](todo_v0.8.3_correct-values-facts/kde-more.md) whose verdict is WRONG, UNSTATED (unless
+§2 says it is not taken into the model), CHOICE (as the rationale's C2 settles it) or NO SOURCE (as C5
+settles it). Of a row with several releases only
 the part KDE needs is built. A row with a `?` is settled first, by the layout dump of the three
 showcases under `kde-breeze`.
 
@@ -176,7 +177,7 @@ notch of the wheel scrolls (K77 to K79), which is behaviour and no look. Both go
 
 ### 3.1 The preset's values
 
-Every WRONG, CHOICE and NO SOURCE row of kde.md and kde-more.md, through `docs/value-findings.toml`
+Every row of kde.md and kde-more.md that §1 names, through `docs/value-findings.toml`
 (§5). Three rules from the fact file:
 
 - **Values that belong together change together:** the 16 px check box with its gap of 6 and corners
@@ -198,8 +199,8 @@ the segments' own lines, the chosen segment pale grey in a blue line with normal
 | spinner | Kirigami's `BusyIndicator` | Breeze draws none for Qt Widgets; `KBusyIndicatorWidget` (K70) is a widget beside the style |
 | window frame | KWin | K6 |
 
-`colors.shadow` is black at the strongest alpha of the menu's layers, the same in both schemes (K5); no
-part of KDE draws from it any more. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
+`colors.shadow` is black at the strongest alpha of the menu's layers, the same in both schemes (K5). No
+part of KDE draws from it any more; gpui's scrim does today and changes to `colors.scrim` with it (its G12). `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).

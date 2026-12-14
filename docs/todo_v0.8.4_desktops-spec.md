@@ -48,7 +48,7 @@ accept and draw), C13 (errors below the widget; the Windows title bar), C14 (mac
 notice), so what is known of 14 is what its earlier runs hold. The Windows Community Toolkit is read at v8.2.251219: its
 repository has only previews of 8.3 among its tags, while C2 says that 8.3 is out. Unit F1 looks at
 NuGet and settles it. Compared between 2.5.1 and 2.7.2 for this document: the font code C3 needs and the
-resource files of check box, combo box, text box and tab; all six are identical.
+resource files of check box, combo box, text box and tab; all five are identical.
 
 ## 2. Additions to the model
 
