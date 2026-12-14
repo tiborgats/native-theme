@@ -8,10 +8,16 @@ of [backlog.md](todo_v0.8.3_correct-values-facts/backlog.md), [limits.md](todo_v
 
 **What was read.** The connector as it is on this day, and gpui-component 0.13.0, gpui-base 0.13.0, gpui-pre 0.3.16
 and gpui-pre-wgpu 0.3.16. Below, *component*, *base* and *gpui* name the first three. Nothing was built or run: every
-means is read from the source, and what reading could not settle stands under *Open*. GPUI Fast 0.1.22 was not read;
-each unit is tested on both engines.
+means is read from the source, and what reading could not settle stands under *Open*. Of GPUI Fast 0.1.22 only the
+signatures of the calls that name it were read; each unit is tested on both engines.
 
 **What holds for every unit.**
+
+- A part that answers the pointer is drawn by G1's `PartFrame` with its three looks; no unit picks a look in another
+  way.
+- The widget that draws a part obeys its `transition`, in its own unit. Under `App::reduce_motion` nothing moves,
+  whatever the theme states: base's transitions then finish at once (`motion.rs`, `ReducedMotion::Finish`, the
+  default).
 
 - A widget of ours is drawn from the installed theme, and without one falls back to component's, as
   `widgets::Checkbox` does today. Each gets a `…Look` type with `of(&ResolvedTheme, …) -> Mapped<Self>`, as the others
@@ -28,49 +34,114 @@ each unit is tested on both engines.
 
 | unit | what | size | waits for |
 |---|---|---|---|
-| G1 | the box of a part: fill, lines per side, shadows | L | nothing |
-| G2 | small corrections | M | nothing; 1005 for the core's values |
+| G1 | the box of a part: fill, lines per side, shadows, looks; the marks; the tooltip's panel | L | nothing |
+| G2 | small corrections | M | G1's first step, which works in the same file; `StatusForeground` for 1005 alone |
 | G3 | button | L | G1; `toolbar.button_takes_focus` for 2214 alone |
-| G4 | text fields | M | nothing; 2502 for a field and a fact |
+| G4 | text fields | M | G1; `marks.arrow` for the number field, `colors.spelling_error` |
 | G5 | splitter, dock, settings | M | nothing |
-| G6 | scroll bar, its room, the wheel | M | nothing; `layout.overscroll` for the last step |
-| G7 | list rows and tables | M | G6; `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` |
-| G8 | drop-downs | L | G1, G6, G7's row; `marks.arrow` |
-| G9 | menu, menu bar, context menu | L | G1, G6; `menu.submenu_arrow`, `check_style`, `check_column_width`, `marks` |
-| G10 | expander | S | `marks.arrow`; KDE D9, D24 |
-| G11 | icons | L | `IconColors` (shared §3.4) for 493 alone |
-| G12 | dialog, sheet, toast, flat buttons inside component's widgets | L | G1, G3, G4, G6; `dialog.placement`, `entrance_*`, `button_icons` |
+| G6 | scroll bar, its room, the wheel | M | nothing; `layout.overscroll` and `scroll_chaining` for the last step |
+| G7 | list rows and tables | M | G1, G6; `list.grid_shown`, `alternate_rows`, `ascending_arrow_up`, `marks.arrow` |
+| G8 | drop-downs | L | G1, G6, G7; `combo_box.list`, `max_rows`, `marks.arrow` |
+| G9 | menu, menu bar, context menu | L | G1, G3, G4, G6, G14; `menu.submenu_arrow`, `submenu_offset`, `section_label`, `check_style`, `check_column_width`, the separator's margins, `marks` |
+| G10 | expander | S | G1; `marks.arrow`; KDE D9, D24 |
+| G11 | icons | L | nothing; `IconColors` (shared §3.4) for 493 alone |
+| G12 | dialog, sheet, toast, flat buttons inside component's widgets | L | G1, G3, G4, G6, G8; `dialog.placement`, `entrance_*`, `button_icons`, `header_padding`, `footer_padding`, `area_line` |
 | G13 | segmented control | M | G1; KDE's values K18 to K35, `segment_gap` |
-| G14 | check box, radio, slider, progress bar, spinner | M | `marks`, `SpinnerKind`, `indeterminate_stripes` |
-| G15 | motion and tooltip | M | shared §2.5; G3, G9 |
-| G16 | window and font rendering | M | the reader's `typography.rendering`; a trial for 3077 |
-| G17 | controls nobody read yet | M | facts that kde-more.md does not hold |
-| G18 | differences laid to the toolkit | M | the layout dump |
+| G14 | check box, radio, switch, slider, progress bar, spinner | M | G1; `marks`, `SpinnerKind`, `spinner.room`, `indeterminate_stripes` |
+| G15 | durations and the tooltip's timing | M | G3, G9, G12, G13, G14; shared §2.5, `tooltip.glides` |
+| G16 | window and font rendering | M | nothing; the reader's `typography.rendering`; the window's states (K105 to K107) and a trial for 3077 |
+| G17 | group box, message, tag, badge, breadcrumb, the sidebar's width | M | G1, G3, G11; the five widgets of shared §2.7 (the plan's N10), `sidebar.width` |
+| G18 | differences laid to the toolkit | M | G1 to G17; the layout dump |
 
-G1 to G6 start at once, side by side where the files differ: G1 and G3 one after the other, the others on files of
-their own.
+**The order.** The units of one group lie on files of their own and can run beside each other:
+
+1. G1, G5, G6, G11
+2. G2, G3, G4, G7, G10, G13, G14
+3. G8, G9, G16
+4. G12, G17
+5. G15
+6. G18
+
+Units that are built beside each other still meet in `widgets/mod.rs`, `mapping/builders.rs` and the showcase's
+`demo.rs`, in a few places each; the one merged later adjusts. G16, G12 and G15 all change `apply` in `lib.rs`, so G16
+is merged before G12 starts.
 
 ### G1. The box of a part
 
 Ends 3290 (but the dialog, G12), 5936, L26, L28, L168 (but the dialog), and the drawing half of 2254.
 
-Built, in a new `widgets/frame.rs`:
+#### G1, first step
+
+The plan's T0: merged before KDE's corrected values are, as some of these stop the connector today (C10).
+
+- **A line on one edge** (S2, KDE's status bar) makes the whole theme fail. component draws both lines on that edge
+  already (`status_bar.rs`, `sidebar/mod.rs`); only their colour is ours. `status_bar_border` and `sidebar_border`
+  read the stated side of a per-side stroke. A builder that meets such a line on another part leaves component's own
+  line there until a `PartFrame` draws the part.
+- **A missing least width** (KDE U79; `button.body`, `combo_box.field`) makes the builder fail. It sets no least width
+  then, and component's own holds.
+- **A stated tooltip shadow** makes `geometry::tooltip` fail. It takes the list of `shadows_of` (below), which is
+  built in this step.
+- Every other read that can fail the theme or a builder gets component's own value where the theme states none.
+
+**Test:** every preset in every scheme, contrast and window state, and every reader's test data, through `to_theme`,
+every builder and every `…Look::of`; it fails at the first `Unmapped` and names it.
+
+#### The rest
+
+The shadow test comes first (the plan's T1; *Open* 10). Built, in new files `widgets/frame.rs`, `widgets/mark.rs` and
+`widgets/tooltip.rs`:
 
 ```rust
-/// A box drawn as `part` states it; the content is its child.
+/// A part's looks: at `state`, and with HOVER and with PRESSED added to it.
+pub struct FrameParts { pub rest: PartStyle, pub hovered: PartStyle, pub pressed: PartStyle }
+impl FrameParts {
+    pub fn of(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self;
+}
+/// A box drawn as its part states it; the content is its child.
 pub struct PartFrame { /* … */ }
 impl PartFrame {
+    /// One look, for a part that does not answer the pointer by itself.
     pub fn new(part: &PartStyle, home: &'static str) -> Mapped<Self>;
+    /// Three looks, picked when it is painted.
+    pub fn answering(id: impl Into<ElementId>, parts: &FrameParts, home: &'static str) -> Mapped<Self>;
+    /// Fades in by the part's `transition` when it is first drawn: a panel.
+    pub fn appearing(self, id: impl Into<ElementId>) -> Self;
 }
-/// `part`'s stated shadow layers as gpui takes them; `None` where the theme states none.
+/// Which of the three looks it shows in this frame; asked while painting.
+pub enum FrameLook { Rest, Hovered, Pressed }               // PartFrame::look(&self, &Window) -> FrameLook
+/// `part`'s shadow layers as gpui takes them, the back one first. `None`: the theme says nothing (`SHADOWS`
+/// unset), the toolkit's own stays. Empty: the theme states that there is none (the bit set, no list).
 pub fn shadows_of(part: &PartStyle) -> Option<Vec<BoxShadow>>;
 /// `part`'s stroke side by side, top, right, bottom, left.
 pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<[Option<(Hsla, f32)>; 4]>;
+/// A `MarkShape` in a square of `size`, its strokes `stroke` wide.
+pub struct Mark { /* … */ }
+impl Mark {
+    pub fn new(shape: &MarkShape, size: Pixels, stroke: Pixels, colour: Hsla) -> Self;
+    pub fn pointing(self, to: Side) -> Self;                // an arrow; as stated it points down
+}
+/// `tooltip.panel` in a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; it has no timing.
+pub struct Tooltip { /* … */ }                              // Tooltip::new(text)
 ```
 
-It reads `shadows`, `fill`, `stroke` with its `align`, `corners` and `opacity`, and paints from the back to the front:
+**Which look.** `PartFrame` lays a hitbox over its own bounds (`Window::insert_hitbox`), which blocks nothing, and
+picks when it is painted: pressed from a press on it until the button is up, else hovered (`Hitbox::is_hovered`), else
+at rest. Like gpui's `div` it listens for the pointer's move, press and release, and has its view drawn again only
+when the look changes (`elements/div.rs`). base's `hover` and `active` styles refine the control's own box; they reach
+neither the shadows nor a line per side. They carry what the frame does not draw, the colour of label and icon.
+Disabled, checked, open and focused are known to the widget, which gives them as `state`. A widget that moves its
+highlight itself, as the menu does, uses `new`.
 
-1. **Outer shadows**, through `Window::paint_drop_shadows`. Its blur radius is the Gaussian's sigma, so half of the
+**Between two looks** the colours are mixed over the new look's `transition` through base's `TransitionState`
+(`motion.rs`); with 0 ms or none stated the look changes at once. `appearing` uses base's `Presence` as an opacity: the
+shadow fades with the panel, and as it is cut out under the box it never shows through.
+
+The frame reads `shadows`, `fill`, `stroke` with its `align`, `corners` and `opacity`, and paints from the back to the
+front:
+
+1. **Outer shadows**, through `Window::paint_drop_shadows`, which draws a later entry over an earlier one; the model's
+   list starts at the front, so `shadows_of` turns it round. Its blur radius is the Gaussian's sigma, so half of the
    model's `blur` goes in. Two things it does not do are done here: it grows the box by the spread but not the corners
    (`paint_drop_shadows`), so the box is grown and rounded before the call and the spread given as 0; and it paints
    under the whole box. The box is cut out with `Window::with_content_mask`, four bands round it and, at a round
@@ -82,33 +153,39 @@ It reads `shadows`, `fill`, `stroke` with its `align`, `corners` and `opacity`, 
 4. **Inner shadows**, through `Window::paint_inset_shadows`, whose corners follow the spread already.
 
 On component's own surfaces `shadows_of` goes into the refinement, where the caller's style comes last: `Popover`,
-`HoverCard`, `Tooltip`, `GroupBox` and the sheet. `geometry::popover` and `geometry::tooltip` set it; the `Unmapped`
-for a stated tooltip shadow goes. Where one layer has a spread and round corners (KDE's menu and tooltip, -2) the list
-alone rounds the corners by 2 px too much; the tooltip therefore gets a `PartFrame` in `widgets::Tooltip` (G15).
+`HoverCard`, `Tooltip`, `GroupBox` and the sheet. `geometry::popover` and `geometry::tooltip` set it. Where one layer
+has a spread and round corners (KDE's menu and tooltip, -2) the list alone rounds the corners by 2 px too much; our
+own `Tooltip` has no such error, as a `PartFrame` draws it (K1 to K3).
 
-A bar's line on one edge (status bar, sidebar) is drawn by component on that edge already (`status_bar.rs`,
-`sidebar/mod.rs`); only its colour is ours. `status_bar_border` and `sidebar_border` therefore read the stated side of
-a per-side stroke instead of failing (S2, KDE's status bar).
-
-C10 is built here as well: every read that can fail a whole theme gets component's own value where the theme states
-none, and one test maps every preset, scheme, contrast and window state, and the readers' test data.
+**Marks.** `Lines` are drawn by gpui's `PathBuilder::stroke` through the points scaled to `size`: round ends are
+discs, as `stroked_check` draws them today; square ends are the line made longer by half its width, the corner mitred.
+`Boxes` are quads. From right to left the arrow to the side is mirrored. The caller gives size, stroke and colour from
+its part's `IconStyle`; an arrow without a part of its own takes `combo_box.chevron`'s size and stroke, and its colour
+from the toolkit's widget (shared §2.4, §2.6). Where the theme has no shape, the caller keeps the toolkit's glyph.
+`Mark` is public: an application's own tree rows draw their arrow with it.
 
 **Decided.** A painter of our own and not only gpui's list of shadows: the list can neither cut the box out nor round
 a spread layer's corners. KDE's `window_active: false` (backlog 604) needs nothing here: the connector draws the theme
 it is given. The README does not say yet that an application applies the inactive one itself; it gets that sentence.
 
 **Tests.** The shared part's shadow test, read back through `gpui_platform::current_headless_renderer` (feature
-`test-support`); a scene test for the order and for the four sides; L26 with windows-11's `button.body`.
+`test-support`); two layers of different colours, the first in front; a part that states no shadow, and one that states
+that there is none; a scene test for the order and for the four sides; L26 with windows-11's `button.body`; the look at
+rest, hovered, pressed and after the release, and the colour after half of a stated `transition`; the painted points of
+each mark at scale 1 and 2.
 
 ### G2. Small corrections
 
-Ends 1005, 3334, 4130, 5194, 5420, 5481, L171. No new model field.
+Ends 1005, 3334, 4130, 5194, 5420, 5481, L171.
 
-- **1005:** nothing changes in the connector but a test that `danger_foreground` and its like are the text *on* the
-  fill; KDE's values come from the core.
+- **1005:** KDE writes no text on a solid status colour (K121). Where `states(StatusForeground)` says `false`,
+  `danger_foreground`, `warning_foreground`, `success_foreground`, `info_foreground` and the four
+  `button_…_foreground` keep component's own colours of that scheme, which belong on such a fill. Where a theme states
+  them they are the text *on* the fill, and a test says so. Messages, tags and badges put no text on the fill (G17).
 - **3334:** `widgets::Link::new(id)`, with `href`, `on_click`, `disabled`, on base's `Link` (`link.rs`), which has a
   focus handle and a role, where component's has neither. Label and underline from `link.label(state)`, states NONE,
-  HOVER, PRESSED, DISABLED.
+  HOVER, PRESSED, DISABLED. base's opens nothing by itself, so `href` also installs `open_with` with `App::open_url`,
+  which is what component's does. It is a Tab stop, so it draws our `FocusRing`.
 - **4130:** `pub fn root_text(r: &ResolvedTheme) -> Mapped<StyleRefinement>`: the body's weight and slant, for `Root`,
   which is `Styled` and applies the caller's style last (base `root.rs`). The quick start and the showcase use it.
 - **5194:** `highlight_style_of` fills `status` from the roles: error, warning, info, success from `colors.*`
@@ -124,16 +201,16 @@ Ends 1005, 3334, 4130, 5194, 5420, 5481, L171. No new model field.
   markers and blockquotes; they stay the toolkit's.
 - **L171:** see *Open* 1.
 
-**Tests.** One per line: scene quads and text colours for the link, the separator's height in three rows, the
-installed status colours.
+**Tests.** One per line: scene quads and text colours for the link, the address it opens by a click and by Enter, its
+ring after Tab; the separator's height in three rows; the installed status colours.
 
 ### G3. Button
 
 Ends 2214, 3108 (button), 3148, 3209, 3311 (button), 3370 (tooltip), 4261, 4734, 5369, L19, L33, L38 (button), L39,
 and the buttons' part of L169 and L170.
 
-Built, `widgets/button.rs`, on `gpui_base::Button` (`button.rs`), which brings activation, focus and roles and draws
-nothing. It keeps its hover and press style when `selected`, so a checked button answers the pointer (L33).
+Built, `widgets/button.rs`, on `gpui_base::Button` (`button.rs`), which brings activation, focus and the role and draws
+nothing.
 
 ```rust
 pub struct Button { /* … */ }
@@ -149,18 +226,25 @@ impl Button {
     pub fn disabled(self, disabled: bool) -> Self;
     pub fn loading(self, loading: bool) -> Self;
     pub fn tooltip(self, text: impl Into<SharedString>) -> Self;
+    /// The name a screen reader gives it; a button with an icon alone has no other.
+    pub fn accessibility_label(self, label: impl Into<SharedString>) -> Self;
     pub fn on_click(self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
     pub fn tab_stop(self, stop: bool) -> Self;
 }
 ```
 
 - It reads `button.body`, `label`, `icon` (or `toolbar.button`, `button_label`, `button_icon`) at the state's query,
-  `icon_text_gap`, `disabled_opacity`, and draws the body with `PartFrame`. A pressed look wins over a hovered one.
+  `icon_text_gap`, `disabled_opacity`. `PartFrame::answering` draws the body, with CHECKED in its `state` where the
+  button is down, so a checked button answers the pointer too (L33). The colours of label and icon go into base's
+  `hover` and `active` styles.
+- **For a screen reader:** `toggled` sets `aria_toggled`, which base's `Button` does not set by itself, and the
+  tooltip's text is the description (`aria_description`), as in component's.
 - A primary, flat or link button has the line its own variant states, and none where it states none (4261).
   `geometry::button` keeps its meaning for a plain button; its doc names the widget for the others.
 - The ring is `FocusRing`, the one the check box draws, its life `focus_seen`: it stays until the focus moves (5369).
   The trigger is the theme's.
-- The tooltip is gpui's own `.tooltip()` with `widgets::Tooltip`, and `tooltip_show_delay`.
+- The tooltip is G1's `Tooltip` in gpui's own `.tooltip()`, with `tooltip_show_delay`. G15 puts its timing in front of
+  it and keeps this one for a window that has no host of ours.
 - With `button_takes_focus` `Some(false)` a toolbar button gets `tab_stop(false)` and no focus at a press
   (`focusable(false)`).
 
@@ -168,7 +252,8 @@ impl Button {
 existing `variants::*` and `geometry::*` stay for applications that keep component's `Button`.
 
 **Tests.** Every state of every variant against `button.body` in the scene, light and dark; a checked button hovered;
-the ring after a click, a key and a pointer move; gap and icon size; disabled with an opacity. Under adwaita and
+the ring after a click, a key and a pointer move; gap and icon size; disabled with an opacity; name, description and
+toggled state in the accessibility tree, for a button with an icon alone too. Under adwaita and
 windows-11 the same test runs, so that nothing there gets worse.
 
 ### G4. Text fields
@@ -185,9 +270,9 @@ impl TextField {
 }
 ```
 
-- **Frame:** the surface under the field the showcase draws (`input_surface`), through `PartFrame`, at rest, hovered,
-  focused, disabled; the field itself gets `bordered(false)` and `focus_bordered(false)` (component `input/input.rs`),
-  and our `FocusRing` goes round it.
+- **Frame:** the surface under the field the showcase draws (`input_surface`), through `PartFrame::answering`, at
+  rest, focused and disabled, each with its hovered look; the field itself gets `bordered(false)` and
+  `focus_bordered(false)` (component `input/input.rs`), and our `FocusRing` goes round it.
 - **Colours of the text:** the editor's style is a public setter, `InputBaseState::set_editor_style` (base
   `input/base/state.rs`), which component calls in `Input::render`. A `canvas` laid before the field in the same box
   sets it once more while it is prepainted: after `Input::render`, which runs at layout, and before the text is
@@ -202,12 +287,12 @@ impl TextField {
   solved for the ground, and none can fall out of range.
 - **Text area:** `with_size(Size::XSmall)` pads the editor by 4 and 0 (component `sizing.rs`); `text_area_from` counts
   from these and adds the rest outside: KDE's 5 is exact. GNOME's 0 would need less than 4 and is 0.8.4's.
-- **Number field:** base's `NumberInput` with `decrement_button` and `increment_button`, whose buttons we letter: an
-  arrow from `marks.arrow`, at a bound in `button.icon(DISABLED)`. Until the shape is there, component's glyph.
-- **Misspelled word** (2502): `InputEditorStyle::diagnostics.error` is the one value that reaches it, and the 1 px
-  wave is Qt's default too (`QPlatformTheme::defaultThemeHint`, `SpellCheckUnderlineStyle`: a wave). The colour is
-  KDE's editor's once it is a row of kde-more.md; the model has no field for it. Until then it stays the danger
-  role's.
+- **Number field:** base's `NumberInput` with `decrement_button` and `increment_button`, whose buttons we letter: G1's
+  `Mark` with `marks.arrow` (K46), at a bound in `button.icon(DISABLED)`.
+- **Misspelled word** (2502): base's 1 px wave has Qt's shape (K95). Its colour is
+  `InputEditorStyle::diagnostics.error`, which the `canvas` sets to `colors.spelling_error` (K96), and to the error
+  role's where the theme states none. In a code editor the same value marks a program's errors; there it stays the
+  error role's.
 
 **Decided.** A layer and not a text field of our own on base: the layer reaches every colour the rows name, and
 component's field brings its tokens, overlays, lists, menus and paste with it.
@@ -253,10 +338,12 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
 - **Room for it:** `geometry::scrollbar_gutter` on the rows or the content we or the application pass, where the bar
   does not float: sheet, sidebar, message scroller, tree, settings groups (the showcase does the last two). A command
   palette's rows take it through `CommandItem::child`.
-- **4741:** on KDE the wheel goes on to the page at an area's end: Qt's slider accepts the event only if its value
-  changed (qtbase 6.12.1 `QAbstractSlider::wheelEvent`, `scrollByDelta`). base's `ScrollBounce` keeps it.
-  `widgets::WheelChain::new(outer, inner, child)` listens in the capture phase before its child does, and where
-  `inner` stands at its end in the event's direction it moves `outer` and stops the event.
+- **4741:** in Qt Widgets the wheel goes on to the page at an area's end, and at once where the area has nothing to
+  scroll (K127). base's `ScrollBounce` keeps it. `widgets::WheelChain::new(outer, inner, child)` listens in the capture
+  phase before its child does, and where `inner` stands at its end in the event's direction it moves `outer` and stops
+  the event. It does so where `layout.scroll_chaining` is `Some(true)`, and is only its child otherwise.
+- **A faded edge** (`layout.scroll_edge_fade`, K91): component draws one nowhere but in `MessageScroller`, and there
+  only where the application asks for it (`with_bottom_fade`). Nothing of ours asks for it.
 - **L43:** right on KDE: base bounces on macOS, iOS and Android only, and KDE does not (K80). Where
   `layout.overscroll` is stated, the areas of ours pass it to `ScrollBounce::enabled`.
 
@@ -264,71 +351,108 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
 13 px too short on KDE; *Open* 3.
 
 **Tests.** The handle's length against view / content for four ratios, on 21 and 12 px tracks; the line's side in both
-directions and right to left; a table whose bar is 21 px; the wheel at an inner area's end moves the page, and before
-it does not.
+directions and right to left; a table whose bar is 21 px; the wheel at an inner area's end moves the page, before it
+does not, and neither where `scroll_chaining` is unstated.
 
 ### G7. List rows and tables
 
 Ends 2530, L24 (rows and header), and the cell's half of 3499 and L25.
 
-- `widgets::ListRow` from the showcase's: `list.row` and `list.highlight` at the state, with the outline, inset and
-  corners, the label's colour, the alternate fill. It is `Selectable`, so it serves as a `ListDelegate`'s item.
+- `widgets::ListRow` from the showcase's: `list.row` and `list.highlight` at the state, through `PartFrame::answering`,
+  with the outline, inset and corners, the label's colour, the alternate fill. It is `Selectable`, so it serves as a
+  `ListDelegate`'s item.
 - `widgets::TableParts`: `head_cell(…)`, `row(…)`, `cell(…)` for a `TableDelegate`'s `render_th`, `render_tr`,
-  `render_td`: the header's fills hovered and pressed, `list.header_separator`, the sort arrow (K47: `marks.arrow`,
-  `ascending_arrow_up`), a hovered row's outline. Grid lines where `list.grid_shown` is `Some(true)`, the right and
-  lower edge of a cell in `list.grid_color`; stripes by `DataTable::stripe(alternate_rows)`, off unless stated true.
-  KDE's answers are K75 and K76.
+  `render_td`: the header's fills hovered and pressed, `list.header_separator`, the sort arrow (K47: `marks.arrow` at
+  `combo_box.chevron`'s size and stroke, `ascending_arrow_up`), a hovered row's outline. Grid lines where
+  `list.grid_shown` is `Some(true)`, the right and lower edge of a cell in `list.grid_color`; stripes by
+  `DataTable::stripe(alternate_rows)`, off unless stated true. KDE's answers are K75 and K76.
 - **The selected cell's text:** component lays `table_active` over the cell (`table/state.rs`). `TableParts::cell`
-  puts the content of the selected cell into gpui's `deferred`, which paints it above that, in
-  `list.item_label(SELECTED)`. The selected row keeps the platform's opaque colour.
+  puts the content of the selected cell into a small element of our own, which paints it above that, in
+  `list.item_label(SELECTED)`. It lays its child out in place, as gpui's `deferred` does, and in prepaint hands it to
+  `Window::defer_draw` with `Some(window.content_mask())`: `deferred` itself passes no mask (`elements/deferred.rs`),
+  and the text would run over the header and the fixed columns. A deferred element is drawn above everything in normal
+  flow: above a bar that floats over the table, and above component's sheet and its scrim (`root.rs`, `sheet_layer`).
+  So nothing is deferred while a sheet is open, component's (`WindowExt::has_active_sheet`) or ours (G12); see
+  *Open* 13. The selected row keeps the platform's opaque colour.
 
 **Tests.** The showcase's table and list under kde-breeze, all states; the glyphs of a selected cell are painted after
-its fill and have the stated colour; grid on and off.
+its fill, have the stated colour and end at the header and at a fixed column while the table scrolls; with
+a sheet over the table none of them is painted above the sheet; grid on and off.
 
 ### G8. Drop-downs
 
 Ends 2254 (the combo box's shadow), 2461, 3055, 3108 (`Select`, `Combobox`), 3564, 4562, 4867, L24 (the open
 drop-down), L38, L41, exception 831, the select's part of 3499, 4718, L169 and L170.
 
-Built, `widgets/drop_down.rs`, on base's headless `Select` and `Combobox`, which bring keys, focus and roles:
+Built, `widgets/drop_down.rs`. Two parts of the toolkit carry it. base's headless `Select` and `Combobox` are the
+trigger: opening, closing and confirming by key, the focus, the role `ComboBox`. component's `List` is the list in it:
+Up and Down from row to row, Enter, Escape, scrolling to the row, groups, only the visible rows built, the search, the
+roles `List` and `ListItem` with place and selection. base's two know nothing of rows; Up and Down only open the list
+and go on to it (`select.rs`).
 
 ```rust
-pub struct DropDownState<D: SearchableListDelegate> { /* selection, query, open */ }
+pub struct DropDownState<D: SearchableListDelegate> { /* selection, open, component's ListState */ }
+impl<D> DropDownState<D> {
+    pub fn new(delegate: D, selected: Vec<IndexPath>, window: &mut Window, cx: &mut Context<Self>) -> Self;
+    pub fn selected_values(&self) -> Vec<<D::Item as SearchableListItem>::Value>;
+}
 impl<D> DropDown<D> {
     pub fn new(state: &Entity<DropDownState<D>>) -> Self;
     pub fn placeholder(self, text: impl Into<SharedString>) -> Self;
     pub fn searchable(self, on: bool) -> Self;
     pub fn multiple(self, on: bool) -> Self;
     pub fn disabled(self, disabled: bool) -> Self;
+    /// Runs after each choice the user makes, with all values that are chosen then.
+    pub fn on_change(
+        self, f: impl Fn(&[<D::Item as SearchableListItem>::Value], &mut Window, &mut App) + 'static,
+    ) -> Self;
 }
 ```
 
-- **Trigger:** `combo_box.field(state)` in a `PartFrame` (so also K7's line below), `combo_box.label(state)`, the
-  placeholder in `input.placeholder`, the arrow `marks.arrow` at `combo_box.chevron(state)`'s size, colour and stroke,
-  centred in `arrow_area_width` (K44, K45), our ring. Open, hovered and disabled from their own queries.
-- **List:** `menu.panel` in a `PartFrame` (K2 gives it the menu's shadow), rows of G7, G6's bar with its room, placed
-  by base's `Positioner`.
+- **Trigger:** `combo_box.field(state)` in a `PartFrame::answering` (so also K7's line below),
+  `combo_box.label(state)`, the placeholder in `input.placeholder`, the arrow `marks.arrow` at
+  `combo_box.chevron(state)`'s size, colour and stroke, centred in `arrow_area_width` (K44, K45), our ring. Open and
+  disabled from their own queries.
+- **Panel:** `combo_box.list` in a `PartFrame`, the list laid in it at the part's padding from the line's inner edge.
+  KDE's is -1 (K131): gpui has no negative padding, so the list is placed absolutely, 1 px further out, and as the
+  frame paints its line before its child, a highlighted row lies over the line. Where a theme does not state the part,
+  `popover.panel`, which is what component's list is drawn from today. Base's `Positioner` places it, as wide as the
+  trigger. It is at most `combo_box.max_rows` rows high (`List`'s `max_h`), then it scrolls; where that is unstated
+  component's greatest height holds.
+- **Rows:** `List` is given a `ListDelegate` of ours, which draws G7's `ListRow` and hands every question on to the
+  application's `SearchableListDelegate`; component's own such adapter is private (`searchable_list/adapter.rs`). The
+  choice is reported from its `confirm`, which refuses a disabled row; `ListEvent::Confirm` comes for such a row too.
+  Where `combo_box.list` is stated, K132 holds: the pointer moves the current row (`ListState::set_selected_index`),
+  which is drawn in `list.row`'s hovered look, and a single choice has no check mark.
+- **Bar:** `scrollbar_visible(false)`, and G6's bar with its room on `ListState::scroll_handle`.
+- **Above the trigger:** component keeps such a list at its first height while a search shortens it, through a private
+  setting (`List::hold_items_height`). Ours measures the list when it opens and keeps that as its least height.
+- The search field in the list is component's.
 - **A match** (2461): K71 is a fill behind the text with the text in its own colour. `colors.find_highlight` exists
   and becomes the background of the matched letters. component's `highlight_matches` sets only a colour; `pub fn
   match_highlighted(text, query, cx) -> StyledText` does it right, for our rows and for an application's
   `SearchableListItem::render_highlighted` and command rows. `highlight_matches(true)` on component's widgets keeps
   the text's colour; the README names the function.
-- **Colour field** (4867): `widgets::ColorField` is the same trigger on base's `ColorPicker`, whose state is
-  component's `ColorPickerState`; the popup's content stays component's.
+- **Colour field** (4867): `widgets::ColorField` is the same trigger, with the colour as a box in it as KDE's
+  `KColorCombo` has (K133), on base's `ColorPicker`, whose state is component's `ColorPickerState`; the popup's content
+  stays component's.
 
 **Decided.** Not component's `Select` with a layer. `appearance(false)` would take away its frame and ring, and
 `Combobox::render_trigger` gives the trigger's content away, but the list's surface is `popover_style` with a shadow
-written after every style (`popover.rs`, `dropdown_popup`), so KDE's shadow (K2), the menu's fill and the row's
-outline cannot be reached. Its delegates and items are kept: an application hands over the same data.
+written after every style (`popover.rs`, `dropdown_popup`), so the list's shadow (K2) and padding and the row's outline
+cannot be reached. Its delegates and items are kept: an application hands over the same data.
 
 **Tests.** Every state of the trigger in both schemes; placeholder, title and arrow in their own colours, disabled
-without a second fade; the arrow's column under kde-breeze (20) and windows-11 (38); keys, search, several choices,
-the list above a trigger at the window's lower edge.
+without a second fade; the arrow's column under kde-breeze (20) and windows-11 (38); the list's fill, line and shadow,
+a highlighted row over the line at the list's edge, ten rows of eleven, and under adwaita the popover's panel; Up,
+Down, Enter and Escape, a disabled row, the row in view; `on_change` once for each choice, by key and by click;
+search, several choices, the list above a trigger at the window's lower edge; the roles in the accessibility tree.
 
 ### G9. Menu, menu bar, context menu
 
 Ends 2102, 3008, 3370 (menu), 3387 (menu), L22, L23, exceptions 189, 196, 203, 209, 221, 227, 236, 409, 474, the
-menu's part of 3499, 4718, L169 and L170.
+menu's part of 3499, 4718, L169 and L170. The seven exceptions from 189 to 236 come from the room round a separator;
+they end only with its margins stated (K86, K87), and for `kde-breeze`.
 
 Built, `widgets/menu.rs`. base has no menu, only `Positioner`, `Popup` and the key bindings' actions; the showcase's
 `MenuBar` is the start.
@@ -342,6 +466,7 @@ impl MenuBuilder {
     pub fn action(self, label: impl Into<SharedString>, action: Box<dyn Action>) -> Self;
     pub fn item(self, item: MenuItem) -> Self;       // icon, checked, radio, disabled, danger, on_click
     pub fn separator(self) -> Self;
+    pub fn section(self, label: impl Into<SharedString>) -> Self;   // a heading
     pub fn submenu(self, label: impl Into<SharedString>, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Self;
 }
 pub struct MenuBar;                                  // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>
@@ -352,15 +477,21 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
 - **Panel:** `menu.panel`'s fill, padding, corners, stroke and shadows (2102: the popover's only where the menu states
   none); G6's bar with its room where the menu is higher than the window.
 - **Row:** `menu.item(state)` in a `PartFrame`, `item_label`, `shortcut` and `icon` at the same state,
-  `icon_text_gap`, the separator with its margin. The highlight is the pointer's or the key's, one at a time; pressed
-  wins over it.
-- **Submenu arrow:** `marks.arrow` turned to the side, at `menu.submenu_arrow(state)` (K43). The submenu opens after
-  `timings.menu_hover_open_ms` (K83).
+  `icon_text_gap`. The highlight is the pointer's or the key's, one at a time, so the menu gives each row its one look
+  (`PartFrame::new`); pressed wins over it. A shortcut is plain text; component's `Kbd` has no part here (K124).
+- **Separator:** `menu.separator`'s fill as a line, with the part's margins round it: on KDE 2 above and below and 4 at
+  each side (K86, K87). One at the start, at the end or after another is left out (K90).
+- **Heading:** `section` letters its label in `menu.section_label` (K89), in the body's text where the theme states
+  none.
+- **Submenu:** its arrow is `marks.arrow` turned to the side, at `menu.submenu_arrow(state)` (K43). It opens after
+  `timings.menu_hover_open_ms` (K83), at `submenu_offset` from its menu's edge and its item's top (K84, K85), and
+  where it does not fit on that side at the same offset on the other. Where no offset is stated it lies as component's
+  does (`popup_menu.rs`, `submenu_target`).
 - **Checked items:** with `check_style` `Indicator` the whole check box or radio button of G14 (K40), empty where off,
   and the column `check_column_width` for every row of such a menu (K41); with `Mark` the bare `marks.check`.
 - **Menu bar:** `menu_bar.bar`, `item`, `item_label`, `item_gap`; the open title keeps its look under the pointer.
-- The panel appears by its `transition` (G15). Roles, positions and states for a screen reader as component's
-  `PopupMenu` gives them.
+- The panel appears by its `transition` (`PartFrame::appearing`; K59), its rows change at once (K51). Roles, positions
+  and states for a screen reader as component's `PopupMenu` gives them.
 - **The context menu of a text field:** base's `InputBaseState::on_context_menu` is public; G4's layer sets our
   handler where component sets its own.
 
@@ -371,7 +502,8 @@ dock), it stays component's; an application wraps the table in `native_context_m
 
 **Tests.** Rows in each state against the theme, both schemes; the panel's line and fill; keys (arrows, Enter, Escape,
 submenus, right to left), the focus handed back, an action dispatched from the element that had it; a menu higher than
-the window; a menu with one checkable row; the showcase's three-way parity of the menu's keys, which then need no
+the window; a menu with one checkable row; the separator's line and room, and three separators in a row; a submenu's
+place at both sides; the showcase's three-way parity of the menu's keys, which then need no
 exception but what iced's lane leaves.
 
 ### G10. Expander
@@ -380,8 +512,8 @@ Ends 5605, 5634, the accordion's arrow of 4718 and L169, exceptions 951, 972.
 
 `widgets::Expander` on base's `AccordionItem`, `AccordionHeader`, `AccordionTrigger` and `AccordionPanel`
 (`accordion.rs`), from the showcase's `demo::expander`: header height as a least height that grows with the text, its
-padding (KDE D24), `marks.arrow` at `expander.arrow`, `arrow_side`, `arrow_gap`, `content_indent`, the frame only
-where `frame_enabled` is not `Some(false)`. For an application that keeps component's `Accordion`:
+padding (KDE D24), G1's `Mark` with `marks.arrow` at `expander.arrow`, `arrow_side`, `arrow_gap`, `content_indent`,
+the frame only where `frame_enabled` is not `Some(false)`. For an application that keeps component's `Accordion`:
 `geometry::accordion` gives a line 0 wide where `frame_enabled` is `Some(false)`, and `accordion_title` uses
 `height_rule` in place of the fixed height.
 
@@ -407,8 +539,8 @@ Ends 493, 4626, 5295, L46, L48, L50.
   colours join the keys of both caches (`icons.rs`, `icons/widget.rs`). The test that holds the old colour is turned
   round.
 
-**Tests.** A theme on disk whose file changes between two frames; the served paths of one name at 16, 22 and 32; a
-coloured icon in a button; Breeze's icon under a scheme of other colours.
+**Tests.** A theme on disk whose file changes between two frames; the served paths of one name at 16, 22 and 32; an
+icon of several colours from `WidgetIcons::icon`; Breeze's icon under a scheme of other colours.
 
 ### G12. Dialog, sheet, toast, and the flat buttons inside component's widgets
 
@@ -422,18 +554,34 @@ pub fn close_dialog(window: &mut Window, cx: &mut App);
 pub fn open_sheet(side: Side, …);  pub fn show_toast(toast: Toast, …);
 ```
 
-- The host is a `gpui_base::RootPlugin`, registered by `apply` as `FocusBand` is. The surfaces are base's `Dialog`,
-  `Sheet`, `ToastStack` and `Toast`, which bring the focus trap, Escape, the press outside and the roles.
-- **Dialog:** `dialog.panel` in a `PartFrame` (K12), `placement` (K65: centred), title, body, buttons of G3 in
+- **The host** is a `gpui_base::RootPlugin`, registered by `apply` as `FocusBand` is; G15's tooltip lives in it too.
+  The surfaces are base's `Dialog`, `Sheet`, `ToastStack` and `Toast`, which bring the focus trap, Escape, the press
+  outside and the roles.
+- **A window without a host:** a `Root` takes its plugins when it is made (`root.rs`, `RootPlugin`), so a window opened
+  before the first `apply` has none. There, and where no theme is installed, the functions hand the same title, body
+  and buttons to component's `open_dialog`, `open_sheet_at` and `push_notification` (`WindowExt`), and `close_dialog`
+  closes component's. So a confirmation always appears. `Root::plugin::<OverlayHost>()` tells which it is. component's
+  functions need `gpui_component::init` before the window is opened, as everywhere; our doc says so.
+- **Dialog:** `dialog.panel` in a `PartFrame` (K12, K135), `placement` (K65: centred), title, body, buttons of G3 in
   `button_order`, with icons where `button_icons` (K67: `dialog-ok`, `dialog-cancel` through the icon loader), our
-  flat close button, the body's bar with room, the scrim from `colors.scrim` (K63), the entrance of G15.
+  flat close button, the body's bar with room, the scrim from `colors.scrim` (K63). `panel.padding` is the body's
+  alone; the title's row and the buttons' take `header_padding` and `footer_padding` (K136), and `panel.padding` where
+  these are not stated. `dialog.area_line` is drawn under the title's row and above the buttons', the panel's whole
+  width, only while the body is higher than its room (the scroll handle's `max_offset` is not 0).
+- **Entrance** (K62): opacity and place, `FadeRise` over `entrance_distance` by `entrance_transition`, through base's
+  `Presence`. Where they are not stated, component's distance and time. component's own dialog has a fixed distance
+  and one time for all.
 - **Scrim token:** component's `overlay` changes too. It is made from `colors.shadow` today, which becomes KDE's menu
   shadow; it reads `colors.scrim`, and `colors.shadow` only where no scrim is stated.
 - **Sheet** takes the card's shadows, **toast** the popover's (shared §2.6); component's toast writes its shadow into
   its animation (`notification.rs`), so a setting cannot.
 - **2990, the other flat buttons:** pagination is `widgets::Pagination` on base's `PaginationState` with buttons of
-  G3. The date picker is `widgets::DateField`: G8's trigger and base's `Calendar`, whose navigation and days we draw.
-  The tab bar is ours already. The editor's search panel and the dock's small buttons: *Open* 5.
+  G3. The date picker is `widgets::DateField`: G8's trigger and base's `Calendar`, whose navigation and days we draw
+  from parts the model has, put together as K133 says: G3's flat buttons above the grid, the weekdays' names bold over
+  a line in the text's colour, today bold in `link.label(VISITED)`, the chosen day as a selected list row, the days of
+  other months in the disabled text. KDE's fixed red for Sundays is in no scheme and is not drawn. A time is base's
+  time field (`time_field.rs`) in G4's frame. The tab bar is ours already. The editor's search panel and the dock's
+  small buttons: *Open* 5.
 - For an application that keeps component's dialog: `geometry::dialog_placement(r) -> Option<bool>` for
   `Dialog::centered`. Its shadow and its close button stay component's; the README says so and names `open_dialog`.
 - **5182:** the overlays are opened under kde-breeze in the first comparison with Breeze, and again here.
@@ -442,83 +590,115 @@ pub fn open_sheet(side: Side, …);  pub fn show_toast(toast: Toast, …);
 `dialog_shadow`), so no setting reaches it, and a layer would lie over it.
 
 **Tests.** Place and size in three window sizes; focus in, trap, focus back; Escape with two dialogs open; a dialog of
-ours over one of component's; the shadow read back; body longer than the window.
+ours over one of component's; the shadow read back; body longer than the window, with the two area lines, and a short
+one without them; the entrance with a test clock:
+distance and opacity after half the time, and the end state in the first frame with a time of 0. **A window opened
+before the first `apply`, and one without a theme: dialog, sheet and toast appear as component's, and `close_dialog`
+closes the dialog.**
 
 ### G13. Segmented control
 
 Ends 3139, exceptions 843, 862 (and what 177 and 3737 of the core lane need on the screen).
 
 `widgets::SegmentedControl::new(id).segments(…).selected(ix).on_change(…)`, from the showcase's `SegmentedLook` and
-`segmented`, the segments on base's `ToggleGroup` and `Toggle`. It reads `track`, `segment(state)` (with its position
-in the group for the outer corners), `label`, `separator`, `separator_width`, `segment_gap`.
+`segmented`, the segments on base's `RadioGroup` and `Radio`, as our own radio group is. base's group is one Tab stop
+and moves and chooses by the arrow keys, mirrored from right to left, past disabled segments (`radio_group.rs`); its
+`ToggleGroup` has no keys, and every `Toggle` is a Tab stop. It reads `track`, `segment(state)` (with its position in
+the group for the outer corners), `label`, `separator`, `separator_width`, `segment_gap`.
 
 - With a negative `segment_gap` the neighbours overlap by that much, and a hovered, pressed, focused or selected
-  segment is painted after the others, the later one last (K25): the row lays its segments out once and paints the
-  highlighted ones in a second pass.
+  segment is painted after the others, the later one last (K25): the row lays its segments out once, asks each frame
+  which look it shows (`PartFrame::look`) and paints the highlighted ones in a second pass.
 - KDE has no track (K18), so nothing is drawn round them; a track is drawn only where one is stated, and the padding
   of 4 px only where the theme states neither a track nor a padding.
-- Each segment is a `PartFrame`: K31's shadow, K24's line. With `segment(FOCUS_VISIBLE)` stating its own line and no
-  ring, none is drawn (K33).
+- Each segment is a `PartFrame::answering`: K31's shadow, K24's line, K34's fade. With `segment(FOCUS_VISIBLE)`
+  stating its own line and no ring, none is drawn (K33).
 
 **Tests.** The order of painting for each state; the corners of first, middle and last, both directions; the width
-equal to the sum K27 and K28 give; one Tab stop and the arrow keys.
+equal to the sum K27 and K28 give; one Tab stop, the arrow keys in both directions, a disabled segment.
 
-### G14. Check box, radio, slider, progress bar, spinner
+### G14. Check box, radio, switch, slider, progress bar, spinner
 
 Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
 
-- **Marks** (191, 2478, 670): `stroked_check` paints a `MarkShape`. `Lines` by gpui's `PathBuilder::stroke` through
-  the points scaled to `checkbox.checkmark.size`; round ends are discs as today, square ends are the line made longer
-  by half its width (K36), the corner mitred. `Boxes` as quads (K37's three squares). `None`: as today. The same
-  function draws `marks.arrow` everywhere. A filled `MarkShape` at 16 px is snapped by no one; the comparison with
-  Breeze shows whether the half pixels agree.
+- **Marks** (191, 2478, 670): G1's `Mark` takes the place of `stroked_check`, with `marks.check` (K36) and
+  `marks.mixed` (K37's three squares) at `checkbox.checkmark`'s size, colour and stroke; a shape that is not stated:
+  as today. No one snaps a mark of 16 px to whole pixels; the comparison with Breeze shows whether the half pixels
+  agree.
+- **Under the pointer** the box and the ring are a `PartFrame::answering`: on KDE the line changes, also of a checked
+  box, and the fill does not (K111).
+- **Motion:** the mark is drawn along its line and the dot grows over the part's `transition` (K52, K53), the switch's
+  handle slides by `switch.thumb`'s (K54), instead of component's springs; an unselected tab's hover fill fades by its
+  own (K57). Where a theme states none, component's springs stay.
 - **558:** nothing to build: the check box, radio and slider already draw a ring stated at the indicator or handle
   round that part (`widgets/mod.rs`, `part_focus`, `states_own_focus`). The preset states it.
 - **5309, L42:** Page Up and Page Down in `stepped` (ten steps, as base's), `SliderEvent::Release` after a key's
   `Change`, and `AccessibleAction::SetValue` by `on_a11y_action` on the thumb, with the same rounding and range rule
   as base's private handler.
-- **L74:** `Slider::ticks(every: f32)`: lines `slider.tick_length` long in `slider.tick`'s fill, beside the rail, off
-  unless asked for. Where no colour is stated, the rail's outline colour.
-- **385:** `widgets::Spinner` reads `kind`. `Icon`: the theme's icon of `StatusBusy` at the stated size, turned once
-  per `period_ms` by gpui's `svg` transformation, still under reduced motion (K68, K69); arc where the theme has none.
-  `Arc` and `None`: as today. `Spokes`: the arc until 0.8.4.
+- **L74:** `Slider::ticks(every: f32)`: lines `slider.tick_length` long in `slider.tick`'s fill, the part's margin
+  away from the rail (K130: 2), off unless asked for; the first and the last stand under the handle's centre at the
+  rail's ends. Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, the rail's
+  outline colour.
+- **385:** `widgets::Spinner` reads `kind`. `Icon`: the icon of the role `StatusBusy`, which on KDE is the cog
+  (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134), turned once
+  per `period_ms` by gpui's `svg` transformation and still under reduced motion (K68); the arc where the icon theme has
+  none. `Arc` and `None`: as today. `Spokes`: the arc until 0.8.4. Where `states(SpinnerStrokeWidth)` or
+  `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are component's own.
 - **Progress bar:** `indeterminate_stripes` `Some`: slanted or upright bands as the fact file's row says, two colours,
-  moved by one pair per period, clipped to the bar's corners (K56). A known value jumps where the fill's `transition`
-  is 0 (K55).
+  moved by one pair per period, clipped to the bar's corners (K56), and still under reduced motion (shared §2.5). A
+  known value jumps where the fill's `transition` is 0 (K55).
 - **L49:** the Markdown task box is drawn by base from two pictures in its own file (`text/node.rs`); no setting
   reaches it. *Open* 6.
 
-**Tests.** The painted points of each mark at scale 1 and 2; the slider's keys and `SetValue` against base's own for
-the same state; ticks at the ends of the rail; the icon's size and turn; the stripes' width.
+**Tests.** The mark's place in the box; the slider's keys and `SetValue` against base's own for the same state; ticks
+at the ends of the rail and on both sides of the value; the icon's size, its square and its turn; the stripes' width;
+a checked box under the pointer; with a test clock the mark, the dot and the handle after half the time; spinner and
+stripes still under reduced motion.
 
-### G15. Motion and tooltip
+### G15. Durations and the tooltip's timing
 
-Ends 2540, 3815, 5034, 5858, L175, L218.
+Ends 2540, 3815, 5034, 5858, L175, L218. The transitions of our own widgets are in their units; with G9, G12, G13 and
+G14 in, what 3815 and 5858 name is complete.
 
-- **Durations:** `apply` writes component's `Theme::motion` (a public field) from `motion_tokens`: `fast` to
-  `duration_fast`, `standard` to `duration_normal`, each with its curve; `duration_slow` keeps component's, as
-  `emphasized` is unstated. Where a theme states none, the application's stay, as today. Component's `spring_control`
-  and `spring_move` take the part's `transition` for the widgets that have no widget of ours, through
-  `Spring::new(duration)`.
-- **Widgets of ours** use base's `transition` with the part's own `transition` (K49 to K57); 0 ms means no frame in
-  between. A `QuadInOut` or `CubicInOut` goes in as a closure (`Transition::ease`). The check mark is drawn along its
-  line (K52), the radio's dot grows (K53).
-- **Panels:** menu, tooltip and popover appear by their `transition` as opacity. With `PartFrame` the shadow fades
-  with the panel and never shows through it.
-- **Dialog:** `FadeRise` with `entrance_distance` and `entrance_transition`, for `open_dialog`; component's has a
-  fixed distance and one time for all.
+- **Durations:** `apply` writes two values of component's `Theme::motion` (a public field) from `motion_tokens`:
+  `duration_fast` from `fast`, `duration_normal` from `standard`. `duration_slow` stays, as `emphasized` is unstated.
+  The curves and springs stay component's: it has one curve for entering, one for leaving and one for moving, each
+  used with every duration, and one spring for many parts (`theme/motion.rs`), so a token's curve or a part's
+  `transition` has no place there.
+- **The application's own motion** is remembered and comes back. As `TooltipDelayWrite` does for the delay, a global
+  keeps the two durations the connector wrote last and the application's own: installed durations that are not the
+  written ones were set by the application. Under a theme that states none, the application's are installed again.
 - **5034:** `pub fn set_motion_preference(choice: ReduceMotionPreference, cx: &mut App)`: it hands the choice to
   base's `set_reduce_motion_preference` and remembers it, and `forward_reduce_motion` then follows it. An application
   that calls base's function itself is still not seen; the README says which to call.
-- **L218:** reduced motion needs nothing more: the durations come as 0, and `App::reduce_motion` is set as today.
-- **Tooltip:** `widgets::Tooltip` (K1 to K3 through `PartFrame`). The next one comes 20 ms after the trigger is
-  reached if less than 2000 ms have passed since the last (K82), which is one time in the model and two in the source;
-  it goes after `tooltip_hide_ms`. Tooltips of ours are shown by gpui and do not glide from one control to the next;
-  for component's, `TooltipDefaults::with_move_transition` is the route. No row says whether KDE's glide: *Open* 7.
+- **L218:** reduced motion needs nothing more. Under `MotionPreference::None` every stated duration comes as 0, and for
+  every preference but `Full` `App::reduce_motion` is set, as today.
+- **The tooltip's timing** (K82, K98). gpui's own `.tooltip()` takes its delay when the control is painted (`div.rs`,
+  `register_tooltip_mouse_handlers`), so it cannot be 20 ms now and 700 ms later. Where the window has G12's host, our
+  controls use `on_hover` instead: it works the delay out at that moment and gives base's `TooltipRequest`, with
+  `with_show_delay`, to a `TooltipOverlay` of ours in the host. component's own route to its overlay is private
+  (`ManagedTooltipExt`). The delay is `tooltip_reshow_delay_ms` while less than `tooltip_reshow_ms` have passed since
+  the last tooltip was shown, else `tooltip_show_ms`. A press, a key, the wheel or a change of focus hides the tooltip
+  and ends that time; a press also keeps it away until the pointer has left. It goes when its control is gone, and
+  after `tooltip_hide_ms`.
+- **The overlay's own grace** would show the next tooltip at once while the last one stands (`had_recent_tooltip`). So
+  where the theme states `tooltip_reshow_ms`, the host never calls `request_hide`: after the pointer has left it waits
+  for `tooltip_linger_ms` itself (K98: 300), or for `TooltipDefaults::grace_period` where that is unstated, and calls
+  `hide`; a control reached
+  before that calls `hide` and then `request_show`, which takes the delay. Where the theme does not state it, base's
+  rule holds.
+- **component's own tooltips** linger as long: `apply` gives `tooltip_linger_ms` to
+  `TooltipDefaults::with_grace_period`, and brings the application's back where a theme states none.
+- **No host:** gpui's `.tooltip()` as G3 built it, with the one delay.
+- **2540:** ours jumps from one control to the next. For component's own tooltips `apply` gives `tooltip.glides` to
+  `TooltipDefaults::with_move_transition`, `Some(false)` on KDE (K97), and brings the application's choice back where a
+  theme states none.
 
-**Tests.** With a test clock: value after half the time for each stated part, none for menu rows; factor 0 gives the
-end state in the first frame; a switch of the theme keeps an application's own motion where none is stated; the second
-tooltip's delay.
+**Tests.** The two durations after `apply`, with component's curves and springs as they were; after KDE a theme that
+states none, and the application's own motion is back. With a test clock: the second tooltip 20 ms after the second
+control is reached and 700 ms after it when 2000 ms have passed, on a control that was not painted in between; a click
+ends the short delay; a tooltip still there just before 300 ms after the pointer has left, and gone after them; a
+window without a host shows its tooltip after 700 ms.
 
 ### G16. Window and font rendering
 
@@ -532,22 +712,51 @@ Ends 31, 3077, L214, exceptions 174, 424, 869.
   *Open* 8.
 - **3077, L214:** only where the application draws its own frame; by default KWin draws it, and the showcase asks for
   that. Component's frame has room for 20 px of shadow (`window_border.rs`, `SHADOW_SIZE`), KWin's needs about 80 (K6:
-  48 blur, 12 down). *Open* 9 decides. Corners and shadow at a maximized or tiled edge are 0 in component's frame
-  already; ours asks `window.frame(WindowState)` for it.
+  48 blur, 12 down). *Open* 9 decides.
+- **Maximized, tiled, full screen** (L214): our frame asks `window.frame(WindowState)`, which says it for KDE:
+  maximized no corners, line or shadow; tiled square corners with the line and the shadow; full screen nothing (K105
+  to K107). component's frame squares only the corners at a touched edge, takes the line away there, and the whole
+  shadow with any edge (`window_border.rs`). Where *Open* 9 fails and component's frame stays, these tiled differences
+  stay with it.
 
-**Tests.** The mode after `apply` for the four answers; an application's own mode kept.
+**Tests.** The mode after `apply` for the four answers; an application's own mode kept; the frame's corners, line and
+shadow in each window state.
 
-### G17. Controls nobody read yet
+### G17. Group box, message, tag, badge, breadcrumb, the sidebar's width
 
-Holds 829, 4148, 4220. None can be built before its fact is there; kde-more.md has none of them.
+Ends 829, 4148, 4220. The parts are shared §2.7's. Where a preset leaves one unstated, the widget or builder gives
+what is drawn today.
 
-- **829:** Breeze draws a group box with a frame of its own (`drawFrameGroupBoxPrimitive` in breezestyle.cpp 6.8.4),
-  so it is not Kirigami's card. Its padding, title and colours have to be read, and the model has no part for them.
-  Then a `geometry::group_box` that reads it.
-- **4148:** Alert, tag, key cap, breadcrumb and badge are `Styled` and apply the caller's style last, but the badge
-  (`badge.rs`). With facts and parts in the model each is one builder; the badge a small widget.
-- **4220:** `Sidebar` reads its caller's width: one line in the sidebar's builder, once KDE's width is found. If none
-  is, shared §2.6 adds no field and the row ends as "no source".
+- **Group box** (829; K112 to K114): `geometry::group_box(r) -> Mapped<GroupBoxStyles>` with the styles of root, title
+  and content for component's `GroupBox` without a variant of its own (`Normal`). It is `Styled` and has `title_style`
+  and `content_style` (`group_box.rs`). `group_box.container`'s fill, line, corners, padding and shadows go on the
+  root, which holds the title too, so the title stands inside the frame; `group_box.title` with `title_align` goes on
+  the title; the content gets no surface. The showcase's card keeps `card.container`.
+- **Message** (4148; K117, K118): `widgets::Message::new(id, kind, text)`, with `title` and `on_close`:
+  `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the status role's icon at its size
+  through `WidgetIcons::icon`, which keeps its own colours. component's `Alert` takes fill, line and text from its
+  caller's style, but its icon is an `Icon`, drawn in one colour. It keeps `Alert`'s role; the close button is G3's
+  flat one.
+- **Tag** (4148; K122): `geometry::tag(r)` for component's `Tag`, which applies the caller's style last (`tag.rs`):
+  `tag.container` and `tag.label` at rest. `Tag` does not answer the pointer. One that does is `widgets::Tag`, on
+  base's `Button` with `PartFrame::answering`, `selected` (the part at CHECKED) and `on_remove`.
+- **Badge** (4148; K123): component's writes white text on a solid fill and gives its caller the wrapper's style alone
+  (`badge.rs`). `widgets::Badge::new(kind)` with `count`, `max`, `label` and `icon` draws `badge.container` and
+  `badge.label` of that kind, at the corner of its child where component's stands, or by itself in a line. A status
+  `Tag` is the same thing to KDE: `geometry::status_tag(r, kind)` gives it the badge's parts.
+- **Breadcrumb** (4148; K125, K126): component's `Breadcrumb` draws an arrow of its own and its items have no hovered
+  look (`breadcrumb.rs`). `widgets::Breadcrumb`: `breadcrumb.container` in a `PartFrame::answering`, each part a
+  `breadcrumb.item` in another on base's `Link`, the last at SELECTED, `marks.arrow` between them in the label's colour
+  at `combo_box.chevron`'s size and stroke.
+- **Key cap** (4148): component's `Kbd` stays as it is. KDE has none (K124), and the model no part.
+- **Sidebar** (4220; K116): `geometry::sidebar(r)` sets `sidebar.width` in pixels, which `Sidebar` reads from its
+  caller's style, its opening and closing included (`sidebar/mod.rs`, `sidebar_expanded_width`). Where none is stated
+  component's 255 stays.
+
+**Tests.** Each part's fill, line, corners and text colour in the scene under kde-breeze, light and dark, for every
+kind and state; the group box's title inside its frame and in the middle; a message's icon in its own colours; a
+breadcrumb by Tab and Enter; the sidebar 300 wide, and folded as before; under adwaita all of them as component draws
+them.
 
 ### G18. Differences laid to the toolkit
 
@@ -570,17 +779,26 @@ Ends 2878, exceptions 148, 167, 267, 493, 548, 569, 615, 644, 662, 698, 711, 717
 
 | property | by | unit |
 |---|---|---|
-| `marks.check`, `mixed`, `arrow` | one painter in `checkbox.rs`, used by check box, menu, drop-down, expander, number field, sorted header | G14 |
-| `menu.submenu_arrow`, `menu.check_style`, `check_column_width` | the menu's rows | G9 |
+| `marks.check`, `mixed`, `arrow` | one painter, `Mark`, used by check box, menu, drop-down, expander, number field, sorted header, breadcrumb | G1 |
+| `menu.submenu_arrow`, `submenu_offset`, `section_label`, `check_style`, `check_column_width`, the separator's margins | the menu's rows and places | G9 |
+| `combo_box.list`, `max_rows` | the drop-down's panel, its greatest height and its rows' look | G8 |
+| `slider.tick` at rest and at `CHECKED` | `Slider::ticks` | G14 |
 | `segment_gap` | layout with overlap, highlighted segments painted last | G13 |
 | `progress_bar.indeterminate_stripes` | `widgets::ProgressBar` | G14 |
-| `dialog.placement`, `button_icons`, `entrance_distance`, `entrance_transition` | `widgets::Dialog` | G12, G15 |
+| `dialog.placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `entrance_distance`, `entrance_transition` | `widgets::Dialog` | G12 |
 | `layout.overscroll` | `ScrollBounce::enabled` of our areas | G6 |
-| `transition` of a panel | opacity of panel and shadow together | G15 |
+| `layout.scroll_chaining` | `WheelChain` | G6 |
+| `layout.scroll_edge_fade` | nothing draws one unless an application asks for it | G6 |
+| `transition` of a part that answers the pointer, of a panel | `PartFrame`: mixed colours; opacity of panel and shadow together | G1 |
+| `transition` of the mark, the dot, the switch's handle, the progress bar's fill | the widget itself | G14 |
+| `motion_tokens.fast`, `standard` | two durations of component's `Theme::motion` | G15 |
+| `timings.tooltip_reshow_ms`, `tooltip_reshow_delay_ms`, `tooltip_linger_ms`; `tooltip.glides` | the host's tooltip; `TooltipDefaults` for component's | G15 |
 | `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` | `TableParts` | G7 |
 | `toolbar.button_takes_focus` | `Button::toolbar` | G3 |
-| spinner `Icon`, 32 px, 2000 ms | `widgets::Spinner` | G14 |
-| `states(…)` (shared §2.1) | each look asks it where the toolkit has a value of its own | each |
+| spinner `Icon`, 32 px, 2000 ms, `spinner.room` | `widgets::Spinner` | G14 |
+| `colors.spelling_error` | the field's editor style | G4 |
+| `group_box`, `message`, `tag`, `badge`, `breadcrumb`, `sidebar.width` | builders for component's `GroupBox`, `Tag` and `Sidebar`; widgets of ours for the rest | G17 |
+| `states(…)` (shared §2.1) | the arc's stroke and least size; the text on a status colour | G14, G2 |
 
 ## All rows and the unit that ends each
 
@@ -652,23 +870,31 @@ already.
    be taken first, the panel is `[toolkit]`.
 6. **L49, the Markdown task box.** *Trial:* a list item rendered by a `MarkdownExtensions` entry of ours (base
    `text/markdown_ext.rs`). If extensions cannot replace a list item, `[toolkit]`.
-7. **2540.** Does one of Qt's tooltips glide to the next control? `qtooltip.cpp` answers it by reading; if not, the
-   model needs a value for it or the connector's rule "a theme that states `tooltip_reshow_ms` does not glide" has to
-   be agreed.
+7. **L175, component's own tooltips.** Those of component's widgets that have no widget of ours know one delay,
+   `TooltipDefaults`, which base reads at each request (`tooltip.rs`, `request_show`). *Trial:* the host sets it to
+   `tooltip_reshow_delay_ms` while its own time runs, and back; does component's next tooltip come after 20 ms, and
+   does `TooltipDelayWrite` not take the short delay for the application's? If it fails, these tooltips keep the one
+   delay, as `[toolkit]`.
 8. **31, hinting.** *Trial:* one word at 13 px with hinting off in fontconfig, in gpui and in a Qt application.
 9. **3077, the frame.** Component's plugin sets the window's inset to 20 px at every render
    (`Window::set_client_inset`), and nothing switches it off. *Trial:* a `RootPlugin` of ours outside it, with our
    inset set later in the same frame, on KWin under Wayland: does the window keep its size while it is resized, and do
    dialogs keep to the frame? If not, `[toolkit]` with that trial.
 10. **Shadows within 1/255.** gpui's shader is an approximation of a blurred round rectangle, not the Gaussian itself
-    (gpui-pre-wgpu `shaders.wgsl`, `prepare_blurred_rounded_rect`), and cuts at three sigma. *Trial:* the first test
-    of G1, before the rest of it. If it misses at the corners, several layers are fitted, and only then a mesh.
+    (gpui-pre-wgpu `shaders.wgsl`, `prepare_blurred_rounded_rect`), and cuts at three sigma. *Trial:* the shadow test
+    of G1, after its first step and before the rest of it. If it misses at the corners, several layers are fitted, and
+    only then a mesh.
 11. **G4's order of work.** That a `canvas` before the field runs after `Input::render` and before the shaping follows
-    from gpui's phases; GPUI Fast keeps layouts between frames and was not read. *Trial:* a red placeholder, two
-    frames, both engines. If Fast skips the canvas, the layer becomes an element that sets the style in its own
-    `request_layout`.
+    from gpui's phases; GPUI Fast keeps layouts between frames, and that part of it was not read. *Trial:* a red
+    placeholder, two frames, both engines. If Fast skips the canvas, the layer becomes an element that sets the style
+    in its own `request_layout`.
 12. **G4, a password's selected letters.** base draws no decoration in a masked field, so the bullets keep the text's
     colour. *Trial:* the whole field's text colour switched while all of it is selected; a part of it selected stays
     wrong, and is `[toolkit]` if nothing else is found.
-13. **G7's `deferred` cell** must be clipped by the table's edge while it scrolls. *Trial:* one selected cell half
-    under the header.
+13. **G7's selected cell while a sheet is open, and under a bar that floats.** With a sheet its text is not deferred
+    and lies under component's opaque fill, so it cannot be read beside the sheet, nor in a table inside one. Over a
+    floating bar it is drawn although the bar should cover it. *Trial:* the whole table painted in one
+    `Window::paint_layer`; a line of text is a layer of its own, and gpui draws inner layers above everything of the
+    outer one (`scene.rs`, `pop_layer`), so the text would be above the fill without being deferred. Does the table's
+    own order survive (fills, lines, icons, a bar that floats), on GPUI Fast too, whose `paint_layer` also takes
+    bounds? If it does, it takes the place of the deferred element; if not, these two cases stay, as `[toolkit]`.

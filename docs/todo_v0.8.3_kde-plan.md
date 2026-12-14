@@ -46,7 +46,8 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 | A1 | `scripts/check_known_errors.py` with its self-test, the classes in `docs/todo.md`, the gates, the citation check, the hard semver check (S §5, 2 to 6) | M | `implement`, no cargo but the last |
 | A2 | the layout dump of the three showcases under `kde-breeze`; the exceptions with a `?` settled | S | `worker` |
 
-N1 goes in first, within hours: every lane waits for its names. T0 is each lane's first work, and N3 merges after
+N1 goes in first, within hours: every lane waits for its names. Its first commit is the private feature that gives
+T0's tests the readers' data (S §7). T0 is each lane's first work, and N3 merges after
 it: today a line on one edge makes the whole gpui theme fail. A lane that has finished its test goes on with
 the units of its part that wait for nothing.
 
@@ -59,7 +60,7 @@ not a question to the maintainer unless a decision of the rationale falls.
 | lane | order |
 |---|---|
 | core | N4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · N5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · N6 reader and detection errors by their rows (S §3.3) **L** · N9 backlog 5727 **M** · N10 the five new widgets, types and values (S §2.7), early enough for G17 and I19 **L** · N7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · N8 citations: no `(uncited)`, no bare default in `presets/kde.rs` **M** |
-| gpui | G1, G2, G4, G5, G6 → G3, G7, G10, G11 → G8, G9, G13, G14 → G12, G15, G16 → G17, G18 |
+| gpui | G1, G5, G6, G11 → G2, G3, G4, G7, G10, G13, G14 → G8, G9, G16 → G12, G17 → G15 → G18 |
 | egui | E1, E8, E5, E4, E3 → E10, E2, E6, E9, E7 → E11, E12, E13, E17, E18, E21 → E14, E15, E16, E19 → E20 |
 | iced | I1, I3, I6, I12, I21 → I4, I5, I7, I13 → I2, I8, I9 → I10, I11, I14, I17 → I15, I16, I18, I19 → I20 |
 
@@ -67,7 +68,7 @@ not a question to the maintainer unless a decision of the rationale falls.
 - The core lane merges after each unit, as the others need its values. A lane merges about three times: after its
   first column, in the middle, at the end.
 - gpui has the most work. When the core lane is through, its builder takes the gpui units on files of their own
-  (G5, G11, G14, G16).
+  (G5, G11, G14, and G16 before G12 starts, as both change the connector's `lib.rs`).
 - A trial that fails is written down in `docs/todo.md` as `[toolkit]`, with what was tried (rationale, C13).
 - An error found on the way gets its release by C1's rule and, if it is 0.8.3, a line in the lane's table.
 

@@ -214,11 +214,11 @@ Toolkits draw them, so under a theme they have to look like the platform's (back
 
 | new widget of `ResolvedTheme` | parts | KDE |
 |---|---|---|
-| `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`) | K112 to K114 |
+| `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`), `title_padding: Option<Edges>` | K112 to K114 |
 | `message` | `container`, `label`, `icon`, each asked with a `StatusKind` (error, warning, success, information) | K117, K118: the status colour as line, its 20 % tint as fill, normal text |
 | `tag` | `container`, `label`, with states | K122 |
 | `badge` | `container`, `label`, with a `StatusKind` | K123 |
-| `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one | K125, K126 |
+| `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126 |
 
 They are built as the other widgets are, with an origin, patches and theme file keys. A preset that does not fill one
 yet leaves every part unstated, and the connector then draws what it draws today. A label for a key (`Kbd`) has no
@@ -390,7 +390,10 @@ the end. KWin's title bar is compared by one window capture, which is announced 
 
 - `check_known_errors.py` finds nothing open for 0.8.3.
 - Breeze through the reader equals the preset; every preset, scheme, contrast and window state maps in
-  all three connectors without an error (C10).
+  all three connectors without an error (C10). The readers' test data reaches the connectors' tests through a private
+  feature of the core, `__reader-cases`, with one hidden function that gives each case's name and its `Theme`. The data
+  stands in the core's tests (`reader/cases.rs`) and has private types, so the other ways are a second copy of it
+  or a published type for it. The feature is in no README and in no docs.rs build.
 - The second comparison has no difference that no closed row or `[toolkit]` entry explains, and each
   `[toolkit]` entry has its trial.
 - The snapshots of the other six presets changed only where a row says so.
