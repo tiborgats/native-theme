@@ -275,7 +275,9 @@ requires its matching feature (and returns `None` without it):
 platform loaders (`system-icons`, which also enables `material-icons`):
 `FreedesktopLoader` (Linux), `SfSymbolsLoader` (macOS), and `SegoeFluentLoader`
 (Windows). `resolved.icons` reports the resolved theme's icon set, freedesktop
-theme name, and standard sizes (`icons.sizes`).
+theme name, and standard sizes (`icons.sizes`). `FreedesktopLoader` loads SVG
+and PNG files: an icon a theme has only as `.xpm` is not found. Breeze has
+none: breeze-icons 6.33.0 ships only SVG files.
 
 ```rust,no_run
 use native_theme::icons::{FreedesktopLoader, IconRole, MaterialLoader};
