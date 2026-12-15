@@ -3114,8 +3114,9 @@ const BREEZE_CONTRAST: i32 = 4;
 /// Whether KColorScheme builds an inactive window's selection from the Window
 /// set where kdeglobals states neither `[ColorEffects:Inactive]
 /// ChangeSelectionColor` nor the group's `Enable`: true
-/// (kcolorscheme.cpp:304-316 at kcolorscheme v6.31.0).
-const CHANGE_SELECTION_COLOR_DEFAULT: bool = true;
+/// (kcolorscheme.cpp:304-316 at kcolorscheme v6.31.0). The KDE reader states
+/// it where a file has a `[ColorEffects:*]` group but neither key.
+pub(crate) const CHANGE_SELECTION_COLOR_DEFAULT: bool = true;
 
 /// Breeze's `[ColorEffects:Disabled]`, the same in both of its schemes:
 /// ContrastEffect Fade 0.65, IntensityEffect Darken 0.1, ColorEffect none,

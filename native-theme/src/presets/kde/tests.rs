@@ -4275,6 +4275,93 @@ fn a_background_window_takes_the_inactive_effects() {
             &effects,
         )))
     );
+    // Every other set too, each against its own background: View, Button, Selection,
+    // Tooltip, Header, and the View set's decoration and status text.
+    let set_effected = |own: Color, set_bg: Color, kind| {
+        eight_bit(kde_effects(
+            rgba(own),
+            rgba(set_bg),
+            KdeGroup::Inactive,
+            kind,
+            &effects,
+        ))
+    };
+    let (bg, fg, deco) = (
+        KdeRoleKind::Background,
+        KdeRoleKind::Foreground,
+        KdeRoleKind::Decoration,
+    );
+    let mut laid = c;
+    lay_inactive_effects_over(&mut laid, &effects, false);
+    for (name, got, own, set_bg, kind) in [
+        (
+            "view",
+            laid.view_background,
+            c.view_background,
+            c.view_background,
+            bg,
+        ),
+        (
+            "view text",
+            laid.view_foreground,
+            c.view_foreground,
+            c.view_background,
+            fg,
+        ),
+        ("link", laid.link, c.link, c.view_background, fg),
+        ("error", laid.error, c.error, c.view_background, fg),
+        ("focus", laid.accent, c.accent, c.view_background, deco),
+        (
+            "button",
+            laid.button_background,
+            c.button_background,
+            c.button_background,
+            bg,
+        ),
+        (
+            "button text",
+            laid.button_foreground,
+            c.button_foreground,
+            c.button_background,
+            fg,
+        ),
+        (
+            "selection",
+            laid.selection_background,
+            c.selection_background,
+            c.selection_background,
+            bg,
+        ),
+        (
+            "tooltip",
+            laid.tooltip_background,
+            c.tooltip_background,
+            c.tooltip_background,
+            bg,
+        ),
+        (
+            "header",
+            laid.toolbar_background,
+            c.toolbar_background,
+            c.toolbar_background,
+            bg,
+        ),
+        (
+            "header text",
+            laid.header_foreground,
+            c.header_foreground,
+            c.toolbar_background,
+            fg,
+        ),
+    ] {
+        assert_eq!(got, set_effected(own, set_bg, kind), "{name}");
+        assert_ne!(got, own, "{name}");
+    }
+    assert_eq!(inactive.colors.view.background, Some(laid.view_background));
+    assert_eq!(
+        inactive.colors.tooltip.background,
+        Some(laid.tooltip_background)
+    );
 }
 
 /// A 1 px line in `color` on a part's bottom edge alone, inside it.

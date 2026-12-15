@@ -30,6 +30,7 @@ use crate::kde::{
     read_kwinrc,
 };
 use crate::preset::Preset;
+use crate::presets::kde::CHANGE_SELECTION_COLOR_DEFAULT;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
@@ -501,10 +502,6 @@ const INACTIVE_DEFAULTS: EffectDefaults = EffectDefaults {
     contrast: KdeContrastEffect::Tint,
     contrast_amount: 0.25,
 };
-
-/// `[ColorEffects:Inactive] ChangeSelectionColor` where neither it nor the
-/// group's `Enable` is stated: true (kcolorscheme.cpp:304-316 at v6.31.0).
-const CHANGE_SELECTION_COLOR_DEFAULT: bool = true;
 
 /// The colour effects `ini` states: `[ColorEffects:Inactive]` and
 /// `[ColorEffects:Disabled]` ([`state_effects`]), each where the file has the
