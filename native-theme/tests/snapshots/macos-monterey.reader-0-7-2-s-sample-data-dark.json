@@ -515,6 +515,7 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 1.0,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "#1e1e1e",
@@ -625,11 +626,15 @@
     },
     "helper_text": {
       "base": {}
+    },
+    "step_arrow": {
+      "base": {}
     }
   },
   "text_area": {
     "origin": "native",
     "disabled_opacity": 1.0,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "#1e1e1e",
@@ -718,6 +723,9 @@
       }
     },
     "helper_text": {
+      "base": {}
+    },
+    "step_arrow": {
       "base": {}
     }
   },
@@ -1485,6 +1493,9 @@
     "check_column": null,
     "submenu_offset": null,
     "section_label": {},
+    "section": null,
+    "arrow_column": null,
+    "label_inset": null,
     "panel": {
       "base": {
         "fill": "#1e1e1e"
@@ -1586,6 +1597,8 @@
     "grid_shown": null,
     "alternate_rows": null,
     "ascending_arrow_up": null,
+    "icon_inset": null,
+    "icon_text_gap": null,
     "container": {
       "base": {
         "fill": "#1e1e1e",
@@ -2143,6 +2156,9 @@
       "base": {
         "size": 17.0
       }
+    },
+    "edit_chevron": {
+      "base": {}
     }
   },
   "segmented_control": {
@@ -2559,6 +2575,61 @@
           }
         }
       ]
+    }
+  },
+  "group_box": {
+    "origin": "native",
+    "title_align": null,
+    "title_padding": null,
+    "container": {
+      "base": {}
+    },
+    "title": {
+      "base": {}
+    }
+  },
+  "message": {
+    "origin": "native",
+    "icon_text_gap": null,
+    "container": {
+      "base": {}
+    },
+    "label": {
+      "base": {}
+    },
+    "icon": {
+      "base": {}
+    }
+  },
+  "tag": {
+    "origin": "native",
+    "container": {
+      "base": {}
+    },
+    "label": {
+      "base": {}
+    }
+  },
+  "badge": {
+    "origin": "native",
+    "container": {
+      "base": {}
+    },
+    "label": {
+      "base": {}
+    }
+  },
+  "breadcrumb": {
+    "origin": "native",
+    "arrow_room": null,
+    "container": {
+      "base": {}
+    },
+    "item": {
+      "base": {}
+    },
+    "item_label": {
+      "base": {}
     }
   },
   "custom_colors": {},

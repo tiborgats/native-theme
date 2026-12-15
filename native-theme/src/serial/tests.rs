@@ -132,6 +132,11 @@ fn resolved_theme_serializes() -> TestResult {
         "splitter",
         "separator",
         "link",
+        "group_box",
+        "message",
+        "tag",
+        "badge",
+        "breadcrumb",
         "custom_colors",
         "custom_metrics",
     ];

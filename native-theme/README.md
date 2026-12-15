@@ -4,7 +4,7 @@
 
 Cross-platform theme model for Rust GUI toolkits: semantic colour roles,
 typography, icons, layout metrics, timings, focus ring, caret, window chrome,
-and 27 widgets queried by state, variant, size, surface, position, or
+and 32 widgets queried by state, variant, size, surface, position, or
 orientation.
 
 [How it fits](#how-it-fits) · [Quick start](#quick-start) · [Core concepts](#core-concepts) · [Platform readers](#platform-readers) · [Common recipes](#common-recipes) · [Icon sets](#icon-sets) · [Feature flags](#feature-flags)
@@ -65,7 +65,7 @@ No feature flags are required to build bundled presets or palettes; enable
 
 ## Core concepts
 
-![Theme resolution pipeline: a Theme's layers (Preset, OS settings, palette and accent, patches and transforms) resolve with a ThemeContext into a ResolvedTheme of global tokens and 27 widgets](docs/assets/theme-pipeline.svg)
+![Theme resolution pipeline: a Theme's layers (Preset, OS settings, palette and accent, patches and transforms) resolve with a ThemeContext into a ResolvedTheme of global tokens and 32 widgets](docs/assets/theme-pipeline.svg)
 
 - **`Theme`** — a layered recipe evaluated only when resolved. Layers stack from
   lowest to highest priority: a `Preset`, optional OS settings
@@ -83,7 +83,7 @@ No feature flags are required to build bundled presets or palettes; enable
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` (or
   `theme.resolve_current()`). Holds `colors`, `typography` (already scaled by
   `ctx.text_scale`), `icons`, `layout`, `timings`, `motion_tokens`,
-  `focus_ring`, `caret`, `elevations`, `window`, and the 27 widgets.
+  `focus_ring`, `caret`, `elevations`, `window`, and the 32 widgets.
 - **Widget part queries** — stateful widgets are queried by state, variant,
   size, surface, position, or orientation:
   `resolved.button.body(WidgetState::HOVER)`,
@@ -131,7 +131,9 @@ value.
 | Windows | `windows` | `UISettings`, system metrics, system fonts, caret blink time | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they
-were read for (KDE: the active scheme at normal contrast; macOS: both normal
+were read for (KDE: the active scheme at normal contrast, and with Plasma's
+automatic switch of global themes on, the other global theme's scheme with the
+user's accent laid in; macOS: both normal
 appearances; Windows: high contrast only; portal: none); other contexts use the
 preset's colours. On other Linux desktops, `from_system()` returns `adwaita`
 with the detected scheme and motion preference and no live reading. When a desktop's reader feature
@@ -275,7 +277,9 @@ requires its matching feature (and returns `None` without it):
 platform loaders (`system-icons`, which also enables `material-icons`):
 `FreedesktopLoader` (Linux), `SfSymbolsLoader` (macOS), and `SegoeFluentLoader`
 (Windows). `resolved.icons` reports the resolved theme's icon set, freedesktop
-theme name, and standard sizes (`icons.sizes`).
+theme name, and standard sizes (`icons.sizes`). `FreedesktopLoader` loads SVG
+and PNG files: an icon a theme has only as `.xpm` is not found. Breeze has
+none: breeze-icons 6.33.0 ships only SVG files.
 
 ```rust,no_run
 use native_theme::icons::{FreedesktopLoader, IconRole, MaterialLoader};

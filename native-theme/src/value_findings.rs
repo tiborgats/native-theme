@@ -25,7 +25,8 @@
 //!   part's as `<widget>.<part>(<query>).<property>`, the query its states
 //!   (`NONE`, `HOVER|CHECKED`) and after `; ` its axes (`size`, `surface`,
 //!   `position`, `orientation`, `variant`, `shape`, `alternate`, each
-//!   `name=Value`); the window's as `window.<frame|title_bar|title>(<state>)`,
+//!   `name=Value`; a message's and a badge's status kind as `kind` or
+//!   `variant`); the window's as `window.<frame|title_bar|title>(<state>)`,
 //!   the state `normal`, `maximized`, `tiled` (every edge) or `fullscreen`; an
 //!   item of a list by its index (`min_size[1]`). A ruled part is compared as
 //!   its getter returns it for the query.
@@ -70,8 +71,8 @@ use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners};
 use crate::preset::{Preset, Theme};
 use crate::query::{
-    ButtonKind, ButtonQuery, InputQuery, InputVariant, ListKind, ListQuery, Scheme, StyleQuery,
-    TabQuery, TabVariant, ThemeContext, WidgetState,
+    ButtonKind, ButtonQuery, InputQuery, InputVariant, ListKind, ListQuery, Scheme, StatusQuery,
+    StyleQuery, TabQuery, TabVariant, ThemeContext, WidgetState,
 };
 use crate::required::RequiredValue;
 use crate::roles::StatusKind;
@@ -374,6 +375,7 @@ struct Query<'a> {
     variant: Option<&'a str>,
     shape: Option<&'a str>,
     alternate: Option<&'a str>,
+    kind: Option<&'a str>,
 }
 
 /// `Value` of a query, as its type's serialised name: `ExtraLarge` is
@@ -423,6 +425,7 @@ impl<'a> Query<'a> {
                 "variant" => query.variant = Some(value),
                 "shape" => query.shape = Some(value),
                 "alternate" => query.alternate = Some(value),
+                "kind" => query.kind = Some(value),
                 other => return Err(format!("no query axis `{other}`")),
             }
         }
@@ -443,17 +446,45 @@ impl<'a> Query<'a> {
         Ok(query)
     }
 
+    /// An error where the query names `kind`, which only a status query has.
+    fn without_kind(&self) -> Result<(), String> {
+        match self.kind {
+            Some(_) => Err("the widget's query has no axis `kind`".to_owned()),
+            None => Ok(()),
+        }
+    }
+
     fn style(&self) -> Result<StyleQuery, String> {
         if self.variant.is_some() || self.shape.is_some() || self.alternate.is_some() {
             return Err("the widget's query has no variant axis".to_owned());
         }
+        self.without_kind()?;
         self.base()
+    }
+
+    /// A message's or a badge's query: its status kind, named `kind` or
+    /// `variant` (the theme file's selector key), information where neither
+    /// is given.
+    fn status(&self) -> Result<StatusQuery, String> {
+        if self.shape.is_some() || self.alternate.is_some() {
+            return Err("a status query has no axis but `kind`".to_owned());
+        }
+        let kind: StatusKind = match (self.kind, self.variant) {
+            (Some(_), Some(_)) => {
+                return Err("a status query names its kind once, `kind` or `variant`".to_owned());
+            }
+            (Some(kind), None) => named("kind", kind)?,
+            (None, Some(variant)) => named("variant", variant)?,
+            (None, None) => StatusKind::default(),
+        };
+        Ok(self.base()?.variant(kind))
     }
 
     fn button(&self) -> Result<ButtonQuery, String> {
         if self.alternate.is_some() {
             return Err("a button's query has no axis `alternate`".to_owned());
         }
+        self.without_kind()?;
         let mut kind = ButtonKind::default();
         if let Some(variant) = self.variant {
             kind.variant = named("variant", variant)?;
@@ -468,6 +499,7 @@ impl<'a> Query<'a> {
         if self.shape.is_some() || self.alternate.is_some() {
             return Err("an input's query has no axis but `variant`".to_owned());
         }
+        self.without_kind()?;
         let variant: InputVariant = match self.variant {
             Some(variant) => named("variant", variant)?,
             None => InputVariant::default(),
@@ -479,6 +511,7 @@ impl<'a> Query<'a> {
         if self.shape.is_some() {
             return Err("a list's query has no axis `shape`".to_owned());
         }
+        self.without_kind()?;
         let mut kind = ListKind::default();
         if let Some(variant) = self.variant {
             kind.variant = named("variant", variant)?;
@@ -495,6 +528,7 @@ impl<'a> Query<'a> {
         if self.shape.is_some() || self.alternate.is_some() {
             return Err("a tab's query has no axis but `variant`".to_owned());
         }
+        self.without_kind()?;
         let variant: TabVariant = match self.variant {
             Some(variant) => named("variant", variant)?,
             None => TabVariant::default(),
@@ -747,10 +781,12 @@ fn ruled(
         ("input", "text") => style(theme.input.text(q.input()?)),
         ("input", "placeholder") => style(theme.input.placeholder(q.input()?)),
         ("input", "helper_text") => style(theme.input.helper_text(q.input()?)),
+        ("input", "step_arrow") => style(theme.input.step_arrow(q.input()?)),
         ("text_area", "field") => style(theme.text_area.field(q.input()?)),
         ("text_area", "text") => style(theme.text_area.text(q.input()?)),
         ("text_area", "placeholder") => style(theme.text_area.placeholder(q.input()?)),
         ("text_area", "helper_text") => style(theme.text_area.helper_text(q.input()?)),
+        ("text_area", "step_arrow") => style(theme.text_area.step_arrow(q.input()?)),
         ("link", "container") => style(theme.link.container(q.style()?)),
         ("link", "label") => style(theme.link.label(q.style()?)),
         ("slider", "track") => style(theme.slider.track(q.style()?)),
@@ -794,6 +830,7 @@ fn ruled(
         ("combo_box", "list") => style(theme.combo_box.list(q.style()?)),
         ("combo_box", "item") => style(theme.combo_box.item(q.style()?)),
         ("combo_box", "chevron") => style(theme.combo_box.chevron(q.style()?)),
+        ("combo_box", "edit_chevron") => style(theme.combo_box.edit_chevron(q.style()?)),
         ("segmented_control", "track") => style(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => style(theme.segmented_control.segment(q.style()?)),
         ("segmented_control", "label") => style(theme.segmented_control.label(q.style()?)),
@@ -803,6 +840,18 @@ fn ruled(
         ("expander", "header") => style(theme.expander.header(q.style()?)),
         ("expander", "header_label") => style(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => style(theme.expander.arrow(q.style()?)),
+        ("group_box", "container") => style(theme.group_box.container(q.style()?)),
+        ("group_box", "title") => style(theme.group_box.title(q.style()?)),
+        ("message", "container") => style(theme.message.container(q.status()?)),
+        ("message", "label") => style(theme.message.label(q.status()?)),
+        ("message", "icon") => style(theme.message.icon(q.status()?)),
+        ("tag", "container") => style(theme.tag.container(q.style()?)),
+        ("tag", "label") => style(theme.tag.label(q.style()?)),
+        ("badge", "container") => style(theme.badge.container(q.status()?)),
+        ("badge", "label") => style(theme.badge.label(q.status()?)),
+        ("breadcrumb", "container") => style(theme.breadcrumb.container(q.style()?)),
+        ("breadcrumb", "item") => style(theme.breadcrumb.item(q.style()?)),
+        ("breadcrumb", "item_label") => style(theme.breadcrumb.item_label(q.style()?)),
         _ => Err(format!("`{widget}.{part}` is no ruled part")),
     }
 }
@@ -1359,6 +1408,50 @@ mod tests {
             ),
             (
                 entry(
+                    "status kind",
+                    "light",
+                    "message.container(NONE; kind=Error).fill",
+                    written(property(
+                        json(
+                            light
+                                .message
+                                .container(StatusQuery::from(StatusKind::Error)),
+                        )?,
+                        "fill",
+                    ))?,
+                ),
+                "match",
+            ),
+            (
+                entry(
+                    "status kind as a variant",
+                    "dark",
+                    "badge.label(NONE; variant=Warning).color",
+                    written(property(
+                        json(dark.badge.label(StatusQuery::from(StatusKind::Warning)))?,
+                        "color",
+                    ))?,
+                ),
+                "match",
+            ),
+            (
+                entry(
+                    "another status kind",
+                    "light",
+                    "message.container(NONE; kind=Information).fill",
+                    written(property(
+                        json(
+                            light
+                                .message
+                                .container(StatusQuery::from(StatusKind::Error)),
+                        )?,
+                        "fill",
+                    ))?,
+                ),
+                "mismatch",
+            ),
+            (
+                entry(
                     "two states",
                     "light",
                     "checkbox.indicator(HOVER|CHECKED).stroke",
@@ -1481,7 +1574,16 @@ mod tests {
                 entry(
                     "no such widget",
                     "light",
-                    "badge.container(NONE; kind=Information).fill",
+                    "chip.container(NONE).fill",
+                    text("#ffffff"),
+                ),
+                "unresolved",
+            ),
+            (
+                entry(
+                    "an axis the widget does not have",
+                    "light",
+                    "tag.container(NONE; kind=Information).fill",
                     text("#ffffff"),
                 ),
                 "unresolved",

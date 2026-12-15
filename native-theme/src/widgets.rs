@@ -1,6 +1,6 @@
 //! The widgets of a resolved theme and the [`ResolvedTheme`] that holds them
 //! (spec §5): the first slice's six, `button`, `checkbox`, `radio`,
-//! `scrollbar`, `list` and `tooltip`, here, and the other 21 in the modules
+//! `scrollbar`, `list` and `tooltip`, here, and the other 26 in the modules
 //! below (`text_area` is an `InputWidget`).
 //!
 //! A ruled widget holds one rule set per part and answers a query with the
@@ -51,14 +51,18 @@ type TextRules<M = ()> = RuleSet<TextStyle, TextProp, M>;
 /// A rule set of icon styles.
 type IconRules<M = ()> = RuleSet<IconStyle, IconProp, M>;
 
+mod badge;
+mod breadcrumb;
 mod card;
 mod combo_box;
 mod dialog;
 mod expander;
+mod group_box;
 mod input;
 mod link;
 mod menu;
 mod menu_bar;
+mod message;
 mod popover;
 mod progress_bar;
 mod segmented_control;
@@ -70,16 +74,21 @@ mod splitter;
 mod status_bar;
 mod switch;
 mod tab;
+mod tag;
 mod toolbar;
 
+pub use badge::{BadgeParts, BadgeWidget};
+pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{ComboBoxParts, ComboBoxWidget};
 pub use dialog::DialogWidget;
 pub use expander::{ExpanderParts, ExpanderWidget};
+pub use group_box::{GroupBoxParts, GroupBoxWidget};
 pub use input::{InputParts, InputWidget};
 pub use link::{LinkParts, LinkWidget};
-pub use menu::{MenuParts, MenuWidget};
+pub use menu::{MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
+pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressStripes};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
@@ -91,6 +100,7 @@ pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SwitchParts, SwitchWidget};
 pub use tab::{TabParts, TabWidget};
+pub use tag::{TagParts, TagWidget};
 pub use toolbar::{ToolbarParts, ToolbarWidget};
 
 /// A part rule set that states nothing: an empty base style, no rule.
@@ -476,6 +486,13 @@ pub struct ListWidget {
     /// Whether a column header's sort arrow points up for an ascending sort;
     /// `None` where no source states it.
     pub ascending_arrow_up: Option<bool>,
+    /// The distance of a row's leading icon from the row's side, counted as
+    /// the row's padding is, in logical pixels; `None` where no source
+    /// states it (the icon stands at the row's padding).
+    pub icon_inset: Option<f32>,
+    /// The space between a row's leading icon and its text, in logical
+    /// pixels; `None` where no source states it.
+    pub icon_text_gap: Option<f32>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -528,6 +545,8 @@ impl ListWidget {
             grid_shown: None,
             alternate_rows: None,
             ascending_arrow_up: None,
+            icon_inset: None,
+            icon_text_gap: None,
             container,
             row,
             highlight,
@@ -653,7 +672,7 @@ impl TooltipWidget {
 /// effective `context`, global design tokens (`colors`, `typography`, `icons`,
 /// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`,
 /// `marks`),
-/// `window` chrome, all 27 widgets, and any application custom tokens.
+/// `window` chrome, all 32 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -744,6 +763,16 @@ pub struct ResolvedTheme {
     pub separator: SeparatorWidget,
     /// The hyperlink.
     pub link: LinkWidget,
+    /// The group box.
+    pub group_box: GroupBoxWidget,
+    /// The inline message.
+    pub message: MessageWidget,
+    /// The tag.
+    pub tag: TagWidget,
+    /// The badge.
+    pub badge: BadgeWidget,
+    /// The breadcrumb.
+    pub breadcrumb: BreadcrumbWidget,
     /// The application's own colour tokens (empty on the bundled presets).
     pub custom_colors: BTreeMap<String, Color>,
     /// The application's own metric tokens (empty on the bundled presets).
@@ -798,6 +827,7 @@ impl ResolvedTheme {
             ("input.text", self.input.text.dead_rules()),
             ("input.placeholder", self.input.placeholder.dead_rules()),
             ("input.helper_text", self.input.helper_text.dead_rules()),
+            ("input.step_arrow", self.input.step_arrow.dead_rules()),
             ("text_area.field", self.text_area.field.dead_rules()),
             ("text_area.text", self.text_area.text.dead_rules()),
             (
@@ -807,6 +837,10 @@ impl ResolvedTheme {
             (
                 "text_area.helper_text",
                 self.text_area.helper_text.dead_rules(),
+            ),
+            (
+                "text_area.step_arrow",
+                self.text_area.step_arrow.dead_rules(),
             ),
             ("link.container", self.link.container.dead_rules()),
             ("link.label", self.link.label.dead_rules()),
@@ -828,6 +862,11 @@ impl ResolvedTheme {
         all.extend(self.segmented_control.dead_rules());
         all.extend(self.card.dead_rules());
         all.extend(self.expander.dead_rules());
+        all.extend(self.group_box.dead_rules());
+        all.extend(self.message.dead_rules());
+        all.extend(self.tag.dead_rules());
+        all.extend(self.badge.dead_rules());
+        all.extend(self.breadcrumb.dead_rules());
         all
     }
 

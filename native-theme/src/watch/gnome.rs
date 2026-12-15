@@ -50,8 +50,8 @@ fn is_watched(signal: &ashpd::zbus::Message) -> bool {
 ///
 /// Subscribes to the `SettingChanged` signal on the
 /// `org.freedesktop.portal.Settings` interface, and fires on the settings of
-/// [`WATCHED`], once per burst, 300ms after the last of them
-/// ([`super::fire_debounced`]): one change raises a gsettings key's signal
+/// [`WATCHED`], once per burst, 300ms after the last of them, at the latest
+/// 2000ms after the first ([`super::fire_debounced`]): one change raises a gsettings key's signal
 /// and its `org.freedesktop.appearance` setting's. Uses `zbus::blocking` so
 /// no async runtime (tokio) is exposed to the consumer.
 ///

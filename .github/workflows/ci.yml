@@ -458,6 +458,13 @@ jobs:
       - run: python3 scripts/check_todo_citations.py --self-test
       - run: python3 scripts/check_preset_citations.py
       - run: python3 scripts/check_preset_citations.py --self-test
+      # The release check for known errors in its form alone, as
+      # check_release.sh --commit runs it: every open entry of docs/todo.md
+      # has its class, docs/value-findings.toml its form; it prints the
+      # numbers. Whole it runs in the full check, before the tag and in
+      # publish.yml's gate.
+      - run: python3 -I scripts/check_known_errors.py --form
+      - run: python3 -I scripts/check_known_errors.py --self-test
       # The parsing of Cargo's rust-version refusal the msrv job's first
       # check relies on, on canned outputs; it runs no cargo.
       - run: bash scripts/check_msrv_floor.sh --self-test

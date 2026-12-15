@@ -2,7 +2,7 @@ use super::*;
 
 use crate::geometry::StrokeAlign;
 use crate::preset::{Preset, Theme};
-use crate::query::{ButtonQuery, ListQuery, StyleQuery};
+use crate::query::{ButtonQuery, ListQuery, StatusQuery, StyleQuery};
 use crate::style::{DecorationKind, FocusKind, PartStated};
 use crate::window::WindowState;
 
@@ -949,4 +949,145 @@ fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     assert_eq!(theme.marks.arrow, preset.marks.arrow);
     assert_eq!(theme.tooltip.glides, Some(true));
     assert_eq!(theme.spinner.room, preset.spinner.room);
+}
+
+/// The metrics of KDE spec §2.7's new widgets, set by a patch over a preset that states none of
+/// them (`adwaita` reads none of the five yet).
+#[test]
+fn a_patch_states_each_new_widget_s_metric() {
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .group_box(
+                        GroupBoxPatch::new()
+                            .title_align(TitleAlign::End)
+                            .title_padding(Edges::new(1.0, 2.0, 3.0, 4.0)),
+                    )
+                    .message(MessagePatch::new().icon_text_gap(6.0))
+                    .breadcrumb(BreadcrumbPatch::new().arrow_room(12.0)),
+            ),
+        )
+        .resolve_current();
+    assert_eq!(theme.group_box.title_align, Some(TitleAlign::End));
+    assert_eq!(
+        theme.group_box.title_padding,
+        Some(Edges::new(1.0, 2.0, 3.0, 4.0))
+    );
+    assert_eq!(theme.message.icon_text_gap, Some(6.0));
+    assert_eq!(theme.breadcrumb.arrow_room, Some(12.0));
+
+    let error = StatusQuery::from(StatusKind::Error);
+    let theme = patched([ThemePatch::new()
+        .message(
+            MessageRule::new()
+                .variant(StatusKind::Error)
+                .container(PartPatch::new().fill(Paint::Solid(RED))),
+        )
+        .badge(
+            BadgeRule::new()
+                .variant(StatusKind::Error)
+                .label(TextPatch::new().color(GREEN)),
+        )
+        .tag(
+            TagRule::new()
+                .states(WidgetState::HOVER)
+                .container(PartPatch::new().fill(Paint::Solid(BLUE))),
+        )]);
+    assert_eq!(theme.message.container(error).fill, Paint::Solid(RED));
+    assert_ne!(
+        theme
+            .message
+            .container(StatusQuery::from(StatusKind::Warning))
+            .fill,
+        Paint::Solid(RED)
+    );
+    assert_eq!(theme.badge.label(error).color, GREEN);
+    assert_eq!(
+        theme.tag.container(WidgetState::HOVER).fill,
+        Paint::Solid(BLUE)
+    );
+}
+
+#[test]
+fn a_negative_title_padding_is_refused() -> Result<(), String> {
+    assert_rejected(
+        &ThemePatch::new().widget_rules(
+            WidgetPatchMap::new()
+                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -1.0, 0.0))),
+        ),
+        "widgets.group_box.title_padding.bottom",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(-1.0))),
+        "widgets.message.icon_text_gap",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(
+            WidgetPatchMap::new().breadcrumb(BreadcrumbPatch::new().arrow_room(-1.0)),
+        ),
+        "widgets.breadcrumb.arrow_room",
+        "negative",
+    )
+}
+
+/// KDE spec §2: `spacing_scale` scales the group box's `title_padding` and the message's
+/// `icon_text_gap`, as it scales the button's and the menu's gap, but not the breadcrumb's
+/// `arrow_room`.
+#[test]
+fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(padding), Some(gap), Some(room)) = (
+        base.group_box.title_padding,
+        base.message.icon_text_gap,
+        base.breadcrumb.arrow_room,
+    ) else {
+        panic!(
+            "kde-breeze states the group box's title padding, the message's gap and the arrow room"
+        );
+    };
+    assert_eq!(theme.group_box.title_padding, Some(scaled_edges(padding)));
+    assert_eq!(theme.message.icon_text_gap, Some(gap * SCALE));
+    assert_eq!(theme.breadcrumb.arrow_room, Some(room));
+}
+
+/// `spacing_scale` scales a list row's icon inset and icon-to-text gap, as it scales the row's
+/// padding.
+#[test]
+fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(inset), Some(gap)) = (base.list.icon_inset, base.list.icon_text_gap) else {
+        panic!("kde-breeze states the list's icon inset and gap");
+    };
+    assert_eq!(theme.list.icon_inset, Some(inset * SCALE));
+    assert_eq!(theme.list.icon_text_gap, Some(gap * SCALE));
+}
+
+/// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's
+/// inset, but not the heading's least height, as it keeps every least size.
+#[test]
+fn spacing_scale_scales_the_menu_s_section_arrow_column_and_label_inset() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(section), Some([from_end, width]), Some(inset)) = (
+        base.menu.section,
+        base.menu.arrow_column,
+        base.menu.label_inset,
+    ) else {
+        panic!("kde-breeze states the menu's section, arrow column and label inset");
+    };
+    let scaled = theme.menu.section.unwrap_or(section);
+    assert_eq!(scaled.padding, scaled_edges(section.padding));
+    assert_eq!(scaled.gap, section.gap * SCALE);
+    assert_eq!(scaled.min_height, section.min_height);
+    assert_eq!(
+        theme.menu.arrow_column,
+        Some([from_end * SCALE, width * SCALE])
+    );
+    assert_eq!(theme.menu.label_inset, Some(inset * SCALE));
 }

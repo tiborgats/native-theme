@@ -239,6 +239,7 @@ use crate::style::{
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{TextRendering, Typography};
+use crate::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -3042,6 +3043,12 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         segmented_control: segmented_control(c, g, &colors, &typography, &layout),
         card: card(c, g, &colors),
         expander: expander(c, g, &typography, &layout),
+        // KDE spec §2.7: not read for this platform yet (backlog 4148).
+        group_box: GroupBoxWidget::unstated(WidgetOrigin::Native),
+        message: MessageWidget::unstated(WidgetOrigin::Native),
+        tag: TagWidget::unstated(WidgetOrigin::Native),
+        badge: BadgeWidget::unstated(WidgetOrigin::Native),
+        breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
         colors,
         typography,
         layout,

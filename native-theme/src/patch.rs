@@ -19,6 +19,7 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide,
+    TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -39,9 +40,10 @@ use super::style::{
     TextDecoration, TextStated, TextStyle,
 };
 use super::typography::Typography;
+use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
+    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget, PopoverWidget,
     ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
     SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
@@ -1068,9 +1070,15 @@ widget_patch! {
 
 widget_patch! {
     ruled input: InputWidget, InputPatch, InputRule<Option<InputVariant>> {
-        parts { field: PartPatch, text: TextPatch, placeholder: TextPatch, helper_text: TextPatch }
+        parts {
+            field: PartPatch,
+            text: TextPatch,
+            placeholder: TextPatch,
+            helper_text: TextPatch,
+            step_arrow: IconPatch,
+        }
         set {}
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, step_column: [f32; 2] => sizes }
     }
 }
 
@@ -1167,6 +1175,9 @@ widget_patch! {
             check_style: MenuCheckStyle => none,
             check_column: [f32; 2] => sizes,
             submenu_offset: [f32; 2] => finites,
+            section: MenuSection => section,
+            arrow_column: [f32; 2] => sizes,
+            label_inset: f32 => size,
         }
     }
 }
@@ -1195,6 +1206,8 @@ widget_patch! {
             grid_shown: bool => none,
             alternate_rows: bool => none,
             ascending_arrow_up: bool => none,
+            icon_inset: f32 => size,
+            icon_text_gap: f32 => size,
         }
     }
 }
@@ -1235,6 +1248,7 @@ widget_patch! {
             list: PartPatch as signed,
             item: PartPatch,
             chevron: IconPatch,
+            edit_chevron: IconPatch,
         }
         set {}
         opt {
@@ -1288,6 +1302,46 @@ widget_patch! {
         parts { container: PartPatch, label: TextPatch }
         set {}
         opt {}
+    }
+}
+
+widget_patch! {
+    ruled group_box: GroupBoxWidget, GroupBoxPatch, GroupBoxRule<()> {
+        parts { container: PartPatch, title: TextPatch }
+        set {}
+        opt { title_align: TitleAlign => none, title_padding: Edges => padding }
+    }
+}
+
+widget_patch! {
+    ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
+        parts { container: PartPatch, label: TextPatch, icon: IconPatch }
+        set {}
+        opt { icon_text_gap: f32 => size }
+    }
+}
+
+widget_patch! {
+    ruled tag: TagWidget, TagPatch, TagRule<()> {
+        parts { container: PartPatch, label: TextPatch }
+        set {}
+        opt {}
+    }
+}
+
+widget_patch! {
+    ruled badge: BadgeWidget, BadgePatch, BadgeRule<Option<StatusKind>> {
+        parts { container: PartPatch, label: TextPatch }
+        set {}
+        opt {}
+    }
+}
+
+widget_patch! {
+    ruled breadcrumb: BreadcrumbWidget, BreadcrumbPatch, BreadcrumbRule<()> {
+        parts { container: PartPatch, item: PartPatch, item_label: TextPatch }
+        set {}
+        opt { arrow_room: f32 => size }
     }
 }
 
@@ -1389,6 +1443,24 @@ impl TabRule {
     }
 }
 
+impl MessageRule {
+    /// This rule, limited to the messages of `kind`.
+    #[must_use]
+    pub fn variant(mut self, kind: StatusKind) -> Self {
+        self.selector.matcher = Some(kind);
+        self
+    }
+}
+
+impl BadgeRule {
+    /// This rule, limited to the badges of `kind`.
+    #[must_use]
+    pub fn variant(mut self, kind: StatusKind) -> Self {
+        self.selector.matcher = Some(kind);
+        self
+    }
+}
+
 impl ListRule {
     /// This rule, limited to the lists of `variant`.
     #[must_use]
@@ -1463,6 +1535,16 @@ sparse! {
         separator: all SeparatorPatch,
         /// `link`.
         link: all LinkPatch,
+        /// `group_box`.
+        group_box: all GroupBoxPatch,
+        /// `message`.
+        message: all MessagePatch,
+        /// `tag`.
+        tag: all TagPatch,
+        /// `badge`.
+        badge: all BadgePatch,
+        /// `breadcrumb`.
+        breadcrumb: all BreadcrumbPatch,
     }
 }
 
@@ -1473,7 +1555,8 @@ macro_rules! for_each_widget {
         $callback!(
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
-            popover dialog tooltip spinner splitter separator link
+            popover dialog tooltip spinner splitter separator link group_box message tag badge
+            breadcrumb
         )
     };
 }
@@ -1537,11 +1620,18 @@ finite_without_numbers!(
     DialogPlacement,
     MenuCheckStyle,
     SpinnerKind,
+    TitleAlign,
 );
 
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
         self.width.is_finite() && self.color.all_finite()
+    }
+}
+
+impl Finite for MenuSection {
+    fn all_finite(&self) -> bool {
+        self.padding.all_finite() && self.min_height.is_finite() && self.gap.is_finite()
     }
 }
 
@@ -2063,11 +2153,23 @@ impl Rescale {
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
+        self.optional_gap(&mut theme.message.icon_text_gap);
+        self.optional_gap(&mut theme.list.icon_inset);
+        self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
+        self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
+        }
+        if let Some(column) = &mut theme.menu.arrow_column {
+            column.iter_mut().for_each(|length| self.gap(length));
+        }
+        self.optional_gap(&mut theme.menu.label_inset);
+        if let Some(section) = &mut theme.menu.section {
+            self.padding(&mut section.padding);
+            self.gap(&mut section.gap);
         }
 
         let window = &mut theme.window;
@@ -2473,6 +2575,11 @@ rule_shortcuts! {
     card: CardRule,
     splitter: SplitterRule,
     link: LinkRule,
+    group_box: GroupBoxRule,
+    message: MessageRule,
+    tag: TagRule,
+    badge: BadgeRule,
+    breadcrumb: BreadcrumbRule,
 }
 
 impl ThemePatch {
@@ -2609,9 +2716,9 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape, Paint,
-        PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
-        Transition,
+        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape,
+        MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration,
+        Timing, Transform, Transition,
     };
 
     /// The check of one number, a side of [`edges`].
@@ -2852,6 +2959,13 @@ pub(crate) mod check {
     pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
         positive(&format!("{path}.width"), &value.width)?;
         self::color(&format!("{path}.color"), &value.color)
+    }
+
+    /// A menu's heading: its padding, least height and gap, each a size.
+    pub(super) fn section(path: &str, value: &MenuSection) -> Result<(), Error> {
+        padding(&format!("{path}.padding"), &value.padding)?;
+        size(&format!("{path}.min_height"), &value.min_height)?;
+        size(&format!("{path}.gap"), &value.gap)
     }
 
     /// A text decoration: its colour and thickness, where stated.

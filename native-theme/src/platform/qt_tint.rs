@@ -28,8 +28,12 @@ pub(crate) fn qt_tint(base: [u8; 4], tint: [u8; 4], factor: f64) -> [u8; 4] {
 
 /// The 16-bit channels Qt holds for `Qt.tint(base, Qt.alpha(tint, factor))`.
 pub(crate) fn tint_stored(base: [u8; 4], tint: [u8; 4], factor: f64) -> [u16; 4] {
-    let base = base.map(to_16bit);
-    let [rt, gt, bt, _] = tint.map(to_16bit);
+    tint_stored_wide(base.map(to_16bit), tint.map(to_16bit), factor)
+}
+
+/// [`tint_stored`] of colours Qt holds in 16 bits, `base` and `tint` as `QColor` stores them.
+pub(crate) fn tint_stored_wide(base: [u16; 4], tint: [u16; 4], factor: f64) -> [u16; 4] {
+    let [rt, gt, bt, _] = tint;
     let alpha = alpha_held(factor);
     match to_8bit(alpha) {
         u8::MAX => [rt, gt, bt, alpha],
@@ -79,7 +83,7 @@ fn to_16bit(c: u8) -> u16 {
 }
 
 /// The 8-bit channel Qt reads from a 16-bit one, `⌊(x + 128) / 257⌋`.
-fn to_8bit(x: u16) -> u8 {
+pub(crate) fn to_8bit(x: u16) -> u8 {
     u8::try_from(floor_div(u32::from(x).saturating_add(128), TWO_FIVE_SEVEN)).unwrap_or(u8::MAX)
 }
 

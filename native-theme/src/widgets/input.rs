@@ -1,11 +1,14 @@
 //! The text input, `input` and `text_area` (spec §5).
 
-use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
+use super::{
+    IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
+};
 use crate::query::{InputQuery, InputVariant};
-use crate::style::{PartStyle, TextStyle};
+use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
-/// The caret is the theme's (`ResolvedTheme::caret`, `colors.caret`).
+/// The caret is the theme's (`ResolvedTheme::caret`, `colors.caret`). A
+/// number field (a spin box) is a single-line field with step buttons.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputWidget {
@@ -14,10 +17,17 @@ pub struct InputWidget {
     /// The opacity of the whole disabled field drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// A number field's step buttons in one column at the field's trailing
+    /// end, the increment above the decrement, each half the column's
+    /// height: the column's distance from the field's trailing edge and its
+    /// width, in logical pixels, each button's arrow centred in it; `None`
+    /// where no source states it (the toolkit's own layout).
+    pub step_column: Option<[f32; 2]>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
     pub(crate) helper_text: TextRules<Option<InputVariant>>,
+    pub(crate) step_arrow: IconRules<Option<InputVariant>>,
 }
 
 /// The parts of a text input for one query.
@@ -32,6 +42,8 @@ pub struct InputParts {
     pub placeholder: TextStyle,
     /// The helper text beside the field.
     pub helper_text: TextStyle,
+    /// The arrow of a number field's step button.
+    pub step_arrow: IconStyle,
 }
 
 impl InputWidget {
@@ -47,10 +59,12 @@ impl InputWidget {
         Self {
             origin,
             disabled_opacity,
+            step_column: None,
             field,
             text,
             placeholder,
             helper_text,
+            step_arrow: unstated_icon(),
         }
     }
 
@@ -97,6 +111,16 @@ impl InputWidget {
         self.helper_text.eval(&query.into())
     }
 
+    /// The style for `query` of the arrow on one of a number field's step
+    /// buttons: `HOVER` and `PRESSED` with the pointer on that button, not
+    /// elsewhere on the field; `DISABLED` where the field is disabled or the
+    /// value is at the bound that button steps towards. Where it states no
+    /// colour, the arrow takes the field's text colour.
+    #[must_use]
+    pub fn step_arrow(&self, query: impl Into<InputQuery>) -> IconStyle {
+        self.step_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<InputQuery>) -> InputParts {
@@ -106,6 +130,7 @@ impl InputWidget {
             text: self.text.eval(&query),
             placeholder: self.placeholder.eval(&query),
             helper_text: self.helper_text.eval(&query),
+            step_arrow: self.step_arrow.eval(&query),
         }
     }
 }
