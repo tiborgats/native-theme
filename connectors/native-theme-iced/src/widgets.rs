@@ -12,8 +12,16 @@ use native_theme::{ResolvedTheme, WidgetState};
 
 use crate::{Mapped, fill_of};
 
+mod blink;
+mod text_area;
+mod text_field;
+
 pub use crate::paint::part_box;
 pub use crate::scale::{window_scale, window_scale_changes};
+pub use text_area::TextArea;
+pub use text_field::TextField;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use text_field::text_look;
 
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest:
 /// `splitter.handle(NONE).fill`, none where the theme leaves it unstated.

@@ -894,7 +894,7 @@ pub fn text_editor(
 }
 
 /// [`InputSource`] of the 0.8.0 model's text area.
-fn text_area_source(r: &ResolvedTheme) -> Mapped<InputSource> {
+pub(crate) fn text_area_source(r: &ResolvedTheme) -> Mapped<InputSource> {
     input_source!(r, text_area, "text_area")
 }
 

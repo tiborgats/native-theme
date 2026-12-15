@@ -1261,7 +1261,7 @@ impl InputColors {
 }
 
 /// What the field styles read: the field's colours and its border.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct InputSource {
     /// The fill, the value, the placeholder and the border at rest: each
     /// `None` (a border property) where the theme leaves it unstated,
