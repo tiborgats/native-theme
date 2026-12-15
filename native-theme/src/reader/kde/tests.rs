@@ -896,6 +896,35 @@ fn without_a_header_group_or_wm_the_title_bars_are_the_window_set_s() {
     assert_eq!(title_bars_of(&format!("[WM]\n{window}")), [active, active]);
 }
 
+/// A KConfig boolean is true for every value but `false`, `no`, `off` and `0` in any case, an
+/// empty value included (kconfiggroup.cpp `convertToQVariant` at kconfig v6.33.0): `Enable=`
+/// turns the Inactive effects on, and `ChangeSelectionColor=` changes the selection beside
+/// `Enable=false`.
+#[test]
+fn a_kconfig_boolean_is_false_only_for_its_four_negative_words() -> TestResult {
+    let effects = |content: &str| {
+        color_effects(&parsed(content)).ok_or_else(|| format!("no effects in {content:?}"))
+    };
+    let enabled = |value: &str| -> Result<bool, String> {
+        effects(&format!("[ColorEffects:Inactive]\nEnable={value}\n"))?
+            .inactive
+            .map(|inactive| inactive.enabled)
+            .ok_or_else(|| format!("no Inactive group for {value:?}"))
+    };
+    for value in ["", "true", "Yes", "ON", "1", "anything"] {
+        assert!(enabled(value)?, "{value:?}");
+    }
+    for value in ["false", "FALSE", "No", "off", "0", " false "] {
+        assert!(!enabled(value)?, "{value:?}");
+    }
+    let both = effects("[ColorEffects:Inactive]\nEnable=false\nChangeSelectionColor=\n")?;
+    assert!(both.change_selection_color);
+    assert_eq!(both.inactive.map(|inactive| inactive.enabled), Some(false));
+    let off = effects("[ColorEffects:Inactive]\nEnable=\nChangeSelectionColor=off\n")?;
+    assert!(!off.change_selection_color);
+    Ok(())
+}
+
 /// KConfig counts a group by its keys and its subgroups' keys: an empty `[Colors:Header]` is no
 /// group, a Header with only its `[Inactive]` subgroup is one (kconfig.cpp
 /// `KConfigPrivate::hasNonDeletedEntries`).

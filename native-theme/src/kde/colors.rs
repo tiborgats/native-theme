@@ -8,18 +8,17 @@ pub(crate) fn get_color(ini: &configparser::ini::Ini, section: &str, key: &str) 
     super::parse_rgb(&value).map(Color::from)
 }
 
-/// A `kdeglobals` boolean: `true` or `false`, trimmed and in any ASCII case;
-/// any other value, or none, is `None`. Breeze's schemes write these two
-/// forms; KConfig's whole boolean syntax was not read, so no other form is
-/// accepted.
+/// A KConfig boolean as `KConfigGroup::readEntry` converts it: false where
+/// the value, trimmed, is `false`, `no`, `off` or `0` in any case, true for
+/// every other value, an empty one included; `None` where the key has no
+/// value (kconfiggroup.cpp `convertToQVariant`, `QMetaType::Bool`, at kconfig
+/// v6.33.0).
 pub(crate) fn kconfig_bool(value: Option<String>) -> Option<bool> {
     let value = value?;
     let value = value.trim();
-    if value.eq_ignore_ascii_case("true") {
-        Some(true)
-    } else if value.eq_ignore_ascii_case("false") {
-        Some(false)
-    } else {
-        None
-    }
+    Some(
+        !["false", "no", "off", "0"]
+            .iter()
+            .any(|negative| value.eq_ignore_ascii_case(negative)),
+    )
 }
