@@ -34,7 +34,7 @@ switches:
   `Spinner`, `TabBar`, `Tab`, and `Separator` built on `gpui-base`'s headless
   primitives.
 - **Widget icons** (`icons::WidgetIcons`, feature `svg-rasterize`, default):
-  serves the icons `gpui-component`'s widgets draw by its 106 `IconName`s from
+  serves the icons `gpui-component`'s widgets draw by its 107 `IconName`s from
   the theme's icon set (Lucide, Material, or a freedesktop icon theme) in place
   of `gpui-component`'s Lucide glyphs.
 
@@ -393,7 +393,7 @@ selection to the next or previous enabled radio in it. The `Slider` takes an
 
 ## Widget icons
 
-`icons::WidgetIcons` (feature `svg-rasterize`, default) intercepts all 106
+`icons::WidgetIcons` (feature `svg-rasterize`, default) intercepts all 107
 `gpui-component` `IconName` lookups and serves monochrome glyphs from Lucide,
 Material, or the active freedesktop icon theme:
 
@@ -764,7 +764,7 @@ cargo run -p native-theme-gpui --example showcase-gpui --features watch
 
 It shows gpui-component's widgets under the native presets and palettes, with
 live theme switching, a widget inspector that shows what the theme sets on the
-widget under the pointer, a 140-field colour map and a 106-icon gallery. Its
+widget under the pointer, a 140-field colour map and a 107-icon gallery. Its
 flags include `--theme`, `--palette`, `--variant`, `--tab`, `--icon-set` and
 `--screenshot` (macOS and Windows; on Linux the capture scripts take the
 window).

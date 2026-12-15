@@ -812,7 +812,7 @@ pub(crate) fn role_for_gpui_icon(icon: &IconName) -> Option<IconRole> {
     })
 }
 
-/// The 106 gpui-component 0.10.0 IconName variants shown in the gallery.
+/// The 107 gpui-component 1.0.0 IconName variants shown in the gallery.
 pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("ALargeSmall", IconName::ALargeSmall),
     ("ArrowDown", IconName::ArrowDown),
@@ -920,6 +920,7 @@ pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("WindowMaximize", IconName::WindowMaximize),
     ("WindowMinimize", IconName::WindowMinimize),
     ("WindowRestore", IconName::WindowRestore),
+    ("WholeWord", IconName::WholeWord),
 ];
 
 /// Pre-load native-theme icons for gpui-component IconName variants that have a

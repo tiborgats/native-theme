@@ -32,8 +32,8 @@ pub const ESSENTIAL_ICONS: [IconName; 9] = [
     IconName::Plus,
 ];
 
-/// Every gpui-component [`IconName`] this crate knows, the 106 of
-/// gpui-component 0.10.0, in the order of the icon tests' list (a test holds
+/// Every gpui-component [`IconName`] this crate knows, the 107 of
+/// gpui-component 1.0.0, in the order of the icon tests' list (a test holds
 /// the two equal). The handle loads each of them; gpui-component has no list
 /// of its own.
 pub(crate) const GPUI_ICON_NAMES: &[IconName] = &[
@@ -143,6 +143,7 @@ pub(crate) const GPUI_ICON_NAMES: &[IconName] = &[
     IconName::WindowMaximize,
     IconName::WindowMinimize,
     IconName::WindowRestore,
+    IconName::WholeWord,
 ];
 
 /// The size a freedesktop icon theme's icons are looked up at for the
@@ -306,7 +307,7 @@ pub struct LoadedSet {
     pub light: ModeIcons,
     /// The dark mode's icons.
     pub dark: ModeIcons,
-    /// The asset paths of the essential icons outside the 106 names the
+    /// The asset paths of the essential icons outside the 107 names the
     /// tables know: an `IconName` newer than this crate, not judged.
     pub unknown_essentials: Vec<SharedString>,
 }
@@ -408,7 +409,7 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 /// theme's icons. The handle follows the colour mode: it answers from the
 /// icons of the mode gpui-component's theme is in.
 ///
-/// It answers the 106 asset paths of gpui-component's [`IconName`], whoever
+/// It answers the 107 asset paths of gpui-component's [`IconName`], whoever
 /// draws them, an application's own artwork under those paths included. A set
 /// that lacks one of the [essential icons](ESSENTIAL_ICONS) in either mode, a
 /// set that gives nothing, and SF Symbols and Segoe Fluent are not served: the
@@ -501,7 +502,7 @@ struct Cache {
     tables: HashMap<Option<String>, Arc<Table>>,
 }
 
-/// One icon theme's (or bundled set's) answers for the 106 names, and the
+/// One icon theme's (or bundled set's) answers for the 107 names, and the
 /// bytes of the icons it draws.
 #[derive(Default)]
 struct Table {
@@ -1163,7 +1164,7 @@ mod tests {
         }
     }
 
-    /// Whether every one of the 106 paths is `NotMine` and resolves to
+    /// Whether every one of the 107 paths is `NotMine` and resolves to
     /// itself.
     #[cfg(any(feature = "lucide-icons", feature = "material-icons"))]
     fn nothing_served(icons: &WidgetIcons, cx: &App) -> bool {
@@ -1182,7 +1183,7 @@ mod tests {
 
     #[cfg(feature = "lucide-icons")]
     #[gpui::test]
-    fn a_path_outside_the_106_is_not_mine(cx: &mut TestAppContext) {
+    fn a_path_outside_the_107_is_not_mine(cx: &mut TestAppContext) {
         cx.update(|cx| {
             let (icons, _assets) = installed(cx);
             icons.set_theme_icons(ThemeIcons::new(IconSet::Lucide, None, None), cx);
@@ -1238,7 +1239,7 @@ mod tests {
                 assert_eq!(assets.load(&served).ok().flatten(), Some(bytes), "{path}");
                 drawn += 1;
             }
-            assert_eq!(drawn, 105);
+            assert_eq!(drawn, 106);
             assert_eq!(
                 assets.load(EMPTY_PATH).ok().flatten(),
                 Some(Cow::Borrowed(EMPTY_SVG))
@@ -1475,11 +1476,11 @@ mod tests {
         });
     }
 
-    /// The floor's names outside the 106 are listed in `unknown_essentials`,
-    /// not judged. No `IconName` outside the 106 exists to give the handle
-    /// (gpui-component 0.10.0), so the handle is given all 106 and lists none;
+    /// The floor's names outside the 107 are listed in `unknown_essentials`,
+    /// not judged. No `IconName` outside the 107 exists to give the handle
+    /// (gpui-component 1.0.0), so the handle is given all 107 and lists none;
     /// a variant upstream adds, given as an essential, shows there. The same
-    /// rule, given a path outside the 106, lists it.
+    /// rule, given a path outside the 107, lists it.
     #[cfg(feature = "lucide-icons")]
     #[gpui::test]
     fn a_floor_name_outside_the_tables_is_listed(cx: &mut TestAppContext) {

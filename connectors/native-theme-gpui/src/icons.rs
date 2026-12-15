@@ -162,7 +162,7 @@ impl std::fmt::Debug for AnimatedImageSources {
 /// Maps 31 of the 42 `IconRole` variants to `IconName`. The 11 unmapped roles
 /// (Shield, ActionSave, ActionPaste, ActionCut, ActionEdit, ActionPrint,
 /// NavHome, TrashFull, DialogQuestion, Help, Lock) have no corresponding icon
-/// in gpui-component 0.10.0.
+/// in gpui-component 1.0.0.
 ///
 /// # Examples
 ///
@@ -240,7 +240,7 @@ pub fn icon_name(role: IconRole) -> Option<IconName> {
 /// Returns the kebab-case Lucide name for use with
 /// [`native_theme::icons::LucideLoader::new`].
 ///
-/// Covers all 106 gpui-component 0.10.0 `IconName` variants; a newer variant
+/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Lucide has no equivalent (today only
 /// `StarFill`, `docs/archive/todo_v0.5.8_gpui-component-0.6-spec.md`
 /// §10.2); every `Some` is Lucide's own file name (`LucideLoader::new(name)`
@@ -358,10 +358,12 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::WindowMaximize => "maximize",
         IconName::WindowMinimize => "minus",
         IconName::WindowRestore => "minimize-2",
+        IconName::WholeWord => "whole-word",
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
-        // glyph. The test module's `variant_name` is the match without a
-        // wildcard that makes the dependency canary report the newcomer.
+        // glyph. The dependency canary, the test module's
+        // `all_icon_names_are_the_icons_gpui_kit_assets_ships`, reports the
+        // newcomer.
         #[allow(unreachable_patterns)]
         _ => return None,
     })
@@ -372,7 +374,7 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// Returns the snake_case Material Symbols name for use with
 /// [`native_theme::icons::MaterialLoader`].
 ///
-/// Covers all 106 gpui-component 0.10.0 `IconName` variants; a newer variant
+/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Material Symbols has no equivalent
 /// (today only `StarOff`); every `Some` is a bundled Material Symbols Outlined
 /// 24px file.
@@ -500,10 +502,12 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::WindowMaximize => "open_in_full",
         IconName::WindowMinimize => "minimize",
         IconName::WindowRestore => "close_fullscreen",
+        IconName::WholeWord => "match_word",
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
-        // glyph. The test module's `variant_name` is the match without a
-        // wildcard that makes the dependency canary report the newcomer.
+        // glyph. The dependency canary, the test module's
+        // `all_icon_names_are_the_icons_gpui_kit_assets_ships`, reports the
+        // newcomer.
         #[allow(unreachable_patterns)]
         _ => return None,
     })
@@ -526,7 +530,7 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// (Adwaita) name, every other desktop the Breeze name; where the two
 /// conventions agree the DE is ignored.
 ///
-/// Returns `None` for an `IconName` newer than gpui-component 0.10.0, as
+/// Returns `None` for an `IconName` newer than gpui-component 1.0.0, as
 /// [`freedesktop_name_candidates`] returns no name for it.
 #[cfg(target_os = "linux")]
 #[deprecated(
@@ -587,7 +591,7 @@ pub fn freedesktop_name_for_gpui_icon(
 /// - `close`: same concept, minor visual difference
 /// - `approximate`: best available match, different metaphor
 ///
-/// Covers all 106 gpui-component 0.10.0 `IconName` variants; a newer variant
+/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
 /// returns an empty slice. Every variant has a name today, some only as a
 /// labelled `close` or `approximate` substitute: `StarOff` and `HeartOff`
 /// both take `non-starred`, the "not starred / not favourite" state.
@@ -652,6 +656,8 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::WindowMaximize => &["window-maximize"], // exact
         IconName::WindowMinimize => &["window-minimize"], // exact
         IconName::WindowRestore => &["window-restore"], // exact
+        // approximate: no whole-word icon in Breeze or Adwaita; letters over a line, as Lucide's and Material's glyphs draw letters over a bracket
+        IconName::WholeWord => &["format-text-underline"],
 
         // --- Icons where KDE and GNOME both have names but they differ:
         // Breeze's first, then GTK's ---
@@ -709,8 +715,9 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::ThumbsUp => &["approved", "checkbox-checked"],        // approximate
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
-        // glyph. The test module's `variant_name` is the match without a
-        // wildcard that makes the dependency canary report the newcomer.
+        // glyph. The dependency canary, the test module's
+        // `all_icon_names_are_the_icons_gpui_kit_assets_ships`, reports the
+        // newcomer.
         #[allow(unreachable_patterns)]
         _ => &[],
     }
@@ -1490,11 +1497,13 @@ mod tests {
     use crate::icon_fixture::Child;
 
     /// Every `IconName`, once. The macro writes the list and, from the same
-    /// identifiers, a `match` with no wildcard arm, so a variant upstream adds
-    /// stops this test module compiling — which is how the dependency canary
-    /// reports it — while the library's tables, which end in a wildcard, keep
-    /// building for applications. A variant listed twice is an unreachable
-    /// pattern, which `clippy -D warnings` rejects.
+    /// identifiers, `variant_name`, whose `match` needs a wildcard arm, as
+    /// `IconName` is `#[non_exhaustive]`; so a variant upstream adds is
+    /// reported by the dependency canary,
+    /// `all_icon_names_are_the_icons_gpui_kit_assets_ships`, while the
+    /// library's tables, which end in a wildcard, keep building for
+    /// applications. A variant listed twice is an unreachable pattern, which
+    /// `clippy -D warnings` rejects.
     macro_rules! all_icon_names {
         ($($variant:ident),* $(,)?) => {
             pub(super) const ALL_ICON_NAMES: &[IconName] = &[$(IconName::$variant),*];
@@ -1616,6 +1625,7 @@ mod tests {
         WindowMaximize,
         WindowMinimize,
         WindowRestore,
+        WholeWord,
     );
 
     fn same_variant(a: &IconName, b: &IconName) -> bool {
@@ -1632,6 +1642,23 @@ mod tests {
     )];
     const MATERIAL_NONE_ALLOWED: &[(IconName, &str)] =
         &[(IconName::StarOff, "Material Symbols has no star-off glyph")];
+
+    #[test]
+    fn whole_word_maps_in_every_table() {
+        assert_eq!(
+            lucide_name_for_gpui_icon(IconName::WholeWord),
+            Some("whole-word")
+        );
+        assert_eq!(
+            material_name_for_gpui_icon(IconName::WholeWord),
+            Some("match_word")
+        );
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            freedesktop_name_candidates(IconName::WholeWord),
+            &["format-text-underline"]
+        );
+    }
 
     #[test]
     fn mic_and_square_map_to_the_sets_own_glyphs() {
@@ -1868,16 +1895,76 @@ mod tests {
     }
 
     // The count the README, the table docs and the showcase's gallery state.
-    // `variant_name` already stops this module compiling when upstream adds a
-    // variant; this fails when the list changes, as the reminder to update
-    // those counts.
+    // `all_icon_names_are_the_icons_gpui_kit_assets_ships` reports a variant
+    // upstream adds; this fails when the list changes, as the reminder to
+    // update those counts.
     #[test]
     fn all_icon_names_count_matches_gpui_component() {
         assert_eq!(
             ALL_ICON_NAMES.len(),
-            106,
+            107,
             "ALL_ICON_NAMES count changed (got {}) -- update the list",
             ALL_ICON_NAMES.len()
+        );
+    }
+
+    /// The dependency canary: `ALL_ICON_NAMES` is the icon list gpui-kit-assets
+    /// ships, its `default-icons.txt`, from which gpui-component makes
+    /// `IconName` and each variant's path (gpui-component 1.0.0 `src/icon.rs`,
+    /// `component_icon_names`). The list is read from the package `cargo
+    /// metadata` resolves, so a compatibility run on a newer release fails
+    /// here, naming each icon of the list no entry has and each entry the list
+    /// lacks.
+    #[test]
+    fn all_icon_names_are_the_icons_gpui_kit_assets_ships() {
+        use gpui_component::IconNamed as _;
+        let out = std::process::Command::new(env!("CARGO"))
+            .args(["metadata", "--format-version", "1"])
+            .current_dir(env!("CARGO_MANIFEST_DIR"))
+            .output()
+            .expect("cargo metadata runs");
+        assert!(
+            out.status.success(),
+            "cargo metadata failed: {:?}",
+            out.status
+        );
+        let meta: serde_json::Value =
+            serde_json::from_slice(&out.stdout).expect("metadata is JSON");
+        let manifests: Vec<&str> = meta["packages"]
+            .as_array()
+            .expect("cargo metadata lists packages")
+            .iter()
+            .filter(|p| p["name"] == "gpui-kit-assets")
+            .filter_map(|p| p["manifest_path"].as_str())
+            .collect();
+        let [manifest] = manifests.as_slice() else {
+            panic!("not one gpui-kit-assets in the cargo metadata: {manifests:?}");
+        };
+        let list = std::path::Path::new(manifest).with_file_name("default-icons.txt");
+        let text = std::fs::read_to_string(&list)
+            .unwrap_or_else(|e| panic!("{} does not read: {e}", list.display()));
+        let shipped: std::collections::BTreeSet<&str> =
+            text.lines().filter(|line| !line.is_empty()).collect();
+        assert!(!shipped.is_empty(), "{} lists no icon", list.display());
+        let ours: Vec<(String, &str)> = ALL_ICON_NAMES
+            .iter()
+            .map(|icon| (icon.clone().path().to_string(), variant_name(icon)))
+            .collect();
+        let without_entry: Vec<&str> = shipped
+            .iter()
+            .copied()
+            .filter(|path| !ours.iter().any(|(ours, _)| ours == path))
+            .collect();
+        let not_shipped: Vec<String> = ours
+            .iter()
+            .filter(|(path, _)| !shipped.contains(path.as_str()))
+            .map(|(path, variant)| format!("{variant} ({path})"))
+            .collect();
+        assert!(
+            without_entry.is_empty() && not_shipped.is_empty(),
+            "ALL_ICON_NAMES is not {}: icons of the list with no entry {without_entry:?}; \
+             entries the list lacks {not_shipped:?}",
+            list.display()
         );
     }
 
@@ -3708,6 +3795,11 @@ mod freedesktop_mapping_tests {
         ),
         (IconName::ThumbsDown, "rating-unrated", "process-stop"),
         (IconName::ThumbsUp, "approved", "checkbox-checked"),
+        (
+            IconName::WholeWord,
+            "format-text-underline",
+            "format-text-underline",
+        ),
     ];
 
     /// The theme a fixture icon came from and the name it has there, as the
