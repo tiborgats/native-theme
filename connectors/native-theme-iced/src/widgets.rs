@@ -16,7 +16,10 @@ mod blink;
 mod boxes;
 mod button;
 mod checkbox;
+mod combo_box;
+mod drop_down;
 mod mark;
+mod row;
 mod scroll;
 mod slider;
 mod text_area;
@@ -34,6 +37,10 @@ pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use checkbox::{Control, toggle_look};
+pub use combo_box::ComboBox;
+pub use drop_down::DropDown;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use drop_down::drop_down_look;
 #[cfg(feature = "iced_aw")]
 pub use mark::number_arrows;
 #[cfg(all(test, feature = "iced_aw"))]

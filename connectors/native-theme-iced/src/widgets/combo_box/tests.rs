@@ -1,0 +1,218 @@
+use iced_core::keyboard::key;
+use iced_core::{Color, Point};
+use native_theme::{ComboBoxRule, IconPatch, Preset, ThemeContext, ThemePatch};
+
+use super::*;
+use crate::widgets::drop_down::tests::{
+    Picked, SIZE, field, framed, key_event, letter, list, named, near, press, px, send, shot,
+};
+use crate::widgets::text_field::tests::{TestResult, Window, kde};
+
+const ID: &str = "combo-box";
+
+/// An editable combo box of `r` over `options` with the text `value`, each
+/// text typed kept in `typed` and each option taken in `picked`.
+fn combo_box<'a>(
+    r: &ResolvedTheme,
+    options: &'a [String],
+    value: &str,
+    typed: &Picked,
+    picked: &Picked,
+) -> Mapped<ComboBox<'a, String, (), iced::Renderer>> {
+    let typed = Rc::clone(typed);
+    let picked = Rc::clone(picked);
+    Ok(ComboBox::new(r, options, value, move |option| {
+        picked.borrow_mut().push(option);
+    })?
+    .on_input(move |text| typed.borrow_mut().push(text))
+    .placeholder("Type a fruit")
+    .width(200.0)
+    .id(ID))
+}
+
+use std::rc::Rc;
+
+fn fruit() -> Vec<String> {
+    ["Apple", "Banana", "Cherry"].map(str::to_owned).to_vec()
+}
+
+/// The combo box's state: the window's root, as iced's container keeps its
+/// content's state in its own tree.
+fn state<'t>(
+    window: &'t Window<'_>,
+) -> Option<&'t State<<iced::Renderer as text::Renderer>::Paragraph>> {
+    state_of(&window.tree)
+}
+
+fn is_open(window: &Window<'_>) -> bool {
+    state(window).is_some_and(|s| s.list.open)
+}
+
+/// Typing sends `on_input` and opens the list; Home, End and letters stay
+/// the field's; Down moves the current row, Enter takes it and sends
+/// `on_select` once; Escape closes the list and leaves the field focused.
+#[test]
+fn combo_box_filters_and_takes() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    assert!(!is_open(&window));
+    let _ = letter(&mut window, "b");
+    assert_eq!(*typed.borrow(), ["b"], "typing sends on_input");
+    assert!(is_open(&window), "typing opens the list");
+    let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
+    let _ = named(&mut window, key::Named::End);
+    assert_eq!(current(&window), None, "End is the field's");
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert_eq!(current(&window), Some(1));
+    assert!(named(&mut window, key::Named::Escape), "Escape captured");
+    assert!(!is_open(&window), "Escape closes");
+    assert_eq!(
+        window.focused(),
+        Some(widget::Id::new(ID)),
+        "Escape unfocused the field"
+    );
+    assert!(picked.borrow().is_empty());
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert!(is_open(&window), "Down opens");
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert!(named(&mut window, key::Named::Enter));
+    assert!(!is_open(&window), "Enter closes");
+    assert_eq!(*picked.borrow(), ["Banana"]);
+    Ok(())
+}
+
+/// The list opens on the option whose text is the field's.
+#[test]
+fn the_list_opens_on_the_options_text() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "Cherry", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let _ = named(&mut window, key::Named::ArrowDown);
+    assert_eq!(state(&window).and_then(|s| s.list.current.get()), Some(2));
+    Ok(())
+}
+
+/// kde-breeze with the editable box's arrow `rest` at rest and `hover`
+/// with the pointer on its column.
+fn arrow_theme(rest: native_theme::Color, hover: native_theme::Color) -> ResolvedTheme {
+    let patch = ThemePatch::new()
+        .combo_box(ComboBoxRule::new().edit_chevron(IconPatch::new().color(rest)))
+        .combo_box(
+            ComboBoxRule::new()
+                .states(WidgetState::HOVER)
+                .edit_chevron(IconPatch::new().color(hover)),
+        );
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// The pixel of `shot` in `column` nearest `color`, by the sum of the
+/// channels' distances.
+fn nearest(shot: &[u8], column: Rectangle, color: Color) -> Option<[u8; 3]> {
+    let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round());
+    let distance = |p: [u8; 3]| -> f32 {
+        p.iter()
+            .zip(want)
+            .map(|(&got, want)| (f32::from(got) - want).abs())
+            .sum()
+    };
+    let mut best: Option<[u8; 3]> = None;
+    let mut y = column.y + 1.0;
+    while y < column.y + column.height - 1.0 {
+        let mut x = column.x;
+        while x < column.x + column.width {
+            if let Some(p) = px(shot, x, y)
+                && best.is_none_or(|b| distance(p) < distance(b))
+            {
+                best = Some(p);
+            }
+            x += 1.0;
+        }
+        y += 1.0;
+    }
+    best
+}
+
+/// The arrow lies centred in the arrow's column at the field's end, where
+/// the drop-down's does, in `combo_box.edit_chevron(NONE)`'s colour, and
+/// in `(HOVER)`'s with the pointer on the column; a press on the column
+/// opens the list and focuses the field, another closes it. The field's
+/// text ends before the column: its trailing padding grown by it.
+#[test]
+fn the_arrow_column_opens_and_takes_its_colours() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let green = native_theme::Color::rgb(0.0, 0.6, 0.0);
+    let r = arrow_theme(red, green);
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let column = Rectangle {
+        x: at.x + at.width - look.padding.right - column_width,
+        y: at.y,
+        width: column_width,
+        height: at.height,
+    };
+    let pixels = shot(&mut window);
+    let rest = nearest(&pixels, column, crate::to_color(red));
+    assert!(near(rest, crate::to_color(red), 40.0), "at rest {rest:?}");
+    let on = Point::new(column.center_x(), column.center_y());
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::CursorMoved { position: on }),
+        mouse::Cursor::Available(on),
+    );
+    let pixels = shot(&mut window);
+    let hover = nearest(&pixels, column, crate::to_color(green));
+    assert!(
+        near(hover, crate::to_color(green), 40.0),
+        "hovered {hover:?}"
+    );
+    let _ = press(&mut window, on);
+    assert!(is_open(&window), "a press on the column opens");
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    assert!(list(&mut window).is_some());
+    let _ = press(&mut window, on);
+    assert!(!is_open(&window), "a press on the column closes");
+    let input = crate::input_padding(&r)?;
+    let padding = combo_box(&r, &all, "", &typed, &picked)?.padding;
+    assert_eq!(padding.right, input.right + column_width);
+    Ok(())
+}
+
+/// Without `on_input` the combo box is disabled: nothing opens it.
+#[test]
+fn disabled() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let picked = Picked::default();
+    let ours = ComboBox::new(&r, &all, "", {
+        let picked = Rc::clone(&picked);
+        move |option: String| picked.borrow_mut().push(option)
+    })?
+    .id(ID);
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(
+        &mut window,
+        Point::new(at.x + at.width - 5.0, at.center_y()),
+    );
+    assert!(!is_open(&window));
+    let down = key_event(keyboard::Key::Named(key::Named::ArrowDown), None, false);
+    let _ = send(&mut window, down, mouse::Cursor::Unavailable);
+    assert!(!is_open(&window));
+    Ok(())
+}

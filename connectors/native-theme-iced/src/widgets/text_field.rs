@@ -1,6 +1,8 @@
 //! [`TextField`]: iced's single-line `TextInput` with the theme's text,
 //! caret and selection painted over it.
 
+use std::rc::Rc;
+
 use iced_core::alignment;
 use iced_core::layout::{self, Layout};
 use iced_core::renderer::{self, Quad};
@@ -125,7 +127,26 @@ pub(crate) fn state_mut<T: 'static>(tree: &mut Tree) -> Option<&mut T> {
 }
 
 /// A style function of iced's field.
-type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
+type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
+
+/// iced's field showing `value`, and `placeholder` while it is empty, in
+/// `style` with its value and selection transparent: the field paints them.
+fn input_of_style<'a, Message, Renderer>(
+    placeholder: &str,
+    value: &str,
+    style: &StyleFn<'a>,
+) -> TextInput<'a, Message, Theme, Renderer>
+where
+    Message: Clone,
+    Renderer: text::Renderer,
+{
+    let inner = Rc::clone(style);
+    TextInput::new(placeholder, value).style(move |theme, status| text_input::Style {
+        value: Color::TRANSPARENT,
+        selection: Color::TRANSPARENT,
+        ..inner(theme, status)
+    })
+}
 
 /// A single-line text field in the theme's look: iced's `TextInput`, which
 /// keeps the editing, the pointer, the clipboard and the input method, with
@@ -185,17 +206,10 @@ where
     /// [`Unmapped`] where the theme states the field, its caret width or
     /// its focus ring in a form iced cannot draw.
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
-        let style = crate::styles::text_input(r)?;
+        let style: StyleFn<'a> = Rc::new(crate::styles::text_input(r)?);
         let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
-        let inner = style.clone();
-        let input =
-            TextInput::new(placeholder, value).style(move |theme, status| text_input::Style {
-                value: Color::TRANSPARENT,
-                selection: Color::TRANSPARENT,
-                ..inner(theme, status)
-            });
         Ok(Self {
-            input,
+            input: input_of_style(placeholder, value, &style),
             placeholder: placeholder.to_owned(),
             value: Value::new(value),
             secure: false,
@@ -204,11 +218,44 @@ where
             line_height: text::LineHeight::default(),
             align_x: alignment::Horizontal::Left,
             enabled: false,
-            style: Box::new(style),
+            style,
             look: text_look(r)?,
             ring,
             key_ring,
         })
+    }
+
+    /// This field with `placeholder` in place of its own. iced's field takes
+    /// its placeholder only when it is made, so it is made again: before
+    /// every other setter but [`Self::secure`], [`Self::font`],
+    /// [`Self::size`], [`Self::line_height`] and [`Self::align_x`], which it
+    /// keeps.
+    pub(crate) fn with_placeholder(mut self, placeholder: &str) -> Self {
+        let value = self.value.to_string();
+        let mut input = input_of_style(placeholder, &value, &self.style)
+            .secure(self.secure)
+            .line_height(self.line_height)
+            .align_x(self.align_x);
+        if let Some(font) = self.font {
+            input = input.font(font);
+        }
+        if let Some(size) = self.size {
+            input = input.size(size);
+        }
+        self.input = input;
+        placeholder.clone_into(&mut self.placeholder);
+        self
+    }
+
+    /// The text's colour at rest, or disabled, as the field's style gives
+    /// it.
+    pub(crate) fn text_color(&self, theme: &Theme) -> Color {
+        let status = if self.enabled {
+            Status::Active
+        } else {
+            Status::Disabled
+        };
+        (self.style)(theme, status).value
     }
 
     /// The message a change of the text sends; a field without one is
@@ -367,7 +414,9 @@ impl<P: text::Paragraph> State<P> {
 
 /// The focus and cursor of iced's field in its tree, the first child of
 /// the field's.
-fn input_of<P: text::Paragraph + 'static>(tree: &Tree) -> Option<(bool, cursor::Cursor)> {
+pub(crate) fn input_of<P: text::Paragraph + 'static>(
+    tree: &Tree,
+) -> Option<(bool, cursor::Cursor)> {
     let input = tree
         .children
         .first()

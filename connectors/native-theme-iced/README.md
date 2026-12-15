@@ -767,7 +767,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   but keeps the field private, so `number_arrows` paints its arrows at the
   step buttons' places whether they show or not: do not call
   `ignore_buttons(true)` on a number input drawn with `number_arrows`;
-  `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
+  iced's `ComboBox` does not expose `Focusable` to `focus_ring` and its
+  `PickList` has no disabled state, so the theme's ring round an editable
+  combo box and a disabled drop-down reach only `widgets::ComboBox` and
+  `widgets::DropDown`; iced's own
   `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
   never stop, so the theme's `caret` reaches only `widgets::TextField` and
   `widgets::TextArea`. In an empty `widgets::TextField` aligned to the
@@ -796,6 +799,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
   colour); and minimum widths have no receiver on `PickList` or `ProgressBar`.
+  iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
+  width, so a long label runs under the arrow and out of the menu uncut, and
+  paint the first and last highlighted rows over the menu's line; the
+  theme's list (`combo_box.list`, `item`, `row_padding`, `max_rows`) reaches
+  only `widgets::DropDown` and `widgets::ComboBox`, which shorten a long
+  label with "…" and keep the rows inside the line where the list's padding
+  is not negative. `widgets::ComboBox` shows the rows the application
+  passes: it filters nothing, as Qt's editable combo box keeps its list
+  whole (`options.iter().filter(|o| o.to_lowercase().contains(&typed))`
+  is one way an application filters).
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase

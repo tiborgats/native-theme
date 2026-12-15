@@ -116,12 +116,6 @@ struct LeafHome {
     why: &'static str,
 }
 
-const MENU_PRESSED: &str = "`iced_aw` paints its menus' `path` from one `Style` asked for `Active` \
-     alone, with no pressed status (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`); iced's \
-     drop-down menu `Style` has a selected look only \
-     (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`); and an `iced_aw` menu's items are the \
-     consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`)";
-
 const MENU_BAR_TITLE: &str = "iced_aw paints an open bar title's highlight with the menus' `path`, \
      one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, \
      `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget";
@@ -151,21 +145,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              (`iced_core-0.14.0/src/shadow.rs:5-14`), which the role states the colour of alone; \
              the shadows drawn are the parts' own layers, each with its own colour \
              (`ShadowLayer::color`): the first outset one in `styles::*`, every one in `part_box`",
-    },
-    LeafHome {
-        home: "combo_box.field(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "combo_box.disabled_background",
-        kind: "no receiver",
-        why: "`pick_list::Status` is Active, Hovered and Opened, with no disabled state \
-             (`iced_widget-0.14.2/src/pick_list.rs:838-848`)",
-    },
-    LeafHome {
-        home: "combo_box.label(DISABLED).color",
-        table: "UNREAD_COLOURS",
-        entry: "combo_box.disabled_text_color",
-        kind: "no receiver",
-        why: "the same: no disabled pick list (`iced_widget-0.14.2/src/pick_list.rs:838-848`)",
     },
     LeafHome {
         home: "list.grid_color",
@@ -221,26 +200,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              list's one background (`selection_list.rs:302-315`), so there is no striping",
     },
     LeafHome {
-        home: "menu.item(NONE).stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.border.color",
-        kind: "ruled",
-        why: "both menu styles frame their panel in `popover.border`, the popup's frame \
-             (`src/styles.rs` and `src/styles/aw.rs`, `menu`), into iced's `menu::Style::border` \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:602`) and `iced_aw`'s `menu_border` \
-             (`iced_aw-0.14.1/src/style/menu_bar.rs:18`): `MenuTheme`'s border has no kind of its \
-             own and states no line (`MenuTheme` in `native-theme/src/model/widgets/mod.rs`), and \
-             the facts give a menu's frame to the popover (docs/platform-facts.md §2.6); \
-             docs/issues/0004_kde-open-items-rationale.md D3",
-    },
-    LeafHome {
-        home: "menu.item(PRESSED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.active_background",
-        kind: "no receiver",
-        why: MENU_PRESSED,
-    },
-    LeafHome {
         home: "menu.item_label(DISABLED).color",
         table: "UNREAD_COLOURS",
         entry: "menu.disabled_text_color",
@@ -250,13 +209,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`), \
              its `menu_bar::Style` backgrounds, borders and shadows only \
              (`style/menu_bar.rs:7-26`)",
-    },
-    LeafHome {
-        home: "menu.item_label(PRESSED).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.active_text_color",
-        kind: "no receiver",
-        why: MENU_PRESSED,
     },
     LeafHome {
         home: "menu.separator(NONE).fill",
@@ -1233,6 +1185,61 @@ impl Reading {
              colors.text_selection read before colors.selection)",
             text.as_ref().map(|look| look.unfocused_foreground),
         );
+        // What the drop-down and the editable combo box draw: the field by
+        // open or not, the pointer's state and the focus's, and disabled;
+        // its placeholder and ring; the editable box's arrow; the open
+        // list's panel and its rows at rest, current and pressed.
+        let drop_down = crate::widgets::drop_down_look(r);
+        for (open, open_name) in ["closed", "open"].into_iter().enumerate() {
+            for (pointer, pointer_name) in ["rest", "hovered", "pressed"].into_iter().enumerate() {
+                for (focus, focus_name) in ["", ", focused", ", focused by key"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    x.accessor(
+                        &format!(
+                            "crate::widgets::DropDown (field, {open_name}, {pointer_name}{focus_name})"
+                        ),
+                        drop_down
+                            .as_ref()
+                            .map(|look| look.field(true, open == 1, pointer, focus, None)),
+                    );
+                }
+            }
+        }
+        x.accessor(
+            "crate::widgets::DropDown (field, disabled)",
+            drop_down
+                .as_ref()
+                .map(|look| look.field(false, false, 0, 0, None)),
+        );
+        x.accessor(
+            "crate::widgets::DropDown (placeholder)",
+            drop_down.as_ref().map(|look| look.placeholder),
+        );
+        x.accessor(
+            "crate::widgets::DropDown (ring)",
+            drop_down.as_ref().map(|look| look.rings),
+        );
+        x.accessor(
+            "crate::widgets::ComboBox (arrow)",
+            drop_down.as_ref().map(|look| look.edit_arrow),
+        );
+        x.accessor(
+            "crate::widgets::DropDown, ComboBox (list panel)",
+            drop_down.as_ref().map(|look| look.list.panel.clone()),
+        );
+        for (row, name) in ["rest", "current", "current, pressed"]
+            .into_iter()
+            .enumerate()
+        {
+            x.accessor(
+                &format!("crate::widgets::DropDown, ComboBox (list row, {name})"),
+                drop_down
+                    .as_ref()
+                    .map(|look| look.list.rows.get(row).cloned()),
+            );
+        }
         #[cfg(feature = "spinner")]
         {
             let spinner = crate::spinner_look(r);

@@ -1090,7 +1090,7 @@ moves = [
   { row = "styles::pane_grid.hovered_region.border" },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: false }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::progress_bar_status(Accent).bar" },
-  { row = "styles::radio.background", statuses = ["Hovered { is_selected: false }", "Hovered { is_selected: true }"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::radio.background", statuses = ["Hovered { is_selected: false }", "Hovered { is_selected: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::radio.border_color", statuses = ["Hovered { is_selected: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::scrollable(UNFOCUSED_VIEW).horizontal_rail.scroller.background", statuses = ["Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::scrollable(UNFOCUSED_VIEW).vertical_rail.scroller.background", statuses = ["Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1316,6 +1316,7 @@ moves = [
 [homes."colors.window.background"]
 leaves = ["defaults.background_color"]
 moves = [
+  { row = "crate::widgets::DropDown (field, disabled)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "palette.background" },
   { row = "styles::aw::selection_list.background", statuses = ["Focused", "Pressed"] },
   { row = "styles::button_background.background", statuses = ["Active", "Disabled", "Hovered", "Pressed"] },
@@ -1345,7 +1346,7 @@ moves = [
   { row = "styles::checkbox_status(Warning).icon_color", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox_status(Warning).text_color", statuses = ["Disabled { is_checked: false }", "Disabled { is_checked: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::container_status(Secondary).text_color" },
-  { row = "styles::radio.background", statuses = ["Hovered { is_selected: false }", "Hovered { is_selected: true }"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::radio.background", statuses = ["Hovered { is_selected: false }", "Hovered { is_selected: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::radio.border_color", statuses = ["Hovered { is_selected: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::scrollable(UNFOCUSED_VIEW).auto_scroll.background", statuses = ["Active { is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Active { is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Active { is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Active { is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: true, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: true, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"] },
   { row = "styles::scrollable(UNFOCUSED_VIEW).horizontal_rail.scroller.background", statuses = ["Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Dragged { is_horizontal_scrollbar_dragged: false, is_vertical_scrollbar_dragged: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: false, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: false, is_vertical_scrollbar_disabled: true }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: false }", "Hovered { is_horizontal_scrollbar_hovered: false, is_vertical_scrollbar_hovered: true, is_horizontal_scrollbar_disabled: true, is_vertical_scrollbar_disabled: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1407,14 +1408,19 @@ moves = [
 
 [homes."combo_box.field(DISABLED).fill"]
 leaves = ["combo_box.disabled_background"]
-named = "UNREAD_COLOURS"
-entry = "combo_box.disabled_background"
-kind = "no receiver"
-why = "`pick_list::Status` is Active, Hovered and Opened, with no disabled state (`iced_widget-0.14.2/src/pick_list.rs:838-848`)"
+moves = [
+  { row = "crate::widgets::DropDown (field, disabled)" },
+]
 
 [homes."combo_box.field(HOVER).fill"]
 leaves = ["combo_box.hover_background"]
 moves = [
+  { row = "crate::widgets::DropDown (field, closed, hovered)" },
+  { row = "crate::widgets::DropDown (field, closed, hovered, focused by key)" },
+  { row = "crate::widgets::DropDown (field, closed, hovered, focused)" },
+  { row = "crate::widgets::DropDown (field, open, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::pick_list.background", statuses = ["Hovered"] },
   { row = "styles::pick_list.background", statuses = ["Opened { is_hovered: true }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::pick_list.border", statuses = ["Hovered", "Opened { is_hovered: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1423,6 +1429,12 @@ moves = [
 [homes."combo_box.field(HOVER).stroke.color"]
 leaves = ["combo_box.hover_border_color"]
 moves = [
+  { row = "crate::widgets::DropDown (field, closed, hovered)" },
+  { row = "crate::widgets::DropDown (field, closed, hovered, focused by key)" },
+  { row = "crate::widgets::DropDown (field, closed, hovered, focused)" },
+  { row = "crate::widgets::DropDown (field, open, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::pick_list.border", statuses = ["Hovered"] },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: true }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
@@ -1430,6 +1442,7 @@ moves = [
 [homes."combo_box.field(NONE).fill"]
 leaves = ["combo_box.background_color"]
 moves = [
+  { row = "crate::widgets::DropDown (field, closed, rest)" },
   { row = "styles::pick_list.background", statuses = ["Active"] },
   { row = "styles::pick_list.background", statuses = ["Opened { is_hovered: false }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::pick_list.border", statuses = ["Active"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -1438,12 +1451,22 @@ moves = [
 [homes."combo_box.field(NONE).stroke.color"]
 leaves = ["combo_box.border.color"]
 moves = [
+  { row = "crate::widgets::DropDown (field, closed, rest)" },
   { row = "styles::pick_list.border", statuses = ["Active"] },
 ]
 
 [homes."combo_box.field(OPEN).fill"]
 leaves = ["combo_box.open_background"]
 moves = [
+  { row = "crate::widgets::DropDown (field, open, hovered)" },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused by key)" },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused)" },
+  { row = "crate::widgets::DropDown (field, open, pressed)" },
+  { row = "crate::widgets::DropDown (field, open, pressed, focused by key)" },
+  { row = "crate::widgets::DropDown (field, open, pressed, focused)" },
+  { row = "crate::widgets::DropDown (field, open, rest)" },
+  { row = "crate::widgets::DropDown (field, open, rest, focused by key)" },
+  { row = "crate::widgets::DropDown (field, open, rest, focused)" },
   { row = "styles::pick_list.background", statuses = ["Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -1451,12 +1474,24 @@ moves = [
 [homes."combo_box.field(OPEN).stroke.color"]
 leaves = ["combo_box.open_border_color"]
 moves = [
+  { row = "crate::widgets::DropDown (field, open, hovered)" },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused by key)" },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused)" },
+  { row = "crate::widgets::DropDown (field, open, pressed)" },
+  { row = "crate::widgets::DropDown (field, open, pressed, focused by key)" },
+  { row = "crate::widgets::DropDown (field, open, pressed, focused)" },
+  { row = "crate::widgets::DropDown (field, open, rest)" },
+  { row = "crate::widgets::DropDown (field, open, rest, focused by key)" },
+  { row = "crate::widgets::DropDown (field, open, rest, focused)" },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
 ]
 
 [homes."combo_box.field(OPEN|HOVER).fill"]
 leaves = ["combo_box.open_background"]
 moves = [
+  { row = "crate::widgets::DropDown (field, open, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::pick_list.background", statuses = ["Opened { is_hovered: true }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -1464,19 +1499,22 @@ moves = [
 [homes."combo_box.field(OPEN|HOVER).stroke.color"]
 leaves = ["combo_box.open_border_color"]
 moves = [
+  { row = "crate::widgets::DropDown (field, open, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused by key)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (field, open, hovered, focused)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: true }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."combo_box.label(DISABLED).color"]
 leaves = ["combo_box.disabled_text_color"]
-named = "UNREAD_COLOURS"
-entry = "combo_box.disabled_text_color"
-kind = "no receiver"
-why = "the same: no disabled pick list (`iced_widget-0.14.2/src/pick_list.rs:838-848`)"
+moves = [
+  { row = "crate::widgets::DropDown (field, disabled)" },
+]
 
 [homes."combo_box.label(NONE).color"]
 leaves = ["combo_box.font.color"]
 moves = [
+  { row = "crate::widgets::DropDown (field, closed, rest)" },
   { row = "styles::pick_list.text_color", statuses = ["Active", "Hovered", "Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
 ]
 
@@ -1561,6 +1599,7 @@ moves = [
   { row = "crate::widgets::Button (Toolbar, ring)" },
   { row = "crate::widgets::Button (Warning, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Checkbox (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Radio (ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Horizontal, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Slider (Vertical, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
@@ -1606,6 +1645,7 @@ moves = [
 [homes."input.placeholder(NONE).color"]
 leaves = ["input.placeholder_color"]
 moves = [
+  { row = "crate::widgets::DropDown (placeholder)" },
   { row = "extended.secondary.base.color" },
   { row = "extended.secondary.strong.color" },
   { row = "styles::pick_list.placeholder_color", statuses = ["Active", "Hovered", "Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
@@ -1767,6 +1807,9 @@ moves = [
 [homes."list.item_label(NONE).color"]
 leaves = ["list.item_font.color"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Active"] },
 ]
 
@@ -1786,6 +1829,8 @@ why = "`selection_list::Style` is four fields -- text_color, background, border_
 [homes."menu.item(HOVER).fill"]
 leaves = ["menu.hover_background"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.path", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.selected_background" },
 ]
@@ -1793,22 +1838,22 @@ moves = [
 [homes."menu.item(HOVER).stroke.color"]
 leaves = ["menu.hover_border_color"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.path.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
 [homes."menu.item(NONE).stroke.color"]
 leaves = ["menu.border.color"]
-named = "UNREAD_COLOURS"
-entry = "menu.border.color"
-kind = "ruled"
-why = "both menu styles frame their panel in `popover.border`, the popup's frame (`src/styles.rs` and `src/styles/aw.rs`, `menu`), into iced's `menu::Style::border` (`iced_widget-0.14.2/src/overlay/menu.rs:602`) and `iced_aw`'s `menu_border` (`iced_aw-0.14.1/src/style/menu_bar.rs:18`): `MenuTheme`'s border has no kind of its own and states no line (`MenuTheme` in `native-theme/src/model/widgets/mod.rs`), and the facts give a menu's frame to the popover (docs/platform-facts.md §2.6); docs/issues/0004_kde-open-items-rationale.md D3"
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+]
 
 [homes."menu.item(PRESSED).fill"]
 leaves = ["menu.active_background"]
-named = "UNREAD_COLOURS"
-entry = "menu.active_background"
-kind = "no receiver"
-why = "`iced_aw` paints its menus' `path` from one `Style` asked for `Active` alone, with no pressed status (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`); iced's drop-down menu `Style` has a selected look only (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`); and an `iced_aw` menu's items are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`)"
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+]
 
 [homes."menu.item_label(DISABLED).color"]
 leaves = ["menu.disabled_text_color"]
@@ -1820,25 +1865,28 @@ why = "iced's menu `Style` has a text colour and a selected one and no disabled 
 [homes."menu.item_label(HOVER).color"]
 leaves = ["menu.hover_text_color"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::menu.selected_text_color" },
 ]
 
 [homes."menu.item_label(NONE).color"]
 leaves = ["menu.font.color"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::menu.text_color" },
 ]
 
 [homes."menu.item_label(PRESSED).color"]
 leaves = ["menu.active_text_color"]
-named = "UNREAD_COLOURS"
-entry = "menu.active_text_color"
-kind = "no receiver"
-why = "`iced_aw` paints its menus' `path` from one `Style` asked for `Active` alone, with no pressed status (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`); iced's drop-down menu `Style` has a selected look only (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`); and an `iced_aw` menu's items are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`)"
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+]
 
 [homes."menu.panel(NONE).fill"]
 leaves = ["menu.background_color"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::menu.menu_background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.background" },
@@ -1847,6 +1895,7 @@ moves = [
 
 [homes."menu.panel(NONE).stroke.color"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.border" },
 ]
@@ -1907,6 +1956,7 @@ moves = [
 [homes."popover.panel.stroke.color"]
 leaves = ["popover.border.color"]
 moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list panel)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::popover" },
   { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::menu.border", except = ["kde-breeze/light", "kde-breeze/dark"] },
@@ -1983,7 +2033,7 @@ moves = [
   { row = "crate::widgets::Radio (on, rest, focused by key)" },
   { row = "crate::widgets::Radio (on, rest, focused)" },
   { row = "styles::radio.background", statuses = ["Active { is_selected: true }"] },
-  { row = "styles::radio.background", statuses = ["Hovered { is_selected: true }"], except = ["kde-breeze/light", "kde-breeze/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::radio.background", statuses = ["Hovered { is_selected: true }"], except = ["ios-13/light", "ios-13/dark"] },
   { row = "styles::radio.border_color", statuses = ["Active { is_selected: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::radio.border_color", statuses = ["Hovered { is_selected: true }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
@@ -2817,6 +2867,7 @@ moves = [
 [homes."toolbar.button(DISABLED).fill"]
 moves = [
   { row = "styles::toolbar_button.background", statuses = ["(false, Disabled)", "(true, Disabled)"] },
+  { row = "styles::toolbar_button.border", statuses = ["(false, Disabled)"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."toolbar.button(DISABLED).stroke.color"]
@@ -2864,6 +2915,7 @@ moves = [
 moves = [
   { row = "styles::toolbar_button.background", statuses = ["(false, Active)"] },
   { row = "styles::toolbar_button.background", statuses = ["(false, Hovered)", "(false, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark"] },
+  { row = "styles::toolbar_button.border", statuses = ["(false, Active)"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."toolbar.button(NONE).stroke.color"]
@@ -3449,6 +3501,66 @@ homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill"
 
 [rows."crate::widgets::Checkbox (ring)"]
 homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::DropDown (field, closed, hovered)"]
+homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, closed, hovered, focused by key)"]
+homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, closed, hovered, focused)"]
+homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, closed, rest)"]
+homes = ["combo_box.field(NONE).fill", "combo_box.field(NONE).stroke.color", "combo_box.label(NONE).color"]
+
+[rows."crate::widgets::DropDown (field, disabled)"]
+homes = ["colors.window.background", "combo_box.field(DISABLED).fill", "combo_box.label(DISABLED).color"]
+
+[rows."crate::widgets::DropDown (field, open, hovered)"]
+homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color", "combo_box.field(OPEN|HOVER).fill", "combo_box.field(OPEN|HOVER).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, hovered, focused by key)"]
+homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color", "combo_box.field(OPEN|HOVER).fill", "combo_box.field(OPEN|HOVER).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, hovered, focused)"]
+homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color", "combo_box.field(OPEN|HOVER).fill", "combo_box.field(OPEN|HOVER).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, pressed)"]
+homes = ["combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, pressed, focused by key)"]
+homes = ["combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, pressed, focused)"]
+homes = ["combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, rest)"]
+homes = ["combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, rest, focused by key)"]
+homes = ["combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color"]
+
+[rows."crate::widgets::DropDown (field, open, rest, focused)"]
+homes = ["combo_box.field(OPEN).fill", "combo_box.field(OPEN).stroke.color"]
+
+[rows."crate::widgets::DropDown (placeholder)"]
+homes = ["input.placeholder(NONE).color"]
+
+[rows."crate::widgets::DropDown (ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::DropDown, ComboBox (list panel)"]
+homes = ["menu.panel(NONE).fill", "menu.panel(NONE).stroke.color", "popover.panel.stroke.color"]
+
+[rows."crate::widgets::DropDown, ComboBox (list row, current)"]
+homes = ["list.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item_label(HOVER).color"]
+
+[rows."crate::widgets::DropDown, ComboBox (list row, current, pressed)"]
+homes = ["list.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(HOVER).color", "menu.item_label(PRESSED).color"]
+
+[rows."crate::widgets::DropDown, ComboBox (list row, rest)"]
+homes = ["list.item_label(NONE).color", "menu.item(NONE).stroke.color", "menu.item_label(NONE).color"]
 
 [rows."crate::widgets::Radio (off, disabled)"]
 homes = ["radio.indicator(DISABLED).fill", "radio.label(DISABLED).color"]
@@ -4347,7 +4459,7 @@ homes = ["toolbar.button_label(NONE).color"]
 homes = ["button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "toolbar.button(CHECKED).fill", "toolbar.button(DISABLED).fill", "toolbar.button(DISABLED|CHECKED).fill", "toolbar.button(HOVER).fill", "toolbar.button(HOVER|CHECKED).fill", "toolbar.button(NONE).fill", "toolbar.button(PRESSED).fill", "toolbar.button(PRESSED|CHECKED).fill"]
 
 [rows."styles::toolbar_button.border"]
-homes = ["toolbar.button(CHECKED).fill", "toolbar.button(CHECKED).stroke.color", "toolbar.button(DISABLED).stroke.color", "toolbar.button(DISABLED|CHECKED).stroke.color", "toolbar.button(HOVER).fill", "toolbar.button(HOVER).stroke.color", "toolbar.button(HOVER|CHECKED).fill", "toolbar.button(HOVER|CHECKED).stroke.color", "toolbar.button(NONE).stroke.color", "toolbar.button(PRESSED).stroke.color", "toolbar.button(PRESSED|CHECKED).stroke.color", "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color"]
+homes = ["toolbar.button(CHECKED).fill", "toolbar.button(CHECKED).stroke.color", "toolbar.button(DISABLED).fill", "toolbar.button(DISABLED).stroke.color", "toolbar.button(DISABLED|CHECKED).stroke.color", "toolbar.button(HOVER).fill", "toolbar.button(HOVER).stroke.color", "toolbar.button(HOVER|CHECKED).fill", "toolbar.button(HOVER|CHECKED).stroke.color", "toolbar.button(NONE).fill", "toolbar.button(NONE).stroke.color", "toolbar.button(PRESSED).stroke.color", "toolbar.button(PRESSED|CHECKED).stroke.color", "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color"]
 
 [rows."styles::toolbar_button.text_color"]
 homes = ["button.label(NONE).color", "button.label(NONE; variant=Primary).color", "toolbar.button_label(CHECKED).color", "toolbar.button_label(DISABLED).color", "toolbar.button_label(HOVER).color", "toolbar.button_label(HOVER|CHECKED).color", "toolbar.button_label(NONE).color", "toolbar.button_label(PRESSED).color", "toolbar.button_label(PRESSED|CHECKED).color"]

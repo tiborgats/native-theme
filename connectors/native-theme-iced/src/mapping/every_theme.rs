@@ -236,6 +236,15 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::TextField::new",
         crate::widgets::TextField::<(), ()>::new(r, "", "").map(drop),
     );
+    let options = [String::new()];
+    check(
+        "widgets::DropDown::new",
+        crate::widgets::DropDown::<String, (), ()>::new(r, &options, None, |_| ()).map(drop),
+    );
+    check(
+        "widgets::ComboBox::new",
+        crate::widgets::ComboBox::<String, (), ()>::new(r, &options, "", |_| ()).map(drop),
+    );
     for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
         for direction in [
             crate::widgets::Scroll::Vertical,

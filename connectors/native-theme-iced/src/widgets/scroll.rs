@@ -235,7 +235,19 @@ where
     Message: 'a,
     Renderer: text::Renderer + 'a,
 {
-    let look = scroll_look(r, view)?;
+    Ok(scroll_with(scroll_look(r, view)?, direction, content))
+}
+
+/// [`scroll`] of a look read already.
+pub(crate) fn scroll_with<'a, Message, Renderer>(
+    look: ScrollLook,
+    direction: Scroll,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> ScrollArea<'a, Message, Renderer>
+where
+    Message: 'a,
+    Renderer: text::Renderer + 'a,
+{
     let hidden = Scrollbar::hidden();
     let axes = match direction {
         Scroll::Vertical => scrollable::Direction::Vertical(hidden),
@@ -256,11 +268,11 @@ where
         style.gap = None;
         style
     });
-    Ok(ScrollArea {
+    ScrollArea {
         scrollable,
         direction,
         look,
-    })
+    }
 }
 
 /// The widget [`scroll`] returns.

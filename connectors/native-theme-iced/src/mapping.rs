@@ -1814,6 +1814,13 @@ impl RingHomes {
         inner_stroke: "radio.indicator(FOCUSED).focus.inner_stroke",
         corners: "radio.indicator(FOCUSED).focus.corners",
     };
+    /// The drop-down's own, `combo_box.field`.
+    pub const COMBO_BOX: Self = Self {
+        kind: "combo_box.field(FOCUSED).focus.kind",
+        stroke: "combo_box.field(FOCUSED).focus.stroke",
+        inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke",
+        corners: "combo_box.field(FOCUSED).focus.corners",
+    };
     /// The switch's own, `switch.track`.
     pub const SWITCH: Self = Self {
         kind: "switch.track(FOCUSED).focus.kind",

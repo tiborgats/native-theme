@@ -138,6 +138,53 @@ impl Look {
         self.line.is_some()
     }
 
+    /// The widest side of the line drawn; 0 where none is.
+    pub(crate) fn line_width(&self) -> f32 {
+        match &self.line {
+            Some(Lines::Uniform { width, .. }) => *width,
+            Some(Lines::Sides { widths, colors, .. }) => widths
+                .iter()
+                .zip(colors)
+                .filter(|(_, color)| color.is_some())
+                .map(|(width, _)| *width)
+                .fold(0.0, f32::max),
+            None => 0.0,
+        }
+    }
+
+    /// This look on corners of `radii`, top left, top right, bottom right,
+    /// bottom left, in place of the part's; a line of one side that meets a
+    /// corner rounded so is drawn as none, as [`Look::of`] draws it.
+    pub(crate) fn with_radii(self, radii: [f32; 4]) -> Self {
+        let line = match self.line {
+            Some(Lines::Sides {
+                widths,
+                colors,
+                align,
+            }) => {
+                let drawn = |i: usize| {
+                    widths.get(i).is_some_and(|w| *w > 0.0)
+                        && colors.get(i).is_some_and(Option::is_some)
+                };
+                let meets = [(3, 0), (0, 1), (1, 2), (2, 3)];
+                let cut = radii.iter().zip(meets).any(|(radius, (before, after))| {
+                    *radius > 0.0 && (drawn(before) || drawn(after))
+                });
+                (!cut).then_some(Lines::Sides {
+                    widths,
+                    colors,
+                    align,
+                })
+            }
+            line => line,
+        };
+        Self {
+            radii,
+            line,
+            ..self
+        }
+    }
+
     /// The top left corner's radius.
     pub(crate) fn radius(&self) -> f32 {
         let [top_left, ..] = self.radii;
