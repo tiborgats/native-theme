@@ -692,8 +692,9 @@ fn text_role_slot(role: TextRole) -> egui::TextStyle {
 ///
 /// Not bounded above: clamp the size to
 /// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
-/// handing it to egui, which panics on a glyph wider than its font atlas
-/// (`epaint/src/texture_atlas.rs:226-231`).
+/// handing it to egui, which draws no glyph larger than 1024 px
+/// (`egui::epaint::text::MAX_GLYPH_SIZE`) and panics on one wider than its
+/// font atlas (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 #[must_use]
 pub fn text_role_font(r: &ResolvedTheme, role: TextRole) -> FontId {
     FontId::proportional(text_size_or_stock(
@@ -832,8 +833,9 @@ pub fn role_font_is_italic(r: &ResolvedTheme, role: Role) -> bool {
 ///
 /// Not bounded above: clamp the size to
 /// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
-/// handing it to egui, which panics on a glyph wider than its font atlas
-/// (`epaint/src/texture_atlas.rs:226-231`).
+/// handing it to egui, which draws no glyph larger than 1024 px
+/// (`egui::epaint::text::MAX_GLYPH_SIZE`) and panics on one wider than its
+/// font atlas (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 ///
 /// # Errors
 ///
@@ -874,8 +876,9 @@ pub fn window_title_bar_text_color(r: &ResolvedTheme) -> Mapped<Color32> {
 ///
 /// Not bounded above: clamp the size to
 /// [`ThemeAtlas::text_size_cap`](crate::ThemeAtlas::text_size_cap) before
-/// handing it to egui, which panics on a glyph wider than its font atlas
-/// (`epaint/src/texture_atlas.rs:226-231`).
+/// handing it to egui, which draws no glyph larger than 1024 px
+/// (`egui::epaint::text::MAX_GLYPH_SIZE`) and panics on one wider than its
+/// font atlas (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 ///
 /// # Errors
 ///

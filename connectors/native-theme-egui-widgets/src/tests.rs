@@ -3721,6 +3721,80 @@ fn parts_of_a_closed_viewport_are_let_go() {
     );
 }
 
+/// E1 (the egui part of the 0.8.3 spec): three immediate viewports, each inside the one
+/// before, keep the parts of their widgets in the first pass of the outer two. The innermost
+/// was drawn before, directly in the root, so its record of this pass is the first of a new
+/// pass and looks for closed viewports (a viewport's record in its own first pass looks for
+/// none); the outer two have completed no pass yet, as a closed viewport has not, and were
+/// written in the root's running pass. Later, the parts of every viewport egui closes go.
+#[test]
+fn nested_immediate_viewports_keep_their_parts_in_the_first_pass() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    ctx.set_embed_viewports(false);
+    egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
+        let mut input = egui::RawInput {
+            viewport_id: viewport.ids.this,
+            ..idle()
+        };
+        input.viewports.insert(
+            viewport.ids.this,
+            egui::ViewportInfo {
+                parent: Some(viewport.ids.parent),
+                ..egui::ViewportInfo::default()
+            },
+        );
+        let mut show = viewport.viewport_ui_cb;
+        let _ = pass(ctx, input, |ui| show(ui));
+    });
+    let ids = ["outer", "middle", "inner"].map(egui::ViewportId::from_hash_of);
+    let mut drawn: Vec<egui::Response> = Vec::new();
+    /// A switch in the viewport `ui` draws, and inside it the viewports of `rest`.
+    fn nest(ui: &mut egui::Ui, rest: &[egui::ViewportId], drawn: &mut Vec<egui::Response>) {
+        drawn.push(ui.add(Switch::new(&mut true)));
+        if let Some((&next, rest)) = rest.split_first() {
+            ui.ctx()
+                .show_viewport_immediate(next, egui::ViewportBuilder::default(), |ui, _| {
+                    nest(ui, rest, drawn)
+                });
+        }
+    }
+    let [_, _, inner] = ids;
+    let _ = pass(&ctx, idle(), |ui| {
+        ui.ctx()
+            .show_viewport_immediate(inner, egui::ViewportBuilder::default(), |ui, _| {
+                ui.add(Switch::new(&mut true))
+            });
+    });
+    assert_eq!(
+        ids.map(|v| ctx.cumulative_pass_nr_for(v)),
+        [0, 0, 1],
+        "the innermost has completed a pass"
+    );
+    let _ = pass(&ctx, idle(), |ui| {
+        nest(ui, &ids, &mut drawn);
+    });
+    let [_, outer, middle, inner] = drawn.as_slice() else {
+        return Err(format!("a switch in the root and each viewport: {}", drawn.len()).into());
+    };
+    for (response, id) in [outer, middle, inner].into_iter().zip(ids) {
+        assert!(Parts::of(response).is_some(), "the parts drawn in {id:?}");
+    }
+    // egui closes a viewport no pass showed at the end of a root pass, and one whose parent
+    // it closed at the end of the next (`egui-0.38.0/src/context.rs:3281-3310`); the root's
+    // next record lets its parts go.
+    for _ in 0..4 {
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.add(Switch::new(&mut true));
+        });
+    }
+    assert_eq!(ids.map(|v| ctx.cumulative_pass_nr_for(v)), [0, 0, 0]);
+    assert_eq!(
+        crate::parts::stored_viewports(&ctx),
+        vec![egui::ViewportId::ROOT]
+    );
+    Ok(())
+}
+
 // ---- M7-25: the spinner's frame sources ------------------------------------------------------------
 
 /// `preset` drawing `set`'s indicator in a spinner, with no icon theme named, so the spinner

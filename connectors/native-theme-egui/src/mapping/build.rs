@@ -240,7 +240,7 @@ fn shadowed(part: &PartStyle) -> bool {
 
 /// A part's primary drop shadow layer, its first outset one (0.8.0 spec §10, rule 2), where the
 /// theme states its shadows, with `home`, the shadows'.
-fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropShadow> {
+pub(crate) fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropShadow> {
     if !part.stated.contains(PartStated::SHADOWS) {
         return None;
     }

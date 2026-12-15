@@ -79,6 +79,7 @@ impl Parts {
     pub(crate) fn store(self, ctx: &egui::Context, id: egui::Id) {
         // Outside the accessor: each takes the `Context` lock itself.
         let (viewport, pass) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
+        let root_pass = ctx.cumulative_pass_nr_for(egui::ViewportId::ROOT);
         let others = ctx.data_mut(|d| {
             let store = d.get_temp_mut_or_default::<PartsStore>(store_key());
             let generations = store.0.entry(viewport).or_default();
@@ -88,14 +89,20 @@ impl Parts {
                 generations.current.pass = pass;
                 generations.current.parts.clear();
             }
+            generations.current.root_pass = root_pass;
             generations.current.parts.insert(id, self);
-            // On the pass's first record, the other viewports whose parts are kept.
+            // On the pass's first record, the other viewports whose parts are kept, but for
+            // those written since the root last completed a pass.
             first.then(|| {
                 store
                     .0
-                    .keys()
-                    .copied()
-                    .filter(|&v| v != viewport && v != egui::ViewportId::ROOT)
+                    .iter()
+                    .filter(|&(&v, g)| {
+                        v != viewport
+                            && v != egui::ViewportId::ROOT
+                            && g.current.root_pass != root_pass
+                    })
+                    .map(|(&v, _)| v)
                     .collect::<Vec<_>>()
             })
         });
@@ -109,16 +116,17 @@ impl Parts {
 /// state of a closed viewport (`egui/src/context.rs:2756-2790`, `:2829-2835`).
 ///
 /// egui counts a viewport it has no longer as having completed no pass
-/// (`Context::cumulative_pass_nr_for`, `egui/src/context.rs:1788-1793`). A viewport that kept
-/// parts has begun a pass, so one still open has completed it unless that pass is running now,
-/// which only the viewport being drawn and the viewports it is drawn inside can be: its parent
-/// is kept too. (A viewport two immediate levels up, in its very first pass, would lose that
-/// pass's parts; its next pass records them again.)
+/// (`Context::cumulative_pass_nr_for`, `egui-0.38.0/src/context.rs:2114-2120`). A viewport
+/// that kept parts has begun a pass, so one still open has completed it unless that pass is
+/// running now, which only the viewport being drawn and the viewports it is drawn inside can
+/// be, at any depth: an immediate viewport's pass runs inside its parent's
+/// (`egui-0.38.0/src/context.rs:4698-4753`), so one of them in its first pass wrote its parts
+/// since the root viewport last completed a pass. `others` holds only the viewports whose
+/// parts were last written before that, as each generation records it.
 fn forget_closed_viewports(ctx: &egui::Context, others: Vec<egui::ViewportId>) {
-    let parent = ctx.parent_viewport_id();
     let closed: Vec<egui::ViewportId> = others
         .into_iter()
-        .filter(|&v| v != parent && ctx.cumulative_pass_nr_for(v) == 0)
+        .filter(|&v| ctx.cumulative_pass_nr_for(v) == 0)
         .collect();
     if closed.is_empty() {
         return;
@@ -156,10 +164,13 @@ impl Generations {
     }
 }
 
-/// The parts the widgets drawn in the pass numbered `pass` recorded, by widget id.
+/// The parts the widgets drawn in the pass numbered `pass` recorded, by widget id, and the
+/// number of the root viewport's pass their last record was written in (its count of
+/// completed passes then, `Context::cumulative_pass_nr_for`).
 #[derive(Clone, Default)]
 struct Generation {
     pass: u64,
+    root_pass: u64,
     parts: egui::IdMap<Parts>,
 }
 

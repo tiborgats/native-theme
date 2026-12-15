@@ -4,6 +4,12 @@
 //! with no note outside a written list ([`EXPECTED`]). So does each preset patched with what no
 //! preset states today: a line on one edge of every part, once per edge, and a shadow of two
 //! layers on every panel and the tooltip ([`EXPECTED_PATCHED`]).
+//!
+//! Two cases of the rule have no public route, so the crate's own test
+//! `mapping::tests::unstated_least_widths_and_a_two_layer_window_shadow_map` maps them from the
+//! atlas's sources: a least width the theme does not state, since every preset and reader case
+//! states the five the atlas reads and a patch only states a value, never takes one away; and a
+//! shadow on the window's frame, which no patch reaches.
 
 use native_theme::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, Color,

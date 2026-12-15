@@ -2840,3 +2840,93 @@ fn icon_size_is_each_contexts_stated_size() -> Result<(), Box<dyn std::error::Er
     );
     Ok(())
 }
+
+/// E1 (the egui part of the 0.8.3 spec; C10): a least width the theme does not state and a
+/// window shadow of two layers never fail the theme. Neither has a public route
+/// (`tests/every_theme_maps.rs` says why), so the atlas's own sources are changed here, on
+/// every preset in both schemes: with the six reads of the five least widths the atlas takes
+/// unstated (`checkbox.indicator(NONE)`, read for the base style and the check box's cell,
+/// `combo_box.field(NONE)`, the vertical scroll bar's track and thumb, `slider.thumb(NONE)`),
+/// egui's own widths stand, with no note; the window frame's shadows, two outset layers, the
+/// first with a negative spread, which egui's `Shadow` cannot hold, are saturated and noted at
+/// their home. Test data, no platform's value.
+#[test]
+fn unstated_least_widths_and_a_two_layer_window_shadow_map()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Note, Role, RoleVariant};
+    use native_theme::{PartStated, PartStyle, ShadowLayer};
+
+    let layer = |offset_y, blur, spread, alpha| ShadowLayer {
+        offset_x: 0.0,
+        offset_y,
+        blur,
+        spread,
+        color: Color::new(0.0, 0.0, 0.0, alpha),
+        inset: false,
+    };
+    let mut frame = PartStyle::default();
+    frame.shadows = Some(std::sync::Arc::from([
+        layer(0.71, 3.0, -2.0, 0.3),
+        layer(4.0, 12.0, 0.0, 0.15),
+    ]));
+    frame.stated |= PartStated::SHADOWS;
+    let home = "window.frame(normal).shadows";
+    for &(key, preset) in PRESETS {
+        for (ctx, scheme) in [
+            (ThemeContext::light(), egui::Theme::Light),
+            (ThemeContext::dark(), egui::Theme::Dark),
+        ] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let mut src = super::build::sources(&r, &r, &mut Vec::new())?;
+            src.base.indicator_width = None;
+            src.base.combo_width = None;
+            src.base.groove_width = None;
+            src.base.thumb_width = None;
+            src.cells.checkbox.indicator = None;
+            src.cells.slider.thumb_diameter = None;
+            src.base.window_shadow = true;
+            src.base.window_drop = super::build::drop_shadow(&frame, home);
+            let defs = egui::FontDefinitions::default();
+            let prefs = crate::accessibility_of(&r);
+            let input = crate::style::SchemeInput {
+                scheme,
+                prefs: &prefs,
+                row_height: crate::atlas::row_height(scheme, &src, &defs),
+                defs: Some(&defs),
+                patch: None,
+            };
+            let mut notes = Vec::new();
+            let styles = crate::style::compile_from(&input, &src, &mut notes);
+            let at = format!("{key} {scheme:?}");
+            assert!(
+                notes.contains(&Note::ValueSaturated { path: home }),
+                "{at}: {notes:?}"
+            );
+            for note in &notes {
+                assert!(
+                    matches!(note, Note::ValueSaturated { path } if *path == home)
+                        || matches!(note, Note::TransparentFill { .. }),
+                    "{at}: {note:?}"
+                );
+            }
+            let own = scheme.default_style();
+            let base = &styles.base;
+            assert_eq!(base.spacing.icon_width, own.spacing.icon_width, "{at}");
+            assert_eq!(base.spacing.combo_width, own.spacing.combo_width, "{at}");
+            assert_eq!(
+                base.spacing.scroll.bar_width, own.spacing.scroll.bar_width,
+                "{at}"
+            );
+            let check = styles.cell(Role::Checkbox, RoleVariant::Normal);
+            assert_eq!(check.spacing.icon_width, own.spacing.icon_width, "{at}");
+            let slider = styles.cell(Role::Slider, RoleVariant::Normal);
+            assert_eq!(
+                slider.spacing.interact_size.y, base.spacing.interact_size.y,
+                "{at}"
+            );
+            assert_eq!(base.visuals.window_shadow.spread, 0, "{at}: saturated");
+            assert_eq!(base.visuals.window_shadow.blur, 3, "{at}");
+        }
+    }
+    Ok(())
+}

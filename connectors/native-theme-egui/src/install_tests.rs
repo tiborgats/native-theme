@@ -3801,10 +3801,10 @@ fn huge_text_atlas() -> Result<ThemeAtlas, crate::Unmapped> {
     ThemeAtlas::builder(light, light_inactive, dark, dark_inactive).build()
 }
 
-/// M7-04's gate: a pass drawing `"W"` at a stated 30000 px completes. epaint rasterises a
-/// glyph at its full size and asserts it fits the font atlas's width
-/// (`epaint/src/texture_atlas.rs:226-231`), which a 30000 px `W` never does; the install
-/// plugin lowers the Body size to the cap before the pass.
+/// M7-04's gate: a pass drawing `"W"` at a stated 30000 px completes, and the Body size is
+/// lowered to the cap before it. epaint skips a glyph larger than 1024 px
+/// (`epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), which a 30000 px `W` is, and asserts
+/// that a glyph fits the font atlas's width (`epaint-0.38.0/src/texture_atlas.rs:226-231`).
 #[test]
 fn a_huge_stated_text_size_draws() -> TestResult {
     let atlas = huge_text_atlas()?;
@@ -3899,6 +3899,70 @@ fn a_doubled_pixels_per_point_halves_the_cap() -> TestResult {
     Ok(())
 }
 
+/// Whether each glyph of `text` laid out at `size` points, in the pass in progress, has a place
+/// in the font atlas: a glyph epaint skips has an empty `UvRect`
+/// (`epaint-0.38.0/src/text/glyph_atlas.rs:392-394`).
+fn glyphs_placed(ctx: &egui::Context, text: &str, size: f32) -> Vec<bool> {
+    let galley = ctx.fonts_mut(|f| {
+        f.layout_no_wrap(
+            text.to_owned(),
+            egui::FontId::proportional(size),
+            egui::Color32::WHITE,
+        )
+    });
+    galley
+        .rows
+        .iter()
+        .flat_map(|placed| &placed.row.glyphs)
+        .map(|glyph| !glyph.uv_rect.is_nothing())
+        .collect()
+}
+
+/// E1 (the egui part of the 0.8.3 spec): with no font plan the cap is derived from egui's own
+/// faces, whose `head` boxes the test reads from the table itself: at 1 and 2 pixels per
+/// point it is `floor((1024 − 2 − (1/2 + 1/128) × u) / (pixels_per_point × e))`, `e` the
+/// widest box in em of the size and `u` the same before `FontTweak::scale`, and the same of
+/// the tallest box, the lower of the two. A `W` at the cap has its pixels in the font atlas;
+/// at 2048 px per em, where it is wider than the 1024 px epaint draws, it has none, so the
+/// check tells the two apart.
+#[test]
+fn text_at_the_cap_has_pixels_at_one_and_two_pixels_per_point() -> TestResult {
+    use skrifa::raw::TableProvider as _;
+    let defs = egui::FontDefinitions::default();
+    let [mut wide, mut wide_unscaled, mut tall, mut tall_unscaled] = [0.0_f32; 4];
+    for data in defs.font_data.values() {
+        let head = skrifa::FontRef::from_index(data.bytes(), data.index)?.head()?;
+        let upem = f32::from(head.units_per_em());
+        let width = f32::from(head.x_max() - head.x_min()) / upem;
+        let height = f32::from(head.y_max() - head.y_min()) / upem;
+        wide = wide.max(width * data.tweak.scale);
+        wide_unscaled = wide_unscaled.max(width);
+        tall = tall.max(height * data.tweak.scale);
+        tall_unscaled = tall_unscaled.max(height);
+    }
+    let cap_of = |ppp: f32, em: f32, unscaled: f32| {
+        ((1024.0 - 2.0 - (0.5 + 1.0 / 128.0) * unscaled) / (ppp * em)).floor()
+    };
+    let atlas = huge_text_atlas()?;
+    let ctx = egui::Context::default();
+    atlas.install(&ctx);
+    for ppp in [1.0_f32, 2.0] {
+        let want = cap_of(ppp, wide, wide_unscaled).min(cap_of(ppp, tall, tall_unscaled));
+        let (mut cap, mut at_cap, mut past) = (None, Vec::new(), Vec::new());
+        let _ = pass(&ctx, input_at(ppp), |ui| {
+            cap = atlas.text_size_cap();
+            if let Some(cap) = cap {
+                at_cap = glyphs_placed(ui.ctx(), "W", cap);
+                past = glyphs_placed(ui.ctx(), "W", 2048.0 / ppp);
+            }
+        });
+        assert_eq!(cap, Some(want), "{ppp} pixels per point");
+        assert_eq!(at_cap, vec![true], "at the cap, {ppp} pixels per point");
+        assert_eq!(past, vec![false], "past 1024 px, {ppp} pixels per point");
+    }
+    Ok(())
+}
+
 /// M7-04: a zoom set in one pass takes effect inside the next pass's `begin_pass`
 /// (`egui/src/context.rs:438-441`), after `input_hook`; the plugin's `on_begin_pass` derives
 /// the cap again from the pass's own `pixels_per_point`, and that pass draws.
@@ -3912,8 +3976,8 @@ fn a_zoom_change_is_capped_in_its_own_pass() -> TestResult {
     });
     let one = atlas.text_size_cap().expect("derived at zoom 1");
     // At 8× the zoom-1 cap, a `W` (measured: 0.849 em in egui's Ubuntu-Light, whose `head`
-    // box is 3.678 em wide) is wider than the 2048 px atlas egui's default `max_texture_side`
-    // gives (`egui/src/input_state/mod.rs:349`).
+    // box is 3.678 em wide) is wider than the 1024 px epaint draws
+    // (`egui::epaint::text::MAX_GLYPH_SIZE`).
     ctx.set_zoom_factor(8.0);
     let _ = pass(&ctx, input_at(1.0), |ui| {
         ui.label("W");

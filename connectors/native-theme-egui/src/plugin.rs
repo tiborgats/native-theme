@@ -8,7 +8,7 @@ use egui::{Context, CornerRadius, Id, Rect, StrokeKind};
 
 use crate::atlas::FocusRing;
 use crate::convert::{Rgba, clamp_length, to_color32, u8_from_f32_saturating};
-use crate::fonts::WidestGlyph;
+use crate::fonts::{GlyphExtent, LargestGlyph};
 use crate::style::base::Read;
 use crate::style::push_note;
 use native_theme::Scheme;
@@ -271,14 +271,10 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
     });
 }
 
-/// epaint's font-atlas width bound: `max_texture_side.at_most(16 * 1024)`
-/// (`epaint/src/text/fonts.rs:975`).
-const FONT_ATLAS_MAX_WIDTH: usize = 16 * 1024;
-
-/// The pixels `path.control_box().expand()` can add to a glyph outline's width
-/// (`epaint/src/text/font.rs:266-267`): kurbo's `Rect::expand` floors one side and ceils the
-/// other outward (`kurbo-0.13.1/src/rect.rs:430-442`, the kurbo epaint reaches through
-/// `vello_cpu`), adding less than one pixel on each.
+/// The pixels `path.control_box().expand()` can add to a glyph outline's width or height
+/// (`epaint-0.38.0/src/text/font_face.rs:147-149`): kurbo's `Rect::expand` floors one side and
+/// ceils the other outward (`kurbo-0.13.1/src/rect.rs:430-442`, the kurbo epaint reaches
+/// through `vello_cpu`), adding less than one pixel on each.
 const GLYPH_BOX_ROUNDING: usize = 2;
 
 /// How many pixels per em TrueType hinting can add to the size it draws at: skrifa's
@@ -289,12 +285,18 @@ const GLYPH_BOX_ROUNDING: usize = 2;
 /// half up (`:51-53`): at most 1/2 + 1/128.
 const HINTED_PPEM_ROUNDING: f32 = 0.5 + 1.0 / 128.0;
 
-/// [`ThemeAtlas::text_size_cap`]'s derivation (M7-04): the font atlas's width
-/// (`epaint/src/text/fonts.rs:975`), less [`GLYPH_BOX_ROUNDING`] and the widest glyph's growth
-/// under [`HINTED_PPEM_ROUNDING`], over the width of the widest glyph at one point,
-/// `pixels_per_point × widest.em`, floored. `None` where that is not a positive normal `f32`:
-/// an atlas too narrow for the slack, a `pixels_per_point` or width that is zero, negative or
-/// not finite, or a cap below one point.
+/// [`ThemeAtlas::text_size_cap`]'s derivation (M7-04; the egui part of the 0.8.3 spec, E1):
+/// the side of the largest glyph epaint draws, less [`GLYPH_BOX_ROUNDING`] and the glyph's
+/// growth under [`HINTED_PPEM_ROUNDING`], over the glyph's extent at one point,
+/// `pixels_per_point × extent.em`, floored; the lower of the widest glyph's cap and the
+/// tallest's. That side is [`egui::epaint::text::MAX_GLYPH_SIZE`], 1024 px, past which epaint
+/// skips a glyph in either direction (`GlyphAtlas::allocate_bitmap`,
+/// `epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), so a larger one is not drawn; and
+/// `max_texture_side` where that is smaller, the font atlas's width
+/// (`epaint-0.38.0/src/text/glyph_atlas.rs:221`), since epaint asserts that a glyph fits it
+/// (`TextureAtlas::allocate`, `epaint-0.38.0/src/texture_atlas.rs:226-231`). `None` where a
+/// cap is not a positive normal `f32`: an atlas too narrow for the slack, a `pixels_per_point`
+/// or extent that is zero, negative or not finite, or a cap below one point.
 ///
 /// Hinting moves outline points under the target epaint hints for by default
 /// (`HintingTarget::default`, `epaint/src/text/fonts.rs:310-313`: smooth, not light,
@@ -304,23 +306,29 @@ const HINTED_PPEM_ROUNDING: f32 = 0.5 + 1.0 / 128.0;
 /// script of the default group (`autohint/metrics/mod.rs:364`, `:380-386`); the TrueType
 /// interpreter runs every glyph program in backward-compatibility mode under
 /// `preserve_linear_metrics` (`glyf/hint/engine/dispatch.rs:41-43`), in which its two point
-/// movers move nothing horizontally (`glyf/hint/zone.rs:417-468`, `:476-505`). Not covered,
-/// because the source states no bound for them: the TrueType `ISECT` instruction, which sets a
-/// point to the intersection of two lines with no backward-compatibility check
-/// (`glyf/hint/engine/outline.rs:611-663`); the autohinter's other script groups (CJK, Indic),
-/// fitted horizontally; and a face whose `FontTweak::hinting_target` the application changed.
+/// movers move nothing horizontally (`glyf/hint/zone.rs:417-468`, `:476-505`). Not bounded,
+/// because the source states no bound for them: every vertical fitting; the TrueType `ISECT`
+/// instruction, which sets a point to the intersection of two lines with no
+/// backward-compatibility check (`glyf/hint/engine/outline.rs:611-663`); the autohinter's
+/// other script groups (CJK, Indic), fitted horizontally; and a face whose
+/// `FontTweak::hinting_target` the application changed. Where the side is `MAX_GLYPH_SIZE`,
+/// a `max_texture_side` of at least 1024, a glyph such hinting moves past it at a size just
+/// under the cap is one glyph epaint skips; the program goes on.
 pub(crate) fn derive_text_size_cap(
     max_texture_side: usize,
     pixels_per_point: f32,
-    widest: WidestGlyph,
+    largest: LargestGlyph,
 ) -> Option<f32> {
     let side = max_texture_side
-        .min(FONT_ATLAS_MAX_WIDTH)
+        .min(egui::epaint::text::MAX_GLYPH_SIZE)
         .saturating_sub(GLYPH_BOX_ROUNDING);
-    let side = f32::from(u16::try_from(side).ok()?); // at most 16382: exact
-    let width = side - HINTED_PPEM_ROUNDING * widest.unscaled_em;
-    let cap = (width / (pixels_per_point * widest.em)).floor();
-    (cap.is_normal() && cap >= 1.0).then_some(cap)
+    let side = f32::from(u16::try_from(side).ok()?); // at most 1022: exact
+    let cap_of = |extent: GlyphExtent| {
+        let room = side - HINTED_PPEM_ROUNDING * extent.unscaled_em;
+        let cap = (room / (pixels_per_point * extent.em)).floor();
+        (cap.is_normal() && cap >= 1.0).then_some(cap)
+    };
+    Some(cap_of(largest.width)?.min(cap_of(largest.height)?))
 }
 
 /// Whether a text size of `style` — a `text_styles` entry or `override_font_id` — is above `cap`.
@@ -370,8 +378,8 @@ pub(crate) fn cap_text_sizes(
     pixels_per_point: f32,
 ) -> Option<f32> {
     let cap = atlas
-        .widest_glyph()
-        .and_then(|widest| derive_text_size_cap(max_texture_side, pixels_per_point, widest));
+        .largest_glyph()
+        .and_then(|largest| derive_text_size_cap(max_texture_side, pixels_per_point, largest));
     atlas.set_text_size_cap(cap);
     if let Some(cap) = cap {
         for theme in [egui::Theme::Dark, egui::Theme::Light] {
@@ -694,8 +702,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             (this.1, this.2) = (max_texture_side, pixels_per_point);
         }
         let derived = atlas
-            .widest_glyph()
-            .and_then(|widest| derive_text_size_cap(max_texture_side, pixels_per_point, widest));
+            .largest_glyph()
+            .and_then(|largest| derive_text_size_cap(max_texture_side, pixels_per_point, largest));
         if derived == atlas.text_size_cap() {
             return;
         }
@@ -1001,48 +1009,95 @@ mod tests {
         Ok(())
     }
 
-    /// A widest glyph of `em` with no `FontTweak::scale`.
-    fn widest(em: f32) -> WidestGlyph {
-        WidestGlyph {
+    /// An extent of `em` with no `FontTweak::scale`.
+    fn extent(em: f32) -> GlyphExtent {
+        GlyphExtent {
             em,
             unscaled_em: em,
         }
     }
 
-    /// M7-04: the cap is the atlas width less two pixels and the hinted size's rounding over
-    /// the widest glyph's width at one point, floored; the atlas is never wider than 16 × 1024
-    /// (`epaint/src/text/fonts.rs:975`).
+    /// A largest glyph `width` em wide and `height` em tall, with no `FontTweak::scale`.
+    fn glyph(width: f32, height: f32) -> LargestGlyph {
+        LargestGlyph {
+            width: extent(width),
+            height: extent(height),
+        }
+    }
+
+    /// M7-04, E1: the cap is the largest glyph epaint draws, 1024 px
+    /// (`epaint::text::MAX_GLYPH_SIZE`), or the atlas's width where that is smaller, less two
+    /// pixels and the hinted size's rounding, over the glyph's extent at one point, floored:
+    /// the lower of the widest glyph's and the tallest's.
     #[test]
-    fn the_text_size_cap_is_the_atlas_width_over_the_widest_glyph() {
-        // 2048 − 2 − 65/128 = 2045.49…, over 1.0
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(1.0)), Some(2045.0));
-        assert_eq!(derive_text_size_cap(2048, 2.0, widest(1.0)), Some(1022.0));
-        // (2046 − 4 × 65/128) / 4 = 511.0, less than 511 by the rounding: 510
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(4.0)), Some(510.0));
-        // A `FontTweak::scale` of 0.5: the rounding is on the unscaled width.
-        let half = WidestGlyph {
-            em: 0.5,
-            unscaled_em: 1.0,
+    fn the_text_size_cap_is_the_largest_drawn_glyph_over_the_largest_glyph() {
+        assert_eq!(egui::epaint::text::MAX_GLYPH_SIZE, 1024);
+        // 1024 − 2 − 65/128 = 1021.49…, over 1.0
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(1.0, 1.0)),
+            Some(1021.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(16 * 1024, 1.0, glyph(1.0, 1.0)),
+            Some(1021.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(1 << 20, 1.0, glyph(1.0, 1.0)),
+            Some(1021.0)
+        );
+        // 1021.49… / 2
+        assert_eq!(
+            derive_text_size_cap(2048, 2.0, glyph(1.0, 1.0)),
+            Some(510.0)
+        );
+        // (1022 − 2 × 65/128) / 2 = 510.49…, over 1.0 at 2 pixels per point: 255
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(2.0, 1.0)),
+            Some(510.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(2048, 2.0, glyph(2.0, 1.0)),
+            Some(255.0)
+        );
+        // The taller extent bounds it whichever it is.
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(1.0, 2.0)),
+            Some(510.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(2048, 2.0, glyph(0.5, 2.0)),
+            Some(255.0)
+        );
+        // (1022 − 4 × 65/128) / 4 = 255.0, less than 255 by the rounding: 254
+        assert_eq!(
+            derive_text_size_cap(2048, 1.0, glyph(1.0, 4.0)),
+            Some(254.0)
+        );
+        // A `FontTweak::scale` of 0.5: the rounding is on the unscaled extent.
+        let half = LargestGlyph {
+            width: GlyphExtent {
+                em: 0.5,
+                unscaled_em: 1.0,
+            },
+            height: extent(0.25),
         };
-        assert_eq!(derive_text_size_cap(2048, 1.0, half), Some(4090.0));
-        assert_eq!(
-            derive_text_size_cap(1 << 20, 1.0, widest(1.0)),
-            Some(16381.0)
-        );
-        assert_eq!(
-            derive_text_size_cap(16 * 1024, 1.0, widest(1.0)),
-            Some(16381.0)
-        );
-        // Nothing to divide by, or no width: no cap.
-        assert_eq!(derive_text_size_cap(2, 1.0, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(0, 1.0, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(2048, 0.0, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(2048, f32::NAN, widest(1.0)), None);
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(f32::INFINITY)), None);
-        assert_eq!(derive_text_size_cap(2048, -1.0, widest(1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 1.0, half), Some(2042.0));
+        // An atlas narrower than 1024 px: its width, less the slack.
+        assert_eq!(derive_text_size_cap(512, 1.0, glyph(1.0, 1.0)), Some(509.0));
+        // Nothing to divide by, or no extent: no cap.
+        assert_eq!(derive_text_size_cap(2, 1.0, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(0, 1.0, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 0.0, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, f32::NAN, glyph(1.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, -1.0, glyph(1.0, 1.0)), None);
+        for big in [f32::INFINITY, f32::NAN] {
+            assert_eq!(derive_text_size_cap(2048, 1.0, glyph(big, 1.0)), None);
+            assert_eq!(derive_text_size_cap(2048, 1.0, glyph(1.0, big)), None);
+        }
         // A cap below one point: none.
-        assert_eq!(derive_text_size_cap(2048, 1.0, widest(4096.0)), None);
-        assert_eq!(derive_text_size_cap(2048, 4096.0, widest(1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 1.0, glyph(2048.0, 1.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 1.0, glyph(1.0, 2048.0)), None);
+        assert_eq!(derive_text_size_cap(2048, 2048.0, glyph(1.0, 1.0)), None);
     }
 
     /// M7-04: `capped` hands the same `Arc` back when no size is above the cap, and lowers

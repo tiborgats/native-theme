@@ -194,10 +194,10 @@ pub(crate) struct AtlasInner {
     pub(crate) icon_theme: [Option<String>; 2],
     /// The definitions `install` sets (spec §10.3 step 1); `None` when no plan was given.
     pub(crate) fonts: Option<egui::FontDefinitions>,
-    /// The widest glyph of the faces the atlas installs (`fonts::widest_glyph`): the plan's
+    /// The largest glyph of the faces the atlas installs (`fonts::largest_glyph`): the plan's
     /// definitions, or `egui::FontDefinitions::default()` with no plan; `None` when no face
     /// gives one.
-    pub(crate) widest_glyph: Option<crate::fonts::WidestGlyph>,
+    pub(crate) largest_glyph: Option<crate::fonts::LargestGlyph>,
     /// [`ThemeAtlas::text_size_cap`] as `f32` bits, `f32::INFINITY` until the install plugin
     /// derives it (M7-04).
     pub(crate) text_size_cap: AtomicU32,
@@ -274,8 +274,8 @@ pub(crate) fn atlas_key() -> egui::Id {
 /// (`epaint-0.37.0/src/text/font_definitions.rs:47-60`), a `FontData` being a `Blob`,
 /// `Arc<dyn AsRef<[u8]> + Send + Sync>`, a `u32` and a `FontTweak` of plain values
 /// (`epaint-0.37.0/src/text/font_data.rs:10-28`, `font_tweak.rs:6-62`) —
-/// [`Builder::style_patch`]'s closure is applied at build and not kept; the widest glyph of
-/// those faces (`Option<f32>`) and the [`ThemeAtlas::text_size_cap`] the install plugin
+/// [`Builder::style_patch`]'s closure is applied at build and not kept; the largest glyph of
+/// those faces (plain `f32`s) and the [`ThemeAtlas::text_size_cap`] the install plugin
 /// derives from it (an `AtomicU32`, shared by every clone); and a [`ResolvedTheme`] is
 /// `Send + Sync` (the atlas's own test `the_atlas_is_send_and_sync` holds it at compile time).
 ///
@@ -467,26 +467,30 @@ impl ThemeAtlas {
         self.scheme(theme).frame(surface)
     }
 
-    /// The largest text size, in points, epaint can draw in the pass in progress, and the size
-    /// every larger one this atlas hands egui is lowered to (M7-04). epaint rasterises a glyph
-    /// at its full size and asserts that it fits its font atlas
-    /// (`epaint/src/texture_atlas.rs:226-231`) — a panic in release builds too — whose width is
-    /// `max_texture_side` at most `16 × 1024` (`epaint/src/text/fonts.rs:975`). So the cap is
-    /// `floor((min(max_texture_side, 16 × 1024) − 2 − (1/2 + 1/128) × u) / (pixels_per_point × w))`:
-    /// the atlas width, less the two pixels by which epaint rounds a glyph's outline box out
-    /// (`epaint/src/text/font.rs:266-267`) and the growth of a glyph `u` em wide when TrueType
-    /// hinting rounds its pixels per em up to an integer
-    /// (`skrifa-0.44.0/src/outline/glyf/mod.rs:175-186`), over the width at one point of `w`,
-    /// the widest glyph of the faces the atlas installs in em of the font size, `u` the same
-    /// before `FontTweak::scale` ([`Builder::fonts`] names the faces). Per face: a TrueType
-    /// face whose outlines do not vary — static, or with `fvar` but no `gvar` — gives its
-    /// `head` box (skrifa's `Metrics::bounds`, `skrifa-0.44.0/src/metrics.rs:72-102`), which the
-    /// `head` table states over all its glyphs; a `gvar`, `CFF` or `CFF2` face, whose `head`
-    /// box bounds the default instance only and need not hold a CFF outline's control box,
-    /// gives the widest control box of its glyphs' outlines at the location the face is drawn
-    /// at — the faces skrifa draws for a glyph's bounds too
-    /// (`skrifa-0.44.0/src/metrics.rs:352-356`) — worked out once per face and location for
-    /// the process.
+    /// The largest text size, in points, whose every glyph epaint draws in the pass in
+    /// progress, and the size every larger one this atlas hands egui is lowered to (M7-04).
+    /// epaint rasterises a glyph at its full size and skips one wider or taller than
+    /// [`egui::epaint::text::MAX_GLYPH_SIZE`], 1024 px
+    /// (`epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), so text above the cap would be
+    /// invisible; it asserts that a glyph fits its font atlas
+    /// (`epaint-0.38.0/src/texture_atlas.rs:226-231`), a panic in release builds too, whose
+    /// width is `max_texture_side` (`epaint-0.38.0/src/text/glyph_atlas.rs:221`). So the cap is
+    /// `floor((min(max_texture_side, 1024) − 2 − (1/2 + 1/128) × u) / (pixels_per_point × e))`,
+    /// the lower of its value for the widest glyph and for the tallest: that side, less the two
+    /// pixels by which epaint rounds a glyph's outline box out
+    /// (`epaint-0.38.0/src/text/font_face.rs:147-149`) and the growth of a glyph `u` em long
+    /// when TrueType hinting rounds its pixels per em up to an integer
+    /// (`skrifa-0.44.0/src/outline/glyf/mod.rs:175-186`), over the extent at one point of `e`,
+    /// the width of the widest glyph (the height of the tallest) of the faces the atlas
+    /// installs in em of the font size, `u` the same before `FontTweak::scale`
+    /// ([`Builder::fonts`] names the faces). Per face: a TrueType face whose outlines do not
+    /// vary — static, or with `fvar` but no `gvar` — gives its `head` box (skrifa's
+    /// `Metrics::bounds`, `skrifa-0.44.0/src/metrics.rs:72-102`), which the `head` table states
+    /// over all its glyphs; a `gvar`, `CFF` or `CFF2` face, whose `head` box bounds the default
+    /// instance only and need not hold a CFF outline's control box, gives the widest and the
+    /// tallest control box of its glyphs' outlines at the location the face is drawn at — the
+    /// faces skrifa draws for a glyph's bounds too (`skrifa-0.44.0/src/metrics.rs:352-356`) —
+    /// worked out once per face and location for the process.
     ///
     /// Both inputs are the GPU's and the monitor's, known only at run time, so the install
     /// plugin derives the cap before every pass from that pass's `RawInput::max_texture_side`
@@ -512,11 +516,13 @@ impl ThemeAtlas {
     /// [`window_title_bar_font`](crate::window_title_bar_font) or
     /// [`list_header_font`](crate::list_header_font) — is the application's to clamp to
     /// it.
-    /// Not bounded by it: the horizontal hinting epaint's default target still allows — a
-    /// TrueType `ISECT` instruction, the autohinter's non-default script groups (CJK, Indic) —
-    /// and any under a `FontTweak::hinting_target` the application changed, a
-    /// `TextFormat::coords` variation the application sets on a run, and a face the
-    /// application adds to the `Context` itself.
+    /// Not bounded by it: the vertical fitting of hinting, the horizontal hinting epaint's
+    /// default target still allows — a TrueType `ISECT` instruction, the autohinter's
+    /// non-default script groups (CJK, Indic) — and any under a `FontTweak::hinting_target` the
+    /// application changed, a `TextFormat::coords` variation the application sets on a run, and
+    /// a face the application adds to the `Context` itself. Where `max_texture_side` is at
+    /// least 1024, a glyph one of them makes larger than 1024 px is not drawn; the program goes
+    /// on.
     #[must_use]
     pub fn text_size_cap(&self) -> Option<f32> {
         let cap = f32::from_bits(self.0.text_size_cap.load(Ordering::Relaxed));
@@ -546,8 +552,8 @@ impl ThemeAtlas {
     /// been laid out in the pass, and at the next pass after that
     /// (`egui-0.37.0/src/context.rs:2505-2520`; `apply_font_changes_now_if_unused`, `:2561-2572`).
     /// So once the pass has laid text out, text drawn later in it is set in the previous faces
-    /// at sizes lowered for the new faces' widest glyph — a previous face wider than the new
-    /// widest is not bounded by the cap for the rest of that pass.
+    /// at sizes lowered for the new faces' largest glyph — a previous face larger than the new
+    /// largest is not bounded by the cap for the rest of that pass.
     ///
     /// **Installing the installed atlas again is cheap.** For the atlas [`ThemeAtlas::from_ctx`]
     /// returns, or a clone of it, `install` restores both base styles — so a style the
@@ -696,9 +702,9 @@ impl ThemeAtlas {
             .map(crate::mapping::build::rgba)
     }
 
-    /// The widest glyph of the faces the atlas installs (M7-04).
-    pub(crate) fn widest_glyph(&self) -> Option<crate::fonts::WidestGlyph> {
-        self.0.widest_glyph
+    /// The largest glyph of the faces the atlas installs (M7-04).
+    pub(crate) fn largest_glyph(&self) -> Option<crate::fonts::LargestGlyph> {
+        self.0.largest_glyph
     }
 
     /// Store the cap the install plugin derived for a pass; `None` is no cap.
@@ -797,13 +803,13 @@ impl<'a> Builder<'a> {
     /// Font bytes: the faces [`crate::font_definitions`] makes of the plan for the light
     /// theme's text, installed by [`ThemeAtlas::install`]. Without a plan the atlas maps font
     /// **sizes** only, leaves the `Context`'s fonts as they are and measures the Body row and
-    /// the widest glyph on `egui::FontDefinitions::default()`'s faces. For the OS's own
+    /// the largest glyph on `egui::FontDefinitions::default()`'s faces. For the OS's own
     /// typefaces pass [`crate::font_plan_from_system`]'s plan (feature `system-fonts`),
     /// whose lookup notes then join [`ThemeAtlas::notes`].
     ///
     /// The faces of the `FontDefinitions` the plan makes — without a plan,
     /// `egui::FontDefinitions::default()`'s, the faces a `Context` keeps unless the
-    /// application replaces them — are the ones whose widest glyph bounds
+    /// application replaces them — are the ones whose largest glyph bounds
     /// [`ThemeAtlas::text_size_cap`].
     pub fn fonts(mut self, plan: FontPlan) -> Self {
         self.fonts = Some(plan);
@@ -851,8 +857,8 @@ impl<'a> Builder<'a> {
     /// (`epaint/src/text/font.rs:397-400`, `:561-565`, `:587`), and floored at egui's `0.0`
     /// (spec §6.15). The row height does not depend on `pixels_per_point`
     /// (`epaint/src/text/font.rs:561-565` scales by the font size alone), so no zoom or DPI
-    /// change invalidates it. Recorded here too, from the same faces, is the width of their
-    /// widest glyph, which the install plugin turns into [`ThemeAtlas::text_size_cap`] at run
+    /// change invalidates it. Recorded here too, from the same faces, are the width of their
+    /// widest glyph and the height of their tallest, which the install plugin turns into [`ThemeAtlas::text_size_cap`] at run
     /// time; for a `gvar`, `CFF` or `CFF2` face it draws every glyph's outline once per
     /// process, face and weight.
     ///
@@ -879,7 +885,7 @@ impl<'a> Builder<'a> {
             None => None,
         };
         let defs = fonts.clone().unwrap_or_default(); // egui's default faces for an atlas with no plan
-        let widest_glyph = crate::fonts::widest_glyph(&defs);
+        let largest_glyph = crate::fonts::largest_glyph(&defs);
         let patch = self.style_patch.as_deref();
         // Each slot's style starts from egui's own style of the scheme its theme was resolved
         // in (`context.scheme`), not of the slot: a palette that locks the scheme
@@ -913,7 +919,7 @@ impl<'a> Builder<'a> {
             icon_set: light.icons.set,
             icon_theme: [icon_theme(light), icon_theme(dark)],
             fonts,
-            widest_glyph,
+            largest_glyph,
             text_size_cap: AtomicU32::new(f32::INFINITY.to_bits()),
             notes,
         })))

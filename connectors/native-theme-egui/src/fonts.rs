@@ -378,31 +378,50 @@ pub(crate) fn body_row_height(defs: &egui::FontDefinitions, size: f32) -> Option
     (row.is_finite() && row > 0.0).then_some(row)
 }
 
-/// The widest glyph of a set of faces (M7-04), each width the maximum over the faces.
+/// One extent, the width or the height, of the largest glyph of a set of faces (M7-04), the
+/// maximum over the faces.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct WidestGlyph {
+pub(crate) struct GlyphExtent {
     /// In em of the font size: per face, times its `FontTweak::scale`, since epaint draws a
     /// glyph at `font_size × tweak.scale × pixels_per_point` (`epaint/src/text/font.rs:567`).
     pub(crate) em: f32,
     /// In em of the face's own pixels per em, without `FontTweak::scale`: what a whole pixel
-    /// more per em, as TrueType hinting can round to, adds to the glyph's width.
+    /// more per em, as TrueType hinting can round to, adds to the glyph's extent.
     pub(crate) unscaled_em: f32,
 }
 
-/// The widest glyph any face of `defs` can draw (M7-04): the maximum over the faces of
-/// [`face_widest_glyph`]. A face that does not parse or gives no finite positive width is
-/// passed over; `None` when no face gives one.
-pub(crate) fn widest_glyph(defs: &egui::FontDefinitions) -> Option<WidestGlyph> {
+impl GlyphExtent {
+    /// The larger of `self` and `other`, each field by itself.
+    fn max(self, other: Self) -> Self {
+        Self {
+            em: self.em.max(other.em),
+            unscaled_em: self.unscaled_em.max(other.unscaled_em),
+        }
+    }
+}
+
+/// The width of the widest glyph and the height of the tallest of a set of faces (M7-04, the
+/// egui part of the 0.8.3 spec, E1), which need not be one glyph or one face.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct LargestGlyph {
+    pub(crate) width: GlyphExtent,
+    pub(crate) height: GlyphExtent,
+}
+
+/// The largest glyph any face of `defs` can draw (M7-04): the maximum over the faces of
+/// [`face_largest_glyph`]. A face that does not parse or gives no finite positive width and
+/// height is passed over; `None` when no face gives them.
+pub(crate) fn largest_glyph(defs: &egui::FontDefinitions) -> Option<LargestGlyph> {
     defs.font_data
         .values()
-        .filter_map(|data| face_widest_glyph(data))
-        .reduce(|a, b| WidestGlyph {
-            em: a.em.max(b.em),
-            unscaled_em: a.unscaled_em.max(b.unscaled_em),
+        .filter_map(|data| face_largest_glyph(data))
+        .reduce(|a, b| LargestGlyph {
+            width: a.width.max(b.width),
+            height: a.height.max(b.height),
         })
 }
 
-/// A face's identity for [`widest_glyph_memo`]: its file's length, its index in a
+/// A face's identity for [`largest_glyph_memo`]: its file's length, its index in a
 /// collection, its table directory — each table's tag, checksum and length
 /// (`read-fonts-0.41.0/generated/font.rs:162-171`), the checksum computed over the table's
 /// bytes — and the normalised coordinates of the location it is drawn at. By content, not by
@@ -411,49 +430,53 @@ pub(crate) fn widest_glyph(defs: &egui::FontDefinitions) -> Option<WidestGlyph> 
 /// file's own statement, trusted as its `head` box is for a static face; reading them costs
 /// one pass over the directory where hashing the bytes would read the whole file.
 #[derive(Clone, PartialEq, Eq, Hash)]
-struct WidestGlyphKey {
+struct LargestGlyphKey {
     len: usize,
     index: u32,
     tables: Vec<(skrifa::Tag, u32, u32)>,
     location: Vec<i16>,
 }
 
-/// The process-wide memo of the outline-bound faces' widest glyph, in font units: `compute`
-/// runs once per [`WidestGlyphKey`], as native-theme loads its font database once per process
+/// The process-wide memo of the outline-bound faces' largest glyph, `[width, height]` in font
+/// units: `compute` runs once per [`LargestGlyphKey`], as native-theme loads its font database once per process
 /// (`native-theme/src/fonts.rs:158-165`). It is never evicted: it grows by one entry per face
 /// and location the process builds an atlas with — nothing for a fixed set of themes after
 /// each one's first build, but without bound under a font picker or a continuous weight
 /// control. An entry holds no font bytes; its key is 12 bytes per table of the face's
 /// directory (a few dozen tables) and 2 per variation axis, a few hundred bytes in all. A
 /// poisoned lock is recovered: the map holds plain values, written whole.
-fn widest_glyph_memo(key: WidestGlyphKey, compute: impl FnOnce() -> Option<f32>) -> Option<f32> {
+fn largest_glyph_memo(
+    key: LargestGlyphKey,
+    compute: impl FnOnce() -> Option<[f32; 2]>,
+) -> Option<[f32; 2]> {
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock, PoisonError};
-    static MEMO: OnceLock<Mutex<HashMap<WidestGlyphKey, Option<f32>>>> = OnceLock::new();
+    static MEMO: OnceLock<Mutex<HashMap<LargestGlyphKey, Option<[f32; 2]>>>> = OnceLock::new();
     let memo = MEMO.get_or_init(Mutex::default);
-    if let Some(width) = memo
+    if let Some(size) = memo
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .get(&key)
     {
-        return *width;
+        return *size;
     }
-    let width = compute();
+    let size = compute();
     memo.lock()
         .unwrap_or_else(PoisonError::into_inner)
-        .insert(key, width);
-    width
+        .insert(key, size);
+    size
 }
 
-/// One face's widest glyph. Parsed as [`body_row_height`] parses its face.
+/// One face's largest glyph, the width of its widest and the height of its tallest. Parsed as
+/// [`body_row_height`] parses its face.
 ///
 /// * A face with `gvar`, `CFF` or `CFF2` — the faces whose outlines skrifa itself draws for a
-///   glyph's bounds (`skrifa-0.44.0/src/metrics.rs:352-356`): [`widest_control_box`] of all its
+///   glyph's bounds (`skrifa-0.44.0/src/metrics.rs:352-356`): [`largest_control_box`] of all its
 ///   glyphs at the location the face is drawn at, its `FontTweak::coords` through
 ///   `AxisCollection::location`, as epaint forms it (`epaint/src/text/font.rs:574-578`). A
 ///   `gvar` face's `head` box bounds its default instance only, and a CFF outline's control
-///   box need not lie inside `head`'s. Every glyph is drawn once for this, so the width is
-///   kept for the process per face content and location ([`widest_glyph_memo`]). The first
+///   box need not lie inside `head`'s. Every glyph is drawn once for this, so the size is
+///   kept for the process per face content and location ([`largest_glyph_memo`]). The first
 ///   build with a face pays for every glyph: measured on the maintainer's Linux host in a
 ///   release build, about 2 ms for Adwaita Sans (2 937 glyphs, `gvar`), 60 ms for Source Han
 ///   Sans JP (17 944, `CFF`) and 0.3 s for Noto Sans CJK SC (65 535, `CFF`), at a load average
@@ -462,7 +485,7 @@ fn widest_glyph_memo(key: WidestGlyphKey, compute: impl FnOnce() -> Option<f32>)
 ///   outlines do not vary: its `head` box, skrifa's `Metrics::bounds`
 ///   (`skrifa-0.44.0/src/metrics.rs:72-102`, read from `head` at `:116-122`), which the
 ///   OpenType `head` table defines over all glyph bounding boxes.
-fn face_widest_glyph(data: &FontData) -> Option<WidestGlyph> {
+fn face_largest_glyph(data: &FontData) -> Option<LargestGlyph> {
     use skrifa::MetadataProvider as _;
     use skrifa::raw::TableProvider as _;
 
@@ -472,9 +495,9 @@ fn face_widest_glyph(data: &FontData) -> Option<WidestGlyph> {
         skrifa::instance::LocationRef::default(),
     );
     let outline_bound = face.gvar().is_ok() || face.cff().is_ok() || face.cff2().is_ok();
-    let width = if outline_bound {
+    let [width, height] = if outline_bound {
         let location = drawn_location(&face, data);
-        let key = WidestGlyphKey {
+        let key = LargestGlyphKey {
             len: data.bytes().len(),
             index: data.index,
             tables: face
@@ -485,18 +508,24 @@ fn face_widest_glyph(data: &FontData) -> Option<WidestGlyph> {
                 .collect(),
             location: location.coords().iter().map(|c| c.to_bits()).collect(),
         };
-        widest_glyph_memo(key, || {
+        largest_glyph_memo(key, || {
             let outlines = face.outline_glyphs();
-            widest_control_box(outlines.iter().map(|(_, glyph)| glyph), &location)
+            largest_control_box(outlines.iter().map(|(_, glyph)| glyph), &location)
         })?
     } else {
         let bounds = metrics.bounds?;
-        bounds.x_max - bounds.x_min
+        [bounds.x_max - bounds.x_min, bounds.y_max - bounds.y_min]
     };
-    let unscaled_em = width / f32::from(metrics.units_per_em);
-    let em = unscaled_em * data.tweak.scale;
-    (unscaled_em.is_finite() && unscaled_em > 0.0 && em.is_finite() && em > 0.0)
-        .then_some(WidestGlyph { em, unscaled_em })
+    let extent = |units: f32| {
+        let unscaled_em = units / f32::from(metrics.units_per_em);
+        let em = unscaled_em * data.tweak.scale;
+        (unscaled_em.is_finite() && unscaled_em > 0.0 && em.is_finite() && em > 0.0)
+            .then_some(GlyphExtent { em, unscaled_em })
+    };
+    Some(LargestGlyph {
+        width: extent(width)?,
+        height: extent(height)?,
+    })
 }
 
 /// The variation location epaint draws `data`'s face at: its `FontTweak::coords` through
@@ -507,15 +536,16 @@ fn drawn_location(face: &skrifa::FontRef<'_>, data: &FontData) -> skrifa::instan
     face.axes().location(data.tweak.coords.as_ref())
 }
 
-/// The widest of `glyphs`' control boxes, in font units, each outline drawn unhinted at
-/// `location` into skrifa's `ControlBoundsPen` — the box epaint measures
-/// (`epaint/src/text/font.rs:266`) and the one skrifa's own `GlyphMetrics::bounds` takes for
-/// such a face (`skrifa-0.44.0/src/metrics.rs:384-393`), from one outline collection rather
-/// than one per glyph. A glyph that fails to draw or draws nothing is passed over.
-pub(crate) fn widest_control_box<'a>(
+/// The largest width and the largest height of `glyphs`' control boxes, `[width, height]` in
+/// font units, each outline drawn unhinted at `location` into skrifa's `ControlBoundsPen` —
+/// the box epaint measures (`epaint-0.38.0/src/text/font_face.rs:147`) and the one skrifa's
+/// own `GlyphMetrics::bounds` takes for such a face (`skrifa-0.44.0/src/metrics.rs:384-393`),
+/// from one outline collection rather than one per glyph. A glyph that fails to draw or draws
+/// nothing is passed over.
+pub(crate) fn largest_control_box<'a>(
     glyphs: impl IntoIterator<Item = skrifa::outline::OutlineGlyph<'a>>,
     location: &skrifa::instance::Location,
-) -> Option<f32> {
+) -> Option<[f32; 2]> {
     glyphs
         .into_iter()
         .filter_map(|glyph| {
@@ -526,9 +556,9 @@ pub(crate) fn widest_control_box<'a>(
             );
             glyph.draw(settings, &mut pen).ok()?;
             let bounds = pen.bounding_box()?;
-            Some(bounds.x_max - bounds.x_min)
+            Some([bounds.x_max - bounds.x_min, bounds.y_max - bounds.y_min])
         })
-        .reduce(f32::max)
+        .reduce(|[w, h], [x, y]| [w.max(x), h.max(y)])
 }
 
 #[cfg(test)]
@@ -558,93 +588,103 @@ mod tests {
         assert_eq!(body_row_height(&egui::FontDefinitions::empty(), 13.0), None);
     }
 
-    /// M7-04: for egui's default faces, all static TrueType, the widest glyph is the widest
-    /// `head` box, read here from the table itself (`skrifa::raw::tables::head`), over
-    /// `unitsPerEm`, and times the face's `FontTweak::scale` for `em`; a definitions with no
-    /// face, or with bytes that do not parse, has none.
+    /// M7-04, E1: for egui's default faces, all static TrueType, the largest glyph is the
+    /// widest and the tallest `head` box, read here from the table itself
+    /// (`skrifa::raw::tables::head`), over `unitsPerEm`, and times the face's
+    /// `FontTweak::scale` for `em`; a definitions with no face, or with bytes that do not parse,
+    /// has none.
     #[test]
-    fn widest_glyph_of_static_faces_is_the_widest_head_box() {
+    fn largest_glyph_of_static_faces_is_the_largest_head_box() {
         use skrifa::raw::TableProvider as _;
         let defs = egui::FontDefinitions::default();
-        let (mut em, mut unscaled_em) = (0.0_f32, 0.0_f32);
+        let zero = GlyphExtent {
+            em: 0.0,
+            unscaled_em: 0.0,
+        };
+        let (mut width, mut height) = (zero, zero);
         for data in defs.font_data.values() {
             let parsed = skrifa::FontRef::from_index(data.bytes(), data.index);
             assert!(parsed.is_ok(), "egui's own face parses");
             let Ok(face) = parsed else { continue };
             assert!(face.fvar().is_err() && face.cff().is_err() && face.cff2().is_err());
             let head = face.head().unwrap();
-            let w = f32::from(head.x_max() - head.x_min()) / f32::from(head.units_per_em());
-            unscaled_em = unscaled_em.max(w);
-            em = em.max(w * data.tweak.scale);
+            let upem = f32::from(head.units_per_em());
+            let w = f32::from(head.x_max() - head.x_min()) / upem;
+            let h = f32::from(head.y_max() - head.y_min()) / upem;
+            width.unscaled_em = width.unscaled_em.max(w);
+            width.em = width.em.max(w * data.tweak.scale);
+            height.unscaled_em = height.unscaled_em.max(h);
+            height.em = height.em.max(h * data.tweak.scale);
         }
-        assert!(em > 0.0);
-        assert_eq!(widest_glyph(&defs), Some(WidestGlyph { em, unscaled_em }));
-        assert_eq!(widest_glyph(&egui::FontDefinitions::empty()), None);
+        assert!(width.em > 0.0 && height.em > 0.0);
+        assert_eq!(largest_glyph(&defs), Some(LargestGlyph { width, height }));
+        assert_eq!(largest_glyph(&egui::FontDefinitions::empty()), None);
         let mut garbage = egui::FontDefinitions::empty();
         garbage.font_data.insert(
             "garbage".to_owned(),
             Arc::new(egui::FontData::from_static(b"garbage")),
         );
-        assert_eq!(widest_glyph(&garbage), None);
+        assert_eq!(largest_glyph(&garbage), None);
     }
 
-    /// M7-04: a `gvar`, `CFF` or `CFF2` face's widest glyph is the widest control box of its
-    /// own outlines at the location it is drawn at, recomputed here with a pen of the test's
-    /// own over every glyph's unhinted outline (`OutlineGlyph::draw`). Over the system faces
-    /// the platform presets select (feature `system-fonts`), each at its plan's weight and at
-    /// `wght` 100 and 900.
+    /// M7-04, E1: a `gvar`, `CFF` or `CFF2` face's largest glyph is the widest and the
+    /// tallest control box of its own outlines at the location it is drawn at, recomputed here
+    /// with a pen of the test's own over every glyph's unhinted outline (`OutlineGlyph::draw`).
+    /// Over the system faces the platform presets select (feature `system-fonts`), each at its
+    /// plan's weight and at `wght` 100 and 900.
     ///
     /// That the location is applied is checked on `W`: `drawn_location` must be the location
-    /// asked for, and `widest_control_box` of `W` there must equal the test's own width at that
+    /// asked for, and `largest_control_box` of `W` there must equal the test's own box at that
     /// location; where the test's own widths at 100 and 900 differ, so must the production
     /// ones. Only a face whose `W` changes width with weight discriminates (a monospace face
     /// need not); on this host Adwaita Sans does, while its widest glyph (2.458 em) is the same
     /// at every weight. A host with no such face checks only the equalities and says so.
     #[cfg(feature = "system-fonts")]
     #[test]
-    fn widest_glyph_of_outline_bound_faces_is_the_widest_control_box_at_its_location()
-    -> Result<(), crate::Unmapped> {
+    fn largest_glyph_of_outline_bound_faces_is_the_largest_control_box_at_its_location()
+    -> Result<(), Box<dyn std::error::Error>> {
         use native_theme::{Preset, Theme, ThemeContext};
         use skrifa::MetadataProvider as _;
         use skrifa::raw::TableProvider as _;
+        /// The least and the largest `x` and `y` drawn, `[x_min, x_max, y_min, y_max]`.
         #[derive(Default)]
-        struct XPen(Option<(f32, f32)>);
-        impl XPen {
-            fn x(&mut self, x: f32) {
-                let (lo, hi) = self.0.unwrap_or((x, x));
-                self.0 = Some((lo.min(x), hi.max(x)));
+        struct BoxPen(Option<[f32; 4]>);
+        impl BoxPen {
+            fn at(&mut self, x: f32, y: f32) {
+                let [x0, x1, y0, y1] = self.0.unwrap_or([x, x, y, y]);
+                self.0 = Some([x0.min(x), x1.max(x), y0.min(y), y1.max(y)]);
             }
         }
-        impl skrifa::outline::OutlinePen for XPen {
-            fn move_to(&mut self, x: f32, _: f32) {
-                self.x(x);
+        impl skrifa::outline::OutlinePen for BoxPen {
+            fn move_to(&mut self, x: f32, y: f32) {
+                self.at(x, y);
             }
-            fn line_to(&mut self, x: f32, _: f32) {
-                self.x(x);
+            fn line_to(&mut self, x: f32, y: f32) {
+                self.at(x, y);
             }
-            fn quad_to(&mut self, cx: f32, _: f32, x: f32, _: f32) {
-                self.x(cx);
-                self.x(x);
+            fn quad_to(&mut self, cx: f32, cy: f32, x: f32, y: f32) {
+                self.at(cx, cy);
+                self.at(x, y);
             }
-            fn curve_to(&mut self, cx0: f32, _: f32, cx1: f32, _: f32, x: f32, _: f32) {
-                self.x(cx0);
-                self.x(cx1);
-                self.x(x);
+            fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+                self.at(cx0, cy0);
+                self.at(cx1, cy1);
+                self.at(x, y);
             }
             fn close(&mut self) {}
         }
-        /// The test's own width of `glyph` at `location`.
-        fn own_width(
+        /// The test's own `[width, height]` of `glyph` at `location`.
+        fn own_box(
             glyph: &skrifa::outline::OutlineGlyph<'_>,
             location: &skrifa::instance::Location,
-        ) -> Option<f32> {
-            let mut pen = XPen::default();
+        ) -> Option<[f32; 2]> {
+            let mut pen = BoxPen::default();
             let settings = skrifa::outline::DrawSettings::unhinted(
                 skrifa::instance::Size::unscaled(),
                 location,
             );
             glyph.draw(settings, &mut pen).ok()?;
-            pen.0.map(|(lo, hi)| hi - lo)
+            pen.0.map(|[x0, x1, y0, y1]| [x1 - x0, y1 - y0])
         }
         let (mut checked, mut discriminating) = (0, 0);
         for preset in [
@@ -675,20 +715,23 @@ mod tests {
                 for wght in [None, Some(100.0), Some(900.0)] {
                     let data = at(wght);
                     let location = drawn_location(&face, &data);
-                    let want = outlines
+                    let [width, height] = outlines
                         .iter()
-                        .filter_map(|(_, glyph)| own_width(&glyph, &location))
-                        .fold(0.0_f32, f32::max);
-                    let got = face_widest_glyph(&data).unwrap();
-                    assert_eq!(got.unscaled_em, want / upem, "{key} {name} {wght:?}");
-                    assert_eq!(
-                        got.em,
-                        want / upem * data.tweak.scale,
-                        "{key} {name} {wght:?}"
-                    );
+                        .filter_map(|(_, glyph)| own_box(&glyph, &location))
+                        .fold([0.0_f32; 2], |[w, h], [x, y]| [w.max(x), h.max(y)]);
+                    let got = face_largest_glyph(&data).ok_or("the face's largest glyph")?;
+                    for (extent, want) in [(got.width, width), (got.height, height)] {
+                        assert_eq!(extent.unscaled_em, want / upem, "{key} {name} {wght:?}");
+                        assert_eq!(
+                            extent.em,
+                            want / upem * data.tweak.scale,
+                            "{key} {name} {wght:?}"
+                        );
+                    }
                     println!(
-                        "widest glyph: {key} {name}: {} em at {:?}",
-                        got.unscaled_em,
+                        "largest glyph: {key} {name}: {} em wide, {} em tall at {:?}",
+                        got.width.unscaled_em,
+                        got.height.unscaled_em,
                         data.tweak.coords.as_ref()
                     );
                 }
@@ -707,8 +750,9 @@ mod tests {
                     let location = drawn_location(&face, &at(Some(wght)));
                     let asked = face.axes().location([(Tag::new(b"wght"), wght)]);
                     assert_eq!(location.coords(), asked.coords(), "{key} {name} {wght}");
-                    own.push(own_width(&w, &asked).unwrap());
-                    production.push(widest_control_box([w.clone()], &location).unwrap());
+                    own.push(own_box(&w, &asked).ok_or("the test's own box of W")?);
+                    production
+                        .push(largest_control_box([w.clone()], &location).ok_or("the box of W")?);
                 }
                 assert_eq!(production, own, "{key} {name}");
                 if own.first() != own.last() {
@@ -718,7 +762,7 @@ mod tests {
             }
         }
         println!(
-            "widest glyph: {checked} outline-bound faces checked, {discriminating} with a `W` that changes width with weight"
+            "largest glyph: {checked} outline-bound faces checked, {discriminating} with a `W` that changes width with weight"
         );
         Ok(())
     }
