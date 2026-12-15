@@ -2,7 +2,8 @@ use super::*;
 
 use crate::preset::Theme;
 use crate::query::{
-    ButtonKind, ButtonQuery, Contrast, ListQuery, MotionPreference, StatusQuery, StyleQuery,
+    ButtonKind, ButtonQuery, Contrast, InputVariant, ListQuery, MotionPreference, StatusQuery,
+    StyleQuery,
 };
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
@@ -6757,8 +6758,14 @@ fn a_focused_field_draws_no_ring_only_its_line() {
                 "{name}"
             );
         }
-        // The spin box's field is `input`'s, with its step column.
-        assert!(theme.input.step_column.is_some());
+        // The spin box's field is `input`'s standard field: focused, it states its own focus, none.
+        for state in [WidgetState::NONE, WidgetState::FOCUSED] {
+            let spin_box = theme
+                .input
+                .field(StyleQuery::new(state).variant(InputVariant::Standard));
+            assert!(spin_box.stated.contains(PartStated::FOCUS), "{state:?}");
+            assert_eq!(spin_box.focus, None, "{state:?}");
+        }
     }
 }
 
