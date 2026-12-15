@@ -260,11 +260,57 @@ const DEBOUNCE_MS: u32 = 300;
     test,
     all(target_os = "linux", any(feature = "kde", feature = "portal")),
     all(target_os = "macos", feature = "macos"),
+    all(target_os = "windows", feature = "windows"),
 ))]
 const DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(DEBOUNCE_MS as u64);
 
+/// The longest a watcher waits after the first notification of a burst
+/// before it fires, should the notifications never pause for
+/// [`DEBOUNCE_MS`]: a design value, not a platform fact, as no platform
+/// states one. It is the bound the crate already gives one system query
+/// (`detect::SUBPROCESS_TIMEOUT`, 2 s, which the portal's deadline equals),
+/// so a change is reported at the latest about one read's patience after its
+/// first message. A real change whose writes last longer is reported twice,
+/// which costs one more read.
+#[cfg(any(
+    test,
+    all(target_os = "linux", any(feature = "kde", feature = "portal")),
+    all(target_os = "macos", feature = "macos"),
+    all(target_os = "windows", feature = "windows"),
+))]
+const MAX_WAIT_MS: u32 = 2000;
+
+/// [`MAX_WAIT_MS`] as a [`Duration`](std::time::Duration).
+#[cfg(any(
+    test,
+    all(target_os = "linux", any(feature = "kde", feature = "portal")),
+    all(target_os = "macos", feature = "macos"),
+    all(target_os = "windows", feature = "windows"),
+))]
+const MAX_WAIT: std::time::Duration = std::time::Duration::from_millis(MAX_WAIT_MS as u64);
+
+/// How long a pending burst still waits before it fires, `since_first` after
+/// its first message and `since_last` after its last: until [`DEBOUNCE`]
+/// after the last, or [`MAX_WAIT`] after the first where that is sooner;
+/// zero once it is due. Every platform's watcher waits by it.
+#[cfg(any(
+    test,
+    all(target_os = "linux", any(feature = "kde", feature = "portal")),
+    all(target_os = "macos", feature = "macos"),
+    all(target_os = "windows", feature = "windows"),
+))]
+fn burst_wait(
+    since_first: std::time::Duration,
+    since_last: std::time::Duration,
+) -> std::time::Duration {
+    DEBOUNCE
+        .saturating_sub(since_last)
+        .min(MAX_WAIT.saturating_sub(since_first))
+}
+
 /// Fire `callback` once per burst of relevant messages from `events`,
-/// [`DEBOUNCE`] after the last of them; `is_relevant` sorts them. Returns
+/// [`DEBOUNCE`] after the last of them, at most [`MAX_WAIT`] after the first
+/// ([`Debounce`]); `is_relevant` sorts them. Returns
 /// when `events` disconnects or `shutdown` is signalled or disconnected,
 /// which is checked on every iteration, at least every 200ms.
 #[cfg(any(
@@ -304,8 +350,9 @@ fn fire_debounced<T>(
     }
 }
 
-/// [`fire_debounced`]'s decision: when the last relevant message not yet
-/// fired arrived, and whether its burst is due. Every method takes the time
+/// [`fire_debounced`]'s decision: when the first and the last relevant
+/// message not yet fired arrived, and whether their burst is due
+/// ([`burst_wait`]). Every method takes the time
 /// as an argument, so the tests drive it with made-up instants: what a
 /// burst fires does not depend on how the test machine schedules threads.
 #[cfg(any(
@@ -314,9 +361,9 @@ fn fire_debounced<T>(
 ))]
 #[derive(Debug, Default)]
 struct Debounce {
-    /// When the last relevant message not yet fired arrived; `None` while
-    /// no burst is pending.
-    last: Option<std::time::Instant>,
+    /// When the first and the last relevant message not yet fired arrived;
+    /// `None` while no burst is pending.
+    pending: Option<(std::time::Instant, std::time::Instant)>,
 }
 
 #[cfg(any(
@@ -325,29 +372,36 @@ struct Debounce {
 ))]
 impl Debounce {
     /// A relevant message arrived at `now`: the pending burst, or a new
-    /// one, is due [`DEBOUNCE`] after it.
+    /// one, is due [`DEBOUNCE`] after it, at most [`MAX_WAIT`] after the
+    /// burst's first message.
     fn note(&mut self, now: std::time::Instant) {
-        self.last = Some(now);
+        let first = self.pending.map_or(now, |(first, _)| first);
+        self.pending = Some((first, now));
+    }
+
+    /// How long the pending burst still waits at `now`, `None` while none
+    /// is pending.
+    fn remaining(&self, now: std::time::Instant) -> Option<std::time::Duration> {
+        self.pending.map(|(first, last)| {
+            burst_wait(
+                now.saturating_duration_since(first),
+                now.saturating_duration_since(last),
+            )
+        })
     }
 
     /// How long to wait at `now` for the next message: `poll`, or less when
     /// the pending burst is due sooner.
     fn wait(&self, now: std::time::Instant, poll: std::time::Duration) -> std::time::Duration {
-        self.last.map_or(poll, |last| {
-            DEBOUNCE
-                .saturating_sub(now.saturating_duration_since(last))
-                .min(poll)
-        })
+        self.remaining(now).map_or(poll, |wait| wait.min(poll))
     }
 
-    /// Whether the pending burst is due at `now`, [`DEBOUNCE`] after its
-    /// last message. A due burst is cleared, so it fires once.
+    /// Whether the pending burst is due at `now` ([`burst_wait`]). A due
+    /// burst is cleared, so it fires once.
     fn take_due(&mut self, now: std::time::Instant) -> bool {
-        let due = self
-            .last
-            .is_some_and(|last| now.saturating_duration_since(last) >= DEBOUNCE);
+        let due = self.remaining(now).is_some_and(|wait| wait.is_zero());
         if due {
-            self.last = None;
+            self.pending = None;
         }
         due
     }
@@ -404,7 +458,8 @@ impl Debounce {
 /// `TextScaleFactorChanged`, `AnimationsEnabledChanged` and
 /// `AdvancedEffectsEnabledChanged` (a change of high contrast is announced to
 /// top-level windows only, and the watcher has none). One change can raise several of them, so the
-/// callback fires once per burst, 300 ms after the last.
+/// callback fires once per burst, 300 ms after the last, and at the latest 2000 ms after the
+/// first should they never pause for 300 ms.
 ///
 /// A callback that panics loses that one event: the panic is contained, and
 /// the watcher keeps running (with the default `panic = "unwind"`; under
@@ -983,6 +1038,47 @@ mod tests {
             !debounce.take_due(after(start, 250 + 2 * window)),
             "a burst is due once"
         );
+    }
+
+    /// A burst whose messages never pause for [`DEBOUNCE`] is due
+    /// [`MAX_WAIT`] after its first message; the next message starts a new
+    /// burst.
+    #[test]
+    fn a_burst_that_never_pauses_fires_after_the_longest_wait() {
+        let start = std::time::Instant::now();
+        let longest = u64::from(MAX_WAIT_MS);
+        let mut debounce = Debounce::default();
+        let mut ms = 0;
+        while ms < longest {
+            assert!(
+                !debounce.take_due(after(start, ms)),
+                "due at {ms} ms, before the longest wait"
+            );
+            debounce.note(after(start, ms));
+            ms += 100;
+        }
+        assert!(!debounce.take_due(after(start, longest - 1)));
+        assert!(debounce.take_due(after(start, longest)));
+        debounce.note(after(start, longest + 100));
+        assert!(
+            !debounce.take_due(after(start, longest + 200)),
+            "a new burst waits its own window"
+        );
+        assert!(debounce.take_due(after(start, longest + 100 + u64::from(DEBOUNCE_MS))));
+    }
+
+    /// The wait of a pending burst: [`DEBOUNCE`] after its last message, at
+    /// most [`MAX_WAIT`] after its first.
+    #[test]
+    fn the_burst_wait_is_the_sooner_of_both_ends() {
+        use std::time::Duration;
+
+        let ms = Duration::from_millis;
+        assert_eq!(burst_wait(ms(0), ms(0)), DEBOUNCE);
+        assert_eq!(burst_wait(ms(1900), ms(0)), ms(100));
+        assert_eq!(burst_wait(ms(1000), ms(250)), ms(50));
+        assert_eq!(burst_wait(ms(2500), ms(0)), Duration::ZERO);
+        assert_eq!(burst_wait(ms(400), ms(400)), Duration::ZERO);
     }
 
     /// A gap of [`DEBOUNCE`] between two messages makes two bursts.

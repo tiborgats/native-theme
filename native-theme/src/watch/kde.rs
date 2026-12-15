@@ -42,7 +42,8 @@ pub(crate) fn watch_kde(
 /// failure to set it up is returned. `kdedefaults` is watched where it
 /// exists, and from its creation where it does not; its creation counts as
 /// a change. The callback fires once per burst of relevant events, 300ms
-/// after the last of them ([`super::fire_debounced`]). The debounce window
+/// after the last of them, at the latest 2000ms after the first
+/// ([`super::fire_debounced`]). The debounce window
 /// spans KDE's multi-write config pattern (`QSaveFile` atomic writes), so
 /// the callback runs after the last write has landed.
 fn watch_kde_dir(

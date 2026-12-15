@@ -102,7 +102,8 @@ impl Drop for ComGuard {
 /// `AdvancedEffectsEnabledChanged`, and runs a
 /// `GetMessageW`/`DispatchMessageW` message pump. The callback fires on the
 /// background thread, once per burst of events, 300ms after the last of them
-/// (a thread timer the pump receives), whenever the system colours change
+/// and at the latest 2000ms after the first ([`super::burst_wait`]; a thread
+/// timer the pump receives), whenever the system colours change
 /// (e.g. the user switches between light and dark mode or picks an accent
 /// colour), or the text scale, the animations setting or the transparency
 /// effects setting does.
@@ -243,6 +244,8 @@ pub(crate) fn watch_windows(
         if ready_tx.send(Ok(thread_id)).is_ok() {
             // The thread timer of the pending burst, 0 for none.
             let mut timer: usize = 0;
+            // When the pending burst's first event arrived; `None` for none.
+            let mut burst_start: Option<std::time::Instant> = None;
             // Run the message pump. GetMessageW blocks until a message
             // arrives. When WM_QUIT is posted (via PostThreadMessageW from
             // the shutdown closure), GetMessageW returns FALSE (0), breaking
@@ -259,14 +262,20 @@ pub(crate) fn watch_windows(
                     let thread_message = msg.hwnd.is_invalid();
                     if thread_message && msg.message == WM_THEME_CHANGED {
                         // Restart the window: the callback fires once, after
-                        // the last event of a burst. The window is T20's KDE
-                        // one reused to keep one user action one event, not
-                        // a Windows value.
+                        // the last event of a burst, at the latest the
+                        // longest wait after its first. Both windows are
+                        // values of ours, not Windows values.
+                        let first = *burst_start.get_or_insert_with(std::time::Instant::now);
+                        let period = super::burst_wait(first.elapsed(), std::time::Duration::ZERO);
+                        // At most DEBOUNCE_MS, so it fits.
+                        let period_ms =
+                            u32::try_from(period.as_millis()).unwrap_or(super::DEBOUNCE_MS);
                         if timer != 0 {
                             let _ = KillTimer(None, timer);
                         }
-                        timer = SetTimer(None, 0, super::DEBOUNCE_MS, None);
+                        timer = SetTimer(None, 0, period_ms, None);
                         if timer == 0 {
+                            burst_start = None;
                             super::fire(&callback);
                         }
                     } else if thread_message
@@ -276,6 +285,7 @@ pub(crate) fn watch_windows(
                     {
                         let _ = KillTimer(None, timer);
                         timer = 0;
+                        burst_start = None;
                         super::fire(&callback);
                     } else {
                         DispatchMessageW(&msg);
