@@ -546,8 +546,9 @@ Ends 5605, 5634, the accordion's arrow of 4718 and L169, exceptions 951, 972.
 (`accordion.rs`), from the showcase's `demo::expander`: header height as a least height that grows with the text, its
 padding (KDE D24), G1's `Mark` with `marks.arrow` at `expander.arrow`, `arrow_side`, `arrow_gap`, `content_indent`,
 the frame only where `frame_enabled` is not `Some(false)`. For an application that keeps component's `Accordion`:
-`geometry::accordion` gives a line 0 wide where `frame_enabled` is `Some(false)`, and `accordion_title` uses
-`height_rule` in place of the fixed height.
+`geometry::accordion` gives a line 0 wide where `frame_enabled` is `Some(false)`, and `accordion_title` sets the
+header's height as a least height at every text scale, with the header's stated padding (D24: the text's height and 2
+above and below, at least 20), in place of the fixed height.
 
 **Tests.** Heights at text scales 1, 1.5 and 2.25; no line under kde-breeze; the arrow's place in both directions.
 
@@ -557,13 +558,16 @@ Ends 493, 4626, 5295, L46, L48, L50.
 
 - **5295:** `WindowMaximize` and `WindowRestore` become Lucide's `square` and `copy`, both in the repository's folder,
   in `lucide_name_for_gpui_icon`. native-theme's own role table is the core's unit N6. Material is 0.8.5's.
-- **L48:** a path served by `WidgetIcons` names the size as well. `WidgetIcons::icon(name, size, cx) -> AnyElement`
-  gives our widgets the drawing the theme has for the size they draw at. component's resolver receives a path and no
+- **L48:** a path served by `WidgetIcons` names the size as well. `WidgetIcons::icon(name, size) -> WidgetIcon`, an
+  element of ours with `.text_color` and `.selected(bool)`, gives our widgets the drawing the theme has for the size
+  they draw at: looked up at the logical size and rasterized at the window's scale, and for a raster file on a scaled
+  display looked up once more at the device size. component's resolver receives a path and no
   size (`icon.rs`, `set_icon_resolver`), so the glyphs it draws itself are looked up at 16, which is right for all but
   `Size::Large`.
 - **4626, L50:** the path names a generation. `WidgetIcons::reload(cx)` loads the set again under the next one, so
-  that gpui's atlas, which keeps a drawing by path and size, draws it anew. `apply` calls it when the icon theme's
-  `index.theme` or `icon-theme.cache` has another time than at loading. Drawings of older generations stay in the
+  that gpui's atlas, which keeps a drawing by path and size, draws it anew. `apply` calls it when the core's
+  `icons::freedesktop_theme_stamp` (the times of `index.theme` and `icon-theme.cache` of the theme and of those it
+  inherits from) differs from the one taken at loading. Drawings of older generations stay in the
   atlas; the doc says so.
 - **L46:** gpui draws an `svg()` as a mask of one colour. `WidgetIcons::icon` gives an `img` for an icon of several
   colours, and our widgets take any element. component's own glyphs are loaded as masks (`IconUse::Mask`), and an icon
@@ -575,15 +579,18 @@ Ends 493, 4626, 5295, L46, L48, L50.
   `-symbolic` form where the theme has it, one colour, as KDE's own symbolic icons are; where the theme has no form of
   one colour, the answer stays empty and the report (`WidgetIcons::report()`) names it, `[toolkit]`. Never a name of
   another theme. `WidgetIcons::icon` keeps the icon of several colours, so G17's `Message` draws Breeze's own colours.
-- **493:** role icons and widget icons are loaded through the method of shared §3.4 with `IconColors::from_theme`; the
-  colours join the keys of both caches (`icons.rs`, `icons/widget.rs`). The test that holds the old colour is turned
-  round.
+- **493:** widget icons are loaded through the method of shared §3.4 with `IconColors::from_theme`, and the colours
+  join the keys of `icons/widget.rs`'s cache; `icons::themed_icon_to_image_source(r, provider, size)` does the same for
+  role icons and an application's own, beside `custom_icon_to_image_source`, which stays and cannot know the theme;
+  the showcase's cache keys by the colours. `WidgetIcon::selected` loads with `IconColors::selected()`. The busy
+  indicator takes the colours in G14, through the core's `load_icon_indicator_with_scheme`; its test is turned round
+  there.
 
 **Tests.** A theme on disk whose file changes between two frames; the served paths of one name at 16, 22 and 32; an
 icon of several colours from `WidgetIcons::icon`; Breeze's icon under a scheme of other colours; a theme on disk whose
 `dialog-error` has several colours and whose `dialog-error-symbolic` has one: the mask answer is the symbolic file, and
-without it the answer is empty and the report names it. In the showcase's capture check under kde-breeze, the Feedback
-page's four alerts draw their icons, as its heading says.
+without it the answer is empty and the report names it. The report under `breeze` and `breeze-dark` names `Info`,
+`TriangleAlert` and `CircleX`; the page's four alerts are checked in G17.
 
 ### G12. Dialog, sheet, toast, and the flat buttons inside component's widgets
 
@@ -692,7 +699,8 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
 - **385:** `widgets::Spinner` reads `kind`. `Icon`: the icon of the role `StatusBusy`, which on KDE is the cog
   (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134), turned once
   per `period_ms` by gpui's `svg` transformation and still under reduced motion (K68); the arc where the icon theme has
-  none. `Arc` and `None`: as today. Where `states(SpinnerStrokeWidth)` or
+  none. Its frames and its icon are loaded with `IconColors::from_theme` through `load_icon_indicator_with_scheme`
+  (493). `Arc` and `None`: as today. Where `states(SpinnerStrokeWidth)` or
   `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are component's own.
 - **Progress bar:** `indeterminate_stripes` `Some`: slanted or upright bands as the fact file's row says, two colours,
   moved by one pair per period, clipped to the bar's corners (K56), and still under reduced motion (shared §2.5). A
@@ -792,7 +800,9 @@ what is drawn today.
   today. component's `Alert` takes fill, line and text from its
   caller's style, but its icon is an `Icon`, drawn in one colour. It keeps `Alert`'s role; the close button is G3's
   flat one. In the showcase, the Feedback page's alert with `on_close` (GPUI Kit 1.0.0's U4) stays component's
-  `Alert` wherever `Message` takes the other alerts' place: it is the sample of component's close button.
+  `Alert` wherever `Message` takes the other alerts' place: it is the sample of component's close button. It is the
+  Success alert, whose glyph Breeze has in one colour. Test: in the capture check under kde-breeze the Feedback page's
+  four alerts draw their icons, as its heading says.
 - **Tag** (4148; K122): `geometry::tag(r)` for component's `Tag`, which applies the caller's style last (`tag.rs`):
   `tag.container` and `tag.label` at rest. `Tag` does not answer the pointer. One that does is `widgets::Tag`, on
   base's `Button` with `PartFrame::answering`, `selected` (the part at CHECKED) and `on_remove`.
