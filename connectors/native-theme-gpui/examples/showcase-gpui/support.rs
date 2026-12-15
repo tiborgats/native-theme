@@ -751,10 +751,15 @@ thread_local! {
 /// (`Showcase::freedesktop_theme`), the system's own where `None`; the
 /// loader looks each role's name up itself (native-theme
 /// `FreedesktopLoader::load`), which loads nothing off Linux.
+/// `scheme_colors`: the installed theme's colours for a freedesktop icon's
+/// `current-color-scheme` style sheet (`IconColors::from_theme`, shared spec
+/// §3.4), the method `native_theme_gpui::icons::themed_icon_to_image_source`
+/// loads with, here for the set and icon theme the page's row chooses.
 pub(crate) fn load_all_icons(
     icon_set: IconSet,
     theme: Option<&str>,
     fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
 ) -> Vec<(IconRole, Option<IconData>, IconSource)> {
     #[cfg(test)]
     ICON_LOADS.with(|loads| loads.set(loads.get().saturating_add(1)));
@@ -765,7 +770,10 @@ pub(crate) fn load_all_icons(
         .map(|role| {
             let data = match icon_set {
                 IconSet::Freedesktop => {
-                    let loader = FreedesktopLoader::new(*role).color_opt(fg_color);
+                    let mut loader = FreedesktopLoader::new(*role).color_opt(fg_color);
+                    if let Some(colors) = scheme_colors {
+                        loader = loader.scheme_colors(colors);
+                    }
                     match theme {
                         Some(theme) => loader.theme(theme).load(),
                         None => loader.load(),
