@@ -149,9 +149,9 @@ pub(crate) fn input_margin_from(button: &Padded, input: &Padded) -> egui::Margin
 }
 
 /// [`crate::text_area_margin`] from [`crate::input_margin`] and the multi-line
-/// field's padding.
+/// field's padding, with its line side by side where it lies on some sides only.
 pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> egui::Margin {
-    to_margin(input, text_area.outside())
+    to_margin(input, text_area.framed())
 }
 
 /// What [`crate::input_frame`] and [`crate::text_area_frame`] read: the margin

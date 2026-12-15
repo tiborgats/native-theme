@@ -3160,6 +3160,60 @@ fn input_frame_leaves_a_line_on_one_side_to_paint_edges() -> Result<(), Box<dyn 
     Ok(())
 }
 
+/// `text_area_frame` on a multi-line field whose line is on one side, as `input_frame` on a
+/// single-line one: a frame with no stroke, whose margin is the field's padding on each side
+/// plus that side's line, so the caller paints the line with `paint_edges` inside it;
+/// `text_area_margin` the same margin. A line on one side, 1 and 2 px.
+#[test]
+fn text_area_frame_leaves_a_line_on_one_side_to_paint_edges()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+    use native_theme::{InputRule, WidgetPatchMap};
+    for side in 0..4 {
+        for width in [1.0_f32, 2.0] {
+            let at = format!("{width} px on side {side}");
+            let patch =
+                ThemePatch::new().widget_rules(WidgetPatchMap::new().text_area(
+                    native_theme::InputPatch::new().rule(InputRule::new().field(
+                        PartPatch::new().stroke(one_side(side, width, StrokeAlign::Inside)),
+                    )),
+                ));
+            let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+            let atlas = atlas_of(&theme)?;
+            let r = theme.resolve(&ThemeContext::light());
+            let field = r.text_area.field(WidgetState::NONE);
+            let padding = super::padding_of(&field);
+            let margin = super::text_area_margin(&r).map_err(|e| format!("{at}: {e:?}"))?;
+            let got = [margin.top, margin.right, margin.bottom, margin.left];
+            for (i, (got, pad)) in got.into_iter().zip(padding).enumerate() {
+                let pad = pad.ok_or("kde-breeze states the text area's padding")?;
+                let line = if i == side { width } else { 0.0 };
+                assert_eq!(f32::from(got), (pad + line).round(), "{at}: side {i}");
+            }
+            let ctx = egui::Context::default();
+            ctx.set_theme(egui::Theme::Light);
+            atlas.install(&ctx);
+            let id = egui::Id::unique("field");
+            let mut frame = None;
+            let _ = crate::install_tests::pass(&ctx, egui::RawInput::default(), |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    frame = Some(super::text_area_frame(ui, id, &r));
+                });
+            });
+            let (frame, _) = frame
+                .ok_or("no pass")?
+                .map_err(|e| format!("{at}: {e:?}"))?;
+            assert_eq!(frame.stroke, egui::Stroke::NONE, "{at}");
+            assert_eq!(
+                frame.total_margin(),
+                egui::epaint::MarginF32::from(margin),
+                "{at}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// `paint_edges` at 1.5 pixels per point, on a box off the pixel grid: each side's band lies on
 /// whole physical pixels, so no band ends a fraction of a pixel into its neighbour's or leaves
 /// a sliver beside it, and a 1 px line is still painted on every side.

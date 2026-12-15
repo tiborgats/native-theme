@@ -5263,6 +5263,87 @@ fn a_records_atlas_note_is_prose_naming_the_home() -> Result<(), String> {
     Ok(())
 }
 
+/// A field's line on one side (0.8.3 spec, the egui part, E8), 1 and 2 px, on the Basic page's
+/// text area and its focused single-line field, under kde-breeze light: the field's frame
+/// strokes no side, and the line is painted on that side alone, inside the edge
+/// (`pages::paint_field_edges`, `native_theme_egui::paint_edges`), as wide as stated.
+#[test]
+fn a_fields_line_on_one_side_is_painted_on_that_side_alone() -> Result<(), String> {
+    use native_theme::{
+        Color, InputRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+    };
+    let colour = Color::rgb(0.5, 0.25, 0.75);
+    let painted = native_theme_egui::to_color32(colour);
+    for (field, id) in [
+        ("text area", "basic.text_area.field"),
+        ("single-line field", "basic.text_inputs.focused"),
+    ] {
+        for side in 0..4 {
+            for width in [1.0_f32, 2.0] {
+                let at = format!("{field}, {width} px on side {side}");
+                let line = |i: usize| {
+                    if i == side {
+                        StrokeSide {
+                            width,
+                            paint: Paint::Solid(colour),
+                        }
+                    } else {
+                        StrokeSide::default()
+                    }
+                };
+                let stroke = Stroke::sides(line(0), line(1), line(2), line(3), StrokeAlign::Inside);
+                let rule = InputRule::new().field(PartPatch::new().stroke(stroke));
+                let patch = if field == "text area" {
+                    ThemePatch::new().text_area(rule)
+                } else {
+                    ThemePatch::new().input(rule)
+                };
+                let (harness, _) =
+                    open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+                        Some(patch)
+                    })?;
+                let rect = element_rect(&harness, id)?;
+                let strokes: Vec<egui::Stroke> =
+                    frames_at(&harness, rect).iter().map(|f| f.1).collect();
+                assert_eq!(strokes, [egui::Stroke::NONE], "{at}: the frame");
+                let bands: Vec<egui::Rect> = harness
+                    .output()
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::Shape::Rect(s)
+                            if s.fill == painted && rect.expand(1.0).contains_rect(s.rect) =>
+                        {
+                            Some(s.rect)
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                let want = match side {
+                    0 => egui::Rect::from_min_max(
+                        rect.min,
+                        egui::pos2(rect.max.x, rect.min.y + width),
+                    ),
+                    1 => egui::Rect::from_min_max(
+                        egui::pos2(rect.max.x - width, rect.min.y),
+                        rect.max,
+                    ),
+                    2 => egui::Rect::from_min_max(
+                        egui::pos2(rect.min.x, rect.max.y - width),
+                        rect.max,
+                    ),
+                    _ => egui::Rect::from_min_max(
+                        rect.min,
+                        egui::pos2(rect.min.x + width, rect.max.y),
+                    ),
+                };
+                assert_eq!(bands, [want], "{at}: the bands painted");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The inside of a list frame a pill rounds is a pill, the largest radius egui holds, not that
 /// radius less the frame's stroke; a frame of a length radius keeps the radius less its stroke.
 #[test]

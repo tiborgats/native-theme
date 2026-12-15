@@ -4,7 +4,10 @@
 
 use native_theme_egui::{Role, RoleVariant};
 
-use super::{DemoState, Framed, caption, field_frame, input_min_size, text_area_frame};
+use super::{
+    DemoState, Field, Framed, caption, field_frame, input_min_size, paint_field_edges,
+    text_area_frame,
+};
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
 
@@ -26,14 +29,17 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "TextEdit (single line)",
         |ui| {
             let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-            ui.add(
-                egui::TextEdit::singleline(&mut state.text)
-                    .min_size(min)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .id(id)
-                    .framed(frame),
-            )
-            .accessible_name("TextEdit (single line)")
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut state.text)
+                        .min_size(min)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id(id)
+                        .framed(frame),
+                )
+                .accessible_name("TextEdit (single line)");
+            paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+            field
         },
     );
     let id = ui.make_persistent_id("inputs/multiline");
@@ -41,39 +47,47 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (multiline)", |ui| {
         let frame;
         (frame, notes) = text_area_frame(ui, id, r);
-        ui.add(
-            egui::TextEdit::multiline(&mut state.multiline)
-                .min_size(min)
-                .id(id)
-                .framed(frame),
-        )
-        .accessible_name("TextEdit (multiline)")
+        let field = ui
+            .add(
+                egui::TextEdit::multiline(&mut state.multiline)
+                    .min_size(min)
+                    .id(id)
+                    .framed(frame),
+            )
+            .accessible_name("TextEdit (multiline)");
+        paint_field_edges(ui, &field, r, (Field::TextArea, frame.is_some()));
+        field
     });
     reg.notes_last("frame", &notes);
     let id = ui.make_persistent_id("inputs/password");
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (password)", |ui| {
         let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-        ui.add(
-            egui::TextEdit::singleline(&mut state.password)
-                .password(true)
-                .min_size(min)
-                .align(egui::Align2::LEFT_CENTER)
-                .id(id)
-                .framed(frame),
-        )
-        .accessible_name("TextEdit (password)")
+        let field = ui
+            .add(
+                egui::TextEdit::singleline(&mut state.password)
+                    .password(true)
+                    .min_size(min)
+                    .align(egui::Align2::LEFT_CENTER)
+                    .id(id)
+                    .framed(frame),
+            )
+            .accessible_name("TextEdit (password)");
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+        field
     });
     let id = ui.make_persistent_id("inputs/hint");
     demo::scoped(reg, ui, Role::Input, normal, "TextEdit (hint)", |ui| {
         let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-        ui.add(
+        let field = ui.add(
             egui::TextEdit::singleline(&mut state.hint)
                 .hint_text("A hint")
                 .min_size(min)
                 .align(egui::Align2::LEFT_CENTER)
                 .id(id)
                 .framed(frame),
-        )
+        );
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+        field
     });
     let id = ui.make_persistent_id("inputs/disabled");
     let mut disabled = "Disabled".to_string();
@@ -85,15 +99,18 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "TextEdit (disabled)",
         |ui| {
             let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-            ui.add_enabled(
-                false,
-                egui::TextEdit::singleline(&mut disabled)
-                    .min_size(min)
-                    .align(egui::Align2::LEFT_CENTER)
-                    .id(id)
-                    .framed(frame),
-            )
-            .accessible_name("TextEdit (disabled)")
+            let field = ui
+                .add_enabled(
+                    false,
+                    egui::TextEdit::singleline(&mut disabled)
+                        .min_size(min)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .id(id)
+                        .framed(frame),
+                )
+                .accessible_name("TextEdit (disabled)");
+            paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+            field
         },
     );
 
@@ -108,7 +125,7 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     let id = ui.make_persistent_id("inputs/completion");
     demo::scoped(reg, ui, Role::Input, normal, "CompletionPopup", |ui| {
         let frame = field_frame(ui, id, r, native_theme_egui::input_frame);
-        egui::CompletionPopup::new(id)
+        let field = egui::CompletionPopup::new(id)
             .show(
                 ui,
                 egui::TextEdit::singleline(&mut state.completion)
@@ -121,7 +138,9 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
             .text_edit
             .response
             .response
-            .accessible_name("CompletionPopup")
+            .accessible_name("CompletionPopup");
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
+        field
     });
     reg.note_last(
         "the popup",

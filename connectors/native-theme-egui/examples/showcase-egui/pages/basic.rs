@@ -30,7 +30,8 @@ use native_theme_egui_widgets::switch::Switch;
 
 use super::data::TableHeader;
 use super::{
-    DemoState, Framed, button_min_size, caption, field_frame, input_min_size, text_area_frame,
+    DemoState, Field, Framed, button_min_size, caption, field_frame, input_min_size,
+    paint_field_edges, text_area_frame,
 };
 use crate::app::OldAtlas;
 use crate::demo::{self, Registry};
@@ -1037,6 +1038,7 @@ fn text_field(
         line_box_rows(ui);
         let frame = field_frame(ui, edit_id, r, native_theme_egui::input_frame);
         let field = add(ui, edit_id, frame).accessible_name(kind);
+        paint_field_edges(ui, &field, r, (Field::Input, frame.is_some()));
         let frame = drawn_frame(ui, frame);
         text = Some(field_text(ui, &field, &frame, shown, true));
         field
@@ -1110,6 +1112,7 @@ fn text_area(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
                     .framed(frame),
             )
             .accessible_name(kind);
+        paint_field_edges(ui, &field, r, (Field::TextArea, frame.is_some()));
         let frame = drawn_frame(ui, frame);
         text = Some(field_text(ui, &field, &frame, AREA_TEXT, false));
         field

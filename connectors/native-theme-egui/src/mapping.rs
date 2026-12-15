@@ -1483,16 +1483,18 @@ pub fn input_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// width, exactly per side, and [`input_margin`]'s side on a side it leaves
 /// unstated. A platform pads its multi-line field apart from its single-line
 /// one (`docs/platform-facts.md` §2.29: Breeze's QTextEdit 5 where its line
-/// edit is 7 / 6, GTK's text view 0 where its entry is 9 / 0).
+/// edit is 7 / 6, GTK's text view 0 where its entry is 9 / 0). Where the
+/// field's line lies on some sides only ([`edge_strokes_of`]), each stated
+/// side plus that side's own line, which [`paint_edges`] paints inside the
+/// margin of [`text_area_frame`]'s strokeless frame, as [`input_margin`]'s.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the button's or either field's stroke is per side and
-/// not reduced.
+/// [`Unmapped`] where [`input_margin`] is.
 pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
     Ok(crate::accessors::text_area_margin_from(
         input_margin(r)?,
-        &padded(
+        &padded_by_side(
             &r.text_area.field(WidgetState::NONE),
             "text_area.field(NONE).stroke.width",
         )?,
@@ -1608,20 +1610,39 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// by corner or are concentric, which keep the scope's radius
 /// ([`radius_of`]).
 ///
+/// Where `text_area.field(NONE)` states a line on some sides only, which no
+/// one `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side,
+/// as [`input_frame`]'s: its margin is [`text_area_margin`], each stated
+/// side's padding plus that side's own line, and the caller paints the lines
+/// of the field's state inside it with [`paint_edges`] on the field's rect.
+///
 /// # Errors
 ///
-/// [`Unmapped`] where [`text_area_margin`] is, or the field's stroke is per
-/// side and not reduced.
+/// [`Unmapped`] where [`text_area_margin`] is, or, where the resting stroke
+/// is one egui draws, the focused stroke is per side and not reduced.
 pub fn text_area_frame(
     ui: &egui::Ui,
     id: egui::Id,
     r: &ResolvedTheme,
 ) -> Mapped<(egui::Frame, Vec<crate::Note>)> {
     let field = r.text_area.field(WidgetState::NONE);
-    let color = if field.stated.contains(PartStated::STROKE) {
+    let strokeless = edge_lines(&field).is_some();
+    let lined = field.stated.contains(PartStated::STROKE) && !strokeless;
+    let color = if lined {
         Some(line_color(&field, "text_area.field(NONE).stroke.color")?)
     } else {
         None
+    };
+    let (width, focus) = if strokeless {
+        (None, None)
+    } else {
+        (
+            line_width(&field, "text_area.field(NONE).stroke.width")?,
+            state_line_color(
+                &r.text_area.field(WidgetState::FOCUSED),
+                "text_area.field(FOCUSED).stroke.color",
+            )?,
+        )
     };
     let mut notes = Vec::new();
     build::meet_corners(&field, "text_area.field(NONE).corners", &mut notes);
@@ -1630,16 +1651,13 @@ pub fn text_area_frame(
         id,
         &crate::accessors::FieldFrameSource {
             margin: text_area_margin(r)?,
-            focus: state_line_color(
-                &r.text_area.field(WidgetState::FOCUSED),
-                "text_area.field(FOCUSED).stroke.color",
-            )?,
+            focus,
             own: Some(crate::accessors::OwnBorder {
-                width: line_width(&field, "text_area.field(NONE).stroke.width")?,
+                width,
                 color,
                 radius: radius_of(&field),
             }),
-            strokeless: false,
+            strokeless,
         },
     );
     Ok((frame, notes))

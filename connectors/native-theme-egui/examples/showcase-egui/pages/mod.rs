@@ -244,6 +244,50 @@ pub(crate) fn text_area_frame(
     }
 }
 
+/// The field whose part [`paint_field_edges`] reads: the single-line one (`input.field`) or the
+/// multi-line one (`text_area.field`).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Field {
+    Input,
+    TextArea,
+}
+
+/// The line of a field the installed 0.8.0 theme `r` lines on some sides only, which no one
+/// `egui::Stroke` holds: `native_theme_egui::input_frame` and `text_area_frame` then stroke no
+/// side, and the line of the state `field` is in (`DISABLED` disabled, `FOCUSED` with the focus,
+/// `HOVER` under the pointer, else at rest; the theme's answer for that state) is painted here
+/// side by side over its rect (`native_theme_egui::paint_edges`; 0.8.3 spec, the egui part,
+/// E8). Nothing where `framed` is false, the field in egui's own frame, or where the theme lines
+/// the field alike on every side, which the frame strokes.
+pub(crate) fn paint_field_edges(
+    ui: &egui::Ui,
+    field: &egui::Response,
+    r: Option<&native_theme::ResolvedTheme>,
+    (which, framed): (Field, bool),
+) {
+    use native_theme::WidgetState as S;
+    let Some(r) = r.filter(|_| framed) else {
+        return;
+    };
+    let part = |state| match which {
+        Field::Input => r.input.field(state),
+        Field::TextArea => r.text_area.field(state),
+    };
+    if native_theme_egui::stroke_width_of(&part(S::NONE)).is_some() {
+        return;
+    }
+    let state = if !field.enabled() {
+        S::DISABLED
+    } else if field.has_focus() {
+        S::FOCUSED
+    } else if field.hovered() {
+        S::HOVER
+    } else {
+        S::NONE
+    };
+    native_theme_egui::paint_edges(ui.painter(), field.rect, &part(state));
+}
+
 /// A `TextEdit` in the frame [`field_frame`] gives, or in egui's own where it gives none.
 pub(crate) trait Framed {
     fn framed(self, frame: Option<egui::Frame>) -> Self;

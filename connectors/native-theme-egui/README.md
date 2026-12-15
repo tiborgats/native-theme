@@ -271,8 +271,9 @@ where the theme states none). Text sizes are already scaled by
 A stroke on some sides only, which no one `egui::Stroke` holds, is read side
 by side with `edge_strokes_of` and drawn with `paint_edges`, a line per side
 the theme states one on, over a box the application frames itself. A text
-field's line on some sides only is such a stroke: `input_frame` then gives a
-frame with no stroke, its margin holding each side's line, and the
+field's line on some sides only is such a stroke: `input_frame` and
+`text_area_frame` then give a frame with no stroke, its margin holding each
+side's line, and the
 application paints the lines of the field's state over it. A side panel's
 width is the application's in egui (`Panel::default_size`); open it at the
 theme's where it states one:
@@ -577,8 +578,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   edge that faces the content (a status bar's top, a toolbar's bottom, a side
   bar's right or left), is drawn as the panel's separator line. Any other
   per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
-  the application paints itself, a text field in the frame of `input_frame`,
-  and the progress bar of `native-theme-egui-widgets`, draw it side by side
+  the application paints itself, a text field in the frame of `input_frame`
+  or `text_area_frame`, and the progress bar of `native-theme-egui-widgets`, draw it side by side
   with `paint_edges`. A
   translucent `Inside` or `Center` stroke is composited over the fill
   (`stroke_color_over` does the same for a stroke the application hands a
