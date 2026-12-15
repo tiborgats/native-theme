@@ -16,7 +16,8 @@ mod sealed {
 /// must exist on no `egui::Response`.
 pub trait NativeThemeResponseExt: sealed::Sealed {
     /// `text` as the widget's tooltip: [`native_tooltip`] showing a label of `text`, as
-    /// `Response::on_hover_text` shows one. Where the theme states how long a tooltip stays
+    /// `Response::on_hover_text` shows one, and, as it does, the widget's accessible
+    /// description, and its name where it has none (an icon-only button). Where the theme states how long a tooltip stays
     /// (`timings.tooltip_hide_ms`), a long text stays longer, by `timings.tooltip_hide_per_char`
     /// for each character beyond its first ones (Qt's `QTipLabel::restartExpireTimer`,
     /// `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K82), a character being a UTF-16 code unit of the text.
@@ -36,6 +37,7 @@ fn hover_text(
     response: &egui::Response,
     text: egui::WidgetText,
 ) -> Option<egui::InnerResponse<egui::Response>> {
+    describe(response, text.text());
     let units = text.text().encode_utf16().count() as u64;
     let longer = timings(&response.ctx)
         .and_then(|t| t.per_char)
@@ -44,6 +46,29 @@ fn hover_text(
             std::time::Duration::from_millis(u64::from(ms).saturating_mul(over)).as_secs_f64()
         });
     tooltip(response, longer).show(|ui| ui.add(egui::Label::new(text)))
+}
+
+/// The tooltip's `text` as the accessible description of the widget of `response`, and as its
+/// name where it has none (an icon-only button), as egui's `Response::on_hover_text` does
+/// (`egui-0.38.0/src/response.rs`, `describe_for_accessibility`, which is private): only for a
+/// widget that has a node already; a label, a widget named by another and a description given
+/// before are kept.
+fn describe(response: &egui::Response, text: &str) {
+    let ctx = &response.ctx;
+    if !ctx.has_accesskit_node(response.id) {
+        return;
+    }
+    ctx.accesskit_node_builder(response.id, |node| {
+        if node.description().is_none() {
+            node.set_description(text);
+        }
+        if node.role() != egui::accesskit::Role::Label
+            && node.labelled_by().is_empty()
+            && node.label().is_none_or(str::is_empty)
+        {
+            node.set_label(text);
+        }
+    });
 }
 
 /// egui's tooltip of the widget `response` (`egui::Tooltip::for_widget`), in the theme's
@@ -139,6 +164,10 @@ fn timings(ctx: &egui::Context) -> Option<Times> {
 struct Shown {
     /// The widget whose tooltip is open.
     widget: Option<egui::Id>,
+    /// The last pass (`Context::cumulative_pass_nr`) that widget asked for its tooltip in: a
+    /// widget drawn no more asks no more, and its tooltip is closed once a pass has gone by
+    /// without its call.
+    asked_in: u64,
     /// The last pass the pointer's position changed in, which the waits count from: the
     /// pointer rests `tooltip_reshow_delay_ms` on the next widget
     /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K97). egui's `PointerState::time_since_last_movement` counts from the last pass its
@@ -216,6 +245,15 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     let mut s: Shown = ctx.data(|d| d.get_temp(key())).unwrap_or_default();
     if s.hidden == Some(id) && !hovered {
         s.hidden = None;
+    }
+    let pass = ctx.cumulative_pass_nr();
+    if s.widget == Some(id) {
+        s.asked_in = pass;
+    } else if s.widget.is_some() && s.asked_in.saturating_add(1) < pass {
+        // the open tooltip's widget was not drawn in the last pass: its tooltip is gone
+        s.widget = None;
+        s.left_at = None;
+        s.asking = None;
     }
     // a click, a key, the wheel or a change of focus ends the window the next tooltip comes
     // sooner in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K98)
@@ -312,6 +350,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
             s = Shown {
                 moved_at: s.moved_at,
                 widget: Some(id),
+                asked_in: pass,
                 shown_at: now,
                 last_shown_at: Some(now),
                 left_at: None,

@@ -30,6 +30,8 @@ fn s(ms: Option<u32>) -> f64 {
 /// Where the test's widgets stand.
 struct Widgets {
     a: egui::Rect,
+    /// The first widget's id, where it was drawn.
+    a_id: Option<egui::Id>,
     b: egui::Rect,
     /// Whether each one's tooltip showed in the pass.
     shown: [bool; 2],
@@ -64,6 +66,18 @@ fn pass(
     press: bool,
     text: Text<'_>,
 ) -> Widgets {
+    pass_drawn(ctx, time, pos, press, text, true).0
+}
+
+/// [`pass`], the first widget drawn only where `first`; and the pass's repaint delay.
+fn pass_drawn(
+    ctx: &egui::Context,
+    time: f64,
+    pos: Option<egui::Pos2>,
+    press: bool,
+    text: Text<'_>,
+    first: bool,
+) -> (Widgets, std::time::Duration) {
     let mut events = Vec::new();
     if let Some(pos) = pos {
         events.push(egui::Event::PointerMoved(pos));
@@ -78,6 +92,17 @@ fn pass(
             }
         }
     }
+    run(ctx, time, events, text, first)
+}
+
+/// [`pass_drawn`] with `events` as they are.
+fn run(
+    ctx: &egui::Context,
+    time: f64,
+    events: Vec<egui::Event>,
+    text: Text<'_>,
+    first: bool,
+) -> (Widgets, std::time::Duration) {
     let input = egui::RawInput {
         time: Some(time),
         events,
@@ -90,17 +115,21 @@ fn pass(
     };
     let mut got = Widgets {
         a: egui::Rect::NOTHING,
+        a_id: None,
         b: egui::Rect::NOTHING,
         shown: [false; 2],
         fills: Vec::new(),
     };
     let mut out = ctx.run_ui(input, |ui| {
         ui.horizontal(|ui| {
-            let a = ui.button("First");
-            got.a = a.rect;
-            got.shown[0] = native_tooltip(&a)
-                .show(|ui| ui.label("First tip"))
-                .is_some();
+            if first {
+                let a = ui.button("First");
+                got.a = a.rect;
+                got.a_id = Some(a.id);
+                got.shown[0] = native_tooltip(&a)
+                    .show(|ui| ui.label("First tip"))
+                    .is_some();
+            }
             ui.add_space(40.0);
             let b = ui.button("Second");
             got.b = b.rect;
@@ -114,7 +143,11 @@ fn pass(
     });
     out.textures_delta.clear();
     got.fills = fills(&out.shapes);
-    got
+    let repaint = out
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map_or(std::time::Duration::MAX, |v| v.repaint_delay);
+    (got, repaint)
 }
 
 /// The pointer on a widget and still from `from` on: passes every millisecond up to `until`,
@@ -206,6 +239,196 @@ fn the_next_tooltip_waits_the_reshow_delay_within_the_window() -> TestResult {
         pass(&ctx, back + show, None, false, None).shown[0],
         "at the show time"
     );
+    Ok(())
+}
+
+/// The tooltip of a widget that is drawn no more closes: the next widget's opens after its own
+/// wait, and no pass asks for another at once once it is open.
+#[test]
+fn a_widget_drawn_no_more_leaves_the_next_tooltip_free() -> TestResult {
+    let (ctx, r) = kde()?;
+    let t = &r.timings;
+    let (show, reshow, delay) = (
+        s(t.tooltip_show_ms),
+        s(t.tooltip_reshow_ms),
+        s(t.tooltip_reshow_delay_ms),
+    );
+    let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None)
+        .ok_or("the first never showed")?;
+    // the first widget goes; the pointer comes to rest on the second, within the reshow window
+    let gone = first + 0.1;
+    let (w, _) = pass_drawn(&ctx, gone, None, false, None, false);
+    let _ = pass_drawn(&ctx, gone, Some(w.b.center()), false, None, false);
+    let mut t = gone;
+    let mut opened = None;
+    while t < gone + 2.0 * show {
+        t += 0.001;
+        let (w, _) = pass_drawn(&ctx, t, None, false, None, false);
+        if w.shown[1] {
+            opened = Some(t);
+            break;
+        }
+    }
+    let opened = opened.ok_or("the second never showed")?;
+    assert!(delay < reshow);
+    assert!(
+        opened - gone <= delay + 0.0025,
+        "the second at {} after the move, not its {delay}",
+        opened - gone
+    );
+    // egui's own animations end in the first pass after the jump of the clock
+    let _ = pass_drawn(&ctx, opened + 0.5, None, false, None, false);
+    let (w, repaint) = pass_drawn(&ctx, opened + 0.6, None, false, None, false);
+    assert!(w.shown[1], "still open");
+    assert_ne!(repaint, std::time::Duration::ZERO, "no pass asked at once");
+    Ok(())
+}
+
+fn key(key: egui::Key) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// The first instant at or after `from`, by milliseconds up to `until`, the widget `which`'s
+/// tooltip showed with the pointer still.
+fn shows_at(ctx: &egui::Context, which: usize, (from, until): (f64, f64)) -> Option<f64> {
+    let mut t = from;
+    while t < until {
+        t += 0.001;
+        if pass(ctx, t, None, false, None).shown[which] {
+            return Some(t);
+        }
+    }
+    None
+}
+
+/// A key ends the window the next tooltip comes sooner in (K98): after one, the next waits the
+/// whole `tooltip_show_ms`.
+#[test]
+fn a_key_ends_the_reshow_window() -> TestResult {
+    let (ctx, r) = kde()?;
+    let t = &r.timings;
+    let (show, delay) = (s(t.tooltip_show_ms), s(t.tooltip_reshow_delay_ms));
+    let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None)
+        .ok_or("the first never showed")?;
+    let _ = run(&ctx, first + 0.05, vec![key(egui::Key::A)], None, true);
+    let moved = first + 0.1;
+    let w = pass(&ctx, moved, None, false, None);
+    let _ = pass(&ctx, moved, Some(w.b.center()), false, None);
+    let second = shows_at(&ctx, 1, (moved, moved + 2.0 * show)).ok_or("never shown")?;
+    assert!(
+        second - moved > delay + 0.01,
+        "the second at {}, the reshow delay {delay}",
+        second - moved
+    );
+    assert!(
+        (second - moved - show).abs() <= 0.0025,
+        "the second at {}, not the show time {show}",
+        second - moved
+    );
+    Ok(())
+}
+
+/// The wheel and a change of focus close an open tooltip at once (K98).
+#[test]
+fn the_wheel_and_a_focus_change_close_the_tooltip() -> TestResult {
+    let (_, r) = kde()?;
+    let show = s(r.timings.tooltip_show_ms);
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -10.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    };
+    for (case, event) in [("wheel", wheel), ("focus", key(egui::Key::Tab))] {
+        let (ctx, _) = kde()?;
+        let first =
+            first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None).ok_or("never shown")?;
+        assert!(
+            pass(&ctx, first + 0.01, None, false, None).shown[0],
+            "{case}"
+        );
+        let (w, _) = run(&ctx, first + 0.02, vec![event], None, true);
+        let focused = ctx.memory(|m| m.focused());
+        if case == "focus" {
+            assert!(
+                focused.is_some() && focused == w.a_id,
+                "Tab focuses the first"
+            );
+        }
+        assert!(!w.shown[0], "{case}: closed");
+        assert!(
+            !pass(&ctx, first + 0.5, None, false, None).shown[0],
+            "{case}"
+        );
+    }
+    Ok(())
+}
+
+/// A tooltip closed by its time stays closed while the pointer rests on its widget, and opens
+/// again after the pointer has left and come back.
+#[test]
+fn a_tooltip_closed_by_time_stays_closed_until_the_pointer_leaves() -> TestResult {
+    let (ctx, r) = kde()?;
+    let (show, hide) = (s(r.timings.tooltip_show_ms), s(r.timings.tooltip_hide_ms));
+    let first =
+        first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None).ok_or("never shown")?;
+    assert!(
+        !pass(&ctx, first + hide + 0.01, None, false, None).shown[0],
+        "closed"
+    );
+    assert!(
+        !pass(&ctx, first + hide + 5.0, None, false, None).shown[0],
+        "still closed"
+    );
+    let away = first + hide + 6.0;
+    let _ = pass(&ctx, away, Some(egui::pos2(700.0, 500.0)), false, None);
+    let back = away + 1.0;
+    let again = first_shown(&ctx, |w| w.a.center(), 0, (back, back + 2.0 * show), None);
+    assert!(again.is_some(), "open again after leaving");
+    Ok(())
+}
+
+/// `on_native_hover_text` describes its widget for a screen reader, as egui's `on_hover_text`
+/// does: the text is the description, and the name of a widget that has none.
+#[test]
+fn the_hover_text_describes_the_widget() -> TestResult {
+    let (ctx, _) = kde()?;
+    ctx.enable_accesskit();
+    let mut ids = (egui::Id::NULL, egui::Id::NULL);
+    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+        let named = ui.button("Save");
+        let _ = super::hover_text(&named, "Writes the file".into());
+        let bare = ui.add(egui::Button::new(""));
+        let _ = super::hover_text(&bare, "Open".into());
+        ids = (named.id, bare.id);
+    });
+    out.textures_delta.clear();
+    let update = out
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .ok_or("no accesskit update")?;
+    let node = |id: egui::Id| {
+        update
+            .nodes
+            .iter()
+            .find(|(n, _)| *n == id.accesskit_id())
+            .map(|(_, node)| node.clone())
+            .ok_or("no node")
+    };
+    let named = node(ids.0)?;
+    assert_eq!(named.label(), Some("Save"));
+    assert_eq!(named.description(), Some("Writes the file"));
+    let bare = node(ids.1)?;
+    assert_eq!(bare.label(), Some("Open"));
+    assert_eq!(bare.description(), Some("Open"));
     Ok(())
 }
 
