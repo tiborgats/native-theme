@@ -729,13 +729,14 @@ pub(crate) mod cases;
 pub(super) mod kde;
 /// Plasma's dark-or-light rule: the clean-room function of `v0.8.0-rc1`
 /// (`src/cleanroom_readers/kde_color_scheme.rs`), carried unchanged with its
-/// vector test, `tests/vectors/reader.kde_color_scheme.tsv`.
+/// vector test, `tests/vectors/reader.kde_color_scheme.tsv`; `detect`'s dark
+/// mode on KDE decides by it too.
 #[cfg(all(target_os = "linux", feature = "kde"))]
 #[allow(
     clippy::integer_division,
     reason = "the clean room's helper, placed unchanged: Qt's qGray truncates by its definition, and the divisor is the constant 32"
 )]
-mod kde_color_scheme;
+pub(crate) mod kde_color_scheme;
 /// Built on every target, as 0.7.2's `macos` module, so that reader parity
 /// runs its pure entry on every host; only `read` calls AppKit.
 #[cfg_attr(

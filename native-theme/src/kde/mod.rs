@@ -31,6 +31,7 @@
 /// KDE color group parsing.
 pub(crate) mod colors;
 
+use crate::reader::kde_color_scheme::{Scheme, kde_color_scheme};
 use crate::{IconSizes, Srgb8};
 
 /// Parse icon sizes from an icon theme's index.theme already loaded into a
@@ -218,7 +219,7 @@ fn kconfig_files_icon_theme(files: &[std::path::PathBuf]) -> Result<String, Stri
 
 /// Whether kdeglobals ([`read_kdeglobals`]) states a dark theme
 /// ([`window_background_is_dark`]); `None` when no kdeglobals file states a
-/// window background.
+/// window background, where the KDE reader takes Breeze Light's.
 pub(crate) fn kdeglobals_is_dark() -> Option<bool> {
     kconfig_files_are_dark(&kdeglobals_files())
 }
@@ -374,12 +375,13 @@ pub(crate) fn kdeglobals_path() -> Option<std::path::PathBuf> {
     crate::detect::xdg_config_home().map(|dir| dir.join("kdeglobals"))
 }
 
-/// Whether Colors:Window/BackgroundNormal is dark, by its BT.601 luminance;
-/// `None` if the section/key is missing or does not parse.
+/// Whether `[Colors:Window] BackgroundNormal` is dark by the KDE reader's
+/// rule ([`kde_color_scheme`]: Plasma's grey below 192, a value KConfig
+/// reads as unset taken as Breeze Light's window); `None` where the key is
+/// absent.
 fn window_background_is_dark(ini: &configparser::ini::Ini) -> Option<bool> {
-    let bg = parse_rgb(&ini.get("Colors:Window", "BackgroundNormal")?)?;
-    let luma = 0.299 * (bg.r as f32) + 0.587 * (bg.g as f32) + 0.114 * (bg.b as f32);
-    Some(luma < 128.0)
+    ini.get("Colors:Window", "BackgroundNormal")
+        .map(|value| kde_color_scheme(Some(&value)) == Scheme::Dark)
 }
 
 #[cfg(test)]
@@ -456,6 +458,29 @@ mod tests {
     fn window_background_is_dark_is_none_when_missing() {
         let ini = create_kde_parser();
         assert_eq!(window_background_is_dark(&ini), None);
+    }
+
+    /// `detect` answers as the reader does for the same window colour: at
+    /// Plasma's grey threshold, and for a form KConfig reads as unset.
+    #[test]
+    fn detect_and_the_reader_agree_at_the_threshold() {
+        for (background, dark) in [
+            ("192,192,192", false),
+            ("191,191,191", true),
+            ("#313a3f", false),
+        ] {
+            let mut ini = create_kde_parser();
+            read_kconfig(
+                &mut ini,
+                &format!("[Colors:Window]\nBackgroundNormal={background}\n"),
+            );
+            assert_eq!(
+                kde_color_scheme(Some(background)) == Scheme::Dark,
+                dark,
+                "{background}"
+            );
+            assert_eq!(window_background_is_dark(&ini), Some(dark), "{background}");
+        }
     }
 
     // === create_kde_parser tests ===
@@ -679,18 +704,24 @@ mod tests {
     }
 
     /// kdeglobals files that state no window background say nothing about
-    /// darkness, so detect's fallback goes on to the next source.
+    /// darkness, so detect's fallback goes on to the next source; a window
+    /// background of any form is read as the reader reads it.
     #[test]
     fn a_kdeglobals_without_a_window_background_is_not_light() {
         let dir = temp_config_dir("colourless");
         std::fs::write(dir.join("kdeglobals"), "[General]\nColorScheme=Custom\n").unwrap();
+        std::fs::write(dir.join("kdedefaults/kdeglobals"), "[General]\n").unwrap();
+        let files = [dir.join("kdedefaults/kdeglobals"), dir.join("kdeglobals")];
+        assert_eq!(kconfig_files_are_dark(&files), None);
         std::fs::write(
             dir.join("kdedefaults/kdeglobals"),
             "[Colors:Window]\nBackgroundNormal=not,a,colour\n",
         )
         .unwrap();
-        let files = [dir.join("kdedefaults/kdeglobals"), dir.join("kdeglobals")];
-        assert_eq!(kconfig_files_are_dark(&files), None);
+        assert_eq!(
+            kconfig_files_are_dark(&files),
+            Some(kde_color_scheme(Some("not,a,colour")) == Scheme::Dark)
+        );
         std::fs::write(
             dir.join("kdeglobals"),
             "[Colors:Window]\nBackgroundNormal=49,54,59\n",

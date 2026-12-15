@@ -204,13 +204,16 @@ fn kdeglobals_exists() -> bool {
 ///
 /// # Platform Behavior
 ///
-/// - **Linux:** Checks `GTK_THEME` for `:dark` or `-dark`; on KDE (with the
-///   `kde` feature; the desktop the KDE reader is chosen by, so an
-///   unrecognised one with a KDE portal backend or a `kdeglobals` counts)
-///   reads `kdeglobals`' background luminance; then
-///   `gsettings` `color-scheme` (2-second timeout); then `kdeglobals` on
-///   other desktops (with `kde`); finally `gtk-3.0/settings.ini`
-///   `gtk-application-prefer-dark-theme`.
+/// - **Linux:** On KDE (with the `kde` feature; the desktop the KDE reader
+///   is chosen by, so an unrecognised one with a KDE portal backend or a
+///   `kdeglobals` counts) the KDE reader's rule alone: dark where the grey of
+///   `kdeglobals`' window colour is below 192, light where no file states
+///   one. Elsewhere `gsettings` `color-scheme` (2-second timeout); then
+///   `kdeglobals` where it states a window colour (with `kde`), by the same
+///   rule; finally `gtk-3.0/settings.ini`
+///   `gtk-application-prefer-dark-theme`. `GTK_THEME` is not read: it
+///   changes what GTK draws in a GTK program, not the scheme the desktop
+///   reports.
 /// - **macOS:** Reads `AppleInterfaceStyle` via `NSUserDefaults` (with
 ///   `macos` feature) or `defaults` subprocess (without).
 /// - **Windows:** Checks foreground color luminance from `UISettings` via
@@ -515,11 +518,14 @@ pub(crate) fn color_scheme_is_dark(
     }
 }
 
-/// Dark or light from the desktop's settings: on KDE (`detection`'s refined
-/// desktop, the one the KDE reader is chosen by) `kdeglobals` first, as
-/// gsettings `color-scheme` is synced by xdg-desktop-portal-kde and can be
-/// stale or inverted; elsewhere gsettings (reliable on GNOME and GTK-based
-/// desktops), then `kdeglobals`' background luminance.
+/// Dark or light from the desktop's settings. On KDE (`detection`'s refined
+/// desktop, the one the KDE reader is chosen by), with the `kde` feature,
+/// the KDE reader's rule decides alone: `kdeglobals`' window colour, light
+/// where no file states one, as the reader takes Breeze Light's; gsettings
+/// `color-scheme` is synced by xdg-desktop-portal-kde and can be stale or
+/// inverted, and the reader asks none for the scheme. Elsewhere gsettings
+/// (reliable on GNOME and GTK-based desktops), then `kdeglobals` where it
+/// states a window colour. `kdeglobals` is `None` where no file states one.
 #[cfg(target_os = "linux")]
 fn desktop_is_dark(
     detection: &DetectionContext,
@@ -527,10 +533,50 @@ fn desktop_is_dark(
     gsettings: impl FnOnce() -> Option<bool>,
 ) -> Option<bool> {
     if detection.refined_linux_desktop_sync() == LinuxDesktop::Kde {
-        kdeglobals().or_else(gsettings)
+        if cfg!(feature = "kde") {
+            Some(kdeglobals().unwrap_or(false))
+        } else {
+            gsettings()
+        }
     } else {
         gsettings().or_else(kdeglobals)
     }
+}
+
+/// Dark or light on Linux: [`desktop_is_dark`], then the GTK 3 setting
+/// `gtk-application-prefer-dark-theme` in the user's
+/// `gtk-3.0/settings.ini`, found through `var` (`XDG_CONFIG_HOME`, `HOME`);
+/// light where none answers.
+///
+/// `GTK_THEME` is not read: it changes what GTK draws in a GTK program, while
+/// libadwaita's style manager goes on reporting the portal's scheme
+/// (`adw_style_manager_constructed`, libadwaita 1.10.0
+/// `src/adw-style-manager.c`), and so does the KDE reader.
+#[cfg(target_os = "linux")]
+fn linux_is_dark(
+    detection: &DetectionContext,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    kdeglobals: impl FnOnce() -> Option<bool>,
+    gsettings: impl FnOnce() -> Option<bool>,
+) -> bool {
+    if let Some(dark) = desktop_is_dark(detection, kdeglobals, gsettings) {
+        return dark;
+    }
+    let config_home =
+        xdg_config_home_from(var("XDG_CONFIG_HOME").as_deref(), var("HOME").as_deref());
+    let Some(content) =
+        config_home.and_then(|dir| std::fs::read_to_string(dir.join("gtk-3.0/settings.ini")).ok())
+    else {
+        return false;
+    };
+    content.lines().any(|line| {
+        let trimmed = line.trim();
+        trimmed.starts_with("gtk-application-prefer-dark-theme")
+            && trimmed
+                .split('=')
+                .nth(1)
+                .is_some_and(|val| val.trim() == "1" || val.trim().eq_ignore_ascii_case("true"))
+    })
 }
 
 /// Inner detection logic for [`system_is_dark()`].
@@ -539,16 +585,9 @@ fn desktop_is_dark(
 fn detect_is_dark_inner() -> bool {
     #[cfg(target_os = "linux")]
     {
-        // Check GTK_THEME env var (works across all GTK-based DEs)
-        if let Ok(gtk_theme) = std::env::var("GTK_THEME") {
-            let lower = gtk_theme.to_lowercase();
-            if lower.ends_with(":dark") || lower.contains("-dark") {
-                return true;
-            }
-        }
-
-        if let Some(dark) = desktop_is_dark(
+        linux_is_dark(
             system(),
+            |name| std::env::var_os(name),
             || {
                 #[cfg(feature = "kde")]
                 {
@@ -564,26 +603,7 @@ fn detect_is_dark_inner() -> bool {
                     gsettings_get(schema, key, SUBPROCESS_TIMEOUT)
                 })
             },
-        ) {
-            return dark;
-        }
-
-        // Fallback: gtk-3.0/settings.ini for DEs that set the GTK dark preference
-        if let Some(content) = xdg_config_home()
-            .and_then(|dir| std::fs::read_to_string(dir.join("gtk-3.0/settings.ini")).ok())
-        {
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("gtk-application-prefer-dark-theme")
-                    && let Some(val) = trimmed.split('=').nth(1)
-                    && (val.trim() == "1" || val.trim().eq_ignore_ascii_case("true"))
-                {
-                    return true;
-                }
-            }
-        }
-
-        false
+        )
     }
 
     #[cfg(target_os = "macos")]
@@ -1760,22 +1780,43 @@ mod detection_context_tests {
     }
 
     /// On an unrecognised desktop a system read refined to KDE, dark mode
-    /// comes from `kdeglobals` first, as the KDE reader takes it; on one
-    /// refined to GNOME, from gsettings first.
+    /// comes from `kdeglobals` alone with the `kde` feature, as the KDE
+    /// reader takes it, light where it states no window colour; on one
+    /// refined to GNOME, from gsettings first, then `kdeglobals` where it
+    /// states one.
     #[cfg(target_os = "linux")]
     #[test]
     fn dark_mode_follows_the_refined_desktop() {
         let kde = refined_unknown(Some(LinuxDesktop::Kde));
-        assert_eq!(
-            desktop_is_dark(&kde, || Some(true), || Some(false)),
-            Some(true)
-        );
+        if cfg!(feature = "kde") {
+            assert_eq!(
+                desktop_is_dark(&kde, || Some(true), || Some(false)),
+                Some(true)
+            );
+            assert_eq!(desktop_is_dark(&kde, || None, || Some(true)), Some(false));
+        } else {
+            assert_eq!(desktop_is_dark(&kde, || None, || Some(true)), Some(true));
+        }
         let gnome = refined_unknown(Some(LinuxDesktop::Gnome));
         assert_eq!(
             desktop_is_dark(&gnome, || Some(true), || Some(false)),
             Some(false)
         );
         assert_eq!(desktop_is_dark(&gnome, || Some(true), || None), Some(true));
+        assert_eq!(desktop_is_dark(&gnome, || None, || None), None);
+    }
+
+    /// A `GTK_THEME` of `Adwaita:dark` leaves the desktop's answer, and light
+    /// where the desktop gives none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_gtk_theme_variable_leaves_the_desktop_s_answer() {
+        let gnome = refined_unknown(Some(LinuxDesktop::Gnome));
+        let var =
+            |name: &str| (name == "GTK_THEME").then(|| std::ffi::OsString::from("Adwaita:dark"));
+        assert!(!linux_is_dark(&gnome, var, || None, || Some(false)));
+        assert!(!linux_is_dark(&gnome, var, || None, || None));
+        assert!(linux_is_dark(&gnome, var, || None, || Some(true)));
     }
 }
 
