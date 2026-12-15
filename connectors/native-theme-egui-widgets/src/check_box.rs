@@ -153,7 +153,10 @@ impl egui::Widget for CheckBox<'_> {
             let response =
                 ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
             // where egui placed the box: its icon atom first in the row, inside the layout's
-            // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`)
+            // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`);
+            // the row's contents a block aligned in that frame by the style's `align2`, else the
+            // layout's, as wide as they are where they fit, the whole width where they wrap
+            // (`egui/src/atomics/container_atom.rs`, `SizedContainerAtom::paint_at`)
             let margin = style.atom_layout.frame.total_margin();
             let inner = egui::Rect::from_min_max(
                 egui::pos2(
@@ -165,8 +168,20 @@ impl egui::Widget for CheckBox<'_> {
                     response.rect.max.y - margin.bottom,
                 ),
             );
+            let align = style
+                .atom_layout
+                .align2
+                .unwrap_or_else(|| ui.layout().align2());
+            let block = match response.intrinsic_size() {
+                Some(size) => (size - margin.sum()).min(inner.size()),
+                None => inner.size(),
+            };
+            let contents = align.align_size_within_rect(block, inner);
             let box_rect = egui::Rect::from_center_size(
-                egui::pos2(inner.left() + 0.5 * style.checkbox_size, inner.center().y),
+                egui::pos2(
+                    contents.left() + 0.5 * style.checkbox_size,
+                    contents.center().y,
+                ),
                 egui::Vec2::splat(style.checkbox_size),
             );
             let mut parts = Parts::default();
@@ -193,7 +208,7 @@ impl egui::Widget for CheckBox<'_> {
             let label_left = box_rect.right() + style.atom_layout.gap;
             parts.push(
                 "label",
-                egui::Rect::from_x_y_ranges(label_left..=response.rect.right(), inner.y_range()),
+                egui::Rect::from_x_y_ranges(label_left..=contents.right(), inner.y_range()),
             );
             parts.store(ui.ctx(), response.id);
             response

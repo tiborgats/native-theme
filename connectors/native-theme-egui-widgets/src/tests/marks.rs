@@ -245,6 +245,34 @@ fn drawn_check_box(
     (flat(&out.shapes), r)
 }
 
+/// The colour egui's own checked check box strokes its mark in, in the checked check box's
+/// scope on `ctx`, at rest: `CheckboxStyle::check_stroke`'s.
+fn egui_mark_colour(ctx: &egui::Context) -> egui::Color32 {
+    let add = |ui: &mut egui::Ui| {
+        let mut value = true;
+        ui.native_scope(Role::Checkbox, RoleVariant::Selected, |ui| {
+            ui.add(egui::Checkbox::new(&mut value, "Check"))
+        })
+        .inner
+    };
+    let _ = response(ctx, idle(), add);
+    let (out, _) = response(ctx, idle(), add);
+    let pens: Vec<egui::Color32> = flat(&out.shapes)
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Path(p) => match p.stroke.color {
+                egui::epaint::ColorMode::Solid(c) if p.stroke.width > 0.0 => Some(c),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    let [pen] = pens.as_slice() else {
+        panic!("one mark of egui's: {pens:?}");
+    };
+    *pen
+}
+
 /// Under kde-breeze the check box paints K36 while checked and K37 while half checked, in a
 /// square of `checkbox.checkmark`'s size (16) centred on the box, at its pen (2) in the colour
 /// egui would have drawn its own mark in, and egui's own mark is transparent; the label keeps
@@ -310,6 +338,18 @@ fn the_check_box_paints_the_themes_mark() {
         close(got.min, want.min) && close(got.max, want.max),
         "{got:?} != {want:?}"
     );
+    // in `CheckboxStyle::check_stroke`'s colour: the one egui's own check box in the same scope
+    // strokes its mark in (`egui/src/widgets/checkbox.rs`), the edge feathered to transparent
+    let pen = egui_mark_colour(&ctx);
+    assert!(
+        mesh.vertices.iter().any(|v| v.color == pen)
+            && mesh
+                .vertices
+                .iter()
+                .all(|v| v.color == pen || v.color == egui::Color32::TRANSPARENT),
+        "the mark is not in {pen:?}: {:?}",
+        mesh.vertices.iter().map(|v| v.color).collect::<Vec<_>>()
+    );
     // half checked: K37's squares
     let (shapes, response) = drawn_check_box(&ctx, false, true);
     let mark = Parts::of(&response)
@@ -335,6 +375,74 @@ fn the_check_box_paints_the_themes_mark() {
     );
     let (shapes, _) = drawn_check_box(&installed(&adwaita), true, false);
     assert!(visible_line(&shapes), "egui's own mark: {shapes:?}");
+}
+
+/// In a centred, justified layout egui centres the check box's contents in its row
+/// (`egui/src/atomics/container_atom.rs`, the block aligned by `align2`): the theme's mark is
+/// drawn in the box egui paints there, K36 in a square of 16 centred on it.
+#[test]
+fn the_mark_lies_in_the_box_egui_paints_in_a_centred_justified_layout() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| {
+        ui.set_width(400.0);
+        ui.vertical_centered_justified(|ui| {
+            let mut value = true;
+            ui.add(CheckBox::new(&mut value, "Check"))
+        })
+        .inner
+    };
+    let _ = response(&ctx, idle(), add);
+    let (out, row) = response(&ctx, idle(), add);
+    let shapes = flat(&out.shapes);
+    let boxes: Vec<egui::Rect> = shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Rect(b)
+                if b.stroke_kind == egui::StrokeKind::Inside
+                    && b.rect.width() > 0.0
+                    && (b.rect.width() - b.rect.height()).abs() < 0.01 =>
+            {
+                Some(b.rect)
+            }
+            _ => None,
+        })
+        .collect();
+    let [painted] = boxes.as_slice() else {
+        panic!("one box of egui's: {boxes:?}");
+    };
+    assert!(
+        painted.center().x > row.rect.left() + 100.0,
+        "egui centres the box in a row 400 wide: {painted:?} in {:?}",
+        row.rect
+    );
+    let meshes: Vec<egui::Rect> = shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Mesh(m) => Some(m.calc_bounds()),
+            _ => None,
+        })
+        .collect();
+    let [got] = meshes.as_slice() else {
+        panic!("one mark: {meshes:?}");
+    };
+    let square = egui::Rect::from_center_size(painted.center(), egui::Vec2::splat(16.0));
+    let check = r.marks.check.as_ref().expect("K36");
+    let want = mesh_bounds(
+        marks::shape(
+            &ctx,
+            square,
+            check,
+            0.0,
+            egui::Stroke::new(2.0, egui::Color32::RED),
+        )
+        .expect("drawn"),
+    );
+    assert!(
+        close(got.min, want.min) && close(got.max, want.max),
+        "{got:?} != {want:?}"
+    );
 }
 
 /// The label of the check box that draws the theme's mark is lettered as egui's own check box
