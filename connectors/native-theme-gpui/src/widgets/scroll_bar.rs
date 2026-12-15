@@ -16,8 +16,8 @@ use gpui::{
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, InteractiveElement as _,
     IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
     ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent, ScrollHandle, Size,
-    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window, div, point, relative,
-    size,
+    StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window, div, point, px,
+    relative, size,
 };
 use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
@@ -197,9 +197,12 @@ impl Metrics {
     /// least size across it, gpui-base's own where unstated.
     fn of(r: &ResolvedTheme, axis: Axis) -> Mapped<Self> {
         let s = &r.scrollbar;
-        let across = usize::from(axis == Axis::Horizontal);
-        let groove = s.track(query(WidgetState::NONE, axis)).min_size[across];
-        let thumb = s.thumb(query(WidgetState::NONE, axis)).min_size[across];
+        let across = |[width, height]: [Option<f32>; 2]| match axis {
+            Axis::Vertical => width,
+            Axis::Horizontal => height,
+        };
+        let groove = across(s.track(query(WidgetState::NONE, axis)).min_size);
+        let thumb = across(s.thumb(query(WidgetState::NONE, axis)).min_size);
         Ok(Self {
             groove: finite(
                 length(groove.unwrap_or(UPSTREAM_TRACK_WIDTH)),
@@ -234,29 +237,32 @@ pub(crate) fn handle_span(
     scrolled: Pixels,
     least: Pixels,
 ) -> (Pixels, Pixels) {
-    let share = if content > Pixels::ZERO {
+    let [track, view, content, scrolled, least] =
+        [track, view, content, scrolled, least].map(f32::from);
+    let share = if content > 0. {
         track * (view / content).min(1.)
     } else {
         track
     };
-    let length = share.max(least).min(track).max(Pixels::ZERO);
+    let length = share.max(least).min(track).max(0.);
     let extent = content - view;
     let travel = track - length;
-    let start = if extent > Pixels::ZERO && travel > Pixels::ZERO {
+    let start = if extent > 0. && travel > 0. {
         travel * (scrolled / extent).clamp(0., 1.)
     } else {
-        Pixels::ZERO
+        0.
     };
-    (start, length)
+    (px(start), px(length))
 }
 
 /// How far a content scrolls whose handle starts `start` from its track's
 /// start, on a track `track` long with a handle `length` long, the content
 /// `extent` longer than its view.
 fn scrolled_at(start: Pixels, track: Pixels, length: Pixels, extent: Pixels) -> Pixels {
+    let [start, track, length, extent] = [start, track, length, extent].map(f32::from);
     let travel = track - length;
-    if travel > Pixels::ZERO {
-        extent * (start / travel).clamp(0., 1.)
+    if travel > 0. {
+        px(extent * (start / travel).clamp(0., 1.))
     } else {
         Pixels::ZERO
     }
@@ -264,8 +270,16 @@ fn scrolled_at(start: Pixels, track: Pixels, length: Pixels, extent: Pixels) -> 
 
 /// How far `handle`'s content is longer than its view along `axis`.
 fn extent(handle: &dyn ScrollbarHandle, axis: Axis) -> Pixels {
-    (along(handle.content_size(), axis) - along(handle.viewport_bounds().size, axis))
-        .max(Pixels::ZERO)
+    px(less(
+        along(handle.content_size(), axis),
+        along(handle.viewport_bounds().size, axis),
+    )
+    .max(0.))
+}
+
+/// `a` less `b`, in pixels' numbers.
+fn less(a: Pixels, b: Pixels) -> f32 {
+    f32::from(a) - f32::from(b)
 }
 
 /// `size`'s extent along `axis`.
@@ -286,9 +300,10 @@ fn at(point: Point<Pixels>, axis: Axis) -> Pixels {
 
 /// `offset` scrolled `scrolled` from its start along `axis`.
 fn scrolled_to(mut offset: Point<Pixels>, axis: Axis, scrolled: Pixels) -> Point<Pixels> {
+    let back = px(-f32::from(scrolled));
     match axis {
-        Axis::Vertical => offset.y = -scrolled,
-        Axis::Horizontal => offset.x = -scrolled,
+        Axis::Vertical => offset.y = back,
+        Axis::Horizontal => offset.x = back,
     }
     offset
 }
@@ -395,22 +410,22 @@ impl Bar {
                     if rtl {
                         view.left()
                     } else {
-                        view.right() - groove
+                        px(less(view.right(), groove))
                     },
                     view.top(),
                 ),
-                size(groove, (view.size.height - self.end).max(Pixels::ZERO)),
+                size(groove, px(less(view.size.height, self.end).max(0.))),
             ),
             Axis::Horizontal => Bounds::new(
                 point(
                     if rtl {
-                        view.left() + self.end
+                        px(f32::from(view.left()) + f32::from(self.end))
                     } else {
                         view.left()
                     },
-                    view.bottom() - groove,
+                    px(less(view.bottom(), groove)),
                 ),
-                size((view.size.width - self.end).max(Pixels::ZERO), groove),
+                size(px(less(view.size.width, self.end).max(0.)), groove),
             ),
         }
     }
@@ -505,7 +520,7 @@ impl Element for Bar {
             return None;
         }
         let now = Instant::now();
-        let scrolled = -at(handle.offset(), axis);
+        let scrolled = px(-f32::from(at(handle.offset(), axis)));
         if bar.last.is_some_and(|last| last != scrolled) {
             bar.scrolled_at = Some(now);
         }
@@ -567,14 +582,16 @@ impl Element for Bar {
             Axis::Horizontal => region.size.height,
         };
         let thumb_across = metrics.thumb.min(thickness);
-        let inset = (thickness - thumb_across) / 2.;
+        let inset = less(thickness, thumb_across) / 2.;
+        let (left, top) = (f32::from(region.left()), f32::from(region.top()));
+        let start_at = f32::from(start);
         let thumb_bounds = match axis {
             Axis::Vertical => Bounds::new(
-                region.origin + point(inset, start),
+                point(px(left + inset), px(top + start_at)),
                 size(thumb_across, length),
             ),
             Axis::Horizontal => Bounds::new(
-                region.origin + point(start, inset),
+                point(px(left + start_at), px(top + inset)),
                 size(length, thumb_across),
             ),
         };
@@ -689,7 +706,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             if let Some(grab) = m.grab.filter(|_| event.dragging()) {
                 cx.stop_propagation();
                 let extent = extent(handle.as_ref(), axis);
-                let moved = at(event.position, axis) - origin - grab;
+                let moved = px(less(at(event.position, axis), origin) - f32::from(grab));
                 let scrolled = scrolled_at(moved, track_len, length, extent);
                 let offset = scrolled_to(handle.offset(), axis, scrolled);
                 if offset != handle.offset() {
@@ -715,15 +732,15 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
                 return;
             }
             cx.stop_propagation();
-            let pressed = at(event.position, axis) - origin;
+            let pressed = less(at(event.position, axis), origin);
             let grab = if thumb_bounds.contains(&event.position) {
-                pressed - start
+                px(pressed - f32::from(start))
             } else {
-                let grab = length / 2.;
+                let grab = f32::from(length) / 2.;
                 let extent = extent(handle.as_ref(), axis);
-                let scrolled = scrolled_at(pressed - grab, track_len, length, extent);
+                let scrolled = scrolled_at(px(pressed - grab), track_len, length, extent);
                 handle.set_offset(scrolled_to(handle.offset(), axis, scrolled));
-                grab
+                px(grab)
             };
             handle.start_drag();
             let mut m = memory.get();
@@ -761,7 +778,8 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             };
             let by = if own == Pixels::ZERO { other } else { own };
             let extent = extent(handle.as_ref(), axis);
-            let scrolled = (-at(handle.offset(), axis) - by).clamp(Pixels::ZERO, extent);
+            let scrolled = px((-f32::from(at(handle.offset(), axis)) - f32::from(by))
+                .clamp(0., f32::from(extent)));
             let offset = scrolled_to(handle.offset(), axis, scrolled);
             cx.stop_propagation();
             if offset != handle.offset() {

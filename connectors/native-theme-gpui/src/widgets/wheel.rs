@@ -59,16 +59,16 @@ pub(crate) fn at_its_end(handle: &dyn ScrollbarHandle, delta: Point<Pixels>) -> 
     let offset = handle.offset();
     let content = handle.content_size();
     let view = handle.viewport_bounds().size;
-    let (moved, at, extent) = if delta.y != Pixels::ZERO {
-        (delta.y, offset.y, content.height - view.height)
+    let (moved, at, content, view) = if delta.y != Pixels::ZERO {
+        (delta.y, offset.y, content.height, view.height)
     } else {
-        (delta.x, offset.x, content.width - view.width)
+        (delta.x, offset.x, content.width, view.width)
     };
-    let extent = extent.max(Pixels::ZERO);
+    let extent = (f32::from(content) - f32::from(view)).max(0.);
     if moved > Pixels::ZERO {
         at >= Pixels::ZERO
     } else if moved < Pixels::ZERO {
-        -at >= extent
+        -f32::from(at) >= extent
     } else {
         false
     }

@@ -79,6 +79,9 @@ const GL8: [(f64, f64); 4] = [
     (0.960_289_856_497_536, 0.101_228_536_290_376),
 ];
 
+/// The sides of the middle each node of [`GL8`] stands on, `−x` and `+x`.
+const GL8_SIGNS: [f64; 2] = [-1.0, 1.0];
+
 /// A box with rounded corners in device pixels, its radii fitted to it:
 /// top left, top right, bottom right, bottom left.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -387,7 +390,7 @@ fn nodes(
     for piece in 0..pieces {
         let mid = (piece as f64 + 0.5) * step;
         for &(x, w) in &GL8 {
-            for sign in [-1.0, 1.0] {
+            for sign in GL8_SIGNS {
                 let theta = mid + sign * x * step / 2.0;
                 let weight = w * step / 2.0 * r * theta.cos();
                 let column_at = cx + sx * r * theta.sin();
@@ -551,7 +554,8 @@ fn mesh_bytes(layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4]) -> f64 {
                         let pieces = (FRAC_PI_2 * r / (PIECE * sigma))
                             .ceil()
                             .clamp(1.0, MAX_PIECES as f64);
-                        pieces * (2 * GL8.len()) as f64 * (w + h + 1.0) * number
+                        let nodes = pieces * GL8.len() as f64 * GL8_SIGNS.len() as f64;
+                        nodes * (w + h + 1.0) * number
                     } else {
                         w * h * number
                     }
