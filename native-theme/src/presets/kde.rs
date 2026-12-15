@@ -5403,7 +5403,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         badge: badge(c, &typography, &layout),
         breadcrumb: breadcrumb(c, &colors, &typography, &layout, motion),
         // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
-        // high contrast preference, the crate's `AccessibilityPreferences::high_contrast`
+        // contrast preference `Qt::ContrastPreference::HighContrast`, the crate's
+        // `AccessibilityPreferences::high_contrast`, which detect.rs `accessibility_from_context`
+        // sets for every contrast but `Normal`, `Contrast::Increased` included; and
+        // `isDefaultColorSchemeInUse`, the application has chosen no colour scheme of its own
+        // (`qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty), which the model cannot know: taken
+        // as met (limits.md, the holiday colour's second condition)
         calendar: calendar(
             c,
             &typography,

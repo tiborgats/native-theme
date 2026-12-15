@@ -263,18 +263,19 @@ Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 t
 | widgets/dialog.rs, `entrance`; the connectors' dialogs | `ScaleFade`'s start scale is not stated | E | A dialog whose entrance is `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the field (`entrance_scale`) belongs to 0.8.4's specification, with a value | native-theme, connectors | M | NEW | design run 6, R7: the model states no scale to start from | 0.8.4 |
 | style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The baseline rule and the calendar are measured at scale 1 and left to right only | M | K188's formula and K187's sizes and places are not measured at other scales nor right to left (the sources: the same formula in device pixels; `paintEvent` lays the columns from the right; all sizes logical) | native-theme, connectors | S | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right | 0.8.3 |
 | the connectors' state changes (`checkbox.indicator`, `radio.indicator`) | Breeze's per-flag precedence of two fades is not drawn | E | Breeze keeps one opacity per flag and shows one by precedence (`breezewidgetstateengine.h` `frameAnimationMode`, `buttonAnimationMode`); the model has one transition per part and state, so the look differs from Breeze's while two flags change within the same 100 ms | native-theme, connectors | L | NEW | design run 6, R1; K186 | 0.8.3 |
+| presets/kde.rs, `calendar`; widgets/calendar.rs | The holiday colour's second condition is taken as met | E | KDE drops the days of rest's #800000 only where Qt's contrast preference is `HighContrast` and the application has chosen no colour scheme of its own (`isDefaultColorSchemeInUse`: `qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty); the model holds no such input (a `Palette` is not a KDE colour scheme), so an application with its own scheme under high contrast gets no holiday colour where KDE keeps #800000 | native-theme | M | NEW | K187; highcontrasthelper.cpp `isHighContrastColorSchemeInUse`, `isDefaultColorSchemeInUse` (kwidgetsaddons v6.33.0) read, not measured | 0.8.3 |
 
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 127 | 77 | 31 | 35 | 11 |
+| E | 128 | 78 | 31 | 36 | 11 |
 | M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 1 | 0 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 22 | 0 | 0 | 0 | 0 |
-| all | 191 | 98 | 48 | 38 | 12 |
+| all | 192 | 99 | 48 | 39 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
