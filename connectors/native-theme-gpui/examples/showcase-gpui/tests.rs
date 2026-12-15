@@ -4299,7 +4299,8 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
 }
 
 /// What gpui draws where the theme leaves them unstated (0.8.0 spec §10, rule 0):
-/// kde-breeze states no `segmented_control.track(NONE)` padding, so the
+/// windows-11 states no `segmented_control.track(NONE)` padding (kde-breeze
+/// states 0 since kde-more.md K18), so the
 /// first segment lies upstream's 4 px in from the track's left border and
 /// none below its top one, as upstream's segmented `TabBar` pads its tabs
 /// (tab/tab_bar.rs, `TabBar::render`), and no `expander.container(NONE)`
@@ -4307,9 +4308,9 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
 /// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
 /// AccordionItem`): read from the drawn layout and the scene's quads.
 #[gpui::test]
-fn kde_breezes_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
+fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    use_light_preset(&mut cx, &showcase, "windows-11");
     show(&mut cx, &showcase, Page::Basic);
     draw(&mut cx);
     let looks = read(&mut cx, &showcase, |_, cx| {
@@ -20938,7 +20939,7 @@ fn the_about_title_reports_the_dialog(cx: &mut TestAppContext) {
 
 /// The About dialog's content is inset from its frame by the dialog's
 /// padding (unstated-sizes spec §3.6), the reported defect. Under kde-breeze that is
-/// `Layout_TopLevelMarginWidth`, 10px (platform-facts §2.22), measured from
+/// Kirigami's dialog content padding, 8px (kde-more.md K136), measured from
 /// the frame's inner edge: upstream draws the frame with `border_1`
 /// (dialog/dialog.rs:840) and pads each section inside it with the
 /// refinement's sides (dialog/dialog.rs:748-760, :882-884).
@@ -20956,8 +20957,8 @@ fn the_about_content_is_inset_by_the_dialogs_padding(cx: &mut TestAppContext) {
     );
     assert_eq!(
         (left, right),
-        (Some(10.0), Some(10.0)),
-        "kde-breeze no longer states Breeze's 10px dialog margin, so this measures something else"
+        (Some(8.0), Some(8.0)),
+        "kde-breeze no longer states Kirigami's 8px dialog padding, so this measures something else"
     );
     run_menu_item(&mut cx, "Help", "About");
     draw(&mut cx);
@@ -27584,11 +27585,12 @@ fn page_offset(cx: &mut VisualTestContext, selector: &'static str) -> (Pixels, P
 /// Every page other than Basic is padded by `layout.window_margin` and
 /// spaces its sections `layout.section_gap` apart, read from the layout the
 /// showcase installed, as the Basic page lays out its own (M9-022); the
-/// Layout page prints the two values it is laid out by.
+/// Layout page prints the two values it is laid out by. adwaita states both;
+/// kde-breeze leaves the section gap unstated (kde.md U33).
 #[gpui::test]
 fn each_page_is_padded_and_spaced_by_the_theme(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "kde-breeze");
+    use_preset(&mut cx, &showcase, "adwaita");
     let margin = layout_metric(
         &mut cx,
         &showcase,
@@ -27597,7 +27599,7 @@ fn each_page_is_padded_and_spaced_by_the_theme(cx: &mut TestAppContext) {
     let gap = layout_metric(&mut cx, &showcase, native_theme_gpui::geometry::section_gap);
     assert!(
         margin.is_some() && gap.is_some(),
-        "kde-breeze states no window_margin or section_gap: {margin:?}, {gap:?}"
+        "adwaita states no window_margin or section_gap: {margin:?}, {gap:?}"
     );
     let (Some(margin), Some(gap)) = (margin.map(f32::from), gap.map(f32::from)) else {
         return;
@@ -31191,10 +31193,11 @@ fn a_preference_resolves_the_08_theme_again(cx: &mut TestAppContext) {
 }
 
 /// A disabled Checkbox's info claims the border the widget draws: under
-/// kde-breeze light, which states no stroke for `DISABLED` on an unchecked
-/// box, gpui-component's own disabled border, the enabled home at half alpha
-/// (gpui-component 0.10.0 checkbox.rs:286-290), under a role that says so,
-/// and checked the frame it states for `DISABLED|CHECKED`; patched to state
+/// adwaita light, which states no stroke for `DISABLED`, gpui-component's own
+/// disabled border, the enabled home at half alpha
+/// (gpui-component 0.10.0 checkbox.rs:286-290), under a role that says so;
+/// under kde-breeze light the frame it states for `DISABLED` and
+/// `DISABLED|CHECKED`; kde-breeze patched to state
 /// a sentinel stroke at the rest width for `DISABLED`, that stroke under
 /// `checkbox.indicator(DISABLED).stroke.color` (`DISABLED|CHECKED` checked).
 #[cfg(feature = "widgets")]
@@ -31206,74 +31209,85 @@ fn a_disabled_checkboxs_info_claims_the_border_it_draws() {
         WidgetState,
     };
     use native_theme_gpui::widgets::CheckboxLook;
+    let own = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let ground = r.colors.window.background.map(stated);
+    let own_ground = own.colors.window.background.map(stated);
     let width = native_theme_gpui::stroke_width_of(&r.checkbox.indicator(WidgetState::NONE));
     assert!(
-        ground.is_some() && width.is_some(),
-        "kde-breeze states no colors.window.background or checkbox.indicator(NONE).stroke.width"
+        ground.is_some() && own_ground.is_some() && width.is_some(),
+        "kde-breeze or adwaita states no colors.window.background, or kde-breeze no \
+         checkbox.indicator(NONE).stroke.width"
     );
-    let (Some(ground), Some(width)) = (ground, width) else {
+    let (Some(ground), Some(own_ground), Some(width)) = (ground, own_ground, width) else {
         return;
     };
     let claimed = |r: &native_theme::ResolvedTheme, checked| {
         let info = inputs::native_checkbox(r, "label", checked, true);
         claim_by_role(&info, "border").map(|c| (c.role, c.field, as_rgba(c.value)))
     };
-    let drawn = |r: &native_theme::ResolvedTheme, checked| {
+    let drawn_over = |r: &native_theme::ResolvedTheme, checked, ground| {
         CheckboxLook::of(r, checked, true)
             .ok()
             .map(|look| as_rgba(look.faded_over(ground).border))
     };
-    let enabled = CheckboxLook::of(&r, false, false)
+    let drawn = |r: &native_theme::ResolvedTheme, checked| drawn_over(r, checked, ground);
+    // adwaita states no disabled stroke: gpui-component's own disabled border.
+    let enabled = CheckboxLook::of(&own, false, false)
         .ok()
         .map(|look| look.border);
     assert!(
         enabled.is_some_and(|e| e.a > 0.),
-        "kde-breeze gives no look, or an unedged one"
+        "adwaita gives no look, or an unedged one"
     );
     assert_eq!(
-        CheckboxLook::of(&r, false, true)
+        CheckboxLook::of(&own, false, true)
             .ok()
             .map(|look| look.border),
         enabled.map(|e| gpui::Hsla { a: e.a * 0.5, ..e }),
         "unchecked"
     );
     assert_eq!(
-        claimed(&r, false),
-        drawn(&r, false).map(|value| {
+        claimed(&own, false),
+        drawn_over(&own, false, own_ground).map(|value| {
             (
                 "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
                 "checkbox.indicator(NONE).stroke.color",
                 value,
             )
         }),
-        "unpatched, unchecked"
+        "adwaita, unchecked"
     );
-    // Checked, kde-breeze states Breeze's disabled checked frame for `DISABLED|CHECKED`, which
-    // the query at that state asking `DISABLED` states for `DISABLED` (0.8.0 spec §2's two
-    // queries).
-    assert_eq!(
-        CheckboxLook::of(&r, true, true)
-            .ok()
-            .map(|look| look.border),
-        native_theme_gpui::state_stroke_color_of(
-            &r.checkbox
-                .indicator(WidgetState::DISABLED | WidgetState::CHECKED)
+    // kde-breeze states Breeze's disabled frame for `DISABLED` and `DISABLED|CHECKED` (kde.md
+    // B14), which the query at that state asking `DISABLED` states for `DISABLED` (0.8.0 spec
+    // §2's two queries).
+    for (checked, shown, home) in [
+        (
+            false,
+            WidgetState::NONE,
+            "checkbox.indicator(DISABLED).stroke.color",
         ),
-        "checked"
-    );
-    assert_eq!(
-        claimed(&r, true),
-        drawn(&r, true).map(|value| {
-            (
-                "border",
-                "checkbox.indicator(DISABLED|CHECKED).stroke.color",
-                value,
-            )
-        }),
-        "unpatched, checked"
-    );
+        (
+            true,
+            WidgetState::CHECKED,
+            "checkbox.indicator(DISABLED|CHECKED).stroke.color",
+        ),
+    ] {
+        assert_eq!(
+            CheckboxLook::of(&r, checked, true)
+                .ok()
+                .map(|look| look.border),
+            native_theme_gpui::state_stroke_color_of(
+                &r.checkbox.indicator(WidgetState::DISABLED | shown)
+            ),
+            "checked {checked}"
+        );
+        assert_eq!(
+            claimed(&r, checked),
+            drawn(&r, checked).map(|value| ("border", home, value)),
+            "unpatched, checked {checked}"
+        );
+    }
     let sentinel = Color::from_srgb8(0x12, 0x34, 0x56, 0xff);
     r.apply_patch(
         &ThemePatch::new().checkbox(

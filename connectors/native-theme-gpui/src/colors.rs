@@ -1490,16 +1490,22 @@ mod tests {
         for (r, is_dark) in [(mocha(), true), (latte(), false)] {
             let tc = colours(&r)?;
             // A field whose source the theme states transparent holds it, as
-            // assigned: kde-breeze's scroll bar track and its flat button's
-            // hovered fill.
+            // assigned: kde-breeze's scroll bar track, its flat button's
+            // hovered fill and its segmented control, which has no track
+            // (kde-more.md K18).
             let (flat_hover, _) = crate::flat_button_states(&r)?;
             let track = fill(
                 &r.scrollbar.track(WidgetState::NONE),
                 "scrollbar.track(NONE).fill",
             )?;
+            let segmented_track = fill(
+                &r.segmented_control.track(WidgetState::NONE),
+                "segmented_control.track(NONE).fill",
+            )?;
             let stated_transparent: Vec<&str> = [
                 ("scrollbar", tc.scrollbar, track),
                 ("secondary_hover", tc.secondary_hover, flat_hover),
+                ("tab_bar_segmented", tc.tab_bar_segmented, segmented_track),
             ]
             .into_iter()
             .filter(|(_, field, source)| field == source && *source == Hsla::default())
@@ -1791,24 +1797,30 @@ mod tests {
 
     /// A status label is the platform's own, never a colour of ours.
     ///
-    /// catppuccin-latte light is one of the combinations where the removed
-    /// enforcement replaced the platform's danger label; white and black are
-    /// all it could emit, so a label with any saturation left proves the
-    /// replacement is gone. The contract table asserts the same over all
-    /// seventeen presets in both modes.
+    /// The removed enforcement replaced a status label with white or black,
+    /// all it could emit, so a label with any saturation left that comes
+    /// through proves the replacement is gone. Every theme is held to it, and
+    /// at least one of them has to state such a label, or the test proves
+    /// nothing. The contract table asserts the same over all seventeen presets
+    /// in both modes.
     #[test]
     fn status_foreground_is_the_platforms_own() -> Mapped<()> {
-        let r = latte();
-        let tc = colours(&r)?;
-        let native = hsla(r.colors.warning.foreground);
+        let mut discriminating = Vec::new();
+        for (name, r) in every_theme() {
+            let tc = colours(&r)?;
+            let native = hsla(r.colors.warning.foreground);
+            if native.s > 0.0 {
+                discriminating.push(name.clone());
+            }
+            assert_eq!(
+                tc.warning_foreground, native,
+                "{name}: warning_foreground should be the platform's colors.warning.foreground"
+            );
+        }
         assert!(
-            native.s > 0.0,
-            "catppuccin-latte light no longer discriminates: its warning label \
-             is already greyscale, which is all the removed rule could emit"
-        );
-        assert_eq!(
-            tc.warning_foreground, native,
-            "warning_foreground should be the platform's colors.warning.foreground"
+            !discriminating.is_empty(),
+            "no theme states a warning label with any saturation, which is all \
+             the removed rule could not emit"
         );
         Ok(())
     }

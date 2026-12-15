@@ -3061,16 +3061,24 @@ mod tests {
                 )?),
                 "{at}: text colour"
             );
-            let edge = StyleRefinement::default().border_b(px(crate::stroke_width(
-                &bar,
-                "toolbar.bar(NONE).stroke.width",
-            )?));
+            // One stroke round the bar, or the bottom side of a per-side
+            // one: kde-breeze states a line there alone (kde.md B21).
+            let (width, color) = match crate::stroke_width_of(&bar) {
+                Some(width) => (
+                    width,
+                    crate::stroke_color(&bar, "toolbar.bar(NONE).stroke.color")?,
+                ),
+                None => {
+                    let [_, _, bottom, _] = crate::stated(
+                        crate::stroke_sides(&bar, "toolbar.bar(NONE).stroke")?,
+                        "toolbar.bar(NONE).stroke",
+                    )?;
+                    bottom.map_or((0.0, Hsla::transparent_black()), |(c, w)| (w, c))
+                }
+            };
+            let edge = StyleRefinement::default().border_b(px(width));
             assert_eq!(out.border_widths, edge.border_widths, "{at}: bottom edge");
-            assert_eq!(
-                out.border_color,
-                Some(crate::stroke_color(&bar, "toolbar.bar(NONE).stroke.color")?),
-                "{at}: edge colour"
-            );
+            assert_eq!(out.border_color, Some(color), "{at}: edge colour");
         }
         assert!(
             stated > 0,

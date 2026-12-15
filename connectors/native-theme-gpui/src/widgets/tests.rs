@@ -75,7 +75,7 @@ fn the_check_mark_fills_the_indicator_inside_its_padding() {
         .map(|l| (l.mark_size, l.mark_padded))
     };
     assert_eq!(look(Preset::Adwaita), Ok((px(20. - 3. - 3.), true)));
-    assert_eq!(look(Preset::KdeBreeze), Ok((px(20. - 1. - 1.), false)));
+    assert_eq!(look(Preset::KdeBreeze), Ok((px(16. - 1. - 1.), false)));
 }
 
 /// Whether a rule states `bit` of the part `part` gives for `flag`, by spec
@@ -385,7 +385,8 @@ fn the_checkbox_look_is_the_presets_values() -> crate::Mapped<()> {
         false,
         false,
     )?;
-    assert_eq!(kbl.indicator, px(20.));
+    // Breeze's box, 2 inside its 20 px cell (kde.md U35).
+    assert_eq!(kbl.indicator, px(16.));
     assert_eq!(
         kbl.mark_stroke,
         Some(px(2.)),
@@ -3625,7 +3626,8 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 
 /// D4: under kde-breeze, which says the platform shows its ring for keyboard
 /// focus only, a Checkbox, a Switch and a Slider the program focuses with no
-/// key before draw no ring. The same theme with `focus_ring.trigger` unset
+/// key before draw no ring. The same theme with `focus_ring.trigger` and the
+/// slider handle's own band's trigger unset
 /// takes the trigger of gpui-component's own control (`OwnTrigger`): the
 /// Checkbox and the Switch ring a focus that followed a key press only
 /// (gpui-component's own ring while the last input was the keyboard since
@@ -3650,6 +3652,21 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
                 |r| {
                     if unset {
                         r.focus_ring.trigger = None;
+                        // The handle's own band (kde-more.md K139) with its
+                        // trigger unset as well.
+                        let own = r.slider.thumb(WidgetState::FOCUS_VISIBLE).focus;
+                        if let Some(own) = own.as_deref() {
+                            let mut any = own.clone();
+                            any.trigger = None;
+                            r.apply_patch(
+                                &native_theme::ThemePatch::new().slider(
+                                    native_theme::SliderRule::new().thumb(
+                                        native_theme::PartPatch::new()
+                                            .focus(Some(std::sync::Arc::new(any))),
+                                    ),
+                                ),
+                            );
+                        }
                     }
                 },
                 build,
@@ -4231,6 +4248,17 @@ fn a_slider_follows_the_pointer_over_its_travel(cx: &mut TestAppContext) {
     assert_eq!(slider_value(cx, &state), 100.);
 }
 
+/// Asserts `got` is `want` within the half pixel gpui's layout snaps an
+/// edge by (scale 1): a thumb's centre lies at a fraction of the travel,
+/// which kde-breeze's 18 px handle (kde.md U8) leaves off the pixel grid.
+#[track_caller]
+fn assert_on_pixel(got: Pixels, want: Pixels, what: &str) {
+    assert!(
+        (got - want).abs() <= px(0.5),
+        "{what}: {got:?}, not {want:?} within half a pixel"
+    );
+}
+
 fn range_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<SliderState>) {
     let state = cx.new(|_| {
         SliderState::new()
@@ -4264,11 +4292,11 @@ fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
     let at = |fraction: f32| root.origin.x + radius + travel * fraction;
     let start = bounds(cx, "native-slider-start-thumb");
     let end = bounds(cx, "native-slider-thumb");
-    assert_eq!(centre(start).x, at(0.2), "the start thumb at 20");
-    assert_eq!(centre(end).x, at(0.8), "the end thumb at 80");
+    assert_on_pixel(centre(start).x, at(0.2), "the start thumb at 20");
+    assert_on_pixel(centre(end).x, at(0.8), "the end thumb at 80");
     let fill = bounds(cx, "native-slider-fill");
-    assert_eq!(fill.origin.x, at(0.2), "the fill from the start thumb");
-    assert_eq!(fill.origin.x + fill.size.width, at(0.8), "to the end thumb");
+    assert_on_pixel(fill.origin.x, at(0.2), "the fill from the start thumb");
+    assert_on_pixel(fill.origin.x + fill.size.width, at(0.8), "to the end thumb");
     drop(state);
 }
 
@@ -4293,7 +4321,7 @@ fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
     assert_eq!(value(cx), SliderValue::Range(5., 80.), "the start moved");
     redraw(cx);
     let start = bounds(cx, "native-slider-start-thumb");
-    assert_eq!(centre(start).x, at(0.05), "the start thumb follows");
+    assert_on_pixel(centre(start).x, at(0.05), "the start thumb follows");
     cx.simulate_mouse_down(centre(start), gpui::MouseButton::Left, Modifiers::default());
     // The first move starts the drag past gpui's threshold, the next moves
     // the dragged thumb.
@@ -5551,18 +5579,18 @@ fn right_to_left_the_slider_runs_from_the_right(cx: &mut TestAppContext) {
     let at = |fraction: f32| root.right() - radius - travel * fraction;
     let start = bounds(cx, "native-slider-start-thumb");
     let end = bounds(cx, "native-slider-thumb");
-    assert_eq!(centre(start).x, at(0.2), "the start thumb at 20");
-    assert_eq!(centre(end).x, at(0.8), "the end thumb at 80");
+    assert_on_pixel(centre(start).x, at(0.2), "the start thumb at 20");
+    assert_on_pixel(centre(end).x, at(0.8), "the end thumb at 80");
     let fill = bounds(cx, "native-slider-fill");
-    assert_eq!(fill.right(), at(0.2), "the fill from the start thumb");
-    assert_eq!(fill.left(), at(0.8), "to the end thumb");
+    assert_on_pixel(fill.right(), at(0.2), "the fill from the start thumb");
+    assert_on_pixel(fill.left(), at(0.8), "to the end thumb");
 
     let value = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).value());
     cx.simulate_click(point(at(0.05), centre(root).y), Modifiers::default());
     assert_eq!(value(cx), SliderValue::Range(5., 80.), "the start moved");
     redraw(cx);
     let start = bounds(cx, "native-slider-start-thumb");
-    assert_eq!(centre(start).x, at(0.05), "the start thumb follows");
+    assert_on_pixel(centre(start).x, at(0.05), "the start thumb follows");
 
     focus_next(cx);
     cx.simulate_keystrokes("left");
@@ -7807,9 +7835,9 @@ fn a_checked_disabled_mark_is_read_only_where_stated() {
 /// rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the control's
 /// checked state, and where no rule does in gpui-component's own disabled
 /// border, the enabled one at half alpha (0.8.0 spec §10, rule 0; gpui-component
-/// 0.10.0 checkbox.rs:286-290, radio.rs:201-202): kde-breeze, which states
-/// none for an unchecked control and Breeze's disabled checked frame for
-/// `DISABLED|CHECKED` (0.8.0 spec §2's two queries), and the same theme patched to
+/// 0.10.0 checkbox.rs:286-290, radio.rs:201-202): every preset, kde-breeze
+/// stating Breeze's disabled frame checked or not (kde.md B14, 0.8.0 spec §2's
+/// two queries), and kde-breeze patched to
 /// state one for each control, a sentinel colour at the rest stroke's width,
 /// so the patch states no value the theme lacks but the colour under test.
 #[test]
@@ -7825,30 +7853,63 @@ fn a_disabled_indicator_takes_the_stroke_stated_for_the_disabled_state() -> crat
             CheckboxLook::of(r, checked, disabled)
         }
     };
-    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    for (radio, checked) in [(false, false), (false, true), (true, false), (true, true)] {
-        let enabled = look(&r, radio, checked, false)?.border;
-        let frame = if radio {
-            r.radio
-                .indicator(WidgetState::DISABLED | WidgetState::CHECKED)
-        } else {
-            r.checkbox
-                .indicator(WidgetState::DISABLED | WidgetState::CHECKED)
-        };
-        assert_eq!(
-            look(&r, radio, checked, true)?.border,
-            if checked {
-                crate::stroke_color(&frame, "indicator(DISABLED|CHECKED).stroke.color")?
+    let (mut stated, mut own) = (0usize, 0usize);
+    for &preset in Preset::ALL {
+        let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
+        for (radio, checked) in [(false, false), (false, true), (true, false), (true, true)] {
+            let enabled = look(&r, radio, checked, false)?.border;
+            let shown = if checked {
+                WidgetState::CHECKED
             } else {
+                WidgetState::NONE
+            };
+            let indicator = |query: native_theme::StyleQuery| {
+                if radio {
+                    r.radio.indicator(query)
+                } else {
+                    r.checkbox.indicator(query)
+                }
+            };
+            let ruled = [
+                WidgetState::DISABLED.into(),
+                native_theme::StyleQuery::new(WidgetState::DISABLED | shown)
+                    .asking(WidgetState::DISABLED),
+            ]
+            .into_iter()
+            .any(|query| {
+                indicator(query)
+                    .from_state
+                    .contains(native_theme::PartStated::STROKE)
+            });
+            let expected = if ruled {
+                stated += 1;
+                crate::stroke_color(
+                    &indicator((WidgetState::DISABLED | shown).into()),
+                    "indicator(DISABLED).stroke.color",
+                )?
+            } else {
+                // Counted where halving shows: adwaita's checked box has no
+                // edge to halve.
+                if enabled.a > 0. {
+                    own += 1;
+                }
                 gpui::Hsla {
                     a: enabled.a * 0.5,
                     ..enabled
                 }
-            },
-            "unpatched, radio {radio}, checked {checked}"
-        );
-        assert!(enabled.a > 0., "radio {radio}, checked {checked}");
+            };
+            assert_eq!(
+                look(&r, radio, checked, true)?.border,
+                expected,
+                "unpatched {preset:?}, radio {radio}, checked {checked}"
+            );
+        }
     }
+    assert!(
+        stated > 0 && own > 0,
+        "no preset covers one of the two ways: {stated} stated, {own} upstream's own"
+    );
+    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let width = crate::stroke_width_of(&r.checkbox.indicator(WidgetState::NONE));
     let radio_width = crate::stroke_width_of(&r.radio.indicator(WidgetState::NONE));
     let (Some(width), Some(radio_width)) = (width, radio_width) else {
