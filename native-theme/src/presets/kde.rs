@@ -27,7 +27,7 @@
 //! (`GroupPosition`), no control size and the contrast level `Normal` only;
 //! a query for anything else returns the part's base style. A maximized or
 //! full-screen window's frame is square, without line or shadow
-//! (kde-more.md K105); its title bar is the normal window's.
+//! (kde-more.md K105); its title bar is the normal window's, square.
 //!
 //! A part's exclusive state group names only the flags that part has a rule
 //! for: a state without data of its own returns what the query returns
@@ -2390,6 +2390,12 @@ const MENU_PANEL_PADDING_VERTICAL: f32 = 3.0;
 // breezehelper.cpp `renderSeparator` at breeze v6.8.4; measured 2026-11-13, `out_light.txt`: h=5,
 // the line in the third row, from x 8 to 155 in items from x 4 to 159)
 const MENU_SEPARATOR_MARGIN: Edges = Edges::new(2.0, 4.0, 2.0, 4.0);
+
+/// The height of the menu separator's line.
+// `menu.separator` least height: kde-more.md K87: the separator's 5 px are the 1 px line and its
+// room of 2 above and 2 below (breezestyle.cpp `menuItemSizeFromContents`, breezehelper.cpp
+// `renderSeparator` at breeze v6.8.4; measured 2026-11-13, h=5, the line in the third row)
+const MENU_SEPARATOR_LINE_HEIGHT: f32 = 1.0;
 
 /// The radius of a menu panel's corners.
 // `menu.panel` corners: kde.md D30: `Frame_FrameRadius` 5 where the window has an alpha channel
@@ -4758,6 +4764,9 @@ fn radio(
         .base([
             PartProp::MinSize([Some(RADIO_DOT_SIZE); 2]),
             PartProp::MaxSize([Some(RADIO_DOT_SIZE); 2]),
+            // kde-more.md K53: the dot grows from 0 in 100 ms, linear, and shrinks the same way
+            // (breezehelper.cpp `renderRadioButton` at breeze v6.8.4)
+            fade(CONTROL_TRANSITION, motion),
         ])
         .rules(
             roles
@@ -5174,7 +5183,7 @@ fn tooltip(
 /// screen, square, with neither line nor shadow (kde-more.md K105:
 /// breezedecoration.cpp `bordersFor`, `recalculateBorders`, `paintTitleBar`
 /// at breeze v6.8.4; kwin window.cpp `wantsShadowToBeRendered`); the title
-/// bar in the Header set's colours; the title in the title font `font`
+/// bar in the Header set's colours, square when maximized; the title in the title font `font`
 /// (0.7.2: `window.title_bar_font` is `defaults.font` where unstated), in
 /// the Header set's text in an active window where the system states it
 /// and in the inactive title colour in an inactive one. No caption button
@@ -5221,13 +5230,17 @@ fn window(
     };
     let mut title_bar = PartStyle::default();
     title_bar.apply(&fill(title_bar_fill));
+    let mut title_bar_maximized = title_bar.clone();
+    // kde-more.md K105: corners 0 on the title bar of a maximized window too
+    // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4)
+    title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
     WindowChrome::new(
         WidgetOrigin::Native,
         None,
         frame,
         frame_maximized,
-        title_bar.clone(),
         title_bar,
+        title_bar_maximized,
         label(font, title_color),
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),
@@ -5796,6 +5809,7 @@ fn menu(
         .base([
             fill(c.checkbox_frame),
             PartProp::Margin(MENU_SEPARATOR_MARGIN),
+            PartProp::MinSize([None, Some(MENU_SEPARATOR_LINE_HEIGHT)]),
         ])
         .build();
     let submenu_arrow = RuleBuilder::new(IconStyle::default())
@@ -6712,6 +6726,9 @@ fn segmented_control(
             PartProp::Stroke(Stroke::None),
             // `segmented_control.border.shadow_enabled`: platform-facts.md (§2.25): no shadow
             PartProp::Shadows(None),
+            // kde-more.md K18; exceptions.md 862: no track, the segments side by side with no
+            // room round them (templates/SegmentedButton.qml at kirigami-addons v1.16.2)
+            PartProp::Padding(Edges::ZERO),
         ])
         .build();
     let line = |color: Color| PartProp::Stroke(Stroke::uniform(SEGMENT_BORDER_WIDTH, color));
@@ -6811,7 +6828,11 @@ fn segmented_control(
         track,
         segment,
         label,
-        RuleBuilder::new(PartStyle::default()).build(),
+        // kde-more.md K19; backlog.md 177: no divider is drawn, the segments' own lines meet
+        // (templates/SegmentedButton.qml at kirigami-addons v1.16.2)
+        RuleBuilder::new(PartStyle::default())
+            .base([PartProp::Fill(Paint::None)])
+            .build(),
         SEGMENT_SEPARATOR_WIDTH,
         // 0.7.2: `segmented_control.disabled_opacity` is `defaults.disabled_opacity` where
         // unstated.

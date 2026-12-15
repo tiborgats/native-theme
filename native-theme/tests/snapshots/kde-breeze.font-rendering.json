@@ -377,7 +377,8 @@
       "fill": "#dee0e2"
     },
     "title_bar_maximized": {
-      "fill": "#dee0e2"
+      "fill": "#dee0e2",
+      "corners": "none"
     },
     "title": {
       "family": "Noto Sans",
@@ -1378,7 +1379,12 @@
         "max_size": [
           6.0,
           6.0
-        ]
+        ],
+        "transition": {
+          "duration_ms": 100,
+          "delay_ms": 0,
+          "timing": "linear"
+        }
       },
       "rules": [
         {
@@ -2502,7 +2508,11 @@
           "right": 4.0,
           "bottom": 2.0,
           "left": 4.0
-        }
+        },
+        "min_size": [
+          "none",
+          1.0
+        ]
       }
     }
   },
@@ -3569,7 +3579,13 @@
       "base": {
         "fill": "none",
         "stroke": "none",
-        "shadows": "none"
+        "shadows": "none",
+        "padding": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 0.0
+        }
       }
     },
     "segment": {
@@ -3839,7 +3855,9 @@
       ]
     },
     "separator": {
-      "base": {}
+      "base": {
+        "fill": "none"
+      }
     }
   },
   "expander": {

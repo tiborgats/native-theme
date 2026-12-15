@@ -1389,7 +1389,7 @@ fn pressed_and_selected_fills_win_over_hover() {
 /// An inactive window has the inactive title bar and title colours, the
 /// inactive frame line and a shadow of half the alphas, and nothing else
 /// changes; a maximized window is square, without line or shadow, its title
-/// bar the normal window's.
+/// bar the normal window's, square (kde-more.md K105).
 #[test]
 fn an_inactive_window_has_the_inactive_title_bar() {
     use crate::window::WindowState;
@@ -1462,10 +1462,45 @@ fn an_inactive_window_has_the_inactive_title_bar() {
         assert_eq!(square.stroke, Stroke::None, "{scheme:?}");
         assert_eq!(square.shadows, None, "{scheme:?}");
         assert_eq!(square.fill, frame.fill, "{scheme:?}");
-        assert_eq!(
-            active.window.title_bar(maximized),
+        let (bar, square_bar) = (
             active.window.title_bar(normal),
+            active.window.title_bar(maximized),
+        );
+        assert_eq!(square_bar.fill, bar.fill, "{scheme:?}");
+        assert_eq!(square_bar.corners, Corners::NONE, "{scheme:?}");
+        assert!(
+            square_bar.stated.contains(PartStated::CORNERS),
             "{scheme:?}"
+        );
+    }
+}
+
+/// The values the comparison of the two readings settled: a segmented control's track without
+/// padding (kde-more.md K18) and no divider (K19); the radio's dot grows in 100 ms, linear
+/// (K53); the menu separator's line 1 high (K87).
+#[test]
+fn the_settled_values_are_kde_s() {
+    for theme in both_schemes() {
+        let control = &theme.segmented_control;
+        assert_eq!(control.track(WidgetState::NONE).padding, Edges::ZERO);
+        assert_eq!(control.separator(WidgetState::NONE).fill, Paint::None);
+        assert!(
+            control
+                .separator(WidgetState::NONE)
+                .stated
+                .contains(PartStated::FILL)
+        );
+        assert_eq!(
+            theme.radio.dot(WidgetState::CHECKED).transition,
+            Some(Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            })
+        );
+        assert_eq!(
+            theme.menu.separator(WidgetState::NONE).min_size,
+            [None, Some(1.0)]
         );
     }
 }
