@@ -83,41 +83,14 @@ const KICONTHEME_DEFAULT_SIZES: [(&str, f32); 5] = [
 ];
 
 /// Parse icon sizes from the active icon theme's index.theme file
-/// ([`parse_icon_sizes_from_content`]), found where KIconTheme finds it
-/// ([`kde_icon_base_dirs`]).
+/// ([`parse_icon_sizes_from_content`]), the copy the icon lookup reads the
+/// theme's icons from ([`crate::icons::icon_base_dirs`]), so the sizes, the
+/// index and the icons come from one copy.
 ///
 /// Returns `IconSizes::default()` (all None) if no index.theme is found or
 /// the file cannot be read.
 pub(crate) fn parse_icon_sizes_from_index_theme(theme_name: &str) -> IconSizes {
-    let bases = kde_icon_base_dirs(
-        std::env::home_dir().as_deref(),
-        std::env::var_os("XDG_DATA_HOME").as_deref(),
-        std::env::var_os("XDG_DATA_DIRS").as_deref(),
-    );
-    icon_sizes_in_bases(theme_name, &bases)
-}
-
-/// The icon base directories KIconTheme searches for a theme's index.theme,
-/// in its order: `QStandardPaths::locateAll(GenericDataLocation, "icons")`
-/// (kiconthemes `src/kicontheme.cpp:382` at v6.31.0, the first holding the
-/// theme's index.theme winning, :395-405), which is the data home
-/// (`$XDG_DATA_HOME`, `data_home`), then each data dir (`$XDG_DATA_DIRS`,
-/// `data_dirs`; qtbase `src/corelib/io/qstandardpaths_unix.cpp:452` at
-/// v6.11.2), each joined with `icons`. `~/.icons`, which the freedesktop icon
-/// lookup also searches ([`crate::icons::icon_base_dirs`]) and KIconTheme
-/// does not, comes last. Without a home directory the data dirs are still
-/// searched.
-fn kde_icon_base_dirs(
-    home: Option<&std::path::Path>,
-    data_home: Option<&std::ffi::OsStr>,
-    data_dirs: Option<&std::ffi::OsStr>,
-) -> Vec<std::path::PathBuf> {
-    crate::icons::xdg_data_home(data_home, home)
-        .into_iter()
-        .chain(crate::icons::xdg_data_dirs(data_dirs))
-        .map(|dir| dir.join("icons"))
-        .chain(home.map(|home| home.join(".icons")))
-        .collect()
+    icon_sizes_in_bases(theme_name, crate::icons::icon_base_dirs())
 }
 
 /// [`parse_icon_sizes_from_index_theme`] over the icon base directories
@@ -964,59 +937,30 @@ Type=Fixed
         assert_eq!(icon_sizes_in_bases("absent", &bases), IconSizes::default());
     }
 
-    /// KIconTheme's order: the user's data home, then each data dir, then
-    /// `~/.icons`, which KDE does not search, last; with no home directory
-    /// the data dirs are still searched.
+    /// A theme in `~/.icons` and in the data home gives its sizes from the
+    /// copy the icon lookup reads ([`crate::icons::icon_base_dirs`]), the
+    /// data home's, whose `index.theme` is also the one the lookup's index
+    /// comes from.
     #[test]
-    fn kde_icon_base_dirs_follow_kiconthemes_order() {
-        use std::ffi::OsStr;
-        use std::path::Path;
-
-        assert_eq!(
-            kde_icon_base_dirs(Some(Path::new("/h")), None, Some(OsStr::new("/a:rel:/b"))),
-            paths(&["/h/.local/share/icons", "/a/icons", "/b/icons", "/h/.icons"])
-        );
-        assert_eq!(
-            kde_icon_base_dirs(
-                Some(Path::new("/h")),
-                Some(OsStr::new("/data")),
-                Some(OsStr::new(""))
-            ),
-            paths(&[
-                "/data/icons",
-                "/usr/local/share/icons",
-                "/usr/share/icons",
-                "/h/.icons"
-            ])
-        );
-        assert_eq!(
-            kde_icon_base_dirs(None, Some(OsStr::new("rel")), Some(OsStr::new("/a"))),
-            paths(&["/a/icons"])
-        );
-    }
-
-    /// A theme the user installed over a system one, as "Get New Icons"
-    /// does into `~/.local/share/icons`, gives the user copy's sizes, the
-    /// copy KIconTheme reads.
-    #[test]
-    fn the_users_copy_of_an_icon_theme_wins() {
-        let dir = temp_config_dir("icon-user-copy");
+    fn the_sizes_come_from_the_copy_the_icons_come_from() {
+        let dir = temp_config_dir("icon-copies");
         let home = dir.join("home");
         let system = dir.join("usr/share");
-        std::fs::create_dir_all(home.join(".local/share/icons/copied")).unwrap();
-        std::fs::create_dir_all(system.join("icons/copied")).unwrap();
-        std::fs::write(
-            home.join(".local/share/icons/copied/index.theme"),
-            "[Icon Theme]\nDesktopDefault=64\n",
-        )
-        .unwrap();
-        std::fs::write(
-            system.join("icons/copied/index.theme"),
-            "[Icon Theme]\nDesktopDefault=48\n",
-        )
-        .unwrap();
-        let bases = kde_icon_base_dirs(Some(&home), None, Some(system.as_os_str()));
-        assert_eq!(icon_sizes_in_bases("copied", &bases).large, Some(64.0));
+        std::fs::create_dir_all(system.join("icons")).unwrap();
+        for (base, small) in [(".icons", 22), (".local/share/icons", 16)] {
+            std::fs::create_dir_all(home.join(base).join("copied")).unwrap();
+            std::fs::write(
+                home.join(base).join("copied/index.theme"),
+                format!("[Icon Theme]\nSmallDefault={small}\nDirectories=actions\n"),
+            )
+            .unwrap();
+        }
+        let bases = crate::icons::icon_base_dirs_in(Some(&home), None, Some(system.as_os_str()));
+        assert_eq!(icon_sizes_in_bases("copied", &bases).small, Some(16.0));
+        assert!(
+            crate::icons::theme_index("copied", &bases)
+                .is_some_and(|index| index.contains("SmallDefault=16"))
+        );
     }
 
     /// A key a found theme omits, or one that is no size, has KIconTheme's

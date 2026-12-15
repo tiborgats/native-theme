@@ -1757,27 +1757,26 @@ fn sets_color(svg: &str) -> bool {
     })
 }
 
-/// The icon base directories, in the Icon Theme Specification's order
-/// (version 0.13, *Directory Layout*: "$HOME/.icons (for backwards
-/// compatibility), in $XDG_DATA_DIRS/icons and in /usr/share/pixmaps (in
-/// that order)"), with `$XDG_DATA_HOME`, which the XDG Base Directory
-/// Specification ranks above every `$XDG_DATA_DIRS` entry, first among the
-/// data dirs: `~/.icons`, `$XDG_DATA_HOME/icons`, then each `$XDG_DATA_DIRS`
-/// entry's `icons`, keeping those that exist. These are the directories
-/// freedesktop-icons 0.4.0 searches, without the `pixmaps` directory beside
-/// each `icons` one, which no UI icon may come from.
+/// The icon base directories, in the order freedesktop-icons 0.4.0, which
+/// finds the icon files, searches them (`src/theme/paths.rs`
+/// `icon_theme_base_paths`): each `$XDG_DATA_DIRS` entry's `icons`, then
+/// `$XDG_DATA_HOME/icons`, then `~/.icons`, keeping those that exist; without
+/// the `pixmaps` directory beside each `icons` one, which no UI icon may come
+/// from.
 ///
 /// This order decides what native-theme reads itself: the `index.theme`
-/// that says whether a theme is installed and what it inherits is a
-/// theme's first one here ([`theme_index`]), so a copy the user installed
-/// wins over the system's. freedesktop-icons searches the same directories
-/// data dirs first and `~/.icons` last
-/// (`freedesktop-icons-0.4.0/src/theme/paths.rs:14-33`), reads every copy
-/// of a theme through the first `index.theme` in that order
+/// that says whether a theme is installed, what it inherits, whether it
+/// follows the colour scheme and, on KDE, its sizes is a theme's first one
+/// here ([`theme_index`]). freedesktop-icons reads every copy of a theme
+/// through the first `index.theme` in the same order
 /// (`src/theme/mod.rs:169-177`, `:197-215`) and takes an icon from the
-/// first copy that has it (`src/lib.rs:297-305`): for the icons of a theme
-/// installed both ways, the system copy comes first, an order this crate
-/// does not control.
+/// first copy that has it (`src/lib.rs:297-305`), so the icons and all of
+/// these come from one copy. That order is the lookup crate's and this
+/// crate cannot set it: the Icon Theme Specification (version 0.13,
+/// *Directory Layout*) puts `~/.icons` first, and KIconTheme the data home
+/// before the data dirs, so for a theme installed both for the user and
+/// system-wide KDE takes the user's copy where the lookup takes the
+/// system's.
 ///
 /// Read once per process, as freedesktop-icons reads its own list once.
 #[cfg(target_os = "linux")]
@@ -1811,13 +1810,11 @@ pub(crate) fn icon_base_dirs_in(
     let Some(home) = home else {
         return Vec::new();
     };
-    let mut dirs: Vec<PathBuf> = std::iter::once(home.join(".icons"))
-        .chain(
-            xdg_data_home(data_home, Some(home))
-                .into_iter()
-                .chain(xdg_data_dirs(data_dirs))
-                .map(|dir| dir.join("icons")),
-        )
+    let mut dirs: Vec<PathBuf> = xdg_data_dirs(data_dirs)
+        .into_iter()
+        .chain(xdg_data_home(data_home, Some(home)))
+        .map(|dir| dir.join("icons"))
+        .chain(std::iter::once(home.join(".icons")))
         .collect();
     dirs.retain(|dir| dir.exists());
     dirs
@@ -4246,22 +4243,26 @@ mod installed_theme_tests {
         }
     }
 
-    /// The base dirs in the Icon Theme Specification's order, `~/.icons`
-    /// first, then the data home, then each data dir.
+    /// The base dirs in freedesktop-icons 0.4.0's order: each data dir,
+    /// then the data home, then `~/.icons`.
     #[test]
-    fn icon_base_dirs_put_the_user_s_first() {
+    fn icon_base_dirs_follow_the_lookup_s_order() {
         let bases = Bases::new("order");
         let home = bases.root.join("home");
         for dir in [".icons", ".local/share/icons"] {
             std::fs::create_dir_all(home.join(dir)).unwrap();
         }
         let system = bases.root.join("share");
+        let other = bases.root.join("other");
+        std::fs::create_dir_all(other.join("icons")).unwrap();
+        let data_dirs = std::env::join_paths([&system, &other]).unwrap();
         assert_eq!(
-            icon_base_dirs_in(Some(&home), None, Some(system.as_os_str())),
+            icon_base_dirs_in(Some(&home), None, Some(&data_dirs)),
             [
-                home.join(".icons"),
+                system.join("icons"),
+                other.join("icons"),
                 home.join(".local/share/icons"),
-                system.join("icons")
+                home.join(".icons"),
             ]
         );
     }
