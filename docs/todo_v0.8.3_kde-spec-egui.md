@@ -3,7 +3,7 @@
 Status: written 2026-12-14, not yet approved. Part of
 [todo_v0.8.3_kde-spec.md](todo_v0.8.3_kde-spec.md), here "the shared part". Read in the code of branch
 `v0.8.3-rc1` and in the sources of egui, epaint, emath and egui_extras 0.38.0. Nothing was built or run:
-each "egui can" below was read, not tried. What needs a trial stands under "Open" (O1 to O8).
+each "egui can" below was read, not tried. What needs a trial stands under "Open" (O1 to O9).
 
 "Connector" is `native-theme-egui`, "widgets crate" is `native-theme-egui-widgets`. A toolkit
 function without a crate name is egui's. KDE rows D30, B17 and the like are those of `kde.md`, K1 to K138 and S2 those of
@@ -584,18 +584,43 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
 - *Reduced motion:* `finish` runs after these values, so its 0 wins. Each fade of our widgets, the marks, a panel's appearing, the
   dialog's entrance and its scrim ask `accessibility().reduce_motion` too and show their end in the first pass. A preset that
   states no duration gives no 0 of its own, and a reader that reports `Reduced` leaves the durations as they are.
-- *Our widgets* fade between two states' looks over the part's `transition`, by `Context::animate_bool_with_time_and_easing`: button,
-  drop-down, segment, handle and line of the slider, handle of the switch (K50, K54, K34). 0 ms switches at once, as menu
-  rows, bar titles, list rows and the progress bar's value do (K51, K55). egui's own widgets switch at once.
-- *Marks:* over `checkbox.indicator`'s `transition` our `CheckBox` draws the check along its line from its first point (K52), and
-  our `RadioButton` grows its dot (K53).
-- *Curves:* linear, `QuadInOut` and the cubics are `emath::easing` functions; any other `Timing` is computed by us.
+- *Our widgets* fade between two states' looks over the part's `transition`: button, drop-down, segment, handle and line of
+  the slider, handle of the switch (K50, K54, K34). One fade per widget id on a clock of ours, not `animate_bool`
+  (`motion.rs`: `Fade<T>` and `Blend`, the rules of the iced lane's `fade.rs`, written again here), as shared §2.5's "A
+  change of state" says: from the look shown to the new state's look over the transition of the part queried with the new
+  state, its `delay_ms` waited first; back to the look it left from where it stands, at the speed it came; several flags at
+  once one change. The clock is `ctx.input(|i| i.time)`, with `ctx.request_repaint()` while a fade runs; the first call for an
+  id stands at its target. 0 ms switches at once, as menu rows, bar titles, list rows and the progress bar's value do (K51,
+  K55). egui's own widgets switch at once.
+- *Indicators* (shared §2.5, "How a stated indicator transition is drawn"): over `checkbox.indicator`'s `transition` our
+  `CheckBox` draws the check from unchecked along its line from its first point (K52), over the fraction `min(1, c * w)` of
+  its length at opacity `c`, `w` `marks.check`'s stroke in logical pixels (2.002 under KDE), so whole from `c` = 0.4995
+  (K178); from unchecked to partial the squares appear only at the end; partial to checked and back change at once; on
+  unchecking the mark is gone at once while the fill fades out, its overlay inside the line (K178). Our `RadioButton`'s dot
+  shrinks and fades together both ways, radius `3 * c` at opacity `c` (K53, K179). The hover line fades in over the same
+  transition and is the resting line in the first pass the pointer is off; while the check fades with the pointer on the
+  control it is `mix(unchecked line, hovered line, c)`, a hover fade still running keeping its own (K186). Our `Switch`:
+  `switch.thumb`'s transition moves the thumb alone; the track is drawn in the unchecked look and the checked look's fill
+  over it from the track's leading end to the thumb's far edge; the track's and the thumb's lines change at once (K190).
+  What E12 and E14 built is fixed to this.
+- *Curves:* linear, `QuadInOut` and the cubics are `emath::easing` functions; `QuartOut` is `1 - (1 - t)^4`; any other
+  `Timing` is computed by us. One this crate does not know, or whose parameters draw no curve, changes the look at once and
+  records `Note::Unmapped` at the transition's home (shared §2.5).
 - *How a panel appears* (`transition` of `menu.panel`, `tooltip.panel`, `popover.panel`; K59, K60). `Area` fades every popup in over the
   context's `animation_time`, and `Popup` has no setting for it. With 100 ms egui's fade is ahead of KDE's at every moment (where another
   theme's would be faster, egui's stays), so the plugin only has to take away: in `on_end_pass` it multiplies the colours of the layer's shapes
   (`epaint::shape_transform::adjust_colors`) by the stated opacity over egui's, by the layer's age
   (`AreaState::last_became_visible_at`). `Order::Tooltip` is the tooltip; a menu or popover is known by the role our functions or
   `native_set_style` recorded in it. A popup without a record keeps egui's fade. The drop-down's list appears as the menu does.
+- *How a popup vanishes* (`exit_transition` of `menu`, `tooltip`, `popover`, and `combo_box.list_exit_transition`; K59, K60).
+  egui stops painting an `Area` in the pass it closes. Trial O9 first: in `on_end_pass` the plugin keeps a copy of the
+  clipped shapes of every layer recorded for `Role::Menu`, `Role::Popover`, `Role::ComboBoxList` and the tooltip order
+  (`PaintList::all_entries`); a layer recorded in the last pass and not in this one starts its exit: its kept shapes are
+  added to the same `LayerId`, each with its own clip, every colour times `1 - eased(exit, t)` (`adjust_colors`), and a repaint
+  is asked until the end. It is a picture and takes no input, as KWin's is. A tooltip layer that closes in a pass in which
+  another tooltip layer is recorded does not fade (K97: it jumps). If the trial fails, README *Limits* says, `[toolkit]`, that
+  egui removes a closed menu, tooltip, popover and list in the same pass while KDE fades them out (600 ms; the popover
+  200 ms), with what was tried, and the dialog's exit stays.
 - *Dialog:* in the widgets crate `dialog::Dialog::new(id)`, with `title(text)` and
   `show(ctx, body: impl FnOnce(&mut Ui) -> R, footer: impl FnOnce(&mut Ui) -> F)`, returning egui's `ModalResponse<(R, F)>`. It is `Modal` with
   `Area::fade_in(false)`, `colors.scrim` as `Modal::backdrop_color` (K63) and `dialog.panel`'s frame (K135) without its padding. Inside it the
@@ -607,7 +632,19 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
   the header and above the footer, over the whole width (K136); unstated, no line. `dialog.placement` sets the area's anchor: `Centered` (K65) is egui's own.
   `dialog.entrance`, `entrance_distance` and `entrance_transition` (K62: 36 px up, 200 ms) set
   movement and opacity; the scrim fades over the same time. For a stock `Window`, `native_entrance(&mut self)` on the
-  extension trait, the first statement in its closure.
+  extension trait, the first statement in its closure. `ScaleFade` with a stated transition is drawn as `Fade`: the model
+  states no scale to start from (README *Limits*).
+- *Leaving* (K62, K189): `Dialog::open(bool)`, called every pass as `egui::Window::open` is. While `open` is false and
+  `dialog.exit_transition` runs, the dialog is still drawn, its content as it is: opacity `1 - eased(exit, t)`, moved down
+  by `(1 - opacity) * entrance_distance` for `FadeRise` (opacity alone for `Fade` and `ScaleFade`), the scrim at
+  `colors.scrim` times the opacity. `Modal` stays, so the window under it gets no pointer and no Tab until the dialog is
+  gone. The entrance is the same formula with `opacity = eased(entrance, t)`. Unstated, 0 ms or less motion: gone in the
+  pass `open` turns false.
+- *Size and keys* (K189): with `dialog.width_from_content` `Some(true)` no width is set, as egui's `Modal` is as wide as its
+  content already. A stated `window_margin` constrains the area to the screen shrunk by it (`Area::constrain_to`), and the
+  body's `ScrollArea` gets the screen's height less twice the margin, the header and the footer as its greatest height.
+  Escape and a click outside the panel close a dialog that has `on_close` (`ModalResponse::should_close`). The buttons
+  mirror right to left (at the left end, OK right of Cancel; not measured).
 - *Movement:* the plugin's `on_end_pass` moves the layer's shapes, which is what egui names the hook for
   (`PaintList::transform_after_rounding_range` from the dialog's first shape on, so the scrim stands still; for a window
   `Context::transform_layer_shapes_after_rounding`). Input is not moved.
@@ -618,13 +655,24 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
   `dialog.button_order` and `button_gap` (K66). Where `dialog.button_icons` is `Some(true)` they carry the icon theme's `dialog-ok` and
   `dialog-cancel` (K67), loaded by name through an `IconProvider` of ours; a set without these names gives no icon.
 
-*Decided:* a wrapper for `Modal` and a call for `Window`, because egui draws a window's title bar itself. The closing of a popup
-or a dialog stays egui's: no field states it.
-*Tests:* with a clock set by hand: opacity and place at 0, half and the end, for `FadeRise`, `ScaleFade`, `Fade` and `None`; a menu's,
+*Decided:* a wrapper for `Modal` and a call for `Window`, because egui draws a window's title bar itself. A popup's and a
+dialog's closing follow the model's `exit_transition` (shared §2.5); a stock `Window` closes as egui closes it.
+*Tests:* with a clock set by hand: opacity and place at 0, half and the end, for `FadeRise`, `ScaleFade` (opacity alone),
+`Fade` and `None`; turning back half-way returns in half the time; a change to a third look starts from the look shown;
+several flags at once are one fade; a stated delay is waited; an undrawable curve changes at once and is noted; `QuartOut`
+at 0.5 is 0.9375; the mark at `c` 0.1 ends 2.4 px along K36's 12 px path, at 0.25 half of it, from 0.5 all of it, at alpha
+`c`; the hover line fades in and leaves at once, and a click on an unchecked box under the pointer draws it at +30 ms as
+`mix(#c6c8c9, #3daee9, 0.3)` (kde-breeze, light); half-way through the switch's slide the checked fill ends at the thumb's
+far edge; the dialog leaving: at +100 ms of 200 opacity 0.5, 18 px low, the scrim at half its alpha, a click on a button
+under the scrim not delivered, at +200 ms nothing drawn and the click delivered; a closed menu fades out as a picture (alpha
+0.0625 at +300 ms of 600, gone at +600, `repaint_delay` 0 before and not after); a tooltip that moves does not fade; 0 ms
+and less motion gone at once; a 200 x 120 screen keeps the panel 8 from its edges with the body scrolling; Escape and a
+click outside close it; the buttons mirror right to left; a menu's,
 tooltip's and popover's opacity at three moments; `ViewportOutput::repaint_delay` is 0 in every pass before the end and not after it, for a
 popup at 120 ms and a dialog; half a check mark; under `None` and under `Reduced`, with a preset that states durations and one
 that states none, the first visible pass is the last look; the scrim never moves; the three paddings of the dialog, 8 between body and buttons, and with neither stated the one of today; its two lines for a body too high for the window, and none for a short one. *Waits for:* E3, E4, E6,
-E10, E12, E14, E17; O4 and O8 first. **L**
+E10, E12, E14, E17; O4 and O8 first, O9 for the popups' exit; the core's `exit_transition`, `window_margin`,
+`width_from_content` and `Timing::QuartOut`. **L**
 
 ## E17 — Icons in the user's colours
 
@@ -647,8 +695,15 @@ own icon cache and animation code serve.
 
 Where the theme has no such icon, the arc, in the same room. Its stroke is `spinner.stroke_width` where
 `states(SpinnerStrokeWidth)` is `true`; else it is egui's `Spinner`, whose stroke is its own, at `spinner.diameter`.
-`spinner.min_diameter` stays unread, as the widget offers no size it could bound. *Tests:* the icon's and the widget's rectangles; the angle at a quarter of the period; still
-under reduced motion; the arc without an icon theme, with the stroke stated and not. *Waits for:* E17. **S**
+`spinner.min_diameter` stays unread, as the widget offers no size it could bound.
+
+*Its fade* (K68, `spinner.fade`): the spinner fades in from 0 over the fade when it first appears; the new
+`Spinner::running(false)` while it is still shown takes it back to 0 over the same fade and keeps its room; where the
+application just stops adding it, it is gone at once. Unstated, 0 ms or less motion: at once.
+
+*Tests:* the opacity at +50 ms of the fade is the curve's value at 0.5; stopped, it fades out with its room kept; the icon's and
+the widget's rectangles; the angle at a quarter of the period; still under reduced motion; the arc without an icon theme, with
+the stroke stated and not. *Waits for:* E17; the core's `spinner.fade` for the fade alone. **S**
 
 ## E19 — Date picker
 
@@ -657,28 +712,42 @@ under reduced motion; the arc without an icon theme, with the stroke stated and 
 Still true, and deeper than its row says: egui_extras' `DatePickerPopup` is private and has the circle round
 today, the selected day's text colour, the sizes and the day names written in; only the weekend's red can be switched off
 (`DatePickerButton::highlight_weekends`). *Built:* `date_picker::DatePickerButton::new(&mut jiff::civil::Date)` in the widgets crate,
-behind a feature `datepicker` (dependency `jiff`, as egui_extras has, re-exported): our button, a `Popup` in `popover.panel`'s frame, and the calendar of K133's
-Qt Widgets one, put together from the model's parts:
+behind a feature `datepicker` (dependency `jiff`, as egui_extras has, re-exported): our button, a `Popup` in `menu.panel`'s frame
+(`Surface::Menu`, recorded as `Role::Menu`, so it appears and vanishes as a menu does: KDE's date field opens
+`KDatePickerPopup`, a `QMenu`), and the calendar of K133's Qt Widgets one, put together from `calendar` (shared §2.7) and the
+model's other parts, as K187 measured it:
 
 | of the calendar | drawn as |
 |---|---|
-| arrows and the buttons for month and year, above the grid | flat tool buttons (E4), the arrows `marks.arrow` |
-| the names of the days | `list.header_label`, bold, over a line of 1 px in the text's colour |
-| a day | a cell of 7 x 7, `list.item_label` |
-| a day under the pointer, the chosen day | `list.highlight` and the label at `HOVER`, at `SELECTED` |
-| a day of another month | the label at `DISABLED` |
+| the navigation row above the grid: year back, month back, [6] month, year, [6] month forward, year forward, centred | flat tool buttons (E4); the four arrows icons of 16 px by name, `arrow-left-double`, `arrow-left`, `arrow-right`, `arrow-right-double`, through E16's crate-private `IconProvider`, swapped right to left; where the theme lacks a name or the set is not a freedesktop one, the month buttons draw `marks.arrow` and the year buttons are not shown |
+| the month and the year | flat tool buttons in `calendar.title`'s text (unstated: the body text). The month opens E3's menu of the twelve names over the button, the current month the active row; choosing one keeps the day, cut to the month's last. The year is checkable; checked, a popup in `Surface::Menu`'s frame below it holds one number field with the year selected; Enter takes a year `jiff` holds, Escape or a click outside leaves |
+| the names of the days | **bold** in `colors.window.foreground` on `colors.window.background`, over a 1 px line in `colors.view.foreground` in the row's last pixel row; the free days' names in `calendar.holiday` |
+| a day | a cell of 7 x 7 on `colors.view.background`, `list.item_label`, centred |
+| a day under the pointer, the chosen day | `list.highlight` at `HOVER` and at `SELECTED` with `list.item_label(SELECTED)`, asked without `UNFOCUSED_VIEW` whether the grid has the focus or not, `calendar.highlight_margin` inside the cell (unstated: `list.highlight`'s margin) |
+| a day of another month | `list.item_label(DISABLED)`'s colour, also on a Sunday |
 | today | bold, in the visited link's colour (`link.label` at `VISITED`) |
-| Sundays and free days | as the other days: KDE's dark red is fixed in its code (#800000), and no part of the model holds it |
+| Sundays of the shown month | `calendar.holiday`, the chosen one too; the text's colour goes today, chosen, Sunday, the later winning. Unstated: as the other days |
+| the cell | every row `calendar.cell_min_height` high (unstated: the list row's height); a column at least the widest bold name plus `calendar.cell_extra_width` and at least the advance of "88", then the grid stretched to the picker's width (the widest of the navigation row, the grid and the bottom row), the columns equal |
+| the bottom row, no gaps | a framed tool button with `go-jump-today` by name at the leading end (not shown where the set has none; the N key stays); our text field with the date filling the row (the application's `format` and `parse`, default jiff's `Display` and `FromStr`, ISO 8601; Enter takes a text that reads); our combo box of the year's weeks at the trailing end, one entry for every seventh day from 1 January labelled with its ISO week (`week_label`, default "Week {n}"), `*` where the week belongs to another ISO year; choosing one moves the date to that week's same weekday |
 
-A day answers as a button with its date as label and whether it is chosen.
+A day answers as a button with its date as label and whether it is chosen. Keys with the grid focused: Up, Down a week; Left,
+Right, Minus, Plus a day; N today; Return, Enter accept. The locale is the application's: `first_weekday` (default Monday),
+`day_names`, `month_names` (defaults egui_extras' own), `free_days` (default Saturday and Sunday), `today`. Not measured, said
+in README *Limits*: right to left and scales other than 1.
 
 egui's other pickers: its colour button paints the colour with a 1 px line in the button's fill, from the scope's look, and no row of
 this lane names it. egui has no picker for a time, and none of ours draws one.
 
 *Decided:* our own, not egui_extras' under a style swapped in the context for the call. The swap would give frame and fills, but
 the selected day keeps the plain text's colour on the selection's fill, and today's ring stays. *Tests:* the days of a month that
-starts on a Sunday and of a February; the keys; each row of the table in both schemes; no value where the date does not exist.
-*Waits for:* E2, E4, E5, E7's look, E12. **L**
+starts on a Sunday and of a February; the keys; each row of the table in both schemes; no value where the date does not exist;
+under kde-breeze, light and dark, with a fixed `today`: the names' row the window's and bold over its line; a chosen Sunday
+#800000 on the highlight, an other month's Sunday the disabled colour, a Saturday's number plain and its name #800000; no holiday
+colour where `calendar` is unstated; the chosen and the hovered day the focused looks without the focus; the highlight 2 and 1
+inside the cell; the cell 24 high and as wide as the calendar's fields say before the stretch, the columns equal after it; month
+and year in `calendar.title`; the month menu and the year field set the date (31 January to February: the 28th or 29th); the
+bottom row sets today, a typed date and a week; the arrows by name, and without them two `marks.arrow` buttons and no year
+buttons. *Waits for:* E2, E4, E5, E7's look, E12; the core's `calendar`. **L**
 
 ## E20 — Trials for `[toolkit]`
 
@@ -687,8 +756,17 @@ starts on a Sunday and of a February; the keys; each row of the table in both sc
 - **Text rows on whole pixels** (267, 548, 615, 723): the rounding is in epaint's `text_layout` and in `SizedContainerAtom`'s
   placing, below any widget. Trial O6.
 - **A 1 px ring's antialiasing** (698): epaint feathers every edge by 1 px. Trial O6.
+- **Where a centred text's baseline falls** (K188, shared §3.1; a fourth part of O6). Under kde-breeze with the preset's face
+  installed in the test, a label at its stated line centred in boxes 30, 32 and 34 high at 7, 9, 10 and 13.5 pt, one pixel per
+  point: the ink's baseline row (the last ink row of "H") against `floor(H / 2 + centre_baseline + 0.5)` below the box's top
+  (10 pt in 32: row 21; 9 pt in 34: 22; 7 pt in 30: 18; 13.5 pt in a tab of 32: 23); where the face is not Noto Sans the rule's
+  ascent and descent are that face's. A text our widgets paint themselves (`painter.galley`) is moved by whole pixels onto that
+  row in the widget that paints it, button and tab labels first, each with a test; a text egui places (its `Button`, a `Label`
+  in a row): the difference per size, and whether any public setting moves a row inside its line box; none: `[toolkit]` with
+  the numbers. Unstated `centre_baseline`: nothing moves. Other scales are recorded, not asserted (K188 was measured at
+  scale 1).
 
-*Waits for:* nothing. **S**
+*Waits for:* nothing; the core's `TextStyle::centre_baseline` for the baseline alone. **S**
 
 ## E21 — The busy progress bar
 
@@ -742,9 +820,13 @@ group. *Waits for:* E10. **S**
 | `progress_bar.indeterminate_stripes` | E21 | `ProgressBar::busy` |
 | `motion_tokens`, `transition` of controls | E16, E13 | `animation_time`; our widgets |
 | `transition` of menu, tooltip and popover panel | E16 | the plugin's fade |
+| `exit_transition` of menu, tooltip and popover, `combo_box.list_exit_transition`; `Timing::QuartOut` | E16 | the plugin's picture of the closed layer (O9); `eased` |
+| `spinner.fade` | E18 | `Spinner`'s opacity |
 | `timings`: tooltip with `tooltip_reshow_delay_ms` and `tooltip_linger_ms`, submenu | E3, E16 | `native_tooltip`, `menu::SubMenu`; `tooltip_grace_time` |
 | `timings`: double click, drag distance | - | egui's `InputOptions` are the application's, as `Options` is; the README shows how to set `max_double_click_delay` and `max_click_dist` from the theme |
-| `dialog.entrance_distance`, `entrance_transition`, `placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button` | E16 | `dialog::Dialog`, `dialog::buttons` |
+| `dialog.entrance_distance`, `entrance_transition`, `placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `window_margin`, `width_from_content`, `exit_transition` | E16 | `dialog::Dialog`, `dialog::buttons` |
+| `calendar` | E19 | `date_picker::DatePickerButton` |
+| `TextStyle::centre_baseline` | E20 | the labels our widgets paint |
 | `layout.overscroll`, `scroll_edge_fade` | E13 | `kinetic.rubber_band`, `fade.strength` |
 | `layout.scroll_chaining` | E13 | nothing to build: egui's own way |
 | `sidebar.width` | E8 | `Panel::default_size`, given by the application |
@@ -813,4 +895,5 @@ K95 and K96 (a misspelled word) and K105 to K107 (the window's frame).
 | O6 | that whole-pixel rows and the soft edge are out of reach | `TextFormat::line_height` with a fraction; `TessellationOptions::round_text_to_pixels` and `feathering_size_in_pixels` changed |
 | O7 | whether epaint mitres a right angle at every turn (it cuts a corner sharper than 90 degrees, and rounding may call ours that) | K42's arrow turned in steps of one degree |
 | O8 | whether the fade taken away from a popup shows steps in its first frames, when egui's own opacity is near 0 | a menu's shapes at 60 and 144 frames a second against the stated curve |
+| O9 | whether a closed popup's last shapes, added again to its layer in `on_end_pass`, are painted above the window's content in a pass in which no `Area` used the layer, and whether a layer that reopens in the same place while its picture fades shows the new content only | a menu closed and reopened, its shapes printed and the picture read back (E16) |
 | - | what 148, 167, 644, 711, 717 and 738 come from | the layout dump (D1) |
