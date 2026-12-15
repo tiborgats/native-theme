@@ -6191,6 +6191,9 @@ dependencies = [
 [[package]]
 name = "native-theme-test-fixtures"
 version = "0.0.0"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "ndk"
