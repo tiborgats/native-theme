@@ -508,18 +508,27 @@ fn canvas(part: &Shape, casts: &[Cast]) -> [f64; 4] {
     [x0.floor(), y0.floor(), x1.ceil(), y1.ceil()]
 }
 
-/// The bytes [`Grid::of`] takes for `part`'s shadows `layers`, counted
-/// before anything is allocated: a byte cell of each colour channel per
-/// pixel of the canvas ([`Rgba`], the cells the cache keeps at the most),
-/// and each corner's tables of [`Cut::Shared`], a number per node for each
-/// row and column of the canvas. Infinite or not a number where a number
-/// is not finite.
+/// The bytes [`Grid::of`] holds at once for `part`'s shadows `layers`,
+/// counted before anything is allocated. Per pixel of the canvas: the cell
+/// it keeps ([`Rgba`]). Per column: the row being laid (`[f64; 4]`) and
+/// its places against the box ([`Place`]). Per row and column: its number
+/// (`i32`) and each layer's share along it (`f64`). Per layer: what it
+/// is drawn from ([`Cast`], [`Coverage`]) and each corner's tables of
+/// [`Cut::Shared`], a number per node for each row and column of the
+/// canvas, each row and column a vector. Infinite or not a number where a
+/// number is not finite.
 fn grid_bytes(part: &Shape, layers: &[Layer]) -> f64 {
     let part = part.fitted();
     let casts: Vec<Cast> = layers.iter().map(|layer| Cast::of(&part, layer)).collect();
     let [left, top, right, bottom] = canvas(&part, &casts);
     let (width, height) = (right - left, bottom - top);
+    let lines = width.max(0.0) + height.max(0.0);
     let cells = width.max(0.0) * height.max(0.0) * size_of::<Rgba>() as f64;
+    let row = width.max(0.0) * (size_of::<[f64; 4]>() + size_of::<Place>()) as f64;
+    let count = casts.len() as f64;
+    let per_line = size_of::<i32>() as f64 + count * size_of::<f64>() as f64;
+    let per_cast =
+        (size_of::<Cast>() + size_of::<(&Cast, Coverage)>()) as f64 + 4.0 * size_of::<Cut>() as f64;
     let tables: f64 = casts
         .iter()
         .filter(|cast| !cast.shape.is_empty() && cast.sigma >= FINE)
@@ -528,10 +537,33 @@ fn grid_bytes(part: &Shape, layers: &[Layer]) -> f64 {
         .map(|(sigma, corner)| {
             let step = (sigma / 2.0).max(1.0 / 16.0);
             let nodes = 5.0 * (corner.radius / step).ceil().max(1.0);
-            nodes * (width.max(0.0) + height.max(0.0)) * size_of::<f64>() as f64
+            lines * (nodes * size_of::<f64>() as f64 + size_of::<Vec<f64>>() as f64)
         })
         .sum();
-    cells + tables
+    cells + row + lines * per_line + count * per_cast + tables
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The most bytes [`Grid::of`]'s vectors held at once on this thread,
+    /// by their capacities.
+    pub(crate) static PEAK_BYTES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The bytes of the vectors in `cut`, by their capacities.
+#[cfg(test)]
+fn cut_bytes(cut: &Cut) -> usize {
+    let table = |lines: &Vec<Vec<f64>>| {
+        lines.capacity() * size_of::<Vec<f64>>()
+            + lines
+                .iter()
+                .map(|line| line.capacity() * size_of::<f64>())
+                .sum::<usize>()
+    };
+    match cut {
+        Cut::Shared { rows, columns } => table(rows) + table(columns),
+        Cut::Fine(_) => 0,
+    }
 }
 
 impl Grid {
@@ -560,48 +592,75 @@ impl Grid {
         let (right, bottom) = (x1 as i32, y1 as i32);
         let columns: Vec<i32> = (left..right).collect();
         let rows: Vec<i32> = (top..bottom).collect();
-        let places: Vec<Place> = rows
+        // Each layer's shares along the columns and the rows and its
+        // corners' cuts, back to front; then the canvas row by row, so that
+        // only one row is laid in full precision at a time.
+        let coverages: Vec<(&Cast, Coverage)> = casts
             .iter()
-            .flat_map(|&py| {
+            .rev()
+            .map(|cast| (cast, cast.coverage_of(&columns, &rows)))
+            .collect();
+        let mut cells: Vec<Rgba> = Vec::with_capacity(columns.len().saturating_mul(rows.len()));
+        let mut places: Vec<Place> = Vec::with_capacity(columns.len());
+        // Premultiplied red, green, blue and the alpha, laid from the back.
+        let mut laid = vec![[0.0_f64; 4]; columns.len()];
+        for (ri, &py) in rows.iter().enumerate() {
+            places.clear();
+            places.extend(
                 columns
                     .iter()
-                    .map(move |&px| part.place(f64::from(px), f64::from(py)))
-            })
-            .collect();
-        // Premultiplied red, green, blue and the alpha, laid from the back.
-        let mut laid = vec![[0.0_f64; 4]; places.len()];
-        for cast in casts.iter().rev() {
-            let coverage = cast.coverage(&columns, &rows);
-            for ((pixel, covered), place) in laid.iter_mut().zip(coverage).zip(&places) {
-                let a = match (cast.inset, place) {
-                    (false, Place::Outside | Place::Edge) => cast.color[3] * covered,
-                    (true, Place::Inside) => cast.color[3] * (1.0 - covered),
-                    _ => continue,
-                };
-                let [r, g, b, alpha] = *pixel;
-                let [cr, cg, cb, _] = cast.color;
-                *pixel = [
-                    cr * a + r * (1.0 - a),
-                    cg * a + g * (1.0 - a),
-                    cb * a + b * (1.0 - a),
-                    a + alpha * (1.0 - a),
-                ];
-            }
-        }
-        if under.is_none_or(|f| f < 1.0) {
-            let pixels = rows
-                .iter()
-                .flat_map(|&py| columns.iter().map(move |&px| (px, py)));
-            for ((pixel, place), (px, py)) in laid.iter_mut().zip(&places).zip(pixels) {
-                if *place == Place::Edge {
-                    let c = part.covered(f64::from(px), f64::from(py));
-                    let kept = match under {
-                        Some(f) => (1.0 - c) / (1.0 - c * f),
-                        None => 1.0 - c,
+                    .map(|&px| part.place(f64::from(px), f64::from(py))),
+            );
+            laid.fill([0.0; 4]);
+            for (cast, coverage) in &coverages {
+                let pixels = laid.iter_mut().zip(&places).zip(&columns).enumerate();
+                for (ci, ((pixel, place), &px)) in pixels {
+                    let a = match (cast.inset, place) {
+                        (false, Place::Outside | Place::Edge) => {
+                            cast.color[3] * coverage.at(cast.sigma, (ci, ri), (px, py))
+                        }
+                        (true, Place::Inside) => {
+                            cast.color[3] * (1.0 - coverage.at(cast.sigma, (ci, ri), (px, py)))
+                        }
+                        _ => continue,
                     };
-                    *pixel = pixel.map(|v| v * kept);
+                    let [r, g, b, alpha] = *pixel;
+                    let [cr, cg, cb, _] = cast.color;
+                    *pixel = [
+                        cr * a + r * (1.0 - a),
+                        cg * a + g * (1.0 - a),
+                        cb * a + b * (1.0 - a),
+                        a + alpha * (1.0 - a),
+                    ];
                 }
             }
+            if under.is_none_or(|f| f < 1.0) {
+                for ((pixel, place), &px) in laid.iter_mut().zip(&places).zip(&columns) {
+                    if *place == Place::Edge {
+                        let c = part.covered(f64::from(px), f64::from(py));
+                        let kept = match under {
+                            Some(f) => (1.0 - c) / (1.0 - c * f),
+                            None => 1.0 - c,
+                        };
+                        *pixel = pixel.map(|v| v * kept);
+                    }
+                }
+            }
+            cells.extend(laid.iter().copied().map(rounded));
+        }
+        #[cfg(test)]
+        {
+            let held = cells.capacity() * size_of::<Rgba>()
+                + places.capacity() * size_of::<Place>()
+                + laid.capacity() * size_of::<[f64; 4]>()
+                + (columns.capacity() + rows.capacity()) * size_of::<i32>()
+                + casts.capacity() * size_of::<Cast>()
+                + coverages.capacity() * size_of::<(&Cast, Coverage)>()
+                + coverages
+                    .iter()
+                    .map(|(_, coverage)| coverage.bytes())
+                    .sum::<usize>();
+            PEAK_BYTES.set(PEAK_BYTES.get().max(held));
         }
         Some(Self {
             left,
@@ -609,7 +668,7 @@ impl Grid {
             right,
             bottom,
             width: columns.len(),
-            cells: laid.into_iter().map(rounded).collect(),
+            cells,
         })
     }
 
@@ -704,42 +763,102 @@ impl Cast {
         }
     }
 
-    /// The blurred shape's mean over each pixel of the canvas of `columns`
-    /// and `rows`, row by row: its share of the pixel's column times its
-    /// share of the pixel's row, less what the rounded corners cut off.
-    fn coverage(&self, columns: &[i32], rows: &[i32]) -> Vec<f64> {
+    /// What the blurred shape's mean over each pixel of the canvas of
+    /// `columns` and `rows` is made of ([`Coverage::at`]).
+    fn coverage_of(&self, columns: &[i32], rows: &[i32]) -> Coverage {
         let shape = &self.shape;
         let sigma = self.sigma;
-        let count = columns.len().saturating_mul(rows.len());
         if shape.is_empty() {
-            return vec![0.0; count];
+            return Coverage::Empty;
         }
         let centre = |p: &i32| f64::from(*p) + 0.5;
-        let along_x: Vec<f64> = columns
-            .iter()
-            .map(|p| pixel_share(sigma, centre(p), shape.left, shape.right))
-            .collect();
-        let along_y: Vec<f64> = rows
-            .iter()
-            .map(|p| pixel_share(sigma, centre(p), shape.top, shape.bottom))
-            .collect();
-        let cuts: Vec<Cut> = shape
-            .corners()
-            .into_iter()
-            .filter(|corner| corner.radius > 0.0)
-            .map(|corner| corner.cut(sigma, columns, rows))
-            .collect();
-        let mut out = Vec::with_capacity(count);
-        for (ri, (py, share_y)) in rows.iter().zip(&along_y).enumerate() {
-            for (ci, (px, share_x)) in columns.iter().zip(&along_x).enumerate() {
-                let cut: f64 = cuts
+        Coverage::Shape {
+            along_x: columns
+                .iter()
+                .map(|p| pixel_share(sigma, centre(p), shape.left, shape.right))
+                .collect(),
+            along_y: rows
+                .iter()
+                .map(|p| pixel_share(sigma, centre(p), shape.top, shape.bottom))
+                .collect(),
+            cuts: shape
+                .corners()
+                .into_iter()
+                .filter(|corner| corner.radius > 0.0)
+                .map(|corner| corner.cut(sigma, columns, rows))
+                .collect(),
+        }
+    }
+
+    /// The blurred shape's mean over each pixel of the canvas of `columns`
+    /// and `rows`, row by row ([`Coverage::at`]).
+    #[cfg(test)]
+    fn coverage(&self, columns: &[i32], rows: &[i32]) -> Vec<f64> {
+        let coverage = self.coverage_of(columns, rows);
+        rows.iter()
+            .enumerate()
+            .flat_map(|(ri, &py)| {
+                let coverage = &coverage;
+                columns
                     .iter()
-                    .map(|cut| cut.at(sigma, (ci, ri), (centre(px), centre(py))))
-                    .sum();
-                out.push((share_x * share_y - cut).clamp(0.0, 1.0));
+                    .enumerate()
+                    .map(move |(ci, &px)| coverage.at(self.sigma, (ci, ri), (px, py)))
+            })
+            .collect()
+    }
+}
+
+/// A layer's shares of the canvas's columns and rows and its rounded
+/// corners' cuts, from which [`Coverage::at`] gives its mean over a pixel.
+enum Coverage {
+    /// The layer's shape holds no area: it covers nothing.
+    Empty,
+    Shape {
+        along_x: Vec<f64>,
+        along_y: Vec<f64>,
+        cuts: Vec<Cut>,
+    },
+}
+
+impl Coverage {
+    /// The blurred shape's mean over the pixel of column `ci` and row `ri`,
+    /// `(px, py)`: its share of the pixel's column times its share of the
+    /// pixel's row, less what the rounded corners cut off.
+    fn at(&self, sigma: f64, (ci, ri): (usize, usize), (px, py): (i32, i32)) -> f64 {
+        let Self::Shape {
+            along_x,
+            along_y,
+            cuts,
+        } = self
+        else {
+            return 0.0;
+        };
+        let (Some(share_x), Some(share_y)) = (along_x.get(ci), along_y.get(ri)) else {
+            return 0.0;
+        };
+        let centre = |p: i32| f64::from(p) + 0.5;
+        let cut: f64 = cuts
+            .iter()
+            .map(|cut| cut.at(sigma, (ci, ri), (centre(px), centre(py))))
+            .sum();
+        (share_x * share_y - cut).clamp(0.0, 1.0)
+    }
+
+    /// The bytes of its vectors, by their capacities.
+    #[cfg(test)]
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Empty => 0,
+            Self::Shape {
+                along_x,
+                along_y,
+                cuts,
+            } => {
+                (along_x.capacity() + along_y.capacity()) * size_of::<f64>()
+                    + cuts.capacity() * size_of::<Cut>()
+                    + cuts.iter().map(cut_bytes).sum::<usize>()
             }
         }
-        out
     }
 }
 

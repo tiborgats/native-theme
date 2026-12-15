@@ -577,6 +577,46 @@ fn no_edge_floors_short_at_one_point_three() {
     assert!(short > 0, "no noise left to round away");
 }
 
+/// A canvas at the cache's bound, the largest blur [`grid_bytes`] lets
+/// through on a box with square corners and on one with corners of 5:
+/// the vectors [`Grid::of`] holds at once, counted by their capacities,
+/// take no more than the bound, and a blur a little larger is refused.
+#[test]
+fn a_canvas_at_the_bound_holds_at_most_the_bound() {
+    for radius in [0.0, 5.0] {
+        let part = Shape {
+            left: 0.0,
+            top: 0.0,
+            right: 40.0,
+            bottom: 30.0,
+            radii: [radius; 4],
+        };
+        let layer = |blur: f64| [black(0.0, 4.0, blur, 0.0, 0.3)];
+        let (mut fitting, mut over) = (0.0_f64, 4000.0_f64);
+        while over - fitting > 0.01 {
+            let blur = (fitting + over) / 2.0;
+            if grid_bytes(&part, &layer(blur)) <= CACHE_BOUND as f64 {
+                fitting = blur;
+            } else {
+                over = blur;
+            }
+        }
+        PEAK_BYTES.set(0);
+        assert!(
+            Grid::of(&part, &layer(fitting), None).is_some(),
+            "radius {radius}: blur {fitting} refused"
+        );
+        let peak = PEAK_BYTES.get();
+        println!("radius {radius}: blur {fitting:.2} holds {peak} bytes at the most");
+        assert!(
+            peak > CACHE_BOUND / 2,
+            "radius {radius}: {peak} is no canvas at the bound"
+        );
+        assert!(peak <= CACHE_BOUND, "radius {radius}: {peak} bytes");
+        assert!(Grid::of(&part, &layer(over), None).is_none());
+    }
+}
+
 /// Two layers of blur 0.1 on corners of radius 25: with square corners
 /// they would fit the bound, but the corners' tables take more, so
 /// [`fits`] with the stated radii refuses them, as drawing them on a box
