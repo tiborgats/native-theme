@@ -50,7 +50,10 @@ pub(crate) struct TextLook {
     /// `colors.text_selection.unfocused_background`; where the theme leaves
     /// that unstated, `colors.selection.unfocused_background`, as the model
     /// does not yet inherit the one from the other; the focused fill,
-    /// `colors.text_selection.background`, where neither is stated.
+    /// `colors.text_selection.background`, where neither is stated, which
+    /// is iced's own behaviour (iced draws one selection colour whatever
+    /// the window's focus): the toolkit's own where the theme states none,
+    /// rule 0 (0.8.0 spec §10).
     pub(crate) unfocused_background: Color,
     /// The selected text's colour then, the same way from
     /// `unfocused_foreground`, else `colors.text_selection.foreground`.
