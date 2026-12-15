@@ -4877,13 +4877,15 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     let palette = inputs.palette;
     // An accent the scheme's file took is laid in already, over the file's untinted View set
     // (colorsapplicator.h `accentBackground`, kde-more.md K156); laid again it would be laid over
-    // the tinted one. Layer 3 lies under a background window's effects, as KColorScheme builds
-    // the Inactive group from the colours Plasma wrote (kcolorscheme.cpp `initFromConfig` at
-    // kcolorscheme v6.33.0).
+    // the tinted one. A palette replaces the colours the file's accent went into, so under a
+    // palette the accent is laid again over it, whether or not the file was found: layer 3's
+    // order, the accent over the palette. Layer 3 lies under a background window's effects, as
+    // KColorScheme builds the Inactive group from the colours Plasma wrote (kcolorscheme.cpp
+    // `initFromConfig` at kcolorscheme v6.33.0).
     lay_layer_3_over(
         &mut scheme_colors,
         palette,
-        accent.filter(|_| under_accent.is_none()),
+        accent.filter(|_| under_accent.is_none() || palette.is_some()),
     );
     if let Some(os) = os {
         let inactive = os

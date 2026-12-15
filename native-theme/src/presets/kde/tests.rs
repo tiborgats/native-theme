@@ -4183,6 +4183,42 @@ fn a_tinted_file_s_accent_is_laid_once_over_the_untinted_view() {
     assert_eq!(theme.colors.selection.background, hex(0xe78b66));
 }
 
+/// Under a palette an explicit accent is laid over the palette whether or not the scheme's own
+/// file was found: the accent, the selection and the link are the same with the file and
+/// without it, and they are the accent's, not the palette's.
+#[test]
+fn an_explicit_accent_lies_over_a_palette_with_the_scheme_s_file_too() {
+    let accent = hex(0xe06030);
+    let resolve = |files: Vec<(Scheme, KdeSchemeFile)>| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                color_schemes: vec![((Scheme::Light, Contrast::Normal), unlike_breeze())],
+                kde_scheme_files: files,
+                scheme: Some(Scheme::Light),
+                ..SystemOverrides::default()
+            })
+            .with_palette(distinct_palette())
+            .with_accent(accent)
+            .resolve(&ThemeContext::light())
+    };
+    let with_file = resolve(vec![(
+        Scheme::Light,
+        KdeSchemeFile::new(unlike_breeze(), None, false),
+    )]);
+    let without_file = resolve(Vec::new());
+    assert_eq!(with_file.colors.accent, without_file.colors.accent);
+    assert_eq!(with_file.colors.selection, without_file.colors.selection);
+    assert_eq!(with_file.colors.link, without_file.colors.link);
+    assert_eq!(with_file.colors.accent.fill, accent);
+    let palette_alone = Theme::preset(Preset::KdeBreeze)
+        .with_palette(distinct_palette())
+        .resolve(&ThemeContext::light());
+    assert_ne!(
+        with_file.colors.selection.background,
+        palette_alone.colors.selection.background
+    );
+}
+
 /// The scheme's own file stands for the system's colours only where they are read for the
 /// context's contrast too: under a contrast the system states no colours for, an explicit accent
 /// is laid over the preset as it is without a system.
