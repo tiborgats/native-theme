@@ -193,6 +193,12 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131). As wide as the combo box wherever `combo_box.list` is stated | the same |
 | `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
 | `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
+| `MenuWidget::section` | `Option<MenuSection>`, non-exhaustive: `padding: Edges` (inside the item's width; the text and the line stand in it, the text centred), `min_height: f32`, `gap: f32` (from the text's advance to the line) | padding 6, 4, 2, 4; least height 28; gap 6 (K89, measured) | unstated: the separator's side margins, the item's vertical padding and least height, the separator's leading margin as the gap |
+| `MenuWidget::arrow_column` | `Option<[f32; 2]>`: the submenu arrow's column, its distance from the item's trailing edge and its width; the arrow centred in it | `[4, 20]` (K43) | unstated: the arrow is the row's last content |
+| `MenuWidget::label_inset` | `Option<f32>`: the label's distance from the item's leading edge in a menu none of whose items has an icon; `check_column`'s room is added to it | 16 (K41, K89: 35 with the check column) | unstated: the item's leading padding |
+| `ComboBoxWidget::edit_chevron` | an icon part with its query: an editable combo box's arrow, `HOVER` with the pointer on the arrow's column | #424447 / #dbdbdc at rest and with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed when disabled (K160, measured); pressed unstated | unstated: the field's text colour |
+| `ListWidget::icon_inset` | `Option<f32>`: a row's leading icon from the row's side, counted as the row's padding is | 6 in the default framed view: the icon at 5, a text-only row's text at 6 (K153, measured) | unstated: the icon stands at the row's padding |
+| `ListWidget::icon_text_gap` | `Option<f32>` | 7 in the default framed view (K154, measured) | unstated: the toolkit's own gap |
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | where both are stated, `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text, and above a footer its lower side is not applied (K136: "0 below where there are buttons"). Where either is unstated, one `panel.padding` goes round the whole dialog, as today |
 | `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
 | `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed. `Some(false)`: none; unstated: what the toolkit's own dialog does |
@@ -220,7 +226,9 @@ which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do 
 (K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
 takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look; what KWin does to a
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
-first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132); the line
+first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132) and of an
+unframed item view (K150); a row's text inset that gives way where the text lacks room (K151) and a row with an
+icon 2 px higher than one without (K154), which no field holds; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
 where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
@@ -327,8 +335,13 @@ By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 529
   exactly that name, the reader reports that face's weight, style and width; else the string's, as today (K100, K101).
   The name is the one Qt gets from fontconfig, its first `FC_STYLE`: on the Microsoft platform's records first, the
   WWS subfamily, else the typographic subfamily, else the subfamily, in English first; a variable font's named
-  instance counts as a face, with its own name, weight and width (fcfreetype.c at fontconfig 2.17.1,
-  qfontconfigdatabase.cpp at qtbase v6.11.0).
+  instance counts as a face, with its own name, weight and width. The family is one of the names Qt registers the
+  face under from fontconfig's `FC_FAMILY` list (the WWS family, else the typographic family, else the family, in
+  the same order, each name once, with its language): the first family with the first style; each further family
+  `FC_FAMILY[k]` in the first one's language whose `FC_STYLE[k]` (else the first style) differs from the first
+  style, with that style, as a face of its own (Noto Sans Light: "Noto Sans Light" with "Regular"); each other
+  further family, as another name of the first with the first style (fcfreetype.c at fontconfig 2.17.1,
+  qfontconfigdatabase.cpp `populateFromPattern` at qtbase v6.11.0).
 - **L151:** the other scheme's colours are read from the day's and the night's global theme only where
   `AutomaticLookAndFeel` is on, with the user's accent laid in (K102 to K104). With it off the two keys say what would
   be used, not what the user chose, and the other scheme stays Breeze's. The other global theme's icon theme goes
@@ -350,8 +363,17 @@ By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 529
  One rule decides dark or light
 everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. On KDE its answer is final,
 light where `kdeglobals` holds no window colour; on another desktop `kdeglobals` is asked after gsettings and answers
-only where it holds the key. Backlog 5727 is a unit
-of its own, as it holds several unlike things.
+only where it holds the key. Backlog 5727 holds three unlike things. (a) Item views: a table's cells and a row's
+icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30, K152;
+`ListWidget::icon_inset` 6 and `icon_text_gap` 7, the default framed view's, K153, K154, measured); an unframed
+view's first row one pixel more (K150), the text inset that gives way for a long text (K151) and a row with an icon
+2 px higher (K154) are not taken, as K132's pixel and K126's fade are not. (b) An explicit accent: Breeze's own scheme files have no
+`TintFactor` and no `TitlebarIsAccentColored` (K159), so nothing is tinted there; for a user's scheme that has one,
+the reader carries the scheme file's colours and the two keys (`SystemOverrides::kde_scheme_files`), and the builder
+lays the accent over them as Plasma's `applyScheme` does (K155 to K158). It is built with L151. (c) A palette: the
+Button set is `surface_bg` with `foreground`, and the alternate backgrounds of the View and the Window set are the
+set's background mixed 4 % towards `foreground`, the share Breeze's own alternates have (3.6 to 5.9 %, measured on
+BreezeLight.colors and BreezeDark.colors at breeze v6.8.4); a rule of the mapping, no platform's.
 
 **Font rendering** (backlog 31): on every Apply of its Fonts page KDE writes to `kdeglobals` `[General]`
 what the page shows (`XftAntialias`, `XftHintStyle`, `XftSubPixel`), and X11 programs get exactly these values.
