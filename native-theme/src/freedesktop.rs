@@ -26,6 +26,14 @@ const FREEDESKTOP_FRAME_DURATION_MS: u32 = 80;
 /// Spin duration for single-frame icons animated with rotation (1 second).
 const FREEDESKTOP_SPIN_DURATION_MS: u32 = 1000;
 
+/// The icon theme whose spinner is its still cog, turned: KDE's busy
+/// indicator turns `process-working-symbolic` (KDE spec §2.2; K68 of
+/// `docs/todo_v0.8.3_correct-values-facts/kde-more.md`).
+const BREEZE: &str = "breeze";
+
+/// One turn of Breeze's cog: 2000 ms, linear (K68).
+const BREEZE_SPIN_DURATION_MS: u32 = 2000;
+
 /// The themes listed by the `Inherits=` key of an `index.theme`'s
 /// `[Icon Theme]` group, in order.
 fn inherits(index: &str) -> Vec<&str> {
@@ -699,6 +707,8 @@ fn parse_sprite_sheet(svg_bytes: &[u8]) -> Option<Vec<Vec<u8>>> {
 /// Load the freedesktop loading spinner from the active icon theme.
 ///
 /// Strategy:
+/// 0. Where the theme is `breeze` or inherits from it: "process-working-symbolic"
+///    at size 22 -> Transform::Spin, one turn in 2000 ms, as KDE turns it
 /// 1. Try "process-working" (plain) at size 22 -- may be a sprite sheet -> Frames
 /// 2. If found but single-frame (parse_sprite_sheet returns None) -> Transform::Spin
 /// 3. Try "process-working-symbolic" at size 22 -- single frame -> Transform::Spin,
@@ -741,6 +751,14 @@ fn spinner_in_chain(
     chain: &[String],
     lookup_in_chain: impl Fn(&str, u16, &[String]) -> Option<PathBuf>,
 ) -> Option<AnimatedIcon> {
+    // Breeze, or a theme inheriting from it: its still cog, turned as KDE
+    // turns it, before the sheet of the first pass.
+    if chain.iter().any(|theme| theme == BREEZE)
+        && let Some(path) = lookup_in_chain("process-working-symbolic", 22, chain)
+    {
+        return spun_symbolic(&path, BREEZE_SPIN_DURATION_MS);
+    }
+
     // First pass: plain name (finds sprite sheets in animations/ dirs)
     if let Some(path) = lookup_in_chain("process-working", 22, chain) {
         let bytes = std::fs::read(&path).ok()?;
@@ -764,17 +782,23 @@ fn spinner_in_chain(
 
     // Second pass: symbolic name (always single frame)
     if let Some(path) = lookup_in_chain("process-working-symbolic", 22, chain) {
-        let bytes = normalize_gtk_symbolic(std::fs::read(&path).ok()?, "currentColor");
-        let spin_dur = NonZeroU32::new(FREEDESKTOP_SPIN_DURATION_MS)?;
-        return Some(AnimatedIcon::transform(
-            IconData::Svg(Cow::Owned(bytes)),
-            TransformAnimation::Spin {
-                duration_ms: spin_dur,
-            },
-        ));
+        return spun_symbolic(&path, FREEDESKTOP_SPIN_DURATION_MS);
     }
 
     None
+}
+
+/// The symbolic icon at `path`, its GTK foreground placeholders turned into
+/// `currentColor`, spun once per `duration_ms`; `None` where it cannot be
+/// read.
+fn spun_symbolic(path: &Path, duration_ms: u32) -> Option<AnimatedIcon> {
+    let bytes = normalize_gtk_symbolic(std::fs::read(path).ok()?, "currentColor");
+    Some(AnimatedIcon::transform(
+        IconData::Svg(Cow::Owned(bytes)),
+        TransformAnimation::Spin {
+            duration_ms: NonZeroU32::new(duration_ms)?,
+        },
+    ))
 }
 
 /// The GTK symbolic icon foreground placeholder colors.
@@ -1907,6 +1931,51 @@ mod tests {
             svg.contains(r#"fill="currentColor""#) && !svg.contains("#2e3436"),
             "{svg}"
         );
+    }
+
+    /// Where `breeze` is in the chain the still cog wins over the sheet and
+    /// turns once in 2000 ms; another theme keeps the sheet's first pass.
+    #[test]
+    fn breeze_s_spinner_is_its_cog_turned_in_two_seconds() {
+        let dir = std::env::temp_dir().join(format!(
+            "native-theme-breeze-spinner-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cog = dir.join("process-working-symbolic.svg");
+        let sheet = dir.join("process-working.svg");
+        std::fs::write(
+            &cog,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><path d="M0 0h22v22H0z"/></svg>"##,
+        )
+        .unwrap();
+        std::fs::write(
+            &sheet,
+            r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 44"><path d="M0 0h22v44H0z"/></svg>"##,
+        )
+        .unwrap();
+        let lookup = |name: &str, _: u16, _: &[String]| match name {
+            "process-working-symbolic" => Some(cog.clone()),
+            "process-working" => Some(sheet.clone()),
+            _ => None,
+        };
+        let breeze_dark =
+            spinner_in_chain(&["breeze-dark".to_string(), "breeze".to_string()], lookup);
+        let other = spinner_in_chain(&["oxygen".to_string()], lookup);
+        let _ = std::fs::remove_dir_all(&dir);
+        let Some(AnimatedIcon::Transform(cog)) = breeze_dark else {
+            panic!("Breeze's spinner is not a turned icon: {breeze_dark:?}");
+        };
+        assert_eq!(
+            cog.animation(),
+            &TransformAnimation::Spin {
+                duration_ms: NonZeroU32::new(2000).unwrap()
+            }
+        );
+        let Some(AnimatedIcon::Frames(frames)) = other else {
+            panic!("another theme's spinner is not the sheet's frames: {other:?}");
+        };
+        assert_eq!(frames.frames().len(), 2);
     }
 
     #[test]

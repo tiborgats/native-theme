@@ -5,6 +5,7 @@ use std::fmt;
 use std::borrow::Cow;
 
 use crate::Color;
+use crate::ResolvedTheme;
 pub use crate::animated::{
     AnimatedIcon, EmptyFrameListError, FrameList, FramesData, TransformAnimation, TransformData,
 };
@@ -264,6 +265,86 @@ pub struct FreedesktopLoader<'a> {
     fg_color: Option<[u8; 3]>,
     #[allow(dead_code)]
     theme: Option<&'a str>,
+    #[allow(dead_code)]
+    scheme_colors: Option<IconColors>,
+}
+
+/// The colours of the classes of an SVG icon's `current-color-scheme` style
+/// sheet, as Breeze's icons carry it (`.ColorScheme-Text` and the others);
+/// `None`: the class keeps the colour the file gives it.
+///
+/// Two values are equal, and hash the same, where every colour has the same
+/// 8-bit sRGB value: the value a style sheet is written with.
+#[derive(Clone, Copy, Debug, Default)]
+#[non_exhaustive]
+pub struct IconColors {
+    /// `ColorScheme-Text`.
+    pub text: Option<Color>,
+    /// `ColorScheme-Background`.
+    pub background: Option<Color>,
+    /// `ColorScheme-Highlight`.
+    pub highlight: Option<Color>,
+    /// `ColorScheme-HighlightedText`.
+    pub highlighted_text: Option<Color>,
+    /// `ColorScheme-Accent`.
+    pub accent: Option<Color>,
+    /// `ColorScheme-PositiveText`.
+    pub positive_text: Option<Color>,
+    /// `ColorScheme-NeutralText`.
+    pub neutral_text: Option<Color>,
+    /// `ColorScheme-NegativeText`.
+    pub negative_text: Option<Color>,
+}
+
+impl IconColors {
+    /// The colours of `theme`'s roles, as KDE's icon loader takes them from
+    /// the palette in the normal state: the text and the background the
+    /// window's, the highlight and its text the selection's, the accent its
+    /// fill, and the positive, neutral and negative text the standalone
+    /// colours of success, warning and error.
+    #[must_use]
+    pub fn from_theme(theme: &ResolvedTheme) -> Self {
+        let colors = &theme.colors;
+        Self {
+            text: colors.window.foreground,
+            background: colors.window.background,
+            highlight: Some(colors.selection.background),
+            highlighted_text: Some(colors.selection.foreground),
+            accent: Some(colors.accent.fill),
+            positive_text: colors.success.standalone,
+            neutral_text: colors.warning.standalone,
+            negative_text: colors.error.standalone,
+        }
+    }
+
+    /// Each colour as the 8-bit sRGB value a style sheet is written with.
+    fn written(&self) -> [Option<[u8; 4]>; 8] {
+        [
+            self.text,
+            self.background,
+            self.highlight,
+            self.highlighted_text,
+            self.accent,
+            self.positive_text,
+            self.neutral_text,
+            self.negative_text,
+        ]
+        .map(|color| color.map(Color::to_srgb8))
+    }
+}
+
+impl PartialEq for IconColors {
+    fn eq(&self, other: &Self) -> bool {
+        self.written() == other.written()
+    }
+}
+
+impl Eq for IconColors {}
+
+impl std::hash::Hash for IconColors {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.written().hash(state);
+    }
 }
 
 /// What a [`FreedesktopLoader`] looks up.
@@ -323,6 +404,7 @@ impl<'a> FreedesktopLoader<'a> {
             size: 24,
             fg_color: None,
             theme: None,
+            scheme_colors: None,
         }
     }
 
@@ -345,6 +427,15 @@ impl<'a> FreedesktopLoader<'a> {
     /// alpha is ignored, as in [`Self::color`].
     pub fn color_opt(mut self, color: Option<Color>) -> Self {
         self.fg_color = color.map(rgb);
+        self
+    }
+
+    /// Set the colours of the classes of an SVG icon's
+    /// `current-color-scheme` style sheet, usually
+    /// [`IconColors::from_theme`] of the theme the icon is drawn in. Not yet
+    /// applied: the icon loads as without them.
+    pub fn scheme_colors(mut self, colors: IconColors) -> Self {
+        self.scheme_colors = Some(colors);
         self
     }
 
@@ -396,15 +487,20 @@ impl<'a> FreedesktopLoader<'a> {
                     self.size,
                     self.fg_color,
                 ),
-                Wanted::Id(IconId::Role(role)) => {
-                    let name = icon_name(role, IconSet::Freedesktop)?;
-                    crate::freedesktop::load_freedesktop_icon_by_name(
-                        name,
+                Wanted::Id(IconId::Role(role)) => match types::freedesktop_names(role) {
+                    Some(names) => crate::freedesktop::load_freedesktop_icon_by_names(
+                        names,
                         theme?,
                         self.size,
                         self.fg_color,
-                    )
-                }
+                    ),
+                    None => crate::freedesktop::load_freedesktop_icon_by_name(
+                        icon_name(role, IconSet::Freedesktop)?,
+                        theme?,
+                        self.size,
+                        self.fg_color,
+                    ),
+                },
                 Wanted::Id(IconId::Name(name)) => {
                     crate::freedesktop::load_freedesktop_icon_by_name(
                         name,
@@ -438,9 +534,10 @@ impl<'a> FreedesktopLoader<'a> {
     /// [`Self::load`], for the first icon that `accept` passes: an icon the loader
     /// finds and `accept` refuses is passed over for the next one this loader would
     /// come to, in its own order and in the same theme and the themes it inherits
-    /// from, never another. By names ([`Self::any`]): theme by theme, each name as
-    /// `<name>-symbolic`, then as itself. By a name, or a role's name: the symbolic
-    /// form through the whole chain, then the plain name. A custom
+    /// from, never another. By names ([`Self::any`]), and by a role that has several
+    /// (`StatusBusy`, `StatusCheck`): theme by theme, each name as
+    /// `<name>-symbolic`, then as itself. By a name, or a role's one name: the
+    /// symbolic form through the whole chain, then the plain name. A custom
     /// [`IconProvider`]: its freedesktop name so, then its own SVG.
     ///
     /// For a caller that can use only some icons (a toolkit that draws an icon
@@ -474,16 +571,22 @@ impl<'a> FreedesktopLoader<'a> {
                     self.fg_color,
                     &mut accept,
                 ),
-                Wanted::Id(IconId::Role(role)) => {
-                    let name = icon_name(role, IconSet::Freedesktop)?;
-                    crate::freedesktop::load_freedesktop_icon_by_name_where(
-                        name,
+                Wanted::Id(IconId::Role(role)) => match types::freedesktop_names(role) {
+                    Some(names) => crate::freedesktop::load_freedesktop_icon_by_names_where(
+                        names,
                         theme?,
                         self.size,
                         self.fg_color,
                         &mut accept,
-                    )
-                }
+                    ),
+                    None => crate::freedesktop::load_freedesktop_icon_by_name_where(
+                        icon_name(role, IconSet::Freedesktop)?,
+                        theme?,
+                        self.size,
+                        self.fg_color,
+                        &mut accept,
+                    ),
+                },
                 Wanted::Id(IconId::Name(name)) => {
                     crate::freedesktop::load_freedesktop_icon_by_name_where(
                         name,
@@ -1620,6 +1723,70 @@ pub fn list_freedesktop_themes() -> Vec<String> {
 // =============================================================================
 // Tests
 // =============================================================================
+
+#[cfg(test)]
+mod icon_colors_tests {
+    use super::*;
+    use crate::{Preset, Theme};
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    fn hash(colors: &IconColors) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        colors.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    #[test]
+    fn the_classes_take_the_theme_s_roles() {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+        let colors = IconColors::from_theme(&theme);
+        assert_eq!(colors.text, theme.colors.window.foreground);
+        assert_eq!(colors.background, theme.colors.window.background);
+        assert_eq!(colors.highlight, Some(theme.colors.selection.background));
+        assert_eq!(
+            colors.highlighted_text,
+            Some(theme.colors.selection.foreground)
+        );
+        assert_eq!(colors.accent, Some(theme.colors.accent.fill));
+        assert_eq!(colors.positive_text, theme.colors.success.standalone);
+        assert_eq!(colors.neutral_text, theme.colors.warning.standalone);
+        assert_eq!(colors.negative_text, theme.colors.error.standalone);
+    }
+
+    #[test]
+    fn colours_written_alike_are_equal_and_hash_alike() {
+        let red = IconColors {
+            text: Some(Color::rgb(1.0, 0.0, 0.0)),
+            ..IconColors::default()
+        };
+        let nearly_red = IconColors {
+            text: Some(Color::rgb(0.999_9, 0.0, 0.0)),
+            ..IconColors::default()
+        };
+        let green = IconColors {
+            text: Some(Color::rgb(0.0, 1.0, 0.0)),
+            ..IconColors::default()
+        };
+        assert_eq!(red, nearly_red);
+        assert_eq!(hash(&red), hash(&nearly_red));
+        assert_ne!(red, green);
+        assert_ne!(red, IconColors::default());
+    }
+
+    #[test]
+    fn the_scheme_colours_change_nothing_yet() {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
+        let plain = FreedesktopLoader::new(IconRole::ActionCopy)
+            .theme("breeze")
+            .load();
+        let coloured = FreedesktopLoader::new(IconRole::ActionCopy)
+            .theme("breeze")
+            .scheme_colors(IconColors::from_theme(&theme))
+            .load();
+        assert_eq!(plain, coloured);
+    }
+}
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

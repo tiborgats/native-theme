@@ -3,6 +3,21 @@
 use super::WidgetOrigin;
 use crate::color::Color;
 
+/// What a spinner is drawn as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum SpinnerKind {
+    /// A turning arc.
+    Arc,
+    /// The icon theme's busy icon (`IconRole::StatusBusy`), turned.
+    Icon,
+}
+
 /// A spinner, the indeterminate busy indicator.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -10,6 +25,8 @@ use crate::color::Color;
 pub struct SpinnerWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
+    /// What it is drawn as; `None` where no source states it.
+    pub kind: Option<SpinnerKind>,
     /// The arc's colour.
     pub color: Color,
     /// The outer diameter, in logical pixels.
@@ -18,6 +35,9 @@ pub struct SpinnerWidget {
     pub min_diameter: f32,
     /// The arc's stroke width, in logical pixels.
     pub stroke_width: f32,
+    /// The side of the square the spinner stands in, in logical pixels;
+    /// `None` where no source states it.
+    pub room: Option<f32>,
     /// The period of one turn, in milliseconds; `None` where no source states
     /// it.
     pub period_ms: Option<u32>,
@@ -35,16 +55,18 @@ impl SpinnerWidget {
     ) -> Self {
         Self {
             origin,
+            kind: None,
             color,
             diameter,
             min_diameter,
             stroke_width,
+            room: None,
             period_ms,
         }
     }
 
     /// A spinner that states nothing: the colour and sizes their types'
-    /// defaults, no period.
+    /// defaults, no kind, no room, no period.
     pub(crate) fn unstated(origin: WidgetOrigin) -> Self {
         Self::new(
             origin,
