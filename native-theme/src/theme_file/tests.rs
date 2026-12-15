@@ -695,7 +695,8 @@ fn patch_round_trips() -> TestResult {
     Ok(())
 }
 
-/// Every key KDE spec §2 adds, read from a theme file and applied.
+/// Every key KDE spec §2 adds, read from a theme file and applied, each
+/// with a value its base does not state.
 const NEW_KEYS: &str = r##"
 name = "new keys"
 base = "kde-breeze"
@@ -704,33 +705,32 @@ base = "kde-breeze"
 composition_underline = { kind = "underline", thickness = 1.0 }
 
 [colors]
-spelling_error = "#ff0000"
+spelling_error = "#00ff00"
 
 [layout]
 scroll_edge_fade = true
 scroll_chaining = false
-overscroll = false
+overscroll = true
 
 [marks]
 check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
 mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 
 [timings]
-tooltip_reshow_delay_ms = 20
-tooltip_linger_ms = 300
+tooltip_reshow_delay_ms = 30
+tooltip_linger_ms = 400
 
 [widgets.dialog]
 entrance_distance = 8.0
-entrance_transition = { duration_ms = 200, delay_ms = 0, timing = "quad_in_out" }
-placement = "centered"
-button_icons = true
+entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" }
+button_icons = false
 header_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
 footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
 area_line = { width = 1.0, color = "#00ff00" }
 close_button = false
 
 [widgets.menu]
-check_style = "indicator"
+check_style = "mark"
 check_column = [20.0, 4.0]
 submenu_offset = [-3.0, 0.0]
 section_label.color = "#0000ff"
@@ -738,29 +738,29 @@ section_label.color = "#0000ff"
 [widgets.list]
 grid_shown = false
 alternate_rows = true
-ascending_arrow_up = true
+ascending_arrow_up = false
 
 [widgets.sidebar]
 width = 200.0
 
 [widgets.toolbar]
-button_takes_focus = false
+button_takes_focus = true
 
 [widgets.combo_box]
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
-max_rows = 10
+max_rows = 7
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
 
 [widgets.segmented_control]
-segment_gap = -1.0
+segment_gap = -2.0
 
 [widgets.tooltip]
 glides = true
 
 [widgets.spinner]
-kind = "icon"
+kind = "arc"
 room = 2.0
 
 [widgets.progress_bar]
@@ -778,10 +778,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
             thickness: Some(1.0),
         })
     );
-    assert_eq!(resolved.colors.spelling_error, Some(RED));
+    assert_eq!(resolved.colors.spelling_error, Some(GREEN));
     assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
     assert_eq!(resolved.layout.scroll_chaining, Some(false));
-    assert_eq!(resolved.layout.overscroll, Some(false));
+    assert_eq!(resolved.layout.overscroll, Some(true));
     assert_eq!(
         resolved.marks.check,
         Some(MarkShape::Lines {
@@ -803,21 +803,20 @@ fn every_new_key_reads_and_applies() -> TestResult {
             .marks
             .arrow
     );
-    assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(20));
-    assert_eq!(resolved.timings.tooltip_linger_ms, Some(300));
+    assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(30));
+    assert_eq!(resolved.timings.tooltip_linger_ms, Some(400));
 
     let dialog = &resolved.dialog;
     assert_eq!(dialog.entrance_distance, Some(8.0));
     assert_eq!(
         dialog.entrance_transition,
         Some(Transition {
-            duration_ms: 200,
+            duration_ms: 250,
             delay_ms: 0,
             timing: Timing::QuadInOut,
         })
     );
-    assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
-    assert_eq!(dialog.button_icons, Some(true));
+    assert_eq!(dialog.button_icons, Some(false));
     assert_eq!(dialog.header_padding, Some(Edges::new(1.0, 2.0, 3.0, 4.0)));
     assert_eq!(dialog.footer_padding, Some(Edges::new(4.0, 3.0, 2.0, 1.0)));
     assert_eq!(
@@ -831,21 +830,21 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(dialog.close_button, Some(false));
 
     let menu = &resolved.menu;
-    assert_eq!(menu.check_style, Some(MenuCheckStyle::Indicator));
+    assert_eq!(menu.check_style, Some(MenuCheckStyle::Mark));
     assert_eq!(menu.check_column, Some([20.0, 4.0]));
     assert_eq!(menu.submenu_offset, Some([-3.0, 0.0]));
     assert_eq!(menu.section_label.color, BLUE);
 
     assert_eq!(resolved.list.grid_shown, Some(false));
     assert_eq!(resolved.list.alternate_rows, Some(true));
-    assert_eq!(resolved.list.ascending_arrow_up, Some(true));
+    assert_eq!(resolved.list.ascending_arrow_up, Some(false));
     assert_eq!(resolved.sidebar.width, Some(200.0));
-    assert_eq!(resolved.toolbar.button_takes_focus, Some(false));
+    assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
         resolved.combo_box.row_padding,
         Some(Edges::new(2.0, 6.0, 2.0, 6.0))
     );
-    assert_eq!(resolved.combo_box.max_rows, Some(10));
+    assert_eq!(resolved.combo_box.max_rows, Some(7));
     assert_eq!(
         resolved
             .combo_box
@@ -853,13 +852,62 @@ fn every_new_key_reads_and_applies() -> TestResult {
             .padding,
         Edges::new(-1.0, 0.0, -1.0, 0.0)
     );
-    assert_eq!(resolved.segmented_control.segment_gap, Some(-1.0));
+    assert_eq!(resolved.segmented_control.segment_gap, Some(-2.0));
     assert_eq!(resolved.tooltip.glides, Some(true));
-    assert_eq!(resolved.spinner.kind, Some(SpinnerKind::Icon));
+    assert_eq!(resolved.spinner.kind, Some(SpinnerKind::Arc));
     assert_eq!(resolved.spinner.room, Some(2.0));
     assert_eq!(
         resolved.progress_bar.indeterminate_stripes,
         Some(ProgressStripes::new(10.0, RED))
+    );
+
+    let base = Theme::preset(Preset::KdeBreeze).resolve_current();
+    macro_rules! differs_from_base {
+        ($($field:ident).+) => {
+            assert_ne!(
+                resolved.$($field).+,
+                base.$($field).+,
+                "the file's {} is its base's",
+                stringify!($($field).+)
+            );
+        };
+    }
+    differs_from_base!(typography.composition_underline);
+    differs_from_base!(colors.spelling_error);
+    differs_from_base!(layout.scroll_edge_fade);
+    differs_from_base!(layout.scroll_chaining);
+    differs_from_base!(layout.overscroll);
+    differs_from_base!(marks.check);
+    differs_from_base!(marks.mixed);
+    differs_from_base!(timings.tooltip_reshow_delay_ms);
+    differs_from_base!(timings.tooltip_linger_ms);
+    differs_from_base!(dialog.entrance_distance);
+    differs_from_base!(dialog.entrance_transition);
+    differs_from_base!(dialog.button_icons);
+    differs_from_base!(dialog.header_padding);
+    differs_from_base!(dialog.footer_padding);
+    differs_from_base!(dialog.area_line);
+    differs_from_base!(dialog.close_button);
+    differs_from_base!(menu.check_style);
+    differs_from_base!(menu.check_column);
+    differs_from_base!(menu.submenu_offset);
+    differs_from_base!(menu.section_label.color);
+    differs_from_base!(list.grid_shown);
+    differs_from_base!(list.alternate_rows);
+    differs_from_base!(list.ascending_arrow_up);
+    differs_from_base!(sidebar.width);
+    differs_from_base!(toolbar.button_takes_focus);
+    differs_from_base!(combo_box.row_padding);
+    differs_from_base!(combo_box.max_rows);
+    differs_from_base!(segmented_control.segment_gap);
+    differs_from_base!(tooltip.glides);
+    differs_from_base!(spinner.kind);
+    differs_from_base!(spinner.room);
+    differs_from_base!(progress_bar.indeterminate_stripes);
+    let list = StyleQuery::new(WidgetState::NONE);
+    assert_ne!(
+        resolved.combo_box.list(list).padding,
+        base.combo_box.list(list).padding
     );
 
     let sections = NEW_KEYS
@@ -871,6 +919,27 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
     let json = serde_json::to_string(&patch)?;
     assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, patch, "{json}");
+    Ok(())
+}
+
+/// A dialog's placement, its one variant, read onto a base that leaves it
+/// unstated.
+#[test]
+fn a_dialog_s_placement_reads_and_applies() -> TestResult {
+    const PLACEMENT: &str =
+        "name = \"placement\"\nbase = \"adwaita\"\n\n[widgets.dialog]\nplacement = \"centered\"\n";
+    assert_eq!(
+        Theme::preset(Preset::Adwaita)
+            .resolve_current()
+            .dialog
+            .placement,
+        None
+    );
+    let resolved = Theme::from_toml(PLACEMENT)?.resolve_current();
+    assert_eq!(resolved.dialog.placement, Some(DialogPlacement::Centered));
+    let patch = ThemePatch::from_toml("[widgets.dialog]\nplacement = \"centered\"\n")?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
     Ok(())
 }
 
