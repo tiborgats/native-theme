@@ -12,7 +12,14 @@
 #   - Xvfb at 1 with the application's own scale_factor 1.5;
 #   - a hidden kwin_wayland (`--virtual`) at 1.25, rescaled to 2 by
 #     kscreen-doctor while the window is open, where the machine has
-#     kwin_wayland; skipped with a message where it has not.
+#     kwin_wayland and kscreen-doctor; skipped with a message where it has
+#     not. The hidden kwin gets a socket of its own (`--socket`) and a
+#     session bus of its own (dbus-run-session), and the example and
+#     kscreen-doctor run with WAYLAND_DISPLAY set to that socket
+#     explicitly, libkscreen's backend in their own process, so nothing of
+#     the run reaches the user's desktop. The run is refused where the
+#     socket cannot be set apart or there is no dbus-run-session, and its
+#     session refuses to go on where the socket is not there.
 # Prints a line per run and exits non-zero when any run misses or fails.
 #
 #   scripts/check_window_scale_iced.sh
@@ -55,18 +62,38 @@ x11 1.25 --expect 1.25
 x11 2 --expect 2
 x11 1 --expect 1.5 --app-scale 1.5
 
-if command -v kwin_wayland >/dev/null; then
+socket="native-theme-window-scale-$$"
+if ! command -v kwin_wayland >/dev/null; then
+    echo "== kwin_wayland is not installed: the Wayland run is skipped"
+elif ! command -v kscreen-doctor >/dev/null; then
+    echo "== kscreen-doctor is not installed: the Wayland run is skipped"
+elif ! command -v dbus-run-session >/dev/null; then
+    echo "== no dbus-run-session: the Wayland run is refused, as kscreen-doctor would reach the user's session bus"
+    failed+=("kwin_wayland: no session bus of its own")
+elif [ "$socket" = "${WAYLAND_DISPLAY:-}" ] || [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    echo "== the hidden kwin's socket cannot be set apart from the user's: the Wayland run is refused"
+    failed+=("kwin_wayland: no socket of its own")
+else
     work=$(mktemp -d) || exit 1
     session="$work/session.sh"
     status="$work/status"
-    # kwin_wayland starts the session with its own WAYLAND_DISPLAY and
-    # exits after it; the session sets the virtual output's scale (kwin's
-    # `--scale` leaves a virtual output at 1), opens the window at 1.25,
-    # changes the scale to 2 while it is open, and keeps the example's exit
-    # status.
+    # kwin_wayland starts the session and exits after it. The session sets
+    # WAYLAND_DISPLAY to the hidden kwin's socket itself and refuses to go
+    # on unless that socket is there; then it sets the virtual output's
+    # scale (kwin's `--scale` leaves a virtual output at 1), opens the
+    # window at 1.25, changes the scale to 2 while it is open, and keeps
+    # the example's exit status.
     cat >"$session" <<EOF
 #!/bin/sh
 unset DISPLAY
+WAYLAND_DISPLAY="$socket"
+KSCREEN_BACKEND_INPROCESS=1
+export WAYLAND_DISPLAY KSCREEN_BACKEND_INPROCESS
+if [ ! -S "$XDG_RUNTIME_DIR/$socket" ]; then
+    echo "no socket $XDG_RUNTIME_DIR/$socket: refused" >"$work/app.log"
+    echo 1 > "$status"
+    exit 1
+fi
 output=\$(kscreen-doctor -o 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '/^Output:/ { print \$3; exit }')
 kscreen-doctor "output.\$output.scale.1.25" >/dev/null 2>&1
 "$bin" --expect 1.25,2 >"$work/app.log" 2>&1 &
@@ -77,23 +104,21 @@ wait \$app
 echo \$? > "$status"
 EOF
     chmod +x "$session"
-    echo "== kwin_wayland --virtual at 1.25, then 2 while the window is open: --expect 1.25,2"
-    if ! command -v kscreen-doctor >/dev/null; then
-        echo "kscreen-doctor is not installed: the Wayland run is skipped"
-    else
-        timeout 180 kwin_wayland --virtual --no-lockscreen --no-global-shortcuts \
-            --socket "native-theme-window-scale-$$" --width 1024 --height 768 \
-            --exit-with-session "$session" >"$work/kwin.log" 2>&1
-        grep '^screenshot' "$work/app.log" 2>/dev/null
-        if [ "$(cat "$status" 2>/dev/null)" != 0 ]; then
-            echo "kwin_wayland's log:"
-            tail -n 20 "$work/kwin.log"
-            failed+=("kwin_wayland at 1.25, then 2")
-        fi
+    echo "== kwin_wayland --virtual on its own socket $socket at 1.25, then 2 while the window is open: --expect 1.25,2"
+    # The private bus's daemon, which starts any service a client asks
+    # for, has the hidden socket as its WAYLAND_DISPLAY too.
+    env -u DISPLAY WAYLAND_DISPLAY="$socket" KSCREEN_BACKEND_INPROCESS=1 \
+        timeout 180 dbus-run-session -- kwin_wayland --virtual --no-lockscreen \
+        --no-global-shortcuts --socket "$socket" --width 1024 --height 768 \
+        --exit-with-session "$session" >"$work/kwin.log" 2>&1
+    grep '^screenshot' "$work/app.log" 2>/dev/null
+    if [ "$(cat "$status" 2>/dev/null)" != 0 ]; then
+        echo "kwin_wayland's log:"
+        tail -n 20 "$work/kwin.log"
+        tail -n 5 "$work/app.log" 2>/dev/null
+        failed+=("kwin_wayland at 1.25, then 2")
     fi
     rm -rf "$work"
-else
-    echo "== kwin_wayland is not installed: the Wayland run is skipped"
 fi
 
 if [ ${#failed[@]} -gt 0 ]; then
