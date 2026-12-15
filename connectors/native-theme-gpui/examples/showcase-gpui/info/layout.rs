@@ -2176,9 +2176,7 @@ pub fn scroll_area(t: &Theme, styled: bool, items: usize, native: Option<&NtThem
 /// The scrollable area under the installed 0.8.0 theme `r`, drawn by the
 /// connector's `widgets::scroll_area`; `t` is gpui-component's theme.
 fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
-    let s = &r.scrollbar;
-    let thumb = |state: WidgetState, home: &'static str| fill_of(&s.thumb(state), home);
-    let room = if s.overlay_mode {
+    let room = if r.scrollbar.overlay_mode {
         "scrollbar.overlay_mode is true: the bar lies over the content, at its right edge (the left right to left)".to_string()
     } else {
         "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper)".to_string()
@@ -2191,20 +2189,27 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         .colors(stated_claim(
             "track",
             "scrollbar.track(NONE).fill",
-            fill_of(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill"),
+            fill_of(
+                &r.scrollbar.track(WidgetState::NONE),
+                "scrollbar.track(NONE).fill",
+            ),
             "showcase",
         ))
         .colors(stated_claim(
             "handle",
             "scrollbar.thumb(UNFOCUSED_VIEW).fill",
-            thumb(WidgetState::UNFOCUSED_VIEW, "scrollbar.thumb(UNFOCUSED_VIEW).fill"),
+            fill_of(
+                &r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW),
+                "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+            ),
             "showcase",
         ))
         .colors(stated_claim(
             "handle, the pointer on the bar",
             "scrollbar.thumb(UNFOCUSED_VIEW|HOVER_WITHIN).fill",
-            thumb(
-                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER_WITHIN,
+            fill_of(
+                &r.scrollbar
+                    .thumb(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER_WITHIN),
                 "scrollbar.thumb(UNFOCUSED_VIEW|HOVER_WITHIN).fill",
             ),
             "showcase",
@@ -2212,8 +2217,8 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         .colors(stated_claim(
             "handle under the pointer",
             "scrollbar.thumb(UNFOCUSED_VIEW|HOVER).fill",
-            thumb(
-                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER,
+            fill_of(
+                &r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER),
                 "scrollbar.thumb(UNFOCUSED_VIEW|HOVER).fill",
             ),
             "showcase",
@@ -2221,8 +2226,8 @@ fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
         .colors(stated_claim(
             "handle held",
             "scrollbar.thumb(UNFOCUSED_VIEW|PRESSED).fill",
-            thumb(
-                WidgetState::UNFOCUSED_VIEW | WidgetState::PRESSED,
+            fill_of(
+                &r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW | WidgetState::PRESSED),
                 "scrollbar.thumb(UNFOCUSED_VIEW|PRESSED).fill",
             ),
             "showcase",

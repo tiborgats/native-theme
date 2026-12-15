@@ -4734,7 +4734,8 @@ fn reach(start: String, table: &[(String, String)]) -> String {
 /// whole (`(inspector.rs)`), each 0.8.0 builder or variant of the connector
 /// (`geometry::name`, `variants::name`, read in `mapping/builders.rs`
 /// where its body is, else in its own module) and
-/// each connector control (`widgets::Name`, its file), as (the route, its
+/// each connector control or function (`widgets::Name`, `widgets::name`,
+/// the file that declares it), as (the route, its
 /// code). A function's code is what it [`reach`]es in `table`. A route this
 /// cannot find is listed with no code.
 fn how_routes(
@@ -4797,7 +4798,11 @@ fn how_routes(
         }
     }
     for name in paths_after(text, "widgets") {
-        let declared = format!("pub struct {name}");
+        let declared = if name.starts_with(char::is_uppercase) {
+            format!("pub struct {name}")
+        } else {
+            format!("pub fn {name}")
+        };
         let body = widgets
             .iter()
             .find(|(_, code)| {

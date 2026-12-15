@@ -573,6 +573,49 @@ fn the_scroll_area_scrolls_inside_its_frame(cx: &mut TestAppContext) {
     );
 }
 
+/// The Layout page's scroll area draws the connector's handle at rest
+/// under kde-breeze, in `scrollbar.thumb(UNFOCUSED_VIEW).fill`, inside its
+/// frame, at the top of the bar's strip.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_scroll_areas_handle_shows_at_rest(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Layout);
+    cx.simulate_scale_factor_change(1.0);
+    for _ in 0..2 {
+        cx.run_until_parked();
+        draw(&mut cx);
+    }
+    let fill = theme(&mut cx, &showcase).and_then(|r| {
+        native_theme_gpui::fill_of(
+            &r.scrollbar.thumb(native_theme::WidgetState::UNFOCUSED_VIEW),
+            "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+        )
+        .ok()
+        .flatten()
+    });
+    assert!(fill.is_some(), "kde-breeze states no handle fill at rest");
+    let Some(fill) = fill else { return };
+    let frame = bounds_of(&mut cx, "layout-scroll-area-frame");
+    let scale = cx.update(|window, _| window.scale_factor());
+    let inside = frame.scale(scale);
+    let handles: Vec<_> = quads_filled(&mut cx, fill)
+        .into_iter()
+        .filter(|q| {
+            q.origin.x >= inside.origin.x
+                && q.origin.y >= inside.origin.y
+                && q.origin.x + q.size.width <= inside.origin.x + inside.size.width
+                && q.origin.y + q.size.height <= inside.origin.y + inside.size.height
+        })
+        .collect();
+    assert!(
+        !handles.is_empty(),
+        "no quad filled {fill:?} inside the scroll area's frame {inside:?}; thumb at {:?}",
+        cx.debug_bounds("native-scroll-bar-vertical-thumb")
+    );
+}
+
 /// The Data page's table scrolls under the connector's bars (G6, Q3): where
 /// the theme's bar is no overlay (kde-breeze, its text at scale 2 so that
 /// the five rows overflow), the table is laid out its groove's width

@@ -2946,11 +2946,6 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         &["splitter.handle(HOVER).fill"],
         "gpui: the line under the pointer (widgets::splitter_handle), and gpui-base's while dragged (base_layer::resizable_theme)",
     ),
-    (
-        "",
-        &["splitter.handle(PRESSED).fill"],
-        "gpui: the line from a press through the drag (widgets::splitter_handle)",
-    ),
     // --- status_bar: upstream's StatusBar, demo::status_bar -----------------------
     (
         "",
