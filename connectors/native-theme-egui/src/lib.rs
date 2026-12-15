@@ -100,6 +100,7 @@ mod mapping_doc;
 mod mapping_tests;
 mod plugin;
 mod roles;
+mod shadow;
 mod style;
 #[cfg(test)]
 mod style_diff;
@@ -114,6 +115,7 @@ pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use mapping::*;
 pub use plugin::{focus_by_key, register_focus_shape};
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
+pub use shadow::{Under, corners_of, shadow_shape};
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};
