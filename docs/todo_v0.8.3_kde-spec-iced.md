@@ -94,9 +94,11 @@ query, or from a style function's `Background` and `Border` with a part's shadow
 - **The shadow's strength.** For each pixel round the box the Gaussian's formula gives every layer's strength: along one axis in
   closed form, across rounded corners summed. The layers are laid over each other into one colour and one alpha, and the part's
   box, with its rounded corners, is cut out. A pixel the box's edge crosses, which the box covers by a share `c`, holds the
-  outer layers' alpha `a` times `(1 − c) / (1 − c·f)` under a fill of alpha `f`, so that once the fill is laid over it the
-  pixel holds `f·c + a·(1 − c)`, the two mixed by their areas (shared part §4: no shadow under the box); with no fill
-  `a·(1 − c)`, under an opaque fill `a`. Inner layers are the same, cut to the inside and painted after the fill. No layer is
+  outer layers' alpha `a` times `(1 − c) / (1 − c·O)`, `O` the alpha of everything drawn over the covered share,
+  composited: the fill's `f` (0 without a fill), and where the stroke covers the pixel `O = 1 − (1 − f)(1 − σ)`, `σ` the
+  stroke's alpha (on the translucent-outline path, where the fill ends at the band, the stroke's alone). Once they are laid
+  over it the pixel holds `O·c + a·(1 − c)`, the two mixed by their areas (shared part §4: no shadow under the box); with
+  nothing over it `a·(1 − c)`, under an opaque fill or stroke `a`. Inner layers are the same, cut to the inside and painted after the fill. No layer is
   drawn where the theme states that there is none (the bit `SHADOWS` set and no list). Where it states nothing, a box of ours
   has no shadow, as iced's container.
 - **How it is drawn is decided by the plan's T3,** the first step of this unit, between two ways:

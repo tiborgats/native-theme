@@ -728,8 +728,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   box-shadow on `wgpu` and `tiny-skia` alike, through iced's default feature
   `web-colors` (without it `wgpu` blends in linear light and misses by
   more); and a translucent outline with its fill beside it, never under it.
-  A pixel the box's edge crosses holds the fill and the shadow mixed by the
-  areas they cover in it, as the shadow lies under no part of the box. It
+  A pixel the box's edge crosses holds the fill and the line over it and
+  the shadow mixed by the areas they cover in it, as the shadow lies under
+  no part of the box (a line on one side alone counts as none there). It
   needs the window's scale (`window_scale`): a tree not wrapped, or a scale
   of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 24
   steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow

@@ -655,6 +655,66 @@ fn a_side_meeting_a_rounded_corner_draws_no_line() -> Result<(), Unmapped> {
     Ok(())
 }
 
+/// The alpha of the shadow cell among `quads` over the physical pixel
+/// `(x, y)` at `scale`; `None` where no cell lies there.
+fn cell_alpha(quads: &[(Quad, Background)], scale: f32, (x, y): (i32, i32)) -> Option<f32> {
+    let at = Point::new((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
+    quads
+        .iter()
+        .filter(|(quad, _)| quad.snap && quad.bounds.contains(at))
+        .find_map(|(_, background)| match background {
+            Background::Color(color) => Some(color.a),
+            Background::Gradient(_) => None,
+        })
+}
+
+/// The bottom edge's row of K1's shadow under [`quads_of`]'s box at 1.25,
+/// which the box covers by half, under an opaque inside line 1 px wide,
+/// once with no fill and once on a fill of alpha 0.5: the cell with the
+/// fill and the line laid over the covered share equals the area mix
+/// within one step, the shadow uncut by the box over the other half. `a`
+/// is read from the same box with no fill and no line, whose cell is
+/// `a·(1 − c)`.
+#[test]
+fn an_edge_pixel_under_a_line_mixes_by_area() {
+    let case = &kde_cases()[0];
+    let scale = 1.25;
+    let (row, c) = (62, 0.5_f32);
+    let base = part_of(case);
+    let bare = quads_of(&base, Some(scale));
+    let line = ModelColor::new(0.2, 0.3, 0.4, 1.0);
+    let mut stroked = base.clone();
+    stroked.stroke = Stroke::uniform(1.0, line);
+    stroked.stated |= PartStated::STROKE;
+    let mut filled = stroked.clone();
+    filled.fill = Paint::Solid(ModelColor::new(0.9, 0.9, 0.9, 0.5));
+    filled.stated |= PartStated::FILL;
+    let mut worst = 0.0_f32;
+    for (name, part) in [("no fill", &stroked), ("a fill of 0.5", &filled)] {
+        let quads = quads_of(part, Some(scale));
+        // Off the corners: the box spans 12.5 to 137.5 physical.
+        let corner = (case.radius * f64::from(scale)).ceil() as i32 + 2;
+        for x in 13 + corner..137 - corner {
+            let Some(shadow) = cell_alpha(&bare, scale, (x, row)) else {
+                panic!("no shadow at ({x}, {row})")
+            };
+            let Some(drawn) = cell_alpha(&quads, scale, (x, row)) else {
+                panic!("{name}: no cell at ({x}, {row})")
+            };
+            // The line is opaque: nothing of the cell shows on the share
+            // the box covers.
+            let shown = drawn * (1.0 - c);
+            let off = (shown - shadow).abs() * 255.0;
+            worst = worst.max(off);
+            assert!(
+                off <= 1.0,
+                "{name} at ({x}, {row}): {shown} against {shadow}"
+            );
+        }
+    }
+    println!("the edge row within {worst:.3} steps of the area mix");
+}
+
 /// A uniform opaque stroke on a fill is one quad with a border; a
 /// translucent one is a fill inset by the stroke's width and an outline
 /// over no fill, in the colour the stroke shows over the fill.

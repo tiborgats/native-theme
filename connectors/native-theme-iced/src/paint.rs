@@ -345,14 +345,19 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = look.radii.map(|r| r.min(half).max(0.0));
     let fill = look.fill.filter(|fill| fill.a > 0.0);
+    let scale = crate::scale::current();
     let under = Under {
         radii,
-        scale: crate::scale::current(),
+        scale,
         fill: fill.map(|fill| fill.a),
     };
     let (inner, outer): (Vec<ShadowLayer>, Vec<ShadowLayer>) =
         look.shadows.iter().partition(|layer| layer.inset);
-    shadows(renderer, bounds, &outer, under);
+    let over_edge = Under {
+        fill: edge_cover(look, fill, scale),
+        ..under
+    };
+    shadows(renderer, bounds, &outer, over_edge);
     let background = |fill: Option<Color>| Background::Color(fill.unwrap_or(Color::TRANSPARENT));
     match &look.line {
         Some(Lines::Uniform {
@@ -424,6 +429,43 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
             shadows(renderer, bounds, &inner, under);
         }
     }
+}
+
+/// The alpha of what [`paint_part`] lays over the share of an edge pixel
+/// that the box `look` covers, which the outer shadows' edge cells are cut
+/// by (S §4: everything drawn there, composited): the fill's `f`, and,
+/// where a uniform line's band inside the box is at least one physical
+/// pixel wide at `scale` and so covers that share whole, the line's `σ`
+/// over it, `1 − (1 − f)(1 − σ)`, the line's alone without a fill. A
+/// translucent line on a fill lies on no fill ([`Line::over`]): there the
+/// line's alone too. `None` where nothing is laid over the share.
+fn edge_cover(look: &Look, fill: Option<Color>, scale: f32) -> Option<f32> {
+    let Some(Lines::Uniform {
+        width,
+        color,
+        align,
+    }) = &look.line
+    else {
+        return fill.map(|fill| fill.a);
+    };
+    let inside = (width - outward(*width, *align)) * scale;
+    if !(inside >= 1.0) {
+        return fill.map(|fill| fill.a);
+    }
+    Some(match fill {
+        Some(fill) if color.a < 1.0 && !look.given => {
+            Line {
+                color: *color,
+                align: *align,
+                drawn: true,
+            }
+            .over(fill)
+            .a
+        }
+        Some(_) if color.a < 1.0 => color.a,
+        Some(fill) => 1.0 - (1.0 - fill.a) * (1.0 - color.a),
+        None => color.a,
+    })
 }
 
 /// One quad for each side of `widths` drawn in `colors`, top, right,
