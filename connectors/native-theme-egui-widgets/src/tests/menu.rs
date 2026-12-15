@@ -1,0 +1,424 @@
+//! E3: a menu's rows ([`menu::Item`], [`menu::SubMenu`], [`menu::BarTitle`]).
+
+use super::*;
+
+use std::cell::{Cell, RefCell};
+
+use native_theme_egui::egui::containers::menu::{MenuConfig, SubMenu as EguiSubMenu};
+use native_theme_egui::native_theme::{PartStyle, WidgetState};
+
+use crate::menu::{self, BarTitle, Item, SubMenu};
+
+/// The colour of the text `text` in a pass: its first section's where the text states one, else
+/// the colour it falls back to.
+fn text_colour(out: &egui::FullOutput, text: &str) -> Option<egui::Color32> {
+    flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == text => {
+            let own = t.galley.job.sections.first().map(|s| s.format.color);
+            Some(
+                own.filter(|c| *c != egui::Color32::PLACEHOLDER)
+                    .unwrap_or(t.fallback_color),
+            )
+        }
+        _ => None,
+    })
+}
+
+/// The left edge of the text `text` in a pass.
+fn text_left(out: &egui::FullOutput, text: &str) -> Option<f32> {
+    flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos.x + t.galley.rect.left()),
+        _ => None,
+    })
+}
+
+/// The right edge of the text `text` in a pass.
+fn text_right(out: &egui::FullOutput, text: &str) -> Option<f32> {
+    flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == text => Some(t.pos.x + t.galley.rect.right()),
+        _ => None,
+    })
+}
+
+/// The fill painted over exactly `rect`, other than transparent.
+fn fill_over(out: &egui::FullOutput, rect: egui::Rect) -> Option<egui::epaint::RectShape> {
+    rects(out)
+        .into_iter()
+        .find(|s| s.rect == rect && s.fill != egui::Color32::TRANSPARENT)
+}
+
+/// The fill `part` states, `None` where it states none.
+fn stated_fill(part: &PartStyle) -> Option<egui::Color32> {
+    native_theme_egui::fill_of(part, "menu.item.fill").unwrap()
+}
+
+/// An input at `time` with `events`, the window focused.
+fn at_with(time: f64, events: Vec<egui::Event>) -> egui::RawInput {
+    egui::RawInput {
+        time: Some(time),
+        events,
+        focused: true,
+        ..Default::default()
+    }
+}
+
+fn moved(pos: egui::Pos2) -> Vec<egui::Event> {
+    vec![egui::Event::PointerMoved(pos)]
+}
+
+fn button(pos: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+    vec![
+        egui::Event::PointerMoved(pos),
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ]
+}
+
+/// Each state of an item takes its own look: fill, outline, label and shortcut colour, under
+/// kde-breeze light and dark.
+#[test]
+fn menu_item_states_take_each_look() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, context) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = theme.resolve(&context);
+        for (name, q) in [
+            ("rest", WidgetState::NONE),
+            ("hover", WidgetState::HOVER),
+            ("pressed", WidgetState::HOVER | WidgetState::PRESSED),
+            ("disabled", WidgetState::DISABLED),
+        ] {
+            let ctx = installed(&theme);
+            ctx.set_theme(scheme);
+            let enabled = q != WidgetState::DISABLED;
+            let add = |ui: &mut egui::Ui| {
+                ui.set_width(300.0);
+                ui.add(Item::new("Open").shortcut("Ctrl+O").enabled(enabled))
+            };
+            let (_, first) = response(&ctx, at(0.0), add);
+            let events = match name {
+                "hover" => moved(first.rect.center()),
+                "pressed" => button(first.rect.center(), true),
+                _ => moved(egui::pos2(500.0, 500.0)),
+            };
+            let _ = response(&ctx, at_with(0.1, events), add);
+            let (out, item) = response(&ctx, at(0.2), add);
+            let part = r.menu.item(q);
+            let fill = fill_over(&out, item.rect);
+            assert_eq!(
+                fill.as_ref().map(|s| s.fill),
+                stated_fill(&part),
+                "{name}: fill"
+            );
+            if let (Some(fill), Some(width), Some(color)) = (
+                fill,
+                native_theme_egui::stroke_width_of(&part),
+                native_theme_egui::stroke_color_of(&part),
+            ) {
+                assert_eq!(fill.stroke, egui::Stroke::new(width, color), "{name}: line");
+            }
+            assert_eq!(
+                text_colour(&out, "Open"),
+                native_theme_egui::text_color_of(&r.menu.item_label(q)),
+                "{name}: label"
+            );
+            assert_eq!(
+                text_colour(&out, "Ctrl+O"),
+                native_theme_egui::text_color_of(&r.menu.shortcut(q)),
+                "{name}: shortcut"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The theme's two paddings are the item's two sides: with 8 and 20 the shortcut ends 20 from
+/// the item's right edge, and the text starts 8 from its left.
+#[test]
+fn a_row_with_8_and_20_padding_ends_20_from_the_edge() {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.menu.rules]]\nstates = []\n\
+         item.padding = { top = 4.0, right = 20.0, bottom = 4.0, left = 8.0 }\n",
+    );
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| {
+        ui.set_width(300.0);
+        ui.add(Item::new("Open").shortcut("Ctrl+O"))
+    };
+    let _ = response(&ctx, at(0.0), add);
+    let (out, item) = response(&ctx, at(0.1), add);
+    let right = text_right(&out, "Ctrl+O").unwrap();
+    let left = text_left(&out, "Open").unwrap();
+    assert!(
+        (item.rect.right() - right - 20.0).abs() < 0.5,
+        "{item:?} {right}"
+    );
+    assert!(
+        (left - item.rect.left() - 8.0).abs() < 0.5,
+        "{item:?} {left}"
+    );
+}
+
+/// A focused item shows the hover look, never the pressed one: the arrow keys move the focus
+/// along a menu.
+#[test]
+fn arrow_keys_never_show_the_pressed_fill() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| ui.add(Item::new("Open"));
+    let _ = response(&ctx, at(0.0), add);
+    let _ = response(&ctx, tab(), add);
+    let (_, item) = response(&ctx, at(0.2), add);
+    assert!(item.has_focus());
+    let (out, item) = response(&ctx, at(0.3), add);
+    let fill = fill_over(&out, item.rect).map(|s| s.fill);
+    assert_eq!(fill, stated_fill(&r.menu.item(WidgetState::HOVER)));
+    assert_ne!(
+        fill,
+        stated_fill(&r.menu.item(WidgetState::HOVER | WidgetState::PRESSED))
+    );
+}
+
+/// Each kind of item reports its role and its state.
+#[test]
+fn each_kind_of_item_reports_role_and_state() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let ids = RefCell::new(Vec::new());
+    let out = pass(&ctx, at(0.0), |ui| {
+        ids.borrow_mut().clear();
+        for item in [
+            Item::new("Plain"),
+            Item::new("Box").checked(true),
+            Item::new("Choice").chosen(false),
+        ] {
+            ids.borrow_mut().push(ui.add(item).id);
+        }
+    });
+    let ids = ids.borrow();
+    let [plain, boxed, choice] = ids.as_slice() else {
+        panic!("three items")
+    };
+    use egui::accesskit::{Role as AkRole, Toggled};
+    assert_eq!(node(&out, *plain).role(), AkRole::MenuItem);
+    assert_eq!(node(&out, *boxed).role(), AkRole::MenuItemCheckBox);
+    assert_eq!(node(&out, *boxed).toggled(), Some(Toggled::True));
+    assert_eq!(node(&out, *choice).role(), AkRole::MenuItemRadio);
+    assert_eq!(node(&out, *choice).toggled(), Some(Toggled::False));
+}
+
+/// A hovered checked item's box is `checkbox.indicator(HOVER | CHECKED)`.
+#[test]
+fn a_hovered_checked_items_box_is_the_hovered_checked_indicator() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| {
+        ui.set_width(300.0);
+        ui.add(Item::new("Wrap").checked(true))
+    };
+    let (_, first) = response(&ctx, at(0.0), add);
+    let _ = response(&ctx, at_with(0.1, moved(first.rect.center())), add);
+    let (out, _) = response(&ctx, at(0.2), add);
+    let part = r
+        .checkbox
+        .indicator(WidgetState::HOVER | WidgetState::CHECKED);
+    let want_fill = native_theme_egui::fill_of(&part, "checkbox.indicator.fill")
+        .unwrap()
+        .unwrap();
+    let want_line = native_theme_egui::stroke_color_of(&part).unwrap();
+    let side = part.min_size[0].unwrap();
+    let found = rects(&out).into_iter().any(|s| {
+        s.fill == want_fill && s.stroke.color == want_line && (s.rect.width() - side).abs() < 0.5
+    });
+    assert!(found, "no box in {want_fill:?} lined {want_line:?}");
+}
+
+/// A pass of a menu bar with one title, `"File"`, its menu `content` in the theme's menu style;
+/// the title's response.
+fn bar(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    content: &mut dyn FnMut(&mut egui::Ui),
+) -> (egui::FullOutput, egui::Response) {
+    response(ctx, input, |ui| {
+        let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal).unwrap();
+        egui::MenuBar::new()
+            .config(MenuConfig::new().style(style))
+            .ui(ui, |ui| BarTitle::new("File").show(ui, |ui| content(ui)).0)
+            .inner
+    })
+}
+
+/// The menu bar of [`bar`] opened by a click on its title, at `clock` on and after; the last
+/// pass's output.
+fn opened(
+    ctx: &egui::Context,
+    clock: &Cell<f64>,
+    content: &mut dyn FnMut(&mut egui::Ui),
+) -> (egui::FullOutput, egui::Response) {
+    let tick = || {
+        clock.set(clock.get() + 0.25);
+        clock.get()
+    };
+    let (_, title) = bar(ctx, at(tick()), content);
+    let centre = title.rect.center();
+    let _ = bar(ctx, at_with(tick(), button(centre, true)), content);
+    let _ = bar(ctx, at_with(tick(), button(centre, false)), content);
+    let _ = bar(ctx, at(tick()), content);
+    bar(ctx, at(tick()), content)
+}
+
+/// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
+#[test]
+fn a_title_is_open_in_the_pass_its_menu_shows() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let shown = Cell::new(false);
+    let mut content = |ui: &mut egui::Ui| {
+        shown.set(true);
+        ui.add(Item::new("Open"));
+    };
+    let clock = Cell::new(0.0);
+    let (_, title) = opened(&ctx, &clock, &mut content);
+    shown.set(false);
+    let (out, _) = bar(&ctx, at(clock.get() + 0.25), &mut content);
+    assert!(shown.get(), "the menu shows");
+    let want = native_theme_egui::fill_of(&r.menu_bar.item(WidgetState::OPEN), "menu_bar.item")
+        .unwrap()
+        .unwrap();
+    assert_eq!(fill_over(&out, title.rect).map(|s| s.fill), Some(want));
+}
+
+/// The menu's frame is `menu.panel`'s fill; a submenu stands `submenu_offset` from it: its
+/// rectangle 4 px inside its menu, its first row level with the item that opened it.
+#[test]
+fn the_submenu_lies_4_inside_its_menu_level_with_its_item() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let [gap, down] = r.menu.submenu_offset.unwrap();
+    assert_eq!([gap, down], [-4.0, -4.0], "kde-breeze's");
+    let ctx = installed(&theme);
+    let sub = RefCell::new(None);
+    let first = RefCell::new(None);
+    let mut content = |ui: &mut egui::Ui| {
+        ui.add(Item::new("Open"));
+        let (row, _) = SubMenu::new("Recent").show(ui, |ui| {
+            *first.borrow_mut() = Some(ui.add(Item::new("One")).rect);
+        });
+        *sub.borrow_mut() = Some(row);
+    };
+    let clock = Cell::new(0.0);
+    let (_, title) = opened(&ctx, &clock, &mut content);
+    let row = sub.borrow().clone().unwrap();
+    // the pointer on the submenu's row, and long enough there
+    let mut t = clock.get() + 0.25;
+    let _ = bar(&ctx, at_with(t, moved(row.rect.center())), &mut content);
+    for _ in 0..4 {
+        t += 0.25;
+        let _ = bar(&ctx, at(t), &mut content);
+    }
+    let (out, _) = bar(&ctx, at(t + 0.25), &mut content);
+    let menu_id = egui::Popup::default_response_id(&title);
+    let sub_id = EguiSubMenu::id_from_widget_id(row.id);
+    let (menu_rect, sub_rect) =
+        ctx.memory(|m| (m.area_rect(menu_id).unwrap(), m.area_rect(sub_id).unwrap()));
+    assert!(
+        (sub_rect.left() - (menu_rect.right() + gap)).abs() < 0.5,
+        "{menu_rect:?} {sub_rect:?}"
+    );
+    let first = first.borrow().unwrap();
+    assert!(
+        (first.top() - row.rect.top()).abs() < 0.5,
+        "{first:?} {:?}",
+        row.rect
+    );
+    let panel = native_theme_egui::fill_of(&r.menu.panel(WidgetState::NONE), "menu.panel")
+        .unwrap()
+        .unwrap();
+    assert!(
+        rects(&out)
+            .iter()
+            .any(|s| s.rect == menu_rect && s.fill == panel)
+    );
+}
+
+/// A submenu opens after `timings.menu_hover_open_ms` of the pointer on its row, not before.
+#[test]
+fn a_submenu_waits_its_hover_delay() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let delay = f64::from(r.timings.menu_hover_open_ms.unwrap()) / 1000.0;
+    let ctx = installed(&theme);
+    let sub = RefCell::new(None);
+    let shown = Cell::new(false);
+    let mut content = |ui: &mut egui::Ui| {
+        let (row, inner) = SubMenu::new("Recent").show(ui, |ui| ui.add(Item::new("One")));
+        shown.set(inner.is_some());
+        *sub.borrow_mut() = Some(row);
+    };
+    let clock = Cell::new(0.0);
+    let _ = opened(&ctx, &clock, &mut content);
+    let row = sub.borrow().clone().unwrap();
+    let start = clock.get() + 0.25;
+    let _ = bar(&ctx, at_with(start, moved(row.rect.center())), &mut content);
+    assert!(!shown.get(), "at once");
+    let _ = bar(&ctx, at(start + delay - 0.01), &mut content);
+    assert!(!shown.get(), "before the delay");
+    let _ = bar(&ctx, at(start + delay), &mut content);
+    assert!(shown.get(), "at the delay");
+}
+
+/// In a menu of three items, the last checkable, all three texts start in one column.
+#[test]
+fn three_items_the_last_checkable_share_one_text_column() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let mut content = |ui: &mut egui::Ui| {
+        ui.add(Item::new("First"));
+        ui.add(Item::new("Second"));
+        ui.add(Item::new("Third").checked(true));
+    };
+    let clock = Cell::new(0.0);
+    let (out, _) = opened(&ctx, &clock, &mut content);
+    let lefts: Vec<f32> = ["First", "Second", "Third"]
+        .iter()
+        .map(|t| text_left(&out, t).unwrap())
+        .collect();
+    assert!(
+        lefts.iter().all(|l| (l - lefts[0]).abs() < 0.5),
+        "{lefts:?}"
+    );
+}
+
+/// The separator is `menu.separator`'s line, its margin above and below.
+#[test]
+fn the_separator_is_the_themes_line() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let part = r.menu.separator(WidgetState::NONE);
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| {
+        ui.set_width(200.0);
+        menu::separator(ui)
+    };
+    let (out, line) = response(&ctx, at(0.0), add);
+    let colour = native_theme_egui::fill_of(&part, "menu.separator")
+        .unwrap()
+        .unwrap();
+    let width = part.min_size[1].unwrap();
+    let m = &part.margin;
+    assert!((line.rect.height() - (m.top + width + m.bottom)).abs() < 0.01);
+    let drawn = rects(&out).into_iter().find(|s| s.fill == colour).unwrap();
+    assert!((drawn.rect.left() - (line.rect.left() + m.left)).abs() < 0.01);
+    assert!((drawn.rect.right() - (line.rect.right() - m.right)).abs() < 0.01);
+    assert!((drawn.rect.top() - (line.rect.top() + m.top)).abs() < 0.01);
+}

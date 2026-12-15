@@ -41,6 +41,10 @@
 //!   and frame are the theme's; egui's `CollapsingHeader` ties the arrow, the
 //!   title and the body to one indent, leads with its arrow and frames the header
 //!   alone.
+//! * [`menu::Item`], [`menu::SubMenu`], [`menu::BarTitle`], [`menu::separator`] and
+//!   [`menu::section`]: a menu's rows in the theme's look of each state, with the theme's two
+//!   paddings, check column, submenu arrow, delay and place; egui pads a menu entry alike on
+//!   both sides and draws a menu-bar title from the pointer alone.
 //!
 //! Add it beside the connector and install the connector's atlas as its crate
 //! documentation shows ([`to_theme`](native_theme_egui::to_theme), then
@@ -62,7 +66,8 @@
 //! [`combo_box::ComboBox`] as `egui::ComboBox`, [`radio_button::RadioButton`]
 //! as `egui::RadioButton`, [`check_box::CheckBox`] as `egui::Checkbox`,
 //! [`progress_bar::ProgressBar`] as `egui::ProgressBar`,
-//! [`expander::Expander`] as `egui::CollapsingHeader`.
+//! [`expander::Expander`] as `egui::CollapsingHeader`, the [`menu`] rows as egui's own
+//! `Button`, `Checkbox`, `RadioButton`, `SubMenuButton`, `MenuButton` and `Ui::separator`.
 //!
 //! ```rust,no_run
 //! use native_theme_egui_widgets::connector::egui;
@@ -148,6 +153,7 @@ pub mod expander;
 pub mod fade;
 pub mod links; // Tier W: `link`, `hyperlink`
 pub mod marks;
+pub mod menu;
 pub mod parts;
 pub mod progress_bar;
 pub mod radio_button;
@@ -191,6 +197,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     button::Look::noted(r, &mut unmapped);
     marks::noted(r, &mut unmapped);
     combo_box::noted(r, &mut unmapped);
+    menu::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }

@@ -31,6 +31,7 @@ mod button;
 mod combo_list;
 mod drawn;
 mod marks;
+mod menu;
 mod ticks;
 
 // ---- harness ----------------------------------------------------------------------------------

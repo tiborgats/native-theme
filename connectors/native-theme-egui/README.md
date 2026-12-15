@@ -229,6 +229,13 @@ style's `panel_fill`, the theme's `colors.window.background`, from
   on a click, the wheel or a change of focus. `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
+- **Menus** — a menu given `role_modifier(ui, Role::Menu, ..)` takes the
+  theme's frame (`menu.panel`, else `popover.panel`). Its rows in each state's
+  look, with the theme's paddings, check column, submenu arrow, delay and place,
+  an open menu-bar title and the separator's line, are the `menu` module of
+  [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md):
+  `Item`, `SubMenu`, `BarTitle`, `separator` and `section`. A drop-down's list
+  with KDE's one current row is that crate's `ComboBox` and `combo_box::row`.
 - **`Mapped<T>` & `Note`** — a value the theme may leave unstated, or state in
   a form egui cannot take, is returned as `Mapped<T>`: `Ok(value)`, or
   `Err(Unmapped)` naming its theme path (`Unmapped::home`). Unstated
@@ -633,14 +640,6 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   scope `native_set_style_with_ring` styled, the global ring. egui has no
   radio role: a `RadioButton` in `Role::Checkbox` takes `checkbox.indicator`'s
   ring, and `radio.indicator`'s own is reported as a `Note::Unmapped`.
-- **Menus:** egui's `MenuButton` draws a menu-bar title from the pointer
-  alone, so the open fill reaches a title only where the application swaps
-  `widgets.open` in while its menu shows. A pressed menu item keeps the hover
-  look, since egui also draws the keyboard-focused item as pressed. egui pads
-  a menu item by one `button_padding.x` on both sides, so the shortcut text
-  and a submenu's arrow end `menu.item(NONE).padding.left` from the right
-  edge. A submenu opens egui's 2.0 points from its menu (`MenuConfig`, no
-  theme value).
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To

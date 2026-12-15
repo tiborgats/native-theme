@@ -27,6 +27,7 @@ that no `Style` reaches, this crate draws it:
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline) |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
 | `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
+| `menu::Item`, `menu::SubMenu`, `menu::BarTitle`, `menu::separator`, `menu::section` | A menu's rows in each state's look with the theme's two paddings, check column, icon swap, submenu arrow, delay and place, an open menu-bar title, the separator's line and a heading (egui pads an entry alike on both sides, opens a submenu at once, and draws a title from the pointer alone) |
 
 Every widget reads the `ResolvedTheme` of the installed `ThemeAtlas` in the
 colour scheme egui is drawing, and contains no colour, radius or metric of its
@@ -86,6 +87,9 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox` |
 | `combo_box::ComboBox` | `combo_box.field` left/right padding & stroke width, `combo_box.arrow_area_width`, `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen; its open list in `Role::ComboBoxList`, `combo_box.max_rows` rows high | egui's padding, arrow layout, and scope stroke width; a chevron 0.7 × 0.45 of the arrow's box; egui's list height |
 | `combo_box::row` | `combo_box.item` at `HOVER` (with `PRESSED`) for the current row, `NONE` and `DISABLED` for the others, each property it leaves unstated from `list.highlight(HOVER)` and `list.row`; `list.item_label`'s colour | neither `combo_box.list` nor `combo_box.item` stated: `Ui::selectable_label`'s button |
+| `menu::Item`, `menu::SubMenu` | `menu.item` fill, outline and corners at rest, hovered, pressed, disabled (`OPEN` with `HOVER` while a submenu shows), `menu.item(NONE)` padding and height, `menu.item_label`, `menu.shortcut` and `menu.icon` of the state, `menu.icon_text_gap`, `menu.check_style`, `menu.check_column`, `checkbox.indicator`, `checkbox.checkmark`, `radio.indicator`, `radio.dot` and `marks.check` with the item's state and `CHECKED`; `menu.submenu_arrow` and `marks.arrow`, `menu.submenu_offset`, `timings.menu_hover_open_ms` | egui's padding, height and text colour, no fill, the indicator leading the row, egui's triangle, its 2-point gap, no wait |
+| `menu::BarTitle` | `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)` while its menu shows | the scope's `widgets.open` |
+| `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & outset shadows; above a text scale of 1, the title's line box | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
 
 ### The theme's marks on egui's own widgets
@@ -161,6 +165,11 @@ Forwards all `native-theme-egui` features one to one, with the same defaults
   else the control's border colour.
 - `Slider` and `RangeSlider` are horizontal: the marks' left, right and both
   sides of an upright slider are not drawn.
+- The `menu` rows keep egui's `Spacing::item_spacing` between them, which the
+  theme states no value for; a heading's (`menu::section`) weight is not drawn,
+  as egui registers one weight a font family. For a pressed item's icon in the
+  theme's selected colours, give `Item::icon_selected` the icon loaded a second
+  time in those colours: egui's tint multiplies and cannot lighten an icon.
 
 ## Links
 
