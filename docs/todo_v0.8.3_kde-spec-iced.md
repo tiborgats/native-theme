@@ -144,7 +144,9 @@ query, or from a style function's `Background` and `Border` with a part's shadow
   turns on already; `widgets` then turns it on as well.
 - **If neither way meets §4** the numbers of both go to the session, which decides what is drawn. Until then `styles::shadow`
   stays, our boxes draw no shadow, and the rest of this unit and of the lane goes on.
-- **A line on one side** (`Stroke` per side): one quad per stated side. A uniform stroke stays one quad with a border.
+- **A line on one side** (`Stroke` per side): one quad per stated side. A uniform stroke stays one quad with a border. A
+  per-side stroke that `Stroke::prevailing` does not reduce and that meets a rounded corner draws no line; the fill, the
+  corners and the shadows stay, nothing is `Unmapped`, and the README's *Limits* names it.
 - **A translucent outline** (L125): the fill is a quad of its own, inset by the stroke's width, and the outline a quad with no
   fill, in the colour the module `mapping` computes today. So nothing lies under it on either renderer.
 - `styles::*` keep one quad, since iced draws it. Under KDE only `progress_bar.track` and `scrollbar.thumb` have a
@@ -186,22 +188,24 @@ pub fn checkbox_status(r, status: StatusRole) -> ..;      // and progress_bar_st
 pub enum StatusRole { Accent, Secondary, Success, Warning, Danger }   // non-exhaustive
 // widgets
 pub fn popover(r, content) -> Mapped<El>;   // and status_bar, tool_bar, card, dialog
-pub fn close_button(r, on_press: M) -> Mapped<El>;
+pub fn close_button(r, on_press: M) -> Mapped<Option<El>>;
 ```
 
 - `button_flat` is the showcase's `ghost_button`. `link` reads `link.label(VISITED)`; whether a link was visited the
   application says. `button_link` stays, as `link(r, false)`.
 - The boxes are `part_box` of the part (`popover.panel`, `status_bar.bar`, `toolbar.bar`, `card.container`, `dialog.panel`)
   with its padding and text colour. The status bar's line is so drawn at the top alone (B19). The tooltip's box is I15's.
-- The status classes take the widget's own geometry and `colors.accent`, `.success`, `.warning`, `.error`: fill, and the text on it.
+- The status classes take the widget's own geometry (for `container_status` iced's `rounded(2)`, no line) and `colors.accent`, `.success`, `.warning`, `.error`: fill, and the text on it.
   `Secondary` is `colors.window.foreground_muted` with `colors.window.background` on it. `container::rounded_box` becomes `card`.
   For a message or a badge the README names `styles::aw::badge` and the parts `message` and `badge`, which put no text on a solid
   status colour.
 - **1005:** where `states(RequiredValue::StatusForeground(kind))` is `false`, `override_colors` leaves the text iced itself pairs with that
   status colour (`palette::Pair::new`, which picks a readable one), and the status buttons and classes read that. Where a theme
   states it, it is the text on the fill, as today.
-- `close_button` is I4's `Flat` button with the icon of `IconRole::WindowClose`. The README tells an application to put it in the
+- `close_button` is I4's `Flat` button with the icon of `IconRole::WindowClose`; `Ok(None)` where the theme's icon set has no
+  such icon (I15's dialog then shows no close button). The README tells an application to put it in the
   card's head instead of `Card::on_close`, whose closure reads the default class.
+- `button_background` is the flat button's look with each status's fill laid over the opaque window background.
 - `container::dark` stays iced's: a fixed black box no platform states.
 
 *Decided:* boxes are widgets and not container styles, because a `container::Style` has one shadow and one border.
@@ -358,12 +362,16 @@ pub enum Scroll { Vertical, Horizontal, Both }
 - iced scrolls, clips and answers the wheel as today. Bounds, content and offset come from iced's own report
   (`Operation::scrollable`); a drag and a click in the groove move it through `operation::Scrollable::scroll_to`.
 - Groove with the line on its inner edge (I1), handle at least `scrollbar.min_thumb_length` long, in `scrollbar.thumb` for
-  `HOVER_WITHIN` (pointer on the bar), `HOVER`, `PRESSED` and `UNFOCUSED_VIEW`. The connector sets that last one by itself where
-  no widget inside has the focus.
+  `HOVER_WITHIN` (pointer on the bar), `HOVER`, `PRESSED` and `UNFOCUSED_VIEW`. `view` is read for `UNFOCUSED_VIEW` alone, as
+  `styles::scrollable` reads it: the caller passes `NONE` where the area is itself the view that holds the focus,
+  `UNFOCUSED_VIEW` otherwise (Breeze asks the scroll area's own focus). A press on the groove moves the handle's middle to the
+  press and holds the handle. Where both bars stand, the square between their ends is the groove's fill. Floating bars are
+  shown while the pointer is over the area or a handle is dragged.
 - **The wheel at the end of an inner area** (`layout.scroll_chaining`, K127). iced's `Scrollable` passes on a wheel event that did not
   move it, but not for up to 1.5 s after its last movement (`last_scrolled`). Where the theme states `Some(true)` the wrapper
   hands it the wheel in a `Shell` of its own and drops what comes back if there is no message and no request for a frame: nothing
-  moved, so the event goes on to the outer area at once. `Some(false)`: the wrapper takes the event. Unstated: iced's way.
+  moved, so the event goes on to the outer area at once (the inner shell's layout and widget invalidation are passed on, its
+  capture is not). `Some(false)`: the wrapper takes the event. Unstated: iced's way.
 - `styles::scrollable` and `styles::scrollbar` stay for iced's own.
 
 *Not needed:* `layout.overscroll`: iced's `State::scroll` clamps the offset, so nothing overshoots (K80). `layout.scroll_edge_fade`:
