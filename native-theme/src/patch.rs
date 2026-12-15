@@ -40,11 +40,13 @@ use super::style::{
     TextDecoration, TextStated, TextStyle,
 };
 use super::typography::Typography;
-use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
-    ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget, PopoverWidget,
-    ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
+use super::widgets::{
+    ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
+    ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget,
+    PopoverWidget, ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
     SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
     TooltipWidget,
@@ -1084,7 +1086,7 @@ widget_patch! {
 
 widget_patch! {
     ruled checkbox: CheckboxWidget, CheckboxPatch, CheckboxRule<()> {
-        parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch }
+        parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
         opt { disabled_opacity: f32 => unit }
     }
@@ -1092,7 +1094,7 @@ widget_patch! {
 
 widget_patch! {
     ruled radio: RadioWidget, RadioPatch, RadioRule<()> {
-        parts { indicator: PartPatch, dot: PartPatch, label: TextPatch }
+        parts { indicator: PartPatch, dot: PartPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
         opt { disabled_opacity: f32 => unit }
     }
@@ -1178,6 +1180,7 @@ widget_patch! {
             section: MenuSection => section,
             arrow_column: [f32; 2] => sizes,
             label_inset: f32 => size,
+            exit_transition: Transition => transition,
         }
     }
 }
@@ -1212,6 +1215,7 @@ widget_patch! {
             icon_size: f32 => size,
             icon_room: f32 => size,
             sort_arrow_gap: f32 => size,
+            header_align: TitleAlign => none,
         }
     }
 }
@@ -1226,7 +1230,13 @@ widget_patch! {
             section_header: TextPatch,
         }
         set {}
-        opt { item_gap: f32 => size, width: f32 => size }
+        opt {
+            item_gap: f32 => size,
+            width: f32 => size,
+            icon_inset: f32 => size,
+            icon_text_gap: f32 => size,
+            icon_room: f32 => size,
+        }
     }
 }
 
@@ -1261,6 +1271,8 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
             max_rows: u32 => positive,
+            swatch: ColorSwatch => swatch,
+            list_exit_transition: Transition => transition,
         }
     }
 }
@@ -1355,6 +1367,19 @@ widget_patch! {
 }
 
 widget_patch! {
+    static calendar: CalendarWidget, CalendarPatch {
+        parts { title: TextPatch }
+        set {}
+        opt {
+            holiday: Color => color,
+            cell_min_height: f32 => size,
+            cell_extra_width: f32 => size,
+            highlight_margin: Edges => padding,
+        }
+    }
+}
+
+widget_patch! {
     static status_bar: StatusBarWidget, StatusBarPatch {
         parts { bar: PartPatch, label: TextPatch, separator: PartPatch }
         set {}
@@ -1366,7 +1391,7 @@ widget_patch! {
     static popover: PopoverWidget, PopoverPatch {
         parts { panel: PartPatch, arrow: PartPatch, text: TextPatch }
         set {}
-        opt {}
+        opt { exit_transition: Transition => transition }
     }
 }
 
@@ -1379,6 +1404,9 @@ widget_patch! {
             entrance: DialogEntranceStyle => none,
             entrance_distance: f32 => size,
             entrance_transition: Transition => transition,
+            exit_transition: Transition => transition,
+            window_margin: f32 => size,
+            width_from_content: bool => none,
             placement: DialogPlacement => none,
             button_icons: bool => none,
             header_padding: Edges => padding,
@@ -1393,7 +1421,7 @@ widget_patch! {
     static tooltip: TooltipWidget, TooltipPatch {
         parts { panel: PartPatch, text: TextPatch }
         set {}
-        opt { glides: bool => none }
+        opt { glides: bool => none, exit_transition: Transition => transition }
     }
 }
 
@@ -1411,6 +1439,7 @@ widget_patch! {
             kind: SpinnerKind => none,
             room: f32 => size,
             icon_sizes: Arc<[f32]> => ascending_sizes,
+            fade: Transition => transition,
         }
     }
 }
@@ -1559,6 +1588,8 @@ sparse! {
         badge: all BadgePatch,
         /// `breadcrumb`.
         breadcrumb: all BreadcrumbPatch,
+        /// `calendar`.
+        calendar: all CalendarPatch,
     }
 }
 
@@ -1570,7 +1601,7 @@ macro_rules! for_each_widget {
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
             popover dialog tooltip spinner splitter separator link group_box message tag badge
-            breadcrumb
+            breadcrumb calendar
         )
     };
 }
@@ -1646,6 +1677,12 @@ impl Finite for ProgressStripes {
 impl Finite for MenuSection {
     fn all_finite(&self) -> bool {
         self.padding.all_finite() && self.min_height.is_finite() && self.gap.is_finite()
+    }
+}
+
+impl Finite for ColorSwatch {
+    fn all_finite(&self) -> bool {
+        self.field_inset.all_finite() && self.row_inset.is_finite() && self.radius.is_finite()
     }
 }
 
@@ -1821,7 +1858,8 @@ impl Finite for Transition {
             | Timing::Steps(_)
             | Timing::SineInOut
             | Timing::ExpoOut
-            | Timing::QuadInOut => true,
+            | Timing::QuadInOut
+            | Timing::QuartOut => true,
         }
     }
 }
@@ -2090,6 +2128,22 @@ impl Rescale {
         style.rescale(self);
     }
 
+    /// A framed view's container rescaled but its padding: the frame's blank
+    /// pixel inside its line, part of the frame's width, and lines are not
+    /// scaled (KDE spec §2).
+    fn frame<M>(&self, rules: &mut RuleSet<PartStyle, PartProp, M>) {
+        rules.edit(
+            |base| {
+                self.corners(&mut base.corners);
+                self.padding(&mut base.margin);
+            },
+            |prop| match prop {
+                PartProp::Padding(_) | PartProp::PaddingSides(..) => {}
+                prop => PartStyle::rescale_prop(prop, self),
+            },
+        );
+    }
+
     /// The walk over the whole theme: the typography slots (the body and the
     /// monospace slot take their own new family and never the other's, even
     /// where the UI and the monospace family are one), the layout's radii and
@@ -2118,6 +2172,9 @@ impl Rescale {
             (&mut typography.monospace, &self.mono),
         ] {
             if let Some((_, new)) = family {
+                if *new != slot.family {
+                    slot.centre_baseline = None;
+                }
                 slot.family = new.clone();
                 slot.stated |= TextStated::FAMILY;
             }
@@ -2142,7 +2199,10 @@ impl Rescale {
                 $( theme.$widget.rescale(self); )*
             };
         }
+        let list_container = theme.list.container.clone();
         for_each_widget!(rescale_each);
+        theme.list.container = list_container;
+        self.frame(&mut theme.list.container);
         self.gap(&mut theme.button.icon_text_gap);
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
@@ -2160,10 +2220,15 @@ impl Rescale {
         self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_room);
         self.optional_gap(&mut theme.list.sort_arrow_gap);
+        self.optional_gap(&mut theme.sidebar.icon_inset);
+        self.optional_gap(&mut theme.sidebar.icon_text_gap);
+        self.optional_gap(&mut theme.sidebar.icon_room);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
+        self.optional_gap(&mut theme.dialog.window_margin);
+        self.optional_padding(&mut theme.calendar.highlight_margin);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
         }
@@ -2229,12 +2294,20 @@ impl Rescaled for TextStyle {
         rescale.ui.is_some() || rescale.mono.is_some()
     }
 
-    /// The family, where it is stated and one the walk replaces.
+    /// The family, where it is stated and one the walk replaces. A text that
+    /// states none is drawn in the body's family: where the walk replaces
+    /// that, the baseline offset, which belongs to the old face, is cleared.
     fn rescale(&mut self, rescale: &Rescale) {
         if !self.stated.contains(TextStated::FAMILY) {
+            if rescale.ui.as_ref().is_some_and(|(old, new)| old != new) {
+                self.centre_baseline = None;
+            }
             return;
         }
         if let Some(new) = rescale.family(&self.family) {
+            if *new != self.family {
+                self.centre_baseline = None;
+            }
             self.family = new.clone();
         }
     }
@@ -2398,7 +2471,9 @@ pub struct ThemePatch {
     /// The factor of every concrete corner radius.
     pub corner_scale: Option<f32>,
     /// The factor of the spacing: the global gaps, every part's padding and
-    /// margin, and the widgets' `*_gap` metrics.
+    /// margin, and the widgets' `*_gap` metrics; not a negative padding or
+    /// margin, nor a list container's padding, which stand for a line's
+    /// width.
     pub spacing_scale: Option<f32>,
     /// The UI font family, replacing the resolved one wherever it stands.
     pub font_family: Option<Arc<str>>,
@@ -2720,9 +2795,9 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape,
-        MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration,
-        Timing, Transform, Transition,
+        Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop,
+        MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke,
+        TextDecoration, Timing, Transform, Transition,
     };
     use std::sync::Arc;
 
@@ -2987,6 +3062,14 @@ pub(crate) mod check {
         padding(&format!("{path}.padding"), &value.padding)?;
         size(&format!("{path}.min_height"), &value.min_height)?;
         size(&format!("{path}.gap"), &value.gap)
+    }
+
+    /// A colour combo box's swatch: its field inset finite, which may be
+    /// negative, its row inset and radius sizes.
+    pub(super) fn swatch(path: &str, value: &ColorSwatch) -> Result<(), Error> {
+        edges(&format!("{path}.field_inset"), &value.field_inset, finite)?;
+        size(&format!("{path}.row_inset"), &value.row_inset)?;
+        size(&format!("{path}.radius"), &value.radius)
     }
 
     /// A text decoration: its colour and thickness, where stated.

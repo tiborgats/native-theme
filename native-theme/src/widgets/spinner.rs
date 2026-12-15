@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use super::WidgetOrigin;
 use crate::color::Color;
+use crate::motion::Transition;
 
 /// What a spinner is drawn as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -47,6 +48,9 @@ pub struct SpinnerWidget {
     /// The period of one turn, in milliseconds; `None` where no source states
     /// it.
     pub period_ms: Option<u32>,
+    /// How the spinner appears when it starts and vanishes when it stops:
+    /// its opacity over this transition; `None` where no source states it.
+    pub fade: Option<Transition>,
 }
 
 impl SpinnerWidget {
@@ -69,6 +73,7 @@ impl SpinnerWidget {
             room: None,
             icon_sizes: None,
             period_ms,
+            fade: None,
         }
     }
 

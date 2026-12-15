@@ -1,6 +1,6 @@
 //! The tests of `popover`, `switch`, `dialog`, `combo_box`,
 //! `segmented_control`, `card`, `expander`, `group_box`, `message`, `tag`,
-//! `badge` and `breadcrumb`.
+//! `badge`, `breadcrumb` and `calendar`.
 
 use super::*;
 use crate::geometry::Edges;
@@ -65,6 +65,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
     assert_eq!(combo_box.disabled_opacity, None);
     assert_eq!(combo_box.row_padding, None);
     assert_eq!(combo_box.max_rows, None);
+    assert_eq!(combo_box.swatch, None);
     for state in states() {
         let query = StyleQuery::new(state);
         assert_eq!(combo_box.field(query), field.eval(&query));
@@ -447,6 +448,35 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
             );
             assert!(theme.tag.is_native() && theme.badge.is_native(), "{at}");
             assert!(theme.breadcrumb.is_native(), "{at}");
+            assert_eq!(
+                theme.calendar,
+                CalendarWidget::unstated(WidgetOrigin::Native),
+                "{at}"
+            );
+        }
+    }
+}
+
+/// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` states none of them.
+#[test]
+fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
+    for preset in Preset::ALL
+        .iter()
+        .filter(|preset| **preset != Preset::KdeBreeze)
+    {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = crate::Theme::preset(*preset).resolve(&ctx);
+            let at = format!("{preset:?} {:?}", ctx.scheme);
+            assert_eq!(theme.menu.exit_transition, None, "{at}");
+            assert_eq!(theme.tooltip.exit_transition, None, "{at}");
+            assert_eq!(theme.popover.exit_transition, None, "{at}");
+            assert_eq!(theme.combo_box.list_exit_transition, None, "{at}");
+            assert_eq!(theme.dialog.exit_transition, None, "{at}");
+            assert_eq!(theme.dialog.window_margin, None, "{at}");
+            assert_eq!(theme.dialog.width_from_content, None, "{at}");
+            assert_eq!(theme.spinner.fade, None, "{at}");
+            assert_eq!(theme.typography.body.centre_baseline, None, "{at}");
+            assert_eq!(theme.typography.monospace.centre_baseline, None, "{at}");
         }
     }
 }
@@ -455,6 +485,7 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
 #[test]
 fn controls_and_panels_are_clone_debug_eq_send_sync() {
     assert_send_sync_clone_debug_eq::<GroupBoxWidget>();
+    assert_send_sync_clone_debug_eq::<CalendarWidget>();
     assert_send_sync_clone_debug_eq::<MessageWidget>();
     assert_send_sync_clone_debug_eq::<TagWidget>();
     assert_send_sync_clone_debug_eq::<BadgeWidget>();

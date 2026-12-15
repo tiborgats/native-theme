@@ -168,10 +168,12 @@ fn query_every_part(theme: &ResolvedTheme, state: WidgetState) {
     black_box(theme.checkbox.indicator(q));
     black_box(theme.checkbox.checkmark(q));
     black_box(theme.checkbox.label(q));
+    black_box(theme.checkbox.container(q));
     black_box(theme.checkbox.parts(q));
     black_box(theme.radio.indicator(q));
     black_box(theme.radio.dot(q));
     black_box(theme.radio.label(q));
+    black_box(theme.radio.container(q));
     black_box(theme.radio.parts(q));
     black_box(theme.scrollbar.track(q));
     black_box(theme.scrollbar.thumb(q));

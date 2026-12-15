@@ -11,7 +11,8 @@
 //! evaluation order, each rule's selector keys spelled as in a
 //! `[[widgets.<widget>.rules]]` entry. The snapshot is write-only: nothing
 //! reads it back, and a rule that states only some sides of a padding or a
-//! margin, or a text's `defined_size`, is not an entry a patch reads.
+//! margin, or a text's `defined_size` or `centre_baseline`, is not an entry a
+//! patch reads.
 
 use std::fmt;
 use std::marker::PhantomData;
@@ -1042,7 +1043,8 @@ impl Serialize for PartStyle {
 }
 
 /// The properties the style states, as a text patch spells them, then its
-/// source size (`defined_size`) where it has one.
+/// source size (`defined_size`) and its baseline's offset from a box's centre
+/// (`centre_baseline`) where it has them.
 impl Serialize for TextStyle {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let has = |bit: TextStated| self.stated.contains(bit);
@@ -1082,6 +1084,9 @@ impl Serialize for TextStyle {
         }
         if let Some(size) = &self.defined_size {
             map.serialize_entry("defined_size", size)?;
+        }
+        if let Some(offset) = &self.centre_baseline {
+            map.serialize_entry("centre_baseline", offset)?;
         }
         map.end()
     }
@@ -1248,8 +1253,8 @@ ruled_widget! {
         origin, disabled_opacity, step_column;
         field, text, placeholder, helper_text, step_arrow
     }
-    CheckboxWidget { origin, label_gap, disabled_opacity; indicator, checkmark, label }
-    RadioWidget { origin, label_gap, disabled_opacity; indicator, dot, label }
+    CheckboxWidget { origin, label_gap, disabled_opacity; indicator, checkmark, label, container }
+    RadioWidget { origin, label_gap, disabled_opacity; indicator, dot, label, container }
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
         track, thumb, label
@@ -1266,17 +1271,17 @@ ruled_widget! {
     }
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
-        arrow_column, label_inset;
+        arrow_column, label_inset, exit_transition;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
     MenuBarWidget { origin, item_gap; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
-        icon_text_gap, icon_size, icon_room, sort_arrow_gap;
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow
     }
     SidebarWidget {
-        origin, item_gap, width;
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room;
         container, item, item_label, item_icon, section_header
     }
     ToolbarWidget {
@@ -1284,7 +1289,8 @@ ruled_widget! {
         bar, button, button_label, button_icon, separator
     }
     ComboBoxWidget {
-        origin, arrow_area_width, disabled_opacity, row_padding, max_rows;
+        origin, arrow_area_width, disabled_opacity, row_padding, max_rows, swatch,
+        list_exit_transition;
         field, label, list, item, item_label, chevron, edit_chevron
     }
     SegmentedControlWidget {

@@ -9,7 +9,8 @@
 //! reader derives from these settings the `kde-breeze` builder derives.
 //! Beside `kdeglobals`, [`read`] reads `kwinrc`'s window border size
 //! ([`decoration_border_size`]), with `system-fonts`, the face a font
-//! string's style name names ([`name_faces`]), and the colour scheme files:
+//! string's style name names ([`name_faces`]) and each font's face's line
+//! metrics ([`measure_faces`]), and the colour scheme files:
 //! the one in use and, with the automatic switch of global themes on, the
 //! other global theme's ([`lay_scheme_files`]), whose colours take the
 //! system's accent as Plasma lays it when it switches.
@@ -59,7 +60,8 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
 /// size ([`decoration_border_size`]); with `system-fonts`, the system font
 /// database's face of each font string's style name ([`name_faces`],
-/// `fonts::face_by_style_name`). An icon theme whose `index.theme` is
+/// `fonts::face_by_style_name`) and each font's face's line metrics
+/// ([`measure_faces`], [`system_line_metrics`]). An icon theme whose `index.theme` is
 /// not found states no sizes. No read fails: what cannot be read is not
 /// stated.
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
@@ -83,6 +85,8 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
         &mut snapshot.overrides,
         &crate::fonts::face_by_style_name,
     );
+    #[cfg(feature = "system-fonts")]
+    measure_faces(&mut snapshot.overrides, &system_line_metrics);
     if let Some(kwinrc) = read_kwinrc() {
         let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
         snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
@@ -1038,6 +1042,138 @@ fn with_named_face(
     font
 }
 
+/// A font's weight where its string states none: `QFont::Normal`, 400
+/// (qfont.h:69, qtbase v6.12.0), the weight a `QFont` keeps.
+#[cfg(any(test, feature = "system-fonts"))]
+const QFONT_DEFAULT_WEIGHT: u16 = 400;
+
+/// The UI, monospace, caption, menu, toolbar and title bar fonts of
+/// `overrides`, each with the line metrics `metrics` gives for its family,
+/// weight and style (the weight `QFont::Normal` and the style normal where
+/// the font states none, as a `QFont` keeps them); a font without a family,
+/// or whose face `metrics` does not find, gets none (S §3.3, the system
+/// fonts' line metrics).
+#[cfg(any(test, feature = "system-fonts"))]
+fn measure_faces(
+    overrides: &mut SystemOverrides,
+    metrics: &impl Fn(&str, u16, FontStyle) -> Option<super::FaceLineMetrics>,
+) {
+    for font in [
+        &mut overrides.ui_font,
+        &mut overrides.monospace_font,
+        &mut overrides.caption_font,
+        &mut overrides.menu_font,
+        &mut overrides.toolbar_font,
+        &mut overrides.title_bar_font,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        font.line_metrics = font.family.as_deref().and_then(|family| {
+            metrics(
+                family,
+                font.weight.unwrap_or(QFONT_DEFAULT_WEIGHT),
+                font.style.unwrap_or(FontStyle::Normal),
+            )
+        });
+    }
+}
+
+/// The line metrics of the system's face for `family`, `weight` and
+/// `style` ([`crate::fonts::system_face`]), the face of fontconfig's
+/// substitute where the family has none ([`crate::fonts::substitute_family_cached`]),
+/// read from its tables as Qt reads them ([`qt_line_metrics`]); `None` where
+/// no face is found or its tables give none.
+#[cfg(feature = "system-fonts")]
+fn system_line_metrics(
+    family: &str,
+    weight: u16,
+    style: FontStyle,
+) -> Option<super::FaceLineMetrics> {
+    let face = crate::fonts::system_face(family, weight, style).or_else(|| {
+        crate::fonts::substitute_family_cached(family)
+            .and_then(|substitute| crate::fonts::system_face(&substitute, weight, style))
+    })?;
+    let raw = ttf_parser::RawFace::parse(&face.data, face.index).ok()?;
+    let table = |tag: &[u8; 4]| raw.table(ttf_parser::Tag::from_bytes(tag));
+    qt_line_metrics(
+        table(b"head"),
+        table(b"hhea"),
+        table(b"OS/2"),
+        has_embedded_bitmaps(table),
+    )
+}
+
+/// Whether a face whose tables `table` gives has embedded bitmaps as Qt
+/// tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
+/// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1 tests
+/// `!getSfntTable(…).isEmpty()`), so a table of no bytes counts as absent.
+#[cfg(any(test, feature = "system-fonts"))]
+fn has_embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> bool {
+    [b"EBLC", b"CBLC", b"bdat"]
+        .into_iter()
+        .any(|tag| table(tag).is_some_and(|bytes| !bytes.is_empty()))
+}
+
+/// A face's line metrics from its `head`, `hhea` and OS/2 tables, as Qt
+/// takes them (`QFontEngine::initializeHeightMetrics`, `processHheaTable`,
+/// `processOS2Table` at qtbase v6.12.1; kde-more.md K175): `hhea`'s
+/// ascender and descender where the table has 10 bytes and they are not
+/// both 0; then, where OS/2 has 78 bytes, its typo ascender and descender
+/// where `fsSelection` has `USE_TYPO_METRICS` (bit 7), else its win ascent
+/// and descent, each pair taken only where it is not 0 and 0. `None` where
+/// the face has embedded bitmaps (`bitmaps`: an `EBLC`, `CBLC` or `bdat`
+/// table, where Qt keeps FreeType's own metrics), where neither table gives
+/// a pair (FreeType's again), and where `head` gives no units per em or 0.
+#[cfg(any(test, feature = "system-fonts"))]
+fn qt_line_metrics(
+    head: Option<&[u8]>,
+    hhea: Option<&[u8]>,
+    os2: Option<&[u8]>,
+    bitmaps: bool,
+) -> Option<super::FaceLineMetrics> {
+    /// `fsSelection`'s `USE_TYPO_METRICS` bit.
+    const USE_TYPO_METRICS: u16 = 0x80;
+    if bitmaps {
+        return None;
+    }
+    let units_per_em = head
+        .and_then(|head| be_u16(head, 18))
+        .filter(|units| *units > 0)?;
+    let pair =
+        |ascent: i32, descent: i32| (ascent != 0 || descent != 0).then_some((ascent, descent));
+    let from_hhea = hhea.filter(|t| t.len() >= 10).and_then(|t| {
+        let ascent = be_i16(t, 4)?;
+        let descent = be_i16(t, 6)?;
+        pair(i32::from(ascent), i32::from(descent).saturating_neg())
+    });
+    let from_os2 = os2.filter(|t| t.len() >= 78).and_then(|t| {
+        if be_u16(t, 62)? & USE_TYPO_METRICS != 0 {
+            pair(
+                i32::from(be_i16(t, 68)?),
+                i32::from(be_i16(t, 70)?).saturating_neg(),
+            )
+        } else {
+            pair(i32::from(be_u16(t, 74)?), i32::from(be_u16(t, 76)?))
+        }
+    });
+    let (ascent, descent) = from_os2.or(from_hhea)?;
+    Some(super::FaceLineMetrics::new(units_per_em, ascent, descent))
+}
+
+/// The big-endian `u16` at `at` in `table`.
+#[cfg(any(test, feature = "system-fonts"))]
+fn be_u16(table: &[u8], at: usize) -> Option<u16> {
+    let bytes = table.get(at..at.checked_add(2)?)?;
+    Some(u16::from_be_bytes(bytes.try_into().ok()?))
+}
+
+/// The big-endian `i16` at `at` in `table`.
+#[cfg(any(test, feature = "system-fonts"))]
+fn be_i16(table: &[u8], at: usize) -> Option<i16> {
+    be_u16(table, at).map(|value| i16::from_be_bytes(value.to_be_bytes()))
+}
+
 /// The font of the fields `QFont::fromString` set, `None` where it states
 /// none: the family where it is not empty; the size, a pixel size above 0
 /// as `FontSize::Px`, else a point size that is finite and above 0 as
@@ -1073,6 +1209,7 @@ fn font_of(fields: &QtFontFields) -> Option<OsFont> {
             _ => None,
         }),
         width: None,
+        line_metrics: None,
     })
 }
 

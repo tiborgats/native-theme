@@ -305,8 +305,8 @@ pub use patch::{
     StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
 };
 pub use patch::{
-    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, GroupBoxPatch, GroupBoxRule,
-    MessagePatch, MessageRule, TagPatch, TagRule,
+    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
+    GroupBoxRule, MessagePatch, MessageRule, TagPatch, TagRule,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -328,9 +328,9 @@ pub use query::{
 #[doc(hidden)]
 pub use reader::cases::reader_cases;
 pub use reader::{
-    DiagnosticEntry, KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect,
-    KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides,
-    SystemOverrides, SystemSnapshot, WindowsAccentRamp,
+    DiagnosticEntry, FaceLineMetrics, KdeColorEffect, KdeColorEffects, KdeContrastEffect,
+    KdeIntensityEffect, KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors,
+    OsSurfaceOverrides, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
 };
 pub use required::RequiredValue;
 pub use roles::{
@@ -346,15 +346,15 @@ pub use style::{
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
 pub use widgets::{
-    BadgeParts, BadgeWidget, BreadcrumbParts, BreadcrumbWidget, GroupBoxParts, GroupBoxWidget,
-    MessageParts, MessageWidget, TagParts, TagWidget,
+    BadgeParts, BadgeWidget, BreadcrumbParts, BreadcrumbWidget, CalendarWidget, GroupBoxParts,
+    GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
     RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,
 };
 pub use widgets::{
-    CardParts, CardWidget, ComboBoxParts, ComboBoxWidget, DialogWidget, ExpanderParts,
+    CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogWidget, ExpanderParts,
     ExpanderWidget, PopoverWidget, SegmentedControlParts, SegmentedControlWidget, SwitchParts,
     SwitchWidget,
 };

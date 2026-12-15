@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::style::{TextDecoration, TextStated, TextStyle};
+use super::style::{FACE_PROPS, TextDecoration, TextStated, TextStyle};
 
 /// The text styles of a resolved theme.
 ///
@@ -12,9 +12,13 @@ use super::style::{TextDecoration, TextStated, TextStyle};
 /// callers can fall back to `body` via [`over_body`](Self::over_body). The
 /// slots represent semantic content roles rather than platform-specific style
 /// names (so libadwaita's `.title-2` is `title1` and its `.title-1` is
-/// `display`). When a slot's source does not state a `line_height`, it is computed
-/// as `line_height_multiplier` times the slot's size before whole-pixel
-/// rounding (`body` follows the same rule).
+/// `display`). A slot or a widget's text part that states a `line_height`
+/// is laid at exactly that line, in logical pixels (`kde-breeze` states Qt's
+/// text line, whole pixels, on every slot and every widget text part). When a
+/// slot's source does not state a `line_height`, it is computed as
+/// `line_height_multiplier` times the slot's size before whole-pixel
+/// rounding (`body` follows the same rule); text at a size no style gives
+/// takes the multiplier too.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
@@ -72,9 +76,11 @@ impl Typography {
     /// leaves unstated is inherited from `body`, except size-dependent
     /// properties (`line_height`, `letter_spacing`, `optical_size`, and
     /// `defined_size`), which are inherited only when `slot` does not state
-    /// `size_px`. The returned style's `stated` bits are the union of `slot`'s
-    /// and the inherited bits from `body`; `from_state` is `slot`'s.
-    /// `monospace` is never laid over `body`.
+    /// `size_px`. `centre_baseline`, which belongs to the face and the size,
+    /// is inherited only when `slot` states none of family, size, weight,
+    /// style and width and has none of its own. The returned style's `stated`
+    /// bits are the union of `slot`'s and the inherited bits from `body`;
+    /// `from_state` is `slot`'s. `monospace` is never laid over `body`.
     #[must_use]
     pub fn over_body(&self, slot: Option<&TextStyle>) -> TextStyle {
         let Some(slot) = slot else {
@@ -122,6 +128,9 @@ impl Typography {
         }
         if take(TextStated::BLEND_MODE) {
             out.blend_mode = body.blend_mode;
+        }
+        if !slot.stated.intersects(FACE_PROPS) && out.centre_baseline.is_none() {
+            out.centre_baseline = body.centre_baseline;
         }
         out.stated |= taken;
         out
@@ -271,6 +280,7 @@ mod tests {
                     "{at}"
                 );
                 assert_eq!(drawn.defined_size, slot.defined_size, "{at}");
+                assert_eq!(drawn.centre_baseline, slot.centre_baseline, "{at}");
                 assert_eq!(drawn.family, t.body.family, "{at}");
                 assert_eq!(drawn.color, t.body.color, "{at}");
                 assert_eq!(drawn.style, t.body.style, "{at}");
@@ -339,6 +349,53 @@ mod tests {
         assert_eq!(drawn.letter_spacing, BODY_SPACING);
         assert_eq!(&*drawn.family, "Body Sans");
         assert_eq!(drawn.stated, t.body.stated);
+    }
+
+    /// `centre_baseline` belongs to the face and the size: a slot that states none of family,
+    /// size, weight, style and width takes the body's, unless it has its own; one that states any
+    /// of them keeps its own, also none.
+    #[test]
+    fn a_slot_takes_the_bodys_baseline_offset_only_with_the_bodys_face() {
+        const BODY_OFFSET: f32 = 5.0;
+        const SLOT_OFFSET: f32 = 7.0;
+        let mut t = hand_built();
+        t.body.centre_baseline = Some(BODY_OFFSET);
+        let coloured = TextStyle {
+            color: Color::rgb(1.0, 0.0, 0.0),
+            stated: TextStated::COLOR,
+            ..TextStyle::default()
+        };
+        assert_eq!(
+            t.over_body(Some(&coloured)).centre_baseline,
+            Some(BODY_OFFSET)
+        );
+        let own = TextStyle {
+            centre_baseline: Some(SLOT_OFFSET),
+            ..coloured.clone()
+        };
+        assert_eq!(t.over_body(Some(&own)).centre_baseline, Some(SLOT_OFFSET));
+        for stated in [
+            TextStated::FAMILY,
+            TextStated::SIZE_PX,
+            TextStated::WEIGHT,
+            TextStated::STYLE,
+            TextStated::WIDTH,
+        ] {
+            let slot = TextStyle {
+                stated,
+                ..TextStyle::default()
+            };
+            assert_eq!(t.over_body(Some(&slot)).centre_baseline, None, "{stated:?}");
+            let slot = TextStyle {
+                centre_baseline: Some(SLOT_OFFSET),
+                ..slot
+            };
+            assert_eq!(
+                t.over_body(Some(&slot)).centre_baseline,
+                Some(SLOT_OFFSET),
+                "{stated:?}"
+            );
+        }
     }
 
     #[test]

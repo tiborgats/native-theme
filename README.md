@@ -88,7 +88,7 @@ where `from_system()` fails.
   (LTR/RTL), active/inactive window, and accessibility flags.
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` or
   `theme.resolve_current()`. Provides semantic colour roles, typography, icons,
-  layout metrics, timings, focus ring, caret, window chrome, and **32 widgets**.
+  layout metrics, timings, focus ring, caret, window chrome, and **33 widgets**.
   Stateful widgets are queried per state, variant, size, surface, position, or
   orientation — e.g. `resolved.button.body(WidgetState::HOVER)` or
   `resolved.checkbox.indicator(WidgetState::CHECKED | WidgetState::HOVER)`.

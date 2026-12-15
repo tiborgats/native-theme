@@ -15,7 +15,7 @@ use crate::query::{
 };
 use crate::roles::StatusKind;
 use crate::style::{DecorationKind, FocusIndicator, FocusKind, FontWidth, TextDecoration};
-use crate::widgets::{MenuSection, ProgressStripes, SpinnerKind};
+use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -742,6 +742,25 @@ header_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
 footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
 area_line = { width = 1.0, color = "#00ff00" }
 close_button = false
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+window_margin = 12.0
+width_from_content = false
+
+[widgets.popover]
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+
+[widgets.calendar]
+holiday = "#0000ff"
+title.color = "#00ff00"
+cell_min_height = 30.0
+cell_extra_width = 4.0
+highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
+
+[[widgets.checkbox.rules]]
+container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+
+[[widgets.radio.rules]]
+container.padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
 
 [widgets.menu]
 check_style = "mark"
@@ -751,6 +770,7 @@ section_label.color = "#0000ff"
 section = { padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }, min_height = 22.0, gap = 5.0 }
 arrow_column = [2.0, 18.0]
 label_inset = 12.0
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [widgets.list]
 grid_shown = false
@@ -761,6 +781,7 @@ icon_text_gap = 9.0
 icon_size = 20.0
 icon_room = 4.0
 sort_arrow_gap = 6.0
+header_align = "start"
 
 [[widgets.list.rules]]
 states = ["hover"]
@@ -768,6 +789,9 @@ sort_arrow.color = "#0000ff"
 
 [widgets.sidebar]
 width = 200.0
+icon_inset = 3.0
+icon_text_gap = 8.0
+icon_room = 3.0
 
 [widgets.toolbar]
 button_takes_focus = true
@@ -775,6 +799,8 @@ button_takes_focus = true
 [widgets.combo_box]
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
+swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0 }
+list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
@@ -790,11 +816,13 @@ segment_at_least_square = false
 
 [widgets.tooltip]
 glides = true
+exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [widgets.spinner]
 kind = "arc"
 room = 2.0
 icon_sizes = [12.0, 24.0]
+fade = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [widgets.progress_bar]
 indeterminate_stripes = { width = 10.0, color = "#ff0000" }
@@ -898,6 +926,37 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(dialog.close_button, Some(false));
+    let quart = Some(Transition {
+        duration_ms: 300,
+        delay_ms: 0,
+        timing: Timing::QuartOut,
+    });
+    assert_eq!(dialog.exit_transition, quart);
+    assert_eq!(dialog.window_margin, Some(12.0));
+    assert_eq!(dialog.width_from_content, Some(false));
+    assert_eq!(resolved.menu.exit_transition, quart);
+    assert_eq!(resolved.tooltip.exit_transition, quart);
+    assert_eq!(resolved.popover.exit_transition, quart);
+    assert_eq!(resolved.combo_box.list_exit_transition, quart);
+    assert_eq!(resolved.spinner.fade, quart);
+
+    let calendar = &resolved.calendar;
+    assert_eq!(calendar.holiday, Some(BLUE));
+    assert_eq!(calendar.title.color, GREEN);
+    assert_eq!(calendar.cell_min_height, Some(30.0));
+    assert_eq!(calendar.cell_extra_width, Some(4.0));
+    assert_eq!(
+        calendar.highlight_margin,
+        Some(Edges::new(2.0, 3.0, 2.0, 3.0))
+    );
+    assert_eq!(
+        resolved.checkbox.container(WidgetState::NONE).padding,
+        Edges::new(1.0, 2.0, 3.0, 4.0)
+    );
+    assert_eq!(
+        resolved.radio.container(WidgetState::NONE).padding,
+        Edges::new(4.0, 3.0, 2.0, 1.0)
+    );
 
     let menu = &resolved.menu;
     assert_eq!(menu.check_style, Some(MenuCheckStyle::Mark));
@@ -921,6 +980,14 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
+    assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
+    assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
+    assert_eq!(resolved.sidebar.icon_room, Some(3.0));
+    assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
+    assert_eq!(
+        resolved.combo_box.swatch,
+        Some(ColorSwatch::new(Edges::new(1.0, -2.0, 1.0, 0.0), 4.0, 1.0))
+    );
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
         resolved.combo_box.row_padding,
@@ -1017,6 +1084,27 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(dialog.footer_padding);
     differs_from_base!(dialog.area_line);
     differs_from_base!(dialog.close_button);
+    differs_from_base!(dialog.exit_transition);
+    differs_from_base!(dialog.window_margin);
+    differs_from_base!(dialog.width_from_content);
+    differs_from_base!(menu.exit_transition);
+    differs_from_base!(tooltip.exit_transition);
+    differs_from_base!(popover.exit_transition);
+    differs_from_base!(combo_box.list_exit_transition);
+    differs_from_base!(spinner.fade);
+    differs_from_base!(calendar.holiday);
+    differs_from_base!(calendar.title.color);
+    differs_from_base!(calendar.cell_min_height);
+    differs_from_base!(calendar.cell_extra_width);
+    differs_from_base!(calendar.highlight_margin);
+    assert_ne!(
+        resolved.checkbox.container(WidgetState::NONE).padding,
+        base.checkbox.container(WidgetState::NONE).padding
+    );
+    assert_ne!(
+        resolved.radio.container(WidgetState::NONE).padding,
+        base.radio.container(WidgetState::NONE).padding
+    );
     differs_from_base!(menu.check_style);
     differs_from_base!(menu.check_column);
     differs_from_base!(menu.submenu_offset);
@@ -1033,6 +1121,11 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.icon_room);
     differs_from_base!(list.sort_arrow_gap);
     differs_from_base!(sidebar.width);
+    differs_from_base!(sidebar.icon_inset);
+    differs_from_base!(sidebar.icon_text_gap);
+    differs_from_base!(sidebar.icon_room);
+    differs_from_base!(list.header_align);
+    differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(combo_box.row_padding);
     differs_from_base!(combo_box.max_rows);
@@ -1109,6 +1202,18 @@ fn the_new_keys_are_checked() -> TestResult {
         ),
         ("[widgets.sidebar]\nwidth = -1.0", "widgets.sidebar.width"),
         (
+            "[widgets.sidebar]\nicon_inset = -1.0",
+            "widgets.sidebar.icon_inset",
+        ),
+        (
+            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = nan, bottom = 0.0, left = 0.0 }, row_inset = 3.0, radius = 2.0 }",
+            "widgets.combo_box.swatch.field_inset.right",
+        ),
+        (
+            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }, row_inset = -3.0, radius = 2.0 }",
+            "widgets.combo_box.swatch.row_inset",
+        ),
+        (
             "[marks]\nmixed = { boxes = [[0.0, 0.0, -0.5, 0.1]], corner_radius = 0.0 }",
             "marks.mixed.boxes[0][2]",
         ),
@@ -1127,6 +1232,18 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.breadcrumb]\narrow_room = -16.0",
             "widgets.breadcrumb.arrow_room",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\ncontainer.padding = { top = 2.0, right = 0.0, bottom = -2.0, left = 2.0 }",
+            "widgets.checkbox.rules[0].container.padding.bottom",
+        ),
+        (
+            "[widgets.calendar]\nhighlight_margin = { top = 1.0, right = -2.0, bottom = 1.0, left = 2.0 }",
+            "widgets.calendar.highlight_margin.right",
+        ),
+        (
+            "[widgets.dialog]\nwindow_margin = -8.0",
+            "widgets.dialog.window_margin",
         ),
         (
             "[widgets.menu]\nsection = { padding = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }, min_height = 28.0, gap = -6.0 }",
@@ -1209,6 +1326,10 @@ fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
         "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
         "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",
         "[marks]\nmixed = { boxes = [[0.0, 0.0, 1.0, 1.0]] }",
+        "[[widgets.checkbox.rules]]\ncontainer.gap = 4.0",
+        "[[widgets.radio.rules]]\ncontainer.label_gap = 4.0",
+        "[widgets.calendar]\ncell_height = 24.0",
+        "[widgets.dialog]\nexit_transition = { duration_ms = 200, timing = \"quart_out\" }",
     ] {
         let path = invalid(ThemePatch::from_toml(text))?;
         assert!(path.starts_with("line 2, column "), "{text}: {path}");

@@ -117,7 +117,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 |---|---|---|---|---|---|---|---|---|---|
 | L117 | iced README, Limits | iced has no popover and no status bar | E | The connector has style functions for the dialog and the tool bar an application builds, and none for these two, so their stated look reaches nobody | iced | S | NEW | contract/homes.rs (`popover.*`, `status_bar.*`: no row reads them) | 0.8.3 |
 | L118 | iced README, Limits | No entrance animation of a dialog | E | As in egui | iced | M | NEW | snapshots dialog.entrance. Way round: a wrapper of our own that fades and scales its content | 0.8.3 |
-| L119 | iced README, Limits | No colour of the window's title bar, only light or dark | U | The window system: winit hands iced a flag, and the system draws the bar | iced | - | - | iced_core 0.14.0 window/settings.rs, per contract/homes.rs | 0.8.3 |
+| L119 | iced README, Limits | No colour of the window's title bar, only light or dark | U | The window system: winit hands iced a flag, and the system draws the bar | iced | - | - | iced_core 0.14.0 window/settings.rs, per contract/homes.rs; design run 6 (kwin v6.8.4 `src/x11window.cpp`, `src/xdgshellwindow.cpp`): KWin 6.8.4 takes a window's scheme as a colour scheme file, by the X11 property `_KDE_NET_WM_COLOR_SCHEME` or the Wayland object `org_kde_kwin_server_decoration_palette`; the second needs `unsafe` | 0.8.3 |
 | L120 | iced README, Limits | One colour and width per border; any other per-side stroke is `Unmapped` | E | As in gpui: Windows' darker edge is missing, a line on one side is not drawn | iced | M | NEW | README. Way round: lines of our own over the widget | 0.8.3+0.8.4 |
 | L121 | iced README, Limits | Continuous corners are drawn as circles | E | As in gpui | iced | L | NEW | iced's canvas can draw the curve (not tried) | 0.8.4 |
 | L122 | iced README, Limits | A gradient falls back or is `Unmapped` | E | As in gpui | iced | M | NEW | iced's `Background` has a linear gradient, which the connector does not use (iced_core 0.14.0 background.rs) | 0.8.4 |
@@ -234,17 +234,47 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L233 | icons.rs, `colorize_monochrome_svg` | Inline styles and `rgb()` fills are not recoloured | F | For one-colour sets, none of whose bundled icons uses them by its doc | native-theme | - | - | the comment; the bundled files were not searched | - |
 | L234 | fonts.rs, `substitute_family` | None on macOS and Windows | E | - | native-theme | M | backlog.md 3845 | the entry | 0.8.4 |
 
+## The KDE specification's text line (design run 4, 2026-12-15)
+
+Not read from a comment: the limits that the line height decision of 2026-12-15 leaves (kde-more.md K173 to K176, kde.md
+D37).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| presets/kde.rs, `line_height_px`; reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048) | E | Where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table (Qt keeps FreeType's own metrics there) or its units per em are 0, the line follows the preset's face, not the font's | native-theme | M | NEW | design run 4 (K175: Qt's table rule, equal to Qt for 14 families at 14 sizes); no unreadable face was measured | 0.8.3 |
+| presets/kde.rs, `line_height_px` | Hint style medium or full at scale 1 is not followed | E | There Qt rounds ascent and descent before it sums them, and every line is the font height: Noto Sans 13.5 pt (the first title) 24 with a leading of 1, where the preset states the unhinted 25; Hack 10 pt by the rule 15 (computed, not measured), where 16. The theme has no display scale, so the preset states the unhinted line | native-theme | M | NEW | K173: `QFont::PreferFullHinting` at scale 1, Noto Sans 10 and 13.5 pt measured; not verified: Hack hinted, hint style medium, a real Plasma session's hint style (the run had fontconfig's default, unrounded metrics) | 0.8.3 |
+| presets/kde.rs, `line_height_px`; the connectors' text | A face with a line gap Qt takes (OS/2's typo line gap with `USE_TYPO_METRICS`) | E | Qt adds the leading between the lines of a paragraph; the model has one line height per style | native-theme, connectors | M | NEW | K175: none of the 14 installed faces has a gap Qt takes, so nothing was measured | 0.8.3 |
+
+## The KDE specification's widget heights by font (design run 5, 2026-12-15)
+
+Not read from a comment: the limit that the decision on widget heights of 2026-12-15 leaves (kde-more.md K180 to K184).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| presets/kde.rs, `button`, `even_up` | A push button's label of several lines at a font whose text line is odd | E | The label states one line rounded up to even, so n lines take n times the even line, where Qt rounds the n lines' sum up to even once: two lines at Noto Sans 9 pt (line 17) 36 where Qt's text is 34, the button 52 where Qt's is 50; at 11 pt 60 where 58, at 13.5 pt 68 where 66; at an even line nothing differs | native-theme, connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
+
+## The KDE specification's motion, calendar and centred text (design run 6, 2026-12-15)
+
+Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 to K191).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| widgets/calendar.rs; the connectors' month view | The year selector's frame is not measured | M | KDE opens the year field in `KPopupFrame` (`QFrame::Box \| Raised`); the connectors draw it in `menu.panel`'s frame | connectors | S | NEW | K187: kpopupframe.cpp read, the frame not measured | 0.8.3 |
+| widgets/dialog.rs, `entrance`; the connectors' dialogs | `ScaleFade`'s start scale is not stated | E | A dialog whose entrance is `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the field (`entrance_scale`) belongs to 0.8.4's specification, with a value | native-theme, connectors | M | NEW | design run 6, R7: the model states no scale to start from | 0.8.4 |
+| style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The baseline rule and the calendar are measured at scale 1 and left to right only | M | K188's formula and K187's sizes and places are not measured at other scales nor right to left (the sources: the same formula in device pixels; `paintEvent` lays the columns from the right; all sizes logical) | native-theme, connectors | S | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right | 0.8.3 |
+| the connectors' state changes (`checkbox.indicator`, `radio.indicator`) | Breeze's per-flag precedence of two fades is not drawn | E | Breeze keeps one opacity per flag and shows one by precedence (`breezewidgetstateengine.h` `frameAnimationMode`, `buttonAnimationMode`); the model has one transition per part and state, so the look differs from Breeze's while two flags change within the same 100 ms | native-theme, connectors | L | NEW | design run 6, R1; K186 | 0.8.3 |
+
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 121 | 71 | 31 | 30 | 10 |
-| M | 25 | 19 | 15 | 3 | 1 |
+| E | 127 | 77 | 31 | 35 | 11 |
+| M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 1 | 0 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 22 | 0 | 0 | 0 | 0 |
-| all | 183 | 90 | 46 | 33 | 11 |
+| all | 191 | 98 | 48 | 38 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

@@ -12,8 +12,8 @@ use super::query::{
     Orientation, StyleQuery, Surface, WidgetState,
 };
 use super::style::{
-    FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, PartStated,
-    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
+    FACE_PROPS, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
+    PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::window::EdgeFlags;
 
@@ -868,6 +868,9 @@ fn apply_text(style: &mut TextStyle, prop: &TextProp, mark: StateMark) {
             TextStated::BLEND_MODE
         }
     };
+    if bits.intersects(FACE_PROPS) {
+        style.centre_baseline = None;
+    }
     style.stated |= bits;
     style.from_state = match mark {
         StateMark::Set => style.from_state | bits,

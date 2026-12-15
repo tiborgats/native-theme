@@ -43,16 +43,21 @@ Rules for every lane:
 
 All are new fields, methods or types. The fact files of the other platforms were asked first
 whether their values fit, since a released field stays. Each comes with its patch, its place in
-theme files (a new optional key), its line in the snapshots and in `docs/property-registry.toml`.
-`marks` and `layout.overscroll` can be patched too. Two rules for the lengths:
+theme files (a new optional key) and its line in the snapshots; `docs/property-registry.toml` is 0.7.2's frozen record, which nothing reads and which is not updated.
+`marks` and `layout.overscroll` can be patched too. Three rules for the lengths:
 
-- **Negative ones.** `segment_gap`, `submenu_offset` and the padding and margin of `combo_box.list` may be negative and
+- **Negative ones.** `segment_gap`, `submenu_offset`, the padding and margin of `combo_box.list` and the `field_inset` of `combo_box.swatch` may be negative and
   get the `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
 - **`spacing_scale`** scales the paddings: `header_padding`, `footer_padding`, `title_padding`, `row_padding` and
   `check_column`. It leaves a negative padding as it is, since that one stands for a line's width, and lines are not
-  scaled; a negative margin likewise. Of the other new lengths the message's `icon_text_gap` is scaled, as the button's and the menu's are, and the
-  list's `icon_inset`, `icon_text_gap`, `icon_room` and `sort_arrow_gap` with the row's padding; a control's own sizes (`step_column`,
+  scaled; a negative margin likewise, and `list.container`'s padding, the frame's blank pixel inside its line, part of the
+  frame's width (`frameWidth` 2, D42). Of the other new lengths the message's `icon_text_gap` is scaled, as the button's and the menu's are, and the
+  list's `icon_inset`, `icon_text_gap`, `icon_room` and `sort_arrow_gap` with the row's padding, and the side bar's `icon_inset`, `icon_text_gap` and `icon_room` with its item's; a control's own sizes (`step_column`,
   `tick_length_above_only`, `icon_size`, the spinner's `icon_sizes`) are not.
+- **Sizes and states.** A part's box is computed with its resting, framed stroke; a state's own outline or a flat look
+  never changes its size; a rule changes the size only through a padding or size it states. Qt's sizes do not change
+  with the state: a flat `QPushButton` is 34 as a framed one (K180, design run 5, measured); hover and selection by
+  source, `sizeFromContents` takes no state.
 
 ### 2.1 Which required numbers the theme does not state (C5)
 
@@ -167,14 +172,59 @@ libadwaita's `estimated-duration`; no epsilon of our own, every theme bounded, o
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
 | `dialog.entrance`, with the new `entrance_distance: Option<f32>` and `entrance_transition: Option<Transition>` | `FadeRise`, 36 px, 200 ms | K62 |
+| the new `exit_transition: Option<Transition>` of `menu`, `tooltip` and `popover`, and `combo_box.list_exit_transition`: how the panel vanishes, its opacity from 1 to 0 | 600 ms, ease-out quart, KWin's, for the menu, the tooltip and the list; 200 ms, ease-in-out quad, for the popover | K59, K60 |
+| the new `dialog.exit_transition: Option<Transition>`: how the dialog leaves, its entrance run backwards | 200 ms, ease-in-out quad | K62, K189 |
+| the new `spinner.fade: Option<Transition>`: how the spinner appears when it starts and vanishes when it stops, its opacity | 100 ms, ease-out cubic | K68 |
 | `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and counted from the moment the last one was shown, the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it, and the new `tooltip_linger_ms: Option<u32>` the 300 ms it stays after the pointer has left, and the new `tooltip_hide_per_char: Option<TooltipCharTime>` the 40 ms a tooltip stays longer for each character over 100 (K82) | K82, K83, K98 |
 
-`emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
-it one (K58). `Timing` gets `QuadInOut`; ease-out and ease-in cubic are exact Bézier curves.
+**A change of state.** A change of look runs from the look shown at that moment to the new state's look, over the new
+(target) state's `transition`: the part queried with the new state gives it. Its `delay_ms` is waited first. Several
+flags changing at once are one change to one target.
 
-The user's `AnimationDurationFactor`, which the reader reads already, multiplies every duration Breeze
-and Kirigami multiply by it, not the spinner's and the striped bar's (K56, K68), when the theme is
-resolved. A factor of 0 is `MotionPreference::None`, which sets every stated transition to 0 already.
+- A change back to the look it left, while it runs, runs back from where it is at the speed it came (K49; Qt's
+  `setDirection` on a running animation). Any other change while it runs starts from the look shown.
+- 0 ms, unstated, or less motion than `Full`: at once.
+- A `Timing` the connector does not know, or one whose parameters draw no curve (a Bézier `x1` or `x2` outside 0..1, a
+  spring without positive mass and stiffness or with negative damping, 0 steps, a number that is not finite): no
+  curve is made up. The connector reports it at the transition's home as it reports every value it cannot map; one
+  that reports by notes changes the look at once.
+- Breeze's own engines keep one opacity per flag and show one of them by precedence (`breezewidgetstateengine.h`
+  `frameAnimationMode`, `buttonAnimationMode`); the model has one transition per part and state, so this precedence
+  is not drawn. It differs from the rule above only while two flags change within the same 100 ms (limits.md).
+
+**How a stated indicator transition is drawn.** No field of its own; where the indicator states no transition,
+everything below is at once.
+
+- **The check mark.** From partially checked to checked, and from checked to partially checked, the end state at once,
+  whole, the fill unchanged: Breeze animates nothing between two states that are not off (K178). From unchecked to
+  checked the mark is drawn along and fades in at once: at the progress `c` it is drawn over the fraction
+  `min(1, c * w)` of its length, `w` the check pen's width in logical pixels (`marks.check`'s stroke, 2.002 under KDE;
+  Qt counts a dash pattern in units of the pen's width, qpen.cpp), so it is whole from `c` = 0.4995, at opacity `c`
+  (K178). From unchecked to partially checked the squares appear only at the end (K178).
+- **Removal.** From checked or partially checked to unchecked the mark is gone at once while the fill fades out over
+  the transition; the frame's line turns to the unchecked line at once on unchecking, and to the checked line only at
+  the end on checking (K178). A radio button's dot shrinks and fades together, radius `3 * c` at opacity `c`, both
+  ways (K179).
+- **The hover line** (K186). The pointer enters: the line fades from the resting line to the hovered line over the
+  transition. The pointer leaves: the resting line in the first frame, no fade. A check change with the pointer on the
+  control (every click): while the check fade runs, the hover line is drawn at opacity `c` over the unchecked line;
+  checking, the unchecked line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the
+  end; unchecking, `mix(unchecked line, hovered line, c)` with `c` falling, then the hovered line whole in the next
+  frame. The radio button the same. A hover fade still running when the check fade starts keeps its own opacity until
+  it ends.
+
+**The switch** (K190). `switch.thumb`'s `transition` moves the thumb, nothing else. The track's checked fill reaches
+from the track's leading end to the thumb's far edge, so while the thumb slides the checked fill ends at the thumb's
+far edge and the unchecked fill lies beyond it; it has no transition of its own (`switch.track` 0 ms stays). The
+track's line and the thumb's line change at once. The thumb's fill does not change with the check state or the
+pointer, so K54's 100 ms of the handle's colour needs no field. Right to left mirrored (not measured).
+
+`emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
+it one (K58). `Timing` gets `QuadInOut` and `QuartOut`; ease-out and ease-in cubic are exact Bézier curves.
+
+The user's `AnimationDurationFactor`, which the reader reads already, multiplies every duration Breeze,
+Kirigami and KWin multiply by it, the panels' exits and the spinner's fade too, not the spinner's turn and the striped
+bar's (K56, K59, K68), when the theme is resolved. A factor of 0 is `MotionPreference::None`, which sets every stated transition to 0 already.
 `MotionPreference::Reduced` stays as it is in the core, since KDE has no such setting, and each connector keeps its
 own rule for both: whatever the theme states, it animates nothing for a user who asked for less motion. Under `None` the spinner stands still
 (K68). The striped bar does so too, although Breeze's would go on (K56): `None` can also be an application's
@@ -193,7 +243,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ComboBoxWidget::item` | a part (`PartStyle` rules) with its query: a row of the open list as a menu's item, the pointer's row queried with `HOVER`, the current row, which the keyboard moves, with `SELECTED` | Highlight at 0.3 in an opaque 1 px Highlight line, corners 5, hovered, pressed or current alike: the delegate draws it on `State_Selected` and the pointer moves the current row; at rest nothing (K132, K143: `ComboBoxItemDelegate::paint`) | unstated: a row looks as the list's own row, `list.row` and `list.highlight`, as today |
 | `ComboBoxWidget::row_padding` | `Option<Edges>`: from the row's outer edge to its text; such a row has no margin | 6 above and below, 3 at the sides (K132): a row of 30, where `list.row` gives 24. Measured again 2026-12-14, the text too ([evidence](evidence/breeze-offscreen/2026-12-14/README.md)) | unstated: the list row's own padding |
 | `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131). As wide as the combo box wherever `combo_box.list` is stated | the same |
-| `ComboBoxWidget::list`, margin | the part's margin: its room round the field it opens from; the list is as wide as the field less the side margins, its top margin below the field | -1 at the left and right, 0 on top: the popup's x and width are the widget's, one pixel wider at each side than the visible frame, its top on the frame's lower edge (measured 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6, `combo_closed_light_x1.png`; `showPopup`, `SC_ComboBoxListBoxPopup`). Above the box computed, not measured: the bottom side is not stated | unstated: as wide as the field, touching it |
+| `ComboBoxWidget::list`, margin | the part's margin: its room round the field it opens from; the list is as wide as the field less the side margins, its top margin below the field, its bottom margin above it | -1 at the left and right, 0 on top and at the bottom: the popup's x and width are the widget's, one pixel wider at each side than the visible frame, its top on the frame's lower edge (measured 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6, `combo_closed_light_x1.png`; `showPopup`, `SC_ComboBoxListBoxPopup`); opened above, its bottom the box's top + 1, on the frame's upper edge (K132, measured 2026-12-15, `kde-measure/design-run-2/` `m5_combo.py`) | unstated: as wide as the field, touching it |
 | `ComboBoxWidget::item_label` | a text part with its query, queried as `item` | the view's text in every state, the current row's too (K132; measured 2026-12-15, section 6: #232629 on the current row's #bcdff1) | unstated: `list.item_label` |
 | `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
 | `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
@@ -208,9 +258,14 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | the colour #444649 / #dcdddd, K44's at rest, the same with the pointer on the section (K163, measured; K47's button mix); size and stroke unstated | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
 | `ListWidget::sort_arrow_gap` | `Option<f32>`: between a sorted header's title room and its arrow, which stands flush with the trailing padding | 4, `Header_ItemSpacing`: the title moves 7 left beside the 10 px arrow (K163, measured) | unstated: the toolkit's own |
 | `ListWidget::container` | its padding, the room between the line and the rows and headers; `Focus(None)`; a `FOCUSED` and a `HOVER` line | padding 1 on every side, the frame's blank pixel (D42, measured 2026-12-15); no ring (K162); focused the line in DecorationFocus, hovered without the focus in DecorationHover, #3daee9 both, in 100 ms as `input.field`'s (K162; `kde-measure/design-run-2/` m2, measured; K50; `frameOutlineColor`) | the rows count from inside the padding |
-| `ListWidget::row`, `highlight` | the rows counted from the viewport | row padding 3 / 6, highlight margin 1 / 1, a framed view's (K150, D42): row 1 of a view 200 wide x 2 to 197, y 26 to 49, its highlight x 3 to 196, y 27 to 48 (K162, measured); a table's as before (K152) | |
+| `ListWidget::row`, `highlight` | the rows counted from the viewport | row padding 3 / 6, highlight margin 1 / 1, a framed view's (K150, D42), the row's height `list.item_label`'s stated line 18 plus the padding: row 1 of a view 200 wide x 2 to 197, y 26 to 49, its highlight x 3 to 196, y 27 to 48 (K162, measured); a table's as before (K152) | |
 | `ListWidget::header`, `SELECTED` | a section whose column holds a selected cell | the pressed fill, #d6ecf8 / #2d4655 (measured 2026-12-15, `views_*.txt` section 3: `highlightSections`, `State_On` drawn sunken) | |
-| `SidebarWidget::container` | `Focus(None)` | no ring round an item view (K162) | |
+| `SidebarWidget::container` | its line; `Focus(None)` | one line, 1 px, on the edge towards the content, in the frame's colour #c6c8c9 / #4c4e51, the same with the focus and under the pointer (K167, measured; `drawFramePrimitive` draws a view that has `_breeze_borders_sides` by `renderFrameWithSides` in `frameOutlineColor(palette)`); no ring (K162, K167) | KPageView's page list in its `FlatList` face, the side bar that is 300 wide (K116) |
+| `SidebarWidget::item`, `item_icon`, `item_gap` | the item's margin (the fill's inset from the row), its padding (from the fill's edge to the content) and corners; the icon's size; the space between rows | margin 1 on every side, padding 2 above and below and 5 at the sides, corners 5; icon 16, the small icon size; gap 0: a row of 26 with an icon, the fill 1 inside it (K167, measured); the text of a row without an icon 6 in, as a framed list's (K150, K153); the radius B11's. The hovered row's line lies inside the fill's edge and moves nothing | unstated: the toolkit's own |
+| `SidebarWidget::icon_inset`, `icon_text_gap`, `icon_room` | `Option<f32>` each, as the list's: the icon's distance from the item's side, counted as the item's padding is; from the icon to the text; what an icon adds to its row's height | 4, 7, 2: the icon 5 from the row's edge, the text 28 (K167, measured) | unstated: the icon at the item's padding, the toolkit's own gap, the larger of line and icon alone |
+| `TabWidget::tab`, focus | `Focus(Some(..))` of kind `Underline`: on a tab the line lies under the selected tab's label; the label's box is its advance by its line height, centred in the label's room, each edge moved outward to a whole pixel; the line `stroke.width` high, its upper edge `offset` below the box, from the box's left edge to `stroke.width` past its right edge | 1 px in the View set's DecorationFocus, #3daee9, offset 2, shown for the keyboard's focus alone: a `QTabBar` takes the focus by Tab only (K164, K168; `drawTabBarTabLabelControl`, `renderFocusLine`; `kde-measure/design-run-3/`: 96 readings of 96) | no ring round a focused tab |
+| `ListWidget::header_align` | `Option<TitleAlign>`: a table's column header title in its section, before the sort arrow's room in a sorted column | `Center` (K170, measured: `QTableView`) | unstated: the toolkit's own |
+| `ComboBoxWidget::swatch` | `Option<ColorSwatch>`, non-exhaustive: `field_inset: Edges` (the colour box's edges in the field, inward from the label's room; negative outside it), `row_inset: f32` (from a list row's edge on every side; the row as high as the text's line and twice this), `radius: f32` | field inset 0, but -1 at the trailing side: the box is the label's room and 1 px of the arrow's column; row inset 3, rows of 24; radius 2 (K133, measured: (7, 7, 122, 18) in a box 150 x 32; kcolorcombo.cpp `paintEvent`, `KColorComboDelegate::paint`) | unstated: the box fills the label's room and the row's content room, square |
 | `InputWidget::step_arrow` | an icon part with its query: a number field's step button's arrow, `HOVER` and `PRESSED` with the pointer on that button, `DISABLED` in a disabled field or at the bound the button steps towards | Text mixed 15 % towards Base, #444749 / #d9dada; DecorationHover with the pointer on that button and pressed; the Disabled group's mix, #b5b6b7 / #555658, at the bound and disabled, under the pointer too; size 10, pen 1 (K46, measured; `renderSpinBoxArrow`) | unstated: the field's text colour |
 | `InputWidget::step_column` | `Option<[f32; 3]>`: the step buttons in one column at the field's trailing end, centred vertically, increment above decrement, each button half the column's height: the column's distance from the field's trailing edge, its width and its height, the arrows centred | `[2, 20, 20]` (K161, measured in a field 32 high: `SC_SpinBoxUp` and `SC_SpinBoxDown` 20 x 10 each, the column y 6 to 26) | unstated: the toolkit's own layout |
 | `SliderWidget::tick_length_above_only` | `Option<f32>`: the marks' length above (left of) the groove where the other side has none; the slider is as large as with the marks below | 8 (K130, measured: the widget's edge cuts the ninth row) | unstated: `tick_length` |
@@ -218,6 +273,10 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | where both are stated, `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text, and above a footer its lower side is not applied (K136: "0 below where there are buttons"). Where either is unstated, one `panel.padding` goes round the whole dialog, as today |
 | `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
 | `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed. `Some(false)`: none; unstated: what the toolkit's own dialog does |
+| `DialogWidget::window_margin` | `Option<f32>`: the least distance between the panel and the window's edge; the content scrolls where it does not fit | 8 (K136, K189: `absoluteMaximumWidth`, `absoluteMaximumHeight`) | unstated: no margin of ours, the panel just fits the window |
+| `DialogWidget::width_from_content` | `Option<bool>`: the panel as wide as the widest of its header, content and footer with their paddings, and as high as they need; `panel.min_size` and `max_size` bound it where stated | `Some(true)` (K189: `implicitWidth`) | unstated: the toolkit's own width. The application may set a width |
+| `DialogWidget::exit_transition` | `Option<Transition>`: the entrance run backwards; the scrim fades with it; the dialog gives up its focus when it starts to leave, and the window under it gets the pointer and the focus back only when it is gone | 200 ms, ease-in-out quad (K62, K189) | unstated: gone at once |
+| `TextStyle::centre_baseline` | `Option<f32>`: how far below the centre of a box the baseline of the style's text lies before rounding, when the text is centred in the box: half the face's ascent less half its descent. It belongs to the face and the size, as `defined_size` does: no `TextStated` bit and no `TextProp` of its own; a prop of family, size, weight, style or width clears it | on every style the preset gives a line height: 5.046875 for Noto Sans at 13 px, 4.5 for Hack at 13 px (K188; §3.1) | unstated: the toolkit centres the text its own way |
 | `Typography::composition_underline` | `Option<TextDecoration>` | an underline with no colour and no thickness of its own: the text's colour, the font's thickness (K92 to K94) | limits L97 |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
@@ -230,6 +289,8 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `WindowChrome::tiled` | `Option<TiledFrame>`: `keeps_shadows` and `squares_every_corner`, what the frame does where the window is tiled at any edge | both true: the shadow stays and all four corners are square whichever edges are tiled, the line stays (K106: `recalculateBorders`, `paint`) | unstated: the corners touching a tiled edge square and the inset shadows alone, as today |
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
 | `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
+| `OsFont::line_metrics` | `Option<FaceLineMetrics>`: a face's `units_per_em`, `ascent` and `descent` in font units, as Qt picks them | the KDE reader, with `system-fonts`: the face of each font it reads (§3.3) | the line of a font other than the preset's; `None`, the preset's own face's numbers |
+| `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
@@ -245,9 +306,13 @@ takes the focus first (K35) and which separators a menu leaves out (K90), behavi
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
 first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132) and of an
 unframed item view (K150); a row's text inset that gives way where the text lacks room (K151), which no field
-holds; the line
+holds; a tree's header, whose title stands at the left, 7 in, where a table's is centred (K170):
+the model has no tree; the page list's `List` face, a 32 px icon above a centred label in rows of 60 (K167), a layout no
+field holds; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
-where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. K16, K77 to K79 and K126's fade go to the backlog as wishes.
+where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. The corners 5 of a badge of several lines (K123), as the toolkits' badges lay one line; the centred
+`OverlaySheet`'s 0.5 scrim (K63) and its 54 px (K65), as the toolkits' sheet is an edge panel and takes `colors.scrim`.
+K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
 
@@ -262,11 +327,12 @@ draws none, and its README names the parts an application reads for its own.
 | `tag` | `container`, `label`, with states | K122; pressed wins over checked, and checked over hovered (`DefaultChipBackground.qml`) |
 | `badge` | `container`, `label`, with a `StatusKind` | K123 |
 | `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126; the bar at least 100 wide and 32 high (`KUrlNavigator`: its height is fixed at its editable path box's size hint, Breeze's 20 + 2 x 6) |
+| `calendar` | a date picker's month view: `holiday: Option<Color>`, the colour of the Sundays of the shown month and of the free weekdays' names; `title` (text), the month and the year; `cell_min_height: Option<f32>`, a row's least height, the weekday names' row too; `cell_extra_width: Option<f32>`, what a cell is wider than the widest weekday name; `highlight_margin: Option<Edges>`, the highlight's distance from the cell's edges in place of `list.highlight`'s margin. The rest comes from the parts the model has: the popup `menu.panel`'s; the weekday names bold in the window's text on the window's fill; the days `list.item_label`, other months' `list.item_label(DISABLED)`; today bold in `link.label(VISITED)`; the chosen and the hovered day `list.highlight(SELECTED)` and `(HOVER)`, asked without `UNFOCUSED_VIEW`; Sundays win over today's colour and over the chosen day's text | K133, K187: `holiday` #800000 in both schemes, none under high contrast; `title` the body font one point larger (11 pt at 10 pt), the window's text, normal weight; rows `round(ascent + descent + 6)` of the body's face, 24 at the default font; cells 2 wider; the highlight 1 inside the cell's top and bottom and 2 inside its sides |
 
 They are built as the other widgets are, with an origin, patches and theme file keys. A preset that does not fill one
 yet leaves every part unstated, and the connector then draws what it draws today; its `origin` is `Native` there, as for every widget a preset has not built, and says nothing about the platform until the preset fills it (backlog 4148). From a freedesktop icon theme the four message roles load `emblem-information`, `emblem-warning`, `emblem-error` and `emblem-success`, then the dialog role's name of that kind; in every other icon set they are the dialog role's icon of that kind until that set's platform is read (backlog 4148). A label for a key (`Kbd`) has no
-KDE counterpart (K124): the toolkit's stays. Date, time and colour pickers get no widget: they are made of parts the
-model has, put together as K133 says.
+KDE counterpart (K124): the toolkit's stays. A date picker's month view is put together from `calendar` and the parts
+the model has, as K133 and K187 say; time and colour pickers get no widget.
 
 ## 3. The core lane: preset, reader, detection
 
@@ -290,7 +356,7 @@ the segments' own lines, the chosen segment pale grey in a blue line with normal
 
 | part | source | so |
 |---|---|---|
-| menu, tooltip, combo box and its list, button, slider, list, sidebar, group box, breadcrumb | Qt Widgets | Breeze's helper's shadow for the first three (K1 to K4), not Qt Quick's (K9, K10, KDE B20); the sidebar's line is one edge in the pale selection colour (S2), as its rows are an item view's already (KDE U21) |
+| menu, tooltip, combo box and its list, button, slider, list, sidebar, group box, breadcrumb | Qt Widgets | Breeze's helper's shadow for the first three (K1 to K4), not Qt Quick's (K9, K10, KDE B20); the sidebar's line is one edge in the frame's colour, unchanged by the focus and the pointer (K167, measured, which corrects S2's Inactive Highlight and Highlight: Breeze draws a view that has `_breeze_borders_sides`, as KPageView's page list has, by `renderFrameWithSides` and never reaches the side panel branch S2 read); its rows are an item view's (KDE U21), with a framed list's margins, padding and icon places (K167) and, in a side bar without the focus, the list's Inactive colours |
 | popover, card, dialog, switch, link, message, tag, badge | Kirigami and its desktop style | the dialog is the one drawn in the window, with Kirigami's fill, line, corners, paddings and title (K12, K62, K63, K135, K136), not B16's and U78's: a dialog with a window of its own gets its shadow and entrance from KWin, and the application draws neither |
 | spinner | Kirigami's `BusyIndicator` | Breeze draws none for Qt Widgets; `KBusyIndicatorWidget` (K70) is a widget beside the style |
 | window frame | KWin | K6; maximized no corners, line or shadow; tiled square corners with the line; full screen nothing (K105 to K107, limits L214), by `WindowChrome`'s query |
@@ -312,6 +378,43 @@ measured row), so a slider is 20 across, 23 with marks on one side and 26 with b
 it; a checked box under the pointer K111, the menu separator's margins K86
 and K87. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
 
+**The text line.** Qt lays a line of text at a whole number of logical pixels, at every display scale: a face's ascent
+and descent at the font's pixel size, each cut to 1/64 px, their sum rounded up (`QTextLine::height()`; measured,
+`kde-measure/design-run-4/`): 18 for Noto Sans 10 pt, 15 at 8 pt, 22 at 12 pt, 25 at 13.5 pt, 16 for Hack 10 pt. The
+preset states that as `line_height` on `typography`'s slots and on every widget's text part, so a row is its text
+part's line plus its padding (a list row 18 + 3 + 3, K150) and a connector multiplies nothing. A single-line field
+is as high as `QFontMetrics::height()`, the rounded ascent plus the rounded descent, which is what `input`'s text part
+states (18 at the default, 19 where the text line is 20 at 14 px); `text_area`'s states the text line. The face's
+numbers are Qt's: `hhea`, overridden by OS/2's typo values with `USE_TYPO_METRICS` and by its win values without.
+They come from `OsFont::line_metrics` where the reader gives them (§3.3), else from the preset's own face (Noto Sans
+1069 and 293 of 1000; Hack 1901 and 483 of 2048), also for another family (limits). With `XftHintStyle` medium or full
+on a display at scale 1, Qt rounds ascent and descent first and every line is the font height; the theme has no
+display scale, so the preset states the unhinted line (limits). `line_height_multiplier` stays 1.36 for text at a size
+no style gives. kde.md D37's 17.68 and 14.96 are `QFontMetricsF`'s unrounded sum, which Qt lays no line at.
+
+**Heights that are not the text line plus the padding.** A widget's text part states the height its widget gives
+one line of that text; for three it is not the text line, a push button's label, a tab's label and a menu section's
+label, and a menu item differs by its padding (measured at ten fonts, `kde-measure/design-run-5/`). A push
+button's label states the text line rounded up to an even number: Breeze measures the text centred on an empty
+rectangle and Qt returns the whole pixels round it (`pushButtonSizeFromContents`, `QFontMetrics::size` with
+`Qt::AlignCenter`), so its frame is 32, 32, 34, 36, 36, 40 and 40 high at 9, 10, 10.5, 11, 12, 13.5 and 14 pt; a label
+of several lines is laid at that even line too (limits). A tab's label and a menu section's label state the font
+height, as `input`'s text does (`QTabBar::tabSizeHint` and Breeze's section take `QFontMetrics::height()`): a tab is
+32 at 13.5 pt and never under 30. A menu item's padding is 4 above and 5 below: Breeze adds one pixel to the content's
+height and its whole-number centring leaves it under the content, so the 18 px line stands 5 below the item's top and
+a 16 px icon or check box 6 below it, and from a line of 20 on the text starts at 4; the item is the line + 9, at
+least 29. A check box and a radio button stand in `container`'s padding (§2.6): the taller of the 16 px box and the
+label's line plus 2 above and 2 below (22 at the default font), the box 2 from the leading edge, nothing after the
+label, 20 x 20 without one. Where a piece cannot be centred on whole pixels Breeze divides in whole numbers: in a menu
+item the odd pixel goes above the piece, in a check box below the box.
+
+**A centred text.** Qt centres a text's unrounded height in its box and rounds the baseline: it lies
+`floor(H / 2 + centre_baseline + 0.5)` below the top of a box H high, `centre_baseline` half the face's ascent less
+half its descent (K188; measured on the button, the tab, the check box, the radio and the label at ten fonts). So
+the spare pixel of a button's or a tab's text follows the face, not the box's parity: above the text in a button
+at Noto Sans 9 pt (9 and 8) and in a tab at 9, 11 and 13.5 pt (7 and 6, 5 and 4, 4 and 3), below it in a button at
+7 pt (8 and 9). A connector puts the baseline there; the line boxes of run 5 give the sizes, this gives the place.
+
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
 
@@ -321,7 +424,7 @@ function gets its source (C7, checks 2 and 3).
 |---|---|
 | KDE R1, R3 to R9, D11, D30, D39, B2, B3, B9, B16 | their rows |
 | the segmented control, K21 to K24 and K32 | the Window set |
-| arrows K43, K44; stripes K56; the sidebar's line S2; the card's second shadow K14 | their rows' formulas |
+| arrows K43, K44; stripes K56; the card's second shadow K14 | their rows' formulas |
 | the pressed check box and radio button | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp), unchecked as checked; checked or partial, the Highlight at Blend_Value 0.3 laid on it as on the checked fill (kde-more.md K165, measured) |
 | the check box's and radio button's frame | at rest and focused without the pointer, `separatorColor` unchecked and the Highlight checked or partial; hovered or pressed, in any check state, the View set's DecorationFocus (Breeze's `focusColor`), never DecorationHover; the focus alone changes nothing (kde-more.md K166, measured) |
 
@@ -407,6 +510,17 @@ and `XftHintStyle=hintnone` are also what the page shows and writes where no fon
 the user's, sets the value; a native Wayland program then draws by fontconfig's own defaults, which the reader
 does not read (fontsaasettings.cpp, kxftconfig.cpp at plasma-workspace v6.8.4). What a toolkit can obey is in its
 lane's document.
+
+**The system fonts' line metrics.** With `system-fonts` the reader gives each font's `line_metrics`: the face
+`fonts::system_face` finds for its family, weight and style (after fontconfig's substitute where the family has no
+face), its `hhea` ascent and descent, replaced by OS/2's typo values where `fsSelection` bit 7 is set and by
+`usWinAscent` and `usWinDescent` where it is not (a pair of 0 and 0 is skipped), as `QFontEngine::processHheaTable`
+and `processOS2Table` do (qtbase v6.12.1; equal to Qt's metrics for 14 families at 14 sizes, design-run-4). `None`
+where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table that is not empty (Qt's
+`!getSfntTable(…).isEmpty()`, `QFontEngine::initializeHeightMetrics`; a table of no bytes counts as absent), its units
+per em are 0, or neither `hhea` nor OS/2 gives a pair; with embedded bitmaps and without a pair Qt keeps FreeType's
+own metrics, which the reader does not compute. The preset also refuses metrics whose ascent and descent sum to 0 or
+less and takes its own face's.
 
 ### 3.4 Icons in the user's colours (backlog 493)
 

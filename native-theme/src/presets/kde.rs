@@ -259,8 +259,8 @@ use crate::query::{
     ThemeContext, WidgetState,
 };
 use crate::reader::{
-    KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile, KdeStateEffects,
-    OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
+    FaceLineMetrics, KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
+    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
 };
 use crate::required::{RequiredValue, Unstated};
 use crate::roles::{
@@ -275,7 +275,9 @@ use crate::style::{
     IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::Typography;
-use crate::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
+use crate::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
     TooltipWidget, WidgetOrigin,
@@ -285,12 +287,12 @@ use crate::widgets::{
     SegmentedControlWidget, SwitchWidget,
 };
 use crate::widgets::{
-    InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, SeparatorWidget, SliderWidget,
-    SpinnerKind, SpinnerWidget, SplitterWidget,
+    ColorSwatch, MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
+    ToolbarWidget,
 };
 use crate::widgets::{
-    MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
-    ToolbarWidget,
+    InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, SeparatorWidget, SliderWidget,
+    SpinnerKind, SpinnerWidget, SplitterWidget,
 };
 use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
 
@@ -1689,9 +1691,23 @@ const MONO_SIZE_PT: f32 = 10.0;
 // (kfontsettingsdata.cpp:48, plasma-integration v6.8.2; qfont.h:69, qtbase v6.12.0)
 const MONO_WEIGHT: u16 = 400;
 
-/// The line height, a multiple of the font size.
+/// The line height, a multiple of the font size, for text at a size no
+/// style gives; every style states its own line ([`text_line_px`]).
 // `defaults.line_height`: platform-facts.md (§2.1.1): Noto Sans sTypo metrics, (1069+293+0)/1000
 const LINE_HEIGHT: f32 = 1.36;
+
+/// The UI font's face's line metrics, Noto Sans': 1000 units per em, Qt's
+/// ascent 1069 and descent 293.
+// platform-facts.md (§2.1.1): Noto Sans sTypo 1069, 293, 1000 units per em; kde-more.md K175:
+// Noto Sans 2.015 has `USE_TYPO_METRICS` set, so Qt takes the typo values
+// (kde-measure/design-run-4/tables_x1.txt)
+const FONT_FACE: FaceLineMetrics = FaceLineMetrics::new(1000, 1069, 293);
+
+/// The monospace font's face's line metrics, Hack's: 2048 units per em, Qt's
+/// ascent 1901 and descent 483.
+// kde-more.md K175: Hack 3.003 has no `USE_TYPO_METRICS`, so Qt takes OS/2's win values 1901,
+// 483, equal to its `hhea` (kde-measure/design-run-4/tables_x1.txt)
+const MONO_FACE: FaceLineMetrics = FaceLineMetrics::new(2048, 1901, 483);
 
 /// Whether a font's pixel size is rounded to a whole number.
 // `defaults.font_whole_pixels`: platform-facts.md (§2.1.1): font_whole_pixels, Qt rounds a point
@@ -1966,6 +1982,29 @@ const POPUP_TRANSITION: Transition = Transition {
     timing: Timing::Linear,
 };
 
+/// How a menu's, a tooltip's and a combo box list's window vanishes: KWin's
+/// fading popups.
+// `menu.exit_transition`, `tooltip.exit_transition`, `combo_box.list_exit_transition`:
+// kde-more.md K59: opacity 1 to 0 in 600 ms, ease-out quart (`fadeOutDuration =
+// animationTime(150) * 4`, `QEasingCurve.OutQuart`; kwin fadingpopups/main.js at kwin v6.8.4, on
+// by default)
+const POPUP_EXIT_TRANSITION: Transition = Transition {
+    duration_ms: 600,
+    delay_ms: 0,
+    timing: Timing::QuartOut,
+};
+
+/// The busy indicator's fade as it starts and stops: 100 ms, ease-out cubic,
+/// under the user's `AnimationDurationFactor` (the turn is not).
+// `spinner.fade`: kde-more.md K68: `Behavior on opacity`, `Kirigami.Units.shortDuration`,
+// Easing.OutCubic (BusyIndicator.qml at qqc2-desktop-style v6.33.0); ease-out cubic is exactly the
+// Bézier curve (1/3, 1, 2/3, 1)
+const SPINNER_FADE: Transition = Transition {
+    duration_ms: 100,
+    delay_ms: 0,
+    timing: Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0),
+};
+
 /// A segment's change of fill and line: 100 ms, ease-out cubic.
 // `segmented_control.segment` transition: kde-more.md K34: `shortDuration`, Easing.OutCubic (the
 // two `Behavior`s of SegmentedButton.qml at kirigami-addons v1.16.2); ease-out cubic is exactly
@@ -2194,6 +2233,22 @@ const CHECK_MARK_STROKE_WIDTH: f32 = 2.0;
 // (breezestyle.cpp:2224; breezemetrics.h:89 at breeze v6.8.2; measured: the box ends at 18, the
 // label starts at 24)
 const CHECKBOX_LABEL_GAP: f32 = 6.0;
+
+/// The room round a check box's or radio button's indicator and label, the
+/// leading side's left to right, mirrored by [`physical_edges`].
+// `checkbox.container`, `radio.container` padding: kde.md U35, kde-more.md K183: the 16 px box 2
+// inside `CheckBox_Size` 20, and `CheckBox_FocusMarginWidth` 2 above and below the label
+// (`checkBoxSizeFromContents` expands the text by it); nothing after the label (breezestyle.cpp,
+// breezemetrics.h at breeze v6.8.4; qcheckbox.cpp `QCheckBox::sizeHint` at qtbase v6.12.1;
+// measured, `kde-measure/design-run-5/`: the box at columns 2 to 17, the label's line 2 below the
+// top and 2 above the bottom, the width the text's + 24)
+const CHECKBOX_PADDING: Edges = Edges::new(2.0, 0.0, 2.0, 2.0);
+
+/// The least size of a check box or radio button, with or without a label.
+// `checkbox.container`, `radio.container` least size: kde-more.md K183: `CheckBox_Size` 20, the
+// cell (breezemetrics.h, breezestyle.cpp `checkBoxSizeFromContents` at breeze v6.8.4; measured,
+// `kde-measure/design-run-5/`: 20 x 20 without text, 20 high at a text line of 16 or less)
+const CHECKBOX_MIN_SIZE: f32 = 20.0;
 
 /// A row's highlight margin left and right in a framed view, counted from
 /// the viewport inside the frame's blank pixel (spec §5, `L4`: kde-breeze's
@@ -2569,10 +2624,21 @@ const MENU_ICON_SIZE: f32 = 16.0;
 // v6.8.2; `corner.py`)
 const MENU_ITEM_RADIUS: f32 = 5.0;
 
-/// A menu item's padding above and below.
+/// A menu item's padding above.
 // `menu.border.padding.top`: platform-facts.md (§2.6): border.padding_vertical,
 // MenuItem_MarginHeight = 4
-const MENU_ITEM_PADDING_VERTICAL: f32 = 4.0;
+const MENU_ITEM_PADDING_TOP: f32 = 4.0;
+
+/// A menu item's padding below: `MenuItem_MarginHeight` and the one pixel
+/// Breeze adds to the content's height, which its whole-number centring
+/// leaves under the content.
+// `menu.item` padding.bottom: kde-more.md K181: `MenuItem_MarginHeight` 4 and the 1 px
+// `menuItemSizeFromContents` adds ("to follow QQC2 style more closely"); `drawMenuItemControl`
+// places each piece by `centerRect`, `rect.top() + (rect.height() - height) / 2`, so the odd
+// pixel stays under the content (breezestyle.cpp, breezemetrics.h at breeze v6.8.4; measured,
+// `kde-measure/design-run-5/` `menu_x1.txt`: the text line 4 below the item's top and 5 above
+// its bottom at every font whose line is 20 or more)
+const MENU_ITEM_PADDING_BOTTOM: f32 = 5.0;
 
 /// A menu item's padding on its leading side.
 // `menu.border.padding.left`: platform-facts.md (§2.6): border.padding_horizontal, in a menu
@@ -2772,6 +2838,20 @@ const TAB_INDICATOR_WIDTH: f32 = 3.0;
 // breeze v6.8.2; measured)
 const TAB_INDICATOR_SIDE: TabIndicatorSide = TabIndicatorSide::Top;
 
+/// The height of the line under a focused selected tab's label.
+// `tab.tab` focus stroke: kde-more.md K164: `renderFocusLine` draws with `QPen(color)`, 1 wide, not
+// antialiased (breezehelper.cpp `Helper::renderFocusLine`, breezestyle.cpp
+// `drawTabBarTabLabelControl` at breeze v6.8.4; measured, `kde-measure/design-run-3/`
+// `out_t1_{light,dark}_x{1,2}.txt`: 96 readings of 96)
+const TAB_FOCUS_LINE_WIDTH: f32 = 1.0;
+
+/// The distance from the lower edge of a tab label's box to the focus
+/// line's upper edge.
+// `tab.tab` focus offset: kde-more.md K164: `renderFocusLine` translates by (0, 2) and draws along
+// the box's bottom edge, on the third row below the box (breezehelper.cpp `Helper::renderFocusLine`
+// at breeze v6.8.4; measured, `kde-measure/design-run-3/`: 96 readings of 96)
+const TAB_FOCUS_LINE_OFFSET: f32 = 2.0;
+
 /// The gap between two toolbar items.
 // `toolbar.item_gap`: platform-facts.md (§2.13): ToolBar_ItemSpacing = 0
 const TOOLBAR_ITEM_GAP: f32 = 0.0;
@@ -2961,6 +3041,12 @@ const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
 // (Dialog.qml at kirigami v6.33.0)
 const DIALOG_FOOTER_PADDING: f32 = 8.0;
 
+/// A dialog's least distance from the window's edge: `largeSpacing` 8.
+// `dialog.window_margin`: kde-more.md K136, K189: `absoluteMaximumWidth` and
+// `absoluteMaximumHeight`, the window's width and height less `Platform.Units.largeSpacing * 2`
+// (Dialog.qml at kirigami v6.33.0)
+const DIALOG_WINDOW_MARGIN: f32 = 8.0;
+
 /// The width of the line under a dialog's header and above its footer.
 // `dialog.area_line`: kde-more.md K136 (settled 2026-12-15): 1 px Kirigami `Separator`s, the whole
 // width, only while the content scrolls, in the Window set (Separator.qml's interpolation at
@@ -3024,6 +3110,28 @@ const COMBO_ROW_RADIUS: f32 = 5.0;
 // `QComboBoxPrivateContainer`, `showPopup` at qtbase v6.12.1)
 const COMBO_MAX_ROWS: u32 = 10;
 
+/// A colour combo box's swatch in the field, from the label's room, left to
+/// right: the room itself on three sides and 1 px into the arrow's column at
+/// the trailing side.
+// `combo_box.swatch` field inset: kde-more.md K133 (measured 2026-12-15, a `KColorCombo` 150 x 32,
+// `kde-measure/design-run-2/` `out_m5_*`): the swatch (7, 7, 122, 18), x 7 to 128, y 7 to 24, where
+// the box's line is 1 and its padding 5 above, below and leading and the arrow's column of 20 at
+// x 128 to 147, the label's room x 7 to 127, y 7 to 24 (kcolorcombo.cpp `KColorCombo::paintEvent`
+// at kwidgetsaddons v6.32.0: the edit field `adjusted(1, 1, -1, -1)`)
+const COMBO_SWATCH_FIELD_INSET: Edges = Edges::new(0.0, -1.0, 0.0, 0.0);
+
+/// A colour combo box's swatch from a list row's edge, on every side.
+// `combo_box.swatch` row inset: kde-more.md K133 (measured 2026-12-15): rows 24 high, the colour 3
+// inside the row on all four sides, x 3 to 125 of 129, y 3 to 20 (kcolorcombo.cpp
+// `KColorComboDelegate::paint`, `FrameMargin` 3, at kwidgetsaddons v6.32.0)
+const COMBO_SWATCH_ROW_INSET: f32 = 3.0;
+
+/// The corner radius of a colour combo box's swatch.
+// `combo_box.swatch` radius: kde-more.md K133 (measured 2026-12-15, the field's corner pixels fit
+// it): `drawRoundedRect(…, 2, 2)` (kcolorcombo.cpp `KColorCombo::paintEvent`,
+// `KColorComboDelegate::paint` at kwidgetsaddons v6.32.0; the rows' radius not measured)
+const COMBO_SWATCH_RADIUS: f32 = 2.0;
+
 /// The size of a combo box's arrow.
 // `combo_box.arrow_icon_size`: platform-facts.md (§2.24): renderArrow draws min(w, h, ArrowSize =
 // 10) in the 20px arrow column
@@ -3078,6 +3186,19 @@ const SEGMENT_GAP: f32 = -1.0;
 // `sidebar.width`: kde-more.md K116; S §2.6: KPageView's flat list, 300, fixed, as the sidebar is
 // Qt Widgets' (kpageview_p.cpp `viewWidth`, `updateWidth` at kwidgetsaddons v6.33.0)
 const SIDEBAR_WIDTH: f32 = 300.0;
+
+/// A side bar item's leading icon from the item's side, counted as its
+/// padding is: one less than the side padding, as the list's.
+// `sidebar.icon_inset`: kde-more.md K167 (measured 2026-12-15, KPageView's page list, `FlatList`):
+// the icon 5 from the row's edge, x 5 to 20, inside the item's margin 1, so 4 from the item's box
+// (kde-more.md K153; breezestyle.cpp `Style::subElementRect`, `SE_ItemViewItemDecoration` at
+// breeze v6.8.4)
+const SIDEBAR_ICON_INSET: f32 = 4.0;
+
+/// The space between two side bar items.
+// `sidebar.item_gap`: kde-more.md K167 (measured 2026-12-15): rows of 26 at y 0, 26, 52, 78, no
+// spacing
+const SIDEBAR_ITEM_GAP: f32 = 0.0;
 
 /// A segment's least height: none.
 // `segmented_control.segment` least height: kde-more.md K28: "No fixed least height", the content
@@ -3177,6 +3298,40 @@ const GROUP_BOX_TITLE_ALIGN: TitleAlign = TitleAlign::Center;
 // box, 4 + 6 from it to the content, 2 - 1 at the sides; breezemetrics.h `GroupBox_TitleMarginWidth`
 // 4 at breeze v6.8.4); measured on the offscreen sheets of 2026-12-15
 const GROUP_BOX_TITLE_PADDING: Edges = Edges::new(5.0, 1.0, 10.0, 1.0);
+
+/// The colour of a day of rest in the month view: Qt's dark red, in no
+/// colour scheme.
+// `calendar.holiday`: kde-more.md K133, K187: the Sundays of the shown month and the names of the
+// days that are not working days `Qt::darkRed`, #800000, in both schemes, also on the chosen
+// day's Highlight (measured); the window's text where `isHighContrastColorSchemeInUse` (kdatetable.cpp
+// `paintCell` at kwidgetsaddons v6.33.0; highcontrasthelper.cpp)
+const CALENDAR_HOLIDAY: Color = srgb8(0x8000_00ff);
+
+/// The points the month's and the year's buttons are larger than the
+/// general font.
+// `calendar.title`: kde-more.md K187: `d->fontsize++`, "Make a little bigger", over the general
+// font's whole point size, set on the month and the year button (kdatepicker.cpp `initWidget`,
+// `setFontSize` at kwidgetsaddons v6.33.0; measured 11 pt, 15 px, at the default 10 pt)
+const CALENDAR_TITLE_EXTRA_PT: f32 = 1.0;
+
+/// What a day's cell is higher than the text's ascent and descent:
+/// `setFontSize` adds 4 and `sizeHint` 2.
+// `calendar.cell_min_height`: kde-more.md K187: `m_maxCell` the highest short weekday name's
+// `boundingRect` + 4, the row `qRound(m_maxCell.height() + 2)` (kdatetable.cpp `setFontSize`,
+// `sizeHint` at kwidgetsaddons v6.33.0; measured 24 at Noto Sans 10 pt)
+const CALENDAR_CELL_EXTRA_HEIGHT: f64 = 6.0;
+
+/// What a day's cell is wider than the widest short weekday name.
+// `calendar.cell_extra_width`: kde-more.md K187: `m_maxCell.width() + 2`, at least the width of
+// "88" (kdatetable.cpp `setFontSize` at kwidgetsaddons v6.33.0)
+const CALENDAR_CELL_EXTRA_WIDTH: f32 = 2.0;
+
+/// The chosen or hovered day's fill inside its cell: 1 above and below, 2
+/// at the sides.
+// `calendar.highlight_margin`: kde-more.md K187: measured, the fill #3daee9 from 2 inside the
+// cell's sides and 1 inside its top and bottom, with and without the focus (`kde-measure/
+// design-run-6/` m2)
+const CALENDAR_HIGHLIGHT_MARGIN: Edges = Edges::new(1.0, 2.0, 1.0, 2.0);
 
 /// The share of the status colour in a message's and a badge's fill.
 // kde-more.md K117, K123: the status colour at `opacity: 0.20` over the set's background
@@ -4994,7 +5149,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         dpi: typography.font_dpi,
         text_scale: ctx.text_scale,
     };
-    let widget_font = |os: Option<&OsFont>| laid_over(&typography.body, os, units);
+    let ui_face = face_of(system.and_then(|s| s.ui_font.as_ref()), FONT_FACE);
+    let widget_font = |os: Option<&OsFont>| laid_over(&typography.body, ui_face, os, units);
     // KDE states no policy of its own for reduced motion: `Reduced` runs as `Full`.
     let motion = motion(ctx.motion, system.and_then(|s| s.animation_scale));
     let menu_font = widget_font(system.and_then(|s| s.menu_font.as_ref()));
@@ -5140,8 +5296,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             ctx.window_active,
             motion,
         ),
-        checkbox: checkbox(c, &colors, &typography, &layout, motion),
-        radio: radio(c, &colors, &typography, &layout, motion),
+        checkbox: checkbox(c, &colors, &typography, &layout, ctx.direction, motion),
+        radio: radio(c, &colors, &typography, &layout, ctx.direction, motion),
         scrollbar: scrollbar(c, ctx.direction, motion),
         list: list(
             c,
@@ -5151,18 +5307,38 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             icon_size(|s| s.small, ICON_SMALL),
             motion,
         ),
-        tab: tab(c, &colors, &typography, motion),
+        tab: tab(
+            c,
+            &colors,
+            &typography,
+            // kde-more.md K182: `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
+            font_height_px(ui_face, typography.body.size_px),
+            motion,
+        ),
         menu: menu(
             c,
             &colors,
             &menu_font,
+            // kde-more.md K184: Breeze's menu section takes the bold font's
+            // `QFontMetrics::height()`
+            font_height_px(
+                laid_face(ui_face, system.and_then(|s| s.menu_font.as_ref())),
+                menu_font.size_px,
+            ),
             &layout,
             icon_size(|s| s.small, MENU_ICON_SIZE),
             ctx.direction,
             motion,
         ),
         menu_bar: menu_bar(c, &colors, ctx.window_active),
-        sidebar: sidebar(c, &colors, &typography, &layout, ctx.direction),
+        sidebar: sidebar(
+            c,
+            &colors,
+            &typography,
+            &layout,
+            icon_size(|s| s.small, ICON_SMALL),
+            ctx.direction,
+        ),
         toolbar: toolbar(
             c,
             &toolbar_font,
@@ -5182,6 +5358,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 &layout,
                 Edges::symmetric(INPUT_PADDING_VERTICAL, INPUT_PADDING_HORIZONTAL),
                 Some(INPUT_MIN_HEIGHT),
+                // kde-more.md K174: `QLineEdit` and `QSpinBox` lay their text at
+                // `QFontMetrics::height()`, the font height
+                font_height_px(ui_face, typography.body.size_px),
                 motion,
             ),
             c,
@@ -5193,6 +5372,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             Edges::symmetric(TEXT_AREA_PADDING_VERTICAL, TEXT_AREA_PADDING_HORIZONTAL),
             None,
+            // kde-more.md K174: `QPlainTextEdit`'s blocks are the text line
+            typography.body.line_height,
             motion,
         ),
         link: link(c, &colors, &typography),
@@ -5200,7 +5381,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         progress_bar: progress_bar(c),
         splitter: splitter(c),
         separator: separator(c, &layout),
-        spinner: spinner(c),
+        spinner: spinner(c, motion),
         popover: popover(c, &colors, &typography, &layout, motion),
         switch: switch(c, &colors, &typography, motion),
         dialog: dialog(c, &colors, &typography, motion),
@@ -5221,6 +5402,15 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tag: tag(c, &typography, &layout),
         badge: badge(c, &typography, &layout),
         breadcrumb: breadcrumb(c, &colors, &typography, &layout, motion),
+        // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
+        // high contrast preference, the crate's `AccessibilityPreferences::high_contrast`
+        calendar: calendar(
+            c,
+            &typography,
+            ui_face,
+            units,
+            inputs.requested_contrast != Contrast::Normal,
+        ),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -5430,37 +5620,114 @@ fn qt_whole_px(px: f32) -> f32 {
     ((px * 100.0).round() / 100.0).round()
 }
 
-/// The line height of a style of `size`, in logical pixels: the multiplier
-/// times the whole-pixel size Qt draws ([`font_px`]), as Qt's line box of
-/// Noto Sans is 1.36 times the rounded pixel size (kde.md D37: measured
-/// `QFontMetricsF` heights 17.6875 at 10 pt, 14.96875 at 8 pt, 21.78 at
-/// 12 pt and 24.5 at 13.5 pt).
-fn line_height_px(size: FontSize, units: FontUnits) -> f32 {
-    font_px(size, units) * LINE_HEIGHT
+/// The ascent and the descent of `face` at `px` pixels, each in Qt's 1/64 px
+/// and cut toward zero, as `QFixed::fromReal` cuts `units * px /
+/// units_per_em` (kde-more.md K173: qfontengine.cpp
+/// `QFontEngine::processHheaTable`, `processOS2Table`, qfixed_p.h at qtbase
+/// v6.12.1).
+fn qt_ascent_descent(face: FaceLineMetrics, px: f32) -> (f64, f64) {
+    let fixed = |units: i32| {
+        (f64::from(units) * f64::from(px) / f64::from(face.units_per_em) * 64.0).trunc()
+    };
+    (fixed(face.ascent), fixed(face.descent))
+}
+
+/// Qt's text line of `face` at the whole-pixel size `px`, in logical pixels:
+/// the ascent and the descent in 1/64 px summed and rounded up
+/// (`QTextLine::height()`; kde-more.md K173, measured: Noto Sans 15, 18, 22
+/// and 25 at 11, 13, 16 and 18 px, Hack 16 at 13 px).
+fn text_line_px(face: FaceLineMetrics, px: f32) -> f32 {
+    let (ascent, descent) = qt_ascent_descent(face, px);
+    ((ascent + descent) / 64.0).ceil() as f32
+}
+
+/// Qt's font height of `face` at the whole-pixel size `px`, in logical
+/// pixels: the ascent and the descent each rounded, halves up, and summed
+/// (`QFontMetrics::height()`; kde-more.md K173, measured: Noto Sans 18 at
+/// 13 px, 19 at 14 px where the text line is 20).
+fn font_height_px(face: FaceLineMetrics, px: f32) -> f32 {
+    let (ascent, descent) = qt_ascent_descent(face, px);
+    let round = |fixed: f64| ((fixed + 32.0) / 64.0).floor();
+    (round(ascent) + round(descent)) as f32
+}
+
+/// How far below the centre of a box Qt puts the baseline of a text of
+/// `face` at the whole-pixel size `px` centred in it, before rounding, in
+/// logical pixels: half the ascent less half the descent, each in Qt's
+/// 1/64 px (kde-more.md K188: `qt_format_text` centres the text's unrounded
+/// height, `yoff = (r.height() - height) / 2`, and the raster engine rounds
+/// the baseline, `drawCachedGlyphs` `qRound(positions[i].y)`; qpainter.cpp,
+/// qpaintengine_raster.cpp at qtbase v6.12.1; measured, 50 of 50: Noto Sans
+/// 5.046875 at 13 px, Hack 4.5).
+fn centre_baseline_px(face: FaceLineMetrics, px: f32) -> f32 {
+    let (ascent, descent) = qt_ascent_descent(face, px);
+    ((ascent - descent) / 128.0) as f32
+}
+
+/// `line` rounded up to an even number of logical pixels: the height Qt
+/// gives a push button's text (kde-more.md K180). Breeze's
+/// `pushButtonSizeFromContents` measures the text with
+/// `QFontMetrics::size(… | Qt::AlignCenter, …)`, which is `boundingRect` on
+/// the empty rectangle at 0: `qt_format_text` centres the text on it, from
+/// -h/2 to +h/2, and `boundingRect` returns the whole pixels that hold it,
+/// 2 x ceil(h / 2), the text line rounded up to even (breezestyle.cpp at
+/// breeze v6.8.4; qfontmetrics.cpp, qpainter.cpp at qtbase v6.12.1;
+/// measured, `kde-measure/design-run-5/`).
+fn even_up(line: f32) -> f32 {
+    2.0 * (line / 2.0).ceil()
+}
+
+/// The line metrics of the system's font `os` where it gives them, else
+/// `preset`'s, the preset's own face's (limits.md, the text line); metrics
+/// of 0 units per em, or whose ascent and descent sum to 0 or less, are not
+/// taken.
+fn face_of(os: Option<&OsFont>, preset: FaceLineMetrics) -> FaceLineMetrics {
+    os.and_then(|font| font.line_metrics)
+        .filter(|metrics| {
+            metrics.units_per_em > 0 && metrics.ascent.saturating_add(metrics.descent) > 0
+        })
+        .unwrap_or(preset)
+}
+
+/// The line height of a style of `size` in `face`, in logical pixels: Qt's
+/// text line ([`text_line_px`]) at the whole-pixel size Qt draws
+/// ([`font_px`]) (kde.md D37 corrected, kde-more.md K173).
+fn line_height_px(face: FaceLineMetrics, size: FontSize, units: FontUnits) -> f32 {
+    text_line_px(face, font_px(size, units))
 }
 
 /// A font as 0.7.2 resolves it: the system's font `os` laid over the
 /// preset's `family`, `size`, `weight` and normal style field by field (a
 /// field `os` does not give keeps the preset's, 0.7.2's merge); its family,
 /// size, weight and style stated, the style normal where neither states one
-/// (`src/resolve/validate_helpers.rs`, `require_font`); and `color`, where
-/// given.
+/// (`src/resolve/validate_helpers.rs`, `require_font`); `color`, where
+/// given; and its line height, the text line of `os`'s face, else of `face`,
+/// the preset's ([`face_of`], [`line_height_px`]), with that face's baseline
+/// offset ([`centre_baseline_px`]).
 fn font(
     os: Option<&OsFont>,
-    (family, size, weight): (&str, FontSize, u16),
+    (family, size, weight, face): (&str, FontSize, u16, FaceLineMetrics),
     color: Option<Color>,
     units: FontUnits,
 ) -> TextStyle {
     let size = os.and_then(|f| f.size).unwrap_or(size);
+    let face = face_of(os, face);
+    let px = font_px(size, units);
     let mut font = TextStyle {
         family: os
             .and_then(|f| f.family.clone())
             .unwrap_or_else(|| Arc::from(family)),
-        size_px: font_px(size, units),
+        size_px: px,
         defined_size: Some(size),
         weight: os.and_then(|f| f.weight).unwrap_or(weight),
         style: os.and_then(|f| f.style).unwrap_or(FontStyle::Normal),
-        stated: TextStated::FAMILY | TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::STYLE,
+        line_height: line_height_px(face, size, units),
+        centre_baseline: Some(centre_baseline_px(face, px)),
+        stated: TextStated::FAMILY
+            | TextStated::SIZE_PX
+            | TextStated::WEIGHT
+            | TextStated::STYLE
+            | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     };
     if let Some(color) = color {
@@ -5470,16 +5737,34 @@ fn font(
     font
 }
 
+/// The face of a widget's font: of the system's font `os` for the widget
+/// where it names a family (the preset's UI face where `os` gives no
+/// metrics, [`face_of`]), else `base_face`, the UI font's.
+fn laid_face(base_face: FaceLineMetrics, os: Option<&OsFont>) -> FaceLineMetrics {
+    match os {
+        Some(os) if os.family.is_some() => face_of(Some(os), FONT_FACE),
+        _ => base_face,
+    }
+}
+
 /// A widget's font as 0.7.2 resolves it: the system's font `os` for the
 /// widget laid over the UI font `base` field by field, its family, size,
 /// weight and style where `os` gives them (0.7.2's `kde/fonts.rs`,
 /// `populate_fonts`; a widget font's unstated fields are `defaults.font`'s,
-/// `resolve_font_inheritance`); the size converted in `units`.
-fn laid_over(base: &TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyle {
+/// `resolve_font_inheritance`); the size converted in `units`. Its line and
+/// its baseline offset are those at its size of its face ([`laid_face`]),
+/// `base_face` being `base`'s.
+fn laid_over(
+    base: &TextStyle,
+    base_face: FaceLineMetrics,
+    os: Option<&OsFont>,
+    units: FontUnits,
+) -> TextStyle {
     let mut font = base.clone();
     let Some(os) = os else {
         return font;
     };
+    let face = laid_face(base_face, Some(os));
     if let Some(family) = &os.family {
         font.family = family.clone();
     }
@@ -5493,17 +5778,29 @@ fn laid_over(base: &TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextSty
     if let Some(style) = os.style {
         font.style = style;
     }
+    font.line_height = text_line_px(face, font.size_px);
+    font.centre_baseline = Some(centre_baseline_px(face, font.size_px));
+    font.stated |= TextStated::LINE_HEIGHT;
     font
 }
 
 /// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
-/// stated, nothing else (0.7.2's `TextScaleEntry`).
-fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle {
+/// stated, nothing else (0.7.2's `TextScaleEntry`); the line height the text
+/// line of `face`, the face of the UI font it is drawn in, and the baseline
+/// offset of that face ([`centre_baseline_px`]).
+fn text_scale_entry(
+    size: FontSize,
+    weight: u16,
+    face: FaceLineMetrics,
+    units: FontUnits,
+) -> TextStyle {
+    let px = font_px(size, units);
     TextStyle {
-        size_px: font_px(size, units),
+        size_px: px,
         defined_size: Some(size),
         weight,
-        line_height: line_height_px(size, units),
+        line_height: line_height_px(face, size, units),
+        centre_baseline: Some(centre_baseline_px(face, px)),
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     }
@@ -5518,8 +5815,12 @@ fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle 
 /// caption font's size and weight; where the UI font's size is given, the
 /// headline and the first title are Kirigami's headings of it
 /// ([`HEADING_LEVEL_2_FACTOR`], [`HEADING_LEVEL_1_FACTOR`],
-/// [`HEADING_WEIGHT`]). The body's line height follows the text-scale rule
-/// (spec §4); `display`, which 0.7.2 resolves from the body font, is `None`
+/// [`HEADING_WEIGHT`]). Every style states Qt's text line at its size
+/// (kde-more.md K173, [`line_height_px`]): the body, the headings and the
+/// caption, which are drawn in the UI font's family, of the UI font's face,
+/// the monospace font of its own, each the system font's face where the
+/// reader gives its metrics, else the preset's ([`FONT_FACE`],
+/// [`MONO_FACE`]); `display`, which 0.7.2 resolves from the body font, is `None`
 /// and falls back to the body. Sizes convert at the system's font DPI where
 /// given, else at [`FONT_DPI`], and scale by `text_scale` (spec §6,
 /// resolution step 2); each keeps its unscaled size as its `defined_size`.
@@ -5532,25 +5833,30 @@ fn typography(
     let units = FontUnits { dpi, text_scale };
     let text = colors.window.foreground;
     let ui = system.and_then(|s| s.ui_font.as_ref());
+    let ui_face = face_of(ui, FONT_FACE);
     let ui_size = ui.and_then(|f| f.size);
     let body_size = ui_size.unwrap_or(FontSize::Pt(FONT_SIZE_PT));
-    let mut body = font(ui, (FONT_FAMILY, body_size, FONT_WEIGHT), text, units);
-    body.line_height = line_height_px(body_size, units);
-    body.stated |= TextStated::LINE_HEIGHT;
+    let body = font(
+        ui,
+        (FONT_FAMILY, body_size, FONT_WEIGHT, FONT_FACE),
+        text,
+        units,
+    );
     let heading = |factor: f32, (size, weight): (f32, u16)| match ui_size {
-        Some(ui_size) => text_scale_entry(scaled(ui_size, factor), HEADING_WEIGHT, units),
-        None => text_scale_entry(FontSize::Pt(size), weight, units),
+        Some(ui_size) => text_scale_entry(scaled(ui_size, factor), HEADING_WEIGHT, ui_face, units),
+        None => text_scale_entry(FontSize::Pt(size), weight, ui_face, units),
     };
     let caption = system.and_then(|s| s.caption_font.as_ref());
-    // The monospace font's line height, which no source states: the multiplier times its size
-    // (spec §4, `Typography`: `body` and `monospace` follow a slot's rule).
     let mono = system.and_then(|s| s.monospace_font.as_ref());
     let mono_size = mono
         .and_then(|f| f.size)
         .unwrap_or(FontSize::Pt(MONO_SIZE_PT));
-    let mut monospace = font(mono, (MONO_FAMILY, mono_size, MONO_WEIGHT), text, units);
-    monospace.line_height = line_height_px(mono_size, units);
-    monospace.stated |= TextStated::LINE_HEIGHT;
+    let monospace = font(
+        mono,
+        (MONO_FAMILY, mono_size, MONO_WEIGHT, MONO_FACE),
+        text,
+        units,
+    );
     Typography {
         display: None,
         title1: Some(heading(
@@ -5572,6 +5878,7 @@ fn typography(
                 .and_then(|f| f.size)
                 .unwrap_or(FontSize::Pt(CAPTION_SIZE_PT)),
             caption.and_then(|f| f.weight).unwrap_or(CAPTION_WEIGHT),
+            ui_face,
             units,
         )),
         monospace,
@@ -5668,12 +5975,11 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
 }
 
 /// A widget's label: the UI font (0.7.2: a widget's font is `defaults.font`
-/// where unstated, `resolve_font_inheritance`) without its line height, which
-/// no 0.7.2 widget font has, in `color` where given, else in the UI font's.
+/// where unstated, `resolve_font_inheritance`) with its line height, Qt's
+/// text line, at which Qt lays a widget's text (kde-more.md K174), in
+/// `color` where given, else in the UI font's.
 fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
     let mut label = body.clone();
-    label.line_height = TextStyle::default().line_height;
-    label.stated = label.stated.difference(TextStated::LINE_HEIGHT);
     if let Some(color) = color {
         label.color = color;
         label.stated |= TextStated::COLOR;
@@ -5892,8 +6198,11 @@ fn button(
     // button's label is ButtonText in every state; `default_button_text_color`: platform-facts.md
     // (§2.3), `[Colors:Button]` ForegroundNormal; each stated for its state (spec §2, `from_state`).
     // Pressed, the same: platform-facts.md (§2.3) `active_text_color`, a non-flat button's label
-    // is ButtonText in every state (breezestyle.cpp:5350-5362 at breeze f0b1d75).
-    let label = RuleBuilder::new(label(&typography.body, Some(c.button_foreground)))
+    // is ButtonText in every state (breezestyle.cpp:5350-5362 at breeze f0b1d75). Its line:
+    // kde-more.md K180, the text line rounded up to even ([`even_up`]).
+    let mut text = label(&typography.body, Some(c.button_foreground));
+    text.line_height = even_up(text.line_height);
+    let label = RuleBuilder::new(text)
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -6046,13 +6355,27 @@ fn check_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle, 
         .build()
 }
 
+/// The box of a whole check box or radio button: its indicator and label
+/// inside [`CHECKBOX_PADDING`] on the physical sides of `direction`, at
+/// least [`CHECKBOX_MIN_SIZE`] square (kde-more.md K183).
+fn check_container(direction: Direction) -> RuleSet<PartStyle, PartProp> {
+    RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Padding(physical_edges(CHECKBOX_PADDING, direction)),
+            PartProp::MinSize([Some(CHECKBOX_MIN_SIZE); 2]),
+        ])
+        .build()
+}
+
 /// The check box: [`indicator`] with corners of [`CHECKBOX_RADIUS`], a check
-/// mark of [`CHECK_MARK_SIZE`] in the view's text colour, [`check_label`].
+/// mark of [`CHECK_MARK_SIZE`] in the view's text colour, [`check_label`],
+/// both in [`check_container`].
 fn checkbox(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    direction: Direction,
     motion: Motion,
 ) -> CheckboxWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
@@ -6131,6 +6454,7 @@ fn checkbox(
         indicator,
         checkmark,
         check_label(c, typography),
+        check_container(direction),
         CHECKBOX_LABEL_GAP,
         // `checkbox.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44: 1.0, a disabled
         // check box is drawn in the Disabled group's colours, not faded (breezehelper.cpp
@@ -6140,12 +6464,14 @@ fn checkbox(
 }
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot
-/// in the view's text colour (`checkbox.indicator_color`), [`check_label`].
+/// in the view's text colour (`checkbox.indicator_color`), [`check_label`],
+/// both in [`check_container`].
 fn radio(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    direction: Direction,
     motion: Motion,
 ) -> RadioWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
@@ -6213,12 +6539,109 @@ fn radio(
         indicator,
         dot,
         check_label(c, typography),
+        check_container(direction),
         CHECKBOX_LABEL_GAP,
         // `radio.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44: 1.0, a disabled radio
         // button is drawn in the Disabled group's colours, not faded (breezehelper.cpp
         // `renderRadioButton` at breeze v6.8.4)
         Some(roles.disabled_opacity),
     )
+}
+
+/// The fills and lines of an item view's row, as Breeze's
+/// `drawPanelItemViewItemPrimitive` draws them for a list's row and a side
+/// bar's item: at once, hovered in `hover` with its line `hover_frame`,
+/// selected in the selection's colours, lighter under the pointer, and in a
+/// view without the focus from the inactive selection colour; the corners
+/// stated only by the rules that draw one.
+fn row_highlight<M: Default>(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    layout: &LayoutMetrics,
+    hover: Color,
+    hover_frame: Color,
+) -> RuleBuilder<PartStyle, PartProp, M> {
+    // `L2`: a view without the focus draws its rows from the Inactive group
+    // (docs/issues/0004_kde-leftovers-rationale.md, L2), so its hovered row takes the inactive
+    // selection colour at the alphas of a focused view's (E5): derived, the outline's measured
+    // pixel exact and the fill's within one 8-bit step, as Qt composites the 16-bit Inactive
+    // Highlight at 0.3 in 16 bits where the builder holds both in 8 bits
+    // (docs/evidence/breeze-offscreen/2026-12-01/).
+    let inactive_highlight = c.selection_unfocused_background;
+    let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
+    let corners = PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS));
+    // A pressed row draws the hovered row's highlight: drawPanelItemViewItemPrimitive reads
+    // State_MouseOver, State_Selected, State_Enabled and State_Active, never State_Sunken
+    // (breezestyle.cpp:4746-4897, flags :4817-4820 at breeze f0b1d75); the press selects the row.
+    let pointer = |states: WidgetState| {
+        [
+            RuleSelector::on(states.union(WidgetState::HOVER)),
+            RuleSelector::on(states.union(WidgetState::PRESSED)),
+        ]
+    };
+    RuleBuilder::new(PartStyle::default())
+        // kde-more.md K51: a row's highlight changes at once (breezestyle.cpp
+        // `drawPanelItemViewItemPrimitive` at breeze v6.8.4 uses no animation engine)
+        .base([PartProp::Transition(Some(NO_TRANSITION))])
+        .rules(pointer(WidgetState::NONE), [fill(hover), corners.clone()])
+        // `list.hover_border_color`: "the 1 px outline of a hovered, unselected row".
+        .rules(
+            pointer(WidgetState::NONE).map(|s| s.except(WidgetState::SELECTED)),
+            [outline(layout, hover_frame)],
+        )
+        .rules(
+            pointer(WidgetState::UNFOCUSED_VIEW),
+            [
+                fill(translucent(inactive_highlight, BLEND_VALUE)),
+                corners.clone(),
+            ],
+        )
+        // `list.hover_border_color` in a view without the focus: issue #4's L2, E5: the inactive
+        // selection at the focused view's outline alpha (breezestyle.cpp
+        // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+        .rules(
+            pointer(WidgetState::UNFOCUSED_VIEW).map(|s| s.except(WidgetState::SELECTED)),
+            [outline(
+                layout,
+                translucent(inactive_highlight, LIST_HOVER_OUTLINE_ALPHA),
+            )],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            // `list.highlight` selected: platform-facts.md (§2.15), the selection's Highlight; its
+            // outline 1 px in its own fill's colour (kde.md D38: breezestyle.cpp:4881-4883,
+            // `focusColor = color` at alpha 1.0 when selected, at breeze v6.8.2; measured,
+            // `docs/evidence/breeze-offscreen/2026-11-13/out_light.txt`).
+            [
+                fill(roles.selection.background),
+                outline(layout, roles.selection.background),
+                corners,
+            ],
+        )
+        // `list.highlight` hovered: issue #4's L3: a hovered, selected row is filled with
+        // `Highlight.lighter(110)`, its outline the same (breezestyle.cpp
+        // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); a view without the focus draws its
+        // rows from the Inactive group (L2), whose Highlight is the inactive selection, so its
+        // selected row takes that colour, lighter under the pointer.
+        .rules(pointer(WidgetState::SELECTED), {
+            let hovered = lighter(roles.selection.background, LIST_SELECTED_HOVER_LIGHTER);
+            [fill(hovered), outline(layout, hovered)]
+        })
+        .rule(
+            RuleSelector::on(unfocused_selected),
+            // `list.highlight` unfocused: issue #4's L2: the Inactive group's Highlight in fill
+            // and outline (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+            [
+                fill(inactive_highlight),
+                outline(layout, inactive_highlight),
+            ],
+        )
+        // `list.highlight` hovered: issue #4's L2, L3: the inactive selection lighter under the
+        // pointer (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+        .rules(pointer(unfocused_selected), {
+            let hovered = lighter(inactive_highlight, LIST_SELECTED_HOVER_LIGHTER);
+            [fill(hovered), outline(layout, hovered)]
+        })
 }
 
 /// The list or table view: the view's background in the default frame
@@ -6254,7 +6677,7 @@ fn list(
     // `list.background_color`: platform-facts.md (§2.15), `[Colors:View]` BackgroundNormal;
     // `list.container` stroke: kde.md D12, U27: the frame's 1 px line in the window's border colour
     // (breezehelper.cpp `renderFrame` at breeze v6.8.4)
-    let container = RuleBuilder::new(PartStyle::default())
+    let container = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
         .base(roles.view.background.map(fill))
         .base(roles.window.border.map(|border| outline(layout, border)))
         // `list.container` shadows: kde.md D14: none, Breeze draws one rounded rectangle
@@ -6285,8 +6708,16 @@ fn list(
         // DecorationFocus (kde-more.md K166) (breezestyle.cpp `drawFramePrimitive`,
         // breezehelper.cpp `frameOutlineColor` at breeze v6.8.4)
         .rule(
-            RuleSelector::on(WidgetState::FOCUSED),
+            RuleSelector::on(WidgetState::FOCUSED).except(WidgetState::DISABLED),
             [outline(layout, c.accent)],
+        )
+        // `list.container` disabled: the line from the Disabled group, as a text field's (kde.md
+        // B14); `drawFramePrimitive` sets `mouseOver` and `hasFocus` only on an enabled widget and
+        // takes `frameOutlineColor` from the widget's own palette group (breezestyle.cpp
+        // `drawFramePrimitive`, breezehelper.cpp `frameOutlineColor` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [outline(layout, c.disabled_frame)],
         )
         .build();
     let alternate = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
@@ -6297,13 +6728,6 @@ fn list(
         variant: Some(ListVariant::Table),
         alternate: None,
     });
-    // `L2`: a view without the focus draws its rows from the Inactive group
-    // (docs/issues/0004_kde-leftovers-rationale.md, L2), so its hovered row takes the inactive
-    // selection colour at the alphas of a focused view's (E5): derived, the outline's measured
-    // pixel exact and the fill's within one 8-bit step, as Qt composites the 16-bit Inactive
-    // Highlight at 0.3 in 16 bits where the builder holds both in 8 bits
-    // (docs/evidence/breeze-offscreen/2026-12-01/).
-    let inactive_highlight = c.selection_unfocused_background;
     // `L4`: a text-only row's content inset from the row's rectangle, the highlight's margin,
     // Breeze's item padding and, left and right, Qt's text margin.
     let row = RuleBuilder::new(PartStyle::default())
@@ -6328,86 +6752,11 @@ fn list(
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
     // `L4`: the highlight is inset by Breeze's margins; its corners are stated only by the rules
     // that draw one.
-    let highlight_corners = PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS));
-    // A pressed row draws the hovered row's highlight: drawPanelItemViewItemPrimitive reads
-    // State_MouseOver, State_Selected, State_Enabled and State_Active, never State_Sunken
-    // (breezestyle.cpp:4746-4897, flags :4817-4820 at breeze f0b1d75); the press selects the row.
-    let pointer = |states: WidgetState| {
-        [
-            RuleSelector::on(states.union(WidgetState::HOVER)),
-            RuleSelector::on(states.union(WidgetState::PRESSED)),
-        ]
-    };
-    let highlight = RuleBuilder::new(PartStyle::default())
-        .base([
-            PartProp::Margin(Edges::symmetric(
-                LIST_ROW_MARGIN_VERTICAL,
-                LIST_ROW_MARGIN_HORIZONTAL,
-            )),
-            PartProp::Transition(Some(NO_TRANSITION)),
-        ])
-        .rules(
-            pointer(WidgetState::NONE),
-            [fill(c.list_row_hover), highlight_corners.clone()],
-        )
-        // `list.hover_border_color`: "the 1 px outline of a hovered, unselected row".
-        .rules(
-            pointer(WidgetState::NONE).map(|s| s.except(WidgetState::SELECTED)),
-            [outline(layout, c.list_row_hover_frame)],
-        )
-        .rules(
-            pointer(WidgetState::UNFOCUSED_VIEW),
-            [
-                fill(translucent(inactive_highlight, BLEND_VALUE)),
-                highlight_corners.clone(),
-            ],
-        )
-        // `list.hover_border_color` in a view without the focus: issue #4's L2, E5: the inactive
-        // selection at the focused view's outline alpha (breezestyle.cpp
-        // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
-        .rules(
-            pointer(WidgetState::UNFOCUSED_VIEW).map(|s| s.except(WidgetState::SELECTED)),
-            [outline(
-                layout,
-                translucent(inactive_highlight, LIST_HOVER_OUTLINE_ALPHA),
-            )],
-        )
-        .rule(
-            RuleSelector::on(WidgetState::SELECTED),
-            // `list.highlight` selected: platform-facts.md (§2.15), the selection's Highlight; its
-            // outline 1 px in its own fill's colour (kde.md D38: breezestyle.cpp:4881-4883,
-            // `focusColor = color` at alpha 1.0 when selected, at breeze v6.8.2; measured,
-            // `docs/evidence/breeze-offscreen/2026-11-13/out_light.txt`).
-            [
-                fill(roles.selection.background),
-                outline(layout, roles.selection.background),
-                highlight_corners,
-            ],
-        )
-        // `list.highlight` hovered: issue #4's L3: a hovered, selected row is filled with
-        // `Highlight.lighter(110)`, its outline the same (breezestyle.cpp
-        // `drawPanelItemViewItemPrimitive` at breeze v6.8.4); a view without the focus draws its
-        // rows from the Inactive group (L2), whose Highlight is the inactive selection, so its
-        // selected row takes that colour, lighter under the pointer.
-        .rules(pointer(WidgetState::SELECTED), {
-            let hovered = lighter(roles.selection.background, LIST_SELECTED_HOVER_LIGHTER);
-            [fill(hovered), outline(layout, hovered)]
-        })
-        .rule(
-            RuleSelector::on(unfocused_selected),
-            // `list.highlight` unfocused: issue #4's L2: the Inactive group's Highlight in fill
-            // and outline (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
-            [
-                fill(inactive_highlight),
-                outline(layout, inactive_highlight),
-            ],
-        )
-        // `list.highlight` hovered: issue #4's L2, L3: the inactive selection lighter under the
-        // pointer (breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
-        .rules(pointer(unfocused_selected), {
-            let hovered = lighter(inactive_highlight, LIST_SELECTED_HOVER_LIGHTER);
-            [fill(hovered), outline(layout, hovered)]
-        })
+    let highlight = row_highlight(c, roles, layout, c.list_row_hover, c.list_row_hover_frame)
+        .base([PartProp::Margin(Edges::symmetric(
+            LIST_ROW_MARGIN_VERTICAL,
+            LIST_ROW_MARGIN_HORIZONTAL,
+        ))])
         // A table's highlight covers the whole cell with square corners: Breeze insets a
         // `QListView`'s and a `QTreeView`'s by `itemViewItemMargins` and a `QTableView`'s by none
         // (spec §5, the list's `row` and `highlight`; breezestyle.cpp at breeze f0b1d75).
@@ -6520,6 +6869,10 @@ fn list(
     list.icon_room = Some(LIST_ICON_ROOM);
     list.sort_arrow = sort_arrow;
     list.sort_arrow_gap = Some(LIST_SORT_ARROW_GAP);
+    // `list.header_align`: kde-more.md K170 (measured 2026-12-15): a `QTableView`'s header centres
+    // its title, `defaultAlignment` 132 (AlignHCenter with AlignVCenter), "Head 0" 29 from each
+    // side of its 100 (qtableview.cpp, qheaderview.cpp at qtbase v6.12.1)
+    list.header_align = Some(TitleAlign::Center);
     list
 }
 
@@ -6546,10 +6899,11 @@ fn list(
 /// right and `x = width - 1` from right to left, a horizontal bar's top row
 /// in both, docs/evidence/breeze-offscreen/2026-12-01/). `S2`: the
 /// handle's outline, the handle's own colour at alpha frameContrast in every
-/// state, centred on the fill's edge half a pen inside the handle
-/// (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287,
-/// `transparentize` :134-139, `strokedRect` :1747-1757 at breeze f0b1d75;
-/// measured, the same evidence): WindowText in a view without the focus,
+/// state, inside the fill's edge: the pen strokes the handle's rectangle
+/// inset by half a pen (`Helper::renderScrollBarHandle`,
+/// breezehelper.cpp:1274-1287, `transparentize` :134-139, `strokedRect`
+/// :1747-1757 at breeze f0b1d75; measured, the same evidence, and kde.md U39:
+/// the handle at columns 7..14, nothing outside): WindowText in a view without the focus,
 /// DecorationFocus in the view that has it, DecorationHover on the hovered
 /// and the pressed handle (`scrollBarHandleColor`, breezehelper.cpp:277-303).
 /// The handle is a pill: its radius is half the least of its width, its
@@ -6594,7 +6948,7 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
         PartProp::Stroke(Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, frame_contrast),
-            StrokeAlign::Center,
+            StrokeAlign::Inside,
         ))
     };
     let thumb = across(
@@ -6684,6 +7038,7 @@ fn tooltip(
     // kde-more.md K97: it jumps to the next control, the same tip window moved at once
     // (qtooltip.cpp `showText`, `reuseTip`, `placeTip` at qtbase v6.12.1)
     tooltip.glides = Some(false);
+    tooltip.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
     tooltip
 }
 
@@ -6781,7 +7136,11 @@ fn window(
 /// which wins (platform-facts.md (§2.4), `focus_border_color`: "takes
 /// precedence over hover"); disabled, the disabled view's background and
 /// text (0.7.2: `input.disabled_opacity` is `defaults.disabled_opacity` where
-/// unstated).
+/// unstated). Its text is laid at `line_height`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the two fields differ in padding, least height and text line"
+)]
 fn input(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -6789,10 +7148,18 @@ fn input(
     layout: &LayoutMetrics,
     padding: Edges,
     min_height: Option<f32>,
+    line_height: f32,
     motion: Motion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
-        .base([fill(c.view_background), PartProp::Padding(padding)])
+        .base([
+            fill(c.view_background),
+            PartProp::Padding(padding),
+            // `input.field`, `text_area.field` focus: kde-more.md K162 (the review of the heights
+            // batch): a focused Breeze frame draws no ring, its line alone shows the focus, here
+            // `[Colors:View]` DecorationFocus (the focused rule below)
+            PartProp::Focus(None),
+        ])
         .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])));
     let field = field_frame(field, c, roles, layout, motion)
         .rule(
@@ -6808,7 +7175,9 @@ fn input(
         .build();
     // Hovered and pressed, the text as at rest: QLineEdit::paintEvent letters it
     // `pal.text().color()` in every state (qlineedit.cpp:1985 at qtbase v6.12.0).
-    let text = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
+    let mut text = label(&typography.body, Some(c.view_foreground));
+    text.line_height = line_height;
+    let text = RuleBuilder::new(text)
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -7282,7 +7651,7 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
 /// icon's `ColorScheme-Text` at breeze-icons v6.31.0), drawn at 32 px in a
 /// room of 36, one turn in [`SPINNER_PERIOD_MS`]; its ring's width and least
 /// diameter unstated (S §2.1, §2.2).
-fn spinner(c: &SchemeColors) -> SpinnerWidget {
+fn spinner(c: &SchemeColors, motion: Motion) -> SpinnerWidget {
     // `spinner.min_diameter`, `spinner.stroke_width`: kde.md D21, D22, U59, U60: NO SOURCE,
     // BusyIndicator states no floor and KDE's spinner is the filled icon `process-working-symbolic`,
     // so the crate's defaults, left unstated by `resolve` (S §2.1).
@@ -7299,6 +7668,7 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
     spinner.kind = Some(SpinnerKind::Icon);
     spinner.room = Some(SPINNER_ROOM);
     spinner.icon_sizes = Some(Arc::from(SPINNER_ICON_SIZES));
+    spinner.fade = Some(transition(SPINNER_FADE, motion));
     spinner
 }
 
@@ -7323,12 +7693,18 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
 /// (K42); separators in `separatorColor()` with Breeze's room round them
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
 /// radio button in its column (K40, K41); a submenu overlaps its menu (K84,
-/// K85); a section's text is bold at 0.7 (K89). Items change at once (kde-more.md K51). The
+/// K85); a section's text is bold at 0.7 (K89), laid at `section_line`, the
+/// menu font's height (K184). Items change at once (kde-more.md K51). The
 /// item's padding is on the physical sides of `direction`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the section's line is the menu font's height, which the font's style does not hold"
+)]
 fn menu(
     c: &SchemeColors,
     roles: &ColorRoles,
     font: &TextStyle,
+    section_line: f32,
     layout: &LayoutMetrics,
     icon_size: f32,
     direction: Direction,
@@ -7355,9 +7731,9 @@ fn menu(
             PartProp::MinSize([None, Some(MENU_ROW_MIN_HEIGHT)]),
             PartProp::Padding(physical_edges(
                 Edges::new(
-                    MENU_ITEM_PADDING_VERTICAL,
+                    MENU_ITEM_PADDING_TOP,
                     MENU_ITEM_PADDING_RIGHT,
-                    MENU_ITEM_PADDING_VERTICAL,
+                    MENU_ITEM_PADDING_BOTTOM,
                     MENU_ITEM_PADDING_LEFT,
                 ),
                 direction,
@@ -7470,12 +7846,14 @@ fn menu(
     menu.section = Some(MENU_SECTION);
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.label_inset = Some(MENU_LABEL_INSET);
+    menu.exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
     let mut section_label = label(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
     );
     section_label.weight = MENU_SECTION_WEIGHT;
-    section_label.stated |= TextStated::WEIGHT;
+    section_label.line_height = section_line;
+    section_label.stated |= TextStated::WEIGHT | TextStated::LINE_HEIGHT;
     menu.section_label = section_label;
     menu
 }
@@ -7546,8 +7924,15 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
 /// selected one in its own fill, outlined and rounded; the UI font in the
 /// window text (0.7.2: `tab.font` is `defaults.font` where unstated); the
 /// selected tab's indicator in the selection colour, of an exact thickness,
-/// along the top edge.
-fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, motion: Motion) -> TabWidget {
+/// along the top edge. The label is laid at `line_height`, the UI font's
+/// height (kde-more.md K182).
+fn tab(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    line_height: f32,
+    motion: Motion,
+) -> TabWidget {
     // `tab.bar_background`: platform-facts.md (§2.11), ← `defaults.background_color`
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
@@ -7568,6 +7953,19 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, motion: Mo
             // kde-more.md K50, K57: an unselected tab's hover fill fades in 100 ms, linear; a
             // chosen tab changes at once.
             fade(CONTROL_TRANSITION, motion),
+            // `tab.tab` focus: kde-more.md K164, K168: a line under the selected tab's label in
+            // `focusColor`, the View set's DecorationFocus (`_viewFocusBrush`), no ring; a
+            // `QTabBar` takes the focus by Tab alone (`Qt::TabFocus`) (breezestyle.cpp
+            // `drawTabBarTabLabelControl`, breezehelper.cpp `Helper::renderFocusLine`,
+            // breezehelper.h `focusColor` at breeze v6.8.4; measured, `kde-measure/design-run-3/`)
+            PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+                FocusKind::Underline,
+                Stroke::uniform(TAB_FOCUS_LINE_WIDTH, c.accent),
+                Stroke::None,
+                TAB_FOCUS_LINE_OFFSET,
+                None,
+                Some(FocusTrigger::KeyboardOnly),
+            )))),
         ])
         // Pressed, the hovered tab's fill: renderTabBarTab reads `hovered` and `selected` only
         // (breezehelper.cpp:1438-1452, hover fill :1495-1500 at breeze f0b1d75), not the `down`
@@ -7592,8 +7990,13 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, motion: Mo
             ],
         )
         .build();
-    // `tab.font.color`: platform-facts.md (§2.11), ← `defaults.font.color`, WindowText.
-    let label = RuleBuilder::new(label(&typography.body, roles.window.foreground))
+    // `tab.font.color`: platform-facts.md (§2.11), ← `defaults.font.color`, WindowText. Its line:
+    // kde-more.md K182, the font height, as `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
+    // (qtabbar.cpp at qtbase v6.12.1; measured, `kde-measure/design-run-5/`: a tab 32 at 13.5 pt,
+    // where the text line + 8 is 33).
+    let mut text = label(&typography.body, roles.window.foreground);
+    text.line_height = line_height;
+    let label = RuleBuilder::new(text)
         // `tab.font.color` pressed: platform-facts.md (§2.11), the label as at rest:
         // drawTabBarTabLabelControl letters the widget's foreground role, WindowText
         // (breezestyle.cpp:7073-7079 at breeze f0b1d75).
@@ -7819,30 +8222,38 @@ fn status_bar(
     )
 }
 
-/// The sidebar: the sidebar's background where a palette states it, else
-/// the view's, its one line on the edge towards the content (kde-more.md
-/// S2); a hovered item in Highlight at 0.3 in a 1 px line of Highlight at
-/// 0.8, as a hovered list row (kde.md U21: breezestyle.cpp:4873-4874, :4883
-/// at breeze v6.8.2; measured), the selected one in
-/// the selection's colours (0.7.2: `sidebar.selection_background` and
-/// `selection_text_color` are `defaults.selection_background` and
-/// `selection_text_color` where unstated); the UI font in the view's text
-/// (0.7.2: `sidebar.font` is `defaults.font` where unstated).
+/// The sidebar, KPageView's page list in its `FlatList` face: the sidebar's
+/// background where a palette states it, else the view's, its one line on
+/// the edge towards the content in the frame's colour, unchanged by the
+/// focus (kde-more.md K167, which corrects S2); its items a framed list's
+/// rows ([`row_highlight`]): a hovered item in Highlight at 0.3 in a 1 px
+/// line of Highlight at 0.8 (kde.md U21: breezestyle.cpp:4873-4874, :4883
+/// at breeze v6.8.2; measured), the selected one in the selection's colours
+/// (0.7.2: `sidebar.selection_background` and `selection_text_color` are
+/// `defaults.selection_background` and `selection_text_color` where
+/// unstated), in a side bar without the focus the inactive selection with
+/// its text; each item 1 inside its row, its content 2 / 5 inside it, its
+/// icon `icon_size`, the rows edge to edge (K167); the UI font in the view's
+/// text (0.7.2: `sidebar.font` is `defaults.font` where unstated).
 fn sidebar(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    icon_size: f32,
     direction: Direction,
 ) -> SidebarWidget {
-    // kde-more.md S2: Qt Widgets' side panel draws one line, 1 px, on the edge towards the
-    // content (the right one, the left one from right to left), in the Inactive Highlight, in
-    // Highlight with the focus (breezestyle.cpp `drawFramePrimitive`, breezehelper.cpp
-    // `sidePanelOutlineColor`, `renderSidePanelFrame` at breeze v6.8.4).
+    // kde-more.md K167 (measured 2026-12-15, KPageView's page list): one line, 1 px, on the edge
+    // towards the content (the right one, the left one from right to left), in the frame's colour,
+    // unchanged by the focus and the pointer: the view has `_breeze_borders_sides`, so
+    // `drawFramePrimitive` draws it by `renderFrameWithSides` in `frameOutlineColor(palette)` and
+    // returns before the side panel branch kde-more.md S2 read (breezestyle.cpp
+    // `drawFramePrimitive`, breezehelper.cpp `renderFrameWithSides` at breeze v6.8.4;
+    // kpageview_p.cpp at kwidgetsaddons v6.32.0).
     let inner_edge = |color: Color| {
         let line = StrokeSide {
             // `sidebar.border.line_width`: platform-facts.md (§2.12), ← the defaults' line width,
-            // kde.md U27: `PenWidth::Frame` 1 (breezehelper.cpp `renderSidePanelFrame` at breeze
+            // kde.md U27: `PenWidth::Frame` 1 (breezehelper.cpp `renderFrameWithSides` at breeze
             // v6.8.4)
             width: layout.border_width,
             paint: Paint::Solid(color),
@@ -7864,49 +8275,41 @@ fn sidebar(
         // where no palette states the sidebar's
         .base([
             fill(roles.sidebar.background.unwrap_or(c.view_background)),
-            inner_edge(c.selection_unfocused_background),
-            // `sidebar.container` focus: kde-more.md K162 (measured 2026-12-15): a focused item
-            // view draws no ring, and KDE's side panels are item views (kde.md U21)
+            // `sidebar.container` focus: kde-more.md K162, K167 (measured 2026-12-15): a focused
+            // item view draws no ring, and KDE's side panels are item views (kde.md U21)
             PartProp::Focus(None),
         ])
-        .rules(
-            [
-                RuleSelector::on(WidgetState::FOCUSED),
-                RuleSelector::on(WidgetState::FOCUS_WITHIN),
-            ],
-            [inner_edge(c.selection_background)],
-        )
+        // `sidebar.border.color`: kde-more.md K167 (measured 2026-12-15): the frame's colour,
+        // `list.container`'s line, the window's border colour (kde.md D12, U27; breezehelper.cpp
+        // `frameOutlineColor` at breeze v6.8.4)
+        .base(roles.window.border.map(inner_edge))
         .build();
     // Pressed, the hovered item's fill: KDE's side panels are item views (KIO's Places view draws
     // its rows through PE_PanelItemViewItem, kfileplacesview.cpp:161 at kio v6.30.0), which
     // Breeze draws with no pressed look (breezestyle.cpp:4817-4820 at breeze f0b1d75); the press
     // selects the item.
-    let item = RuleBuilder::new(PartStyle::default())
-        // kde-more.md K51: a row's highlight changes at once (breezestyle.cpp
-        // `drawPanelItemViewItemPrimitive` at breeze v6.8.4 uses no animation engine)
-        .base([PartProp::Transition(Some(NO_TRANSITION))])
-        .rules(
-            [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
-            ],
-            [fill(c.sidebar_hover)],
-        )
-        .rules(
-            [
-                RuleSelector::on(WidgetState::HOVER).except(WidgetState::SELECTED),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::SELECTED),
-            ],
-            // `sidebar.item` hovered: kde.md U21: a 1 px line of Highlight at 0.8, as a hovered
-            // list row (breezestyle.cpp:4873-4874, :4883 at breeze v6.8.2; measured)
-            [outline(layout, c.sidebar_hover_frame)],
-        )
-        .rule(
-            RuleSelector::on(WidgetState::SELECTED),
-            // `sidebar.selection_background`: platform-facts.md (§2.12), ←
-            // `defaults.selection_background`
-            [fill(roles.selection.background)],
-        )
+    // `sidebar.item` hovered: kde.md U21: Highlight at 0.3 in a 1 px line of Highlight at 0.8, as
+    // a hovered list row (breezestyle.cpp:4873-4874, :4883 at breeze v6.8.2; measured); selected,
+    // `sidebar.selection_background`: platform-facts.md (§2.12), ← `defaults.selection_background`;
+    // in a side bar without the focus the list's Inactive colours, kde-more.md K167 (measured
+    // 2026-12-15: the selected row #c2e0f5 / #1b4155, a hovered one #ecf5fb / #16232b in a line
+    // #cce5f7 / #1a3a4b).
+    let item = row_highlight(c, roles, layout, c.sidebar_hover, c.sidebar_hover_frame)
+        .base([
+            // `sidebar.item` corners: kde.md B11: `Frame_FrameRadius` 5, the list row's primitive
+            // (kde.md U21); kde-more.md K167 reads a rounded rectangle
+            PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS)),
+            // `sidebar.item` margin and padding: kde-more.md K167 (measured 2026-12-15, KPageView's
+            // page list in its `FlatList` face): the fill 1 inside the row on every side, the
+            // content 3 / 6 from the row's edge, a framed list's (K150, D42); the padding counts
+            // from the fill's edge, inside the margin (breezehelper.cpp `itemViewItemMargins`,
+            // breezestyle.cpp `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+            PartProp::Margin(Edges::all(LIST_ROW_MARGIN_HORIZONTAL)),
+            PartProp::Padding(Edges::symmetric(
+                LIST_ITEM_PADDING_HEIGHT,
+                LIST_ITEM_PADDING_WIDTH + LIST_TEXT_MARGIN,
+            )),
+        ])
         .build();
     // Hovered and pressed, the label as at rest: the Places delegate pens `opt.palette.text()`
     // unless the row is selected and active (kfileplacesview.cpp:233-237 at kio v6.30.0).
@@ -7924,17 +8327,35 @@ fn sidebar(
             // `defaults.selection_text_color`
             [TextProp::Color(roles.selection.foreground)],
         )
+        // `sidebar.item_label` in a side bar without the focus: kde-more.md K167 (measured
+        // 2026-12-15): the selected row lettered in the view's text, as `list.item_label`'s
+        // (issue #4's L2)
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW)),
+            [TextProp::Color(c.selection_unfocused_foreground)],
+        )
+        .build();
+    // `sidebar.item_icon` size: kde-more.md K167 (measured 2026-12-15): 16 x 16, the view's
+    // `iconSize`, else `PM_SmallIconSize`, the icon theme's small size (kde.md R8), as the list's
+    // (kde-more.md K153)
+    let item_icon = RuleBuilder::new(IconStyle::default())
+        .base([IconProp::Size(icon_size)])
         .build();
     let mut sidebar = SidebarWidget::new(
         WidgetOrigin::Native,
         container,
         item,
         item_label,
-        RuleBuilder::new(IconStyle::default()).build(),
+        item_icon,
         RuleBuilder::new(TextStyle::default()).build(),
-        None,
+        Some(SIDEBAR_ITEM_GAP),
     );
     sidebar.width = Some(SIDEBAR_WIDTH);
+    sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
+    // `sidebar.icon_text_gap`, `sidebar.icon_room`: kde-more.md K167 (measured 2026-12-15): the text
+    // from x 28 after the icon's 5 to 20, rows of 26 with the 16 px icon, the list's (K154)
+    sidebar.icon_text_gap = Some(LIST_ICON_TEXT_GAP);
+    sidebar.icon_room = Some(LIST_ICON_ROOM);
     sidebar
 }
 
@@ -7974,12 +8395,16 @@ fn popover(
     ]) {
         panel.apply(&prop);
     }
-    PopoverWidget::new(
+    let mut popover = PopoverWidget::new(
         WidgetOrigin::Native,
         panel,
         PartStyle::default(),
         label(&typography.body, None),
-    )
+    );
+    // `popover.exit_transition`: kde-more.md K60: the popover's `exit`, opacity 1 to 0 in 200 ms,
+    // ease-in-out quad, the same both ways (Popup.qml at qqc2-desktop-style v6.33.0)
+    popover.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    popover
 }
 
 /// The switch's label, qqc2-desktop-style's Switch's own: `control.font`,
@@ -8197,6 +8622,8 @@ fn dialog(
         title.size_px = title1.size_px;
         title.defined_size = title1.defined_size;
         title.weight = title1.weight;
+        title.line_height = title1.line_height;
+        title.centre_baseline = title1.centre_baseline;
     }
     let mut dialog = DialogWidget::new(
         WidgetOrigin::Native,
@@ -8210,6 +8637,13 @@ fn dialog(
     );
     dialog.entrance_distance = Some(DIALOG_ENTRANCE_DISTANCE);
     dialog.entrance_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    // kde-more.md K62, K189: closing, `opacity` 1 to 0 in 200 ms, ease-in-out quad, `y` bound to
+    // `gridUnit * 2 * (1 - opacity)`: the entrance backwards (Dialog.qml at kirigami v6.33.0)
+    dialog.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    dialog.window_margin = Some(DIALOG_WINDOW_MARGIN);
+    // kde-more.md K189: `implicitWidth` the widest of the content, the header and the footer with
+    // the paddings (Dialog.qml at kirigami v6.33.0)
+    dialog.width_from_content = Some(true);
     // kde-more.md K65: in the window, centred both ways (Dialog.qml at kirigami v6.33.0)
     dialog.placement = Some(DialogPlacement::Centered);
     // kde-more.md K67: OK `dialog-ok`, Cancel `dialog-cancel` (kstyle.cpp `standardIcon`,
@@ -8392,11 +8826,12 @@ fn combo_box(
             // and width are the widget's, its top the widget's row 31, where the visible frame is
             // rows 1 to 30 and columns 1 to 148 of 150; so the list touches the frame's lower edge
             // and reaches 1 past it at each side (qcombobox.cpp `QComboBox::showPopup` at qtbase
-            // v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup` at breeze v6.8.4). Above the box
-            // it was computed, not measured, so the bottom side is not stated.
+            // v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup` at breeze v6.8.4). Opened above
+            // the box, the list's bottom is the box's top + 1, the frame's upper edge, so the
+            // bottom margin is 0 too (kde-more.md K132, measured 2026-12-15, `m5_combo.py`).
             PartProp::MarginSides(
                 Edges::new(0.0, COMBO_LIST_SIDE_MARGIN, 0.0, COMBO_LIST_SIDE_MARGIN),
-                EdgeFlags::TOP | EdgeFlags::RIGHT | EdgeFlags::LEFT,
+                EdgeFlags::ALL,
             ),
         ])
         .build();
@@ -8437,6 +8872,13 @@ fn combo_box(
     combo_box.edit_chevron = edit_chevron;
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
+    // the trailing side mirrored with the direction, as the field's padding is
+    combo_box.swatch = Some(ColorSwatch::new(
+        physical_edges(COMBO_SWATCH_FIELD_INSET, direction),
+        COMBO_SWATCH_ROW_INSET,
+        COMBO_SWATCH_RADIUS,
+    ));
+    combo_box.list_exit_transition = Some(transition(POPUP_EXIT_TRANSITION, motion));
     combo_box
 }
 
@@ -8733,6 +9175,50 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
     )
 }
 
+/// `KDatePicker`'s month view (kde-more.md K133, K187): the days of rest in Qt's dark red
+/// ([`CALENDAR_HOLIDAY`]), none where the context asks for high contrast (`high_contrast`); the
+/// month and the year in the general font's whole point size one point larger
+/// ([`CALENDAR_TITLE_EXTRA_PT`]), in WindowText at the font's weight, laid as every text style at
+/// its text line in `face`, the general font's; a row the general font's ascent and descent
+/// ([`qt_ascent_descent`]) and [`CALENDAR_CELL_EXTRA_HEIGHT`], rounded; a cell
+/// [`CALENDAR_CELL_EXTRA_WIDTH`] wider than the widest weekday name; the chosen and the hovered
+/// day's fill [`CALENDAR_HIGHLIGHT_MARGIN`] inside the cell.
+fn calendar(
+    c: &SchemeColors,
+    typography: &Typography,
+    face: FaceLineMetrics,
+    units: FontUnits,
+    high_contrast: bool,
+) -> CalendarWidget {
+    let body = &typography.body;
+    // kdatepicker.cpp `initWidget` at kwidgetsaddons v6.33.0: the general font's `pointSize()`,
+    // else `QFontInfo::pointSize()` for a font set in pixels, both whole numbers (`qRound`)
+    let points = body.defined_size.map(|size| match size {
+        FontSize::Pt(points) => points.round(),
+        FontSize::Px(pixels) => (pixels * 72.0 / units.dpi).round(),
+    });
+    let title = points.map_or_else(TextStyle::default, |points| {
+        let size = FontSize::Pt(points + CALENDAR_TITLE_EXTRA_PT);
+        let px = font_px(size, units);
+        let mut title = label(body, Some(c.window_foreground));
+        title.size_px = px;
+        title.defined_size = Some(size);
+        title.line_height = text_line_px(face, px);
+        title.centre_baseline = Some(centre_baseline_px(face, px));
+        title
+    });
+    let (ascent, descent) = qt_ascent_descent(face, body.size_px);
+    let cell_min_height = ((ascent + descent) / 64.0 + CALENDAR_CELL_EXTRA_HEIGHT).round() as f32;
+    CalendarWidget::new(
+        WidgetOrigin::Native,
+        (!high_contrast).then_some(CALENDAR_HOLIDAY),
+        title,
+        Some(cell_min_height),
+        Some(CALENDAR_CELL_EXTRA_WIDTH),
+        Some(CALENDAR_HIGHLIGHT_MARGIN),
+    )
+}
+
 /// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
 /// ForegroundActive (kde-more.md K117).
 fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
@@ -8889,15 +9375,19 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
             },
         )
         .build();
-    let text = typography
+    let mut text = typography
         .caption
         .as_ref()
         .map_or_else(TextStyle::default, |caption| label(caption, None));
+    // The caption bold, with the regular face's metrics as the menu's bold section label: the
+    // bold face's text line and font height are the regular's at all ten fonts measured
+    // (kde-more.md K184); its baseline offset (K188) was not measured apart.
+    text.weight = BADGE_TEXT_WEIGHT;
+    text.stated |= TextStated::WEIGHT;
     let label = STATUS_KINDS
         .into_iter()
-        .fold(
-            RuleBuilder::new(text).base([TextProp::Weight(BADGE_TEXT_WEIGHT)]),
-            |builder, kind| match badge_text(
+        .fold(RuleBuilder::new(text), |builder, kind| {
+            match badge_text(
                 c.window_foreground,
                 c.window_background,
                 status_color(c, kind),
@@ -8907,8 +9397,8 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
                     [TextProp::Color(color)],
                 ),
                 None => builder,
-            },
-        )
+            }
+        })
         .build();
     BadgeWidget::new(WidgetOrigin::Native, container, label)
 }

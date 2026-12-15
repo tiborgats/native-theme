@@ -1,6 +1,7 @@
 use super::*;
 
 use crate::kde::{create_kde_parser, parse_icon_sizes_from_content, read_kconfig};
+use crate::reader::FaceLineMetrics;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -23,6 +24,7 @@ fn os_font(family: &str, size: FontSize, weight: u16) -> Option<OsFont> {
         weight: Some(weight),
         style: Some(FontStyle::Normal),
         width: None,
+        line_metrics: None,
     })
 }
 
@@ -612,6 +614,7 @@ fn fonts_as_qt_reads_them() {
             weight,
             style,
             width: None,
+            line_metrics: None,
         })
     };
     // Qt refuses a string of 3 to 9 fields.
@@ -679,6 +682,7 @@ fn a_style_name_names_the_face_s_weight() {
             weight: Some(300),
             style: Some(FontStyle::Normal),
             width: Some(crate::style::FontWidth::new(5)),
+            line_metrics: None,
         })
     );
 }
@@ -699,6 +703,200 @@ fn the_style_name_is_matched_with_its_case() {
         ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,light"),
         os_font("Noto Sans", FontSize::Pt(10.0), 400)
     );
+}
+
+/// A `head` table of `units_per_em`: 54 bytes, `unitsPerEm` at 18.
+fn head_table(units_per_em: u16) -> Vec<u8> {
+    let mut table = vec![0; 54];
+    table.splice(18..20, units_per_em.to_be_bytes());
+    table
+}
+
+/// An `hhea` table: 36 bytes, `ascender`, `descender` and `lineGap` at 4, 6
+/// and 8.
+fn hhea_table(ascender: i16, descender: i16, line_gap: i16) -> Vec<u8> {
+    let mut table = vec![0; 36];
+    table.splice(
+        4..10,
+        [ascender, descender, line_gap]
+            .into_iter()
+            .flat_map(i16::to_be_bytes),
+    );
+    table
+}
+
+/// An OS/2 table of version 0's 78 bytes: `fsSelection` at 62,
+/// `sTypoAscender`, `sTypoDescender` and `sTypoLineGap` at 68, 70 and 72,
+/// `usWinAscent` and `usWinDescent` at 74 and 76.
+fn os2_table(fs_selection: u16, typo: [i16; 3], win: [u16; 2]) -> Vec<u8> {
+    let mut table = vec![0; 78];
+    table.splice(62..64, fs_selection.to_be_bytes());
+    table.splice(68..74, typo.into_iter().flat_map(i16::to_be_bytes));
+    table.splice(74..78, win.into_iter().flat_map(u16::to_be_bytes));
+    table
+}
+
+/// kde-more.md K175 (`kde-measure/design-run-4/tables_x1.txt`, the faces' raw
+/// tables): Qt takes `hhea`, then OS/2's typo values where `USE_TYPO_METRICS`
+/// is set and its win values where it is not. Noto Sans (typo), Hack (win
+/// equal to `hhea`), Roboto (win 1946, 512 over `hhea` 1900, 500), Noto Sans
+/// Mono (typo 1069, 293 over win 1229, 389), Cantarell (win 983, 217; typo
+/// 739, 217, 244 not taken) and Liberation Sans (`hhea`'s line gap 67 dropped).
+#[test]
+fn a_face_s_line_metrics_are_the_tables_qt_takes() {
+    let metrics = |upem, hhea: [i16; 3], fs_selection, typo, win| {
+        let os2 = os2_table(fs_selection, typo, win);
+        qt_line_metrics(
+            Some(&head_table(upem)),
+            Some(&hhea_table(hhea[0], hhea[1], hhea[2])),
+            Some(&os2),
+            false,
+        )
+    };
+    let faces = [
+        (
+            "Noto Sans",
+            metrics(1000, [1069, -293, 0], 0xc0, [1069, -293, 0], [1124, 395]),
+            (1000, 1069, 293),
+        ),
+        (
+            "Hack",
+            metrics(2048, [1901, -483, 0], 0x40, [1556, -492, 410], [1901, 483]),
+            (2048, 1901, 483),
+        ),
+        (
+            "Roboto",
+            metrics(2048, [1900, -500, 0], 0x40, [1536, -512, 102], [1946, 512]),
+            (2048, 1946, 512),
+        ),
+        (
+            "Noto Sans Mono",
+            metrics(1000, [1069, -293, 0], 0x1c0, [1069, -293, 0], [1229, 389]),
+            (1000, 1069, 293),
+        ),
+        (
+            "Cantarell",
+            metrics(1000, [983, -217, 0], 0x40, [739, -217, 244], [983, 217]),
+            (1000, 983, 217),
+        ),
+        (
+            "Liberation Sans",
+            metrics(2048, [1854, -434, 67], 0x40, [1491, -431, 307], [1854, 434]),
+            (2048, 1854, 434),
+        ),
+    ];
+    for (face, found, (upem, ascent, descent)) in faces {
+        assert_eq!(
+            found,
+            Some(FaceLineMetrics::new(upem, ascent, descent)),
+            "{face}"
+        );
+    }
+}
+
+/// Where Qt does not take the tables (`QFontEngine::initializeHeightMetrics`,
+/// `processHheaTable`, `processOS2Table` at qtbase v6.12.1): a face with
+/// embedded bitmaps keeps FreeType's metrics, a pair of 0 and 0 is skipped,
+/// an OS/2 table under 78 bytes is not read; and 0 units per em give no line.
+#[test]
+fn a_face_s_line_metrics_where_qt_does_not_take_the_tables() {
+    let head = head_table(1000);
+    let hhea = hhea_table(1069, -293, 0);
+    let typo = os2_table(0x80, [1100, -300, 0], [1200, 400]);
+    let win = os2_table(0, [1100, -300, 0], [1200, 400]);
+    let expected = |ascent, descent| Some(FaceLineMetrics::new(1000, ascent, descent));
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), Some(&typo), true),
+        None
+    );
+    assert_eq!(
+        qt_line_metrics(Some(&head_table(0)), Some(&hhea), None, false),
+        None
+    );
+    assert_eq!(qt_line_metrics(None, Some(&hhea), None, false), None);
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), None, false),
+        expected(1069, 293)
+    );
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), Some(&typo), false),
+        expected(1100, 300)
+    );
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), Some(&win), false),
+        expected(1200, 400)
+    );
+    // OS/2 under 78 bytes is not read.
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&hhea), typo.get(..77), false),
+        expected(1069, 293)
+    );
+    // A typo pair of 0 and 0 under the flag, a win pair of 0 and 0 without it: `hhea` stays.
+    let zero_typo = os2_table(0x80, [0, 0, 0], [1200, 400]);
+    let zero_win = os2_table(0, [1100, -300, 0], [0, 0]);
+    for os2 in [&zero_typo, &zero_win] {
+        assert_eq!(
+            qt_line_metrics(Some(&head), Some(&hhea), Some(os2), false),
+            expected(1069, 293)
+        );
+    }
+    // `hhea` of 0 and 0 is skipped: OS/2's values, else none of Qt's tables.
+    let zero_hhea = hhea_table(0, 0, 0);
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&zero_hhea), Some(&win), false),
+        expected(1200, 400)
+    );
+    assert_eq!(
+        qt_line_metrics(Some(&head), Some(&zero_hhea), Some(&zero_win), false),
+        None
+    );
+    assert_eq!(qt_line_metrics(Some(&head), None, None, false), None);
+}
+
+/// A face has embedded bitmaps where its `EBLC`, `CBLC` or `bdat` table has
+/// bytes; a table of no bytes is absent, as Qt's `isEmpty()` test takes it
+/// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1).
+#[test]
+fn an_empty_bitmap_table_is_no_embedded_bitmap() {
+    let bytes: &[u8] = &[0, 2, 0, 0];
+    let empty: &[u8] = &[];
+    for tag in [b"EBLC", b"CBLC", b"bdat"] {
+        assert!(
+            has_embedded_bitmaps(|t| (t == tag).then_some(bytes)),
+            "{tag:?}"
+        );
+        assert!(
+            !has_embedded_bitmaps(|t| (t == tag).then_some(empty)),
+            "{tag:?}"
+        );
+    }
+    assert!(!has_embedded_bitmaps(|t| (t == b"head").then_some(bytes)));
+}
+
+/// S §3.3: each font the reader reads gets the line metrics of the face found
+/// for its family, weight and style; a font whose face is not found gets none.
+#[test]
+fn each_font_gets_its_face_s_line_metrics() {
+    let ini = parsed(
+        "[General]\nfont=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n\
+fixed=Hack,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\nmenuFont=Unknown,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1\n",
+    );
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    let noto = FaceLineMetrics::new(1000, 1069, 293);
+    let hack = FaceLineMetrics::new(2048, 1901, 483);
+    measure_faces(&mut overrides, &|family: &str, weight, style| {
+        assert_eq!((weight, style), (400, FontStyle::Normal), "{family}");
+        match family {
+            "Noto Sans" => Some(noto),
+            "Hack" => Some(hack),
+            _ => None,
+        }
+    });
+    let metrics = |font: &Option<OsFont>| font.as_ref().map(|f| f.line_metrics);
+    assert_eq!(metrics(&overrides.ui_font), Some(Some(noto)));
+    assert_eq!(metrics(&overrides.monospace_font), Some(Some(hack)));
+    assert_eq!(metrics(&overrides.menu_font), Some(None));
+    assert_eq!(metrics(&overrides.toolbar_font), None);
 }
 
 /// The scheme of a `[Colors:Window] BackgroundNormal` by the clean-room

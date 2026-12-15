@@ -337,7 +337,8 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     // The weight the font does not give is the preset's.
     assert_eq!(body.weight, FONT_WEIGHT);
     assert_eq!(body.style, FontStyle::Italic);
-    assert_eq!(body.line_height, LINE_HEIGHT * 13.0);
+    // No face metrics given: the preset's face's text line (limits.md, the text line).
+    assert_eq!(body.line_height, 18.0);
     for (entry, factor) in [
         (&theme.typography.headline, HEADING_LEVEL_2_FACTOR),
         (&theme.typography.title1, HEADING_LEVEL_1_FACTOR),
@@ -355,6 +356,625 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
             .family,
         "Inter"
     );
+}
+
+/// kde-more.md K173 (measured, `kde-measure/design-run-4/`): Qt's text line
+/// (`QTextLine::height()`) and font height (`QFontMetrics::height()`) of Noto
+/// Sans and Hack at each measured pixel size, from the faces' metrics (K175).
+#[test]
+fn the_text_line_and_the_font_height_are_qt_s_at_every_measured_size() {
+    const PX: [f32; 9] = [11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0];
+    for (face, line, height) in [
+        (
+            FONT_FACE,
+            [15.0, 17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 29.0],
+            [15.0, 17.0, 18.0, 19.0, 20.0, 22.0, 24.0, 26.0, 28.0],
+        ),
+        (
+            MONO_FACE,
+            [13.0, 14.0, 16.0, 17.0, 18.0, 19.0, 21.0, 23.0, 25.0],
+            [13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0, 22.0, 24.0],
+        ),
+    ] {
+        assert_eq!(PX.map(|px| text_line_px(face, px)), line, "{face:?}");
+        assert_eq!(PX.map(|px| font_height_px(face, px)), height, "{face:?}");
+    }
+}
+
+/// kde-more.md K173, kde.md D37 corrected: every text style states Qt's text
+/// line, whole logical pixels: the body 18, the caption 15, the headline 22,
+/// the first title 25 and the monospace font (Hack) 16.
+#[test]
+fn every_text_style_states_qt_s_text_line() -> TestResult {
+    for theme in both_schemes() {
+        let typography = &theme.typography;
+        let line = |slot: &Option<TextStyle>| {
+            slot.as_ref()
+                .filter(|s| s.stated.contains(TextStated::LINE_HEIGHT))
+                .map(|s| s.line_height)
+                .ok_or("a slot states no line height")
+        };
+        assert!(typography.body.stated.contains(TextStated::LINE_HEIGHT));
+        assert!(
+            typography
+                .monospace
+                .stated
+                .contains(TextStated::LINE_HEIGHT)
+        );
+        assert_eq!(
+            (
+                typography.body.line_height,
+                line(&typography.caption)?,
+                line(&typography.headline)?,
+                line(&typography.title1)?,
+                typography.monospace.line_height,
+            ),
+            (18.0, 15.0, 22.0, 25.0, 16.0)
+        );
+        assert_eq!(typography.line_height_multiplier, LINE_HEIGHT);
+    }
+    Ok(())
+}
+
+/// kde-more.md K174: a single-line field (`QLineEdit`, `QSpinBox`) lays its
+/// text at the font height, the rounded ascent plus the rounded descent, a
+/// multi-line one at the text line: 18 and 18 at the default font, 19 and 20
+/// at 14 px (Noto Sans 10.5 pt).
+#[test]
+fn a_single_line_field_s_text_is_the_font_height() {
+    let rest = WidgetState::NONE;
+    for theme in both_schemes() {
+        assert_eq!(theme.input.text(rest).line_height, 18.0);
+        assert_eq!(theme.text_area.text(rest).line_height, 18.0);
+    }
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Px(14.0)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(theme.typography.body.line_height, 20.0);
+    assert_eq!(theme.input.text(rest).line_height, 19.0);
+    assert_eq!(theme.text_area.text(rest).line_height, 20.0);
+}
+
+/// kde-more.md K175: a system font's line follows its own face's metrics where
+/// the reader gives them (`OsFont::line_metrics`), its headings and widget
+/// texts with it; else the preset's face's (limits.md, the text line). Roboto
+/// (2048 units per em, OS/2 win 1946 and 512) at 13 px: the text line 16, the
+/// font height 15 (`kde-measure/design-run-4/tables_x1.txt`).
+#[test]
+fn a_system_font_s_line_follows_its_face_s_metrics() -> TestResult {
+    let roboto = FaceLineMetrics::new(2048, 1946, 512);
+    let font = |metrics: Option<FaceLineMetrics>| {
+        let font = OsFont::new(
+            Some(Arc::from("Roboto")),
+            Some(FontSize::Px(13.0)),
+            None,
+            None,
+            None,
+        );
+        match metrics {
+            Some(metrics) => font.with_line_metrics(metrics),
+            None => font,
+        }
+    };
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(font(Some(roboto))),
+        menu_font: Some(font(None)),
+        ..SystemOverrides::default()
+    });
+    let rest = WidgetState::NONE;
+    assert_eq!(theme.typography.body.line_height, 16.0);
+    assert_eq!(theme.input.text(rest).line_height, 15.0);
+    assert_eq!(
+        theme.list.item_label(ListQuery::default()).line_height,
+        16.0
+    );
+    let headline = theme.typography.headline.as_ref().ok_or("no headline")?;
+    assert_eq!(headline.line_height, text_line_px(roboto, headline.size_px));
+    // The menu font names a family and gives no metrics: the preset's face's line.
+    assert_eq!(theme.menu.item_label(rest).line_height, 18.0);
+    // A face of 0 units per em, or whose ascent and descent sum to 0 or less, gives no line:
+    // the preset's face's.
+    for metrics in [
+        FaceLineMetrics::new(0, 1946, 512),
+        FaceLineMetrics::new(2048, 0, 0),
+        FaceLineMetrics::new(2048, 512, -1946),
+    ] {
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(font(Some(metrics))),
+            ..SystemOverrides::default()
+        });
+        assert_eq!(theme.typography.body.line_height, 18.0, "{metrics:?}");
+    }
+    Ok(())
+}
+
+/// The eight UI fonts of design run 5 (`kde-measure/design-run-5/`), in its
+/// table's order: Noto Sans at 12, 13, 14, 15, 16, 18 and 19 px (9, 10, 10.5,
+/// 11, 12, 13.5 and 14 pt), then Hack at 13 px (10 pt) with its face's
+/// metrics; each the light theme with that UI font.
+fn run_5_themes() -> Vec<ResolvedTheme> {
+    let font = |family: &str, px: f32| {
+        OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Px(px)),
+            None,
+            None,
+            None,
+        )
+    };
+    [12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0]
+        .map(|px| font(FONT_FAMILY, px))
+        .into_iter()
+        .chain([font(MONO_FAMILY, 13.0).with_line_metrics(MONO_FACE)])
+        .map(|ui_font| {
+            light_with(SystemOverrides {
+                ui_font: Some(ui_font),
+                ..SystemOverrides::default()
+            })
+        })
+        .collect()
+}
+
+/// The width of a uniform stroke.
+fn uniform_width(stroke: &Stroke) -> Option<f32> {
+    match stroke {
+        Stroke::Uniform { width, .. } => Some(*width),
+        _ => None,
+    }
+}
+
+/// kde-more.md K180: a push button's label states the text line rounded up
+/// to an even number, so its visible frame, the line, the padding and the
+/// stroke, is Qt's 34, 34, 36, 38, 38, 42, 42 and 32 less the row above and
+/// below the frame (measured, design run 5).
+#[test]
+fn a_push_button_is_qt_s_height_at_every_measured_font() -> TestResult {
+    let rest = ButtonQuery::new(WidgetState::NONE);
+    let mut lines = Vec::new();
+    let mut heights = Vec::new();
+    for theme in run_5_themes() {
+        let body = theme.button.body(rest);
+        let line = theme.button.label(rest).line_height;
+        let stroke = uniform_width(&body.stroke).ok_or("the button's stroke is not uniform")?;
+        lines.push(line);
+        heights.push(line + body.padding.top + body.padding.bottom + 2.0 * stroke);
+    }
+    assert_eq!(lines, [18.0, 18.0, 20.0, 22.0, 22.0, 26.0, 26.0, 16.0]);
+    assert_eq!(heights, [32.0, 32.0, 34.0, 36.0, 36.0, 40.0, 40.0, 30.0]);
+    Ok(())
+}
+
+/// kde-more.md K181: a menu item is its text line + 9, at least 29, padded 4
+/// above and 5 below; its line centred between the paddings with an odd
+/// pixel above it stands where Qt draws it (measured, design run 5: 6, 5,
+/// then 4 from a line of 20 on; Hack 10 pt 6).
+#[test]
+fn a_menu_item_is_qt_s_height_and_its_odd_pixel_is_below() -> TestResult {
+    let rest = WidgetState::NONE;
+    let mut heights = Vec::new();
+    let mut tops = Vec::new();
+    for theme in run_5_themes() {
+        let item = theme.menu.item(rest);
+        assert_eq!((item.padding.top, item.padding.bottom), (4.0, 5.0));
+        let line = theme.menu.item_label(rest).line_height;
+        let least = item.min_size[1].ok_or("a menu item states no least height")?;
+        let height = (line + item.padding.top + item.padding.bottom).max(least);
+        let room = height - item.padding.top - item.padding.bottom - line;
+        heights.push(height);
+        tops.push(item.padding.top + (room / 2.0).ceil());
+    }
+    assert_eq!(heights, [29.0, 29.0, 29.0, 30.0, 31.0, 34.0, 35.0, 29.0]);
+    assert_eq!(tops, [6.0, 5.0, 4.0, 4.0, 4.0, 4.0, 4.0, 6.0]);
+    Ok(())
+}
+
+/// kde-more.md K182: a tab's label states the font height, so a tab is Qt's
+/// max(font height + 8, 30) (measured, design run 5: 32 at 13.5 pt, where
+/// the text line + 8 is 33).
+#[test]
+fn a_tab_follows_the_font_height() -> TestResult {
+    let rest = WidgetState::NONE;
+    let mut lines = Vec::new();
+    let mut heights = Vec::new();
+    for theme in run_5_themes() {
+        let tab = theme.tab.tab(rest);
+        let line = theme.tab.label(rest).line_height;
+        let least = tab.min_size[1].ok_or("a tab states no least height")?;
+        lines.push(line);
+        heights.push((line + tab.padding.top + tab.padding.bottom).max(least));
+    }
+    assert_eq!(lines, [17.0, 18.0, 19.0, 20.0, 22.0, 24.0, 26.0, 15.0]);
+    assert_eq!(heights, [30.0, 30.0, 30.0, 30.0, 30.0, 32.0, 34.0, 30.0]);
+    Ok(())
+}
+
+/// kde-more.md K183: a check box and a radio button stand in `container`'s
+/// padding, 2 above, below and at the leading side, at least 20 x 20: as
+/// high as the taller of the 16 px box and the label's line + 4, the box
+/// centred with an odd pixel below it, the label after the gap, 24 from the
+/// leading edge (measured, design run 5); mirrored right to left.
+#[test]
+fn a_check_box_and_a_radio_button_are_qt_s_height() -> TestResult {
+    let rest = WidgetState::NONE;
+    let mut heights = Vec::new();
+    let mut box_tops = Vec::new();
+    for theme in run_5_themes() {
+        let controls = [
+            (
+                theme.checkbox.container(rest),
+                theme.checkbox.indicator(rest),
+                theme.checkbox.label(rest),
+                theme.checkbox.label_gap,
+            ),
+            (
+                theme.radio.container(rest),
+                theme.radio.indicator(rest),
+                theme.radio.label(rest),
+                theme.radio.label_gap,
+            ),
+        ];
+        let mut both = Vec::new();
+        for (container, indicator, label, gap) in controls {
+            assert_eq!(container.padding, Edges::new(2.0, 0.0, 2.0, 2.0));
+            assert_eq!(container.min_size, [Some(20.0); 2]);
+            let pad = container.padding;
+            let side = indicator.min_size[1].ok_or("an indicator states no height")?;
+            let width = indicator.min_size[0].ok_or("an indicator states no width")?;
+            let least = container.min_size[1].ok_or("a container states no least height")?;
+            let height = (side.max(label.line_height) + pad.top + pad.bottom).max(least);
+            let room = height - pad.top - pad.bottom - side;
+            // The width round a label of width 9, Qt's width less the text's (`QCheckBox`).
+            assert_eq!(pad.left + width + gap + 9.0 + pad.right, 9.0 + 24.0);
+            // Without a label: the box and the padding, at least 20 x 20.
+            let least_width = container.min_size[0].ok_or("a container states no least width")?;
+            assert_eq!(
+                (
+                    (pad.left + width + pad.right).max(least_width),
+                    (side + pad.top + pad.bottom).max(least)
+                ),
+                (20.0, 20.0)
+            );
+            both.push((height, pad.top + (room / 2.0).floor()));
+        }
+        assert_eq!(both.first(), both.last());
+        let (height, top) = both.first().copied().ok_or("no control")?;
+        heights.push(height);
+        box_tops.push(top);
+    }
+    assert_eq!(heights, [21.0, 22.0, 24.0, 25.0, 26.0, 29.0, 30.0, 20.0]);
+    assert_eq!(box_tops, [2.0, 3.0, 4.0, 4.0, 5.0, 6.0, 7.0, 2.0]);
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    assert_eq!(
+        rtl.checkbox.container(rest).padding,
+        Edges::new(2.0, 2.0, 2.0, 0.0)
+    );
+    assert_eq!(
+        rtl.radio.container(rest).padding,
+        Edges::new(2.0, 2.0, 2.0, 0.0)
+    );
+    Ok(())
+}
+
+/// kde-more.md K184: a menu section's label states the font height of the
+/// bold menu font, so a section is Breeze's max(font height, 20) + 8: 28,
+/// then 30, 32 and 34 at 12, 13.5 and 14 pt (measured, design run 5).
+#[test]
+fn a_menu_section_follows_the_font_height() -> TestResult {
+    let mut heights = Vec::new();
+    for theme in run_5_themes() {
+        let section = theme.menu.section.ok_or("no menu section")?;
+        let line = theme.menu.section_label.line_height;
+        heights.push((line + section.padding.top + section.padding.bottom).max(section.min_height));
+    }
+    assert_eq!(heights, [28.0, 28.0, 28.0, 28.0, 30.0, 32.0, 34.0, 28.0]);
+    Ok(())
+}
+
+/// kde-more.md K188 (design run 6, `kde-measure/design-run-6/out_baseline_check.txt`, 50 of
+/// 50): every text style states its face's baseline offset, half the ascent less half the descent
+/// in Qt's 1/64 px, the readings' `m` to their four decimals, and `floor(H / 2 + centre_baseline +
+/// 0.5)` is the row Qt drew the baseline on in a box H high: a label, a push button, a check box,
+/// a radio button and a tab's text, at the ten fonts of design run 5. Noto Sans 13 px is exactly
+/// 5.046875 and Hack 13 px 4.5 (C5).
+#[test]
+fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
+    type Font = (&'static str, f32, f32, [(f32, f32); 5]);
+    const MEASURED: [Font; 10] = [
+        (
+            FONT_FAMILY,
+            12.0,
+            4.6484,
+            [
+                (17.0, 13.0),
+                (34.0, 22.0),
+                (21.0, 15.0),
+                (21.0, 15.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            5.0469,
+            [
+                (18.0, 14.0),
+                (34.0, 22.0),
+                (22.0, 16.0),
+                (22.0, 16.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            5.4297,
+            [
+                (20.0, 15.0),
+                (36.0, 23.0),
+                (24.0, 17.0),
+                (24.0, 17.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            5.8203,
+            [
+                (21.0, 16.0),
+                (38.0, 25.0),
+                (25.0, 18.0),
+                (25.0, 18.0),
+                (30.0, 21.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            6.2031,
+            [
+                (22.0, 17.0),
+                (38.0, 25.0),
+                (26.0, 19.0),
+                (26.0, 19.0),
+                (30.0, 21.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            6.9844,
+            [
+                (25.0, 19.0),
+                (42.0, 28.0),
+                (29.0, 21.0),
+                (29.0, 21.0),
+                (32.0, 23.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            7.3672,
+            [
+                (26.0, 20.0),
+                (42.0, 28.0),
+                (30.0, 22.0),
+                (30.0, 22.0),
+                (34.0, 24.0),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            4.5,
+            [
+                (16.0, 13.0),
+                (32.0, 21.0),
+                (20.0, 15.0),
+                (20.0, 15.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            9.0,
+            3.4922,
+            [
+                (13.0, 10.0),
+                (30.0, 18.0),
+                (20.0, 13.0),
+                (20.0, 13.0),
+                (30.0, 18.0),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            12.0,
+            4.1484,
+            [
+                (14.0, 11.0),
+                (30.0, 19.0),
+                (20.0, 14.0),
+                (20.0, 14.0),
+                (30.0, 19.0),
+            ],
+        ),
+    ];
+    let rest = WidgetState::NONE;
+    for (family, px, measured, boxes) in MEASURED {
+        let font = OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Px(px)),
+            None,
+            None,
+            None,
+        );
+        let font = if family == MONO_FAMILY {
+            font.with_line_metrics(MONO_FACE)
+        } else {
+            font
+        };
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(font),
+            ..SystemOverrides::default()
+        });
+        let offset = theme
+            .typography
+            .body
+            .centre_baseline
+            .ok_or("the body states no baseline offset")?;
+        assert!(
+            (offset - measured).abs() < 0.00005,
+            "{family} {px}: {offset}"
+        );
+        for text in [
+            theme.button.label(ButtonQuery::new(rest)),
+            theme.checkbox.label(rest),
+            theme.radio.label(rest),
+            theme.tab.label(rest),
+            theme.list.item_label(ListQuery::default()),
+            theme.input.text(rest),
+        ] {
+            assert_eq!(text.centre_baseline, Some(offset), "{family} {px}");
+        }
+        for (height, baseline) in boxes {
+            assert_eq!(
+                (height / 2.0 + offset + 0.5).floor(),
+                baseline,
+                "{family} {px} in {height}"
+            );
+        }
+    }
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(theme.typography.body.centre_baseline, Some(5.046875));
+    assert_eq!(theme.typography.monospace.centre_baseline, Some(4.5));
+    Ok(())
+}
+
+/// kde-more.md K188: every text style of the typography and every widget text part that states a
+/// line states the baseline offset of its face, in both schemes and at text scale 2; a prop of the
+/// face or the size clears it, a colour keeps it.
+#[cfg(feature = "serde")]
+#[test]
+fn every_text_part_with_a_line_states_its_baseline_offset() -> TestResult {
+    fn walk(value: &serde_json::Value, path: &str, found: &mut usize) -> Result<(), String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.contains_key("line_height") && map.contains_key("size_px") {
+                    map.get("centre_baseline")
+                        .and_then(serde_json::Value::as_f64)
+                        .filter(|offset| *offset > 0.0)
+                        .ok_or_else(|| format!("{path}: no baseline offset"))?;
+                    *found += 1;
+                }
+                map.iter()
+                    .try_for_each(|(key, v)| walk(v, &format!("{path}.{key}"), found))
+            }
+            serde_json::Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .try_for_each(|(i, v)| walk(v, &format!("{path}[{i}]"), found)),
+            _ => Ok(()),
+        }
+    }
+    let scaled =
+        Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_text_scale(2.0));
+    for theme in both_schemes().iter().chain([&scaled]) {
+        let mut found = 0;
+        walk(&serde_json::to_value(theme)?, "", &mut found)?;
+        assert!(found > 20, "only {found} text styles");
+    }
+    let label = both_schemes()[0]
+        .button
+        .label(ButtonQuery::new(WidgetState::NONE));
+    let offset = label.centre_baseline;
+    assert!(offset.is_some());
+    for (prop, kept) in [
+        (TextProp::Color(Color::new(0.0, 1.0, 0.0, 1.0)), true),
+        (TextProp::LineHeight(30.0), true),
+        (TextProp::Family(Arc::from("Inter")), false),
+        (TextProp::SizePx(20.0), false),
+        (TextProp::Weight(700), false),
+        (TextProp::Style(FontStyle::Italic), false),
+        (TextProp::Width(crate::style::FontWidth::new(3)), false),
+    ] {
+        let mut text = label.clone();
+        text.apply(&prop);
+        assert_eq!(text.centre_baseline, offset.filter(|_| kept), "{prop:?}");
+    }
+    Ok(())
+}
+
+/// S §2: a part's box is computed with its resting, framed stroke; a state's
+/// own outline or a flat look never changes its size. Qt's sizes take no
+/// state: a flat `QPushButton` is 34 as a framed one (design run 5).
+#[test]
+fn a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size() {
+    let size = |part: &PartStyle| (part.padding, part.margin, part.min_size, part.max_size);
+    for theme in both_schemes() {
+        let rest = WidgetState::NONE;
+        let item = theme.menu.item(rest);
+        assert_eq!(size(&theme.menu.item(WidgetState::HOVER)), size(&item));
+        let tab = theme.tab.tab(rest);
+        assert_eq!(size(&theme.tab.tab(WidgetState::SELECTED)), size(&tab));
+        let framed = theme.button.body(ButtonQuery::new(rest));
+        for state in [rest, WidgetState::HOVER] {
+            let flat = theme.button.body(ButtonQuery::flat().state(state));
+            assert_eq!(size(&flat), size(&framed), "{state:?}");
+        }
+    }
+}
+
+/// kde-more.md K173, K174: every text part of every widget that states a
+/// size states a line height, a whole number of logical pixels, in both
+/// schemes and at text scale 2.
+#[cfg(feature = "serde")]
+#[test]
+fn every_text_part_states_a_whole_line_height() -> TestResult {
+    fn walk(value: &serde_json::Value, path: &str, found: &mut usize) -> Result<(), String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.contains_key("size_px") {
+                    let line = map
+                        .get("line_height")
+                        .and_then(serde_json::Value::as_f64)
+                        .ok_or_else(|| format!("{path}: no line height"))?;
+                    if line.fract() != 0.0 || line <= 0.0 {
+                        return Err(format!("{path}: line height {line}"));
+                    }
+                    *found += 1;
+                }
+                map.iter()
+                    .try_for_each(|(key, v)| walk(v, &format!("{path}.{key}"), found))
+            }
+            serde_json::Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .try_for_each(|(i, v)| walk(v, &format!("{path}[{i}]"), found)),
+            _ => Ok(()),
+        }
+    }
+    for ctx in [
+        ThemeContext::light(),
+        ThemeContext::dark(),
+        ThemeContext::light().with_text_scale(TEXT_SCALE_TWO),
+    ] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let mut found = 0;
+        walk(&serde_json::to_value(&theme)?, "theme", &mut found)?;
+        // The five text styles and the widgets' text parts.
+        assert!(found > 5, "{found}");
+    }
+    Ok(())
 }
 
 /// KDE has one icon theme setting, which holds in both schemes with its sizes (backlog 1671;
@@ -829,20 +1449,57 @@ fn asked_about_disabled_the_disabled_checked_indicators_state_their_frame() {
     }
 }
 
+/// kde-more.md K167 (measured 2026-12-15, KPageView's page list): a side bar's rows are a framed
+/// list's, drawn by the same `drawPanelItemViewItemPrimitive`: in every state the item's fill,
+/// line and transition are `list.highlight`'s, so a hovered one without the focus is the list's
+/// #ecf5fb / #16232b in a line #cce5f7 / #1a3a4b (tested on the list); without the focus the
+/// selected row is the Inactive Highlight #c2e0f5 / #1b4155 lettered in the view's text #232629 /
+/// #fcfcfc; a hovered selected item is lighter (L3), its label the selected one's.
 #[test]
-fn a_hovered_selected_sidebar_item_is_the_selected_item() {
-    for theme in both_schemes() {
+fn a_sidebar_item_draws_as_a_list_row() {
+    for (theme, (selected_unfocused, text)) in both_schemes()
+        .iter()
+        .zip([(0xc2e0f5, 0x232629), (0x1b4155, 0xfcfcfc)])
+    {
         let scheme = theme.context.scheme;
-        let selected = WidgetState::SELECTED;
-        let hovered_selected = selected.union(WidgetState::HOVER);
-        assert_ne!(
-            theme.sidebar.item(WidgetState::HOVER),
-            theme.sidebar.item(selected),
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+            WidgetState::SELECTED | WidgetState::HOVER,
+            WidgetState::UNFOCUSED_VIEW,
+            WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER,
+            WidgetState::UNFOCUSED_VIEW | WidgetState::SELECTED,
+            WidgetState::UNFOCUSED_VIEW | WidgetState::SELECTED | WidgetState::HOVER,
+        ] {
+            let item = theme.sidebar.item(state);
+            let row = theme.list.highlight(ListQuery::new(state));
+            assert_eq!(item.fill, row.fill, "{scheme:?} {state:?}");
+            assert_eq!(item.stroke, row.stroke, "{scheme:?} {state:?}");
+            assert_eq!(item.transition, row.transition, "{scheme:?} {state:?}");
+        }
+        let unfocused = WidgetState::UNFOCUSED_VIEW;
+        let item = |state| theme.sidebar.item(state);
+        assert_eq!(
+            solid(&item(unfocused | WidgetState::SELECTED).fill).map(Color::to_srgb8),
+            Some(hex(selected_unfocused).to_srgb8()),
             "{scheme:?}"
         );
         assert_eq!(
-            theme.sidebar.item(hovered_selected),
-            theme.sidebar.item(selected),
+            theme
+                .sidebar
+                .item_label(unfocused | WidgetState::SELECTED)
+                .color
+                .to_srgb8(),
+            hex(text).to_srgb8(),
+            "{scheme:?}"
+        );
+        let selected = WidgetState::SELECTED;
+        let hovered_selected = selected.union(WidgetState::HOVER);
+        assert_ne!(
+            item(hovered_selected).fill,
+            item(selected).fill,
             "{scheme:?}"
         );
         assert_eq!(
@@ -851,6 +1508,169 @@ fn a_hovered_selected_sidebar_item_is_the_selected_item() {
             "{scheme:?}"
         );
     }
+}
+
+/// kde-more.md K167 (measured 2026-12-15, KPageView's page list in its `FlatList` face, a row
+/// (0, 0, 299, 26)): the fill 1 inside the row, (1, 1) to (297, 24), corners 5 (B11); the content
+/// 3 / 6 from the row's edge, so the item's padding 2 / 5 inside its margin 1; the icon 16, x 5
+/// to 20, 4 from the item's box; the text from x 28, 7 after the icon; rows of 26 with the icon,
+/// 2 more than a text-only row's 24, edge to edge. The line is one edge in the frame's colour,
+/// `list.container`'s, the same with the focus (S2 corrected), the leading one from right to left.
+#[test]
+fn a_sidebar_row_stands_where_the_page_list_draws_it() -> TestResult {
+    const ROW: [f32; 2] = [299.0, 26.0];
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let sidebar = &theme.sidebar;
+        let item = sidebar.item(WidgetState::NONE);
+        assert_eq!(item.margin, Edges::all(1.0), "{scheme:?}");
+        assert_eq!(item.padding, Edges::symmetric(2.0, 5.0), "{scheme:?}");
+        assert_eq!(item.corners, Corners::uniform(5.0), "{scheme:?}");
+        let fill = (
+            item.margin.left,
+            item.margin.top,
+            ROW[0] - 1.0 - item.margin.right,
+            ROW[1] - 1.0 - item.margin.bottom,
+        );
+        assert_eq!(fill, (1.0, 1.0, 297.0, 24.0), "{scheme:?}");
+        let icon = sidebar.item_icon(WidgetState::NONE).size;
+        assert_eq!(icon, 16.0, "{scheme:?}");
+        let inset = sidebar.icon_inset.ok_or("no icon inset")?;
+        let gap = sidebar.icon_text_gap.ok_or("no icon text gap")?;
+        let room = sidebar.icon_room.ok_or("no icon room")?;
+        let icon_x = item.margin.left + inset;
+        assert_eq!((icon_x, icon_x + icon - 1.0), (5.0, 20.0), "{scheme:?}");
+        assert_eq!(icon_x + icon + gap, 28.0, "{scheme:?}");
+        let text_line = sidebar.item_label(WidgetState::NONE).line_height;
+        let height = text_line.max(icon)
+            + room
+            + item.margin.top
+            + item.padding.top
+            + item.padding.bottom
+            + item.margin.bottom;
+        assert_eq!(height, ROW[1], "{scheme:?}");
+        assert_eq!(sidebar.item_gap, Some(0.0), "{scheme:?}");
+        let rest = sidebar.container(WidgetState::NONE);
+        for state in [
+            WidgetState::FOCUSED,
+            WidgetState::FOCUS_WITHIN,
+            WidgetState::HOVER,
+        ] {
+            assert_eq!(sidebar.container(state).stroke, rest.stroke, "{scheme:?}");
+        }
+        let frame = line8(&theme.list.container(ListQuery::default()).stroke);
+        let line = sides(&rest.stroke).ok_or("the side bar's line is not one side")?;
+        assert_eq!(line.left, StrokeSide::default(), "{scheme:?}");
+        let color = match line.right.paint {
+            Paint::Solid(color) => Some(color.to_srgb8()),
+            _ => None,
+        };
+        assert_eq!(
+            color.map(|color| (line.right.width, color)),
+            frame,
+            "{scheme:?}"
+        );
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let stroke = rtl.sidebar.container(WidgetState::NONE).stroke;
+    let line = sides(&stroke).ok_or("the side bar's line is not one side")?;
+    assert_eq!(line.right, StrokeSide::default());
+    assert_ne!(line.left, StrokeSide::default());
+    Ok(())
+}
+
+/// The sides of a stroke drawn per side.
+fn sides(stroke: &Stroke) -> Option<&crate::geometry::ComplexStroke> {
+    match stroke {
+        Stroke::Complex(sides) => Some(sides),
+        _ => None,
+    }
+}
+
+/// kde-more.md K164, K168 (`kde-measure/design-run-3/`: 96 readings of 96): a focused selected
+/// tab draws no ring but a 1 px line in the View set's DecorationFocus, 2 below its label's box,
+/// for the keyboard's focus alone (`Qt::TabFocus`); under a scheme whose focus colour differs
+/// from Highlight it follows DecorationFocus (`focusColor`, `_viewFocusBrush`).
+#[test]
+fn a_focused_tab_draws_a_line_under_its_label() -> TestResult {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let tab = theme
+            .tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+        assert!(tab.stated.contains(PartStated::FOCUS), "{scheme:?}");
+        let focus = tab.focus.ok_or("a focused tab states no line")?;
+        assert_eq!(focus.kind, FocusKind::Underline, "{scheme:?}");
+        assert_eq!(
+            focus.stroke,
+            Stroke::uniform(1.0, srgb8(0x3dae_e9ff)),
+            "{scheme:?}"
+        );
+        assert_eq!(focus.inner_stroke, Stroke::None, "{scheme:?}");
+        assert_eq!(focus.offset, 2.0, "{scheme:?}");
+        assert_eq!(focus.corners, None, "{scheme:?}");
+        assert_eq!(
+            focus.trigger,
+            Some(FocusTrigger::KeyboardOnly),
+            "{scheme:?}"
+        );
+    }
+    let theme = light_with(hover_roles_system());
+    let focus = theme
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE)
+        .focus;
+    assert_eq!(
+        focus.map(|focus| focus.stroke.clone()),
+        Some(Stroke::uniform(1.0, hex(0xff0000)))
+    );
+    Ok(())
+}
+
+/// kde-more.md K170 (measured 2026-12-15): a `QTableView`'s header centres its title.
+#[test]
+fn a_table_s_header_centres_its_title() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.header_align, Some(TitleAlign::Center));
+    }
+}
+
+/// kde-more.md K133 (measured 2026-12-15, a `KColorCombo` 150 x 32): in the field the swatch is
+/// the label's room (7, 7, 121, 18) and 1 px of the arrow's column, (7, 7, 122, 18); in a row
+/// (0, 0, 129, 24) it is (3, 3, 123, 18); its corners 2. Right to left the 1 px is on the left.
+#[test]
+fn a_colour_combo_box_s_swatch_fills_the_label_s_room_and_a_pixel_more() -> TestResult {
+    for theme in both_schemes() {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        assert_eq!(swatch.field_inset, Edges::new(0.0, -1.0, 0.0, 0.0));
+        assert_eq!(swatch.row_inset, 3.0);
+        assert_eq!(swatch.radius, 2.0);
+        let room = (7.0_f32, 7.0_f32, 121.0_f32, 18.0_f32);
+        let inset = swatch.field_inset;
+        assert_eq!(
+            (
+                room.0 + inset.left,
+                room.1 + inset.top,
+                room.2 - inset.left - inset.right,
+                room.3 - inset.top - inset.bottom
+            ),
+            (7.0, 7.0, 122.0, 18.0)
+        );
+        let row = [129.0, 24.0];
+        let r = swatch.row_inset;
+        assert_eq!(
+            (r, r, row[0] - 2.0 * r, row[1] - 2.0 * r),
+            (3.0, 3.0, 123.0, 18.0)
+        );
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    assert_eq!(
+        rtl.combo_box.swatch.map(|swatch| swatch.field_inset),
+        Some(Edges::new(0.0, 0.0, 0.0, -1.0))
+    );
+    Ok(())
 }
 
 #[test]
@@ -1212,7 +2032,7 @@ fn a_system_without_the_window_s_colours_keeps_the_plain_handle() -> TestResult 
     }
     assert_eq!(
         theme.scrollbar.thumb(WidgetState::NONE).stroke,
-        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Center)
+        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Inside)
     );
     assert!(plain.stated.contains(PartStated::FILL));
     let dead: Vec<_> = theme
@@ -1342,6 +2162,94 @@ fn custom_system() -> SystemOverrides {
     }
 }
 
+/// kde-more.md K172's test scheme (`kde-measure/hover-roles/`, `cfg-test`):
+/// Breeze Light with DecorationFocus #ff0000, DecorationHover #00ff00 and the
+/// selection's background, Highlight, #0000ff.
+fn hover_roles_system() -> SystemOverrides {
+    let os = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: Some(SurfaceColors::new(
+                Some(hex(0xeff0f1)),
+                Some(hex(0x232629)),
+                None,
+                None,
+                None,
+            )),
+            ..OsSurfaceOverrides::default()
+        }),
+        selection: Some(OsSelectionColors::new(
+            Some(hex(0x0000ff)),
+            Some(hex(0xffffff)),
+            None,
+            None,
+        )),
+        kde_decoration_focus: Some(hex(0xff0000)),
+        kde_decoration_hover: Some(hex(0x00ff00)),
+        ..OsColors::default()
+    };
+    SystemOverrides {
+        color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    }
+}
+
+/// kde-more.md K172 (measured 2026-12-15 under its test scheme, scale 1, the
+/// fills at the handle's centre): in a view without the focus the handle is
+/// WindowText over Window, #cbcdcd at rest and #bcbebf with the pointer on
+/// the groove, DecorationHover with the pointer on the handle, #77f878; in
+/// the view that has the focus, DecorationFocus, #f59c9d; each outlined in
+/// its own role at frameContrast, Highlight in no state. A framed list's and
+/// a text field's line: DecorationHover hovered, DecorationFocus focused,
+/// hovered or not.
+#[test]
+fn the_handle_and_the_frame_take_the_measured_roles() {
+    let theme = light_with(hover_roles_system());
+    let (focus, hover, text) = (hex(0xff0000), hex(0x00ff00), hex(0x232629));
+    let pen = |color| {
+        Stroke::uniform_aligned(
+            SCROLLBAR_HANDLE_PEN_WIDTH,
+            translucent(color, FRAME_CONTRAST_DEFAULT as f32),
+            StrokeAlign::Inside,
+        )
+    };
+    for (state, measured, stroke) in [
+        (WidgetState::UNFOCUSED_VIEW, 0xcbcdcd, pen(text)),
+        (BAR_HOVER_UNFOCUSED, 0xbcbebf, pen(text)),
+        (
+            WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW),
+            0x77f878,
+            pen(hover),
+        ),
+        (
+            WidgetState::HOVER
+                .union(WidgetState::HOVER_WITHIN)
+                .union(WidgetState::UNFOCUSED_VIEW),
+            0x77f878,
+            pen(hover),
+        ),
+        (WidgetState::NONE, 0xf59c9d, pen(focus)),
+    ] {
+        let thumb = theme.scrollbar.thumb(state);
+        assert_eq!(
+            solid(&thumb.fill).map(Color::to_srgb8),
+            Some(hex(measured).to_srgb8()),
+            "{state:?}"
+        );
+        assert_eq!(thumb.stroke, stroke, "{state:?}");
+    }
+    let list = |state| outline_color(&theme.list.container(ListQuery::new(state)).stroke);
+    let field = |state| outline_color(&theme.input.field(state).stroke);
+    for (state, line) in [
+        (WidgetState::HOVER, hover),
+        (WidgetState::FOCUSED, focus),
+        (WidgetState::HOVER | WidgetState::FOCUSED, focus),
+    ] {
+        assert_eq!(list(state), Some(line), "{state:?}");
+        assert_eq!(field(state), Some(line), "{state:?}");
+    }
+}
+
 /// Under a system that states the window's colours and two distinct
 /// decorations, the handle of each state is derived from them, filled and
 /// outlined in the colour `scrollBarHandleColor` picks (breezehelper.cpp:277-303
@@ -1361,7 +2269,7 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, FRAME_CONTRAST_DEFAULT as f32),
-            StrokeAlign::Center,
+            StrokeAlign::Inside,
         )
     };
     for (state, fill, measured, stroke) in [
@@ -1438,6 +2346,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         &layout,
         Edges::all(0.0),
         None,
+        typography.body.line_height,
         Motion::Scaled(1.0),
     );
     let stroke = |state| field.field(state).stroke;
@@ -1845,9 +2754,10 @@ fn the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction
     }
 }
 
-/// `S2`, the handle's outline: a `PenWidth::Frame` pen of 1.001 px centred on
-/// the handle's edge in the handle's own colour at alpha frameContrast
-/// (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287, and
+/// `S2`, the handle's outline: a `PenWidth::Frame` pen of 1.001 px inside
+/// the handle's edge, on its rectangle inset by half a pen (kde.md U39: the
+/// handle at columns 7..14, nothing outside), in the handle's own colour at
+/// alpha frameContrast (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287, and
 /// `scrollBarHandleColor`, :277-303 at breeze f0b1d75): WindowText,
 /// #23262933 / #fcfcfc33, in a view without the focus, with the pointer on
 /// the bar too; DecorationFocus, #3daee933, in the view that has it;
@@ -1857,7 +2767,7 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
     let [light, dark] = both_schemes();
     for (theme, text) in [(light, 0x2326_2933), (dark, 0xfcfc_fc33)] {
         let scheme = theme.context.scheme;
-        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Center);
+        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Inside);
         let stroke = |state| theme.scrollbar.thumb(state).stroke;
         assert_eq!(stroke(WidgetState::NONE), pen(0x3dae_e933), "{scheme:?}");
         for state in [WidgetState::UNFOCUSED_VIEW, BAR_HOVER_UNFOCUSED] {
@@ -1981,9 +2891,11 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 }
 
 /// Right to left: the theme from left to right with every per-side value
-/// mirrored, the menu item's, the status bar's and the combo box's padding
-/// (stated for a left-to-right layout), the vertical scroll bar's line
-/// (`S1`), the sidebar's line (kde-more.md S2) and the segments' outer
+/// mirrored, the menu item's, the status bar's, the combo box's and the
+/// check box's and radio button's container's padding (stated for a
+/// left-to-right layout), the vertical scroll bar's line
+/// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
+/// swatch (K133) and the segments' outer
 /// corners (K26), in every state; nothing else differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
@@ -2048,7 +2960,7 @@ fn right_to_left_is_left_to_right_mirrored() {
                 );
             }
         }
-        // kde-more.md S2: the sidebar's one line on the edge towards the content.
+        // kde-more.md K167: the sidebar's one line on the edge towards the content.
         for state in [WidgetState::NONE, WidgetState::FOCUS_WITHIN] {
             let side = ltr.sidebar.container(state);
             assert_eq!(
@@ -2079,12 +2991,29 @@ fn right_to_left_is_left_to_right_mirrored() {
                 "{scheme:?} {position:?}"
             );
         }
+        // kde-more.md K183: the check box's and the radio button's room on the leading side.
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::CHECKED] {
+            assert_eq!(
+                rtl.checkbox.container(state),
+                padded(ltr.checkbox.container(state)),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(
+                rtl.radio.container(state),
+                padded(ltr.radio.container(state)),
+                "{scheme:?} {state:?}"
+            );
+        }
         assert_ne!(rtl.menu, ltr.menu, "{scheme:?}");
         assert_ne!(rtl.combo_box, ltr.combo_box, "{scheme:?}");
         assert_ne!(rtl.status_bar, ltr.status_bar, "{scheme:?}");
         assert_ne!(rtl.scrollbar, ltr.scrollbar, "{scheme:?}");
+        assert_ne!(rtl.checkbox, ltr.checkbox, "{scheme:?}");
+        assert_ne!(rtl.radio, ltr.radio, "{scheme:?}");
         let mut rest = ltr.clone();
         rest.context = rtl.context.clone();
+        rest.checkbox = rtl.checkbox.clone();
+        rest.radio = rtl.radio.clone();
         rest.menu = rtl.menu.clone();
         rest.combo_box = rtl.combo_box.clone();
         rest.status_bar = rtl.status_bar.clone();
@@ -2101,8 +3030,9 @@ const TEXT_SCALE_TWO: f32 = 2.0;
 /// The text scale is linear on KDE (spec §6, resolution step 2): at 2.0 every
 /// font size is the size converted at the font DPI times 2, then rounded as
 /// Qt rounds it, so the 10 pt body is 27 px (26.67 rounded), not twice the
-/// rounded 13 px; every line height stated is 1.36 times that whole-pixel
-/// size (kde.md D37), one not stated stays unstated; each `defined_size`
+/// rounded 13 px; every line height is Qt's text line at that whole-pixel
+/// size (kde-more.md K173), Hack's for the monospace font, the push button's
+/// rounded up to even (K180: 38 where the line is 37); each `defined_size`
 /// stays the unscaled size; nothing but the text changes.
 #[test]
 fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResult {
@@ -2114,22 +3044,22 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
         let double = Theme::preset(Preset::KdeBreeze).resolve(&ctx.with_text_scale(TEXT_SCALE_TWO));
         assert_eq!(base.typography.body.size_px, 13.0, "{scheme:?}");
         assert_eq!(double.typography.body.size_px, 27.0, "{scheme:?}");
-        let slots = |t: &ResolvedTheme| -> Result<Vec<TextStyle>, String> {
+        let slots = |t: &ResolvedTheme| -> Result<Vec<(TextStyle, bool)>, String> {
             let entry = |slot: &Option<TextStyle>, name: &str| {
                 slot.clone().ok_or_else(|| format!("no {name}"))
             };
             Ok(vec![
-                t.typography.body.clone(),
-                t.typography.monospace.clone(),
-                entry(&t.typography.title1, "title1")?,
-                entry(&t.typography.headline, "headline")?,
-                entry(&t.typography.caption, "caption")?,
-                t.button.label(ButtonQuery::new(WidgetState::NONE)),
-                t.menu.item_label(WidgetState::NONE),
-                t.window.title(WindowState::default()),
+                (t.typography.body.clone(), false),
+                (t.typography.monospace.clone(), false),
+                (entry(&t.typography.title1, "title1")?, false),
+                (entry(&t.typography.headline, "headline")?, false),
+                (entry(&t.typography.caption, "caption")?, false),
+                (t.button.label(ButtonQuery::new(WidgetState::NONE)), true),
+                (t.menu.item_label(WidgetState::NONE), false),
+                (t.window.title(WindowState::default()), false),
             ])
         };
-        for (one, two) in slots(&base)?.into_iter().zip(slots(&double)?) {
+        for ((one, _), (two, even)) in slots(&base)?.into_iter().zip(slots(&double)?) {
             let size = one.defined_size.ok_or("no defined size")?;
             assert_eq!(two.defined_size, Some(size), "{scheme:?}");
             assert_eq!(
@@ -2137,14 +3067,21 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
                 qt_whole_px(size.to_logical_px(FONT_DPI) * TEXT_SCALE_TWO),
                 "{scheme:?} {size:?}"
             );
-            let line_height = if one.stated.contains(TextStated::LINE_HEIGHT) {
-                two.size_px * LINE_HEIGHT
+            assert!(two.stated.contains(TextStated::LINE_HEIGHT), "{scheme:?}");
+            let face = if &*two.family == MONO_FAMILY {
+                MONO_FACE
             } else {
-                one.line_height
+                FONT_FACE
             };
-            assert_eq!(two.line_height, line_height, "{scheme:?} {size:?}");
+            let line = text_line_px(face, two.size_px);
+            assert_eq!(
+                two.line_height,
+                if even { even_up(line) } else { line },
+                "{scheme:?} {size:?}"
+            );
         }
         let rest = ButtonQuery::new(WidgetState::NONE);
+        assert_eq!(double.button.label(rest).line_height, 38.0, "{scheme:?}");
         assert_eq!(
             double.button.body(rest),
             base.button.body(rest),
@@ -3785,8 +4722,9 @@ fn a_list_row_s_icon_and_a_table_s_cells_are_breeze_s() {
 /// wide and a framed `QTableView`): the line is the view's pixel 0 and pixel 1 is blank, so rows
 /// count from the viewport at 2. A list's row 1 is x 2 to 197, y 26 to 49, its highlight x 3 to
 /// 196, y 27 to 48, row 0's y 3 to 24; its text 6 inside the viewport, 7 from the line; a row's icon
-/// 5 inside it. A table's highlight is the whole cell, its text 6 from the cell's side. The line's
-/// height is Qt's whole-pixel 18 (K150), not the model's line height.
+/// 5 inside it. A table's highlight is the whole cell, its text 6 from the cell's side. A row is
+/// `list.item_label`'s stated line height and the row's padding: rows 0 to 4 at the viewport's y 0,
+/// 24, 48, 72 and 96 (kde-more.md K174, measured).
 #[test]
 fn a_framed_list_s_rows_stand_where_breeze_draws_them() {
     const VIEW_WIDTH: f32 = 200.0;
@@ -3800,10 +4738,26 @@ fn a_framed_list_s_rows_stand_where_breeze_draws_them() {
         let top = line + container.padding.top;
         assert_eq!((left, right, top), (2.0, 197.0, 2.0));
         let row = list.row(ListQuery::default());
-        // K150: Qt's line of 18 at the default font and the padding, rows of 24 in a framed view.
-        const QT_LINE: f32 = 18.0;
-        let height = QT_LINE + row.padding.top + row.padding.bottom;
+        let label = list.item_label(ListQuery::default());
+        assert!(label.stated.contains(TextStated::LINE_HEIGHT));
+        let height = label.line_height + row.padding.top + row.padding.bottom;
         assert_eq!(height, 24.0);
+        let rows: Vec<(f32, f32)> = (0..5u8)
+            .map(|k| {
+                let y = top + f32::from(k) * height;
+                (y, y + height - 1.0)
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (2.0, 25.0),
+                (26.0, 49.0),
+                (50.0, 73.0),
+                (74.0, 97.0),
+                (98.0, 121.0)
+            ]
+        );
         let row_1 = top + height;
         assert_eq!((row_1, row_1 + height - 1.0), (26.0, 49.0));
         let margin = list.highlight(ListQuery::new(WidgetState::SELECTED)).margin;
@@ -3881,6 +4835,41 @@ fn a_focused_list_s_line_turns_decoration_focus_and_no_ring_is_drawn() {
     );
 }
 
+/// kde.md B14: a disabled view's line is the Disabled group's frame colour, a text field's
+/// disabled line, under the pointer and with the focus too: `drawFramePrimitive` sets `mouseOver`
+/// and `hasFocus` only on an enabled widget and takes `frameOutlineColor` from the widget's own
+/// palette group (breezestyle.cpp `drawFramePrimitive` at breeze v6.8.4). No rule is dead.
+#[test]
+fn a_disabled_list_s_line_stays_the_disabled_frame() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let scheme = theme.context.scheme;
+        for state in [
+            WidgetState::DISABLED,
+            WidgetState::DISABLED | WidgetState::HOVER,
+            WidgetState::DISABLED | WidgetState::FOCUSED,
+            WidgetState::DISABLED | WidgetState::HOVER | WidgetState::FOCUSED,
+        ] {
+            let container = theme.list.container(ListQuery::new(state));
+            assert_eq!(
+                line8(&container.stroke),
+                Some((1.0, c.disabled_frame.to_srgb8())),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(
+                container.stroke,
+                theme.input.field(WidgetState::DISABLED).stroke,
+                "{scheme:?} {state:?}"
+            );
+        }
+        let dead: Vec<_> = theme
+            .dead_rules()
+            .into_iter()
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect();
+        assert!(dead.is_empty(), "{scheme:?} {dead:?}");
+    }
+}
+
 /// kde-more.md K163, K47 (measured 2026-12-15, a `QTableView`'s header): a sorted section's
 /// centred title moves 7 left beside the 10 px arrow, `Header_ItemSpacing` 4 before it; the arrow
 /// #444649 / #dcdddd, K44's colour at rest, hovered and pressed alike. A section over a selected cell is drawn pressed, #d6ecf8 / #2d4655 (`views_*.txt` section 3:
@@ -3936,20 +4925,20 @@ fn a_column_header_draws_breeze_s_sort_arrow() {
 /// The open list of a combo box lies 1 px wider than the box at each side, its top on the box's
 /// lower edge (the measurement of 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6,
 /// `combo_closed_light_x1.png`: the popup's x and width the widget's, the visible frame 1 inside
-/// it); its rows' text is the view's text in every state, the current row's too (kde-more.md
+/// it), opened above, its bottom on the box's upper edge (kde-more.md K132); its rows' text is the view's text in every state, the current row's too (kde-more.md
 /// K132).
 #[test]
 fn a_combo_box_s_list_reaches_past_the_box_and_its_rows_keep_the_view_s_text() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
         let list = theme.combo_box.list(WidgetState::NONE);
         assert_eq!((list.margin.left, list.margin.right), (-1.0, -1.0));
-        assert_eq!(list.margin.top, 0.0);
-        assert!(
-            list.stated.contains(
-                PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT | PartStated::MARGIN_TOP
-            )
-        );
-        assert!(!list.stated.contains(PartStated::MARGIN_BOTTOM));
+        assert_eq!((list.margin.top, list.margin.bottom), (0.0, 0.0));
+        assert!(list.stated.contains(
+            PartStated::MARGIN_LEFT
+                | PartStated::MARGIN_RIGHT
+                | PartStated::MARGIN_TOP
+                | PartStated::MARGIN_BOTTOM
+        ));
         for state in [
             WidgetState::NONE,
             WidgetState::HOVER,
@@ -5614,6 +6603,136 @@ fn a_background_window_takes_the_inactive_effects() {
         inactive.colors.tooltip.background,
         Some(laid.tooltip_background)
     );
+}
+
+/// kde-more.md K59, K60, K62, K189: a menu, a tool tip and a combo box's list leave in KWin's 600
+/// ms ease-out quart, the popover in Qt Quick's 200 ms ease-in-out quad and the dialog its
+/// entrance backwards in Kirigami's; K68: the spinner fades in 100 ms ease-out cubic. Each scaled
+/// by the animation speed and 0 without motion, as the entrances.
+#[test]
+fn panels_leave_and_the_spinner_fades_in_kde_s_times() {
+    let curve = |duration_ms: u32, timing| {
+        Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing,
+        })
+    };
+    let out_cubic = Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0);
+    for (motion, scale, factor) in [
+        (MotionPreference::Full, None, 1.0),
+        (MotionPreference::Full, Some(0.5), 0.5),
+        (MotionPreference::None, None, 0.0),
+    ] {
+        let theme = under_motion(motion, scale);
+        let ms = |base: f32| (base * factor) as u32;
+        let quart = curve(ms(600.0), Timing::QuartOut);
+        assert_eq!(theme.menu.exit_transition, quart, "{motion:?}");
+        assert_eq!(theme.tooltip.exit_transition, quart, "{motion:?}");
+        assert_eq!(theme.combo_box.list_exit_transition, quart, "{motion:?}");
+        let quad = curve(ms(200.0), Timing::QuadInOut);
+        assert_eq!(theme.popover.exit_transition, quad, "{motion:?}");
+        assert_eq!(theme.dialog.exit_transition, quad, "{motion:?}");
+        assert_eq!(
+            theme.dialog.exit_transition,
+            theme.dialog.entrance_transition
+        );
+        assert_eq!(
+            theme.spinner.fade,
+            curve(ms(100.0), out_cubic),
+            "{motion:?}"
+        );
+        // The turn does not follow the speed (K68).
+        assert_eq!(theme.spinner.period_ms, Some(SPINNER_PERIOD_MS));
+    }
+}
+
+/// kde-more.md K136, K189: Kirigami's dialog is as wide as its widest area and stays 8 from the
+/// window's edges (`absoluteMaximumWidth`, `absoluteMaximumHeight`).
+#[test]
+fn the_dialog_follows_its_content_and_keeps_8_from_the_window_s_edge() {
+    for theme in both_schemes() {
+        assert_eq!(theme.dialog.window_margin, Some(8.0));
+        assert_eq!(theme.dialog.width_from_content, Some(true));
+    }
+}
+
+/// kde-more.md K133, K187 (measured, `kde-measure/design-run-6/` m2): `KDatePicker`'s month view:
+/// the days of rest #800000 in both schemes, none under high contrast; the month and the year 11
+/// pt at the default 10 pt, 15 px, laid at their text line 21 in the window's text; rows of 24,
+/// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top and
+/// bottom and 2 inside its sides. A UI font of 13.5 pt gives a title of 15 pt (the whole points
+/// + 1) and rows of round(ascent + descent + 6).
+#[test]
+fn the_calendar_is_kdatepicker_s() -> TestResult {
+    let dark_red = Color::new(128.0 / 255.0, 0.0, 0.0, 1.0);
+    for theme in both_schemes() {
+        let calendar = &theme.calendar;
+        assert!(calendar.is_native());
+        assert_eq!(calendar.holiday, Some(dark_red));
+        assert_eq!(calendar.title.size_px, 15.0);
+        assert_eq!(calendar.title.defined_size, Some(FontSize::Pt(11.0)));
+        assert_eq!(calendar.title.line_height, 21.0);
+        assert_eq!(calendar.title.weight, theme.typography.body.weight);
+        assert_eq!(
+            Some(calendar.title.color),
+            theme.colors.window.foreground,
+            "the window's text"
+        );
+        assert_eq!(
+            calendar.title.centre_baseline,
+            Some(centre_baseline_px(FONT_FACE, 15.0))
+        );
+        assert_eq!(calendar.cell_min_height, Some(24.0));
+        assert_eq!(calendar.cell_extra_width, Some(2.0));
+        assert_eq!(
+            calendar.highlight_margin,
+            Some(Edges::new(1.0, 2.0, 1.0, 2.0))
+        );
+    }
+    for contrast in [Contrast::Increased, Contrast::High] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_contrast(contrast));
+        assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
+    }
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Pt(13.5)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    let calendar = &theme.calendar;
+    assert_eq!(calendar.title.defined_size, Some(FontSize::Pt(15.0)));
+    assert_eq!(calendar.title.size_px, 20.0);
+    // 18 px: ascent 19.234375, descent 5.265625 (K173's rule), + 6 = 30.5, rounded half up.
+    assert_eq!(calendar.cell_min_height, Some(31.0));
+    Ok(())
+}
+
+/// The review of the heights batch (kde-more.md K162): a focused single-line field, a text area
+/// and a spin box's field draw no ring; their focus is their line in DecorationFocus.
+#[test]
+fn a_focused_field_draws_no_ring_only_its_line() {
+    for theme in both_schemes() {
+        for (name, field) in [("input", &theme.input), ("text_area", &theme.text_area)] {
+            for state in [WidgetState::NONE, WidgetState::FOCUSED] {
+                let part = field.field(state);
+                assert!(part.stated.contains(PartStated::FOCUS), "{name} {state:?}");
+                assert_eq!(part.focus, None, "{name} {state:?}");
+            }
+            assert_ne!(
+                field.field(WidgetState::FOCUSED).stroke,
+                field.field(WidgetState::NONE).stroke,
+                "{name}"
+            );
+        }
+        // The spin box's field is `input`'s, with its step column.
+        assert!(theme.input.step_column.is_some());
+    }
 }
 
 /// A 1 px line in `color` on a part's bottom edge alone, inside it.

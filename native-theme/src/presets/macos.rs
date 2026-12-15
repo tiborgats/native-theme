@@ -239,7 +239,9 @@ use crate::style::{
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{TextRendering, Typography};
-use crate::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
+use crate::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -3049,6 +3051,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: BadgeWidget::unstated(WidgetOrigin::Native),
         breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
+        calendar: CalendarWidget::unstated(WidgetOrigin::Native),
         colors,
         typography,
         layout,
@@ -3947,6 +3950,7 @@ fn checkbox(
             .build(),
         checkmark,
         check_label(roles, typography).build(),
+        RuleBuilder::new(PartStyle::default()).build(),
         g.checkbox_label_gap,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3990,6 +3994,7 @@ fn radio(
         indicator(c, g, roles, layout, states).build(),
         dot,
         check_label(roles, typography).build(),
+        RuleBuilder::new(PartStyle::default()).build(),
         g.checkbox_label_gap,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),

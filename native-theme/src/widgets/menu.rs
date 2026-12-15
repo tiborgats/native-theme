@@ -5,6 +5,7 @@ use super::{
 };
 use crate::geometry::Edges;
 use crate::layout::MenuCheckStyle;
+use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -81,6 +82,9 @@ pub struct MenuWidget {
     /// indicators, [`check_column`](Self::check_column)'s room is added to
     /// it. `None` where no source states it (the item's leading padding).
     pub label_inset: Option<f32>,
+    /// How the panel vanishes: its opacity from 1 to 0 over this transition;
+    /// `None` where no source states it (it is gone at once).
+    pub exit_transition: Option<Transition>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -137,6 +141,7 @@ impl MenuWidget {
             section: None,
             arrow_column: None,
             label_inset: None,
+            exit_transition: None,
             panel,
             item,
             item_label,
