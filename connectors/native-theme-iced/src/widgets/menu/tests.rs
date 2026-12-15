@@ -422,6 +422,116 @@ fn submenu_waits_the_stated_delay() -> TestResult {
     Ok(())
 }
 
+/// What an operation over the open menu records: each entry's id with its
+/// box, and the texts the operation is handed in it.
+#[derive(Default)]
+struct Found {
+    boxes: Vec<(Option<widget::Id>, Rectangle)>,
+    texts: Vec<(Rectangle, String)>,
+}
+
+impl widget::Operation for Found {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn widget::Operation)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&widget::Id>, bounds: Rectangle) {
+        self.boxes.push((id.cloned(), bounds));
+    }
+
+    fn text(&mut self, _id: Option<&widget::Id>, bounds: Rectangle, text: &str) {
+        self.texts.push((bounds, text.to_owned()));
+    }
+}
+
+/// An operation finds a row by its id at its highlight's box, a
+/// separator's at its line, and the row's label and shortcut where they
+/// are drawn: the label at kde-breeze's 16 from the box's left edge, the
+/// shortcut ending at its trailing padding, 27 in.
+#[test]
+fn an_operation_finds_entries_by_id() -> TestResult {
+    let r = kde();
+    let entries = vec![
+        Entry::new(&r, "Open")
+            .on_press_maybe(Some(()))
+            .id(widget::Id::new("open")),
+        separator(&r).id(widget::Id::new("line")),
+        Entry::new(&r, "Quit")
+            .shortcut("Ctrl+Q")
+            .on_press_maybe(Some(()))
+            .id(widget::Id::new("quit")),
+    ];
+    let mut window = bar_of(&r, entries)?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let menu = open(&mut window).into_iter().next().ok_or("not open")?;
+    let viewport = Rectangle::with_size(window.size);
+    let mut found = Found::default();
+    {
+        let mut overlay = window
+            .element
+            .as_widget_mut()
+            .overlay(
+                &mut window.tree,
+                Layout::new(&window.node),
+                &window.renderer,
+                &viewport,
+                Vector::ZERO,
+            )
+            .ok_or("no overlay")?;
+        let node = overlay
+            .as_overlay_mut()
+            .layout(&window.renderer, window.size);
+        overlay
+            .as_overlay_mut()
+            .operate(Layout::new(&node), &window.renderer, &mut found);
+    }
+    let named = |id: &'static str| {
+        found
+            .boxes
+            .iter()
+            .find(|(found, _)| found.as_ref() == Some(&widget::Id::new(id)))
+            .map(|(_, bounds)| *bounds)
+            .ok_or(format!("no {id}"))
+    };
+    let [open_row, line_row, quit_row] = [0, 1, 2].map(|i| menu.rows.get(i).copied());
+    let (open_row, line_row, quit_row) = (
+        open_row.ok_or("no row")?,
+        line_row.ok_or("no row")?,
+        quit_row.ok_or("no row")?,
+    );
+    let inset = |row: Rectangle| Rectangle {
+        x: row.x + 4.0,
+        width: row.width - 8.0,
+        ..row
+    };
+    assert_eq!(named("open")?, inset(open_row));
+    assert_eq!(
+        named("line")?,
+        Rectangle {
+            x: line_row.x + 8.0,
+            y: line_row.y + 2.0,
+            width: line_row.width - 16.0,
+            height: 1.0,
+        }
+    );
+    let quit = named("quit")?;
+    assert_eq!(quit, inset(quit_row));
+    let text = |content: &str| {
+        found
+            .texts
+            .iter()
+            .find(|(_, text)| text == content)
+            .map(|(bounds, _)| *bounds)
+            .ok_or(format!("no text {content}"))
+    };
+    assert_eq!(text("Quit")?.x, quit.x + 16.0);
+    let shortcut = text("Ctrl+Q")?;
+    assert!((shortcut.x + shortcut.width - (quit.x + quit.width - 27.0)).abs() < 0.01);
+    assert_eq!(shortcut.center_y(), quit.center_y());
+    Ok(())
+}
+
 /// No title is a Tab stop, and a title with no message looks enabled: it
 /// is drawn in the label's colour at rest.
 #[test]

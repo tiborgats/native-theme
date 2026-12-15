@@ -71,14 +71,6 @@ const SWITCH_LABEL: &str = "the showcase colours the switch's label, the text it
 /// does not name.
 const UNREAD_HOMES: &[UnreadHome] = &[
     UnreadHome {
-        home: "menu.shortcut(NONE).color",
-        kind: "no receiver",
-        why: "iced's drop-down menu `Style` has no shortcut text \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items \
-             are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`): \
-             the iced showcase letters its rows' shortcut itself",
-    },
-    UnreadHome {
         home: "switch.label(CHECKED).color",
         kind: "ruled",
         why: SWITCH_LABEL,
@@ -119,10 +111,6 @@ struct LeafHome {
     kind: &'static str,
     why: &'static str,
 }
-
-const MENU_BAR_TITLE: &str = "iced_aw paints an open bar title's highlight with the menus' `path`, \
-     one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, \
-     `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget";
 
 const WINDOW_DECORATIONS: &str = "iced's window takes `decorations: bool` -- whether the OS draws \
      a border and a title bar at all -- and nothing to colour them with \
@@ -202,55 +190,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              border_color (`style/selection_list.rs:10-19`) -- and a row is filled only while \
              selected or hovered (`selection_list/list.rs:226-248`); every other row shows the \
              list's one background (`selection_list.rs:302-315`), so there is no striping",
-    },
-    LeafHome {
-        home: "menu.item_label(DISABLED).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.disabled_text_color",
-        kind: "no receiver",
-        why: "iced's menu `Style` has a text colour and a selected one and no disabled one \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items \
-             are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`), \
-             its `menu_bar::Style` backgrounds, borders and shadows only \
-             (`style/menu_bar.rs:7-26`)",
-    },
-    LeafHome {
-        home: "menu.separator(NONE).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.separator_color",
-        kind: "no receiver",
-        why: "neither menu style has a separator: iced's menu `Style` \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`) nor `iced_aw`'s `menu_bar::Style` \
-             (`iced_aw-0.14.1/src/style/menu_bar.rs:7-26`); a separator in an `iced_aw` menu is \
-             an item the consumer builds",
-    },
-    LeafHome {
-        home: "menu_bar.item(HOVER).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_hover_background",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "menu_bar.item(OPEN).fill",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_open_background",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "menu_bar.item_label(HOVER).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_hover_text_color",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "menu_bar.item_label(OPEN).color",
-        table: "UNREAD_COLOURS",
-        entry: "menu.bar_hover_text_color",
-        kind: "no receiver",
-        why: MENU_BAR_TITLE,
     },
     LeafHome {
         home: "typography.body.color",
@@ -1243,6 +1182,11 @@ impl Reading {
                     .as_ref()
                     .map(|look| look.list.rows.get(row).cloned()),
             );
+        }
+        // What a menu's rows, separators, headings and shadow and a menu
+        // bar's titles draw.
+        for (accessor, value) in crate::widgets::menu::walked(r) {
+            x.accessor(&accessor, value);
         }
         #[cfg(feature = "spinner")]
         {

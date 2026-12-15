@@ -1949,6 +1949,12 @@ leaves = ["menu.hover_background"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (row, hovered)" },
+  { row = "crate::widgets::menu (title, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::aw::menu.path", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::menu.selected_background" },
 ]
@@ -1958,6 +1964,7 @@ leaves = ["menu.hover_border_color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (row, hovered)" },
   { row = "styles::aw::menu.path.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
 ]
 
@@ -1965,26 +1972,35 @@ moves = [
 leaves = ["menu.border.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (row, rest)" },
 ]
 
 [homes."menu.item(PRESSED).fill"]
 leaves = ["menu.active_background"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (row, pressed)" },
 ]
 
 [homes."menu.item_label(DISABLED).color"]
 leaves = ["menu.disabled_text_color"]
-named = "UNREAD_COLOURS"
-entry = "menu.disabled_text_color"
-kind = "no receiver"
-why = "iced's menu `Style` has a text colour and a selected one and no disabled one (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`), its `menu_bar::Style` backgrounds, borders and shadows only (`style/menu_bar.rs:7-26`)"
+moves = [
+  { row = "crate::widgets::menu (label, disabled)" },
+  { row = "crate::widgets::menu (title, disabled)" },
+  { row = "crate::widgets::menu (title, disabled, its menu open)" },
+]
 
 [homes."menu.item_label(HOVER).color"]
 leaves = ["menu.hover_text_color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (label, hovered)" },
+  { row = "crate::widgets::menu (title, hovered)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::menu.selected_text_color" },
 ]
 
@@ -1992,6 +2008,8 @@ moves = [
 leaves = ["menu.font.color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (label, rest)" },
+  { row = "crate::widgets::menu (title, rest)" },
   { row = "styles::menu.text_color" },
 ]
 
@@ -1999,6 +2017,7 @@ moves = [
 leaves = ["menu.active_text_color"]
 moves = [
   { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (label, pressed)" },
 ]
 
 [homes."menu.panel(NONE).fill"]
@@ -2020,16 +2039,14 @@ moves = [
 
 [homes."menu.separator(NONE).fill"]
 leaves = ["menu.separator_color"]
-named = "UNREAD_COLOURS"
-entry = "menu.separator_color"
-kind = "no receiver"
-why = "neither menu style has a separator: iced's menu `Style` (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`) nor `iced_aw`'s `menu_bar::Style` (`iced_aw-0.14.1/src/style/menu_bar.rs:7-26`); a separator in an `iced_aw` menu is an item the consumer builds"
+moves = [
+  { row = "crate::widgets::menu (separator)" },
+]
 
 [homes."menu.shortcut(NONE).color"]
-named = "UNREAD_HOMES"
-entry = "menu.shortcut(NONE).color"
-kind = "no receiver"
-why = "iced's drop-down menu `Style` has no shortcut text (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`): the iced showcase letters its rows' shortcut itself"
+moves = [
+  { row = "crate::widgets::menu (shortcut, rest)" },
+]
 
 [homes."menu_bar.bar(NONE).fill"]
 leaves = ["toolbar.background_color"]
@@ -2039,31 +2056,37 @@ moves = [
 
 [homes."menu_bar.item(HOVER).fill"]
 leaves = ["menu.bar_hover_background"]
-named = "UNREAD_COLOURS"
-entry = "menu.bar_hover_background"
-kind = "no receiver"
-why = "iced_aw paints an open bar title's highlight with the menus' `path`, one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget"
+moves = [
+  { row = "crate::widgets::menu (title, hovered)" },
+  { row = "crate::widgets::menu (title, hovered, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, pressed, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::menu (title, rest, its menu open)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+]
 
 [homes."menu_bar.item(OPEN).fill"]
 leaves = ["menu.bar_open_background"]
-named = "UNREAD_COLOURS"
-entry = "menu.bar_open_background"
-kind = "no receiver"
-why = "iced_aw paints an open bar title's highlight with the menus' `path`, one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget"
+moves = [
+  { row = "crate::widgets::menu (title, hovered, its menu open)" },
+  { row = "crate::widgets::menu (title, pressed)" },
+  { row = "crate::widgets::menu (title, pressed, its menu open)" },
+  { row = "crate::widgets::menu (title, rest, its menu open)" },
+]
 
 [homes."menu_bar.item_label(HOVER).color"]
 leaves = ["menu.bar_hover_text_color"]
-named = "UNREAD_COLOURS"
-entry = "menu.bar_hover_text_color"
-kind = "no receiver"
-why = "iced_aw paints an open bar title's highlight with the menus' `path`, one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget"
+moves = [
+  { row = "crate::widgets::menu (title, hovered)" },
+]
 
 [homes."menu_bar.item_label(OPEN).color"]
 leaves = ["menu.bar_hover_text_color"]
-named = "UNREAD_COLOURS"
-entry = "menu.bar_hover_text_color"
-kind = "no receiver"
-why = "iced_aw paints an open bar title's highlight with the menus' `path`, one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget"
+moves = [
+  { row = "crate::widgets::menu (title, hovered, its menu open)" },
+  { row = "crate::widgets::menu (title, pressed)" },
+  { row = "crate::widgets::menu (title, pressed, its menu open)" },
+  { row = "crate::widgets::menu (title, rest, its menu open)" },
+]
 
 [homes."popover.panel.fill"]
 leaves = ["popover.background_color"]
@@ -3886,6 +3909,57 @@ homes = ["dialog.body.color", "dialog.panel.fill", "dialog.panel.stroke.color"]
 
 [rows."crate::widgets::expander_arrow (rest)"]
 homes = ["expander.arrow(NONE).color"]
+
+[rows."crate::widgets::menu (label, disabled)"]
+homes = ["menu.item_label(DISABLED).color"]
+
+[rows."crate::widgets::menu (label, hovered)"]
+homes = ["menu.item_label(HOVER).color"]
+
+[rows."crate::widgets::menu (label, pressed)"]
+homes = ["menu.item_label(PRESSED).color"]
+
+[rows."crate::widgets::menu (label, rest)"]
+homes = ["menu.item_label(NONE).color"]
+
+[rows."crate::widgets::menu (row, hovered)"]
+homes = ["menu.item(HOVER).fill", "menu.item(HOVER).stroke.color"]
+
+[rows."crate::widgets::menu (row, pressed)"]
+homes = ["menu.item(PRESSED).fill"]
+
+[rows."crate::widgets::menu (row, rest)"]
+homes = ["menu.item(NONE).stroke.color"]
+
+[rows."crate::widgets::menu (separator)"]
+homes = ["menu.separator(NONE).fill"]
+
+[rows."crate::widgets::menu (shortcut, rest)"]
+homes = ["menu.shortcut(NONE).color"]
+
+[rows."crate::widgets::menu (title, disabled)"]
+homes = ["menu.item_label(DISABLED).color"]
+
+[rows."crate::widgets::menu (title, disabled, its menu open)"]
+homes = ["menu.item_label(DISABLED).color"]
+
+[rows."crate::widgets::menu (title, hovered)"]
+homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item_label(HOVER).color"]
+
+[rows."crate::widgets::menu (title, hovered, its menu open)"]
+homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
+
+[rows."crate::widgets::menu (title, pressed)"]
+homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
+
+[rows."crate::widgets::menu (title, pressed, its menu open)"]
+homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
+
+[rows."crate::widgets::menu (title, rest)"]
+homes = ["menu.item_label(NONE).color"]
+
+[rows."crate::widgets::menu (title, rest, its menu open)"]
+homes = ["menu.item(HOVER).fill", "menu.item_label(HOVER).color", "menu_bar.item(HOVER).fill", "menu_bar.item(OPEN).fill", "menu_bar.item_label(OPEN).color"]
 
 [rows."crate::widgets::number_arrows"]
 cfg = "iced_aw"

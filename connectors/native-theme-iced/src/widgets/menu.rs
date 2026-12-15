@@ -16,7 +16,7 @@ use iced_aw::menu::{Item, Menu, MenuBar};
 use iced_core::layout::{self, Layout};
 use iced_core::text::{self, Paragraph as _};
 use iced_core::time::Instant;
-use iced_core::widget::{Tree, tree};
+use iced_core::widget::{self, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
     Theme, Vector, Widget, alignment, mouse, overlay, renderer, svg, touch, window,
@@ -71,6 +71,7 @@ impl CheckKind {
 /// ([`section`]).
 pub struct Entry<'a, Message, Renderer> {
     kind: Kind<'a, Message, Renderer>,
+    id: Option<widget::Id>,
     renderer: Marker<'a, Renderer>,
 }
 
@@ -114,8 +115,19 @@ impl<Message, Renderer> Entry<'_, Message, Renderer> {
                 on_press: None,
                 submenu: Vec::new(),
             }),
+            id: None,
             renderer: PhantomData,
         }
+    }
+
+    /// The entry's id, which an operation over the open menu finds: a
+    /// row's or a heading's box, or a separator's line, as a container of
+    /// that id, and in it a row's label and shortcut, each as a text in
+    /// its line box.
+    #[must_use]
+    pub fn id(mut self, id: widget::Id) -> Self {
+        self.id = Some(id);
+        self
     }
 
     /// The row's icon, drawn before its label; every row of a menu one of
@@ -171,6 +183,7 @@ impl<Message, Renderer> Entry<'_, Message, Renderer> {
 pub fn separator<'a, Message, Renderer>(_r: &ResolvedTheme) -> Entry<'a, Message, Renderer> {
     Entry {
         kind: Kind::Separator,
+        id: None,
         renderer: PhantomData,
     }
 }
@@ -184,6 +197,7 @@ pub fn section<'a, Message, Renderer>(
 ) -> Entry<'a, Message, Renderer> {
     Entry {
         kind: Kind::Section(label.to_owned()),
+        id: None,
         renderer: PhantomData,
     }
 }
@@ -720,6 +734,7 @@ enum Drawn<Message> {
 /// the panel's side padding and line.
 struct EntryWidget<Message> {
     index: usize,
+    id: Option<widget::Id>,
     drawn: Drawn<Message>,
     look: Rc<MenuLook>,
     shared: Rc<RefCell<Shared>>,
@@ -799,6 +814,70 @@ impl<Message> EntryWidget<Message> {
             height: expected + above + below,
         };
         renderer.with_layer(*viewport, |renderer| paint_part(renderer, panel, look));
+    }
+
+    /// A separator's line in its item's box `item`: inside its margins,
+    /// `line` tall.
+    fn separator_line(&self, item: Rectangle) -> Rectangle {
+        let s = &self.look.separator;
+        let [top, right, _, left] = s.margin;
+        Rectangle {
+            x: item.x + left,
+            y: item.y + top,
+            width: (item.width - left - right).max(0.0),
+            height: s.line,
+        }
+    }
+
+    /// Where a row's shortcut starts: flush with the row's trailing padding,
+    /// before the submenu arrow's room.
+    fn shortcut_x<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        item: Rectangle,
+        shortcut: &str,
+    ) -> f32 {
+        let look = &*self.look;
+        let submenu = matches!(self.drawn, Drawn::Row { submenu: true, .. });
+        let trail = look.arrow_room(renderer, submenu) + look.padding.right;
+        item.x + item.width - trail - look.label.width(renderer, shortcut)
+    }
+
+    /// A row's label and shortcut, each with its line box as drawn.
+    fn texts<Renderer: text::Renderer<Font = iced_core::Font>>(
+        &self,
+        renderer: &Renderer,
+        item: Rectangle,
+    ) -> Vec<(Rectangle, String)> {
+        let Drawn::Row {
+            label, shortcut, ..
+        } = &self.drawn
+        else {
+            return Vec::new();
+        };
+        let look = &*self.look;
+        let (icons, checks) = {
+            let shared = self.shared.borrow();
+            (shared.icons, shared.checks)
+        };
+        let text = look.columns(renderer, icons, checks).text;
+        let line = look.label.line(look.label.size(renderer));
+        let boxed = |x: f32, content: &str| {
+            (
+                Rectangle {
+                    x,
+                    y: item.center_y() - line / 2.0,
+                    width: look.label.width(renderer, content),
+                    height: line,
+                },
+                content.to_owned(),
+            )
+        };
+        let mut texts = vec![boxed(item.x + text, label)];
+        if let Some(shortcut) = shortcut {
+            texts.push(boxed(self.shortcut_x(renderer, item, shortcut), shortcut));
+        }
+        texts
     }
 
     fn draw_row<Renderer>(
@@ -911,13 +990,11 @@ impl<Message> EntryWidget<Message> {
             color,
             clip,
         );
-        let trail = look.arrow_room(renderer, *submenu) + look.padding.right;
         if let Some(shortcut) = shortcut {
-            let width = look.label.width(renderer, shortcut);
             look.label.draw(
                 renderer,
                 shortcut,
-                Point::new(item.x + item.width - trail - width, centre),
+                Point::new(self.shortcut_x(renderer, item, shortcut), centre),
                 pick(&look.shortcuts).unwrap_or(color),
                 clip,
             );
@@ -1009,6 +1086,29 @@ where
         ))
     }
 
+    fn operate(
+        &mut self,
+        _tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn widget::Operation,
+    ) {
+        let item = self.item(layout.bounds());
+        let bounds = match self.drawn {
+            Drawn::Separator => self.separator_line(item),
+            Drawn::Row { .. } | Drawn::Section(_) => item,
+        };
+        operation.container(self.id.as_ref(), bounds);
+        let texts = self.texts(renderer, item);
+        if !texts.is_empty() {
+            operation.traverse(&mut |operation| {
+                for (bounds, content) in &texts {
+                    operation.text(None, *bounds, content);
+                }
+            });
+        }
+    }
+
     fn update(
         &mut self,
         tree: &mut Tree,
@@ -1095,19 +1195,12 @@ where
                 }
             }
             Drawn::Separator => {
-                let s = &look.separator;
-                let [top, right, _, left] = s.margin;
                 renderer.fill_quad(
                     renderer::Quad {
-                        bounds: Rectangle {
-                            x: item.x + left,
-                            y: item.y + top,
-                            width: (item.width - left - right).max(0.0),
-                            height: s.line,
-                        },
+                        bounds: self.separator_line(item),
                         ..renderer::Quad::default()
                     },
-                    s.fill.unwrap_or_else(rule),
+                    look.separator.fill.unwrap_or_else(rule),
                 );
             }
             Drawn::Section(label) => {
@@ -1235,6 +1328,7 @@ where
             };
             let widget = Element::new(EntryWidget {
                 index,
+                id: entry.id,
                 drawn,
                 look: Rc::clone(look),
                 shared: Rc::clone(&shared),
@@ -1776,6 +1870,65 @@ where
     fn index(&self) -> f32 {
         self.inner.as_overlay().index()
     }
+}
+
+/// What a menu and a bar's titles draw of the theme `r`, each part by name
+/// as text, for the contract's walk: a row's fill and its label's,
+/// shortcut's, icon's and arrow's colours at rest, hovered, pressed and
+/// disabled, the separator, the heading, the shadow, and a title's style
+/// at rest, hovered, with its menu open and disabled.
+#[cfg(test)]
+pub(crate) fn walked(r: &ResolvedTheme) -> Vec<(String, String)> {
+    use iced_widget::button::Status;
+    let mut rows = Vec::new();
+    let mut row = |part: &str, value: String| {
+        rows.push((format!("crate::widgets::menu ({part})"), value));
+    };
+    match menu_look(r) {
+        Err(unmapped) => row("look", unmapped.to_string()),
+        Ok(look) => {
+            for (i, state) in ["rest", "hovered", "pressed", "disabled"]
+                .into_iter()
+                .enumerate()
+            {
+                row(&format!("row, {state}"), format!("{:?}", look.rows.get(i)));
+                row(
+                    &format!("label, {state}"),
+                    format!("{:?}", look.labels.get(i)),
+                );
+                row(
+                    &format!("shortcut, {state}"),
+                    format!("{:?}", look.shortcuts.get(i)),
+                );
+                row(
+                    &format!("icon, {state}"),
+                    format!("{:?}", look.icons.get(i)),
+                );
+                row(
+                    &format!("arrow, {state}"),
+                    format!("{:?}", look.arrows.get(i)),
+                );
+            }
+            let s = &look.separator;
+            row("separator", format!("{:?}", (s.fill, s.line, s.margin)));
+            row("heading", format!("{:?}", look.section.color));
+            row("shadow", format!("{:?}", look.shadow));
+        }
+    }
+    for (status, name) in [
+        (Status::Active, "rest"),
+        (Status::Hovered, "hovered"),
+        (Status::Pressed, "pressed"),
+        (Status::Disabled, "disabled"),
+    ] {
+        for (open, open_name) in [(None, ""), (Some(0), ", its menu open")] {
+            let style = title_style(r, 0, Rc::new(Cell::new(open)))
+                .map(|style| style(&Theme::Light, status))
+                .map(|style| (style.background, style.text_color));
+            row(&format!("title, {name}{open_name}"), format!("{style:?}"));
+        }
+    }
+    rows
 }
 
 #[cfg(test)]
