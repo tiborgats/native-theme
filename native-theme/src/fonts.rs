@@ -798,28 +798,35 @@ pub(crate) fn named_faces_of(
 
 /// The system font database's face of `family` whose style name is exactly
 /// `style_name` ([`face_named`]), its named instances included
-/// ([`named_faces_of`]); `None` where none has the name. Every face is read
-/// from its file (`name` and `fvar` through ttf-parser), as the families Qt
-/// finds a face under are fontconfig's, which the database does not record,
-/// so call it where a font string names a style, not per frame.
+/// ([`named_faces_of`]); `None` where none has the name. The faces are
+/// read from their files once per process ([`system_named_faces`]), as the
+/// families Qt finds a face under are fontconfig's, which the database does
+/// not record.
 #[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
 pub(crate) fn face_by_style_name(family: &str, style_name: &str) -> Option<NamedFace> {
-    face_by_style_name_in(database(), family, style_name)
+    face_named(system_named_faces(), family, style_name).cloned()
 }
 
-/// [`face_by_style_name`] over `db`'s faces.
+/// Every face of the system font database with the names its file gives it
+/// (`name` and `fvar` through ttf-parser, [`named_faces_in_db`]), read once
+/// per process beside [`database`] and shared by every
+/// [`face_by_style_name`] call.
 #[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
-fn face_by_style_name_in(
-    db: &fontdb::Database,
-    family: &str,
-    style_name: &str,
-) -> Option<NamedFace> {
-    db.faces().find_map(|info| {
-        let faces = db
-            .with_face_data(info.id, |data, index| named_faces_in(info, data, index))
-            .unwrap_or_default();
-        face_named(&faces, family, style_name).cloned()
-    })
+fn system_named_faces() -> &'static [NamedFace] {
+    static FACES: std::sync::OnceLock<Vec<NamedFace>> = std::sync::OnceLock::new();
+    FACES.get_or_init(|| named_faces_in_db(database()))
+}
+
+/// Every face of `db` with its named instances ([`named_faces_in`]), in the
+/// database's order.
+#[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
+fn named_faces_in_db(db: &fontdb::Database) -> Vec<NamedFace> {
+    db.faces()
+        .flat_map(|info| {
+            db.with_face_data(info.id, |data, index| named_faces_in(info, data, index))
+                .unwrap_or_default()
+        })
+        .collect()
 }
 
 /// [`named_faces_of`] for the face `info` of the font file `data` (the face
@@ -1679,28 +1686,27 @@ mod tests {
         #[test]
         fn a_face_is_found_by_a_further_family_and_its_own_style() {
             let mut db = fontdb::Database::new();
-            db.load_font_file(
+            let loaded = db.load_font_file(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                     .join("tests/fixtures/fonts/FiraMono-Medium.ttf"),
-            )
-            .expect("the fixture font loads");
-            let (named, (family, style)) = db
-                .faces()
-                .find_map(|info| {
-                    db.with_face_data(info.id, |data, index| named_faces_in(info, data, index))
-                        .unwrap_or_default()
-                        .into_iter()
-                        .find_map(|face| face.own_names.first().cloned().map(|pair| (face, pair)))
-                })
-                .expect("the fixture is a face with a further family of its own style");
-            assert_eq!(
-                (family.as_str(), style.as_str()),
-                ("Fira Mono Medium", "Regular")
             );
-            assert!(!named.families.contains(&family));
-            let found = face_by_style_name_in(&db, &family, &style).expect("found by Qt's pair");
-            assert_eq!(found.own_names, named.own_names);
-            assert_eq!(found.weight, named.weight);
+            assert!(loaded.is_ok(), "{loaded:?}");
+            let faces = named_faces_in_db(&db);
+            let named = faces.iter().find(|face| !face.own_names.is_empty());
+            let pair = named.and_then(|face| face.own_names.first());
+            assert_eq!(
+                pair.map(|(family, style)| (family.as_str(), style.as_str())),
+                Some(("Fira Mono Medium", "Regular"))
+            );
+            assert_eq!(
+                named.map(|face| face.families.iter().any(|f| f == "Fira Mono Medium")),
+                Some(false)
+            );
+            let found = face_named(&faces, "Fira Mono Medium", "Regular");
+            assert_eq!(
+                found.map(|face| (&face.own_names, face.weight)),
+                named.map(|face| (&face.own_names, face.weight))
+            );
         }
 
         /// Two calls with the same arguments return the same face.

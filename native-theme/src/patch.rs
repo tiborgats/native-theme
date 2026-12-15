@@ -1078,7 +1078,7 @@ widget_patch! {
             step_arrow: IconPatch,
         }
         set {}
-        opt { disabled_opacity: f32 => unit, step_column: [f32; 2] => sizes }
+        opt { disabled_opacity: f32 => unit, step_column: [f32; 3] => sizes }
     }
 }
 
@@ -1116,7 +1116,7 @@ widget_patch! {
     ruled slider: SliderWidget, SliderPatch, SliderRule<()> {
         parts { track: PartPatch, active_track: PartPatch, thumb: PartPatch, tick: PartPatch }
         set { tick_length: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, tick_length_above_only: f32 => size }
     }
 }
 
@@ -1200,6 +1200,7 @@ widget_patch! {
             header: PartPatch,
             header_label: TextPatch,
             header_separator: PartPatch,
+            sort_arrow: IconPatch,
         }
         set { grid_color: Color => color }
         opt {
@@ -1208,6 +1209,9 @@ widget_patch! {
             ascending_arrow_up: bool => none,
             icon_inset: f32 => size,
             icon_text_gap: f32 => size,
+            icon_size: f32 => size,
+            icon_room: f32 => size,
+            sort_arrow_gap: f32 => size,
         }
     }
 }
@@ -1247,6 +1251,7 @@ widget_patch! {
             label: TextPatch,
             list: PartPatch as signed,
             item: PartPatch,
+            item_label: TextPatch,
             chevron: IconPatch,
             edit_chevron: IconPatch,
         }
@@ -1264,7 +1269,11 @@ widget_patch! {
     ruled segmented_control: SegmentedControlWidget, SegmentedControlPatch, SegmentedControlRule<()> {
         parts { track: PartPatch, segment: PartPatch, label: TextPatch, separator: PartPatch }
         set { separator_width: f32 => size }
-        opt { disabled_opacity: f32 => unit, segment_gap: f32 => finite }
+        opt {
+            disabled_opacity: f32 => unit,
+            segment_gap: f32 => finite,
+            segment_at_least_square: bool => none,
+        }
     }
 }
 
@@ -1397,7 +1406,12 @@ widget_patch! {
             min_diameter: f32 => size,
             stroke_width: f32 => size,
         }
-        opt { period_ms: u32 => none, kind: SpinnerKind => none, room: f32 => size }
+        opt {
+            period_ms: u32 => none,
+            kind: SpinnerKind => none,
+            room: f32 => size,
+            icon_sizes: Arc<[f32]> => ascending_sizes,
+        }
     }
 }
 
@@ -2028,20 +2042,8 @@ impl Rescale {
         };
     }
 
-    fn edges(&self, edges: &mut Edges) {
-        let Some(k) = self.spacing else {
-            return;
-        };
-        *edges = Edges::new(
-            scaled(edges.top, k),
-            scaled(edges.right, k),
-            scaled(edges.bottom, k),
-            scaled(edges.left, k),
-        );
-    }
-
-    /// A padding: each side scaled but a negative one, which stands for a
-    /// line's width and lines are not scaled (KDE spec §2).
+    /// A padding or a margin: each side scaled but a negative one, which
+    /// stands for a line's width and lines are not scaled (KDE spec §2).
     fn padding(&self, edges: &mut Edges) {
         let Some(k) = self.spacing else {
             return;
@@ -2086,6 +2088,22 @@ impl Rescale {
 
     fn style<T: Rescaled>(&self, style: &mut T) {
         style.rescale(self);
+    }
+
+    /// A framed view's container rescaled but its padding: the frame's blank
+    /// pixel inside its line, part of the frame's width, and lines are not
+    /// scaled (KDE spec §2).
+    fn frame<M>(&self, rules: &mut RuleSet<PartStyle, PartProp, M>) {
+        rules.edit(
+            |base| {
+                self.corners(&mut base.corners);
+                self.padding(&mut base.margin);
+            },
+            |prop| match prop {
+                PartProp::Padding(_) | PartProp::PaddingSides(..) => {}
+                prop => PartStyle::rescale_prop(prop, self),
+            },
+        );
     }
 
     /// The walk over the whole theme: the typography slots (the body and the
@@ -2140,7 +2158,10 @@ impl Rescale {
                 $( theme.$widget.rescale(self); )*
             };
         }
+        let list_container = theme.list.container.clone();
         for_each_widget!(rescale_each);
+        theme.list.container = list_container;
+        self.frame(&mut theme.list.container);
         self.gap(&mut theme.button.icon_text_gap);
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
@@ -2156,6 +2177,8 @@ impl Rescale {
         self.optional_gap(&mut theme.message.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_inset);
         self.optional_gap(&mut theme.list.icon_text_gap);
+        self.optional_gap(&mut theme.list.icon_room);
+        self.optional_gap(&mut theme.list.sort_arrow_gap);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
@@ -2205,14 +2228,14 @@ impl Rescaled for PartStyle {
     fn rescale(&mut self, rescale: &Rescale) {
         rescale.corners(&mut self.corners);
         rescale.padding(&mut self.padding);
-        rescale.edges(&mut self.margin);
+        rescale.padding(&mut self.margin);
     }
 
     fn rescale_prop(prop: &mut PartProp, rescale: &Rescale) {
         match prop {
             PartProp::Corners(corners) => rescale.corners(corners),
             PartProp::Padding(edges) | PartProp::PaddingSides(edges, _) => rescale.padding(edges),
-            PartProp::Margin(edges) | PartProp::MarginSides(edges, _) => rescale.edges(edges),
+            PartProp::Margin(edges) | PartProp::MarginSides(edges, _) => rescale.padding(edges),
             _ => {}
         }
     }
@@ -2394,7 +2417,9 @@ pub struct ThemePatch {
     /// The factor of every concrete corner radius.
     pub corner_scale: Option<f32>,
     /// The factor of the spacing: the global gaps, every part's padding and
-    /// margin, and the widgets' `*_gap` metrics.
+    /// margin, and the widgets' `*_gap` metrics; not a negative padding or
+    /// margin, nor a list container's padding, which stand for a line's
+    /// width.
     pub spacing_scale: Option<f32>,
     /// The UI font family, replacing the resolved one wherever it stands.
     pub font_family: Option<Arc<str>>,
@@ -2720,6 +2745,7 @@ pub(crate) mod check {
         MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration,
         Timing, Transform, Transition,
     };
+    use std::sync::Arc;
 
     /// The check of one number, a side of [`edges`].
     pub(super) type Side = fn(&str, &f32) -> Result<(), Error>;
@@ -2945,14 +2971,30 @@ pub(crate) mod check {
             .try_for_each(|(index, number)| check(&format!("{path}[{index}]"), number))
     }
 
-    /// A pair of sizes.
-    pub(super) fn sizes(path: &str, value: &[f32; 2]) -> Result<(), Error> {
+    /// A fixed number of sizes.
+    pub(super) fn sizes<const N: usize>(path: &str, value: &[f32; N]) -> Result<(), Error> {
         each(path, value, size)
     }
 
     /// A pair of finite numbers.
     pub(super) fn finites(path: &str, value: &[f32; 2]) -> Result<(), Error> {
         each(path, value, finite)
+    }
+
+    /// Sizes, each larger than the one before it.
+    pub(super) fn ascending_sizes(path: &str, value: &Arc<[f32]>) -> Result<(), Error> {
+        each(path, value, size)?;
+        match value
+            .iter()
+            .zip(value.iter().enumerate().skip(1))
+            .find(|(before, (_, size))| before >= size)
+        {
+            Some((_, (index, _))) => Err(invalid(
+                &format!("{path}[{index}]"),
+                "not larger than the size before it",
+            )),
+            None => Ok(()),
+        }
     }
 
     /// A progress bar's stripes: a width above zero and a colour.

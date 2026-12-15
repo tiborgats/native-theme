@@ -1254,7 +1254,10 @@ ruled_widget! {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
         track, thumb, label
     }
-    SliderWidget { origin, tick_length, disabled_opacity; track, active_track, thumb, tick }
+    SliderWidget {
+        origin, tick_length, tick_length_above_only, disabled_opacity;
+        track, active_track, thumb, tick
+    }
     ProgressBarWidget { origin, indeterminate_period_ms, indeterminate_stripes; track, fill }
     ScrollbarWidget { origin, min_thumb_length, overlay_mode; track, thumb }
     TabWidget {
@@ -1269,8 +1272,8 @@ ruled_widget! {
     MenuBarWidget { origin, item_gap; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
-        icon_text_gap;
-        container, row, highlight, item_label, header, header_label, header_separator
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap;
+        container, row, highlight, item_label, header, header_label, header_separator, sort_arrow
     }
     SidebarWidget {
         origin, item_gap, width;
@@ -1282,10 +1285,10 @@ ruled_widget! {
     }
     ComboBoxWidget {
         origin, arrow_area_width, disabled_opacity, row_padding, max_rows;
-        field, label, list, item, chevron, edit_chevron
+        field, label, list, item, item_label, chevron, edit_chevron
     }
     SegmentedControlWidget {
-        origin, separator_width, disabled_opacity, segment_gap;
+        origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square;
         track, segment, label, separator
     }
     ExpanderWidget {

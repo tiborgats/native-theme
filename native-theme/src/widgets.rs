@@ -493,6 +493,18 @@ pub struct ListWidget {
     /// The space between a row's leading icon and its text, in logical
     /// pixels; `None` where no source states it.
     pub icon_text_gap: Option<f32>,
+    /// The size of a row's leading icon, in logical pixels; `None` where no
+    /// source states it.
+    pub icon_size: Option<f32>,
+    /// The height a leading icon adds to its row, in logical pixels: the
+    /// content of a row with an icon is as high as the larger of the text's
+    /// line and the icon, plus this, and the row's padding comes on top;
+    /// `None` where no source states it (the larger of the two alone).
+    pub icon_room: Option<f32>,
+    /// The space between a sorted column header's title room and its arrow,
+    /// which stands flush with the header's trailing padding, in logical
+    /// pixels; `None` where no source states it.
+    pub sort_arrow_gap: Option<f32>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -500,6 +512,7 @@ pub struct ListWidget {
     pub(crate) header: PartRules<ListMatcher>,
     pub(crate) header_label: TextRules<ListMatcher>,
     pub(crate) header_separator: PartRules<ListMatcher>,
+    pub(crate) sort_arrow: IconRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -520,6 +533,8 @@ pub struct ListParts {
     pub header_label: TextStyle,
     /// The line between column headers.
     pub header_separator: PartStyle,
+    /// A sorted column header's arrow.
+    pub sort_arrow: IconStyle,
 }
 
 impl ListWidget {
@@ -547,6 +562,9 @@ impl ListWidget {
             ascending_arrow_up: None,
             icon_inset: None,
             icon_text_gap: None,
+            icon_size: None,
+            icon_room: None,
+            sort_arrow_gap: None,
             container,
             row,
             highlight,
@@ -554,6 +572,7 @@ impl ListWidget {
             header,
             header_label,
             header_separator,
+            sort_arrow: unstated_icon(),
         }
     }
 
@@ -563,13 +582,19 @@ impl ListWidget {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The container's style for `query`.
+    /// The container's style for `query`, `FOCUSED` while the view holds the
+    /// focus. Its padding lies between the line's inner edge and the rows and
+    /// column headers, which count from inside it.
     #[must_use]
     pub fn container(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.container.eval(&query.into())
     }
 
-    /// A row's style for `query`.
+    /// A row's style for `query`. In a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)) the
+    /// row's height holds its grid line where the grid is shown
+    /// ([`grid_shown`](Self::grid_shown)): the cell is the height less the
+    /// line's width.
     #[must_use]
     pub fn row(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.row.eval(&query.into())
@@ -588,7 +613,8 @@ impl ListWidget {
         self.item_label.eval(&query.into())
     }
 
-    /// A column header's style for `query`.
+    /// A column header's style for `query`, `SELECTED` where its column holds
+    /// a selected cell.
     #[must_use]
     pub fn header(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.header.eval(&query.into())
@@ -606,6 +632,16 @@ impl ListWidget {
         self.header_separator.eval(&query.into())
     }
 
+    /// The style for `query` of the arrow on a sorted column's header, which
+    /// [`ListWidget::ascending_arrow_up`] turns; `HOVER` and `PRESSED` with
+    /// the pointer on that header. Where it states no colour, the arrow
+    /// takes the header's text colour; where it states no size or stroke,
+    /// [`ComboBoxWidget::chevron`]'s.
+    #[must_use]
+    pub fn sort_arrow(&self, query: impl Into<ListQuery>) -> IconStyle {
+        self.sort_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -618,6 +654,7 @@ impl ListWidget {
             header: self.header.eval(&query),
             header_label: self.header_label.eval(&query),
             header_separator: self.header_separator.eval(&query),
+            sort_arrow: self.sort_arrow.eval(&query),
         }
     }
 }
@@ -818,6 +855,7 @@ impl ResolvedTheme {
                 "list.header_separator",
                 self.list.header_separator.dead_rules(),
             ),
+            ("list.sort_arrow", self.list.sort_arrow.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),

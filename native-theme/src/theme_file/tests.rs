@@ -725,11 +725,14 @@ tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
 
 [widgets.input]
-step_column = [1.0, 16.0]
+step_column = [1.0, 16.0, 18.0]
 
 [[widgets.input.rules]]
 states = ["hover"]
 step_arrow.color = "#00ff00"
+
+[widgets.slider]
+tick_length_above_only = 5.0
 
 [widgets.dialog]
 entrance_distance = 8.0
@@ -755,6 +758,13 @@ alternate_rows = true
 ascending_arrow_up = false
 icon_inset = 3.0
 icon_text_gap = 9.0
+icon_size = 20.0
+icon_room = 4.0
+sort_arrow_gap = 6.0
+
+[[widgets.list.rules]]
+states = ["hover"]
+sort_arrow.color = "#0000ff"
 
 [widgets.sidebar]
 width = 200.0
@@ -772,9 +782,11 @@ list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
 [[widgets.combo_box.rules]]
 states = ["hover"]
 item.fill = "#00ff00"
+item_label.color = "#0000ff"
 
 [widgets.segmented_control]
 segment_gap = -2.0
+segment_at_least_square = false
 
 [widgets.tooltip]
 glides = true
@@ -782,6 +794,7 @@ glides = true
 [widgets.spinner]
 kind = "arc"
 room = 2.0
+icon_sizes = [12.0, 24.0]
 
 [widgets.progress_bar]
 indeterminate_stripes = { width = 10.0, color = "#ff0000" }
@@ -859,8 +872,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Some(TooltipCharTime::new(50, 80))
     );
 
-    assert_eq!(resolved.input.step_column, Some([1.0, 16.0]));
+    assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
     assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
+    assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
 
     let dialog = &resolved.dialog;
     assert_eq!(dialog.entrance_distance, Some(8.0));
@@ -902,6 +916,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.ascending_arrow_up, Some(false));
     assert_eq!(resolved.list.icon_inset, Some(3.0));
     assert_eq!(resolved.list.icon_text_gap, Some(9.0));
+    assert_eq!(resolved.list.icon_size, Some(20.0));
+    assert_eq!(resolved.list.icon_room, Some(4.0));
+    assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
+    assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
@@ -917,9 +935,21 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Edges::new(-1.0, 0.0, -1.0, 0.0)
     );
     assert_eq!(resolved.segmented_control.segment_gap, Some(-2.0));
+    assert_eq!(
+        resolved.segmented_control.segment_at_least_square,
+        Some(false)
+    );
+    assert_eq!(
+        resolved.combo_box.item_label(WidgetState::HOVER).color,
+        BLUE
+    );
     assert_eq!(resolved.tooltip.glides, Some(true));
     assert_eq!(resolved.spinner.kind, Some(SpinnerKind::Arc));
     assert_eq!(resolved.spinner.room, Some(2.0));
+    assert_eq!(
+        resolved.spinner.icon_sizes.as_deref(),
+        Some(&[12.0, 24.0][..])
+    );
     assert_eq!(
         resolved.progress_bar.indeterminate_stripes,
         Some(ProgressStripes::new(10.0, RED))
@@ -979,6 +1009,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(timings.tooltip_linger_ms);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);
+    differs_from_base!(slider.tick_length_above_only);
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
     differs_from_base!(dialog.button_icons);
@@ -998,14 +1029,19 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.ascending_arrow_up);
     differs_from_base!(list.icon_inset);
     differs_from_base!(list.icon_text_gap);
+    differs_from_base!(list.icon_size);
+    differs_from_base!(list.icon_room);
+    differs_from_base!(list.sort_arrow_gap);
     differs_from_base!(sidebar.width);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(combo_box.row_padding);
     differs_from_base!(combo_box.max_rows);
     differs_from_base!(segmented_control.segment_gap);
+    differs_from_base!(segmented_control.segment_at_least_square);
     differs_from_base!(tooltip.glides);
     differs_from_base!(spinner.kind);
     differs_from_base!(spinner.room);
+    differs_from_base!(spinner.icon_sizes);
     differs_from_base!(progress_bar.indeterminate_stripes);
     differs_from_base!(group_box.title_align);
     differs_from_base!(group_box.title_padding);
@@ -1109,8 +1145,24 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.menu.check_column[1]",
         ),
         (
-            "[widgets.input]\nstep_column = [-2.0, 20.0]",
+            "[widgets.input]\nstep_column = [-2.0, 20.0, 20.0]",
             "widgets.input.step_column[0]",
+        ),
+        (
+            "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
+            "widgets.input.step_column[2]",
+        ),
+        (
+            "[widgets.spinner]\nicon_sizes = [16.0, 22.0, 22.0]",
+            "widgets.spinner.icon_sizes[2]",
+        ),
+        (
+            "[widgets.spinner]\nicon_sizes = [16.0, -22.0]",
+            "widgets.spinner.icon_sizes[1]",
+        ),
+        (
+            "[widgets.slider]\ntick_length_above_only = -8.0",
+            "widgets.slider.tick_length_above_only",
         ),
         (
             "[widgets.menu]\nsubmenu_offset = [inf, 0.0]",
