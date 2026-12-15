@@ -7851,6 +7851,8 @@ fn menu(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
     );
+    // Bold keeps the menu font's baseline offset (K188): the bold face's ascent and descent in
+    // 1/64 px are the regular's at all eleven fonts measured (kde-more.md K184, the bold metrics).
     section_label.weight = MENU_SECTION_WEIGHT;
     section_label.line_height = section_line;
     section_label.stated |= TextStated::WEIGHT | TextStated::LINE_HEIGHT;
@@ -9379,9 +9381,10 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
         .caption
         .as_ref()
         .map_or_else(TextStyle::default, |caption| label(caption, None));
-    // The caption bold, with the regular face's metrics as the menu's bold section label: the
-    // bold face's text line and font height are the regular's at all ten fonts measured
-    // (kde-more.md K184); its baseline offset (K188) was not measured apart.
+    // The caption bold, with the regular face's metrics and baseline offset (K188) as the menu's
+    // bold section label: the bold face's ascent and descent in 1/64 px, its text line and its
+    // font height are the regular's at all eleven fonts measured, and a centred bold "H" stands
+    // on the regular's row in every box 20 to 40 high (kde-more.md K184, the bold metrics).
     text.weight = BADGE_TEXT_WEIGHT;
     text.stated |= TextStated::WEIGHT;
     let label = STATUS_KINDS

@@ -860,6 +860,33 @@ fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K184, the bold metrics (`kde-measure/bold-metrics/out_x1.txt`): the bold face's
+/// ascent and descent in 1/64 px are the regular's at every font measured, so the menu's bold
+/// section label and the badge's bold label keep their regular font's baseline offset, the bold
+/// reading's `(a - d) / 2` at the fonts of design run 5.
+#[test]
+fn a_bold_label_keeps_the_regular_face_s_baseline_offset() -> TestResult {
+    const BOLD: [f32; 8] = [
+        4.6484375, 5.046875, 5.4296875, 5.8203125, 6.203125, 6.984375, 7.3671875, 4.5,
+    ];
+    let rest = WidgetState::NONE;
+    for (theme, bold) in run_5_themes().iter().zip(BOLD) {
+        let section = &theme.menu.section_label;
+        assert_eq!(section.weight, 700);
+        assert_eq!(section.centre_baseline, Some(bold));
+        assert_eq!(
+            section.centre_baseline,
+            theme.menu.item_label(rest).centre_baseline
+        );
+        let badge = theme.badge.label(StatusQuery::default());
+        let caption = theme.typography.caption.as_ref().ok_or("no caption")?;
+        assert_eq!(badge.weight, 700);
+        assert!(badge.centre_baseline.is_some());
+        assert_eq!(badge.centre_baseline, caption.centre_baseline);
+    }
+    Ok(())
+}
+
 /// kde-more.md K188: every text style of the typography and every widget text part that states a
 /// line states the baseline offset of its face, in both schemes and at text scale 2; a prop of the
 /// face or the size clears it, a colour keeps it.
