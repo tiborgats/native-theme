@@ -277,7 +277,13 @@ on the fill. `slider.tick` is K129 and K130: the state `CHECKED` is a passed
 mark, and the room to the groove is the part's margin, written for marks below a horizontal groove (right of a vertical
 one), the side facing the groove first: `margin.top` 1 and `margin.bottom` 0 (vertical: `margin.left` 1, `margin.right`
 0), the one free row Breeze leaves (its 2 px count from the groove's last row; measured). A connector mirrors the margin
-for marks on the other side. `tick_length` is the painted length, 9 (measured); a checked box under the pointer K111, the menu separator's margins K86
+for marks on the other side, where both sides have marks 9 long on each. With marks above (left of) the groove alone,
+Breeze lays the handle's space and the groove 1 px nearer them and leaves the far row empty, so the widget's edge cuts
+the marks to 8 (K130's measured row: in 23 rows the groove at 9 to 14, the marks at 0 to 7, row 22 empty); no field
+names the marks' side, so that shift is the connector's to make. `tick_length` is the painted length, 9 (measured).
+The handle's space is `slider.thumb`'s 18 px with a margin of 1 on every side, `Slider_ControlThickness` 20 (U50; K130's
+measured row), so a slider is 20 across, 23 with marks on one side and 26 with both, and its end marks stand 10 inside
+it; a checked box under the pointer K111, the menu separator's margins K86
 and K87. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
