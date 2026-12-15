@@ -360,6 +360,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
+| `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled` |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining` |
 
 ```rust,no_run
@@ -795,10 +796,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   pointer moves. Its `Tab` and `Slider` keep rings of their own that
   `Theme::focus_ring` does not switch.
 - **Expander edge:** `geometry::accordion` gives the edge's colour (and a width
-  of 0 where the stroke is stated as none) but not a stated visible width: its
-  one refinement lands on the `Accordion`, edged on every side, and on each
-  `AccordionItem`, edged at the bottom, so upstream's 1 px stands where the
-  macOS presets and `ios-13` state 0.5 px.
+  of 0 where the stroke is stated as none or `frame_enabled` is false, as
+  under `kde-breeze`) but not a stated visible width: its one refinement lands
+  on the `Accordion`, edged on every side, and on each `AccordionItem`, edged
+  at the bottom, so upstream's 1 px stands where the macOS presets and
+  `ios-13` state 0.5 px. gpui-component's `Accordion` draws its arrow, a
+  `ChevronDown` after the title, itself; `widgets::Expander` draws the theme's
+  arrow, side and frame.
 - **Match highlight:** a `Select`, `Combobox` or `Command` with
   `highlight_matches(true)` draws the match in `list_highlight_foreground`,
   which `apply` fills with the resting text colour, since the model states no

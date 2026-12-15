@@ -128,6 +128,15 @@ pub enum Part {
     StartThumb,
     /// The tab at this index of a [`TabBar`].
     Tab(usize),
+    /// The item at this index of an [`Expander`], its title row and its
+    /// open content.
+    ExpanderItem(usize),
+    /// The title row of an [`Expander`]'s item at this index.
+    ExpanderHeader(usize),
+    /// The arrow of an [`Expander`]'s item at this index.
+    ExpanderArrow(usize),
+    /// The title of an [`Expander`]'s item at this index.
+    ExpanderTitle(usize),
 }
 
 /// Where a theme-drawn control reports the bounds each of its parts was
@@ -994,3 +1003,10 @@ mod wheel;
 
 pub use scroll_bar::{ScrollArea, ScrollBar, ScrollBars, scroll_area};
 pub use wheel::WheelChain;
+
+// The expander (0.8.3 spec, the gpui part, G10).
+mod expander;
+
+pub use expander::{Expander, ExpanderItem, ExpanderLook};
+
+into_element!(Expander);

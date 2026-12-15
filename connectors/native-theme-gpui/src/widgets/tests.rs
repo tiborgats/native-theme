@@ -24,6 +24,7 @@ use super::*;
 mod scene_read;
 use scene_read::scene_quads;
 
+mod expander;
 mod part_frame;
 mod scroll_bars;
 mod splitter;
