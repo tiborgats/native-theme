@@ -1095,9 +1095,27 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a he
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
 
+["menu.section_label.family"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's family inside a menu, drawn in the face the atlas draws the heading's text style in (ThemeAtlas::font_family, the 0.8.3 spec's E2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
+
 ["menu.section_label.size_px"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's size inside a menu"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
+
+["menu.section_label.style"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's slant inside a menu, drawn in the face the atlas draws the heading's text style in (ThemeAtlas::font_family, the 0.8.3 spec's E2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
+
+["menu.section_label.weight"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's weight inside a menu, drawn in the face the atlas draws the heading's text style in (ThemeAtlas::font_family, the 0.8.3 spec's E2)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
 

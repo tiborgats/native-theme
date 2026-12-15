@@ -9,14 +9,14 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`) | 84 | 19 | 3 | 44 | 18 |
-| Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 151 | 8 | 65 | 46 | 32 |
+| Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 154 | 8 | 65 | 46 | 35 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 42 | 75 |
 | Inputs (input, text area, combo box, list) | 147 | 3 | 76 | 45 | 23 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 77 | 5 | 19 | 15 | 38 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
-| **TOTAL** | **831** | **52** | **348** | **230** | **201** |
+| **TOTAL** | **834** | **52** | **348** | **230** | **204** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 82, `source-void` 2, `widgets-crate` 117.
+UNMAPPABLE sub-tags (§2): `egui-limited` 82, `source-void` 2, `widgets-crate` 120.
 
 ## Rows
 
@@ -191,7 +191,10 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 82, `source-void` 2, `widgets-crate` 1
 | `menu.panel(NONE).stroke.width` | — (a home of the 0.8.0 model alone) | SCOPED | «menu» `visuals.window_stroke.width`; «combo_box.list» `visuals.window_stroke.width` (when: combo_box.list(NONE) states no line width (style::roles::popup_frame)) | a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no panel line; as menu.panel(NONE).stroke.color, its width |
 | `menu.section` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no heading; a heading's padding, least height and the gap from its text's advance to its line |
 | `menu.section_label.color` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no heading; a heading's colour inside a menu |
+| `menu.section_label.family` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no heading; a heading's family inside a menu, drawn in the face the atlas draws the heading's text style in (ThemeAtlas::font_family, the 0.8.3 spec's E2) |
 | `menu.section_label.size_px` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no heading; a heading's size inside a menu |
+| `menu.section_label.style` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no heading; a heading's slant inside a menu, drawn in the face the atlas draws the heading's text style in (ThemeAtlas::font_family, the 0.8.3 spec's E2) |
+| `menu.section_label.weight` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no heading; a heading's weight inside a menu, drawn in the face the atlas draws the heading's text style in (ThemeAtlas::font_family, the 0.8.3 spec's E2) |
 | `menu.separator(NONE).fill` | `menu.separator_color` | SCOPED | «menu» `visuals.widgets.noninteractive.bg_stroke.color` |  |
 | `menu.separator(NONE).margin.bottom` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::separator paints the line in its margin (the 0.8.3 spec's E3); egui's Separator centres its line and shrinks both ends alike; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no separator's margin; the room under the line |
 | `menu.separator(NONE).margin.left` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::separator (the 0.8.3 spec's E3); a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no separator's margin; the line's inset at the left end |
