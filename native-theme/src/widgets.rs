@@ -627,7 +627,8 @@ impl ListWidget {
     /// The style for `query` of the arrow on a sorted column's header, which
     /// [`ListWidget::ascending_arrow_up`] turns; `HOVER` and `PRESSED` with
     /// the pointer on that header. Where it states no colour, the arrow
-    /// takes the header's text colour.
+    /// takes the header's text colour; where it states no size or stroke,
+    /// [`ComboBoxWidget::chevron`]'s.
     #[must_use]
     pub fn sort_arrow(&self, query: impl Into<ListQuery>) -> IconStyle {
         self.sort_arrow.eval(&query.into())
