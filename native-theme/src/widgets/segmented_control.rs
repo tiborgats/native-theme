@@ -21,6 +21,11 @@ pub struct SegmentedControlWidget {
     /// neighbours overlap (-1: they share one line). `None` where no source
     /// states it.
     pub segment_gap: Option<f32>,
+    /// Whether a segment is at least as wide as it is high: `Some(true)`, its
+    /// width is the larger of its content's with the padding and its own
+    /// height, which follows the font and the icon; `Some(false)` or `None`,
+    /// the content's width with the padding. `None` where no source states it.
+    pub segment_at_least_square: Option<bool>,
     pub(crate) track: PartRules,
     pub(crate) segment: PartRules,
     pub(crate) label: TextRules,
@@ -57,6 +62,7 @@ impl SegmentedControlWidget {
             separator_width,
             disabled_opacity,
             segment_gap: None,
+            segment_at_least_square: None,
             track,
             segment,
             label,

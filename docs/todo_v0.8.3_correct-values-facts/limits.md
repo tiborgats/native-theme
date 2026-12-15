@@ -234,17 +234,28 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 | L233 | icons.rs, `colorize_monochrome_svg` | Inline styles and `rgb()` fills are not recoloured | F | For one-colour sets, none of whose bundled icons uses them by its doc | native-theme | - | - | the comment; the bundled files were not searched | - |
 | L234 | fonts.rs, `substitute_family` | None on macOS and Windows | E | - | native-theme | M | backlog.md 3845 | the entry | 0.8.4 |
 
+## The KDE specification's text line (design run 4, 2026-12-15)
+
+Not read from a comment: the limits that the line height decision of 2026-12-15 leaves (kde-more.md K173 to K176, kde.md
+D37).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| presets/kde.rs, `line_height_px`; reader/kde.rs, the fonts' line metrics | A system font whose face the reader cannot read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048) | E | Where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table (Qt keeps FreeType's own metrics there) or its units per em are 0, the line follows the preset's face, not the font's | native-theme | M | NEW | design run 4 (K175: Qt's table rule, equal to Qt for 14 families at 14 sizes); no unreadable face was measured | 0.8.3 |
+| presets/kde.rs, `line_height_px` | Hint style medium or full at scale 1 is not followed | E | There Qt rounds ascent and descent before it sums them, and every line is the font height: Noto Sans 13.5 pt (the first title) 24 with a leading of 1, where the preset states the unhinted 25; Hack 10 pt by the rule 15 (computed, not measured), where 16. The theme has no display scale, so the preset states the unhinted line | native-theme | M | NEW | K173: `QFont::PreferFullHinting` at scale 1, Noto Sans 10 and 13.5 pt measured; not verified: Hack hinted, hint style medium, a real Plasma session's hint style (the run had fontconfig's default, unrounded metrics) | 0.8.3 |
+| presets/kde.rs, `line_height_px`; the connectors' text | A face with a line gap Qt takes (OS/2's typo line gap with `USE_TYPO_METRICS`) | E | Qt adds the leading between the lines of a paragraph; the model has one line height per style | native-theme, connectors | M | NEW | K175: none of the 14 installed faces has a gap Qt takes, so nothing was measured | 0.8.3 |
+
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 121 | 71 | 31 | 30 | 10 |
+| E | 124 | 74 | 31 | 33 | 10 |
 | M | 25 | 19 | 15 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 1 | 0 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 22 | 0 | 0 | 0 | 0 |
-| all | 183 | 90 | 46 | 33 | 11 |
+| all | 186 | 93 | 46 | 36 | 11 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

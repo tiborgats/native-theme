@@ -14,7 +14,7 @@ use std::sync::Arc;
 use super::color::Color;
 use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
-use super::layout::LayoutMetrics;
+use super::layout::{LayoutMetrics, TitleAlign};
 use super::marks::Marks;
 use super::motion::{CaretSpec, MotionTokens, UiTimings};
 use super::preset::Preset;
@@ -80,7 +80,7 @@ mod toolbar;
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
 pub use dialog::DialogWidget;
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
@@ -501,6 +501,15 @@ pub struct ListWidget {
     /// line and the icon, plus this, and the row's padding comes on top;
     /// `None` where no source states it (the larger of the two alone).
     pub icon_room: Option<f32>,
+    /// The space between a sorted column header's title room and its arrow,
+    /// which stands flush with the header's trailing padding, in logical
+    /// pixels; `None` where no source states it.
+    pub sort_arrow_gap: Option<f32>,
+    /// How a table's column header aligns its title in its section, between
+    /// the header's side paddings and, in a sorted column, before the sort
+    /// arrow's room; `None` where no source states it (the toolkit's own).
+    /// The model has no tree: a tree's header is not stated by this field.
+    pub header_align: Option<TitleAlign>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -560,6 +569,8 @@ impl ListWidget {
             icon_text_gap: None,
             icon_size: None,
             icon_room: None,
+            sort_arrow_gap: None,
+            header_align: None,
             container,
             row,
             highlight,
@@ -577,7 +588,9 @@ impl ListWidget {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The container's style for `query`.
+    /// The container's style for `query`, `FOCUSED` while the view holds the
+    /// focus. Its padding lies between the line's inner edge and the rows and
+    /// column headers, which count from inside it.
     #[must_use]
     pub fn container(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.container.eval(&query.into())
@@ -606,7 +619,8 @@ impl ListWidget {
         self.item_label.eval(&query.into())
     }
 
-    /// A column header's style for `query`.
+    /// A column header's style for `query`, `SELECTED` where its column holds
+    /// a selected cell.
     #[must_use]
     pub fn header(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.header.eval(&query.into())
@@ -627,7 +641,8 @@ impl ListWidget {
     /// The style for `query` of the arrow on a sorted column's header, which
     /// [`ListWidget::ascending_arrow_up`] turns; `HOVER` and `PRESSED` with
     /// the pointer on that header. Where it states no colour, the arrow
-    /// takes the header's text colour.
+    /// takes the header's text colour; where it states no size or stroke,
+    /// [`ComboBoxWidget::chevron`]'s.
     #[must_use]
     pub fn sort_arrow(&self, query: impl Into<ListQuery>) -> IconStyle {
         self.sort_arrow.eval(&query.into())

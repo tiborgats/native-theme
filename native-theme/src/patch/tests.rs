@@ -1071,6 +1071,94 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     assert_eq!(theme.list.icon_size, base.list.icon_size);
 }
 
+/// `spacing_scale` scales a side bar item's icon inset, icon-to-text gap and icon room, as the
+/// list's, and leaves a colour combo box's swatch, a control's own sizes (S §2).
+#[test]
+fn spacing_scale_scales_the_side_bar_s_icon_lengths_and_not_the_swatch() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let sidebar = &base.sidebar;
+    for (before, after) in [
+        (sidebar.icon_inset, theme.sidebar.icon_inset),
+        (sidebar.icon_text_gap, theme.sidebar.icon_text_gap),
+        (sidebar.icon_room, theme.sidebar.icon_room),
+    ] {
+        let before = before.ok_or("kde-breeze states the side bar's icon lengths")?;
+        assert_eq!(after, Some(before * SCALE));
+    }
+    assert!(base.combo_box.swatch.is_some());
+    assert_eq!(theme.combo_box.swatch, base.combo_box.swatch);
+    Ok(())
+}
+
+/// `spacing_scale` scales the gap before a sorted header's arrow, as the list's other gaps, and
+/// leaves the combo box list's negative margin as it is: it stands for a line's width, as a
+/// negative padding does (S §2).
+#[test]
+fn spacing_scale_scales_the_sort_arrow_gap_and_not_a_negative_margin() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.list.sort_arrow_gap, Some(4.0));
+    assert_eq!(theme.list.sort_arrow_gap, Some(4.0 * SCALE));
+    let query = StyleQuery::new(WidgetState::NONE);
+    let margin = base.combo_box.list(query).margin;
+    assert_eq!(margin, Edges::new(0.0, -1.0, 0.0, -1.0));
+    assert_eq!(theme.combo_box.list(query).margin, margin);
+    let padding = Edges::new(1.0, -1.0, 2.0, 3.0);
+    let stated =
+        ThemePatch::new().combo_box(ComboBoxRule::new().list(PartPatch::new().margin(padding)));
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(
+        theme.combo_box.list(query).margin,
+        Edges::new(SCALE, -1.0, 2.0 * SCALE, 3.0 * SCALE)
+    );
+}
+
+/// `spacing_scale` leaves a list container's padding as it is: kde-breeze's 1 is the frame's
+/// blank pixel inside its line, part of the frame's width, and lines are not scaled (S §2); the
+/// container's margin is scaled as any part's and its corners follow `corner_scale`.
+#[test]
+fn spacing_scale_leaves_the_list_container_s_padding() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().corner_scale(SCALE).spacing_scale(SCALE)]);
+    for state in [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::FOCUSED,
+        WidgetState::DISABLED,
+    ] {
+        let query = ListQuery::new(state);
+        let (before, after) = (base.list.container(query), theme.list.container(query));
+        assert_eq!(before.padding, Edges::all(1.0), "{state:?}");
+        assert_eq!(after.padding, before.padding, "{state:?}");
+        assert_eq!(after.corners, scaled(before.corners, SCALE)?, "{state:?}");
+    }
+    let margin = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let stated = ThemePatch::new().list(ListRule::new().container(PartPatch::new().margin(margin)));
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    let container = theme.list.container(ListQuery::default());
+    assert_eq!(container.margin, scaled_edges(margin));
+    assert_eq!(container.padding, Edges::all(1.0));
+    Ok(())
+}
+
+/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
+/// slider's marks above only and the spinner's icon sizes (S §2).
+#[test]
+fn spacing_scale_leaves_a_control_s_own_sizes() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert!(base.input.step_column.is_some());
+    assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.slider.tick_length_above_only.is_some());
+    assert_eq!(
+        theme.slider.tick_length_above_only,
+        base.slider.tick_length_above_only
+    );
+    assert!(base.spinner.icon_sizes.is_some());
+    assert_eq!(theme.spinner.icon_sizes, base.spinner.icon_sizes);
+}
+
 /// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's
 /// inset, but not the heading's least height, as it keeps every least size.
 #[test]

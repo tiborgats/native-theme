@@ -18,11 +18,12 @@ pub struct InputWidget {
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
     /// A number field's step buttons in one column at the field's trailing
-    /// end, the increment above the decrement, each half the column's
-    /// height: the column's distance from the field's trailing edge and its
-    /// width, in logical pixels, each button's arrow centred in it; `None`
-    /// where no source states it (the toolkit's own layout).
-    pub step_column: Option<[f32; 2]>,
+    /// end, centred vertically, the increment above the decrement, each
+    /// button half the column's height: the column's distance from the
+    /// field's trailing edge, its width and its height, in logical pixels,
+    /// each button's arrow centred in it; `None` where no source states it
+    /// (the toolkit's own layout).
+    pub step_column: Option<[f32; 3]>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
