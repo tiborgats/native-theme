@@ -1,7 +1,8 @@
 //! Every theme maps (0.8.3 spec, the egui part, E1's first step; C10): every bundled preset and
 //! every reader case (`native_theme::reader_cases`, the core's private feature `__reader-cases`),
 //! each in every scheme, contrast and window state, goes through `to_theme` without an error and
-//! with no note outside a written list ([`EXPECTED`], and [`KDE_BREEZE`] for KDE's). So does each preset patched with what no
+//! with no note outside a written list ([`EXPECTED`], and the crate's own list of a preset's
+//! notes, `src/known_notes.rs`, for KDE's). So does each preset patched with what no
 //! preset states today: a line on one edge of every part, once per edge, and a shadow of two
 //! layers on every panel and the tooltip ([`EXPECTED_PATCHED`]).
 //!
@@ -34,27 +35,11 @@ const EXPECTED: &[(&str, &str)] = &[
     ("TransparentFill", "list.highlight(HOVER).fill"),
 ];
 
-/// The notes kde-breeze's own values give, and so the KDE reader's, each taken off by the unit
-/// that draws it (0.8.3 spec, the egui part): the radio's own focus ring, which egui has no role
-/// for (E11), and the window's, the menu's, the drop-down list's and the tool tip's shadows
-/// spread inward, which egui's `Shadow` cannot hold (E10).
-const KDE_BREEZE: &[(&str, &str)] = &[
-    ("Unmapped", "radio.indicator(FOCUSED).focus"),
-    ("Unmapped", "radio.indicator(FOCUS_VISIBLE).focus"),
-    ("ValueSaturated", "window.frame(normal).shadows"),
-    ("ValueSaturated", "menu.panel(NONE).shadows"),
-    ("ValueSaturated", "combo_box.list(NONE).shadows"),
-    ("ValueSaturated", "tooltip.panel.shadows"),
-];
-
-/// The lists of `preset`'s own notes.
-fn own(preset: Preset) -> &'static [(&'static str, &'static str)] {
-    if preset == Preset::KdeBreeze {
-        KDE_BREEZE
-    } else {
-        &[]
-    }
-}
+/// The notes a bundled preset gives from its own values, and so its reader's: the crate's own
+/// list (`src/known_notes.rs`), which its unit tests read too, so that the two cannot part.
+#[allow(dead_code)]
+#[path = "../src/known_notes.rs"]
+mod known_notes;
 
 /// The notes [`patch`] adds, each taken off by the unit that draws it (0.8.3 spec, the egui part,
 /// E1): a line on one edge, which no single `egui::Stroke` holds, egui's own standing (E8, E10);
@@ -264,7 +249,7 @@ fn every_preset_and_reader_case_maps() -> TestResult {
         map_all(
             preset.as_str(),
             &Theme::preset(preset),
-            &[EXPECTED, own(preset)],
+            &[EXPECTED, known_notes::of(preset)],
             &mut faults,
         );
     }
@@ -280,7 +265,7 @@ fn every_preset_and_reader_case_maps() -> TestResult {
     }
     for (name, theme) in &cases {
         let kde: &[(&str, &str)] = if name.starts_with("KDE: ") {
-            KDE_BREEZE
+            known_notes::of(Preset::KdeBreeze)
         } else {
             &[]
         };
@@ -304,7 +289,7 @@ fn every_preset_maps_with_lines_on_one_edge_and_shadows_of_two_layers() {
                 &[
                     EXPECTED,
                     EXPECTED_PATCHED,
-                    own(preset),
+                    known_notes::of(preset),
                     &panel_lines_off(edge),
                 ],
                 &mut faults,

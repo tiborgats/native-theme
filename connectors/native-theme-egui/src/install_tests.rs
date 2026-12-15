@@ -145,9 +145,8 @@ fn the_builder_defaults_are_the_documented_ones() -> TestResult {
     assert_eq!(atlas.fonts(), None);
     // kde-breeze gives the notes of its own values alone (`known_notes`), each listed there with
     // the unit that takes it off.
-    assert_eq!(
-        atlas.notes(),
-        crate::known_notes::of(Preset::KdeBreeze),
+    assert!(
+        crate::known_notes::are_own(Preset::KdeBreeze, atlas.notes()),
         "{:?}",
         atlas.notes()
     );
