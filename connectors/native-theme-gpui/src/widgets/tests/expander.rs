@@ -193,3 +193,72 @@ fn a_click_on_a_title_row_asks_its_item_to_turn(cx: &mut TestAppContext) {
     cx.simulate_click(details.center(), Modifiers::default());
     assert_eq!(*toggled.borrow(), vec![(1, true), (0, false)]);
 }
+
+/// Each title row is a Tab stop, and Space and Enter turn the focused one,
+/// as KDE's KCollapsibleGroupBox (the G11 G10 review, item 2). The focus is
+/// moved as Tab moves it in a `Root`, which binds Tab to
+/// `Window::focus_next` (gpui-base `root.rs`); the harness has no `Root`.
+#[gpui::test]
+fn tab_then_space_or_enter_turns_the_focused_item(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let laid: Laid = Rc::default();
+    let toggled: Rc<RefCell<Vec<(usize, bool)>>> = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    redraw(cx);
+    focus_next(cx);
+    redraw(cx);
+    activate_key(cx, "space");
+    focus_next(cx);
+    redraw(cx);
+    activate_key(cx, "enter");
+    assert_eq!(*toggled.borrow(), vec![(0, false), (1, true)]);
+}
+
+/// The focused title row draws the ring the theme states for it, and none
+/// under kde-breeze, which states none, reported at its home. The ring is
+/// stated for any focus, so the test needs no key to move it.
+#[gpui::test]
+fn the_focused_title_draws_its_own_ring(cx: &mut TestAppContext) {
+    use native_theme::{
+        ExpanderRule, FocusIndicator, FocusKind, FocusTrigger, PartPatch, Stroke, ThemePatch,
+    };
+    let breeze = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        ExpanderLook::ring_unmapped(&breeze),
+        Some(Unmapped("expander.header(FOCUSED).focus"))
+    );
+    let ring = std::sync::Arc::new(FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(2.0, OUTER),
+        Stroke::None,
+        1.0,
+        None,
+        Some(FocusTrigger::Always),
+    ));
+    let mut own = breeze.clone();
+    own.apply_patch(
+        &ThemePatch::new().expander(ExpanderRule::new().header(PartPatch::new().focus(Some(ring)))),
+    );
+    assert_eq!(ExpanderLook::ring_unmapped(&own), None);
+    for (r, rings) in [(&breeze, false), (&own, true)] {
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let cx = window_with_preset_resolved(cx, r, two_items(&laid, &toggled));
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
+            "no ring before the focus"
+        );
+        focus_next(cx);
+        redraw(cx);
+        let ring = cx.debug_bounds(FOCUS_RING_SELECTOR);
+        assert_eq!(ring.is_some(), rings, "a ring with the focus: {ring:?}");
+        if let Some(ring) = ring {
+            let row = laid_at(&laid, Part::ExpanderHeader(0));
+            assert!(
+                ring.contains(&row.center()),
+                "the ring {ring:?} lies round the first row {row:?}"
+            );
+        }
+    }
+}

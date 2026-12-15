@@ -280,8 +280,8 @@ type OnToggle = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 ///   and no frame and no line where it is false (KDE's
 ///   `KCollapsibleGroupBox`, docs/platform-facts.md §2.27).
 ///
-/// The caller keeps which items are open: a click on a title row hands
-/// [`Expander::on_toggle`] the item and whether it asks to be open.
+/// The caller keeps which items are open: a click on a title row, or Space or Enter on the
+/// focused one (a Tab stop), hands [`Expander::on_toggle`] the item and whether it opens.
 ///
 /// Without a native theme, or where the theme states what a [`PartFrame`]
 /// cannot draw, it renders gpui-component's `Accordion`.
@@ -400,6 +400,23 @@ impl RenderOnce for Expander {
             t.radius_lg,
         );
         let rtl = LayoutDirection::global(cx).is_rtl();
+        // The title row's own focus indicator, for a focus that followed no
+        // key and for one that did; none where the theme states none of its
+        // own ([`ExpanderLook::ring_unmapped`] reports it).
+        let ring = |by_key: bool| {
+            let part = |r: &native_theme::ResolvedTheme, s| r.expander.header(s);
+            super::states_own_focus(r, by_key, part)
+                .then(|| {
+                    source.ring(
+                        by_key,
+                        super::OwnTrigger::KeyboardOnly,
+                        part,
+                        super::RingHomes::EXPANDER,
+                    )
+                })
+                .flatten()
+        };
+        let (pointer_ring, key_ring) = (ring(false), ring(true));
         let line = look.line.unwrap_or(border);
         let line_width = look.line_width.map_or(EXPANDER_LINE_WIDTH, px);
         let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
@@ -428,6 +445,29 @@ impl RenderOnce for Expander {
                     .use_keyed_state((hover_key.clone(), ix), cx, |_, _| false)
                     .clone();
                 let is_hovered = *hovered.read(cx);
+                // A Tab stop that Space and Enter toggle, as KDE's
+                // KCollapsibleGroupBox (`Qt::TabFocus`; Space, Enter and
+                // Return, kcollapsiblegroupbox.cpp at kwidgetsaddons
+                // v6.31.0): gpui clicks a focused element on either key.
+                let focus = window
+                    .use_keyed_state(
+                        SharedString::from(format!("{id}-focus-{ix}")),
+                        cx,
+                        |_, cx| cx.focus_handle().tab_stop(true),
+                    )
+                    .read(cx)
+                    .clone();
+                let seen = super::focus_seen(
+                    SharedString::from(format!("{id}-focus-visible-{ix}")),
+                    focus.is_focused(window),
+                    window,
+                    cx,
+                );
+                let row_ring = match seen {
+                    Some(true) => key_ring,
+                    Some(false) => pointer_ring,
+                    None => None,
+                };
                 let colour = match look.arrow_hovered {
                     Some(hover) if is_hovered => hover,
                     _ => look.arrow.unwrap_or(muted),
@@ -491,10 +531,14 @@ impl RenderOnce for Expander {
                                 row.text_color(text)
                             })
                             .children(observed(&parts, Part::ExpanderHeader(ix)));
-                        if leading {
+                        let frame = if leading {
                             frame.child(arrow).child(title)
                         } else {
                             frame.justify_between().child(title).child(arrow)
+                        };
+                        match row_ring {
+                            Some(ring) => ring.draw(frame, window),
+                            None => frame,
                         }
                     });
                 let row = match row {
@@ -503,6 +547,7 @@ impl RenderOnce for Expander {
                 };
                 let on_toggle = on_toggle.clone();
                 let trigger = AccordionTrigger::new((id.clone(), ix))
+                    .track_focus(&focus)
                     .open(open)
                     .w_full()
                     .debug_selector({
@@ -670,4 +715,23 @@ fn observed(parts: &Option<PartBounds>, part: Part) -> Option<impl IntoElement +
     parts
         .as_ref()
         .map(|observer| part_bounds(part, observer, px(0.)))
+}
+
+impl ExpanderLook {
+    /// Where the focused title row draws no focus indicator of the theme's,
+    /// its home: the row draws its own ring, `expander.header(FOCUSED).focus`
+    /// ([`RingHomes::EXPANDER`](super::RingHomes::EXPANDER)), and none where
+    /// the theme states none for it, which is reported here at
+    /// `expander.header(FOCUSED).focus`, or states one the theme-drawn
+    /// controls cannot draw ([`part_ring_unmapped`](super::part_ring_unmapped)).
+    /// `None` where it draws the stated one, or the theme states that the row
+    /// has none.
+    #[must_use]
+    pub fn ring_unmapped(r: &native_theme::ResolvedTheme) -> Option<crate::Unmapped> {
+        let header = r.expander.header(WidgetState::FOCUSED);
+        if !header.stated.contains(native_theme::PartStated::FOCUS) {
+            return Some(crate::Unmapped("expander.header(FOCUSED).focus"));
+        }
+        super::part_ring_unmapped(r, &header, super::RingHomes::EXPANDER)
+    }
 }

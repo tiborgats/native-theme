@@ -551,6 +551,14 @@ impl RingHomes {
         corners: "tab.tab(FOCUSED).focus.corners",
         offset: "tab.tab(FOCUSED).focus.offset",
     };
+    /// The theme-drawn expander's title row's own, `expander.header`.
+    pub const EXPANDER: Self = Self {
+        kind: "expander.header(FOCUSED).focus.kind",
+        stroke: "expander.header(FOCUSED).focus.stroke.color",
+        inner_stroke: "expander.header(FOCUSED).focus.inner_stroke.color",
+        corners: "expander.header(FOCUSED).focus.corners",
+        offset: "expander.header(FOCUSED).focus.offset",
+    };
 }
 
 /// The focus indicator a theme-drawn control draws round its part, `part`
