@@ -2,7 +2,10 @@
 //! layers painted by [`paint_outer_shadows`] on the engine's own headless
 //! renderer, read back and compared per pixel with the formula of the
 //! shared spec's "Shadows" (`native_theme_test_fixtures::shadow`), at
-//! scale 1 and 2. A layer with no blur is tried both ways ([`Unblurred`]).
+//! scale 1 and 2. gpui's own shadow missed by up to 4.58 steps at the
+//! corners, and up to 26.17 for a layer with no blur moved by a fraction of a
+//! pixel (K8); a corner radius fitted to its shader by up to 1.75; the mesh
+//! ([`mesh`]) is within 0.71 on both engines.
 //!
 //! The renderer needs a GPU adapter. Without one the test fails, unless
 //! `NT_NO_GPU=1` says the machine has none (CI's step), where it is skipped.
@@ -47,10 +50,6 @@ impl Case {
             .map(|l| 3.5 * l.blur + l.offset_x.abs().max(l.offset_y.abs()) + l.spread.max(0.0))
             .fold(0.0, f32::max);
         (room + 2.0).ceil()
-    }
-
-    fn has_unblurred(&self) -> bool {
-        self.layers.iter().any(|l| l.blur <= 0.0)
     }
 }
 
@@ -160,13 +159,11 @@ fn cases() -> Vec<Case> {
 /// [`paint_outer_shadows`]; the part itself is not drawn.
 struct Trial {
     case: Case,
-    unblurred: Unblurred,
 }
 
 impl Render for Trial {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let case = self.case.clone();
-        let unblurred = self.unblurred;
         div().size_full().bg(gpui::white()).child(
             canvas(
                 |_, _, _| (),
@@ -179,7 +176,7 @@ impl Render for Trial {
                         ),
                         [case.radius; 4],
                     );
-                    paint_outer_shadows(part, &case.layers, unblurred, window);
+                    paint_outer_shadows(part, &case.layers, false, window);
                 },
             )
             .size_full(),
@@ -197,8 +194,8 @@ struct Steps {
     over_one: usize,
 }
 
-/// `case` drawn at `scale` the way `unblurred` says, compared per pixel.
-fn trial(case: &Case, unblurred: Unblurred, scale: f32) -> Steps {
+/// `case` drawn at `scale`, compared per pixel.
+fn trial(case: &Case, scale: f32) -> Steps {
     let margin = case.margin();
     let window_size = size(
         px(case.width + 2.0 * margin),
@@ -212,10 +209,7 @@ fn trial(case: &Case, unblurred: Unblurred, scale: f32) -> Steps {
     let trial_case = case.clone();
     let handle = cx
         .open_window(window_size, move |_, cx| {
-            cx.new(|_| Trial {
-                case: trial_case,
-                unblurred,
-            })
+            cx.new(|_| Trial { case: trial_case })
         })
         .expect("a headless window");
     cx.simulate_window_scale_factor_change(handle.into(), scale);
@@ -292,11 +286,9 @@ fn trial(case: &Case, unblurred: Unblurred, scale: f32) -> Steps {
 }
 
 /// T1: every KDE case within one step of 255 of the formula outside its
-/// part and white inside it, at scale 1 and 2, on the engine built; a layer
-/// with no blur measured both ways. Run by name with `--run-ignored`: it
-/// prints each case's worst step.
+/// part and white inside it, at scale 1 and 2, on the engine built. It
+/// prints each case's worst step (`--no-capture`).
 #[test]
-#[ignore = "T1 trial: K1, K6, K8 and K11 miss one step on both engines and both ways; Open 10 decides"]
 fn kde_shadows_within_one_step_of_the_formula() {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
         eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
@@ -309,21 +301,14 @@ fn kde_shadows_within_one_step_of_the_formula() {
     };
     let mut failed = Vec::new();
     for case in cases() {
-        let routes: &[Unblurred] = if case.has_unblurred() {
-            &[Unblurred::DropShadow, Unblurred::Path]
-        } else {
-            &[Unblurred::DropShadow]
-        };
-        for &route in routes {
-            for scale in SCALES {
-                let steps = trial(&case, route, scale);
-                eprintln!(
-                    "{engine}: {} {route:?} at {scale}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
-                    case.name, steps.outside, steps.outside_at, steps.over_one, steps.inside
-                );
-                if steps.outside > BOUND || steps.inside > BOUND {
-                    failed.push(format!("{} {route:?} at {scale}", case.name));
-                }
+        for scale in SCALES {
+            let steps = trial(&case, scale);
+            eprintln!(
+                "{engine}: {} at {scale}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
+                case.name, steps.outside, steps.outside_at, steps.over_one, steps.inside
+            );
+            if steps.outside > BOUND || steps.inside > BOUND {
+                failed.push(format!("{} at {scale}", case.name));
             }
         }
     }
