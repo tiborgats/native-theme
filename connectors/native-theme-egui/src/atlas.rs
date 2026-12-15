@@ -134,7 +134,7 @@ pub(crate) struct SchemeStyles {
     pub(crate) base: Arc<egui::Style>,
     /// `cells[role.index()][variant.index()]`; a cell with no data of its own shares its
     /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`.
-    pub(crate) cells: [[Arc<egui::Style>; 4]; 25],
+    pub(crate) cells: [[Arc<egui::Style>; 4]; 26],
     /// `frames[surface.index()]`.
     pub(crate) frames: [egui::Frame; 11],
     /// The ring the install plugin paints (spec §6.18); `None` for a zero or non-finite width or a
@@ -143,13 +143,13 @@ pub(crate) struct SchemeStyles {
     /// `part_rings[role.index()][variant.index()]`: the ring the part a role's cell reads states
     /// of its own, which the install plugin paints in place of `focus_ring` round a widget in
     /// that cell's scope.
-    pub(crate) part_rings: [[crate::plugin::PartRings; 4]; 25],
+    pub(crate) part_rings: [[crate::plugin::PartRings; 4]; 26],
     /// What [`ThemeAtlas::menu_bar_modifier`] writes over the `Role::Menu` cell.
     pub(crate) menu_bar: crate::style::roles::MenuBarTitles,
 }
 
 impl SchemeStyles {
-    /// The cell of a role in a variant. The indices are below 25 and 4 by construction
+    /// The cell of a role in a variant. The indices are below 26 and 4 by construction
     /// (`ROLES`, `VARIANTS`); the base style is the fallback the lint-free `get` needs, never
     /// reached.
     pub(crate) fn cell(&self, role: Role, variant: RoleVariant) -> &Arc<egui::Style> {
@@ -160,7 +160,7 @@ impl SchemeStyles {
     }
 
     /// The rings of a role's part in a variant ([`SchemeStyles::part_rings`]); the indices are
-    /// below 25 and 4 by construction, and the scheme's ring is the fallback the lint-free `get`
+    /// below 26 and 4 by construction, and the scheme's ring is the fallback the lint-free `get`
     /// needs, never reached.
     pub(crate) fn part_rings(&self, role: Role, variant: RoleVariant) -> crate::plugin::PartRings {
         self.part_rings

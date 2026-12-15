@@ -23,6 +23,7 @@ use crate::{Note, PanelSide, Surface};
 
 /// One surface's reads: its fill, its outline's colour, width and where it lies, its corner
 /// radius, its padding, whether it casts a shadow, and the shadow where the theme states one.
+#[derive(Clone, Copy)]
 pub(crate) struct SurfaceSource {
     pub fill: Option<Rgba>,
     pub stroke: Option<Rgba>,
@@ -32,6 +33,45 @@ pub(crate) struct SurfaceSource {
     pub padding: Sides,
     pub shadow: bool,
     pub drop: Option<DropShadow>,
+}
+
+impl SurfaceSource {
+    /// This surface, each property it does not state `other`'s: the fill, the line's colour
+    /// (with where it lies), its width, the corners, each side of the padding, and the shadow
+    /// (a surface states its shadow where it has a drop shadow or states that it has none).
+    pub(crate) fn or(self, other: Self) -> Self {
+        let (stroke, align) = match self.stroke {
+            Some(c) => (Some(c), self.align),
+            None => (other.stroke, other.align),
+        };
+        let mut padding = self.padding;
+        for ((value, path), (other_value, other_path)) in padding
+            .values
+            .iter_mut()
+            .zip(padding.paths.iter_mut())
+            .zip(other.padding.values.iter().zip(other.padding.paths))
+        {
+            if value.is_none() {
+                *value = *other_value;
+                *path = other_path;
+            }
+        }
+        let (shadow, drop) = if self.drop.is_some() || !self.shadow {
+            (self.shadow, self.drop)
+        } else {
+            (other.shadow, other.drop)
+        };
+        Self {
+            fill: self.fill.or(other.fill),
+            stroke,
+            width: self.width.or(other.width),
+            align,
+            radius: self.radius.or(other.radius),
+            padding,
+            shadow,
+            drop,
+        }
+    }
 }
 
 /// Every surface frame's reads.

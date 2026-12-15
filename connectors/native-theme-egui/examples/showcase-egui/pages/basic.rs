@@ -1192,7 +1192,7 @@ fn drop_down(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &m
     let combo = demo::scoped_popup(
         reg,
         ui,
-        Role::ComboBox,
+        (Role::ComboBox, Role::ComboBoxList),
         normal,
         "ComboBox",
         |ui, modifier, row, reg| {

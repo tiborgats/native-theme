@@ -9,7 +9,8 @@
 /// reaches it through [`text_area_margin`](crate::text_area_margin) and
 /// [`text_area_frame`](crate::text_area_frame); a `RadioButton` is drawn in its
 /// scope's cell; a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own
-/// fields.
+/// fields. And `ComboBoxList`, the open list of `combo_box`, which egui styles apart from the
+/// field (`ComboBox::popup_style`).
 /// When native-theme grows a widget, this enum grows one variant and `mapping.toml`
 /// grows one section; nothing else in this crate's API changes.
 ///
@@ -78,6 +79,13 @@ pub enum Role {
     Expander,
     /// The link: `ResolvedTheme::link`.
     Link,
+    /// The open list of a combo box: `ResolvedTheme::combo_box`'s `list` and `item`, for
+    /// `ComboBox::popup_style`. Its frame is `combo_box.list`'s, each property the menu's panel's,
+    /// then the popover's, where the list states none; where the theme states the list or its
+    /// item, a row has no gap to the next, the padding `combo_box.row_padding`, the hovered and
+    /// pressed look of `combo_box.item` and the text of `list.item_label`, and a chosen row the
+    /// hovered row's fill.
+    ComboBoxList,
 }
 
 /// Which appearance of a [`Role`] to use.
@@ -210,7 +218,7 @@ pub enum TextRole {
 }
 
 /// Every `Role`, in declaration order: the layout of the atlas's cells (`SchemeStyles::cells`).
-pub(crate) const ROLES: [Role; 25] = [
+pub(crate) const ROLES: [Role; 26] = [
     Role::Window,
     Role::Button,
     Role::Input,
@@ -236,6 +244,7 @@ pub(crate) const ROLES: [Role; 25] = [
     Role::Card,
     Role::Expander,
     Role::Link,
+    Role::ComboBoxList,
 ];
 
 impl Role {
@@ -248,7 +257,8 @@ impl Role {
 
     /// The stable identifier used in `mapping.toml` and the generated `src/mapping.md`, e.g.
     /// `"combo_box"`. Equals the corresponding
-    /// [`ResolvedTheme`](native_theme::ResolvedTheme) field name.
+    /// [`ResolvedTheme`](native_theme::ResolvedTheme) field name; `ComboBoxList`'s is the model's
+    /// path of the part, `combo_box.list`.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -277,6 +287,7 @@ impl Role {
             Self::Card => "card",
             Self::Expander => "expander",
             Self::Link => "link",
+            Self::ComboBoxList => "combo_box.list",
         }
     }
 
@@ -445,6 +456,14 @@ mod tests {
         ),
     ];
 
+    /// The roles of a part of a widget field rather than of the field, each with its field and
+    /// the reason it is a role of its own.
+    const ROLES_OF_A_PART: [(Role, &str, &str); 1] = [(
+        Role::ComboBoxList,
+        "combo_box",
+        "egui styles a combo box's open list apart from its field (`ComboBox::popup_style`)",
+    )];
+
     /// §4.4: exactly one `Role` per widget field of the 0.8.0 `ResolvedTheme`, and `key()` is
     /// that field's name; a widget field with no role is one of [`WIDGETS_WITHOUT_A_ROLE`],
     /// with the cell that draws it, so a widget the model gains fails here until it has a
@@ -473,10 +492,31 @@ mod tests {
             .copied()
             .filter(|k| !GLOBAL_FIELDS.contains(k) && !without.contains(k))
             .collect();
-        let keys: BTreeSet<&str> = Role::all().iter().map(|r| r.key()).collect();
+        let parts: BTreeSet<Role> = ROLES_OF_A_PART.iter().map(|(r, _, _)| *r).collect();
+        let keys: BTreeSet<&str> = Role::all()
+            .iter()
+            .filter(|r| !parts.contains(r))
+            .map(|r| r.key())
+            .collect();
         assert_eq!(keys, fields);
-        assert_eq!(Role::all().len(), 25);
-        assert_eq!(keys.len(), 25, "keys are distinct");
+        for (role, field, reason) in ROLES_OF_A_PART {
+            assert!(
+                keys.contains(field),
+                "{field} is a widget field with a role"
+            );
+            let part = role
+                .key()
+                .strip_prefix(field)
+                .and_then(|p| p.strip_prefix('.'));
+            assert!(
+                part.is_some_and(|p| !p.is_empty() && !p.contains('.')),
+                "{role:?}'s key is `{field}.<part>`"
+            );
+            assert!(!reason.is_empty(), "{role:?} has its reason");
+        }
+        let all_keys: BTreeSet<&str> = Role::all().iter().map(|r| r.key()).collect();
+        assert_eq!(Role::all().len(), 26);
+        assert_eq!(all_keys.len(), 26, "keys are distinct");
         for (i, r) in Role::all().iter().enumerate() {
             assert_eq!(r.index(), i, "{r:?}");
             assert_eq!(ROLES[i], *r);

@@ -141,7 +141,7 @@ pub(crate) fn show(
         demo::scoped_popup(
             reg,
             ui,
-            Role::ComboBox,
+            (Role::ComboBox, Role::ComboBoxList),
             normal,
             "ComboBox",
             |ui, modifier, row, reg| {
@@ -165,7 +165,7 @@ pub(crate) fn show(
         demo::scoped_popup(
             reg,
             ui,
-            Role::ComboBox,
+            (Role::ComboBox, Role::ComboBoxList),
             RoleVariant::Disabled,
             "ComboBox (disabled)",
             |ui, modifier, _, _| {

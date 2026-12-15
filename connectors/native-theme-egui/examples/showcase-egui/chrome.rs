@@ -1525,7 +1525,7 @@ fn setting<T: Clone + PartialEq>(
     let combo = demo::scoped_popup(
         registry,
         ui,
-        Role::ComboBox,
+        (Role::ComboBox, Role::ComboBoxList),
         RoleVariant::Normal,
         setting.kind,
         |ui, modifier, row, registry| {

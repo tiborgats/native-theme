@@ -2246,7 +2246,7 @@ mod t18_accessors {
             Role::SegmentedControl => ("segmented_control", "label", true),
             Role::Expander => ("expander", "header_label", true),
             Role::Link => ("link", "label", true),
-            Role::List => ("list", "item_label", true),
+            Role::List | Role::ComboBoxList => ("list", "item_label", true),
             Role::Dialog => ("dialog", "body", false),
             Role::Window
             | Role::Scrollbar
@@ -2521,7 +2521,11 @@ mod t18_accessors {
         let mut expected = Vec::new();
         for (i, role) in Role::all().iter().enumerate() {
             let weight = 100 + u16::try_from(i)?;
-            if let Some(patch) = role_text_patch(*role, "weight", &weight.to_string()) {
+            if *role == Role::ComboBoxList {
+                // the list's rows draw `list.item_label`, `Role::List`'s text
+                let list = 100 + u16::try_from(Role::List.index())?;
+                expected.push((*role, Some(list)));
+            } else if let Some(patch) = role_text_patch(*role, "weight", &weight.to_string()) {
                 patches.push(patch);
                 expected.push((*role, Some(weight)));
             } else if reads_the_defaults_font(*role) {
@@ -3364,7 +3368,7 @@ mod t13_accessibility {
     /// unscaled atlas's, and the base style's five are exactly the scaled theme's own (`mapping::
     /// build::base_source`: `typography.caption`, `.body`, `.monospace`, `button.label(NONE)`,
     /// `typography.headline`, the last two over the body), so the connector scales nothing again.
-    /// `all_styles` lists both atlases in one order: the base and the 25 × 3 cells per scheme.
+    /// `all_styles` lists both atlases in one order: the base and the 26 × 3 cells per scheme.
     #[test]
     fn t13a_every_text_size_is_scaled() -> TestResult {
         for &preset in Preset::ALL {
@@ -3527,8 +3531,10 @@ mod t13_accessibility {
     /// height, `spacing.extra_text_line_spacing` (§6.15) and the `Role::Slider` cells' `expansion`
     /// (§6.6), and the `Role::Menu`, `Role::List` and `Role::Expander` cells' vertical
     /// `button_padding`, which a stated row or header height narrows at a text scale of 1 or
-    /// less and leaves the theme's above it (`style::roles::fit_row_padding`), and nothing
-    /// else — in the base styles, the 75 cells and the 11 surface frames (`atlas_diff`), none of
+    /// less and leaves the theme's above it (`style::roles::fit_row_padding`), the
+    /// `Role::ComboBox` cells' `combo_height` and the `Role::ComboBoxList` cells'
+    /// `interact_size.y`, which count a list's rows of Body text (`style::roles::list_row`), and
+    /// nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
     fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
@@ -3544,16 +3550,22 @@ mod t13_accessibility {
                     Location::Cell(_, Role::Menu | Role::List | Role::Expander, _)
                 );
                 let is_frame = matches!(location, Location::Frame(..));
-                let allowed = !is_frame
-                    && ((path.starts_with("text_styles[") && path.ends_with(".size"))
-                        || path == "override_font_id.size"
-                        || path == "animation_time"
-                        || path.starts_with("scroll_animation.")
-                        || path == "spacing.extra_text_line_spacing"
-                        || (is_slider
-                            && path.starts_with("visuals.widgets.")
-                            && path.ends_with(".expansion"))
-                        || (is_row && path == "spacing.button_padding.y"));
+                let is_list_rows = match location {
+                    Location::Cell(_, Role::ComboBox, _) => path == "spacing.combo_height",
+                    Location::Cell(_, Role::ComboBoxList, _) => path == "spacing.interact_size.y",
+                    _ => false,
+                };
+                let allowed = is_list_rows
+                    || !is_frame
+                        && ((path.starts_with("text_styles[") && path.ends_with(".size"))
+                            || path == "override_font_id.size"
+                            || path == "animation_time"
+                            || path.starts_with("scroll_animation.")
+                            || path == "spacing.extra_text_line_spacing"
+                            || (is_slider
+                                && path.starts_with("visuals.widgets.")
+                                && path.ends_with(".expansion"))
+                            || (is_row && path == "spacing.button_padding.y"));
                 assert!(allowed, "{key} {location:?}: scaling moved `{path}`");
             }
         }

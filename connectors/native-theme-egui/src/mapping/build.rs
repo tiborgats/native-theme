@@ -18,10 +18,10 @@ use crate::convert::Rgba;
 use crate::plugin::FocusRingSource;
 use crate::style::base::{BaseSource, ButtonStates, DropShadow, Read, Sides};
 use crate::style::cells::{
-    ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, DialogCell, ExpanderCell,
-    InputCell, ListCell, MenuCell, Outline, PanelCell, PanelEdge, ProgressBarCell, ScrollbarCell,
-    SegmentedControlCell, SeparatorCell, SidebarCell, SliderCell, SpinnerCell, SplitterCell,
-    SwitchCell, TabCell, Text, ToolbarCell,
+    ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, ComboBoxListCell, DialogCell,
+    ExpanderCell, InputCell, ListCell, MenuCell, Outline, PanelCell, PanelEdge, ProgressBarCell,
+    RowLook, ScrollbarCell, SegmentedControlCell, SeparatorCell, SidebarCell, SliderCell,
+    SpinnerCell, SplitterCell, SwitchCell, TabCell, Text, ToolbarCell,
 };
 use crate::style::frames::{FrameSource, SurfaceSource};
 use crate::style::line::LineAlign;
@@ -360,6 +360,10 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             .timings
             .tooltip_show_ms
             .map(|ms| (f64::from(ms) / 1000.0) as f32),
+        tooltip_grace: r
+            .timings
+            .tooltip_reshow_ms
+            .map(|ms| (f64::from(ms) / 1000.0) as f32),
         button: button_states(r, notes),
         thumb: thumb(r, notes),
         title_bar_fill: fill(
@@ -524,6 +528,122 @@ fn menu_outline(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Outline {
         outline.paths[0] = home;
     }
     outline
+}
+
+/// The frame of a menu's popup: `menu.panel(NONE)`, each property and side `popover.panel`'s
+/// where the menu states none (the 0.8.3 spec's E3).
+fn menu_frame(r: &ResolvedTheme, notes: &mut Vec<Note>) -> SurfaceSource {
+    surface(&r.menu.panel(WidgetState::NONE), MENU_PANEL_HOMES, notes).or(surface(
+        &r.popover.panel,
+        POPOVER_PANEL_HOMES,
+        notes,
+    ))
+}
+
+/// The eight homes of `menu.panel(NONE)` [`surface`] names.
+const MENU_PANEL_HOMES: [&str; 8] = [
+    "menu.panel(NONE).fill",
+    "menu.panel(NONE).stroke.width",
+    "menu.panel(NONE).corners",
+    "menu.panel(NONE).padding.top",
+    "menu.panel(NONE).padding.right",
+    "menu.panel(NONE).padding.bottom",
+    "menu.panel(NONE).padding.left",
+    "menu.panel(NONE).shadows",
+];
+
+/// The eight homes of `popover.panel` [`surface`] names.
+const POPOVER_PANEL_HOMES: [&str; 8] = [
+    "popover.panel.fill",
+    "popover.panel.stroke.width",
+    "popover.panel.corners",
+    "popover.panel.padding.top",
+    "popover.panel.padding.right",
+    "popover.panel.padding.bottom",
+    "popover.panel.padding.left",
+    "popover.panel.shadows",
+];
+
+/// The open list of a drop-down (the 0.8.3 spec's E3): `combo_box.list(NONE)` alone, and its
+/// frame, each property and side `menu.panel`'s, then `popover.panel`'s, where the list states
+/// none; the current row's look, `combo_box.item(HOVER)`, pressed `(HOVER|PRESSED)`, each
+/// property where a rule states it for the state (kde-more.md K132); the padding
+/// `combo_box.row_padding`, else `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
+fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell {
+    use WidgetState as S;
+    let cb = &r.combo_box;
+    let list = cb.list(S::NONE);
+    let own = surface(
+        &list,
+        [
+            "combo_box.list(NONE).fill",
+            "combo_box.list(NONE).stroke.width",
+            "combo_box.list(NONE).corners",
+            "combo_box.list(NONE).padding.top",
+            "combo_box.list(NONE).padding.right",
+            "combo_box.list(NONE).padding.bottom",
+            "combo_box.list(NONE).padding.left",
+            "combo_box.list(NONE).shadows",
+        ],
+        notes,
+    );
+    let frame = own.or(menu_frame(r, notes));
+    let mut look = |item: &PartStyle, homes: [&'static str; 3]| {
+        let [fill_home, width_home, corners_home] = homes;
+        RowLook {
+            fill: state_fill_at(item, fill_home, notes),
+            line: state_line(item, width_home, notes),
+            radius: if item.from_state.contains(PartStated::CORNERS) {
+                radius_at(item, corners_home, notes)
+            } else {
+                None
+            },
+        }
+    };
+    let hovered = look(
+        &cb.item(S::HOVER),
+        [
+            "combo_box.item(HOVER).fill",
+            "combo_box.item(HOVER).stroke.width",
+            "combo_box.item(HOVER).corners",
+        ],
+    );
+    let pressed = look(
+        &cb.item(S::HOVER | S::PRESSED),
+        [
+            "combo_box.item(HOVER|PRESSED).fill",
+            "combo_box.item(HOVER|PRESSED).stroke.width",
+            "combo_box.item(HOVER|PRESSED).corners",
+        ],
+    );
+    let padding = match cb.row_padding {
+        Some(e) => Sides {
+            values: [Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)],
+            paths: [
+                "combo_box.row_padding.top",
+                "combo_box.row_padding.right",
+                "combo_box.row_padding.bottom",
+                "combo_box.row_padding.left",
+            ],
+        },
+        None => sides(
+            &r.list.row(S::NONE),
+            [
+                "list.row(NONE).padding.top",
+                "list.row(NONE).padding.right",
+                "list.row(NONE).padding.bottom",
+                "list.row(NONE).padding.left",
+            ],
+        ),
+    };
+    ComboBoxListCell {
+        own,
+        frame,
+        hovered,
+        pressed,
+        padding,
+        max_rows: cb.max_rows,
+    }
 }
 
 /// The sides, top, right, bottom and left, a panel's separator line may lie on: the side egui
@@ -776,15 +896,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             // a height the item is held to is a row height; a least height alone, a floor
             row_height: item.max_size[1].map(|v| (v, "menu.item(NONE).max_size[1]")),
             min_row_height: item.min_size[1].map(|v| (v, "menu.item(NONE).min_size[1]")),
-            panel_padding: sides(
-                &m.panel(S::NONE),
-                [
-                    "menu.panel(NONE).padding.top",
-                    "menu.panel(NONE).padding.right",
-                    "menu.panel(NONE).padding.bottom",
-                    "menu.panel(NONE).padding.left",
-                ],
-            ),
+            frame: menu_frame(r, notes),
             icon_gap: Some((m.icon_text_gap, "menu.icon_text_gap")),
             size: size(&m.item_label(S::NONE), "menu.item_label(NONE).size_px"),
         },
@@ -1206,6 +1318,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             ),
             disabled_opacity: opacity_at(cb.disabled_opacity, "combo_box.disabled_opacity"),
         },
+        combo_box_list: combo_box_list(r, notes),
         segmented_control: SegmentedControlCell {
             fill: [
                 fill_at(&sc_track, "segmented_control.track(NONE).fill", notes),

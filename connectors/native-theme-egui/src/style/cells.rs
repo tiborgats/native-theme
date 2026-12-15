@@ -3,6 +3,7 @@
 //! `mapping::build::cell_source` fills it from the 0.8.0 model's homes.
 
 use super::base::{ButtonStates, Read, Sides};
+use super::frames::SurfaceSource;
 use super::line::LineAlign;
 use super::states::{Edge, StateLine};
 use crate::convert::{Rgba, padding_with_line};
@@ -59,9 +60,37 @@ pub(crate) struct MenuCell {
     pub padding: Sides,
     pub row_height: Read<f32>,
     pub min_row_height: Read<f32>,
-    pub panel_padding: Sides,
+    /// The popup's frame: `menu.panel(NONE)`'s line, corners and padding, each property and
+    /// side `popover.panel`'s where the menu states none.
+    pub frame: SurfaceSource,
     pub icon_gap: Read<f32>,
     pub size: Read<f32>,
+}
+
+/// One state of a list's row: its fill, its line and its corners, each where stated.
+#[derive(Clone, Copy)]
+pub(crate) struct RowLook {
+    pub fill: Read<Rgba>,
+    pub line: Option<StateLine>,
+    pub radius: Read<f32>,
+}
+
+/// The open list of a drop-down (`Role::ComboBoxList`).
+pub(crate) struct ComboBoxListCell {
+    /// `combo_box.list(NONE)` alone, whose fill and shadow the list takes where it states them.
+    pub own: SurfaceSource,
+    /// Its line, corners and padding: `combo_box.list(NONE)`'s, each property and side
+    /// `menu.panel(NONE)`'s, then `popover.panel`'s, where the list states none.
+    pub frame: SurfaceSource,
+    /// The current row: `combo_box.item(HOVER)`.
+    pub hovered: RowLook,
+    /// The current row pressed: `combo_box.item(HOVER|PRESSED)`.
+    pub pressed: RowLook,
+    /// From a row's outer edge to its text: `combo_box.row_padding`, else `list.row(NONE)`'s
+    /// padding, each side.
+    pub padding: Sides,
+    /// `combo_box.max_rows`.
+    pub max_rows: Option<u32>,
 }
 
 pub(crate) struct InputCell {
@@ -320,6 +349,7 @@ pub(crate) struct CellSource {
     pub switch: SwitchCell,
     pub spinner: SpinnerCell,
     pub combo_box: ComboBoxCell,
+    pub combo_box_list: ComboBoxListCell,
     pub segmented_control: SegmentedControlCell,
     pub expander: ExpanderCell,
     pub link: Text,

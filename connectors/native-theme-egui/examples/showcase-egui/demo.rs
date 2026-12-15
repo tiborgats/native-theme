@@ -646,13 +646,14 @@ pub(crate) fn scoped_container(
 }
 
 /// A widget in `role`'s scope whose popup is an `Area` the scope does not reach (§1.5) — a
-/// `ComboBox`: the closure gets the same role's modifier for `ComboBox::popup_style`
-/// (`egui/src/containers/combo_box.rs:199`), and the seam as `Applied` for the popup's rows; one
-/// role seam, applied twice and recorded with the widget and each row.
+/// `ComboBox`: the closure gets the `popup` role's modifier for `ComboBox::popup_style`
+/// (`egui/src/containers/combo_box.rs:199`), and that seam as `Applied` for the popup's rows;
+/// the widget is recorded with both seams, as the drop-down's cell sizes its list
+/// (`spacing.combo_height`) and the list's cell draws it, each row with the popup's.
 pub(crate) fn scoped_popup(
     reg: &mut Registry,
     ui: &mut egui::Ui,
-    role: Role,
+    (role, popup): (Role, Role),
     variant: RoleVariant,
     kind: &'static str,
     add: impl FnOnce(
@@ -662,14 +663,17 @@ pub(crate) fn scoped_popup(
         &mut Registry,
     ) -> egui::Response,
 ) -> egui::Response {
-    let modifier = role_modifier(ui, role, variant);
-    let applied = Applied(Seam::Role(role, variant));
+    let modifier = role_modifier(ui, popup, variant);
+    let applied = Applied(Seam::Role(popup, variant));
     let response = ui
         .native_scope(role, variant, |ui| add(ui, modifier, applied, reg))
         .inner;
     reg.record(
         &response,
-        info(kind, vec![Seam::Role(role, variant)]),
+        info(
+            kind,
+            vec![Seam::Role(role, variant), Seam::Role(popup, variant)],
+        ),
         false,
     );
     response

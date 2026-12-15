@@ -204,6 +204,7 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
         "layout.border_width" => put!(r.layout.border_width, v),
         "layout.shadow_enabled" => put!(r.layout.shadow_enabled, v),
         "timings.tooltip_show_ms" => put!(r.timings.tooltip_show_ms, v),
+        "timings.tooltip_reshow_ms" => put!(r.timings.tooltip_reshow_ms, v),
         "typography.line_height_multiplier" => put!(r.typography.line_height_multiplier, v),
         _ => {
             let Some(("typography", rest)) = field.split_once('.') else {
@@ -372,9 +373,24 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
         });
     }
     // a colour role (`colors.caret`, `colors.window.background`), a static widget's part
-    // (`tooltip.panel.padding.top`) or a widget's direct metric (`button.disabled_opacity`)
+    // (`tooltip.panel.padding.top`) or a widget's direct metric (`button.disabled_opacity`,
+    // `combo_box.row_padding.top`, a side of four the patch states whole)
+    let sides = |v: &serde_json::Value| {
+        v.is_null()
+            || v.as_object().is_some_and(|o| {
+                o.len() == 4
+                    && ["top", "right", "bottom", "left"]
+                        .iter()
+                        .all(|s| o.contains_key(*s))
+            })
+    };
     let depth = if first == "colors" {
         segments.len() - 1
+    } else if segments.len() == 3
+        && ["top", "right", "bottom", "left"].contains(&segments[2])
+        && sides(json_at(&c.json, &segments[..2]))
+    {
+        1
     } else if segments.len() >= 3 {
         2
     } else {
@@ -648,12 +664,13 @@ fn reading(c: &Combination, home: &str) -> Reading {
 }
 
 /// The entry a home is a component of (`menu.item(NONE).stroke` of its `.color`, a part's
-/// `padding` of a side, a size pair of an item), which a patch states whole; the home itself
-/// for any other.
+/// `padding` of a side, `combo_box.row_padding` of a side, a size pair of an item), which a
+/// patch states whole; the home itself for any other.
 fn entry_of(home: &str) -> &str {
     [
         ".stroke.",
         ".padding.",
+        ".row_padding.",
         ".margin.",
         ".min_size[",
         ".max_size[",

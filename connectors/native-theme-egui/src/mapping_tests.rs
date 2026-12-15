@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 120, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 772, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 145, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 797, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,8 +349,9 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 120 rows of [`MODEL_ONLY`] (Foundation 3 UNMAPPABLE, Surfaces 2 SCOPED, Buttons 3
-/// DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 14 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED
+/// the 145 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 3 UNMAPPABLE, Surfaces 4 SCOPED,
+/// Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 30 SCOPED, 6 DERIVED and 1
+/// UNMAPPABLE, Indicators 3 SCOPED
 /// and 7 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
@@ -386,10 +387,10 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 43, 13],
-        [8, 63, 40, 16],
+        [19, 3, 44, 13],
+        [8, 65, 40, 16],
         [17, 101, 38, 79],
-        [3, 60, 35, 27],
+        [3, 76, 41, 27],
         [5, 19, 15, 31],
         [0, 84, 33, 20],
     ];
@@ -594,6 +595,10 @@ pub(crate) fn no_row_write(role: Role, variant: RoleVariant, path: &str) -> bool
         || (matches!(role, Role::Menu | Role::List | Role::Toolbar)
             && variant == RoleVariant::Normal
             && path == "spacing.interact_size.y")
+        // the 0.8.3 spec's E3: a drop-down's rows have no margin (`style::roles::combo_box_list`)
+        || (role == Role::ComboBoxList
+            && variant == RoleVariant::Normal
+            && path == "spacing.item_spacing.y")
         // 0.8.0 spec §10, rule 0: the status bar's cell writes its hovered and pressed text colour
         // egui's own, its label having no state homes, so it never carries the base style's
         || (role == Role::StatusBar
@@ -1384,7 +1389,12 @@ const HOMES: &[&str] = &[
 /// (`marks::shape`, the 0.8.3 spec's E12), unmappable widgets-crate; and the seven of a slider's
 /// tick mark it draws (`Slider::ticks`, `RangeSlider::ticks`, E6): its fill at rest, passed,
 /// disabled and both, its width and its margin on each side of a horizontal rail, unmappable
-/// widgets-crate, egui drawing no tick marks. Each row has no `leaf` and notes why.
+/// widgets-crate, egui drawing no tick marks; and the twenty-five of a popup's frame and the
+/// drop-down's open list the 0.8.3 spec's E3 reads (`Role::Menu`'s and `Role::ComboBoxList`'s
+/// cells, `combo_height`, the grace time): the menu panel's line, colour and width, the list's
+/// fill, line, corners, shadows and padding on each side, the current row's fill, line and
+/// corners hovered and pressed, the rows' padding on each side, the rows the list shows, and
+/// the reshow window. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1506,4 +1516,29 @@ const MODEL_ONLY: &[&str] = &[
     "slider.tick(NONE).min_size[0]",
     "slider.tick(NONE; orientation=Horizontal).margin.bottom",
     "slider.tick(NONE; orientation=Horizontal).margin.top",
+    "menu.panel(NONE).stroke.color",
+    "menu.panel(NONE).stroke.width",
+    "combo_box.item(HOVER).corners",
+    "combo_box.item(HOVER).fill",
+    "combo_box.item(HOVER).stroke.color",
+    "combo_box.item(HOVER).stroke.width",
+    "combo_box.item(HOVER|PRESSED).corners",
+    "combo_box.item(HOVER|PRESSED).fill",
+    "combo_box.item(HOVER|PRESSED).stroke.color",
+    "combo_box.item(HOVER|PRESSED).stroke.width",
+    "combo_box.list(NONE).corners",
+    "combo_box.list(NONE).fill",
+    "combo_box.list(NONE).padding.bottom",
+    "combo_box.list(NONE).padding.left",
+    "combo_box.list(NONE).padding.right",
+    "combo_box.list(NONE).padding.top",
+    "combo_box.list(NONE).shadows",
+    "combo_box.list(NONE).stroke.color",
+    "combo_box.list(NONE).stroke.width",
+    "combo_box.max_rows",
+    "combo_box.row_padding.bottom",
+    "combo_box.row_padding.left",
+    "combo_box.row_padding.right",
+    "combo_box.row_padding.top",
+    "timings.tooltip_reshow_ms",
 ];

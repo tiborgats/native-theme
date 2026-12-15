@@ -268,6 +268,7 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["spacing", "icon_spacing"] => Val::F32(sp.icon_spacing),
         ["spacing", "slider_rail_height"] => Val::F32(sp.slider_rail_height),
         ["spacing", "combo_width"] => Val::F32(sp.combo_width),
+        ["spacing", "combo_height"] => Val::F32(sp.combo_height),
         ["spacing", "tooltip_width"] => Val::F32(sp.tooltip_width),
         ["spacing", "extra_text_line_spacing"] => Val::F32(sp.extra_text_line_spacing),
         ["spacing", "scroll", "bar_width"] => Val::F32(sp.scroll.bar_width),
@@ -309,6 +310,7 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         }
         ["animation_time"] => Val::F32(style.animation_time),
         ["interaction", "tooltip_delay"] => Val::F32(style.interaction.tooltip_delay),
+        ["interaction", "tooltip_grace_time"] => Val::F32(style.interaction.tooltip_grace_time),
         _ => return None,
     })
 }
@@ -998,6 +1000,34 @@ fn with_line(sides: [Option<f32>; 4], width: Option<f32>) -> [Option<f32>; 4] {
         Some(width) => convert::padding_with_line(sides, width),
         None => sides.map(|side| side.filter(|v| v.is_finite())),
     }
+}
+
+/// The padding of a row of the drop-down's open list, each side: `combo_box.row_padding` where
+/// stated, else `list.row(NONE)`'s (`mapping::build::combo_box_list`).
+fn list_padding(c: &Combination) -> Result<[Option<f32>; 4], String> {
+    match c.resolved.combo_box.row_padding {
+        Some(e) => Ok([Some(e.top), Some(e.right), Some(e.bottom), Some(e.left)]),
+        None => sides_at(c, "list.row(NONE)"),
+    }
+}
+
+/// The height of a row of the drop-down's open list (`style::roles::list_row`): its top and
+/// bottom padding by §5's pair rule, epaint's Body row and `extra_text_line_spacing`, at least
+/// the base style's `interact_size.y` where no vertical padding is stated.
+fn list_row(c: &Combination) -> Result<Option<f32>, String> {
+    let base = &c.styles().base;
+    let padding = list_padding(c)?;
+    let [top, _, bottom, _] = padding;
+    let Some(text) = c.row_height() else {
+        return Ok(None);
+    };
+    let y = convert::button_padding_outside(base.spacing.button_padding, padding).y;
+    let row = 2.0 * y + text + base.spacing.extra_text_line_spacing;
+    Ok(Some(if top.is_some() || bottom.is_some() {
+        row
+    } else {
+        row.max(base.spacing.interact_size.y)
+    }))
 }
 
 /// The expander's line width as its padding counts it: its container's where the frame is drawn
@@ -1960,11 +1990,137 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 convert::button_padding_outside(inherited_style().spacing.button_padding, items).x,
             ))
         }
-        // E4: the menu panel's inset of its items, a side per panel padding side (`i8`, §7.2)
-        (Some("menu"), "normal", None, p) if p.starts_with("spacing.menu_margin.") => {
-            let side = p.rsplit('.').next().unwrap_or("");
-            number_at(c, &format!("menu.panel(NONE).padding.{side}"))?
-                .map(|v| Val::F32(f32::from(convert::i8_from_f32_saturating(v))))
+        // E4, E3: a popup's frame (`style::roles::popup_frame`), each property the first of the
+        // parts it falls back through that states it — the menu's panel, then the popover's;
+        // the drop-down's list before both: the inset of its items a side per padding side
+        // (`i8`, §7.2), the line's colour and width, the corners
+        (Some(scope @ ("menu" | "combo_box.list")), "normal", None, p)
+            if p.starts_with("spacing.menu_margin.")
+                || p.starts_with("visuals.window_stroke.")
+                || p == "visuals.menu_corner_radius" =>
+        {
+            let parts: &[&str] = if scope == "menu" {
+                &["menu.panel(NONE)", "popover.panel"]
+            } else {
+                &["combo_box.list(NONE)", "menu.panel(NONE)", "popover.panel"]
+            };
+            let property = match p {
+                "visuals.window_stroke.color" => "stroke.color".to_owned(),
+                "visuals.window_stroke.width" => "stroke.width".to_owned(),
+                "visuals.menu_corner_radius" => "corners".to_owned(),
+                _ => format!("padding.{}", p.rsplit('.').next().unwrap_or("")),
+            };
+            let mut first = Native::Null;
+            for part in parts {
+                first = at_home(c, &format!("{part}.{property}"))?;
+                if first != Native::Null {
+                    break;
+                }
+            }
+            match (first, p) {
+                (Native::Null, _) => None,
+                (Native::Color(x), _) => Some(c32(x)),
+                (Native::Number(v), "visuals.menu_corner_radius") => {
+                    let Val::Radius(own) = inherited else {
+                        return Err("a radius sink".to_owned());
+                    };
+                    Some(Val::Radius(convert::to_corner_radius(own, v)))
+                }
+                (Native::Number(v), "visuals.window_stroke.width") => {
+                    Some(Val::F32(convert::clamp_length(v)))
+                }
+                (Native::Number(v), _) => {
+                    Some(Val::F32(f32::from(convert::i8_from_f32_saturating(v))))
+                }
+                (other, _) => return Err(format!("`{p}` from {other:?}")),
+            }
+        }
+        // ---- E3: the drop-down's list (`style::roles::combo_box_list`): its fill and its shadow
+        // where the list states them; its rows' padding, `combo_box.row_padding` else
+        // `list.row(NONE)`'s, each side, by §5's pair rule, and their height where a vertical
+        // padding is stated; the current row's look, `combo_box.item(HOVER)`, pressed
+        // `(HOVER|PRESSED)`, its fill also the chosen row's ----
+        (Some("combo_box.list"), "normal", None, "visuals.window_fill") => {
+            colour_at(c, "combo_box.list(NONE).fill")?.map(c32)
+        }
+        (Some("combo_box.list"), "normal", None, p) if p.starts_with("visuals.popup_shadow.") => {
+            let list = r.combo_box.list(S::NONE);
+            let base = c.styles().base.visuals.popup_shadow;
+            if base == Shadow::NONE || !list.stated.contains(PartStated::SHADOWS) {
+                None
+            } else {
+                let shadow = shadow_of(base, base.color, drop_layer(&list), shadowed(&list));
+                Some(
+                    shadow_field(shadow, p.rsplit('.').next().unwrap_or(""))
+                        .ok_or("a shadow field")?,
+                )
+            }
+        }
+        (
+            Some("combo_box.list"),
+            "normal",
+            None,
+            p @ ("spacing.button_padding.x" | "spacing.button_padding.y"),
+        ) => {
+            let padding = list_padding(c)?;
+            let padding =
+                convert::button_padding_outside(inherited_style().spacing.button_padding, padding);
+            Some(Val::F32(if p.ends_with(".x") {
+                padding.x
+            } else {
+                padding.y
+            }))
+        }
+        (Some("combo_box.list"), "normal", None, "spacing.interact_size.y") => {
+            let [top, _, bottom, _] = list_padding(c)?;
+            if top.is_none() && bottom.is_none() {
+                None
+            } else {
+                list_row(c)?.map(Val::F32)
+            }
+        }
+        (Some("combo_box"), "normal", None, "spacing.combo_height") => {
+            match (r.combo_box.max_rows, list_row(c)?) {
+                (Some(n), Some(row)) => Some(Val::F32(n as f32 * row)),
+                _ => None,
+            }
+        }
+        (Some("combo_box.list"), "normal", None, p)
+            if p.starts_with("visuals.widgets.hovered.")
+                || p.starts_with("visuals.widgets.active.")
+                || p == "visuals.selection.bg_fill" =>
+        {
+            let query = if p.starts_with("visuals.widgets.active.") {
+                "HOVER|PRESSED"
+            } else {
+                "HOVER"
+            };
+            let home = |property: &str| format!("combo_box.item({query}).{property}");
+            match field {
+                "weak_bg_fill" | "bg_fill" | "" => colour_at(c, &home("fill"))?.map(c32),
+                "bg_stroke.color" => match at_home(c, &home("stroke.color"))? {
+                    Native::Color(x) => Some(c32(x)),
+                    Native::Null => {
+                        let part =
+                            part_of(c, &home("stroke.color"))?.ok_or("combo_box.item is a part")?;
+                        (part.from_state.contains(PartStated::STROKE)
+                            && matches!(part.stroke, native_theme::Stroke::None))
+                        .then_some(c32(Color32::TRANSPARENT))
+                    }
+                    other => return Err(format!("`{p}` from {other:?}")),
+                },
+                "bg_stroke.width" => {
+                    number_at(c, &home("stroke.width"))?.map(|w| Val::F32(convert::clamp_length(w)))
+                }
+                "corner_radius" => {
+                    let entry = widget_entry(&inherited_style().visuals.widgets, state)
+                        .ok_or("an entry")?
+                        .corner_radius;
+                    number_at(c, &home("corners"))?
+                        .map(|v| Val::Radius(convert::to_corner_radius(entry, v)))
+                }
+                _ => None,
+            }
         }
         (_, "normal", None, p @ ("spacing.button_padding.x" | "spacing.button_padding.y"))
             if padded_part(scope).is_some() =>
@@ -2000,6 +2156,11 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (None, _, None, "interaction.tooltip_delay") => r
             .timings
             .tooltip_show_ms
+            .map(|ms| Val::F32((f64::from(ms) / 1000.0) as f32)),
+        // E3: the window after a tooltip in which the next one shows without the delay
+        (None, _, None, "interaction.tooltip_grace_time") => r
+            .timings
+            .tooltip_reshow_ms
             .map(|ms| Val::F32((f64::from(ms) / 1000.0) as f32)),
         // ---- the caret's blink: the theme's milliseconds as egui's seconds, written only where
         // the theme states a hidden duration ----

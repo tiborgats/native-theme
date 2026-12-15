@@ -519,7 +519,13 @@ fn global_value(
         Walk::Shape(value) => Ok(shape_value(value)),
         Walk::Missing(at) => {
             let rest = segments.get(at..).unwrap_or_default();
-            if at >= 2 && is_property(&property_path(rest)) {
+            let unstated_field = at >= 1
+                && rest.len() == 1
+                && matches!(
+                    walk(json, segments.get(..at).unwrap_or_default()),
+                    Walk::Found(serde_json::Value::Null, _)
+                );
+            if unstated_field || (at >= 2 && is_property(&property_path(rest))) {
                 Ok(LeafValue::text(NOT_STATED.to_string()))
             } else {
                 return None;
@@ -1633,6 +1639,23 @@ mod tests {
         assert_eq!(
             text(&r, &json, "timings.scrollbar_auto_hide_ms")?,
             NOT_STATED
+        );
+        // a side of a field the theme leaves unstated is not stated; a path past it, no home
+        let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        let adwaita_json = theme_json(&adwaita)?;
+        assert_eq!(adwaita.combo_box.row_padding, None);
+        assert_eq!(
+            text(&adwaita, &adwaita_json, "combo_box.row_padding.bottom")?,
+            NOT_STATED
+        );
+        assert!(
+            home_value(
+                "combo_box.row_padding.bottom.x",
+                &adwaita,
+                &adwaita_json,
+                &as_stated
+            )
+            .is_err()
         );
         Ok(())
     }

@@ -127,6 +127,7 @@ pub(crate) fn line_spacing(line_height: f32, size: f32, row_height: Option<f32>)
 pub(crate) type Read<T> = Option<(T, &'static str)>;
 
 /// Four sides, top, right, bottom, left, each `None` where unstated, with their places.
+#[derive(Clone, Copy)]
 pub(crate) struct Sides {
     pub values: [Option<f32>; 4],
     pub paths: [&'static str; 4],
@@ -185,6 +186,8 @@ pub(crate) struct BaseSource {
     pub widget_gap: Option<f32>,
     /// The tooltip's delay, in egui's seconds.
     pub tooltip_delay: Option<f32>,
+    /// The window after a tooltip in which the next shows without the delay, in egui's seconds.
+    pub tooltip_grace: Option<f32>,
     pub button: ButtonStates,
     /// The scroll bar's thumb at rest, hovered and pressed.
     pub thumb: [Read<Rgba>; 3],
@@ -442,6 +445,11 @@ pub(crate) fn base_style_from(
     // a theme that states no delay keeps egui's own
     if let Some(delay) = src.tooltip_delay {
         s.interaction.tooltip_delay = delay;
+    }
+    // the 0.8.3 spec's E3: egui's window, counted from the last pass a tooltip showed, then
+    // holds the theme's, counted from the moment one was first shown (`native_tooltip`)
+    if let Some(grace) = src.tooltip_grace {
+        s.interaction.tooltip_grace_time = grace;
     }
 
     let b = &src.button;
@@ -902,8 +910,16 @@ mod tests {
                 "{preset:?}: timings.tooltip_show_ms in seconds, else egui's own"
             );
             assert_eq!(
+                s.interaction.tooltip_grace_time,
+                r.timings
+                    .tooltip_reshow_ms
+                    .map_or(own.interaction.tooltip_grace_time, |ms| ms as f32 / 1000.0),
+                "{preset:?}: timings.tooltip_reshow_ms in seconds, else egui's own"
+            );
+            assert_eq!(
                 egui::style::Interaction {
                     tooltip_delay: own.interaction.tooltip_delay,
+                    tooltip_grace_time: own.interaction.tooltip_grace_time,
                     ..s.interaction.clone()
                 },
                 own.interaction,

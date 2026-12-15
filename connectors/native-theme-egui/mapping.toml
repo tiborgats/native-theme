@@ -317,6 +317,10 @@ sinks   = [
   { path = "visuals.popup_shadow.blur" },
   { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "visuals.popup_shadow.color" },
+  { path = "visuals.popup_shadow.offset", scope = "combo_box.list", when = "combo_box.list(NONE) states its shadows (style::roles::combo_box_list)" },
+  { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "combo_box.list(NONE) states its shadows (style::roles::combo_box_list)" },
+  { path = "visuals.popup_shadow.spread", scope = "combo_box.list", when = "combo_box.list(NONE) states its shadows (style::roles::combo_box_list)" },
+  { path = "visuals.popup_shadow.color", scope = "combo_box.list", when = "combo_box.list(NONE) states its shadows (style::roles::combo_box_list)" },
 ]
 note    = "the 0.8.0 build casts the popup shadow under this switch (mapping::build::base_source, popup_shadow), its geometry from menu.panel(NONE).shadows where stated, else popover.panel.shadows"
 probe   = false
@@ -363,6 +367,11 @@ leaf    = "tooltip.show_delay"
 verdict = "derived"
 sinks   = [{ path = "interaction.tooltip_delay" }]
 
+["timings.tooltip_reshow_ms"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown (the 0.8.3 spec's E3)"
+sinks   = [{ path = "interaction.tooltip_grace_time" }]
+
 ["typography.body.color"]
 leaf    = "defaults.font.color"
 verdict  = "unmappable"
@@ -394,6 +403,8 @@ sinks   = [
   { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.item(NONE).max_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
   { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
   { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
 ]
 
 ["typography.body.style"]
@@ -468,6 +479,8 @@ sinks   = [
   { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.item(NONE).max_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
   { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
   { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "the list states its rows' top or bottom padding (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated (style::roles::list_row)" },
 ]
 
 ["typography.monospace.color"]
@@ -931,8 +944,26 @@ sinks   = [
   { path = "visuals.widgets.hovered.corner_radius", scope = "menu", when = "the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)" },
   { path = "visuals.widgets.active.corner_radius", scope = "menu", when = "the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)" },
   { path = "visuals.widgets.open.corner_radius", scope = "menu", when = "the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)" },
+  { path = "visuals.menu_corner_radius", scope = "menu" },
+  { path = "visuals.menu_corner_radius", scope = "combo_box.list", when = "combo_box.list(NONE) states no corners (style::roles::popup_frame)" },
 ]
 probe   = 4.0
+
+["menu.panel(NONE).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no panel line; Popup::show applies the menu's style before Frame::popup strokes the popup with window_stroke (egui-0.38.0 containers/popup.rs, Popup::show; containers/frame.rs, Frame::popup), popover.panel.stroke.color where the menu states none (the 0.8.3 spec's E3)"
+sinks   = [
+  { path = "visuals.window_stroke.color", scope = "menu" },
+  { path = "visuals.window_stroke.color", scope = "combo_box.list", when = "combo_box.list(NONE) states no line colour (style::roles::popup_frame)" },
+]
+
+["menu.panel(NONE).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no panel line; as menu.panel(NONE).stroke.color, its width"
+sinks   = [
+  { path = "visuals.window_stroke.width", scope = "menu" },
+  { path = "visuals.window_stroke.width", scope = "combo_box.list", when = "combo_box.list(NONE) states no line width (style::roles::popup_frame)" },
+]
 
 ["menu.panel(NONE).fill"]
 leaf    = "menu.background_color"
@@ -945,6 +976,7 @@ verdict = "scoped"
 sinks   = [
   { path = "spacing.menu_margin.top", scope = "menu" },
   { path = "spacing.menu_margin.bottom", scope = "menu" },
+  { path = "spacing.menu_margin.bottom", scope = "combo_box.list", when = "combo_box.list(NONE) states no bottom padding (style::roles::popup_frame)" },
 ]
 note    = "as menu.panel_padding_horizontal"
 probe   = 5.0
@@ -955,6 +987,7 @@ verdict = "scoped"
 sinks   = [
   { path = "spacing.menu_margin.left", scope = "menu" },
   { path = "spacing.menu_margin.right", scope = "menu" },
+  { path = "spacing.menu_margin.left", scope = "combo_box.list", when = "combo_box.list(NONE) states no left padding (style::roles::popup_frame)" },
 ]
 note    = "MenuConfig::style styles a menu's and a submenu's popup (egui-0.37.0/src/containers/menu.rs:457, :714), which Popup::show frames with Frame::popup's inner margin, spacing.menu_margin (src/containers/popup.rs:650-651, src/containers/frame.rs:214-220); a popup given no modifier starts from the Context's style"
 probe   = 5.0
@@ -965,6 +998,7 @@ verdict = "scoped"
 sinks   = [
   { path = "spacing.menu_margin.left", scope = "menu" },
   { path = "spacing.menu_margin.right", scope = "menu" },
+  { path = "spacing.menu_margin.right", scope = "combo_box.list", when = "combo_box.list(NONE) states no right padding (style::roles::popup_frame)" },
 ]
 note    = "MenuConfig::style styles a menu's and a submenu's popup (egui-0.37.0/src/containers/menu.rs:457, :714), which Popup::show frames with Frame::popup's inner margin, spacing.menu_margin (src/containers/popup.rs:650-651, src/containers/frame.rs:214-220); a popup given no modifier starts from the Context's style"
 probe   = 5.0
@@ -975,6 +1009,7 @@ verdict = "scoped"
 sinks   = [
   { path = "spacing.menu_margin.top", scope = "menu" },
   { path = "spacing.menu_margin.bottom", scope = "menu" },
+  { path = "spacing.menu_margin.top", scope = "combo_box.list", when = "combo_box.list(NONE) states no top padding (style::roles::popup_frame)" },
 ]
 note    = "as menu.panel_padding_horizontal"
 probe   = 5.0
@@ -1063,7 +1098,11 @@ note      = "per call: menu_bar_modifier, a menu-bar title's hovered, active and
 ["popover.panel.corners"]
 leaf    = "popover.border.corner_radius"
 verdict = "scoped"
-sinks   = [{ path = "corner_radius", surface = "popover" }]
+sinks   = [
+  { path = "corner_radius", surface = "popover" },
+  { path = "visuals.menu_corner_radius", scope = "menu", when = "menu.panel(NONE) states no corners (style::roles::popup_frame)" },
+  { path = "visuals.menu_corner_radius", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states corners (style::roles::popup_frame)" },
+]
 
 ["popover.panel.fill"]
 leaf    = "popover.background_color"
@@ -1076,22 +1115,38 @@ sinks   = [
 ["popover.panel.padding.bottom"]
 leaf    = "popover.border.padding.bottom"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.bottom", surface = "popover" }]
+sinks   = [
+  { path = "inner_margin.bottom", surface = "popover" },
+  { path = "spacing.menu_margin.bottom", scope = "menu", when = "menu.panel(NONE) states no bottom padding (style::roles::popup_frame)" },
+  { path = "spacing.menu_margin.bottom", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states a bottom padding (style::roles::popup_frame)" },
+]
 
 ["popover.panel.padding.left"]
 leaf    = "popover.border.padding.left"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.left", surface = "popover" }]
+sinks   = [
+  { path = "inner_margin.left", surface = "popover" },
+  { path = "spacing.menu_margin.left", scope = "menu", when = "menu.panel(NONE) states no left padding (style::roles::popup_frame)" },
+  { path = "spacing.menu_margin.left", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states a left padding (style::roles::popup_frame)" },
+]
 
 ["popover.panel.padding.right"]
 leaf    = "popover.border.padding.right"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.right", surface = "popover" }]
+sinks   = [
+  { path = "inner_margin.right", surface = "popover" },
+  { path = "spacing.menu_margin.right", scope = "menu", when = "menu.panel(NONE) states no right padding (style::roles::popup_frame)" },
+  { path = "spacing.menu_margin.right", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states a right padding (style::roles::popup_frame)" },
+]
 
 ["popover.panel.padding.top"]
 leaf    = "popover.border.padding.top"
 verdict = "scoped"
-sinks   = [{ path = "inner_margin.top", surface = "popover" }]
+sinks   = [
+  { path = "inner_margin.top", surface = "popover" },
+  { path = "spacing.menu_margin.top", scope = "menu", when = "menu.panel(NONE) states no top padding (style::roles::popup_frame)" },
+  { path = "spacing.menu_margin.top", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states a top padding (style::roles::popup_frame)" },
+]
 
 ["popover.panel.shadows"]
 leaf    = "popover.border.shadow_enabled"
@@ -1111,12 +1166,20 @@ probe   = []
 ["popover.panel.stroke.color"]
 leaf    = "popover.border.color"
 verdict = "scoped"
-sinks   = [{ path = "stroke.color", surface = "popover" }]
+sinks   = [
+  { path = "stroke.color", surface = "popover" },
+  { path = "visuals.window_stroke.color", scope = "menu", when = "menu.panel(NONE) states no line colour (style::roles::popup_frame)" },
+  { path = "visuals.window_stroke.color", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states a line colour (style::roles::popup_frame)" },
+]
 
 ["popover.panel.stroke.width"]
 leaf    = "popover.border.line_width"
 verdict = "scoped"
-sinks   = [{ path = "stroke.width", surface = "popover" }]
+sinks   = [
+  { path = "stroke.width", surface = "popover" },
+  { path = "visuals.window_stroke.width", scope = "menu", when = "menu.panel(NONE) states no line width (style::roles::popup_frame)" },
+  { path = "visuals.window_stroke.width", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states a line width (style::roles::popup_frame)" },
+]
 
 ["popover.text.color"]
 leaf    = "popover.font.color"
@@ -3209,6 +3272,148 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed trigger's text (mapping::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "combo_box" }]
 
+["combo_box.item(HOVER).corners"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row's corners in the open list (Role::ComboBoxList; the 0.8.3 spec's E3), where a rule states them for HOVER"
+sinks   = [
+  { path = "visuals.widgets.hovered.corner_radius", scope = "combo_box.list" },
+  { path = "visuals.widgets.active.corner_radius", scope = "combo_box.list", when = "no rule states the corners for PRESSED apart" },
+]
+
+["combo_box.item(HOVER).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row's fill in the open list, and a chosen row's at rest, which egui's selected Button takes from selection.bg_fill (egui-0.38.0 theme/default_style.rs, StyleProvider<ButtonStyle>; the 0.8.3 spec's E3)"
+sinks   = [
+  { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box.list" },
+  { path = "visuals.widgets.hovered.bg_fill", scope = "combo_box.list" },
+  { path = "visuals.selection.bg_fill", scope = "combo_box.list" },
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box.list", when = "no rule states the fill for PRESSED apart" },
+  { path = "visuals.widgets.active.bg_fill", scope = "combo_box.list", when = "no rule states the fill for PRESSED apart" },
+]
+
+["combo_box.item(HOVER).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row's outline in the open list, transparent for a line stated as none (the 0.8.3 spec's E3)"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "combo_box.list" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box.list", when = "no rule states the line for PRESSED apart" },
+]
+
+["combo_box.item(HOVER).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; as combo_box.item(HOVER).stroke.color, its width"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "combo_box.list" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list", when = "no rule states the line for PRESSED apart" },
+]
+
+["combo_box.item(HOVER|PRESSED).corners"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
+sinks   = [{ path = "visuals.widgets.active.corner_radius", scope = "combo_box.list" }]
+
+["combo_box.item(HOVER|PRESSED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
+sinks   = [
+  { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box.list" },
+  { path = "visuals.widgets.active.bg_fill", scope = "combo_box.list" },
+]
+
+["combo_box.item(HOVER|PRESSED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
+sinks   = [{ path = "visuals.widgets.active.bg_stroke.color", scope = "combo_box.list" }]
+
+["combo_box.item(HOVER|PRESSED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
+sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).corners"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; ComboBox::popup_style styles the list's popup, which Popup::show frames with Frame::popup (egui-0.38.0 containers/combo_box.rs, combo_box_dyn; containers/frame.rs, Frame::popup); menu.panel(NONE)'s, then popover.panel's, where the list states none (the 0.8.3 spec's E3)"
+sinks   = [{ path = "visuals.menu_corner_radius", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's popup fill, the menu's (the base style's window_fill) where the list states none (the 0.8.3 spec's E3)"
+sinks   = [{ path = "visuals.window_fill", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).padding.bottom"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's inset of its rows, negative where the rows reach over the line (kde-more.md K131), menu.panel(NONE)'s, then popover.panel's, where the list states none (the 0.8.3 spec's E3)"
+sinks   = [{ path = "spacing.menu_margin.bottom", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).padding.left"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: as combo_box.list(NONE).padding.bottom, its left side"
+sinks   = [{ path = "spacing.menu_margin.left", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).padding.right"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: as combo_box.list(NONE).padding.bottom, its right side"
+sinks   = [{ path = "spacing.menu_margin.right", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).padding.top"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: as combo_box.list(NONE).padding.bottom, its top side"
+sinks   = [{ path = "spacing.menu_margin.top", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).shadows"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's popup shadow, its first outset layer, none where it states only inset ones, under layout.shadow_enabled; the menu's (the base style's popup_shadow) where the list states none (the 0.8.3 spec's E3)"
+sinks   = [
+  { path = "visuals.popup_shadow.offset", scope = "combo_box.list" },
+  { path = "visuals.popup_shadow.blur", scope = "combo_box.list" },
+  { path = "visuals.popup_shadow.spread", scope = "combo_box.list", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "visuals.popup_shadow.color", scope = "combo_box.list" },
+]
+
+["combo_box.list(NONE).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's popup line, menu.panel(NONE)'s, then popover.panel's, where the list states none (the 0.8.3 spec's E3)"
+sinks   = [{ path = "visuals.window_stroke.color", scope = "combo_box.list" }]
+
+["combo_box.list(NONE).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: as combo_box.list(NONE).stroke.color, its width"
+sinks   = [{ path = "visuals.window_stroke.width", scope = "combo_box.list" }]
+
+["combo_box.max_rows"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list height; the open list's greatest height, ComboBox's combo_height (egui-0.38.0 containers/combo_box.rs, combo_box_dyn), the rows times a row's height: its top and bottom padding, epaint's Body row and extra_text_line_spacing (style::roles::list_row; the 0.8.3 spec's E3)"
+sinks   = [{ path = "spacing.combo_height", scope = "combo_box" }]
+probe   = 4
+
+["combo_box.row_padding.bottom"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; from a row's outer edge to its text (kde-more.md K132), into button_padding by the pair rule, list.row(NONE)'s padding where unstated (the 0.8.3 spec's E3)"
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "combo_box.list" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated" },
+]
+
+["combo_box.row_padding.left"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: as combo_box.row_padding.bottom, its left side"
+sinks   = [{ path = "spacing.button_padding.x", scope = "combo_box.list" }]
+
+["combo_box.row_padding.right"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: as combo_box.row_padding.bottom, its right side"
+sinks   = [{ path = "spacing.button_padding.x", scope = "combo_box.list" }]
+
+["combo_box.row_padding.top"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: as combo_box.row_padding.bottom, its top side"
+sinks   = [
+  { path = "spacing.button_padding.y", scope = "combo_box.list" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated" },
+]
+
 ["input.disabled_opacity"]
 leaf    = "input.disabled_opacity"
 verdict = "scoped"
@@ -3617,25 +3822,41 @@ sinks   = [
 leaf    = "list.border.padding.bottom"
 not_on  = ["kde-breeze"]
 verdict = "scoped"
-sinks   = [{ path = "visuals.table.cell_margin.bottom", scope = "list" }]
+sinks   = [
+  { path = "visuals.table.cell_margin.bottom", scope = "list" },
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+]
 
 ["list.row(NONE).padding.left"]
 leaf    = "list.border.padding.left"
 not_on  = ["kde-breeze"]
 verdict = "scoped"
-sinks   = [{ path = "visuals.table.cell_margin.left", scope = "list" }]
+sinks   = [
+  { path = "visuals.table.cell_margin.left", scope = "list" },
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
+]
 
 ["list.row(NONE).padding.right"]
 leaf    = "list.border.padding.right"
 not_on  = ["kde-breeze"]
 verdict = "scoped"
-sinks   = [{ path = "visuals.table.cell_margin.right", scope = "list" }]
+sinks   = [
+  { path = "visuals.table.cell_margin.right", scope = "list" },
+  { path = "spacing.button_padding.x", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
+]
 
 ["list.row(NONE).padding.top"]
 leaf    = "list.border.padding.top"
 not_on  = ["kde-breeze"]
 verdict = "scoped"
-sinks   = [{ path = "visuals.table.cell_margin.top", scope = "list" }]
+sinks   = [
+  { path = "visuals.table.cell_margin.top", scope = "list" },
+  { path = "spacing.button_padding.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated (mapping::build::combo_box_list), by the pair rule" },
+  { path = "spacing.interact_size.y", scope = "combo_box.list", when = "combo_box.row_padding is unstated: a row as tall as its padding and its Body text (style::roles::list_row)" },
+  { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
+]
 
 ["list.row(NONE; alternate=true).fill"]
 leaf    = "list.alternate_row_background"
@@ -5172,7 +5393,6 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 # can emit and every Frame field of every Surface that no row writes.
 [unwritten]
 "spacing.interact_size.x"    = "no native analogue: a Grid column floor, the DragValue and colour-swatch width (§7.5)"
-"spacing.combo_height"       = "no native leaf states a combo-box maximum height (§5.9)"
 "spacing.text_edit_width"    = "no native leaf states a text-edit default width (§5.9)"
 "spacing.slider_width"       = "no native leaf states a slider length (§5.9)"
 "spacing.default_area_size.x" = "sizes every free Area; dialog.max_width goes per call (§5.8 item 6)"
@@ -5220,7 +5440,6 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "interaction.resize_grab_radius_side"       = "as interaction.interact_radius"
 "interaction.resize_grab_radius_corner"     = "as interaction.interact_radius"
 "interaction.show_tooltips_only_when_still" = "as interaction.interact_radius"
-"interaction.tooltip_grace_time"            = "as interaction.interact_radius"
 "interaction.selectable_labels"             = "as interaction.interact_radius"
 "interaction.multi_widget_text_select"      = "as interaction.interact_radius"
 "visuals.dark_mode" = "egui's own for the scheme: every style starts from egui::Theme::default_style() (§3.4; egui/src/style.rs:1500, :1567); a 0.8.0 theme's style starts from the scheme the theme was resolved in (context.scheme), which a palette may lock against the slot"

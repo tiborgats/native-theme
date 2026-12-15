@@ -7,8 +7,9 @@ use native_theme::Preset;
 use crate::Note;
 
 /// kde-breeze's, in the atlas's order: the radio's own focus ring (N4), which egui has no role
-/// for (E11 draws it), and the window's, the menu's and the tool tip's shadows spread inward (K1 to
-/// K6), which the `u8` spread of `egui::Shadow` cannot hold (E10 draws them).
+/// for (E11 draws it), and the window's, the menu's, the drop-down list's and the tool tip's
+/// shadows spread inward (K1 to K6), which the `u8` spread of `egui::Shadow` cannot hold (E10
+/// draws them).
 const KDE_BREEZE: &[Note] = &[
     Note::Unmapped {
         path: "radio.indicator(FOCUSED).focus",
@@ -21,6 +22,9 @@ const KDE_BREEZE: &[Note] = &[
     },
     Note::ValueSaturated {
         path: "menu.panel(NONE).shadows",
+    },
+    Note::ValueSaturated {
+        path: "combo_box.list(NONE).shadows",
     },
     Note::ValueSaturated {
         path: "tooltip.panel.shadows",

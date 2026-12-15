@@ -36,13 +36,14 @@ const EXPECTED: &[(&str, &str)] = &[
 
 /// The notes kde-breeze's own values give, and so the KDE reader's, each taken off by the unit
 /// that draws it (0.8.3 spec, the egui part): the radio's own focus ring, which egui has no role
-/// for (E11), and the window's, the menu's and the tool tip's shadows spread inward, which egui's
-/// `Shadow` cannot hold (E10).
+/// for (E11), and the window's, the menu's, the drop-down list's and the tool tip's shadows
+/// spread inward, which egui's `Shadow` cannot hold (E10).
 const KDE_BREEZE: &[(&str, &str)] = &[
     ("Unmapped", "radio.indicator(FOCUSED).focus"),
     ("Unmapped", "radio.indicator(FOCUS_VISIBLE).focus"),
     ("ValueSaturated", "window.frame(normal).shadows"),
     ("ValueSaturated", "menu.panel(NONE).shadows"),
+    ("ValueSaturated", "combo_box.list(NONE).shadows"),
     ("ValueSaturated", "tooltip.panel.shadows"),
 ];
 
@@ -69,6 +70,7 @@ const EXPECTED_PATCHED: &[(&str, &str)] = &[
     ("Unmapped", "input.field(NONE).stroke.width"),
     ("Unmapped", "list.container(NONE).stroke.width"),
     ("Unmapped", "menu.item(NONE).stroke.width"),
+    ("Unmapped", "menu.panel(NONE).stroke.width"),
     ("Unmapped", "popover.panel.stroke.width"),
     ("Unmapped", "segmented_control.track(NONE).stroke.width"),
     ("Unmapped", "tab.tab(SELECTED).stroke.width"),

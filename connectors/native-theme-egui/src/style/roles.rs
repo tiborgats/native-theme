@@ -1,4 +1,4 @@
-//! The 25 `Normal` role cells (§3.4, §4.4): a copy of the base style plus the role's writes.
+//! The 26 `Normal` role cells (§3.4, §4.4): a copy of the base style plus the role's writes.
 
 use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
@@ -6,7 +6,8 @@ use egui::{FontFamily, FontId, TextStyle};
 use super::base::{
     Read, Sides, button_padding_of, length, margin_of, opacity, radius, sanitised_size, stroke,
 };
-use super::cells::{CellSource, Outline, PanelEdge, Text};
+use super::cells::{CellSource, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
+use super::frames::SurfaceSource;
 use super::push_note;
 use super::states::{
     BorderEntries, BorderSource, FillField, FillSource, Layer, OpenFrom, StateLine, StateSource,
@@ -79,6 +80,7 @@ pub(crate) fn role_cell_from(
         Role::SegmentedControl => segmented_control(&mut s, base, src, &cx, notes),
         Role::Expander => expander(&mut s, base, src, &cx, notes),
         Role::Link => link(&mut s, src, notes),
+        Role::ComboBoxList => combo_box_list(&mut s, base, src, &cx, notes),
     }
     if keeps_resting_stroke(role, src) {
         let w = &mut s.visuals.widgets;
@@ -477,12 +479,7 @@ fn menu(
     // `Popup::show` frames it with `Frame::popup`, whose inner margin is `spacing.menu_margin`
     // (src/containers/popup.rs:650-651, src/containers/frame.rs:214-220). Physical sides, as
     // every egui frame pads, in a right-to-left layout too.
-    s.spacing.menu_margin = margin_of(
-        m.panel_padding.paths,
-        own.spacing.menu_margin,
-        m.panel_padding.values,
-        notes,
-    );
+    popup_frame(s, own, &m.frame, notes);
     set_length(
         &mut s.spacing.icon_spacing,
         m.icon_gap,
@@ -491,6 +488,36 @@ fn menu(
     );
     slot_size(s, TextStyle::Body, m.size, own, notes); // items read Body (B3)
     fit_row_padding(s, m.row_height, TextStyle::Body, cx);
+}
+
+/// The 0.8.3 spec's E3: the frame `Popup::show` draws round a popup shown in this cell's style,
+/// `Frame::popup` (egui-0.38.0/src/containers/popup.rs, `Popup::show`;
+/// src/containers/frame.rs, `Frame::popup`), from `frame`: the line's colour and width into
+/// `window_stroke`, the corners into `menu_corner_radius`, the padding into `menu_margin`;
+/// each where stated, the base style's otherwise. The fill and the shadow stay the base style's
+/// `window_fill` and `popup_shadow`, which `menu.panel(NONE)` already writes.
+fn popup_frame(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    frame: &SurfaceSource,
+    notes: &mut Vec<Note>,
+) {
+    let v = &mut s.visuals;
+    if let Some((w, path)) = frame.width {
+        v.window_stroke.width = length(path, w, own.visuals.window_stroke.width, notes);
+    }
+    if let Some(c) = frame.stroke {
+        v.window_stroke.color = to_color32(c); // as the base style writes it (§5.1)
+    }
+    if let Some((r, path)) = frame.radius {
+        v.menu_corner_radius = radius(path, own.visuals.menu_corner_radius, r, notes);
+    }
+    s.spacing.menu_margin = margin_of(
+        frame.padding.paths,
+        own.spacing.menu_margin,
+        frame.padding.values,
+        notes,
+    );
 }
 
 /// E3: a menu bar's titles over the `Role::Menu` cell ([`ThemeAtlas::menu_bar_modifier`]).
@@ -1193,6 +1220,123 @@ fn combo_box(
     // `egui-0.37.0/src/widget_style/mod.rs`, replaces the `TextStyle::Button` fallback
     // `combo_box_dyn` sets)
     override_font(s, cb.text.size, notes);
+    // the 0.8.3 spec's E3: the open list as tall as `combo_box.max_rows` rows; `combo_box_dyn`
+    // reads the height from the `Ui` the drop-down is shown in
+    // (egui-0.38.0/src/containers/combo_box.rs, `combo_box_dyn`), which is this cell's
+    let list = &src.combo_box_list;
+    if let Some(n) = list.max_rows
+        && let Some(row) = list_row(own, list, cx)
+    {
+        s.spacing.combo_height = n as f32 * row;
+    }
+}
+
+/// The height of one row of a drop-down's open list ([`combo_box_list`]): its top and bottom
+/// padding, the row of its Body text on the font definitions (epaint's, §6.15) and the
+/// spacing egui adds to a line (`extra_text_line_spacing`); where the list states neither its
+/// top nor its bottom padding, at least `interact_size.y`, which egui's `Button` floors a row
+/// at. `None` without font definitions or where a value is not finite.
+fn list_row(base: &egui::Style, list: &ComboBoxListCell, cx: &Cx<'_>) -> Option<f32> {
+    let size = base.text_styles.get(&TextStyle::Body)?.size;
+    let text = crate::fonts::body_row_height(cx.defs?, size)?;
+    let padding = button_padding_of(
+        list.padding.paths,
+        list.padding.values,
+        None,
+        base.spacing.button_padding,
+        &mut Vec::new(), // reported where the list's cell writes it
+    );
+    let row = 2.0 * padding.y + text + base.spacing.extra_text_line_spacing;
+    let row = if stated_height(list) {
+        row
+    } else {
+        row.max(base.spacing.interact_size.y)
+    };
+    row.is_finite().then_some(row)
+}
+
+/// Whether a list states its rows' top or bottom padding, which sets the row's height.
+fn stated_height(list: &ComboBoxListCell) -> bool {
+    let [top, _, bottom, _] = list.padding.values;
+    top.is_some() || bottom.is_some()
+}
+
+/// The 0.8.3 spec's E3: the open list of a drop-down, the style `ComboBox::popup_style` lays
+/// over the popup. Its frame: the line, corners and padding as [`popup_frame`] writes them, the
+/// fill into `window_fill` and the shadow into `popup_shadow` where `combo_box.list(NONE)`
+/// states them (a stated shadow under the base style's gate; the menu's own otherwise, which the
+/// base style holds). Its rows: no gap between them (`item_spacing.y` 0), the padding into
+/// `button_padding` and, where its top or bottom is stated, the row's height ([`list_row`])
+/// into `interact_size.y`, which egui's `Button` floors a row at
+/// (egui-0.38.0/src/theme/default_style.rs, `StyleProvider<ButtonStyle>`); the current row's
+/// fill, line and corners into `hovered`, pressed into `active`, and the fill into
+/// `selection.bg_fill`, which a chosen row takes at rest; each where stated. The resting entry
+/// keeps its line: a check box or a button put in the list would be lined with the current
+/// row's. `combo_box::row` in the widgets crate draws the rest of a row's look.
+fn combo_box_list(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    src: &CellSource,
+    cx: &Cx<'_>,
+    notes: &mut Vec<Note>,
+) {
+    let c = &src.combo_box_list;
+    if let Some(fill) = c.own.fill {
+        s.visuals.window_fill = to_color32(fill);
+    }
+    popup_frame(s, own, &c.frame, notes);
+    if s.visuals.popup_shadow != egui::Shadow::NONE {
+        match &c.own.drop {
+            Some(d) if c.own.shadow => {
+                s.visuals.popup_shadow = d.shadow(own.visuals.popup_shadow, notes);
+            }
+            None if !c.own.shadow => s.visuals.popup_shadow = egui::Shadow::NONE,
+            _ => {}
+        }
+    }
+    s.spacing.item_spacing.y = 0.0;
+    s.spacing.button_padding = button_padding_of(
+        c.padding.paths,
+        c.padding.values,
+        None,
+        own.spacing.button_padding,
+        notes,
+    );
+    if stated_height(c)
+        && let Some(row) = list_row(own, c, cx)
+    {
+        s.spacing.interact_size.y = row;
+    }
+    let w = &mut s.visuals.widgets;
+    for (entry, look) in [(&mut w.hovered, &c.hovered), (&mut w.active, &c.pressed)] {
+        row_look(entry, look, notes);
+    }
+    if let Some((fill, _)) = c.hovered.fill {
+        s.visuals.selection.bg_fill = to_color32(fill);
+    }
+}
+
+/// One state of a list's row ([`RowLook`]) into its entry: the fill into both fills, the line
+/// over the entry's own (a stated width as stated, else the entry's), the corners; each where
+/// stated.
+fn row_look(entry: &mut egui::style::WidgetVisuals, look: &RowLook, notes: &mut Vec<Note>) {
+    if let Some((fill, _)) = look.fill {
+        entry.weak_bg_fill = to_color32(fill);
+        entry.bg_fill = to_color32(fill);
+    }
+    if let Some(StateLine {
+        color: Some(c),
+        width,
+    }) = look.line
+    {
+        entry.bg_stroke = match width {
+            Some((w, path)) => stroke(path, entry.bg_stroke, to_color32(c), w, notes),
+            None => egui::Stroke::new(entry.bg_stroke.width, to_color32(c)),
+        };
+    }
+    if let Some((r, path)) = look.radius {
+        entry.corner_radius = radius(path, entry.corner_radius, r, notes);
+    }
 }
 
 fn segmented_control(
@@ -2058,7 +2202,24 @@ mod tests {
                 corners_or(&item, sw.inactive.corner_radius)
             );
         }
-        assert_eq!(c.spacing.menu_margin, base.spacing.menu_margin);
+        // adwaita states no menu panel padding: the popover's (the 0.8.3 spec's E3)
+        assert!(
+            !r.menu
+                .panel(S::NONE)
+                .stated
+                .intersects(PartStated::PADDING_TOP | PartStated::PADDING_LEFT)
+        );
+        let p = r.popover.panel.padding;
+        assert_eq!(
+            c.spacing.menu_margin,
+            egui::Margin {
+                left: i8_from_f32_saturating(p.left),
+                right: i8_from_f32_saturating(p.right),
+                top: i8_from_f32_saturating(p.top),
+                bottom: i8_from_f32_saturating(p.bottom),
+            }
+        );
+        assert_ne!(c.spacing.menu_margin, base.spacing.menu_margin);
 
         // over both: the item padding over menu_style's vec2(2.0, 0.0)
         // (`egui/src/containers/menu.rs:23`), its `x` the stated left side on both sides (E4),

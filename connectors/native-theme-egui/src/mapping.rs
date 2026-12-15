@@ -884,7 +884,7 @@ fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
         ),
         Role::Expander => (r.expander.header_label(none), "expander.header_label(NONE)"),
         Role::Link => (r.link.label(none), "link.label(NONE)"),
-        Role::List => (r.list.item_label(none), "list.item_label(NONE)"),
+        Role::List | Role::ComboBoxList => (r.list.item_label(none), "list.item_label(NONE)"),
         Role::Dialog => (r.dialog.body.clone(), "dialog.body"),
         Role::Window => (
             r.window.title(WindowState::default()),
