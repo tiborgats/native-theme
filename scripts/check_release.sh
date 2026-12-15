@@ -1023,7 +1023,7 @@ fi
 # `--all-features` clippy runs also lint the tests that are not Linux-only
 # (the rasterizer's and the spinners', for two). The strict panic lints name
 # the set for the library.
-NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml"
+NT_FEATURES="kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml,__reader-cases"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: cargo check

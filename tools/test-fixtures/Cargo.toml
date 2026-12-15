@@ -6,4 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 repository.workspace = true
 publish = false
-description = "Dev-only helpers for the workspace's tests: freedesktop icon-theme fixtures, a test run again in a child process whose icon dirs hold a fixture theme, and readers of a crate's own sources"
+description = "Dev-only helpers for the workspace's tests: freedesktop icon-theme fixtures, a test run again in a child process whose icon dirs hold a fixture theme, readers of a crate's own sources, and the shadow formula the connectors' drawn shadows are compared with"
+
+[dependencies]
+# `erfc`, for the shadow formula's Gaussian (`shadow`).
+libm = "0.2.16"

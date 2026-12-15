@@ -59,16 +59,20 @@ fn combo_box_getters_evaluate_their_rule_sets() {
     assert!(combo_box.is_native());
     assert_eq!(combo_box.arrow_area_width, Some(20.0));
     assert_eq!(combo_box.disabled_opacity, None);
+    assert_eq!(combo_box.row_padding, None);
+    assert_eq!(combo_box.max_rows, None);
     for state in states() {
         let query = StyleQuery::new(state);
         assert_eq!(combo_box.field(query), field.eval(&query));
         assert_eq!(combo_box.label(query), label.eval(&query));
+        assert_eq!(combo_box.list(query), PartStyle::default());
         assert_eq!(combo_box.chevron(query), chevron.eval(&query));
         assert_eq!(
             combo_box.parts(query),
             ComboBoxParts {
                 field: combo_box.field(query),
                 label: combo_box.label(query),
+                list: combo_box.list(query),
                 chevron: combo_box.chevron(query),
             }
         );

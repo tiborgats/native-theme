@@ -3,6 +3,7 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::layout::MenuCheckStyle;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -19,6 +20,21 @@ pub struct MenuWidget {
     pub origin: WidgetOrigin,
     /// The space between an item's icon and its label, in logical pixels.
     pub icon_text_gap: f32,
+    /// What a checkable item shows for its state; `None` where no source
+    /// states it.
+    pub check_style: Option<MenuCheckStyle>,
+    /// Where a menu shows its check marks as indicators
+    /// ([`MenuCheckStyle::Indicator`]): the indicator's distance from the
+    /// item's leading edge, and the room added before the icon or text of
+    /// every item, in logical pixels; `None` where no source states it.
+    pub check_column: Option<[f32; 2]>,
+    /// The submenu's panel from its menu's edge, and from the top of the item
+    /// that opened it, in logical pixels; negative where it overlaps. `None`
+    /// where no source states it.
+    pub submenu_offset: Option<[f32; 2]>,
+    /// A heading inside the menu, the same in every state; it states nothing
+    /// where no source states one.
+    pub section_label: TextStyle,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -68,6 +84,10 @@ impl MenuWidget {
         Self {
             origin,
             icon_text_gap,
+            check_style: None,
+            check_column: None,
+            submenu_offset: None,
+            section_label: TextStyle::default(),
             panel,
             item,
             item_label,

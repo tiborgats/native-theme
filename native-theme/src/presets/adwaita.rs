@@ -147,6 +147,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, ShadowLayer, Stroke};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
+use crate::marks::Marks;
 use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -160,6 +161,7 @@ use crate::query::{
     ButtonVariant, Contrast, Direction, Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsFont, SystemOverrides};
+use crate::required::Unstated;
 use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -1579,6 +1581,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         border_width: BORDER_WIDTH,
         border_opacity: BORDER_OPACITY,
         shadow_enabled: SHADOW_ENABLED,
+        scroll_edge_fade: None,
+        scroll_chaining: None,
+        overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
     };
@@ -1604,6 +1609,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: None,
             tooltip_reshow_ms: None,
+            tooltip_reshow_delay_ms: None,
+            tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
             scrollbar_auto_hide_ms: None,
@@ -1645,6 +1652,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             shape: None,
         },
         elevations: Arc::from([]),
+        marks: Marks::default(),
+        unstated: Unstated::default(),
         button: button(c, &colors, &typography, &layout),
         checkbox: checkbox(c, &colors, &typography, &layout),
         radio: radio(c, &colors, &typography, &layout),
@@ -1807,6 +1816,7 @@ fn roles(
         ),
         find_highlight: None,
         scrim: None,
+        spelling_error: None,
         accent: AccentColors {
             fill: c.accent,
             foreground: accent_slots.map_or(c.accent_foreground, |p| p.accent_fg),
@@ -1983,6 +1993,7 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: TextRendering::default(),
+        composition_underline: None,
         font_dpi: dpi,
         font_whole_pixels: None,
     }

@@ -1,14 +1,18 @@
 use super::*;
 
+use crate::geometry::Edges;
 use crate::geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, ShadowLayer, Stroke, StrokeAlign,
     StrokeSide, Transform,
 };
-use crate::layout::LabelSide;
+use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle};
+use crate::marks::MarkShape;
+use crate::motion::{Timing, Transition};
 use crate::paint::{BlendMode, ComplexPaint, GradientStop, MaterialKind, Paint, PaintLayer};
 use crate::patch::{ButtonRule, IconPatch, PartPatch, SwitchPatch, TextPatch, WidgetPatchMap};
-use crate::query::{ButtonShape, ButtonVariant, Scheme, ThemeContext, WidgetState};
-use crate::style::{FocusIndicator, FocusKind, FontWidth};
+use crate::query::{ButtonShape, ButtonVariant, Scheme, StyleQuery, ThemeContext, WidgetState};
+use crate::style::{DecorationKind, FocusIndicator, FocusKind, FontWidth, TextDecoration};
+use crate::widgets::{ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -688,5 +692,258 @@ fn patch_round_trips() -> TestResult {
     assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, patch, "{json}");
     let text = toml::to_string(&ThemePatch::new())?;
     assert_eq!(ThemePatch::from_toml(&text)?, ThemePatch::new());
+    Ok(())
+}
+
+/// Every key KDE spec §2 adds, read from a theme file and applied.
+const NEW_KEYS: &str = r##"
+name = "new keys"
+base = "kde-breeze"
+
+[typography]
+composition_underline = { kind = "underline", thickness = 1.0 }
+
+[colors]
+spelling_error = "#ff0000"
+
+[layout]
+scroll_edge_fade = true
+scroll_chaining = false
+overscroll = false
+
+[marks]
+check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
+mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
+
+[timings]
+tooltip_reshow_delay_ms = 20
+tooltip_linger_ms = 300
+
+[widgets.dialog]
+entrance_distance = 8.0
+entrance_transition = { duration_ms = 200, delay_ms = 0, timing = "quad_in_out" }
+placement = "centered"
+button_icons = true
+header_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+footer_padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
+area_line = { width = 1.0, color = "#00ff00" }
+close_button = false
+
+[widgets.menu]
+check_style = "indicator"
+check_column = [20.0, 4.0]
+submenu_offset = [-3.0, 0.0]
+section_label.color = "#0000ff"
+
+[widgets.list]
+grid_shown = false
+alternate_rows = true
+ascending_arrow_up = true
+
+[widgets.sidebar]
+width = 200.0
+
+[widgets.toolbar]
+button_takes_focus = false
+
+[widgets.combo_box]
+row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
+max_rows = 10
+
+[[widgets.combo_box.rules]]
+list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
+
+[widgets.segmented_control]
+segment_gap = -1.0
+
+[widgets.tooltip]
+glides = true
+
+[widgets.spinner]
+kind = "icon"
+room = 2.0
+
+[widgets.progress_bar]
+indeterminate_stripes = { width = 10.0, color = "#ff0000" }
+"##;
+
+#[test]
+fn every_new_key_reads_and_applies() -> TestResult {
+    let resolved = Theme::from_toml(NEW_KEYS)?.resolve_current();
+    assert_eq!(
+        resolved.typography.composition_underline,
+        Some(TextDecoration {
+            kind: DecorationKind::Underline,
+            color: None,
+            thickness: Some(1.0),
+        })
+    );
+    assert_eq!(resolved.colors.spelling_error, Some(RED));
+    assert_eq!(resolved.layout.scroll_edge_fade, Some(true));
+    assert_eq!(resolved.layout.scroll_chaining, Some(false));
+    assert_eq!(resolved.layout.overscroll, Some(false));
+    assert_eq!(
+        resolved.marks.check,
+        Some(MarkShape::Lines {
+            lines: Arc::from([Arc::from([[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]])]),
+            round_ends: false,
+        })
+    );
+    assert_eq!(
+        resolved.marks.mixed,
+        Some(MarkShape::Boxes {
+            boxes: Arc::from([[0.25, 0.45, 0.5, 0.1]]),
+            corner_radius: 0.0,
+        })
+    );
+    assert_eq!(resolved.marks.arrow, None);
+    assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(20));
+    assert_eq!(resolved.timings.tooltip_linger_ms, Some(300));
+
+    let dialog = &resolved.dialog;
+    assert_eq!(dialog.entrance_distance, Some(8.0));
+    assert_eq!(
+        dialog.entrance_transition,
+        Some(Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: Timing::QuadInOut,
+        })
+    );
+    assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
+    assert_eq!(dialog.button_icons, Some(true));
+    assert_eq!(dialog.header_padding, Some(Edges::new(1.0, 2.0, 3.0, 4.0)));
+    assert_eq!(dialog.footer_padding, Some(Edges::new(4.0, 3.0, 2.0, 1.0)));
+    assert_eq!(
+        dialog.area_line,
+        Some(Stroke::Uniform {
+            width: 1.0,
+            color: GREEN,
+            align: StrokeAlign::default(),
+        })
+    );
+    assert_eq!(dialog.close_button, Some(false));
+
+    let menu = &resolved.menu;
+    assert_eq!(menu.check_style, Some(MenuCheckStyle::Indicator));
+    assert_eq!(menu.check_column, Some([20.0, 4.0]));
+    assert_eq!(menu.submenu_offset, Some([-3.0, 0.0]));
+    assert_eq!(menu.section_label.color, BLUE);
+
+    assert_eq!(resolved.list.grid_shown, Some(false));
+    assert_eq!(resolved.list.alternate_rows, Some(true));
+    assert_eq!(resolved.list.ascending_arrow_up, Some(true));
+    assert_eq!(resolved.sidebar.width, Some(200.0));
+    assert_eq!(resolved.toolbar.button_takes_focus, Some(false));
+    assert_eq!(
+        resolved.combo_box.row_padding,
+        Some(Edges::new(2.0, 6.0, 2.0, 6.0))
+    );
+    assert_eq!(resolved.combo_box.max_rows, Some(10));
+    assert_eq!(
+        resolved
+            .combo_box
+            .list(StyleQuery::new(WidgetState::NONE))
+            .padding,
+        Edges::new(-1.0, 0.0, -1.0, 0.0)
+    );
+    assert_eq!(resolved.segmented_control.segment_gap, Some(-1.0));
+    assert_eq!(resolved.tooltip.glides, Some(true));
+    assert_eq!(resolved.spinner.kind, Some(SpinnerKind::Icon));
+    assert_eq!(resolved.spinner.room, Some(2.0));
+    assert_eq!(
+        resolved.progress_bar.indeterminate_stripes,
+        Some(ProgressStripes::new(10.0, RED))
+    );
+
+    let sections = NEW_KEYS
+        .split_once("[typography]")
+        .map(|(_, rest)| format!("[typography]{rest}"))
+        .ok_or("no [typography]")?;
+    let patch = ThemePatch::from_toml(&sections)?;
+    let text = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&text)?, patch, "{text}");
+    let json = serde_json::to_string(&patch)?;
+    assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, patch, "{json}");
+    Ok(())
+}
+
+#[test]
+fn the_new_keys_are_checked() -> TestResult {
+    for (text, path) in [
+        (
+            "[typography]\ncomposition_underline = { kind = \"underline\", thickness = -1.0 }",
+            "typography.composition_underline.thickness",
+        ),
+        (
+            "[colors]\nspelling_error = \"srgb(1.0, 0.0, 0.0, 2.0)\"",
+            "line 2, column 18",
+        ),
+        ("[widgets.sidebar]\nwidth = -1.0", "widgets.sidebar.width"),
+        (
+            "[marks]\nmixed = { boxes = [[0.0, 0.0, -0.5, 0.1]], corner_radius = 0.0 }",
+            "marks.mixed.boxes[0][2]",
+        ),
+        (
+            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round_ends = true }",
+            "marks.check.lines[0][1][1]",
+        ),
+        (
+            "[widgets.dialog]\nheader_padding = { top = -1.0, right = 0.0, bottom = 0.0, left = 0.0 }",
+            "widgets.dialog.header_padding.top",
+        ),
+        (
+            "[widgets.menu]\ncheck_column = [20.0, -4.0]",
+            "widgets.menu.check_column[1]",
+        ),
+        (
+            "[widgets.menu]\nsubmenu_offset = [inf, 0.0]",
+            "widgets.menu.submenu_offset[0]",
+        ),
+        (
+            "[widgets.progress_bar]\nindeterminate_stripes = { width = 0.0, color = \"#ff0000\" }",
+            "widgets.progress_bar.indeterminate_stripes.width",
+        ),
+        (
+            "[widgets.combo_box]\nmax_rows = 0",
+            "widgets.combo_box.max_rows",
+        ),
+        (
+            "[widgets.menu]\nsection_label.letter_spacing = nan",
+            "widgets.menu.section_label.letter_spacing",
+        ),
+        (
+            "[[widgets.combo_box.rules]]\nfield.padding = { top = -1.0, right = 0.0, bottom = 0.0, left = 0.0 }",
+            "widgets.combo_box.rules[0].field.padding.top",
+        ),
+        (
+            "[[widgets.combo_box.rules]]\nlist.padding = { top = nan, right = 0.0, bottom = 0.0, left = 0.0 }",
+            "widgets.combo_box.rules[0].list.padding.top",
+        ),
+        (
+            "[widgets.progress_bar]\nindeterminate_stripes = { width = -10.0, color = \"#ff0000\" }",
+            "widgets.progress_bar.indeterminate_stripes.width",
+        ),
+    ] {
+        assert_eq!(invalid(ThemePatch::from_toml(text))?, path, "{text}");
+    }
+    Ok(())
+}
+
+/// A key the new sections do not have, and a value of the wrong form, are
+/// refused where the TOML parser finds them.
+#[test]
+fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
+    for text in [
+        "[timings]\ntooltip_show_ms = 500",
+        "[timings]\ntooltip_linger_ms = -1",
+        "[timings]\ntooltip_reshow_delay_ms = 20.5",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",
+        "[marks]\nmixed = { boxes = [[0.0, 0.0, 1.0, 1.0]] }",
+    ] {
+        let path = invalid(ThemePatch::from_toml(text))?;
+        assert!(path.starts_with("line 2, column "), "{text}: {path}");
+    }
     Ok(())
 }

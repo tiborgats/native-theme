@@ -3,12 +3,13 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::geometry::Edges;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A combo box, the button that opens a drop-down list: its field, the
-/// current choice's label and the chevron. The open combo box is the one
-/// queried with `OPEN`.
+/// current choice's label, the chevron and the open list. The open combo box
+/// is the one queried with `OPEN`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ComboBoxWidget {
@@ -20,8 +21,16 @@ pub struct ComboBoxWidget {
     /// The opacity of the whole disabled combo box drawn as one group;
     /// `None` where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The padding of a row of the open list, from the row's outer edge to
+    /// its text, in logical pixels; such a row has no margin. `None` where no
+    /// source states it (the list row's own padding).
+    pub row_padding: Option<Edges>,
+    /// How many rows the open list shows before it scrolls, at least one;
+    /// `None` where no source states it.
+    pub max_rows: Option<u32>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
+    pub(crate) list: PartRules,
     pub(crate) chevron: IconRules,
 }
 
@@ -33,12 +42,14 @@ pub struct ComboBoxParts {
     pub field: PartStyle,
     /// The current choice's text.
     pub label: TextStyle,
+    /// The open list.
+    pub list: PartStyle,
     /// The chevron.
     pub chevron: IconStyle,
 }
 
 impl ComboBoxWidget {
-    /// A combo box of these rule sets and metrics.
+    /// A combo box of these rule sets and metrics; its list states nothing.
     pub(crate) fn new(
         origin: WidgetOrigin,
         field: PartRules,
@@ -51,8 +62,11 @@ impl ComboBoxWidget {
             origin,
             arrow_area_width,
             disabled_opacity,
+            row_padding: None,
+            max_rows: None,
             field,
             label,
+            list: unstated_part(),
             chevron,
         }
     }
@@ -88,6 +102,14 @@ impl ComboBoxWidget {
         self.label.eval(&query.into())
     }
 
+    /// The open list's style for `query`: its fill, line, corners and
+    /// shadows. Its padding counts from the line's inner edge; a negative
+    /// padding lets the rows reach over the line.
+    #[must_use]
+    pub fn list(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.list.eval(&query.into())
+    }
+
     /// The chevron's style for `query`.
     #[must_use]
     pub fn chevron(&self, query: impl Into<StyleQuery>) -> IconStyle {
@@ -101,6 +123,7 @@ impl ComboBoxWidget {
         ComboBoxParts {
             field: self.field.eval(&query),
             label: self.label.eval(&query),
+            list: self.list.eval(&query),
             chevron: self.chevron.eval(&query),
         }
     }
@@ -111,6 +134,7 @@ impl ComboBoxWidget {
         vec![
             ("combo_box.field", self.field.dead_rules()),
             ("combo_box.label", self.label.dead_rules()),
+            ("combo_box.list", self.list.dead_rules()),
             ("combo_box.chevron", self.chevron.dead_rules()),
         ]
     }

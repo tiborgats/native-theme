@@ -46,6 +46,9 @@ pub enum Timing {
     SineInOut,
     /// Exponential ease-out.
     ExpoOut,
+    /// Quadratic ease-in-out: a constant acceleration up to the half, then
+    /// the same deceleration (Qt's `QEasingCurve::InOutQuad`).
+    QuadInOut,
 }
 
 /// The text caret; its colour is [`ColorRoles::caret`].
@@ -98,9 +101,17 @@ pub struct UiTimings {
     pub tooltip_show_ms: Option<u32>,
     /// How long a tooltip stays, in milliseconds.
     pub tooltip_hide_ms: Option<u32>,
-    /// The time within which a further tooltip shows at once, in
-    /// milliseconds.
+    /// The window within which a further tooltip shows after
+    /// [`tooltip_reshow_delay_ms`](Self::tooltip_reshow_delay_ms) in place of
+    /// [`tooltip_show_ms`](Self::tooltip_show_ms), counted from the moment
+    /// the last tooltip was shown, in milliseconds.
     pub tooltip_reshow_ms: Option<u32>,
+    /// Within [`tooltip_reshow_ms`](Self::tooltip_reshow_ms), the delay
+    /// after which a further tooltip shows, in milliseconds.
+    pub tooltip_reshow_delay_ms: Option<u32>,
+    /// How long a tooltip stays after the pointer has left its control, in
+    /// milliseconds.
+    pub tooltip_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
     /// The distance a press must move to start a drag, in logical pixels.
@@ -198,6 +209,8 @@ mod tests {
             tooltip_show_ms,
             tooltip_hide_ms,
             tooltip_reshow_ms,
+            tooltip_reshow_delay_ms,
+            tooltip_linger_ms,
             double_click_ms,
             drag_threshold_px,
             scrollbar_auto_hide_ms,
@@ -209,6 +222,8 @@ mod tests {
             tooltip_show_ms,
             tooltip_hide_ms,
             tooltip_reshow_ms,
+            tooltip_reshow_delay_ms,
+            tooltip_linger_ms,
             double_click_ms,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,

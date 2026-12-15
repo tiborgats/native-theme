@@ -1251,25 +1251,37 @@ ruled_widget! {
         track, thumb, label
     }
     SliderWidget { origin, tick_length, disabled_opacity; track, active_track, thumb, tick }
-    ProgressBarWidget { origin, indeterminate_period_ms; track, fill }
+    ProgressBarWidget { origin, indeterminate_period_ms, indeterminate_stripes; track, fill }
     ScrollbarWidget { origin, min_thumb_length, overlay_mode; track, thumb }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius;
         bar, tab, label, indicator, close_button, close_icon
     }
     MenuWidget {
-        origin, icon_text_gap;
+        origin, icon_text_gap, check_style, check_column, submenu_offset, section_label;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
     MenuBarWidget { origin, item_gap; bar, item, item_label }
     ListWidget {
-        origin, grid_color;
+        origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up;
         container, row, highlight, item_label, header, header_label, header_separator
     }
-    SidebarWidget { origin, item_gap; container, item, item_label, item_icon, section_header }
-    ToolbarWidget { origin, item_gap; bar, button, button_label, button_icon, separator }
-    ComboBoxWidget { origin, arrow_area_width, disabled_opacity; field, label, chevron }
-    SegmentedControlWidget { origin, separator_width, disabled_opacity; track, segment, label, separator }
+    SidebarWidget {
+        origin, item_gap, width;
+        container, item, item_label, item_icon, section_header
+    }
+    ToolbarWidget {
+        origin, item_gap, button_takes_focus;
+        bar, button, button_label, button_icon, separator
+    }
+    ComboBoxWidget {
+        origin, arrow_area_width, disabled_opacity, row_padding, max_rows;
+        field, label, list, chevron
+    }
+    SegmentedControlWidget {
+        origin, separator_width, disabled_opacity, segment_gap;
+        track, segment, label, separator
+    }
     ExpanderWidget {
         origin, arrow_side, arrow_gap, content_indent, frame_enabled;
         container, header, header_label, arrow

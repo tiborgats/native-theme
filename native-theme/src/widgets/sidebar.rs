@@ -16,6 +16,9 @@ pub struct SidebarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
+    /// The sidebar's width, in logical pixels; `None` where no source states
+    /// it.
+    pub width: Option<f32>,
     pub(crate) container: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -53,6 +56,7 @@ impl SidebarWidget {
         Self {
             origin,
             item_gap,
+            width: None,
             container,
             item,
             item_label,

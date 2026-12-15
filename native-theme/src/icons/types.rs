@@ -750,6 +750,25 @@ fn segoe_name(role: IconRole) -> Option<&'static str> {
     })
 }
 
+/// The freedesktop names a role is loaded by, in order, where it has more
+/// than its [`icon_name`]: the first is that name, the later ones stand in
+/// where a theme lacks it (KDE spec §2.2). `StatusBusy`: Breeze's still cog
+/// `process-working-symbolic`, then `content-loading-symbolic`, which
+/// Adwaita has; `StatusCheck`: Breeze's `dialog-ok`, then `emblem-default`.
+/// The animated `process-working` is a separate path
+/// (`load_freedesktop_spinner`).
+#[cfg_attr(
+    not(all(target_os = "linux", feature = "system-icons")),
+    allow(dead_code)
+)]
+pub(crate) fn freedesktop_names(role: IconRole) -> Option<&'static [&'static str]> {
+    match role {
+        IconRole::StatusBusy => Some(&["process-working-symbolic", "content-loading-symbolic"]),
+        IconRole::StatusCheck => Some(&["dialog-ok", "emblem-default"]),
+        _ => None,
+    }
+}
+
 #[allow(unreachable_patterns)]
 fn freedesktop_name(role: IconRole) -> Option<&'static str> {
     Some(match role {
@@ -802,13 +821,10 @@ fn freedesktop_name(role: IconRole) -> Option<&'static str> {
         IconRole::TrashFull => "user-trash-full",
 
         // Status
-        // Three-dot ellipsis loading indicator. Adwaita + Breeze both ship
-        // `content-loading-symbolic`; it's a strict superset of the older
-        // `process-working` name (every theme shipping that ships this too,
-        // plus Adwaita). The animated `process-working` spinner is a
-        // separate code path (see `load_freedesktop_spinner`).
-        IconRole::StatusBusy => "content-loading-symbolic",
-        IconRole::StatusCheck => "emblem-default",
+        // The first of `freedesktop_names`: Breeze's busy icon, a still cog
+        // a spinner turns, and its thin check mark (KDE spec §2.2; K138).
+        IconRole::StatusBusy => "process-working-symbolic",
+        IconRole::StatusCheck => "dialog-ok",
         IconRole::StatusError => "dialog-error",
 
         // System
@@ -1448,12 +1464,32 @@ mod tests {
 
     #[test]
     fn icon_name_freedesktop_status_busy() {
-        // Must resolve to "content-loading-symbolic" (three-dot ellipsis),
-        // which Adwaita and Breeze both ship. `process-working` was tried
-        // first but is absent from Adwaita.
+        // Breeze's still cog first; Adwaita, which lacks it, has the
+        // three-dot `content-loading-symbolic`, the role's second name.
         assert_eq!(
             icon_name(IconRole::StatusBusy, IconSet::Freedesktop),
-            Some("content-loading-symbolic")
+            Some("process-working-symbolic")
+        );
+        assert_eq!(
+            freedesktop_names(IconRole::StatusBusy),
+            Some(&["process-working-symbolic", "content-loading-symbolic"][..])
+        );
+    }
+
+    #[test]
+    fn a_role_s_names_start_with_its_name() {
+        for &role in IconRole::ALL {
+            if let Some(names) = freedesktop_names(role) {
+                assert_eq!(
+                    names.first().copied(),
+                    icon_name(role, IconSet::Freedesktop),
+                    "{role:?}"
+                );
+            }
+        }
+        assert_eq!(
+            freedesktop_names(IconRole::StatusCheck),
+            Some(&["dialog-ok", "emblem-default"][..])
         );
     }
 

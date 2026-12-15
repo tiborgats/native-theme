@@ -8,6 +8,7 @@ use super::error::Error;
 use super::geometry::Stroke;
 use super::icons::{IconSizes, IconThemeSpec};
 use super::layout::LayoutMetrics;
+use super::marks::Marks;
 use super::motion::{CaretSpec, MotionTokens, UiTimings};
 use super::palette::Palette;
 use super::patch::ThemePatch;
@@ -18,6 +19,7 @@ use super::query::{Contrast, Scheme, ThemeContext, sanitized_text_scale};
 use super::reader::{
     DiagnosticEntry, OS_VERSION_SOURCE, OsColors, SystemOverrides, SystemSnapshot,
 };
+use super::required::Unstated;
 use super::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -1058,6 +1060,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             text_selection: selection,
             find_highlight: None,
             scrim: None,
+            spelling_error: None,
             accent: AccentColors {
                 fill: Color::default(),
                 foreground: Color::default(),
@@ -1091,6 +1094,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             fallbacks: Arc::from([]),
             emoji_family: None,
             rendering: TextRendering::default(),
+            composition_underline: None,
             font_dpi: f32::default(),
             font_whole_pixels: None,
         },
@@ -1110,6 +1114,9 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             border_width: f32::default(),
             border_opacity: f32::default(),
             shadow_enabled: bool::default(),
+            scroll_edge_fade: None,
+            scroll_chaining: None,
+            overscroll: None,
             cursor_size_px: None,
             cursor_theme: None,
         },
@@ -1117,6 +1124,8 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             tooltip_show_ms: None,
             tooltip_hide_ms: None,
             tooltip_reshow_ms: None,
+            tooltip_reshow_delay_ms: None,
+            tooltip_linger_ms: None,
             double_click_ms: None,
             drag_threshold_px: None,
             scrollbar_auto_hide_ms: None,
@@ -1142,6 +1151,8 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
         ),
         caret: CaretSpec::default(),
         elevations: Arc::from([]),
+        marks: Marks::default(),
+        unstated: Unstated::default(),
         button: ButtonWidget::new(native, part(), text(), icon(), f32::default(), None),
         checkbox: CheckboxWidget::new(native, part(), icon(), text(), f32::default(), None),
         radio: RadioWidget::new(native, part(), part(), text(), f32::default(), None),
@@ -1287,9 +1298,9 @@ mod tests {
     }
 
     /// The kdeglobals files of `tests/fixtures/kde/`: breeze-dark, breeze-light, custom-accent,
-    /// high-dpi, malformed-values, minimal, missing-groups.
+    /// font-rendering, high-dpi, malformed-values, minimal, missing-groups.
     #[cfg(all(target_os = "linux", feature = "kde"))]
-    const KDE_KDEGLOBALS_FIXTURES: usize = 7;
+    const KDE_KDEGLOBALS_FIXTURES: usize = 8;
 
     /// On every KDE fixture, the theme of the KDE reader's snapshot (`from_system`'s pure part) is
     /// the snapshot's preset with its context and settings, and resolves as that preset given

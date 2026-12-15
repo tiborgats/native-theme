@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::style::{TextStated, TextStyle};
+use super::style::{TextDecoration, TextStated, TextStyle};
 
 /// The text styles of a resolved theme.
 ///
@@ -49,6 +49,10 @@ pub struct Typography {
     pub emoji_family: Option<Arc<str>>,
     /// How text is rendered.
     pub rendering: TextRendering,
+    /// The line under text an input method is still composing; a colour or
+    /// a thickness it leaves `None` is the text's colour or the font's
+    /// thickness. `None` where no source states it.
+    pub composition_underline: Option<TextDecoration>,
     /// The logical font DPI: 72.0 in the Apple presets (`macos-monterey`,
     /// `macos-tahoe`, `ios-13`) and 96.0 in the others, unless the system's
     /// settings state one ([`SystemOverrides::font_dpi`](crate::SystemOverrides::font_dpi)).
