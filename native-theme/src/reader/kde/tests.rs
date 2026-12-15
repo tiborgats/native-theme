@@ -549,6 +549,8 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     ("WM", "inactiveForeground", |c| {
         surfaces(c).title_bar_inactive.and_then(|s| s.foreground)
     }),
+    ("WM", "frame", |c| c.kde_wm_frame),
+    ("WM", "inactiveFrame", |c| c.kde_wm_inactive_frame),
 ];
 
 /// A kdeglobals colour value, `R,G,B` of three bytes, as the test reads it.
@@ -645,6 +647,7 @@ fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
         .map(|(name, weight)| crate::fonts::NamedFace {
             families: vec!["Noto Sans".to_owned()],
             style_name: name.to_owned(),
+            own_names: Vec::new(),
             weight,
             style: FontStyle::Normal,
             width: 5,
@@ -1264,7 +1267,34 @@ fn a_package_without_colors_names_its_scheme_in_defaults() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K104 (3), K145: kdeglobals' `[General] AccentColor` is laid into the other scheme
+/// The scheme in use is `color-schemes/<ColorScheme>.colors` exactly, the data home first
+/// (colors.cpp, plasma-apply-colorscheme.cpp at plasma-workspace v6.8.4): a name with a space is
+/// found, a file whose name only ends with the name is not taken; the global theme's name rule
+/// (K103) leaves hidden files out, as Qt's listing does.
+#[test]
+fn the_scheme_in_use_is_its_name_s_own_file() -> TestResult {
+    let home = TempDataDir::new("in-use-home")?;
+    let system = TempDataDir::new("in-use-system")?;
+    home.write("color-schemes/Catppuccin Mocha.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/Catppuccin Mocha.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/MyBreezeDark.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/.Hidden.colors", NIGHT_COLORS)?;
+    let dirs = [home.0.clone(), system.0.clone()];
+    assert_eq!(
+        scheme_file_of("Catppuccin Mocha", &dirs),
+        Some(home.0.join("color-schemes/Catppuccin Mocha.colors"))
+    );
+    assert_eq!(
+        scheme_file_of("Catppuccin Mocha", &dirs[1..]),
+        Some(system.0.join("color-schemes/Catppuccin Mocha.colors"))
+    );
+    assert_eq!(scheme_file_of("BreezeDark", &dirs), None);
+    assert_eq!(scheme_file_of("", &dirs), None);
+    assert_eq!(scheme_file_named("Hidden", &dirs), None);
+    Ok(())
+}
+
+/// kde-more.md K104 (3), K156: kdeglobals' `[General] AccentColor` is laid into the other scheme
 /// as Plasma lays it when it switches: the decorations and the active text are the accent, the
 /// selection the accent over the View set's background; the scheme file itself keeps its colours.
 #[test]
@@ -1299,10 +1329,10 @@ fn the_accent_is_laid_into_the_other_scheme() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K146, K147: a scheme file's `TintFactor` and `TitlebarIsAccentColored` (else
+/// kde-more.md K157, K158: a scheme file's `TintFactor` and `TitlebarIsAccentColored` (else
 /// `accentActiveTitlebar`), read as KConfig reads them.
 #[test]
-fn a_scheme_file_s_accent_keys_are_read() {
+fn a_scheme_file_s_accent_keys_are_read() -> TestResult {
     let file = scheme_file("[General]\nTintFactor=0.4\naccentActiveTitlebar=true\n");
     assert_eq!(file.tint_factor, Some(0.4));
     assert!(file.titlebar_is_accent_colored);
@@ -1315,4 +1345,56 @@ fn a_scheme_file_s_accent_keys_are_read() {
     assert_eq!(file.tint_factor, None);
     assert!(!file.titlebar_is_accent_colored);
     assert!(file.colors.kde_title_bars_from_wm);
+    // K157: without `TintFactor` Plasma writes the Window keys into `[Colors:Header][Inactive]`;
+    // with it, it tints the file's own, which the colours keep.
+    let groups = "[Colors:Window]\nBackgroundNormal=1,2,3\n\n[Colors:Header]\nBackgroundNormal=4,5,6\n\n\
+[Colors:Header][Inactive]\nBackgroundNormal=7,8,9\n";
+    let inactive = |file: KdeSchemeFile| {
+        file.colors
+            .surfaces
+            .and_then(|s| s.title_bar_inactive)
+            .and_then(|t| t.background)
+    };
+    assert_eq!(inactive(scheme_file(groups)), rgb(1, 2, 3));
+    // Neither a Header group nor `[WM]`: the title bars Plasma writes into `[WM]`, the Window
+    // set's active keys, the inactive pair through the file's Inactive effects, not its
+    // `[Colors:Window][Inactive]`.
+    let window = "[Colors:Window]\nBackgroundNormal=200,180,160\nForegroundNormal=20,40,60\n\n\
+[Colors:Window][Inactive]\nBackgroundNormal=7,8,9\n\n\
+[ColorEffects:Inactive]\nEnable=true\nIntensityEffect=1\nIntensityAmount=0.1\n";
+    let file = scheme_file(window);
+    let surfaces = file.colors.surfaces.clone().unwrap_or_default();
+    assert!(file.colors.kde_title_bars_from_wm);
+    let title = surfaces.title_bar.unwrap_or_default();
+    assert_eq!(title.background, rgb(200, 180, 160));
+    assert_eq!(title.foreground, rgb(20, 40, 60));
+    let effects = file
+        .colors
+        .kde_effects
+        .and_then(|e| e.inactive)
+        .ok_or("no Inactive effects")?;
+    let background = Color::from_srgb8(200, 180, 160, u8::MAX);
+    let effected = eight_bit(kde_effects(
+        rgba(background),
+        rgba(background),
+        KdeGroup::Inactive,
+        KdeRoleKind::Background,
+        &effects,
+    ));
+    assert_ne!(Some(effected), rgb(200, 180, 160));
+    assert_eq!(
+        surfaces.title_bar_inactive.and_then(|t| t.background),
+        Some(effected)
+    );
+    // The legacy palette's frame colours, which the decoration's outline mixes (kde.md B16).
+    let wm = scheme_file("[WM]\nactiveBackground=1,2,3\nframe=10,20,30\ninactiveFrame=40,50,60\n");
+    assert_eq!(wm.colors.kde_wm_frame, rgb(10, 20, 30));
+    assert_eq!(wm.colors.kde_wm_inactive_frame, rgb(40, 50, 60));
+    assert_eq!(
+        inactive(scheme_file(&format!(
+            "[General]\nTintFactor=0.4\n\n{groups}"
+        ))),
+        rgb(7, 8, 9)
+    );
+    Ok(())
 }

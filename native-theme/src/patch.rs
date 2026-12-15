@@ -43,7 +43,7 @@ use super::typography::Typography;
 use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
+    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget, PopoverWidget,
     ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
     SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
@@ -1070,9 +1070,15 @@ widget_patch! {
 
 widget_patch! {
     ruled input: InputWidget, InputPatch, InputRule<Option<InputVariant>> {
-        parts { field: PartPatch, text: TextPatch, placeholder: TextPatch, helper_text: TextPatch }
+        parts {
+            field: PartPatch,
+            text: TextPatch,
+            placeholder: TextPatch,
+            helper_text: TextPatch,
+            step_arrow: IconPatch,
+        }
         set {}
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, step_column: [f32; 3] => sizes }
     }
 }
 
@@ -1110,7 +1116,7 @@ widget_patch! {
     ruled slider: SliderWidget, SliderPatch, SliderRule<()> {
         parts { track: PartPatch, active_track: PartPatch, thumb: PartPatch, tick: PartPatch }
         set { tick_length: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, tick_length_above_only: f32 => size }
     }
 }
 
@@ -1169,6 +1175,9 @@ widget_patch! {
             check_style: MenuCheckStyle => none,
             check_column: [f32; 2] => sizes,
             submenu_offset: [f32; 2] => finites,
+            section: MenuSection => section,
+            arrow_column: [f32; 2] => sizes,
+            label_inset: f32 => size,
         }
     }
 }
@@ -1191,12 +1200,17 @@ widget_patch! {
             header: PartPatch,
             header_label: TextPatch,
             header_separator: PartPatch,
+            sort_arrow: IconPatch,
         }
         set { grid_color: Color => color }
         opt {
             grid_shown: bool => none,
             alternate_rows: bool => none,
             ascending_arrow_up: bool => none,
+            icon_inset: f32 => size,
+            icon_text_gap: f32 => size,
+            icon_size: f32 => size,
+            icon_room: f32 => size,
         }
     }
 }
@@ -1237,6 +1251,7 @@ widget_patch! {
             list: PartPatch as signed,
             item: PartPatch,
             chevron: IconPatch,
+            edit_chevron: IconPatch,
         }
         set {}
         opt {
@@ -1385,7 +1400,12 @@ widget_patch! {
             min_diameter: f32 => size,
             stroke_width: f32 => size,
         }
-        opt { period_ms: u32 => none, kind: SpinnerKind => none, room: f32 => size }
+        opt {
+            period_ms: u32 => none,
+            kind: SpinnerKind => none,
+            room: f32 => size,
+            icon_sizes: Arc<[f32]> => ascending_sizes,
+        }
     }
 }
 
@@ -1614,6 +1634,12 @@ finite_without_numbers!(
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
         self.width.is_finite() && self.color.all_finite()
+    }
+}
+
+impl Finite for MenuSection {
+    fn all_finite(&self) -> bool {
+        self.padding.all_finite() && self.min_height.is_finite() && self.gap.is_finite()
     }
 }
 
@@ -2136,12 +2162,23 @@ impl Rescale {
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
+        self.optional_gap(&mut theme.list.icon_inset);
+        self.optional_gap(&mut theme.list.icon_text_gap);
+        self.optional_gap(&mut theme.list.icon_room);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
+        }
+        if let Some(column) = &mut theme.menu.arrow_column {
+            column.iter_mut().for_each(|length| self.gap(length));
+        }
+        self.optional_gap(&mut theme.menu.label_inset);
+        if let Some(section) = &mut theme.menu.section {
+            self.padding(&mut section.padding);
+            self.gap(&mut section.gap);
         }
 
         let window = &mut theme.window;
@@ -2688,10 +2725,11 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape, Paint,
-        PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
-        Transition,
+        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape,
+        MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration,
+        Timing, Transform, Transition,
     };
+    use std::sync::Arc;
 
     /// The check of one number, a side of [`edges`].
     pub(super) type Side = fn(&str, &f32) -> Result<(), Error>;
@@ -2917,8 +2955,8 @@ pub(crate) mod check {
             .try_for_each(|(index, number)| check(&format!("{path}[{index}]"), number))
     }
 
-    /// A pair of sizes.
-    pub(super) fn sizes(path: &str, value: &[f32; 2]) -> Result<(), Error> {
+    /// A fixed number of sizes.
+    pub(super) fn sizes<const N: usize>(path: &str, value: &[f32; N]) -> Result<(), Error> {
         each(path, value, size)
     }
 
@@ -2927,10 +2965,33 @@ pub(crate) mod check {
         each(path, value, finite)
     }
 
+    /// Sizes, each larger than the one before it.
+    pub(super) fn ascending_sizes(path: &str, value: &Arc<[f32]>) -> Result<(), Error> {
+        each(path, value, size)?;
+        match value
+            .iter()
+            .zip(value.iter().enumerate().skip(1))
+            .find(|(before, (_, size))| before >= size)
+        {
+            Some((_, (index, _))) => Err(invalid(
+                &format!("{path}[{index}]"),
+                "not larger than the size before it",
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// A progress bar's stripes: a width above zero and a colour.
     pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
         positive(&format!("{path}.width"), &value.width)?;
         self::color(&format!("{path}.color"), &value.color)
+    }
+
+    /// A menu's heading: its padding, least height and gap, each a size.
+    pub(super) fn section(path: &str, value: &MenuSection) -> Result<(), Error> {
+        padding(&format!("{path}.padding"), &value.padding)?;
+        size(&format!("{path}.min_height"), &value.min_height)?;
+        size(&format!("{path}.gap"), &value.gap)
     }
 
     /// A text decoration: its colour and thickness, where stated.

@@ -24,7 +24,8 @@
 # changes; the release commit's title; the CHANGELOG entry `## [X.Y.Z]` dated
 # today, with its `[X.Y.Z]:` link ending in `...vX.Y.Z` (until the tag is
 # pushed: the date is the publishing day); the commit on origin; main an ancestor of it; the asset and
-# compatibility stamps (what publish.yml's gate checks); a successful CI run on
+# compatibility stamps (what publish.yml's gate checks); the release check for
+# known errors (scripts/check_known_errors.py, which the gate runs too); a successful CI run on
 # the commit; a tag of the version, where one exists, on that commit; the notes
 # file. Then it shows what it will do and waits for the tag to be typed.
 #
@@ -38,7 +39,8 @@
 #   --yes              no confirmation prompt
 #   --docsrs-wait MIN  how long step 7 waits for docs.rs (default 60)
 #
-# Requires git, gh (logged in), jq, curl and cargo. Exits 0 when every step is
+# Requires git, gh (logged in), jq, curl, cargo and python3 (3.11 or later).
+# Exits 0 when every step is
 # done, 1 on a failed check or step (the message says what to do), 2 on a
 # usage error.
 
@@ -93,7 +95,7 @@ skip() { echo "⏭  $*"; }
 warn() { echo "⚠  $*"; }
 section() { printf '\n── %s ──\n' "$*"; }
 
-for tool in git gh jq curl cargo; do
+for tool in git gh jq curl cargo python3; do
     command -v "$tool" > /dev/null || die "$tool is not installed"
 done
 
@@ -176,7 +178,27 @@ if [ "$(git rev-parse HEAD)" = "$commit" ]; then
         ok "$msg"
     done
 else
-    skip "stamps: HEAD is not the release commit (resumed run); publish.yml's gate checked them"
+    skip "stamps: HEAD is not the release commit (resumed run); publish.yml's gate checks them on the tag"
+fi
+
+# The release check for known errors (docs/todo_v0.8.3_kde-spec.md §5, item
+# 4), before the tag: no open error of this version or an earlier one, every
+# fact row of its presets on the list, no entry gone without its closing line,
+# the CHANGELOG's count. publish.yml's gate runs it again on the tag. Its
+# notes (entries that became a toolkit's, unknown or a wish, closed as no
+# longer true, or moved to a later release) are shown here, to go with the
+# request to release.
+if [ -z "$remote_tag_commit" ] && [ "$(git rev-parse HEAD)" = "$commit" ]; then
+    known_errors=$(python3 -I scripts/check_known_errors.py --version "$version" 2>&1) || {
+        printf '%s\n' "$known_errors" >&2
+        die "known errors of $version are open (above): fix them first; nothing was changed"
+    }
+    printf '%s\n' "$known_errors" | grep -E '^(note|known errors)' || true
+    ok "no known error of $version open"
+elif [ -n "$remote_tag_commit" ]; then
+    skip "known errors: origin has $tag already (resumed run); publish.yml's gate checked them on the tag"
+else
+    skip "known errors: HEAD is not the release commit (resumed run); publish.yml's gate checks them when $tag is pushed"
 fi
 
 ci_ok=$(gh api "repos/$repo/actions/runs?head_sha=$commit&per_page=100" \

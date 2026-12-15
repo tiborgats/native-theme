@@ -1054,3 +1054,60 @@ fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
     assert_eq!(theme.message.icon_text_gap, Some(gap * SCALE));
     assert_eq!(theme.breadcrumb.arrow_room, Some(room));
 }
+
+/// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as
+/// it scales the row's padding, and not the icon's size.
+#[test]
+fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(inset), Some(gap)) = (base.list.icon_inset, base.list.icon_text_gap) else {
+        panic!("kde-breeze states the list's icon inset and gap");
+    };
+    assert_eq!(theme.list.icon_inset, Some(inset * SCALE));
+    assert_eq!(theme.list.icon_text_gap, Some(gap * SCALE));
+    assert_eq!(base.list.icon_room, Some(2.0));
+    assert_eq!(theme.list.icon_room, Some(2.0 * SCALE));
+    assert_eq!(theme.list.icon_size, base.list.icon_size);
+}
+
+/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
+/// slider's marks above only and the spinner's icon sizes (S §2).
+#[test]
+fn spacing_scale_leaves_a_control_s_own_sizes() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert!(base.input.step_column.is_some());
+    assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.slider.tick_length_above_only.is_some());
+    assert_eq!(
+        theme.slider.tick_length_above_only,
+        base.slider.tick_length_above_only
+    );
+    assert!(base.spinner.icon_sizes.is_some());
+    assert_eq!(theme.spinner.icon_sizes, base.spinner.icon_sizes);
+}
+
+/// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's
+/// inset, but not the heading's least height, as it keeps every least size.
+#[test]
+fn spacing_scale_scales_the_menu_s_section_arrow_column_and_label_inset() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(section), Some([from_end, width]), Some(inset)) = (
+        base.menu.section,
+        base.menu.arrow_column,
+        base.menu.label_inset,
+    ) else {
+        panic!("kde-breeze states the menu's section, arrow column and label inset");
+    };
+    let scaled = theme.menu.section.unwrap_or(section);
+    assert_eq!(scaled.padding, scaled_edges(section.padding));
+    assert_eq!(scaled.gap, section.gap * SCALE);
+    assert_eq!(scaled.min_height, section.min_height);
+    assert_eq!(
+        theme.menu.arrow_column,
+        Some([from_end * SCALE, width * SCALE])
+    );
+    assert_eq!(theme.menu.label_inset, Some(inset * SCALE));
+}

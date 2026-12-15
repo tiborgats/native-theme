@@ -112,7 +112,7 @@ pub struct SystemOverrides {
     /// KDE: the colour scheme files of the schemes, where found: the one `[General] ColorScheme`
     /// names for the scheme read, and with `[KDE] AutomaticLookAndFeel` on, the other global
     /// theme's. An explicit accent is laid into a file's colours as Plasma lays it
-    /// (kde-more.md K145 to K147); `kdeglobals` holds them with the system's accent laid in
+    /// (kde-more.md K156 to K158); `kdeglobals` holds them with the system's accent laid in
     /// already.
     pub kde_scheme_files: Vec<(Scheme, KdeSchemeFile)>,
     /// The pointer cursor theme.
@@ -239,6 +239,11 @@ pub struct OsColors {
     /// with no `[Colors:Header]` group but a `[WM]` one; KWin takes those
     /// through no inactive effect.
     pub kde_title_bars_from_wm: bool,
+    /// KDE `[WM] frame`: the window frame's colour KWin's legacy palette
+    /// gives the decoration where the title bars are `[WM]`'s.
+    pub kde_wm_frame: Option<Color>,
+    /// KDE `[WM] inactiveFrame`: that colour for an inactive window.
+    pub kde_wm_inactive_frame: Option<Color>,
 }
 
 impl OsColors {
@@ -295,6 +300,8 @@ impl OsColors {
             kde_window_decoration_focus: None,
             kde_window_decoration_hover: None,
             kde_title_bars_from_wm: false,
+            kde_wm_frame: None,
+            kde_wm_inactive_frame: None,
         }
     }
 
@@ -327,6 +334,8 @@ impl OsColors {
             kde_window_decoration_focus,
             kde_window_decoration_hover,
             kde_title_bars_from_wm: _,
+            kde_wm_frame,
+            kde_wm_inactive_frame,
         } = self;
         surfaces
             .as_ref()
@@ -352,6 +361,8 @@ impl OsColors {
                 kde_window_alternate_background,
                 kde_window_decoration_focus,
                 kde_window_decoration_hover,
+                kde_wm_frame,
+                kde_wm_inactive_frame,
             ]
             .into_iter()
             .any(Option::is_some)
@@ -360,7 +371,7 @@ impl OsColors {
 
 /// A KDE colour scheme file (`color-schemes/*.colors`, or a global theme's `contents/colors`) as
 /// Plasma writes it into `kdeglobals` without an accent, with the two keys of its `[General]`
-/// group an accent reads (kde-more.md K145 to K147).
+/// group an accent reads (kde-more.md K156 to K158).
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct KdeSchemeFile {

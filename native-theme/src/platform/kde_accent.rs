@@ -216,7 +216,6 @@ impl<T> AccentSets<T> {
     }
 
     /// The value of `set`, to change.
-    #[cfg(test)]
     pub(crate) fn get_mut(&mut self, set: AccentSet) -> &mut T {
         match set {
             AccentSet::Window => &mut self.window,
@@ -827,7 +826,7 @@ pub(crate) fn kde_accent_written(
 
 /// The `[WM]` title bar colours `applyScheme()` writes from the accent for `input`, as
 /// `[activeBackground, activeForeground, inactiveBackground, inactiveForeground]`, each `None`
-/// where it writes the file's own (kde-more.md K147, colorsapplicator.cpp `applyScheme` at
+/// where it writes the file's own (kde-more.md K158, colorsapplicator.cpp `applyScheme` at
 /// plasma-workspace v6.8.4): with an accent and the scheme's `TintFactor`, the Window set's
 /// background tinted by it and the text over that for the inactive title bar, and for the active
 /// one too where the title bar does not take the accent; where it does, the accent over the

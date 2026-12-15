@@ -86,7 +86,7 @@ pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
 pub use input::{InputParts, InputWidget};
 pub use link::{LinkParts, LinkWidget};
-pub use menu::{MenuParts, MenuWidget};
+pub use menu::{MenuParts, MenuSection, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
@@ -486,6 +486,21 @@ pub struct ListWidget {
     /// Whether a column header's sort arrow points up for an ascending sort;
     /// `None` where no source states it.
     pub ascending_arrow_up: Option<bool>,
+    /// The distance of a row's leading icon from the row's side, counted as
+    /// the row's padding is, in logical pixels; `None` where no source
+    /// states it (the icon stands at the row's padding).
+    pub icon_inset: Option<f32>,
+    /// The space between a row's leading icon and its text, in logical
+    /// pixels; `None` where no source states it.
+    pub icon_text_gap: Option<f32>,
+    /// The size of a row's leading icon, in logical pixels; `None` where no
+    /// source states it.
+    pub icon_size: Option<f32>,
+    /// The height a leading icon adds to its row, in logical pixels: the
+    /// content of a row with an icon is as high as the larger of the text's
+    /// line and the icon, plus this, and the row's padding comes on top;
+    /// `None` where no source states it (the larger of the two alone).
+    pub icon_room: Option<f32>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -493,6 +508,7 @@ pub struct ListWidget {
     pub(crate) header: PartRules<ListMatcher>,
     pub(crate) header_label: TextRules<ListMatcher>,
     pub(crate) header_separator: PartRules<ListMatcher>,
+    pub(crate) sort_arrow: IconRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -513,6 +529,8 @@ pub struct ListParts {
     pub header_label: TextStyle,
     /// The line between column headers.
     pub header_separator: PartStyle,
+    /// A sorted column header's arrow.
+    pub sort_arrow: IconStyle,
 }
 
 impl ListWidget {
@@ -538,6 +556,10 @@ impl ListWidget {
             grid_shown: None,
             alternate_rows: None,
             ascending_arrow_up: None,
+            icon_inset: None,
+            icon_text_gap: None,
+            icon_size: None,
+            icon_room: None,
             container,
             row,
             highlight,
@@ -545,6 +567,7 @@ impl ListWidget {
             header,
             header_label,
             header_separator,
+            sort_arrow: unstated_icon(),
         }
     }
 
@@ -560,7 +583,11 @@ impl ListWidget {
         self.container.eval(&query.into())
     }
 
-    /// A row's style for `query`.
+    /// A row's style for `query`. In a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)) the
+    /// row's height holds its grid line where the grid is shown
+    /// ([`grid_shown`](Self::grid_shown)): the cell is the height less the
+    /// line's width.
     #[must_use]
     pub fn row(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.row.eval(&query.into())
@@ -597,6 +624,16 @@ impl ListWidget {
         self.header_separator.eval(&query.into())
     }
 
+    /// The style for `query` of the arrow on a sorted column's header, which
+    /// [`ListWidget::ascending_arrow_up`] turns; `HOVER` and `PRESSED` with
+    /// the pointer on that header. Where it states no colour, the arrow
+    /// takes the header's text colour; where it states no size or stroke,
+    /// [`ComboBoxWidget::chevron`]'s.
+    #[must_use]
+    pub fn sort_arrow(&self, query: impl Into<ListQuery>) -> IconStyle {
+        self.sort_arrow.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -609,6 +646,7 @@ impl ListWidget {
             header: self.header.eval(&query),
             header_label: self.header_label.eval(&query),
             header_separator: self.header_separator.eval(&query),
+            sort_arrow: self.sort_arrow.eval(&query),
         }
     }
 }
@@ -809,6 +847,7 @@ impl ResolvedTheme {
                 "list.header_separator",
                 self.list.header_separator.dead_rules(),
             ),
+            ("list.sort_arrow", self.list.sort_arrow.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),
@@ -818,6 +857,7 @@ impl ResolvedTheme {
             ("input.text", self.input.text.dead_rules()),
             ("input.placeholder", self.input.placeholder.dead_rules()),
             ("input.helper_text", self.input.helper_text.dead_rules()),
+            ("input.step_arrow", self.input.step_arrow.dead_rules()),
             ("text_area.field", self.text_area.field.dead_rules()),
             ("text_area.text", self.text_area.text.dead_rules()),
             (
@@ -827,6 +867,10 @@ impl ResolvedTheme {
             (
                 "text_area.helper_text",
                 self.text_area.helper_text.dead_rules(),
+            ),
+            (
+                "text_area.step_arrow",
+                self.text_area.step_arrow.dead_rules(),
             ),
             ("link.container", self.link.container.dead_rules()),
             ("link.label", self.link.label.dead_rules()),

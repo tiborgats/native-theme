@@ -536,6 +536,7 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 1.0,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "#141218",
@@ -637,11 +638,15 @@
     },
     "helper_text": {
       "base": {}
+    },
+    "step_arrow": {
+      "base": {}
     }
   },
   "text_area": {
     "origin": "native",
     "disabled_opacity": 1.0,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "#141218",
@@ -738,6 +743,9 @@
       }
     },
     "helper_text": {
+      "base": {}
+    },
+    "step_arrow": {
       "base": {}
     }
   },
@@ -1184,6 +1192,7 @@
   "slider": {
     "origin": "native",
     "tick_length": 2.0,
+    "tick_length_above_only": null,
     "disabled_opacity": 1.0,
     "track": {
       "base": {
@@ -1545,6 +1554,9 @@
     "check_column": null,
     "submenu_offset": null,
     "section_label": {},
+    "section": null,
+    "arrow_column": null,
+    "label_inset": null,
     "panel": {
       "base": {
         "fill": "#211f26",
@@ -1641,6 +1653,10 @@
     "grid_shown": null,
     "alternate_rows": null,
     "ascending_arrow_up": null,
+    "icon_inset": null,
+    "icon_text_gap": null,
+    "icon_size": null,
+    "icon_room": null,
     "container": {
       "base": {
         "fill": "#141218",
@@ -1756,6 +1772,9 @@
       }
     },
     "header_separator": {
+      "base": {}
+    },
+    "sort_arrow": {
       "base": {}
     }
   },
@@ -2041,6 +2060,9 @@
       "base": {
         "size": 24.0
       }
+    },
+    "edit_chevron": {
+      "base": {}
     }
   },
   "segmented_control": {
@@ -2385,6 +2407,7 @@
     "min_diameter": 16.0,
     "stroke_width": 4.0,
     "room": null,
+    "icon_sizes": null,
     "period_ms": null
   },
   "splitter": {

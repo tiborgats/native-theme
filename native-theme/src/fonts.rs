@@ -15,6 +15,12 @@
 
 use crate::FontStyle;
 
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+mod fc_languages;
+
 /// What [`select_face`] knows about one candidate face.
 #[derive(Clone, Copy, Debug)]
 pub struct FaceTraits<'a> {
@@ -320,7 +326,7 @@ pub fn system_face(family: &str, weight: u16, style: FontStyle) -> Option<System
 
 /// A face as Qt finds it on Linux by a `QFont` string's style name: a face
 /// fontconfig lists, a named instance of a variable font included, with the
-/// style name fontconfig gives it ([`fc_style_name`]) and its weight, style
+/// style name fontconfig gives it ([`fc_style_names`]) and its weight, style
 /// and width class.
 #[cfg(any(
     test,
@@ -328,10 +334,15 @@ pub fn system_face(family: &str, weight: u16, style: FontStyle) -> Option<System
 ))]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct NamedFace {
-    /// Every family name the face records.
+    /// The family names Qt finds the face under by its style name: its
+    /// first family and the further ones Qt takes as other names of it
+    /// ([`qt_names`]).
     pub(crate) families: Vec<String>,
     /// The face's style name, fontconfig's first `FC_STYLE`.
     pub(crate) style_name: String,
+    /// The further (family, style name) pairs Qt registers the face under as
+    /// a face of its own ([`qt_names`]).
+    pub(crate) own_names: Vec<(String, String)>,
     /// The weight, OpenType `usWeightClass`'s scale.
     pub(crate) weight: u16,
     /// The style.
@@ -343,9 +354,10 @@ pub(crate) struct NamedFace {
 /// The face in `faces` of the family `family` (compared as [`select_face`]
 /// compares families) whose style name is exactly `style_name`, case
 /// included, as Qt takes it whatever weight and style the string holds
-/// (kde-more.md K100: qfontdatabase.cpp `bestStyle`). Where several faces
-/// have the name, the first in `faces`' order: how Qt orders them was not
-/// read.
+/// (kde-more.md K100: qfontdatabase.cpp `bestStyle`): by one of its
+/// families and its style name, or by one of the pairs Qt registers it under
+/// as a face of its own. Where several faces have the name, the first in
+/// `faces`' order: how Qt orders them was not read.
 #[cfg(any(
     test,
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
@@ -356,12 +368,13 @@ pub(crate) fn face_named<'f>(
     style_name: &str,
 ) -> Option<&'f NamedFace> {
     let wanted = unicase::UniCase::new(family);
+    let is_wanted = |name: &str| unicase::UniCase::new(name) == wanted;
     faces.iter().find(|face| {
-        face.style_name == style_name
-            && face
-                .families
+        (face.style_name == style_name && face.families.iter().any(|name| is_wanted(name)))
+            || face
+                .own_names
                 .iter()
-                .any(|name| unicase::UniCase::new(name.as_str()) == wanted)
+                .any(|(name, style)| style == style_name && is_wanted(name))
     })
 }
 
@@ -414,32 +427,37 @@ fn fc_is_english(platform: u16, language: u16) -> bool {
     matches!((platform, language), (1, 0) | (3, 0x0409))
 }
 
-/// The style name fontconfig gives a face, its first `FC_STYLE`, which Qt
-/// takes as the face's style name (qfontconfigdatabase.cpp at qtbase
-/// v6.11.0): the first of `records` that is decoded, by platform in
-/// [`FC_PLATFORM_ORDER`], then by name id in [`FC_STYLE_NAME_IDS`] (for a
-/// variable font's named instance, its own `instance_name_id` alone), then
-/// by encoding id, English first, by language id, and by the record's
-/// place (`name_mapping_cmp`), its spaces trimmed as fontconfig trims them
-/// (fcfreetype.c `FcFreeTypeQueryFaceInternal` at fontconfig 2.17.1).
-/// `None` where no record is decoded: fontconfig then takes FreeType's style
-/// name, else "Regular", which this does not.
+/// The family name ids in the order fontconfig takes them: WWS family 21,
+/// typographic family 16, family 1 (`nameid_order`, fcfreetype.c at
+/// fontconfig 2.17.1).
 #[cfg(any(
     test,
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
 ))]
-pub(crate) fn fc_style_name(
-    records: &[NameRecord],
-    instance_name_id: Option<u16>,
-) -> Option<String> {
-    let own;
-    let name_ids: &[u16] = match instance_name_id {
-        Some(id) => {
-            own = [id];
-            &own
-        }
-        None => &FC_STYLE_NAME_IDS,
+const FC_FAMILY_NAME_IDS: [u16; 3] = [21, 16, 1];
+
+/// The names fontconfig lists for a face from `records` under the name ids
+/// `name_ids`, in its order, each with its language tag
+/// ([`fc_languages::fc_language`]): by platform in [`FC_PLATFORM_ORDER`],
+/// then by name id in `name_ids`, then by encoding id, English first, by
+/// language id, and by the record's place (`name_mapping_cmp`); each decoded
+/// record, its spaces trimmed as fontconfig trims them, unless the list
+/// holds it already, compared without spaces and case
+/// (`FcStringInPatternElement`, `FcStrCmpIgnoreBlanksAndCase`; fcfreetype.c
+/// `FcFreeTypeQueryFaceInternal` at fontconfig 2.17.1). fontconfig's own
+/// case folding is compared here by Unicode's.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn fc_names(records: &[NameRecord], name_ids: &[u16]) -> Vec<(String, &'static str)> {
+    let folded = |text: &str| {
+        text.chars()
+            .filter(|c| *c != ' ')
+            .flat_map(char::to_lowercase)
+            .collect::<String>()
     };
+    let mut names: Vec<(String, &'static str)> = Vec::new();
     for platform in FC_PLATFORM_ORDER {
         for name_id in name_ids {
             let mut found: Vec<(usize, &NameRecord)> = records
@@ -455,16 +473,84 @@ pub(crate) fn fc_style_name(
                     *place,
                 )
             });
-            if let Some(text) = found.iter().find_map(|(_, record)| record.text.as_deref()) {
-                return Some(
-                    text.trim_start_matches(' ')
-                        .trim_end_matches([' ', '\r', '\n'])
-                        .to_owned(),
-                );
+            for (_, record) in found {
+                let Some(text) = record.text.as_deref() else {
+                    continue;
+                };
+                let text = text
+                    .trim_start_matches(' ')
+                    .trim_end_matches([' ', '\r', '\n']);
+                let key = folded(text);
+                if names.iter().any(|(name, _)| folded(name) == key) {
+                    continue;
+                }
+                names.push((
+                    text.to_owned(),
+                    fc_languages::fc_language(record.platform, record.language),
+                ));
             }
         }
     }
-    None
+    names
+}
+
+/// The style names fontconfig lists for a face, its `FC_STYLE`s in order
+/// ([`fc_names`]): under the WWS subfamily, the typographic subfamily and
+/// the subfamily ([`FC_STYLE_NAME_IDS`]); for a variable font's named
+/// instance, under its own `instance_name_id` alone. The first is the
+/// face's style name to Qt (qfontconfigdatabase.cpp at qtbase v6.11.0);
+/// where none is decoded fontconfig takes FreeType's style name, else
+/// "Regular", which this does not.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn fc_style_names(records: &[NameRecord], instance_name_id: Option<u16>) -> Vec<String> {
+    let own;
+    let name_ids: &[u16] = match instance_name_id {
+        Some(id) => {
+            own = [id];
+            &own
+        }
+        None => &FC_STYLE_NAME_IDS,
+    };
+    fc_names(records, name_ids)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The names Qt registers a face under, from fontconfig's lists of its
+/// families `families` (each with its language tag) and of its styles
+/// `styles`: the first family with the first style; each further family
+/// whose language is the first's and whose style at its place (else the
+/// first style) is not the first style, a face of its own of that family
+/// and style; every further family else, another name of the first
+/// (qfontconfigdatabase.cpp `QFontconfigDatabase::populateFromPattern` at
+/// qtbase v6.11.0). Returned: the first family and those other names, and
+/// the pairs of the faces of their own.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn qt_names(
+    families: &[(String, &'static str)],
+    styles: &[String],
+) -> (Vec<String>, Vec<(String, String)>) {
+    let Some(((first, first_language), first_style)) = families.first().zip(styles.first()) else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut names = vec![first.clone()];
+    let mut own = Vec::new();
+    for (k, (family, language)) in families.iter().enumerate().skip(1) {
+        let style = styles.get(k).unwrap_or(first_style);
+        if language == first_language && style != first_style {
+            own.push((family.clone(), style.clone()));
+        } else {
+            names.push(family.clone());
+        }
+    }
+    (names, own)
 }
 
 /// A `name` record's text: UTF-16BE where fontconfig reads it so (Apple
@@ -649,13 +735,17 @@ fn instance_weight_and_width(
 
 /// The faces fontconfig lists for one face of a font file, by their style
 /// names ([`NamedFace`]): the face itself, named by `records`
-/// ([`fc_style_name`]), with its `weight`, `style` and `width`; and, for a
+/// ([`fc_style_names`]), with its `weight`, `style` and `width`; and, for a
 /// variable font (`fvar`, its `fvar` table), each named instance that is not
 /// the default one, named by its subfamily name id, with its weight and
 /// width ([`instance_weight_and_width`]) and the face's style
 /// (`FcFreeTypeQueryAll`, "Skip named-instance that coincides with base
 /// instance", fcfreetype.c at fontconfig 2.17.1). A face or an instance with
-/// no decoded name is left out. `families` are the face's family names.
+/// no decoded name is left out. Each is found under the names Qt registers
+/// it under ([`qt_names`]) from the families fontconfig lists from `records`
+/// ([`FC_FAMILY_NAME_IDS`]), else from `families`, the face's family names
+/// as the font database records them, in English, as fontconfig takes
+/// FreeType's family where the records give none.
 #[cfg(any(
     test,
     all(feature = "system-fonts", target_os = "linux", feature = "kde")
@@ -668,15 +758,22 @@ pub(crate) fn named_faces_of(
     style: FontStyle,
     width: u16,
 ) -> Vec<NamedFace> {
-    let face = |style_name, weight, width| NamedFace {
-        families: families.to_vec(),
-        style_name,
-        weight,
-        style,
-        width,
+    let mut fc_families = fc_names(records, &FC_FAMILY_NAME_IDS);
+    if fc_families.is_empty() {
+        fc_families = families.iter().map(|name| (name.clone(), "en")).collect();
+    }
+    let face = |styles: Vec<String>, weight, width| {
+        let (families, own_names) = qt_names(&fc_families, &styles);
+        styles.into_iter().next().map(|style_name| NamedFace {
+            families,
+            style_name,
+            own_names,
+            weight,
+            style,
+            width,
+        })
     };
-    let mut faces: Vec<NamedFace> = fc_style_name(records, None)
-        .map(|name| face(name, weight, width))
+    let mut faces: Vec<NamedFace> = face(fc_style_names(records, None), weight, width)
         .into_iter()
         .collect();
     if let Some((axes, instances)) = fvar.and_then(fvar_instances) {
@@ -688,10 +785,12 @@ pub(crate) fn named_faces_of(
             if is_default {
                 continue;
             }
-            if let Some(name) = fc_style_name(records, Some(instance.name_id)) {
-                let (weight, width) = instance_weight_and_width(weight, width, &axes, instance);
-                faces.push(face(name, weight, width));
-            }
+            let (weight, width) = instance_weight_and_width(weight, width, &axes, instance);
+            faces.extend(face(
+                fc_style_names(records, Some(instance.name_id)),
+                weight,
+                width,
+            ));
         }
     }
     faces
@@ -699,26 +798,35 @@ pub(crate) fn named_faces_of(
 
 /// The system font database's face of `family` whose style name is exactly
 /// `style_name` ([`face_named`]), its named instances included
-/// ([`named_faces_of`]); `None` where none has the name. Each face of the
-/// family is read from its file (`name` and `fvar` through ttf-parser), so
-/// call it where a font string names a style, not per frame.
+/// ([`named_faces_of`]); `None` where none has the name. The faces are
+/// read from their files once per process ([`system_named_faces`]), as the
+/// families Qt finds a face under are fontconfig's, which the database does
+/// not record.
 #[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
 pub(crate) fn face_by_style_name(family: &str, style_name: &str) -> Option<NamedFace> {
-    let db = database();
-    let wanted = unicase::UniCase::new(family);
-    let faces: Vec<NamedFace> = db
-        .faces()
-        .filter(|info| {
-            info.families
-                .iter()
-                .any(|(name, _)| unicase::UniCase::new(name.as_str()) == wanted)
-        })
+    face_named(system_named_faces(), family, style_name).cloned()
+}
+
+/// Every face of the system font database with the names its file gives it
+/// (`name` and `fvar` through ttf-parser, [`named_faces_in_db`]), read once
+/// per process beside [`database`] and shared by every
+/// [`face_by_style_name`] call.
+#[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
+fn system_named_faces() -> &'static [NamedFace] {
+    static FACES: std::sync::OnceLock<Vec<NamedFace>> = std::sync::OnceLock::new();
+    FACES.get_or_init(|| named_faces_in_db(database()))
+}
+
+/// Every face of `db` with its named instances ([`named_faces_in`]), in the
+/// database's order.
+#[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
+fn named_faces_in_db(db: &fontdb::Database) -> Vec<NamedFace> {
+    db.faces()
         .flat_map(|info| {
             db.with_face_data(info.id, |data, index| named_faces_in(info, data, index))
                 .unwrap_or_default()
         })
-        .collect();
-    face_named(&faces, family, style_name).cloned()
+        .collect()
 }
 
 /// [`named_faces_of`] for the face `info` of the font file `data` (the face
@@ -941,6 +1049,11 @@ mod tests {
         }
     }
 
+    /// fontconfig's first `FC_STYLE` of `records`.
+    fn fc_style_name(records: &[NameRecord], instance_name_id: Option<u16>) -> Option<String> {
+        fc_style_names(records, instance_name_id).into_iter().next()
+    }
+
     /// fontconfig's first `FC_STYLE`: the Microsoft platform first, there the
     /// WWS subfamily, else the typographic subfamily, else the subfamily, an
     /// English record first; a named instance by its own name id alone.
@@ -1074,6 +1187,67 @@ mod tests {
         );
         assert!(face_named(&faces, "Noto Sans", "light").is_none());
         assert_eq!(fvar_instances(&table[..20]), None);
+    }
+
+    /// A static face with legacy names, as Noto Sans Light's: fontconfig lists the families
+    /// "Noto Sans", "Noto Sans Light" and the styles "Light", "Regular" (`fc-list -v`), and Qt
+    /// registers the face as Noto Sans Light and as Noto Sans Light Regular, a face of its own
+    /// (qfontconfigdatabase.cpp `populateFromPattern` at qtbase v6.11.0).
+    #[test]
+    fn a_legacy_family_with_its_own_style_is_a_face_of_its_own() {
+        let records = [
+            record(1, 0, 0, 1, "Noto Sans Light"),
+            record(3, 1, 0x0409, 1, "Noto Sans Light"),
+            record(3, 1, 0x0409, 2, "Regular"),
+            record(3, 1, 0x0409, 16, "Noto Sans"),
+            record(3, 1, 0x0409, 17, "Light"),
+            record(1, 0, 0, 2, "Regular"),
+        ];
+        assert_eq!(
+            fc_names(&records, &FC_FAMILY_NAME_IDS),
+            [
+                ("Noto Sans".to_owned(), "en"),
+                ("Noto Sans Light".to_owned(), "en")
+            ]
+        );
+        assert_eq!(fc_style_names(&records, None), ["Light", "Regular"]);
+        let faces = named_faces_of(&records, None, &[], 300, N, 5);
+        assert_eq!(faces.len(), 1);
+        assert_eq!(faces[0].families, ["Noto Sans"]);
+        assert_eq!(
+            faces[0].own_names,
+            [("Noto Sans Light".to_owned(), "Regular".to_owned())]
+        );
+        let weight = |family, style| face_named(&faces, family, style).map(|face| face.weight);
+        assert_eq!(weight("Noto Sans", "Light"), Some(300));
+        assert_eq!(weight("noto sans light", "Regular"), Some(300));
+        assert_eq!(weight("Noto Sans Light", "Light"), None);
+        assert_eq!(weight("Noto Sans", "Regular"), None);
+    }
+
+    /// A further family in another language, or with the first style at its place, is another
+    /// name of the first family: the face is found under it by its first style.
+    #[test]
+    fn a_further_family_in_another_language_is_another_name() {
+        let records = [
+            record(3, 1, 0x0409, 1, "Sample"),
+            record(3, 1, 0x0411, 1, "サンプル"),
+            record(3, 1, 0x0409, 2, "Bold"),
+        ];
+        let faces = named_faces_of(&records, None, &[], 700, N, 5);
+        assert_eq!(faces[0].families, ["Sample", "サンプル"]);
+        assert!(faces[0].own_names.is_empty());
+        assert!(face_named(&faces, "サンプル", "Bold").is_some());
+        assert_eq!(fc_languages::fc_language(3, 0x0411), "ja");
+        assert_eq!(fc_languages::fc_language(3, 0x0809), "en");
+        assert_eq!(fc_languages::fc_language(0, 0), "und");
+        assert_eq!(fc_languages::fc_language(3, 0x7777), "und");
+        // A name that differs from one listed only in spaces and case is not listed again.
+        let records = [
+            record(3, 1, 0x0409, 16, "Sample Sans"),
+            record(3, 1, 0x0409, 1, "samplesans"),
+        ];
+        assert_eq!(fc_names(&records, &FC_FAMILY_NAME_IDS).len(), 1);
     }
     const O: FontStyle = FontStyle::Oblique;
 
@@ -1499,6 +1673,39 @@ mod tests {
             assert!(
                 recorded_by_a_face_of_that_family,
                 "the family fontdb records for the face"
+            );
+        }
+
+        /// A face fontconfig lists under a further family with a style of its own is found by
+        /// that pair, as Qt registers it (Noto Sans Light: the family "Noto Sans Light", the
+        /// style "Regular"). The face is the fixture Fira Mono Medium (SIL Open Font License
+        /// 1.1, `tests/fixtures/fonts/FiraMono-LICENSE`), whose Windows names are the family
+        /// "Fira Mono" with the style "Medium" and "Fira Mono Medium" with "Regular", in a
+        /// database of its own, so the test does not depend on the system's fonts.
+        #[cfg(all(target_os = "linux", feature = "kde"))]
+        #[test]
+        fn a_face_is_found_by_a_further_family_and_its_own_style() {
+            let mut db = fontdb::Database::new();
+            let loaded = db.load_font_file(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/fonts/FiraMono-Medium.ttf"),
+            );
+            assert!(loaded.is_ok(), "{loaded:?}");
+            let faces = named_faces_in_db(&db);
+            let named = faces.iter().find(|face| !face.own_names.is_empty());
+            let pair = named.and_then(|face| face.own_names.first());
+            assert_eq!(
+                pair.map(|(family, style)| (family.as_str(), style.as_str())),
+                Some(("Fira Mono Medium", "Regular"))
+            );
+            assert_eq!(
+                named.map(|face| face.families.iter().any(|f| f == "Fira Mono Medium")),
+                Some(false)
+            );
+            let found = face_named(&faces, "Fira Mono Medium", "Regular");
+            assert_eq!(
+                found.map(|face| (&face.own_names, face.weight)),
+                named.map(|face| (&face.own_names, face.weight))
             );
         }
 
