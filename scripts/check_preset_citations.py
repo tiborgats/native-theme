@@ -65,14 +65,16 @@ check runs in every gate. In such a builder:
   unstated or "none" (the code lines after the comment, up to the first that
   ends in `,`, `;`, `)`, `]` or `}`, hold `None`: `None`, `Paint::None`,
   `Stroke::None`) or beside one made by a rule of the rationale's C2 (its
-  reason names `C2`);
-- a shared default needs a citation where it is used: in a widget's function
-  (one that returns a `…Widget`), every code line that takes a colour role
-  (`roles.`), a value of the layout (`layout.`) or the layout's radius or
-  line through a helper (`corners(layout`, `outline(layout`) has a citation in
-  the comment directly above it, or directly above the line that opens the
-  list or call it stands in (the nearest line above it, inside the function,
-  that is indented less).
+  reason says so in that form: `made by a rule of the rationale's C2`);
+- a shared default needs a citation where it is used: in every function of
+  the builder but the helpers `outline` and `corners` themselves, whatever
+  it returns (a `…Widget`, a `RuleBuilder`, a `WindowChrome`), every code
+  line that takes a colour role (`roles.`), a value of the layout
+  (`layout.`) or the layout's radius or line through a helper
+  (`corners(layout`, `outline(layout`) has a citation in the comment
+  directly above it, or directly above the line that opens the list or call
+  it stands in (the nearest line above it, inside the function, that is
+  indented less).
 """
 
 from __future__ import annotations
@@ -212,8 +214,11 @@ VALUE_END = re.compile(r"[,;)\]}]$")
 TRAILING_COMMENT = re.compile(r"\s*//.*$")
 NONE_VALUE = re.compile(r"\bNone\b")
 SHARED_DEFAULT = re.compile(r"\broles\.\w|\blayout\.\w|\b(?:corners|outline)\(\s*layout\b")
-WIDGET_FN = re.compile(r"->\s*\w*Widget\b[^{]*\{\s*$")
-FN_START = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?fn\s+\w+")
+FN_START = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(\w+)")
+# The helpers that apply the layout's line and radius: their own definitions
+# take the shared default, and each use of them is checked where it stands.
+HELPERS = frozenset({"outline", "corners"})
+C2_RULE = re.compile(r"\bmade by a rule of the rationale's C2\b")
 
 
 def key_count(keys: str) -> int:
@@ -266,14 +271,14 @@ def check_corrected(name: str, text: str) -> None:
         reason = REASON_LEAD.sub("", m.group("reason")).strip()
         if not reason:
             raise InputError(f"{name}:{number}: `no platform source` without its reason")
-        if "C2" in reason:
+        if C2_RULE.search(reason):
             continue
         if not NONE_VALUE.search(value_lines(lines, run_end)):
             raise InputError(
                 f"{name}:{number}: `no platform source` beside a value that is stated, not "
                 "unstated or none, and not made by a rule of C2"
             )
-    for start, end in widget_functions(lines):
+    for start, end in checked_functions(lines):
         for index in range(start + 1, end):
             line = lines[index]
             if RS_ANY_COMMENT.match(line) or not SHARED_DEFAULT.search(line):
@@ -285,9 +290,10 @@ def check_corrected(name: str, text: str) -> None:
                 )
 
 
-def widget_functions(lines: list[str]) -> list[tuple[int, int]]:
-    """The widget functions' first and closing lines (indexes from 0): a `fn`
-    whose signature returns a `…Widget`, up to the `}` at its indentation."""
+def checked_functions(lines: list[str]) -> list[tuple[int, int]]:
+    """The first and closing lines (indexes from 0) of every function with a
+    body but the helpers `outline` and `corners`: a `fn` up to the `}` at its
+    indentation (a function inside another is checked as part of it)."""
     out: list[tuple[int, int]] = []
     index = 0
     while index < len(lines):
@@ -299,13 +305,14 @@ def widget_functions(lines: list[str]) -> list[tuple[int, int]]:
         sig = index
         while sig < len(lines) and not lines[sig].rstrip().endswith("{") and not lines[sig].rstrip().endswith(";"):
             sig += 1
-        if sig >= len(lines) or not WIDGET_FN.search(" ".join(lines[index : sig + 1])):
+        if sig >= len(lines) or lines[sig].rstrip().endswith(";"):
             index = sig + 1
             continue
         end = sig + 1
         while end < len(lines) and lines[end].rstrip() != f"{indent}}}":
             end += 1
-        out.append((index, end))
+        if m.group(2) not in HELPERS:
+            out.append((index, end))
         index = end + 1
     return out
 
@@ -475,12 +482,16 @@ fn button(roles: &ColorRoles, layout: &LayoutMetrics) -> ButtonWidget {
         .rule(HOVER, [fill(roles.button.background)]);
     // `button.{shadow,glow}`: no platform source: Breeze draws none, so it is none
     let shadow = Shadows::None;
-    // `button.min_width`: no platform source, made by C2's rule (the larger source wins)
+    // `button.min_width`: no platform source: made by a rule of the rationale's C2 (the larger
+    // source wins)
     let width = 80.0;
     ButtonWidget::new(body, shadow, width)
 }
-fn helper(layout: &LayoutMetrics) -> f32 {
-    layout.border_width
+fn outline(layout: &LayoutMetrics, color: Color) -> PartProp {
+    stroke(layout.border_width, color)
+}
+fn corners(layout: &LayoutMetrics) -> PartProp {
+    PartProp::Corners(Corners::uniform(layout.radius))
 }
 """
 
@@ -543,6 +554,22 @@ def self_test() -> int:
             "a corrected builder with a layout helper uncited in a list",
             "fn card(layout: &LayoutMetrics) -> CardWidget {\n    // `card.border.color`: platform-facts.md (§2.3), the line\n"
             "    let x = 1;\n    CardWidget::new([\n        outline(layout, RED),\n        corners(layout),\n    ])\n}\n",
+        ),
+        (
+            "a corrected builder with a shared default used uncited in a function that returns no widget",
+            "fn indicator(roles: &ColorRoles) -> RuleBuilder {\n    let x = 1;\n    fill(roles.window.background)\n}\n",
+        ),
+        (
+            "a corrected builder with a shared default used uncited in another helper",
+            "fn border(roles: &ColorRoles) -> PartProp {\n    let x = 1;\n    stroke(1.0, roles.window.border)\n}\n",
+        ),
+        (
+            "a corrected builder with `no platform source` naming C2 not in its form",
+            "// `a`: no platform source: unlike C2, nobody measured it\nconst A: f32 = 4.0;\n",
+        ),
+        (
+            "a corrected builder with `no platform source` naming C20",
+            "// `a`: no platform source: made by a rule of the rationale's C20\nconst A: f32 = 4.0;\n",
         ),
     ):
         try:
