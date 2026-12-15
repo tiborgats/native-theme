@@ -2251,6 +2251,41 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
     );
 }
 
+/// 5420: a vertical line is as tall as its row, whatever the row's alignment
+/// of its items, where gpui-component's `h_full` took no height in a row
+/// whose height comes from its content: a row centring its items, a row
+/// aligning them at the start, and a row 40 high from a sibling.
+#[gpui::test]
+fn a_vertical_separator_takes_its_rows_height(cx: &mut TestAppContext) {
+    use native_theme::{Preset, ThemeContext};
+    let rows: [(&str, fn() -> gpui::Div); 3] = [
+        ("centred", gpui_component::h_flex),
+        ("start", || div().flex().flex_row().items_start()),
+        ("plain", || div().flex()),
+    ];
+    for (what, row) in rows {
+        let cx = window_with_next(
+            cx,
+            Preset::KdeBreeze,
+            &ThemeContext::light(),
+            Box::new(move |_, _| {
+                row()
+                    .debug_selector(|| "row".into())
+                    .child(div().w(px(20.)).h(px(40.)))
+                    .child(Separator::vertical())
+                    .child(div().w(px(20.)).h(px(12.)))
+                    .into_any_element()
+            }),
+        );
+        assert_eq!(bounds(cx, "row").size.height, px(40.), "{what}: the row");
+        assert_eq!(
+            bounds(cx, "native-separator").size.height,
+            px(40.),
+            "{what}: the line takes the row's height"
+        );
+    }
+}
+
 /// A line thinner than a device pixel -- macos-tahoe's `separator.thickness`
 /// 0.5, on a 1x display -- is drawn one device pixel thick, where a box of
 /// its height took no room (M9-165).
