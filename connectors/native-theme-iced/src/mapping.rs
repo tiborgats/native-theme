@@ -2005,6 +2005,21 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
 /// selects a face as [`system_font_family`] does, so build a theme's fonts
 /// when the theme changes, not per frame.
 ///
+/// The font is one iced can draw. iced 0.14 (cosmic-text 0.15) takes a face
+/// only where the family has one at exactly the weight, the style and the
+/// width asked for, and else draws the text in the next family of the
+/// platform's fallback list that has one: on macOS the monospace Menlo
+/// stands second, so a bold title asked of the system font would be drawn
+/// in Menlo Bold. So where the family has no face at the weight but a
+/// variable face of it covers that weight, `font` files a copy of that
+/// face at the weight in the font database iced draws text from
+/// (`iced_graphics::text::font_system`), which then draws the variable font
+/// at the true weight; where none covers it, the font asks for the family's
+/// nearest weight iced can ask for, in the style of the family nearest the
+/// one stated. A family the database does not hold is asked for as it is,
+/// and iced draws it as it draws any family it lacks, in cosmic-text's own
+/// fallback.
+///
 /// # Errors
 ///
 /// [`Unmapped`] where the style states no family, weight or slant, or a
@@ -2013,12 +2028,38 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
 pub fn font(text: &TextStyle) -> Mapped<iced_core::Font> {
     let style = face_style(text)?;
     let font = crate::font_of(&text.family, text.weight, style, slant(style)?);
-    if !text.stated.contains(TextStated::WIDTH) {
-        return Ok(font);
-    }
-    Ok(iced_core::Font {
-        stretch: stretch(text.width)?,
-        ..font
+    let font = if text.stated.contains(TextStated::WIDTH) {
+        iced_core::Font {
+            stretch: stretch(text.width)?,
+            ..font
+        }
+    } else {
+        font
+    };
+    Ok(crate::font_database::drawable(font))
+}
+
+/// The settings an iced application starts with, for
+/// `iced::application(..).settings(..)`: the theme's body text,
+/// `typography.body`, as the default font ([`font`]) and its size as the
+/// default text size, iced's own settings otherwise
+/// (`iced_core::Settings::default()`).
+///
+/// iced fixes both defaults when it makes its renderer, at the start: a
+/// text that sets no font or size of its own keeps the start's after the
+/// theme changes, so set them on each text where the theme can change.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the body states no family, weight or slant, or a
+/// slant iced has no face for.
+#[cfg(feature = "system-fonts")]
+pub fn settings(r: &ResolvedTheme) -> Mapped<iced_core::Settings> {
+    let body = &r.typography.body;
+    Ok(iced_core::Settings {
+        default_font: font(body)?,
+        default_text_size: iced_core::Pixels(body.size_px),
+        ..iced_core::Settings::default()
     })
 }
 

@@ -79,6 +79,8 @@ mod fade;
 use native_theme_test_fixtures as icon_fixture;
 #[cfg(feature = "widgets")]
 mod focus_ring;
+#[cfg(feature = "system-fonts")]
+mod font_database;
 pub mod icons;
 mod mapping;
 #[cfg(feature = "spinner")]
@@ -804,6 +806,32 @@ mod tests {
                 "another face of the family takes the same name"
             );
         }
+        Ok(())
+    }
+
+    /// Under kde-breeze an application starts in the body text, Noto Sans
+    /// at 13 (`typography.body`), in the font `font` gives for it, and in
+    /// iced's own settings otherwise.
+    #[cfg(feature = "system-fonts")]
+    #[test]
+    fn settings_start_in_the_body_text() -> Mapped<()> {
+        let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+            .resolve(&native_theme::ThemeContext::light());
+        let body = &r.typography.body;
+        assert_eq!(body.family.as_ref(), "Noto Sans");
+        assert_eq!(body.size_px, 13.0);
+        let s = settings(&r)?;
+        assert_eq!(s.default_font, font(body)?);
+        assert_eq!(
+            s.default_font.family,
+            iced_core::font::Family::Name(crate::leaked_family(&system_font_family(body)?))
+        );
+        assert_eq!(s.default_text_size, iced_core::Pixels(13.0));
+        let iced = iced_core::Settings::default();
+        assert_eq!(
+            (&s.id, &s.fonts, s.antialiasing, s.vsync),
+            (&iced.id, &iced.fonts, iced.antialiasing, iced.vsync)
+        );
         Ok(())
     }
 

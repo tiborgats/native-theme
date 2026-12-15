@@ -69,7 +69,8 @@ native-theme-iced = { version = "0.8", features = ["native"] }
 iced = "0.14"
 ```
 
-Resolve a theme, pass `to_theme(&resolved)` and `styles::application(&resolved)`
+Resolve a theme, pass `to_theme(&resolved)`, `styles::application(&resolved)`
+and `settings(&resolved)` (the theme's body text as the default font and size)
 to `iced::application`, and keep `ResolvedTheme` in your app state for widget
 styles and sizing:
 
@@ -93,7 +94,8 @@ fn update(_app: &mut App, _message: Message) {}
 
 fn view(app: &App) -> Element<'_, Message> {
     let r = &app.resolved;
-    // iced draws a text given no size at its own default, whatever the theme.
+    // A text given no size is drawn at the start's, `settings`'s; one that
+    // follows a theme change sets its own.
     let size = font_size(r);
     let save = button(text("Save").size(size)).on_press(Message::Save);
     // iced's own style where the theme states a value in a form iced cannot take.
@@ -108,6 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let resolved = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     let theme = native_theme_iced::to_theme(&resolved)?;
     let background = styles::application(&resolved)?;
+    let settings = native_theme_iced::settings(&resolved)?;
     iced::application(
         move || App { theme: theme.clone(), resolved: resolved.clone() },
         update,
@@ -115,6 +118,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .theme(|app: &App| app.theme.clone())
     .style(move |_app: &App, theme| background(theme))
+    .settings(settings)
     .run()?;
     Ok(())
 }
@@ -327,19 +331,36 @@ Ok(button(text("OK").font(button_font).size(label.size_px)))
 # }
 ```
 
+iced 0.14 (cosmic-text 0.15) takes a face only where the family has one at
+exactly the weight, style and width asked for, and otherwise draws the text in
+the next of the platform's fallback families that has one: on macOS
+cosmic-text's list has the monospace Menlo second, so bold text asked of the
+system font would be drawn in Menlo Bold. So `font` gives a font iced can
+draw: where the family has no face at the weight but a variable face of it
+covers that weight, it files a copy of that face at the weight in the font
+database iced draws text from (`iced_graphics::text::font_system`), and iced
+draws the variable font at the true weight; where none covers it, the font
+asks for the family's nearest weight iced can ask for, in the family's style
+nearest the one stated. A family iced's font database does not hold is asked
+for as it is, and iced draws it in cosmic-text's own fallback.
+
+`settings` gives the settings an application starts with: the theme's body
+text (`typography.body`) as the default font and its size as the default text
+size, iced's own settings otherwise. iced fixes both when it makes its
+renderer, so a text that sets no font or size of its own keeps the start's
+after the theme changes: set them on each text where the theme can change.
+
+```rust,no_run
+# fn f(resolved: &native_theme_iced::native_theme::ResolvedTheme) -> native_theme_iced::Mapped<()> {
+let settings = native_theme_iced::settings(resolved)?;
+// iced::application(..).settings(settings)
+# let _ = settings;
+# Ok(())
+# }
+```
+
 Without `system-fonts`, build the `Font` from the style's `family` yourself,
 leaking each distinct family once and reusing it.
-
-iced 0.14 (cosmic-text 0.15) takes a face only where the family has one at
-exactly the weight asked for. A weight the family has no face of falls
-through to the platform's fallback families: on macOS cosmic-text's list has
-the monospace Menlo second, so bold text asked of the system font can be
-drawn in Menlo Bold. To draw such a weight of a variable family, push a copy
-of the face whose `wght` axis covers it, filed at that weight, into iced's
-font database (`iced::advanced::graphics::text::font_system()`, behind iced's
-`advanced` feature); where no face covers it, ask for the family's nearest
-weight. The showcase does both (`drawable_font` and `register_weight` in
-`examples/showcase-iced.rs`).
 
 ## Features
 
@@ -351,7 +372,7 @@ weight. The showcase does both (`drawable_font` and `register_weight` in
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
 | `svg-rasterize` | yes | In-process SVG rasterizer (`resvg`) |
-| `system-fonts` | yes | `system_font_family` and `font` helpers |
+| `system-fonts` | yes | `system_font_family`, `font` and `settings`; `font` reaches iced's font database through `iced_widget` |
 | `advanced-shaping` | yes | Kerning and fallback shaping by default via `iced_core/advanced-shaping` |
 | `native` | no | OS theme readers (`Theme::from_system`); without one (or native-theme's per-platform `kde`, `portal`, `macos`, `windows`), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME, macOS and Windows, and the `adwaita` preset on another Linux desktop |
 | `watch` | no | `theme_changes()` subscription via `iced_futures`; it watches only with a reader feature |

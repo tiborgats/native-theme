@@ -56,6 +56,12 @@ name = ["control_line_height", "focus_ring", "font", "pick_list_handle", "radio"
 kind = "absent"
 reason = "iced's crate root gives an iced application these widgets, widget parts and font helpers (the spinner's is `spinner`, `Spinner::new`'s), and gpui's crate root has none of them: gpui's `widgets` module draws its own switch, radio and tab bar, gpui-component its own focus ring, select caret and control heights, and gpui's `geometry` builders set each stated font (connectors/native-theme-gpui/src/mapping.rs, the module's doc: `to_theme` and the `geometry`, `variants` and `base_layer` builders); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
+[[exception]]
+connector = ["gpui", "egui"]
+name = ["settings"]
+kind = "absent"
+reason = "iced fixes its default font and text size when it makes its renderer, from the `iced::Settings` an application starts with, and `settings` fills them from the theme's body text; gpui-component takes the font and size from the installed `Theme` (connectors/native-theme-gpui/src/mapping.rs, `to_theme`), and egui from the `Style` and `FontDefinitions` the atlas installs (connectors/native-theme-egui/src/mapping.md), so neither has a start-up call to fill"
+
 # ── installing a theme, and watching the OS ─────────────────────────────────
 
 [[exception]]

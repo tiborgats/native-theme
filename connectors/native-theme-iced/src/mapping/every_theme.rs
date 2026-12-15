@@ -101,6 +101,7 @@ fn failures(r: &ResolvedTheme) -> Vec<String> {
         ] {
             check(&format!("font({name})"), crate::font(text).map(drop));
         }
+        check("settings", crate::settings(r).map(drop));
     }
     out
 }

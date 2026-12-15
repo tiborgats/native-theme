@@ -24381,28 +24381,24 @@ fn drawn_from_database(
         let fallbacks = platform.common_fallback();
         let weight = css_weight(asked.weight);
         let wanted = face_style(asked.style);
-        // Files the weight in the style `family` is drawn in, where a
-        // variable face of that style covers it.
-        let file = |db: &mut fontdb::Database, family: &str| {
-            let style = drawn_style(db, family, wanted).unwrap_or(wanted);
-            lacks(db, family, style, weight)
-                && register_weight(db, family, style, weight, weight_axis)
-        };
-        // The theme's family first: one the database holds only at weights
-        // iced cannot ask for is passed over for the generic family unless
-        // a variable face of it covers the weight.
+        // `native_theme_iced::font` has filed the weight in the theme's
+        // family where a variable face of it covers the weight, and asked
+        // for the family's nearest face. A family the database holds only at
+        // weights iced cannot ask for is drawn in the generic family, in
+        // which the weight is filed here, in the style it is drawn in, where
+        // a variable face of that style covers it.
         let first = drawable_font(raw.db(), fallbacks, asked, own, mono);
-        let first = match first.asked {
-            Some(family) if file(raw.db_mut(), family) => {
-                drawable_font(raw.db(), fallbacks, asked, own, mono)
-            }
-            _ => first,
-        };
-        match first.family.clone() {
-            Some(drawing) if file(raw.db_mut(), &drawing) => {
-                drawable_font(raw.db(), fallbacks, asked, own, mono)
-            }
-            _ => first,
+        let filed = first.generic.is_some()
+            && first.family.as_deref().is_some_and(|drawing| {
+                let db = raw.db_mut();
+                let style = drawn_style(db, drawing, wanted).unwrap_or(wanted);
+                lacks(db, drawing, style, weight)
+                    && register_weight(db, drawing, style, weight, weight_axis)
+            });
+        if filed {
+            drawable_font(raw.db(), fallbacks, asked, own, mono)
+        } else {
+            first
         }
     };
     fonts.insert(key, drawn.clone());
