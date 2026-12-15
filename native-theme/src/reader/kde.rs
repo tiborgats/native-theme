@@ -8,8 +8,11 @@
 //! file, D-Bus or the font database, and nothing is derived: what the 0.7.2
 //! reader derives from these settings the `kde-breeze` builder derives.
 //! Beside `kdeglobals`, [`read`] reads `kwinrc`'s window border size
-//! ([`decoration_border_size`]) and, with `system-fonts`, the face a font
-//! string's style name names ([`name_faces`]).
+//! ([`decoration_border_size`]), with `system-fonts`, the face a font
+//! string's style name names ([`name_faces`]), and the colour scheme files:
+//! the one in use and, with the automatic switch of global themes on, the
+//! other global theme's ([`lay_scheme_files`]), whose colours take the
+//! system's accent as Plasma lays it when it switches.
 
 use std::sync::Arc;
 
@@ -18,19 +21,21 @@ use configparser::ini::Ini;
 use super::kde_color_scheme::{self, kde_color_scheme};
 use super::qfont_from_string::{QtFontFields, qfont_from_string};
 use super::{
-    KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect, KdeStateEffects,
-    OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides, SystemSnapshot,
+    KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
+    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
+    SystemSnapshot,
 };
 use crate::color::Color;
 use crate::error::Error;
 use crate::icons::IconSizes;
 use crate::kde::colors::{get_color, kconfig_bool};
 use crate::kde::{
-    caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_kdeglobals,
-    read_kwinrc,
+    caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_kconfig,
+    read_kdeglobals, read_kwinrc,
 };
+use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
 use crate::preset::Preset;
-use crate::presets::kde::CHANGE_SELECTION_COLOR_DEFAULT;
+use crate::presets::kde::{CHANGE_SELECTION_COLOR_DEFAULT, kde_scheme_under_accent};
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
@@ -79,6 +84,19 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
         snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
         snapshot.overrides.kde_decoration_border_size = border_size;
     }
+    let data_dirs = data_dirs();
+    let in_use = ini
+        .get("General", "ColorScheme")
+        .and_then(|name| scheme_file_named(&name, &data_dirs))
+        .and_then(|path| std::fs::read_to_string(path).ok());
+    let other = other_look_and_feel(&ini).map(|(other, id)| {
+        let files = look_and_feel_files(&id, &data_dirs, |theme| {
+            Some(parse_icon_sizes_from_index_theme(theme))
+                .filter(|sizes| *sizes != IconSizes::default())
+        });
+        (other, files)
+    });
+    lay_scheme_files(&mut snapshot.overrides, &ini, in_use.as_deref(), other);
     Ok(snapshot)
 }
 
@@ -185,6 +203,264 @@ pub(crate) fn overrides_from_kdeglobals(
         // A non-finite factor refused.
         animation_scale: animation_duration_factor(ini).filter(|value| value.is_finite()),
         ..caret_blink(ini)
+    }
+}
+
+/// `[KDE] AutomaticLookAndFeel` where unset: off (lookandfeelsettings.kcfg at
+/// plasma-workspace v6.8.4; kde-more.md K102).
+const AUTOMATIC_LOOK_AND_FEEL_DEFAULT: bool = false;
+
+/// `[KDE] DefaultLightLookAndFeel` where unset (lookandfeelsettings.kcfg at
+/// plasma-workspace v6.8.4; kde-more.md K102).
+const DEFAULT_LIGHT_LOOK_AND_FEEL: &str = "org.kde.breeze.desktop";
+
+/// `[KDE] DefaultDarkLookAndFeel` where unset (lookandfeelsettings.kcfg at
+/// plasma-workspace v6.8.4; kde-more.md K102).
+const DEFAULT_DARK_LOOK_AND_FEEL: &str = "org.kde.breezedark.desktop";
+
+/// The scheme other than `ini`'s and the global theme Plasma's automatic
+/// switch takes for it, `[KDE] DefaultDarkLookAndFeel` for a light scheme and
+/// `DefaultLightLookAndFeel` for a dark one; `None` where
+/// `AutomaticLookAndFeel` is off: then nothing says the user wants them
+/// (kde-more.md K102, K104 (1)). The other scheme is the opposite of
+/// [`scheme`], not of the theme `LookAndFeelPackage` names.
+fn other_look_and_feel(ini: &Ini) -> Option<(Scheme, String)> {
+    let automatic = kconfig_bool(ini.get("KDE", "AutomaticLookAndFeel"))
+        .unwrap_or(AUTOMATIC_LOOK_AND_FEEL_DEFAULT);
+    if !automatic {
+        return None;
+    }
+    let (other, key, default) = match scheme(ini) {
+        Scheme::Light => (
+            Scheme::Dark,
+            "DefaultDarkLookAndFeel",
+            DEFAULT_DARK_LOOK_AND_FEEL,
+        ),
+        Scheme::Dark => (
+            Scheme::Light,
+            "DefaultLightLookAndFeel",
+            DEFAULT_LIGHT_LOOK_AND_FEEL,
+        ),
+    };
+    Some((
+        other,
+        ini.get("KDE", key).unwrap_or_else(|| default.to_owned()),
+    ))
+}
+
+/// The data folders Plasma looks in, the data home first, then
+/// `$XDG_DATA_DIRS` (`QStandardPaths::GenericDataLocation`).
+fn data_dirs() -> Vec<std::path::PathBuf> {
+    crate::icons::xdg_data_home(
+        std::env::var_os("XDG_DATA_HOME").as_deref(),
+        std::env::home_dir().as_deref(),
+    )
+    .into_iter()
+    .chain(crate::icons::xdg_data_dirs(
+        std::env::var_os("XDG_DATA_DIRS").as_deref(),
+    ))
+    .collect()
+}
+
+/// The end of a scheme file's name for the scheme name `name`: without `'`,
+/// each run of signs other than ASCII letters, digits and `_` dropped and the
+/// letter after it made a capital, the first letter a capital (kde-more.md
+/// K103; klookandfeel.cpp `resolveColorSchemeFilePath` at plasma-workspace
+/// v6.8.4); `None` where nothing is left.
+fn scheme_file_stem(name: &str) -> Option<String> {
+    let mut stem = String::new();
+    let mut capital = true;
+    for c in name.chars().filter(|c| *c != '\'') {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            if capital {
+                stem.extend(c.to_uppercase());
+            } else {
+                stem.push(c);
+            }
+            capital = false;
+        } else {
+            capital = true;
+        }
+    }
+    (!stem.is_empty()).then_some(stem)
+}
+
+/// The colour scheme file the scheme name `name` names: in the
+/// `color-schemes` folders of `data_dirs`, in order, the first `*.colors`
+/// file whose name ends with [`scheme_file_stem`] and `.colors`, the files of
+/// a folder in the order of their names, case ignored (kde-more.md K103;
+/// klookandfeel.cpp `resolveColorSchemeFilePath` at plasma-workspace v6.8.4).
+fn scheme_file_named(name: &str, data_dirs: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
+    let ending = format!("{}.colors", scheme_file_stem(name)?);
+    data_dirs.iter().find_map(|dir| {
+        let folder = dir.join("color-schemes");
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .ok()?
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|file| file.ends_with(".colors"))
+            .collect();
+        names.sort_by_key(|file| file.to_lowercase());
+        names
+            .into_iter()
+            .find(|file| file.ends_with(&ending))
+            .map(|file| folder.join(file))
+    })
+}
+
+/// What a global theme names for its scheme: its scheme file's text and the
+/// icon theme its `defaults` names, with that theme's default sizes.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct LookAndFeelFiles {
+    /// The scheme file's text.
+    pub(crate) colors: Option<String>,
+    /// `[kdeglobals][Icons] Theme` of the theme's `defaults`.
+    pub(crate) icon_theme: Option<String>,
+    /// The default sizes of `icon_theme`.
+    pub(crate) icon_sizes: Option<IconSizes>,
+}
+
+/// The files of the global theme `id` in `data_dirs`, the first folder that
+/// has `plasma/look-and-feel/<id>/`: its scheme file, `contents/colors`,
+/// else the one its `contents/defaults` names in `[kdeglobals][General]
+/// ColorScheme` ([`scheme_file_named`]), and the icon theme that file names
+/// in `[kdeglobals][Icons] Theme`, its sizes read by `icon_sizes` (kde-more.md
+/// K103; klookandfeel.cpp `colorSchemeFilePath` at plasma-workspace v6.8.4).
+fn look_and_feel_files(
+    id: &str,
+    data_dirs: &[std::path::PathBuf],
+    icon_sizes: impl Fn(&str) -> Option<IconSizes>,
+) -> LookAndFeelFiles {
+    if !crate::icons::is_theme_name(id) {
+        return LookAndFeelFiles::default();
+    }
+    let Some(contents) = data_dirs
+        .iter()
+        .map(|dir| dir.join("plasma/look-and-feel").join(id))
+        .find(|package| package.is_dir())
+        .map(|package| package.join("contents"))
+    else {
+        return LookAndFeelFiles::default();
+    };
+    let defaults = std::fs::read_to_string(contents.join("defaults"))
+        .ok()
+        .map(|text| {
+            let mut ini = create_kde_parser();
+            read_kconfig(&mut ini, &text);
+            ini
+        });
+    let named = |key: &str, group: &str| {
+        defaults
+            .as_ref()
+            .and_then(|ini| ini.get(group, key))
+            .filter(|value| !value.is_empty())
+    };
+    let colors = std::fs::read_to_string(contents.join("colors"))
+        .ok()
+        .or_else(|| {
+            let name = named("ColorScheme", "kdeglobals][General")?;
+            std::fs::read_to_string(scheme_file_named(&name, data_dirs)?).ok()
+        });
+    let icon_theme = named("Theme", "kdeglobals][Icons");
+    LookAndFeelFiles {
+        colors,
+        icon_sizes: icon_theme.as_deref().and_then(icon_sizes),
+        icon_theme,
+    }
+}
+
+/// The colour scheme file `text` as Plasma writes it into `kdeglobals`
+/// without an accent (kde-more.md K145 to K147; colorsapplicator.cpp
+/// `applyScheme` at plasma-workspace v6.8.4): its colours as [`os_colors`]
+/// reads them, but `[Colors:Header][Inactive]` the `[Colors:Window]` keys
+/// where the file has both groups, and the title bars from `[WM]`, which
+/// Plasma writes, where it has no Header group; with `[General]
+/// TintFactor` where the key is there (a value that is no number reads as
+/// KConfig's default, `DefaultTintFactor`: kconfiggroup.cpp
+/// `convertToQVariant` at kconfig v6.33.0) and `TitlebarIsAccentColored`, else
+/// `accentActiveTitlebar`, else false.
+pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
+    let mut file = create_kde_parser();
+    read_kconfig(&mut file, text);
+    let has_header = has_group(&file, HEADER);
+    let mut written = file.clone();
+    if has_header && has_group(&file, HEADER_INACTIVE) {
+        written.remove_section(HEADER_INACTIVE);
+        for key in COLOUR_SET_KEYS {
+            if let Some(value) = file.get(WINDOW, key) {
+                written.set(HEADER_INACTIVE, key, Some(value));
+            }
+        }
+    }
+    let mut colors = os_colors(&written);
+    colors.kde_title_bars_from_wm = !has_header;
+    let tint_factor = file.get("General", "TintFactor").map(|value| {
+        value
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|factor| factor.is_finite())
+            .unwrap_or(DEFAULT_TINT_FACTOR)
+    });
+    let titlebar_is_accent_colored = kconfig_bool(file.get("General", "TitlebarIsAccentColored"))
+        .or_else(|| kconfig_bool(file.get("General", "accentActiveTitlebar")))
+        .unwrap_or(false);
+    KdeSchemeFile::new(colors, tint_factor, titlebar_is_accent_colored)
+}
+
+/// The twelve colour keys of a colour set.
+const COLOUR_SET_KEYS: [&str; 12] = [
+    "BackgroundNormal",
+    "BackgroundAlternate",
+    "ForegroundNormal",
+    "ForegroundInactive",
+    "ForegroundActive",
+    "ForegroundLink",
+    "ForegroundVisited",
+    "ForegroundNegative",
+    "ForegroundNeutral",
+    "ForegroundPositive",
+    "DecorationFocus",
+    "DecorationHover",
+];
+
+/// `overrides`, read from `ini`, with the scheme files: `in_use`, the text of
+/// the file `[General] ColorScheme` names, for the scheme read; and where the
+/// automatic switch is on ([`other_look_and_feel`]), `other`, the other global
+/// theme's files ([`look_and_feel_files`]): its scheme file for the other
+/// scheme, its colours with `[General] AccentColor` laid in as Plasma lays it
+/// when it switches ([`kde_scheme_under_accent`]; kde-more.md K104 (3), K145),
+/// as the other scheme's entry of `color_schemes`, and the icon theme it names
+/// with its sizes as the other scheme's (backlog 1671).
+pub(crate) fn lay_scheme_files(
+    overrides: &mut SystemOverrides,
+    ini: &Ini,
+    in_use: Option<&str>,
+    other: Option<(Scheme, LookAndFeelFiles)>,
+) {
+    if let Some(text) = in_use {
+        overrides
+            .kde_scheme_files
+            .push((scheme(ini), scheme_file(text)));
+    }
+    let Some((other, files)) = other else {
+        return;
+    };
+    if let Some(text) = files.colors.as_deref() {
+        let file = scheme_file(text);
+        let colors = match get_color(ini, "General", "AccentColor") {
+            Some(accent) => kde_scheme_under_accent(&file, accent),
+            None => file.colors.clone(),
+        };
+        if let Some(colors) = stated(colors) {
+            overrides
+                .color_schemes
+                .push(((other, Contrast::Normal), colors));
+        }
+        overrides.kde_scheme_files.push((other, file));
+    }
+    if let Some(theme) = files.icon_theme {
+        overrides.other_scheme_icon_theme = Some(Arc::from(theme));
+        overrides.other_scheme_icon_sizes = files.icon_sizes;
     }
 }
 

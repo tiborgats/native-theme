@@ -1090,3 +1090,229 @@ fn kwinrc_s_border_size_is_read() {
     );
     assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
 }
+
+/// A data folder of the test's own, removed when dropped.
+struct TempDataDir(std::path::PathBuf);
+
+impl Drop for TempDataDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+impl TempDataDir {
+    fn new(tag: &str) -> Result<Self, std::io::Error> {
+        let dir = std::env::temp_dir().join(format!(
+            "native-theme-look-and-feel-{}-{tag}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        Ok(Self(dir))
+    }
+
+    /// `text` written to `path` inside the folder.
+    fn write(&self, path: &str, text: &str) -> Result<(), std::io::Error> {
+        let file = self.0.join(path);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(file, text)
+    }
+}
+
+/// A light kdeglobals with the automatic switch `switch` (none where `None`).
+fn light_kdeglobals(switch: Option<&str>, extra: &str) -> Ini {
+    let switch = switch.map_or(String::new(), |value| {
+        format!("[KDE]\nAutomaticLookAndFeel={value}\nDefaultDarkLookAndFeel=org.example.night\n")
+    });
+    parsed(&format!(
+        "[Colors:Window]\nBackgroundNormal=239,240,241\n{switch}{extra}"
+    ))
+}
+
+/// A dark scheme file's text.
+const NIGHT_COLORS: &str = "[Colors:Window]\nBackgroundNormal=20,30,40\nForegroundNormal=200,210,220\n\
+[Colors:View]\nBackgroundNormal=10,15,20\n\
+[Colors:Selection]\nBackgroundNormal=1,2,3\nForegroundNormal=4,5,6\n\
+[Colors:Header]\nBackgroundNormal=30,40,50\nForegroundNormal=210,220,230\n\
+[Colors:Header][Inactive]\nBackgroundNormal=60,60,60\n";
+
+/// The overrides of `ini` with the scheme files `data` holds, as `read` lays them.
+fn with_scheme_files(ini: &Ini, data: &TempDataDir) -> SystemOverrides {
+    let dirs = [data.0.clone()];
+    let mut overrides = overrides_from_kdeglobals(ini, None, None);
+    let other = other_look_and_feel(ini)
+        .map(|(other, id)| (other, look_and_feel_files(&id, &dirs, |_| None)));
+    lay_scheme_files(&mut overrides, ini, None, other);
+    overrides
+}
+
+/// kde-more.md K102, K103: with `AutomaticLookAndFeel` on, the other scheme's colours are those
+/// of the global theme the switch takes for it, its `contents/colors`, the Header's inactive
+/// colours the Window set's as Plasma writes them; the scheme read stays the file's.
+#[test]
+fn with_automatic_switching_the_other_scheme_is_the_other_global_theme_s() -> TestResult {
+    let data = TempDataDir::new("switch")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/colors",
+        NIGHT_COLORS,
+    )?;
+    let ini = light_kdeglobals(Some("true"), "");
+    assert_eq!(
+        other_look_and_feel(&ini),
+        Some((Scheme::Dark, "org.example.night".to_owned()))
+    );
+    let overrides = with_scheme_files(&ini, &data);
+    let dark = overrides
+        .colors_for(Scheme::Dark, Contrast::Normal)
+        .ok_or("no dark entry")?;
+    let surfaces = dark.surfaces.clone().ok_or("no surfaces")?;
+    let window = surfaces.window.ok_or("no window")?;
+    assert_eq!(window.background, rgb(20, 30, 40));
+    assert_eq!(window.foreground, rgb(200, 210, 220));
+    let title = surfaces.title_bar.ok_or("no title bar")?;
+    assert_eq!(title.background, rgb(30, 40, 50));
+    let inactive = surfaces.title_bar_inactive.ok_or("no inactive title bar")?;
+    assert_eq!(inactive.background, rgb(20, 30, 40));
+    assert_eq!(inactive.foreground, rgb(200, 210, 220));
+    assert!(overrides.kde_scheme_file(Scheme::Dark).is_some());
+    assert_eq!(overrides.scheme, Some(Scheme::Light));
+    assert_eq!(
+        overrides
+            .colors_for(Scheme::Light, Contrast::Normal)
+            .and_then(|c| c.surfaces.clone())
+            .and_then(|s| s.window)
+            .and_then(|w| w.background),
+        rgb(239, 240, 241)
+    );
+    Ok(())
+}
+
+/// kde-more.md K104 (1): with `AutomaticLookAndFeel` off or unset the default themes are only what
+/// would be used, so the other scheme stays the preset's, Breeze's.
+#[test]
+fn without_it_the_other_scheme_stays_breeze_s() -> TestResult {
+    let data = TempDataDir::new("off")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/colors",
+        NIGHT_COLORS,
+    )?;
+    for switch in [None, Some("false")] {
+        let ini = light_kdeglobals(switch, "");
+        assert_eq!(other_look_and_feel(&ini), None, "{switch:?}");
+        let overrides = with_scheme_files(&ini, &data);
+        assert!(
+            overrides
+                .colors_for(Scheme::Dark, Contrast::Normal)
+                .is_none()
+        );
+        assert!(overrides.kde_scheme_files.is_empty());
+        assert_eq!(overrides.other_scheme_icon_theme, None);
+    }
+    // Unset, the dark theme is Breeze Dark's.
+    let ini = parsed("[KDE]\nAutomaticLookAndFeel=true\n");
+    assert_eq!(
+        other_look_and_feel(&ini),
+        Some((Scheme::Dark, "org.kde.breezedark.desktop".to_owned()))
+    );
+    Ok(())
+}
+
+/// kde-more.md K103: a global theme without `contents/colors` names its scheme in
+/// `contents/defaults`; the file is the first in the `color-schemes` folders whose name ends with
+/// the name, `'` dropped and each other sign taken out with the next letter a capital; the same
+/// file names the icon theme, which the other scheme takes (backlog 1671).
+#[test]
+fn a_package_without_colors_names_its_scheme_in_defaults() -> TestResult {
+    let data = TempDataDir::new("defaults")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/defaults",
+        "[kdeglobals][General]\nColorScheme=night owl's-v2\n\n[kdeglobals][Icons]\nTheme=breeze-dark\n",
+    )?;
+    data.write(
+        "color-schemes/Other.colors",
+        "[Colors:Window]\nBackgroundNormal=1,1,1\n",
+    )?;
+    data.write("color-schemes/store-17-NightOwlsV2.colors", NIGHT_COLORS)?;
+    assert_eq!(
+        scheme_file_stem("night owl's-v2").as_deref(),
+        Some("NightOwlsV2")
+    );
+    assert_eq!(scheme_file_stem("  .x").as_deref(), Some("X"));
+    assert_eq!(scheme_file_stem("'"), None);
+    let sizes = IconSizes::new(Some(22.0), None, None, None, None);
+    let dirs = std::slice::from_ref(&data.0);
+    let files = look_and_feel_files("org.example.night", dirs, |theme| {
+        (theme == "breeze-dark").then_some(sizes)
+    });
+    assert_eq!(files.colors.as_deref(), Some(NIGHT_COLORS));
+    assert_eq!(files.icon_theme.as_deref(), Some("breeze-dark"));
+    let ini = light_kdeglobals(Some("true"), "");
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    lay_scheme_files(&mut overrides, &ini, None, Some((Scheme::Dark, files)));
+    assert_eq!(
+        overrides.other_scheme_icon_theme.as_deref(),
+        Some("breeze-dark")
+    );
+    assert_eq!(overrides.other_scheme_icon_sizes, Some(sizes));
+    // A name that leaves the data folders names no package.
+    assert_eq!(
+        look_and_feel_files("../night", dirs, |_| None),
+        LookAndFeelFiles::default()
+    );
+    Ok(())
+}
+
+/// kde-more.md K104 (3), K145: kdeglobals' `[General] AccentColor` is laid into the other scheme
+/// as Plasma lays it when it switches: the decorations and the active text are the accent, the
+/// selection the accent over the View set's background; the scheme file itself keeps its colours.
+#[test]
+fn the_accent_is_laid_into_the_other_scheme() -> TestResult {
+    let data = TempDataDir::new("accent")?;
+    data.write(
+        "plasma/look-and-feel/org.example.night/contents/colors",
+        NIGHT_COLORS,
+    )?;
+    let ini = light_kdeglobals(Some("true"), "[General]\nAccentColor=233,100,50\n");
+    let overrides = with_scheme_files(&ini, &data);
+    let dark = overrides
+        .colors_for(Scheme::Dark, Contrast::Normal)
+        .ok_or("no dark entry")?;
+    let accent = rgb(233, 100, 50);
+    assert_eq!(dark.kde_decoration_focus, accent);
+    assert_eq!(dark.kde_decoration_hover, accent);
+    assert_eq!(dark.kde_window_decoration_focus, accent);
+    assert_eq!(dark.status.and_then(|s| s[3]), accent);
+    let selection = dark.selection.ok_or("no selection")?.background;
+    assert_ne!(selection, rgb(1, 2, 3));
+    assert_ne!(selection, accent);
+    let file = overrides
+        .kde_scheme_file(Scheme::Dark)
+        .ok_or("no scheme file")?;
+    assert_eq!(
+        file.colors.selection.and_then(|s| s.background),
+        rgb(1, 2, 3)
+    );
+    assert_eq!(file.tint_factor, None);
+    assert!(!file.titlebar_is_accent_colored);
+    Ok(())
+}
+
+/// kde-more.md K146, K147: a scheme file's `TintFactor` and `TitlebarIsAccentColored` (else
+/// `accentActiveTitlebar`), read as KConfig reads them.
+#[test]
+fn a_scheme_file_s_accent_keys_are_read() {
+    let file = scheme_file("[General]\nTintFactor=0.4\naccentActiveTitlebar=true\n");
+    assert_eq!(file.tint_factor, Some(0.4));
+    assert!(file.titlebar_is_accent_colored);
+    let file = scheme_file(
+        "[General]\nTintFactor=many\nTitlebarIsAccentColored=false\naccentActiveTitlebar=true\n",
+    );
+    assert_eq!(file.tint_factor, Some(0.15));
+    assert!(!file.titlebar_is_accent_colored);
+    let file = scheme_file("[Colors:Window]\nBackgroundNormal=1,2,3\n");
+    assert_eq!(file.tint_factor, None);
+    assert!(!file.titlebar_is_accent_colored);
+    assert!(file.colors.kde_title_bars_from_wm);
+}
