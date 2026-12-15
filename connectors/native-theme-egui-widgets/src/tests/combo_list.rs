@@ -92,7 +92,8 @@ fn open(ctx: &egui::Context, shape: (usize, usize), rows: &Rows) -> egui::FullOu
 
 /// A list opened shows the chosen row current, one row only and over the list's line; the row
 /// the pointer is on becomes the current one, and stays when the pointer leaves the list; the
-/// list opened again shows the chosen one (`docs/facts/kde-more.md` K132).
+/// list opened again shows the chosen one (`docs/todo_v0.8.3_correct-values-facts/kde-more.md`
+/// K132).
 #[test]
 fn the_list_has_one_current_row() -> TestResult {
     let fill = current_fill()?;

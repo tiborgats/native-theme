@@ -324,8 +324,8 @@ impl ComboBox {
 /// `.selected(selected)`, so that a screen reader hears the choice.
 ///
 /// Where the theme states `combo_box.list` or `combo_box.item`, the list has one current row,
-/// as KDE's (`docs/facts/kde-more.md` K132): the row the pointer was on last, the chosen one
-/// until the pointer has been on a row; it stays when the pointer leaves the list. The current
+/// as KDE's (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132): the row the pointer
+/// was on last, the chosen one until the pointer has been on a row; it stays when the pointer leaves the list. The current
 /// row is drawn in `combo_box.item(HOVER)`, with `PRESSED` while a pointer button is down on
 /// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`; a property the
 /// item does not state comes from the list's rows, `list.highlight(HOVER)` for the current one,
@@ -414,8 +414,8 @@ fn popup_id(button_id: egui::Id) -> egui::Id {
     button_id.with("popup")
 }
 
-/// The open list's greatest height, `combo_box.max_rows` rows (`docs/facts/kde-more.md` K132),
-/// each a row of one line of a button egui lays out in `list`, the list's style
+/// The open list's greatest height, `combo_box.max_rows` rows
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132), each a row of one line of a button egui lays out in `list`, the list's style
 /// (`egui-0.38.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`): its text's line,
 /// the Body font's row and `extra_text_line_spacing` (`egui-0.38.0/src/widget_text.rs`,
 /// `WidgetText::into_galley_impl`), rounded to whole pixels as epaint rounds a row

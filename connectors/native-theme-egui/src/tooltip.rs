@@ -19,7 +19,7 @@ pub trait NativeThemeResponseExt: sealed::Sealed {
     /// `Response::on_hover_text` shows one. Where the theme states how long a tooltip stays
     /// (`timings.tooltip_hide_ms`), a long text stays longer, by `timings.tooltip_hide_per_char`
     /// for each character beyond its first ones (Qt's `QTipLabel::restartExpireTimer`,
-    /// `docs/facts/kde-more.md` K82), a character being a UTF-16 code unit of the text.
+    /// `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K82), a character being a UTF-16 code unit of the text.
     #[must_use]
     fn on_native_hover_text(self, text: impl Into<egui::WidgetText>) -> Self;
 }
@@ -53,7 +53,7 @@ fn hover_text(
 /// - *The first tooltip* waits `timings.tooltip_show_ms` after the pointer's last movement,
 ///   egui's `tooltip_delay`, which the base style holds.
 /// - *The next one*, within `timings.tooltip_reshow_ms` of the moment the last tooltip was
-///   shown (`docs/facts/kde-more.md` K98), waits `timings.tooltip_reshow_delay_ms` after the
+///   shown (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K98), waits `timings.tooltip_reshow_delay_ms` after the
 ///   pointer's last movement (K82); after that window, the whole `tooltip_show_ms` again. egui
 ///   shows the next one at once within its grace time, counted from the last pass a tooltip
 ///   showed: the base style writes `tooltip_reshow_ms` there, so that its window holds this one.
@@ -140,8 +140,8 @@ struct Shown {
     /// The widget whose tooltip is open.
     widget: Option<egui::Id>,
     /// The last pass the pointer's position changed in, which the waits count from: the
-    /// pointer rests `tooltip_reshow_delay_ms` on the next widget (`docs/facts/kde-more.md`
-    /// K97). egui's `PointerState::time_since_last_movement` counts from the last pass its
+    /// pointer rests `tooltip_reshow_delay_ms` on the next widget
+    /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K97). egui's `PointerState::time_since_last_movement` counts from the last pass its
     /// velocity over the last 0.1 s was not zero, up to 0.1 s after it stopped: it is read only
     /// before the first change seen.
     moved_at: Option<f64>,
@@ -218,7 +218,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
         s.hidden = None;
     }
     // a click, a key, the wheel or a change of focus ends the window the next tooltip comes
-    // sooner in (`docs/facts/kde-more.md` K98)
+    // sooner in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K98)
     if interrupted || typed || (s.widget.is_some() && focus != s.focus) {
         s.last_shown_at = None;
     }

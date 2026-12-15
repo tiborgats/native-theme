@@ -158,7 +158,7 @@ fn the_tooltip_is_framed_as_stated() -> TestResult {
 /// The first tooltip waits `tooltip_show_ms`; the next, within `tooltip_reshow_ms` of the moment
 /// the first showed, `tooltip_reshow_delay_ms` after the pointer's last movement, opening in the
 /// pass after the one that closes the first; after that window, `tooltip_show_ms` again
-/// (`docs/facts/kde-more.md` K82, K98).
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K82, K98).
 #[test]
 fn the_next_tooltip_waits_the_reshow_delay_within_the_window() -> TestResult {
     let (ctx, r) = kde()?;
