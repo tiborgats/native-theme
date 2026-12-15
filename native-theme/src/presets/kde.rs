@@ -3028,23 +3028,6 @@ const BADGE_PADDING: Edges = Edges::new(3.0, 7.0, 3.0, 7.0);
 // in HSV as Kirigami's colorutils.cpp does (controls/Badge.qml at kirigami v6.33.0)
 const BADGE_TEXT_BALANCE: f64 = 0.17;
 
-/// A badge's text colour as measured, for WindowText and the badge's fill of Breeze's two schemes:
-/// `(text, fill, measured)`. [`badge_text`] takes it where the inputs are these, as
-/// [`interpolate`] gives the information kind of Breeze Light one step greener (#40454b).
-// kde-more.md K123, settled 2026-12-15: the label's colour measured on the offscreen sheets
-// (`quick_*.png`): information #40464b / #cbd7de, success #3e4549 / #cadcd4, warning #3f4b4b /
-// #ded2c7, error #3f404a / #ddced1 (controls/Badge.qml at kirigami v6.33.0)
-const BADGE_TEXT_MEASURED: [(Color, Color, Color); 8] = [
-    (srgb8(0x2326_29ff), srgb8(0xcbe3_efff), srgb8(0x4046_4bff)),
-    (srgb8(0x2326_29ff), srgb8(0xc7e3_d4ff), srgb8(0x3e45_49ff)),
-    (srgb8(0x2326_29ff), srgb8(0xf0d7_c1ff), srgb8(0x3f4b_4bff)),
-    (srgb8(0x2326_29ff), srgb8(0xebce_d1ff), srgb8(0x3f40_4aff)),
-    (srgb8(0xfcfc_fcff), srgb8(0x263f_4dff), srgb8(0xcbd7_deff)),
-    (srgb8(0xfcfc_fcff), srgb8(0x213f_32ff), srgb8(0xcadc_d4ff)),
-    (srgb8(0xfcfc_fcff), srgb8(0x4b33_1eff), srgb8(0xded2_c7ff)),
-    (srgb8(0xfcfc_fcff), srgb8(0x452a_2fff), srgb8(0xddce_d1ff)),
-];
-
 /// A badge's text weight.
 // kde-more.md K123: bold (controls/Badge.qml at kirigami v6.33.0)
 const BADGE_TEXT_WEIGHT: u16 = 700;
@@ -7889,7 +7872,11 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
         .into_iter()
         .fold(
             RuleBuilder::new(text).base([TextProp::Weight(BADGE_TEXT_WEIGHT)]),
-            |builder, kind| match badge_text(c.window_foreground, status_fill(c, kind)) {
+            |builder, kind| match badge_text(
+                c.window_foreground,
+                c.window_background,
+                status_color(c, kind),
+            ) {
                 Some(color) => builder.rule(
                     RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
                     [TextProp::Color(color)],
@@ -7901,17 +7888,20 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
     BadgeWidget::new(WidgetOrigin::Native, container, label)
 }
 
-/// A badge's text colour: `text` moved [`BADGE_TEXT_BALANCE`] towards the badge's `fill`
-/// ([`interpolate`]), or the measured colour where `text` and `fill` are Breeze's
-/// ([`BADGE_TEXT_MEASURED`]).
-fn badge_text(text: Color, fill: Color) -> Option<Color> {
-    let measured = BADGE_TEXT_MEASURED
-        .iter()
-        .find(|(t, f, _)| t.to_srgb8() == text.to_srgb8() && f.to_srgb8() == fill.to_srgb8());
-    match measured {
-        Some((_, _, measured)) => Some(*measured),
-        None => interpolate(text, fill, BADGE_TEXT_BALANCE),
-    }
+/// A badge's text colour on the window `window` for the status colour `status`: `text` moved
+/// [`BADGE_TEXT_BALANCE`] towards Kirigami's `backgroundColor`, `ColorUtils.tintWithAlpha(window,
+/// status, 0.2)`, as `QColor` holds it, in 16 bits, never rounded to 8 (controls/Badge.qml,
+/// colorutils.cpp `tintWithAlpha` and `linearInterpolation` at kirigami v6.33.0; kde-more.md K123,
+/// whose eight measured colours it gives). The badge's own fill is drawn in 8 bits
+/// ([`status_fill`]).
+fn badge_text(text: Color, window: Color, status: Color) -> Option<Color> {
+    let fill = tint_stored(
+        window.to_srgb8(),
+        status.to_srgb8(),
+        f64::from(STATUS_FILL_ALPHA),
+    )
+    .map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    kirigami_lerp(rgba(text), fill, BADGE_TEXT_BALANCE).map(eight_bit)
 }
 
 /// kio's `KUrlNavigator`: the bar is the text field's frame ([`field_frame`]), hovered as a whole,

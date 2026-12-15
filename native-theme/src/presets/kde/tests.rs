@@ -3663,11 +3663,32 @@ fn a_badge_is_a_pill_in_its_kind_s_colours() {
             assert_eq!(label.defined_size, Some(FontSize::Pt(8.0)), "{kind:?}");
         }
     }
-    let (text, fill) = (srgb8(0x1020_30ff), srgb8(0xc0d0_e0ff));
-    assert_eq!(
-        badge_text(text, fill),
-        interpolate(text, fill, BADGE_TEXT_BALANCE)
+    // The measured colours are the formula's: the lerp reads the fill in 16 bits, and the same
+    // lerp of the 8-bit fill misses the light information badge by a step (#40454b).
+    let fill = status_fill(&LIGHT, StatusKind::Information);
+    assert_ne!(
+        interpolate(LIGHT.window_foreground, fill, BADGE_TEXT_BALANCE).map(Color::to_srgb8),
+        Some(srgb8(0x4046_4bff).to_srgb8())
     );
+    // The fill Kirigami's `tintWithAlpha` stores, as Qt holds it (the emulation of
+    // colorutils.cpp and qcolor.cpp, kde-more.md K123), is `tint_stored`'s.
+    for (window, status, stored) in [
+        (0xeff0_f1ff, 0x3dae_e9ff, [52274, 58288, 61526]),
+        (0xeff0_f1ff, 0x27ae_60ff, [51143, 58288, 54484]),
+        (0xeff0_f1ff, 0xf674_00ff, [61783, 55306, 49550]),
+        (0xeff0_f1ff, 0xda44_53ff, [60344, 52839, 53816]),
+        (0x2023_26ff, 0x3dae_e9ff, [9715, 16140, 19789]),
+        (0x2023_26ff, 0x27ae_60ff, [8584, 16140, 12747]),
+        (0x2023_26ff, 0xf674_00ff, [19224, 13158, 7813]),
+        (0x2023_26ff, 0xda44_53ff, [17784, 10691, 12079]),
+    ] {
+        let [r, g, b, a] = tint_stored(
+            srgb8(window).to_srgb8(),
+            srgb8(status).to_srgb8(),
+            f64::from(STATUS_FILL_ALPHA),
+        );
+        assert_eq!(([r, g, b], a), (stored, u16::MAX), "{window:x} {status:x}");
+    }
 }
 
 /// KUrlNavigator: the text field's frame filled with AlternateBase, at least 100 wide and 32 high;
