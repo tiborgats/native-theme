@@ -257,6 +257,15 @@ fn no_scale_draws_as_for_one() {
             "{}: pixels at 2 not those at 1 doubled",
             case.name
         );
+        for scale in [1.25_f32, 2.0] {
+            let rgba = shot(&mut renderer, &mut boxed(&case), size, scale);
+            let found = check(&case, &rgba, f64::from(scale));
+            println!(
+                "{} unwrapped at {scale}: largest difference {:.3} steps, \
+                 {} pixels over one step, {} inside touched",
+                case.name, found.max, found.over, found.inside_touched
+            );
+        }
     }
 }
 

@@ -389,8 +389,9 @@ const LEAF_HOMES: &[LeafHome] = &[
         entry: "defaults.shadow_color",
         kind: "no receiver",
         why: "an iced `Shadow` is a colour, an offset and a blur radius \
-             (`iced_core-0.14.0/src/shadow.rs:5-14`), and the model states the colour alone, so \
-             every `shadow` field stays iced's default (the `.shadow` entries of `DERIVED`)",
+             (`iced_core-0.14.0/src/shadow.rs:5-14`), which the role states the colour of alone; \
+             the shadows drawn are the parts' own layers, each with its own colour \
+             (`ShadowLayer::color`): the first outset one in `styles::*`, every one in `part_box`",
     },
     LeafHome {
         home: "colors.text_selection.foreground",

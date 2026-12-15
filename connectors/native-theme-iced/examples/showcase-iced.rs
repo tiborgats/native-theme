@@ -1887,8 +1887,9 @@ struct State {
     /// [`PANEL_MIN_WIDTH`] of.
     window_width: f32,
     /// The window's scale factor, its device pixels per logical pixel, which
-    /// the status bar's padding is rounded on ([`gpui_rounded`]): 1 until
-    /// the window reports its own.
+    /// the status bar's padding is rounded on ([`gpui_rounded`]) and the
+    /// part painter draws shadows on (`native_theme_iced::window_scale`): 1
+    /// until the window reports its own.
     scale_factor: f32,
     /// The page tab strip's first tab shown whole, which the strip is
     /// scrolled to so the open tab shows ([`reveal_open_tab`]).
@@ -2975,8 +2976,9 @@ enum Message {
     ReduceTransparencyToggled(bool),
     /// The window's new logical size, which bounds the splitter.
     WindowResized(iced::Size),
-    /// The window opened, so its scale factor can be read.
-    WindowOpened(iced::window::Id),
+    /// The window opened or its scale may have changed, so its scale factor
+    /// is read (`native_theme_iced::window_scale_changes`).
+    WindowScaleChanged(iced::window::Id),
     /// The window's scale factor, read or changed.
     WindowRescaled(f32),
     /// The window gained (`true`) or lost (`false`) the focus.
@@ -3293,7 +3295,7 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
             return iced::widget::operation::focus(PALETTE_QUERY_ID);
         }
         Message::Copy(contents) => return iced::clipboard::write(contents),
-        Message::WindowOpened(id) => {
+        Message::WindowScaleChanged(id) => {
             return iced::window::scale_factor(id).map(Message::WindowRescaled);
         }
         Message::PaletteRun(action) => {
@@ -3491,7 +3493,7 @@ fn update_inner(state: &mut State, message: Message) {
         | Message::FocusNext
         | Message::FocusPrevious
         | Message::Copy(_)
-        | Message::WindowOpened(_)
+        | Message::WindowScaleChanged(_)
         | Message::PaletteRun(_)
         | Message::PaletteSubmitted
         | Message::ScreenshotTick
@@ -3554,7 +3556,7 @@ fn view(state: &State) -> Element<'_, Message> {
         Some(overlay) => stack![window, opaque(center(dialog(state, overlay)))].into(),
         None => window.into(),
     };
-    match CLI_ARGS.get() {
+    let page = match CLI_ARGS.get() {
         Some(cli) => held_page(
             page,
             cli.pointer,
@@ -3563,7 +3565,9 @@ fn view(state: &State) -> Element<'_, Message> {
             cli.shields_keyboard(),
         ),
         None => page,
-    }
+    };
+    // The window's scale, on whose physical pixels the part painter draws.
+    native_theme_iced::window_scale(Some(state.scale_factor), page)
 }
 
 /// The content panel (showcase-layout S3): the page tab row at its top, under it the
@@ -24515,7 +24519,9 @@ fn subscription(state: &State) -> Subscription<Message> {
     subs.push(Subscription::run(system_menu::events));
     subs.push(iced::window::resize_events().map(|(_, size)| Message::WindowResized(size)));
     // The window's scale factor, once it is open and whenever it changes,
-    // and its focus, which decides a selected row's pair.
+    // which the part painter draws shadows on (`window_scale` in `view`).
+    subs.push(native_theme_iced::window_scale_changes().map(Message::WindowScaleChanged));
+    // The window's focus, which decides a selected row's pair.
     subs.push(iced::window::events().filter_map(window_message));
 
     // The OS theme's changes, in every colour mode, as the gpui showcase
@@ -24546,12 +24552,10 @@ fn subscription(state: &State) -> Subscription<Message> {
     Subscription::batch(subs)
 }
 
-/// The message a window's event sends: its opening, its scale factor, and
-/// its focus, which decides a selected row's pair ([`selection_pair`]).
-fn window_message((id, event): (iced::window::Id, iced::window::Event)) -> Option<Message> {
+/// The message a window's event sends: its focus, which decides a selected
+/// row's pair ([`selection_pair`]).
+fn window_message((_, event): (iced::window::Id, iced::window::Event)) -> Option<Message> {
     match event {
-        iced::window::Event::Opened { .. } => Some(Message::WindowOpened(id)),
-        iced::window::Event::Rescaled(scale) => Some(Message::WindowRescaled(scale)),
         iced::window::Event::Focused => Some(Message::WindowFocusChanged(true)),
         iced::window::Event::Unfocused => Some(Message::WindowFocusChanged(false)),
         _ => None,

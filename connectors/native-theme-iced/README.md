@@ -213,6 +213,61 @@ let controls: Column<'_, Message> = column![
   window's fill, so the line shows in the gaps alone.
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).
+- `part_box` — any content on a part's box (`popover.panel`,
+  `card.container`, …): its shadows (every layer, inset ones and spread
+  included), fill, stroke and corners as the theme states them, and its text
+  colour; pad the content by the part's padding (`padding_of`) to keep it
+  off the stroke.
+- `window_scale` / `window_scale_changes` — hand the part painter the
+  window's scale, which it draws shadows on. Wrap each window's `view` in
+  `window_scale`, with the scale `iced::window::scale_factor` gives times the
+  application's own `scale_factor` where it sets one; a daemon keeps one per
+  window id:
+
+```rust,no_run
+use iced::widget::{Space, container};
+use iced::{Element, Subscription, Task, window};
+use native_theme_iced::native_theme::ResolvedTheme;
+use native_theme_iced::{Mapped, widgets::part_box};
+
+#[derive(Debug, Clone)]
+enum Message {
+    ScaleChanged(window::Id),
+    Scaled(f32),
+}
+
+struct State {
+    theme: ResolvedTheme,
+    scale: Option<f32>,
+}
+
+fn subscription(_: &State) -> Subscription<Message> {
+    native_theme_iced::window_scale_changes().map(Message::ScaleChanged)
+}
+
+fn update(state: &mut State, message: Message) -> Task<Message> {
+    match message {
+        Message::ScaleChanged(id) => window::scale_factor(id).map(Message::Scaled),
+        Message::Scaled(scale) => {
+            state.scale = Some(scale);
+            Task::none()
+        }
+    }
+}
+
+fn view(state: &State) -> Element<'_, Message> {
+    let page = match popover(&state.theme) {
+        Ok(popover) => popover,
+        Err(unmapped) => iced::widget::text(unmapped.to_string()).into(),
+    };
+    native_theme_iced::window_scale(state.scale, container(page).padding(24))
+}
+
+fn popover(r: &ResolvedTheme) -> Mapped<Element<'_, Message>> {
+    let content = Space::new().width(300).height(200);
+    part_box(&r.popover.panel, "popover.panel", Some(&r.popover.text), content)
+}
+```
 
 ### `iced_aw` support
 
@@ -574,10 +629,22 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   with the stated corners, and never fails the theme; the rule under a toolbar
   is its bar's bottom side). Continuous (squircle) corners render circular; concentric
   radii return `Unmapped`. Layered fills use their fallback solid colour
-  (gradient-only fills return `Unmapped`). `Shadow` supports one outset layer
-  without spread (inset and additional layers are dropped), and `iced_aw`'s
-  card has none. Borders are pre-composited for `wgpu`'s fill clipping; on
-  `tiny-skia`, translucent `Center`/`Outside` strokes may show fill underneath.
+  (gradient-only fills return `Unmapped`). On iced's own widgets (`styles::*`)
+  `Shadow` supports one outset layer without spread (inset and additional
+  layers are dropped), and `iced_aw`'s card has none. Borders are
+  pre-composited for `wgpu`'s fill clipping; on `tiny-skia`, translucent
+  `Center`/`Outside` strokes of `styles::*` may show fill underneath.
+  `part_box` draws every shadow layer within one colour step of the CSS
+  box-shadow on `wgpu` and `tiny-skia` alike, through iced's default feature
+  `web-colors` (without it `wgpu` blends in linear light and misses by
+  more); and a translucent outline with its fill beside it, never under it.
+  It needs the window's scale (`window_scale`): a tree not wrapped, or a
+  scale of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to
+  26 steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow
+  misses by up to 15 steps, since iced 0.14 tells a widget neither the
+  scale nor the scroll's offset in physical pixels. A per-side line where a
+  drawn side meets a rounded corner, and an opacity other than 1, return
+  `Unmapped` from `part_box`.
 - **Focus & interaction:** iced buttons and sliders do not take keyboard focus,
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced blinks the
   caret 500 ms on and 500 ms off and never stops, so the theme's `caret`
