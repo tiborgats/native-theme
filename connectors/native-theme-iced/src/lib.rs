@@ -193,13 +193,15 @@ pub(crate) struct SwitchLook {
     pub(crate) unchecked_thumb_diameter: f32,
 }
 
-/// [`switch_over()`] at `look`'s sizes, coloured by `track`.
+/// [`switch_over()`] at `look`'s sizes, coloured by `track`, with the focus
+/// rings `rings` at `FOCUSED` and at `FOCUS_VISIBLE`.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_from<'a, Message, Renderer>(
     look: SwitchLook,
     track: impl Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
     is_toggled: bool,
     on_toggle: Option<Message>,
+    rings: (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>),
 ) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>
 where
     Message: Clone + 'a,
@@ -224,7 +226,7 @@ where
         track_height: look.track_height,
         round,
         diameter,
-        last_status: None,
+        rings,
     })
 }
 
@@ -248,8 +250,16 @@ struct SwitchBox<'a, Message> {
     /// The track's corner radius where the style states none.
     round: iced_core::border::Radius,
     diameter: f32,
-    /// The status of the last frame, which a change of asks for a redraw, as
-    /// iced's `Toggler` keeps it (`toggler.rs:351-363`).
+    /// The focus ring round the track at `FOCUSED` and at `FOCUS_VISIBLE`.
+    rings: (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>),
+}
+
+/// A [`SwitchBox`]'s own state: its focus, and the status of the last
+/// frame, which a change of asks for a redraw, as iced's `Toggler` keeps it
+/// (`toggler.rs:351-363`).
+#[cfg(feature = "widgets")]
+struct SwitchState {
+    focus: focus_ring::Focus,
     last_status: Option<iced_widget::toggler::Status>,
 }
 
@@ -316,11 +326,41 @@ where
     Message: Clone,
     Renderer: iced_core::Renderer,
 {
+    fn tag(&self) -> iced_core::widget::tree::Tag {
+        iced_core::widget::tree::Tag::of::<SwitchState>()
+    }
+
+    fn state(&self) -> iced_core::widget::tree::State {
+        iced_core::widget::tree::State::new(SwitchState {
+            focus: focus_ring::Focus {
+                field: false,
+                window: true,
+                key_last: false,
+                by_key: false,
+            },
+            last_status: None,
+        })
+    }
+
     fn size(&self) -> iced_core::Size<iced_core::Length> {
         iced_core::Size::new(
             iced_core::Length::Fixed(self.width),
             iced_core::Length::Fixed(self.height()),
         )
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut iced_core::widget::Tree,
+        layout: iced_core::Layout<'_>,
+        _renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        if self.on_toggle.is_some()
+            && let Some(state) = widgets::state_mut::<SwitchState>(tree)
+        {
+            operation.focusable(None, layout.bounds(), &mut state.focus);
+        }
     }
 
     fn layout(
@@ -339,7 +379,7 @@ where
 
     fn update(
         &mut self,
-        _tree: &mut iced_core::widget::Tree,
+        tree: &mut iced_core::widget::Tree,
         event: &iced_core::Event,
         layout: iced_core::Layout<'_>,
         cursor: iced_core::mouse::Cursor,
@@ -348,22 +388,60 @@ where
         shell: &mut iced_core::Shell<'_, Message>,
         _viewport: &iced_core::Rectangle,
     ) {
-        use iced_core::{Event, mouse, touch, window};
+        use iced_core::widget::operation::Focusable as _;
+        use iced_core::{Event, keyboard, mouse, touch, window};
         let bounds = layout.bounds();
-        if let Some(on_toggle) = &self.on_toggle {
-            // A press toggles it, as iced's `Toggler` (`toggler.rs:333-343`).
-            if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-            | Event::Touch(touch::Event::FingerPressed { .. }) = event
-                && cursor.is_over(bounds)
-            {
-                shell.publish(on_toggle.clone());
-                shell.capture_event();
+        let Some(state) = widgets::state_mut::<SwitchState>(tree) else {
+            return;
+        };
+        let before = state.focus;
+        if let Some(key) = focus_ring::key_or_pointer(event) {
+            state.focus.key_last = key;
+        }
+        match event {
+            Event::Window(window::Event::Focused) => state.focus.window = true,
+            Event::Window(window::Event::Unfocused) => state.focus.window = false,
+            _ => {}
+        }
+        let pressed = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        );
+        // A press elsewhere takes the focus even where a widget before this
+        // one captured it: iced's `Column` hands every child each event.
+        if self.on_toggle.is_none() || (pressed && !cursor.is_over(bounds)) {
+            state.focus.unfocus();
+        }
+        if let Some(on_toggle) = &self.on_toggle
+            && !shell.is_event_captured()
+        {
+            match event {
+                // A press toggles it, as iced's `Toggler`
+                // (`toggler.rs:333-343`), and gives it the focus.
+                _ if pressed && cursor.is_over(bounds) => {
+                    state.focus.focus();
+                    shell.publish(on_toggle.clone());
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key:
+                        keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
+                    repeat,
+                    ..
+                }) if state.focus.field => {
+                    if !repeat {
+                        shell.publish(on_toggle.clone());
+                    }
+                    shell.capture_event();
+                }
+                _ => {}
             }
         }
         let status = self.status(bounds, cursor);
         if let Event::Window(window::Event::RedrawRequested(_)) = event {
-            self.last_status = Some(status);
-        } else if self.last_status.is_some_and(|last| last != status) {
+            state.last_status = Some(status);
+        } else if state.last_status.is_some_and(|last| last != status) || state.focus != before {
             shell.request_redraw();
         }
     }
@@ -384,9 +462,10 @@ where
         }
     }
 
+    /// The track, the thumb over it, and the focus ring round the track.
     fn draw(
         &self,
-        _tree: &iced_core::widget::Tree,
+        tree: &iced_core::widget::Tree,
         renderer: &mut Renderer,
         theme: &iced_core::Theme,
         _style: &iced_core::renderer::Style,
@@ -396,6 +475,10 @@ where
     ) {
         use iced_widget::toggler::Status;
         let bounds = layout.bounds();
+        let focus = widgets::state_of::<SwitchState>(tree).map(|state| focus_ring::Focus {
+            field: state.focus.field && self.on_toggle.is_some(),
+            ..state.focus
+        });
         let is_toggled = self.is_toggled;
         let (track, thumb) = switch_parts(bounds, self.track_height, self.diameter, is_toggled);
         let t = (self.style)(theme, self.status(bounds, cursor));
@@ -409,13 +492,14 @@ where
                 Status::Disabled { is_toggled }
             },
         );
+        let radius = t.border_radius.unwrap_or(self.round);
         renderer.fill_quad(
             iced_core::renderer::Quad {
                 bounds: track,
                 border: iced_core::Border {
                     color: t.background_border_color,
                     width: t.background_border_width,
-                    radius: t.border_radius.unwrap_or(self.round),
+                    radius,
                 },
                 shadow: iced_widget::button::Style::default().shadow,
                 snap: iced_widget::button::Style::default().snap,
@@ -435,6 +519,22 @@ where
             },
             thumb_style.foreground,
         );
+        let rounded = |ring: Option<focus_ring::RingLook>| {
+            ring.map(|ring| focus_ring::RingLook {
+                radius: radius.top_left,
+                ..ring
+            })
+        };
+        if let Some(ring) =
+            focus.and_then(|focus| focus.shown(rounded(self.rings.0), rounded(self.rings.1)))
+        {
+            for (quad, background) in [ring.quad(track), ring.inner_quad(track)]
+                .into_iter()
+                .flatten()
+            {
+                renderer.fill_quad(quad, background);
+            }
+        }
     }
 }
 

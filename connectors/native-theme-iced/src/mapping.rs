@@ -1233,14 +1233,22 @@ fn switch_look_of(
 /// qqc2-desktop-style's 18 handle on its 12 track is `Math.floor(width / 2)`
 /// (docs/platform-facts.md §2.21).
 ///
+/// It takes the keyboard focus: `focus_next` and `focus_previous` reach it,
+/// a left press on it gives it the focus and a press elsewhere takes it
+/// away, Space and Enter toggle it once for each press of the key while it
+/// holds the focus, and it draws the focus ring round the track
+/// (`switch.track`'s own where stated, else `focus_ring`), which shows for
+/// a focus that followed a click only where the ring is not keyboard-only.
+/// A disabled switch is no Tab stop and holds no focus.
+///
 /// The switch has no label.
 ///
 /// Requires the `widgets` feature (on by default).
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no window background, or no value
-/// the switch needs.
+/// [`Unmapped`] where the theme states no window background, no value the
+/// switch needs, or a focus ring in a form iced cannot draw.
 #[cfg(feature = "widgets")]
 pub fn switch<'a, Message, Renderer>(
     r: &ResolvedTheme,
@@ -1280,6 +1288,26 @@ where
         styles::toggler_over(r, backdrop)?,
         is_toggled,
         on_toggle,
+        switch_rings(r)?,
+    ))
+}
+
+/// The focus ring round a switch's track at `FOCUSED` and at
+/// `FOCUS_VISIBLE`: the track's own where `switch.track` states one, else
+/// the global ring ([`part_ring_look`]); its curves the track's corners.
+///
+/// # Errors
+///
+/// As [`part_ring_look`].
+#[cfg(feature = "widgets")]
+pub(crate) fn switch_rings(
+    r: &ResolvedTheme,
+) -> Mapped<(Option<crate::RingLook>, Option<crate::RingLook>)> {
+    let ring =
+        |flags: WidgetState| part_ring_look(r, &r.switch.track(flags), RingHomes::SWITCH, 0.0);
+    Ok((
+        ring(WidgetState::FOCUSED)?,
+        ring(WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)?,
     ))
 }
 
@@ -1730,6 +1758,27 @@ impl RingHomes {
         stroke: "slider.thumb(FOCUSED).focus.stroke",
         inner_stroke: "slider.thumb(FOCUSED).focus.inner_stroke",
         corners: "slider.thumb(FOCUSED).focus.corners",
+    };
+    /// The check box's own, `checkbox.indicator`.
+    pub const CHECKBOX: Self = Self {
+        kind: "checkbox.indicator(FOCUSED).focus.kind",
+        stroke: "checkbox.indicator(FOCUSED).focus.stroke",
+        inner_stroke: "checkbox.indicator(FOCUSED).focus.inner_stroke",
+        corners: "checkbox.indicator(FOCUSED).focus.corners",
+    };
+    /// The radio button's own, `radio.indicator`.
+    pub const RADIO: Self = Self {
+        kind: "radio.indicator(FOCUSED).focus.kind",
+        stroke: "radio.indicator(FOCUSED).focus.stroke",
+        inner_stroke: "radio.indicator(FOCUSED).focus.inner_stroke",
+        corners: "radio.indicator(FOCUSED).focus.corners",
+    };
+    /// The switch's own, `switch.track`.
+    pub const SWITCH: Self = Self {
+        kind: "switch.track(FOCUSED).focus.kind",
+        stroke: "switch.track(FOCUSED).focus.stroke",
+        inner_stroke: "switch.track(FOCUSED).focus.inner_stroke",
+        corners: "switch.track(FOCUSED).focus.corners",
     };
 }
 

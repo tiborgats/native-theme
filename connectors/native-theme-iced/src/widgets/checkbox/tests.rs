@@ -1,0 +1,457 @@
+use iced_core::time::Instant;
+use iced_core::widget::operation::focusable;
+use iced_core::{Point, keyboard::key};
+use native_theme::{Preset, ThemeContext};
+
+use super::*;
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(240.0, 60.0);
+const ID: &str = "check";
+const PAD: f32 = 10.0;
+
+/// `control` in a container padded so that its ring falls inside the
+/// window.
+fn framed(control: impl Into<El<'static>>) -> El<'static> {
+    iced_widget::container(control.into()).padding(PAD).into()
+}
+
+/// A check box of `r` in `checked`, labelled "Label", with a message where
+/// `enabled`.
+fn checkbox(r: &ResolvedTheme, checked: Checked, enabled: bool) -> Mapped<El<'static>> {
+    Ok(framed(
+        Checkbox::new(r, iced_widget::text("Label").size(14.0), checked)?
+            .on_toggle_maybe(enabled.then_some(|_| ()))
+            .id(ID),
+    ))
+}
+
+/// The control's bounds in the window: the container's child.
+fn bounds(window: &Window<'_>) -> Option<Rectangle> {
+    Layout::new(&window.node)
+        .children()
+        .next()
+        .map(|control| control.bounds())
+}
+
+/// The indicator's bounds in the window.
+fn indicator(window: &Window<'_>) -> Option<Rectangle> {
+    Layout::new(&window.node)
+        .children()
+        .next()?
+        .children()
+        .next()
+        .map(|indicator| indicator.bounds())
+}
+
+fn key_press(named: key::Named, repeat: bool) -> Event {
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(named),
+        modified_key: keyboard::Key::Named(named),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat,
+    })
+}
+
+/// The states a check box is asked in: at rest, hovered, pressed,
+/// disabled, focused by the pointer, focused by a key.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shown {
+    Rest,
+    Hovered,
+    Pressed,
+    Disabled,
+    FocusedByPointer,
+    FocusedByKey,
+}
+
+impl Shown {
+    const ALL: [Self; 6] = [
+        Self::Rest,
+        Self::Hovered,
+        Self::Pressed,
+        Self::Disabled,
+        Self::FocusedByPointer,
+        Self::FocusedByKey,
+    ];
+
+    /// The flags the theme is asked with.
+    fn flags(self) -> WidgetState {
+        match self {
+            Self::Rest => WidgetState::NONE,
+            Self::Hovered => WidgetState::HOVER,
+            Self::Pressed => WidgetState::HOVER | WidgetState::PRESSED,
+            Self::Disabled => WidgetState::DISABLED,
+            Self::FocusedByPointer => WidgetState::FOCUSED,
+            Self::FocusedByKey => WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE,
+        }
+    }
+
+    /// The window brought into this state and redrawn.
+    fn bring(self, window: &mut Window<'_>) -> Option<()> {
+        let b = bounds(window)?;
+        let over = mouse::Cursor::Available(b.center());
+        let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
+        let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let cursor = match self {
+            Self::Rest | Self::Disabled => away,
+            Self::Hovered => over,
+            Self::Pressed => {
+                let _ = window.event(press, over);
+                over
+            }
+            Self::FocusedByPointer => {
+                let _ = window.event(press, over);
+                let _ = window.event(release, over);
+                away
+            }
+            Self::FocusedByKey => {
+                let _ = window.event(key_press(key::Named::Tab, false), away);
+                window.focus(ID);
+                away
+            }
+        };
+        let _ = window.event(
+            Event::Window(window::Event::RedrawRequested(Instant::now())),
+            cursor,
+        );
+        Some(())
+    }
+}
+
+/// Whether `pixel` is `color` over white within two steps a channel.
+fn near(pixel: Option<[u8; 3]>, color: Color) -> bool {
+    let over = composite_over(color, Color::WHITE);
+    let want = [over.r, over.g, over.b].map(|c| (c * 255.0).round());
+    pixel.is_some_and(|got| {
+        got.iter()
+            .zip(want)
+            .all(|(&got, want)| (f32::from(got) - want).abs() <= 2.0)
+    })
+}
+
+/// The 18 states of a check box (off, on and mixed, each at rest, hovered,
+/// pressed, disabled, focused by the pointer and focused by a key) on
+/// kde-breeze: the box filled as `checkbox.indicator` states it for the
+/// state, and the mark in `checkbox.checkmark`'s colour where the box is on
+/// (the check's corner) or mixed (the first square), none where it is off.
+#[test]
+fn checkbox_states() -> TestResult {
+    let r = kde();
+    let look = toggle_look(&r, Control::Checkbox)?;
+    assert_eq!(look.size, 16.0, "S §3.1: a box of 16");
+    assert_eq!(look.gap, 6.0, "S §3.1: a gap of 6");
+    for checked in [Checked::Off, Checked::On, Checked::Mixed] {
+        let check = match checked {
+            Checked::Off => WidgetState::NONE,
+            Checked::On => WidgetState::CHECKED,
+            Checked::Mixed => WidgetState::INDETERMINATE,
+        };
+        for shown in Shown::ALL {
+            let enabled = shown != Shown::Disabled;
+            let mut window = Window::new(checkbox(&r, checked, enabled)?, SIZE)?;
+            shown.bring(&mut window).ok_or("no control")?;
+            let shot = window.shot(1.0);
+            let b = indicator(&window).ok_or("no indicator")?;
+            let q = check | shown.flags();
+            let fill = crate::fill_of(&r.checkbox.indicator(q), "checkbox.indicator")?
+                .ok_or("kde-breeze fills the box")?;
+            let at = |x: f32, y: f32| window.pixel(&shot, 1.0, (b.x + x) as u32, (b.y + y) as u32);
+            assert!(
+                near(at(2.0, 13.0), fill),
+                "{checked:?} {shown:?}: the box's fill {:?}",
+                at(2.0, 13.0)
+            );
+            let mark = to_color(r.checkbox.checkmark(q).color);
+            let corner = at(6.0, 10.0);
+            let square = at(3.0, 7.0);
+            match checked {
+                Checked::Off => {
+                    assert!(near(corner, fill) && near(square, fill), "{shown:?}");
+                }
+                Checked::On => assert!(near(corner, mark), "{shown:?}: {corner:?}"),
+                Checked::Mixed => {
+                    assert!(near(square, mark), "{shown:?}: {square:?}");
+                    assert!(near(corner, fill), "{shown:?}: {corner:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// K111: a checked box under the pointer takes the hovered line, which
+/// Breeze's colours hide (the hover line is the checked one); a rule for
+/// `HOVER` in another colour shows it on a checked box too.
+#[test]
+fn checked_hover_takes_hover_check() -> TestResult {
+    use native_theme::{CheckboxRule, PartPatch, Stroke, ThemePatch};
+    let line = native_theme::Color::new(0.9, 0.1, 0.2, 1.0);
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new().checkbox(
+                CheckboxRule::new()
+                    .states(WidgetState::HOVER)
+                    .indicator(PartPatch::new().stroke(Stroke::uniform(1.0, line))),
+            ),
+        )
+        .resolve(&ThemeContext::light());
+    let look = toggle_look(&r, Control::Checkbox)?;
+    let at = |check: usize, pointer: usize| {
+        look.states
+            .get(check)
+            .and_then(|row| row.get(pointer))
+            .and_then(|row| row.first())
+            .map(|state| state.indicator.clone())
+    };
+    let hovered = Look::of_widget(
+        &r.checkbox
+            .indicator(WidgetState::CHECKED | WidgetState::HOVER),
+        "checkbox.indicator",
+        None,
+    )?;
+    assert_eq!(at(1, 1), Some(hovered.clone()));
+    assert_ne!(at(1, 0), Some(hovered));
+    let mixed = Look::of_widget(
+        &r.checkbox
+            .indicator(WidgetState::INDETERMINATE | WidgetState::HOVER),
+        "checkbox.indicator",
+        None,
+    )?;
+    assert_eq!(at(2, 1), Some(mixed.clone()));
+    assert_ne!(at(2, 0), Some(mixed));
+    Ok(())
+}
+
+/// How many pixels of `shot` in the column range `xs` are `color`.
+fn count_in(window: &Window<'_>, shot: &[u8], xs: std::ops::Range<u32>, color: Color) -> usize {
+    (0..SIZE.height as u32)
+        .flat_map(|y| xs.clone().map(move |x| (x, y)))
+        .filter(|&(x, y)| near(window.pixel(shot, 1.0, x, y), color))
+        .count()
+}
+
+/// kde-breeze states a focus on `checkbox.indicator` (S §2.3): a focus by
+/// key rings the box alone, and nothing past it beside the label.
+#[test]
+fn ring_round_the_box_alone_where_the_indicator_states_focus() -> TestResult {
+    let r = kde();
+    let look = toggle_look(&r, Control::Checkbox)?;
+    assert!(look.ring_on_indicator);
+    let ring = look
+        .rings
+        .1
+        .ok_or("kde-breeze rings a box focused by key")?;
+    let mut window = Window::new(checkbox(&r, Checked::Off, true)?, SIZE)?;
+    Shown::FocusedByKey.bring(&mut window).ok_or("no control")?;
+    let shot = window.shot(1.0);
+    let b = indicator(&window).ok_or("no indicator")?;
+    let edge = (b.x + b.width) as u32 + 6;
+    assert!(count_in(&window, &shot, 0..edge, ring.color) > 0);
+    assert_eq!(
+        count_in(&window, &shot, edge..SIZE.width as u32, ring.color),
+        0
+    );
+    Ok(())
+}
+
+/// Where `checkbox.indicator` states no focus the global ring goes round
+/// the whole control, past the label's end.
+#[test]
+fn ring_round_the_row_otherwise() -> TestResult {
+    let Some(r) = Preset::ALL.iter().find_map(|&preset| {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        let look = toggle_look(&r, Control::Checkbox).ok()?;
+        (!look.ring_on_indicator && look.rings.1.is_some()).then_some(r)
+    }) else {
+        return Err("a preset rings a check box's row".into());
+    };
+    let look = toggle_look(&r, Control::Checkbox)?;
+    let ring = look.rings.1.ok_or("no ring")?;
+    let mut window = Window::new(checkbox(&r, Checked::Off, true)?, SIZE)?;
+    Shown::FocusedByKey.bring(&mut window).ok_or("no control")?;
+    let shot = window.shot(1.0);
+    let b = bounds(&window).ok_or("no control")?;
+    let past_label = (b.x + b.width - 2.0) as u32;
+    assert!(
+        count_in(&window, &shot, past_label..SIZE.width as u32, ring.color) > 0,
+        "the ring runs past the label"
+    );
+    Ok(())
+}
+
+/// Space and Enter toggle the focused box once for each press; a repeat
+/// is passed over; an unfocused box takes neither. A click on a mixed box
+/// asks `true`, on an on one `false`.
+#[test]
+fn space_toggles_once() -> TestResult {
+    let r = kde();
+    let mut window = Window::new(checkbox(&r, Checked::Off, true)?, SIZE)?;
+    let none = mouse::Cursor::Unavailable;
+    let space = |repeat| key_press(key::Named::Space, repeat);
+    assert_eq!(window.event(space(false), none).published, 0);
+    window.focus(ID);
+    assert_eq!(window.event(space(false), none).published, 1);
+    assert_eq!(window.event(space(true), none).published, 0);
+    let enter = window.event(key_press(key::Named::Enter, false), none);
+    assert_eq!(enter.published, 1);
+    assert!(enter.captured);
+
+    for (checked, asks) in [
+        (Checked::Off, true),
+        (Checked::On, false),
+        (Checked::Mixed, true),
+    ] {
+        let asked = std::rc::Rc::new(std::cell::Cell::new(None));
+        let record = std::rc::Rc::clone(&asked);
+        let box_: El<'static> = framed(
+            Checkbox::new(&r, "Label", checked)?
+                .on_toggle_maybe(Some(move |on| record.set(Some(on)))),
+        );
+        let mut window = Window::new(box_, SIZE)?;
+        let over = mouse::Cursor::Available(bounds(&window).ok_or("no box")?.center());
+        let _ = window.event(
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            over,
+        );
+        let released = window.event(
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            over,
+        );
+        assert_eq!(released.published, 1);
+        assert_eq!(asked.get(), Some(asks), "{checked:?}");
+    }
+    Ok(())
+}
+
+/// `focus_next` reaches the check box, the radio button and the switch in
+/// order, and passes a disabled check box over.
+#[test]
+fn tab_reaches_checkbox_radio_switch() -> TestResult {
+    let r = kde();
+    let row = iced_widget::Row::new()
+        .push(Element::from(
+            Checkbox::new(&r, "Off", Checked::Off)?.id("disabled"),
+        ))
+        .push(Element::from(
+            Checkbox::new(&r, "Box", Checked::On)?
+                .on_toggle_maybe(Some(|_| ()))
+                .id("box"),
+        ))
+        .push(Element::from(
+            Radio::new(&r, "Radio", true)?
+                .on_press_maybe(Some(()))
+                .id("radio"),
+        ))
+        .push(crate::switch::<(), iced::Renderer>(&r, true, Some(()))?);
+    let mut window = Window::new(row.into(), Size::new(600.0, 60.0))?;
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new("box")));
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new("radio")));
+    window.operate_chained(focusable::focus_next());
+    // The switch has no id; the focus has left the radio button.
+    assert_eq!(window.focused(), None);
+    let mut count = focusable::count();
+    window.operate(&mut widget::operation::black_box(&mut count));
+    match widget::operation::Operation::finish(&count) {
+        widget::operation::Outcome::Some(count) => assert_eq!(count.total, 3),
+        _ => return Err("no count".into()),
+    }
+    Ok(())
+}
+
+/// L142: a disabled radio button draws `radio.indicator(DISABLED)` and,
+/// selected, `radio.dot(DISABLED | CHECKED)`.
+#[test]
+fn disabled_radio_draws_disabled_parts() -> TestResult {
+    let r = kde();
+    let radio: El<'static> = framed(Radio::new(&r, "Label", true)?.id(ID));
+    let mut window = Window::new(radio, SIZE)?;
+    Shown::Disabled.bring(&mut window).ok_or("no control")?;
+    let shot = window.shot(1.0);
+    let b = indicator(&window).ok_or("no indicator")?;
+    let q = WidgetState::DISABLED | WidgetState::CHECKED;
+    let fill = crate::fill_of(&r.radio.indicator(q), "radio.indicator")?
+        .ok_or("a disabled circle's fill")?;
+    let dot = crate::fill_of(&r.radio.dot(q), "radio.dot")?.ok_or("a disabled dot's fill")?;
+    let at = |x: f32, y: f32| window.pixel(&shot, 1.0, (b.x + x) as u32, (b.y + y) as u32);
+    assert!(near(at(8.0, 8.0), dot), "{:?}", at(8.0, 8.0));
+    assert!(near(at(8.0, 3.0), fill), "{:?}", at(8.0, 3.0));
+    Ok(())
+}
+
+/// The radio button's dot is `radio.dot`'s least size across, centred:
+/// 6 on kde-breeze.
+#[test]
+fn radio_dot_at_its_size() -> TestResult {
+    let r = kde();
+    let look = toggle_look(&r, Control::Radio)?;
+    assert_eq!(look.dot, 6.0);
+    let radio: El<'static> = framed(Radio::new(&r, "Label", true)?.on_press_maybe(Some(())));
+    let mut window = Window::new(radio, SIZE)?;
+    Shown::Rest.bring(&mut window).ok_or("no control")?;
+    let shot = window.shot(1.0);
+    let b = indicator(&window).ok_or("no indicator")?;
+    let dot =
+        crate::fill_of(&r.radio.dot(WidgetState::CHECKED), "radio.dot")?.ok_or("a dot's fill")?;
+    let row = (b.y + 8.0) as u32;
+    let across = (b.x as u32..(b.x + b.width) as u32)
+        .filter(|&x| near(window.pixel(&shot, 1.0, x, row), dot))
+        .count();
+    assert!((5..=6).contains(&across), "{across} px of dot");
+    Ok(())
+}
+
+/// The switch takes the focus at a press, draws the ring while focused by
+/// a key, toggles on Space, and a disabled one holds none.
+#[test]
+fn switch_takes_focus_and_ring() -> TestResult {
+    let r = kde();
+    let (_, by_key) = crate::mapping::switch_rings(&r)?;
+    let ring = by_key.ok_or("kde-breeze rings a switch")?;
+    let switch = |enabled: bool| -> Mapped<El<'static>> {
+        Ok(framed(crate::switch::<(), iced::Renderer>(
+            &r,
+            false,
+            enabled.then_some(()),
+        )?))
+    };
+    let mut window = Window::new(switch(true)?, SIZE)?;
+    let none = mouse::Cursor::Unavailable;
+    assert_eq!(
+        window
+            .event(key_press(key::Named::Space, false), none)
+            .published,
+        0
+    );
+    let _ = window.event(key_press(key::Named::Tab, false), none);
+    window.operate_chained(focusable::focus_next());
+    let shot = window.shot(1.0);
+    assert!(count_in(&window, &shot, 0..SIZE.width as u32, ring.color) > 0);
+    assert_eq!(
+        window
+            .event(key_press(key::Named::Space, false), none)
+            .published,
+        1
+    );
+    assert_eq!(
+        window
+            .event(key_press(key::Named::Space, true), none)
+            .published,
+        0
+    );
+
+    let mut window = Window::new(switch(false)?, SIZE)?;
+    window.operate_chained(focusable::focus_next());
+    let shot = window.shot(1.0);
+    assert_eq!(
+        count_in(&window, &shot, 0..SIZE.width as u32, ring.color),
+        0
+    );
+    Ok(())
+}
