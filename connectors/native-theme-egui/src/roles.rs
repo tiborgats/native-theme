@@ -437,7 +437,7 @@ mod tests {
 
     /// The widget fields of the 0.8.0 `ResolvedTheme` that are no role of their own, each with
     /// the cell that draws it.
-    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 3] = [
+    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 8] = [
         (
             "text_area",
             "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
@@ -453,6 +453,31 @@ mod tests {
             "menu_bar",
             "a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own fields \
              (`MenuBarTitles`, `ThemeAtlas::menu_bar_modifier`)",
+        ),
+        (
+            "group_box",
+            "egui's group box is `Ui::group`, a frame drawn in its scope's cell; it takes no \
+             style of its own",
+        ),
+        (
+            "message",
+            "egui has no message and neither crate of ours draws one: an application's own \
+             reads `message` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "tag",
+            "egui has no tag and neither crate of ours draws one: an application's own reads \
+             `tag` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "badge",
+            "egui has no badge and neither crate of ours draws one: an application's own \
+             reads `badge` with the public readers (`fill_of`, `padding_of`, …)",
+        ),
+        (
+            "breadcrumb",
+            "egui has no breadcrumb and neither crate of ours draws one: an application's own \
+             reads `breadcrumb` with the public readers (`fill_of`, `padding_of`, …)",
         ),
     ];
 

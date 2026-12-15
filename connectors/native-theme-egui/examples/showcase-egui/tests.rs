@@ -18767,44 +18767,77 @@ fn noted(harness: &Harness<'_, App>, (what, note): (&str, &str)) -> bool {
 }
 
 /// A header's top and bottom padding in the egui_extras tables and the Basic page's painted one,
-/// under kde-breeze, which states no height of a header or a row, its table's
-/// `list.header(NONE)` padding patched: a header padded as the row is the line's width taller in
-/// the Data and Theme Map tables than in the Basic one, and one with half the row's top the
-/// difference too, which the two tables then say (`pages::data::HEADER_LOW_NOTE`); with the
-/// header's height stated as well, room for its line in it, the three are as tall as it states,
-/// and no table says so; nor does one unpatched.
+/// under [`UNSTATED_PRESET`], which states no height of a header or a row (kde-breeze states its
+/// table rows' height, K150), its table's `list.row(NONE)` padding patched to kde-breeze's and
+/// its `list.header(NONE)` padding from that: a header padded as the row is the line's width
+/// taller in the Data and Theme Map tables than in the Basic one, and one with half the row's
+/// top the difference too, which the two tables then say (`pages::data::HEADER_LOW_NOTE`); with
+/// the header's height stated as well, room for its line in it, the three are as tall as it
+/// states, and no table says so; nor does one unpatched.
 #[test]
 fn the_tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), String> {
-    use native_theme::{Edges, ListRule, ListVariant, PartPatch, ThemePatch};
+    // the body overflowed the 2 MiB stack a test thread gets by default (SIGABRT) once it
+    // opened its pages under ios-13, so it runs on a thread given 16 MiB, as
+    // [`the_least_sizes_are_the_08_themes`]
+    const STACK: usize = 16 * 1024 * 1024;
+    let body = std::thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(tables_say_where_a_header_is_taller_than_its_padding)
+        .map_err(|e| format!("the test thread did not start: {e}"))?;
+    match body.join() {
+        Ok(result) => result,
+        Err(panic) => std::panic::resume_unwind(panic),
+    }
+}
+
+/// [`the_tables_say_where_a_header_is_taller_than_its_padding`]'s body.
+fn tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), String> {
+    use native_theme::{
+        Edges, ListRule, ListVariant, PartPatch, Preset, Theme, ThemeContext, ThemePatch,
+    };
     const SLACK: f32 = 0.05;
+    let p = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light())
+        .list
+        .row(table_query())
+        .padding;
     let down = |share: f32, height: Option<f32>| {
-        move |r: &native_theme::ResolvedTheme| {
-            let p = r.list.row(table_query()).padding;
+        move |_: &native_theme::ResolvedTheme| {
+            let row = PartPatch::new().padding(Edges::new(p.top, p.right, p.bottom, p.left));
             let header =
                 PartPatch::new().padding(Edges::new(share * p.top, p.right, p.bottom, p.left));
             Some(
                 ThemePatch::new().list(
                     ListRule::new()
                         .variant(ListVariant::Table)
+                        .row(row)
                         .header(header.min_size([None, height])),
                 ),
             )
         }
     };
-    let (line, margin_top) = {
-        let plain = open_page_under(Page::Data, egui::Theme::Light, "kde-breeze");
+    let line = {
+        let plain = open_page_under(Page::Data, egui::Theme::Light, UNSTATED_PRESET);
         assert!(
             !noted(&plain, crate::pages::data::HEADER_LOW_NOTE),
             "the low header's note, unpatched"
         );
-        let table = list_table(&plain)?;
-        (table.header_stroke.width, f32::from(table.cell_margin.top))
+        list_table(&plain)?.header_stroke.width
+    };
+    let margin_top = {
+        let (patched, _) = open_patched(
+            Page::Data,
+            egui::Theme::Light,
+            UNSTATED_PRESET,
+            down(1.0, None),
+        )?;
+        f32::from(list_table(&patched)?.cell_margin.top)
     };
     // the header's height in the Basic table and, with its line, in the two others
     let heights = |share: f32, height: Option<f32>| -> Result<[f32; 2], String> {
         let patch = down(share, height);
         let painted = {
-            let (basic, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", patch)?;
+            let (basic, r) = open_patched(Page::Basic, egui::Theme::Light, UNSTATED_PRESET, patch)?;
             assert_eq!(
                 (
                     r.list.header(table_query()).min_size[1],
@@ -18821,7 +18854,7 @@ fn the_tables_say_where_a_header_is_taller_than_its_padding() -> Result<(), Stri
             (Page::Data, "table header"),
             (Page::ThemeMap, "theme map header"),
         ] {
-            let (harness, _) = open_patched(page, egui::Theme::Light, "kde-breeze", patch)?;
+            let (harness, _) = open_patched(page, egui::Theme::Light, UNSTATED_PRESET, patch)?;
             assert_eq!(
                 noted(&harness, crate::pages::data::HEADER_LOW_NOTE),
                 low,

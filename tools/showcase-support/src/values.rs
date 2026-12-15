@@ -63,8 +63,8 @@ use std::str::FromStr as _;
 use native_theme::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Color, ControlSize, FontStyle,
     GroupPosition, IconStyle, InputQuery, InputVariant, ListKind, ListQuery, ListVariant,
-    Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StyleQuery, Surface,
-    TabQuery, TabVariant, TextStated, TextStyle, WidgetState, WindowState,
+    Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind, StatusQuery, Stroke,
+    StyleQuery, Surface, TabQuery, TabVariant, TextStated, TextStyle, WidgetState, WindowState,
 };
 
 pub use leaf::*;
@@ -383,14 +383,17 @@ pub fn ruled_style(
         ("list", "header") => Styled::Part(theme.list.header(q.list()?)),
         ("list", "header_label") => Styled::Text(theme.list.header_label(q.list()?)),
         ("list", "header_separator") => Styled::Part(theme.list.header_separator(q.list()?)),
+        ("list", "sort_arrow") => Styled::Icon(theme.list.sort_arrow(q.list()?)),
         ("input", "field") => Styled::Part(theme.input.field(q.input()?)),
         ("input", "text") => Styled::Text(theme.input.text(q.input()?)),
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
         ("input", "helper_text") => Styled::Text(theme.input.helper_text(q.input()?)),
+        ("input", "step_arrow") => Styled::Icon(theme.input.step_arrow(q.input()?)),
         ("text_area", "field") => Styled::Part(theme.text_area.field(q.input()?)),
         ("text_area", "text") => Styled::Text(theme.text_area.text(q.input()?)),
         ("text_area", "placeholder") => Styled::Text(theme.text_area.placeholder(q.input()?)),
         ("text_area", "helper_text") => Styled::Text(theme.text_area.helper_text(q.input()?)),
+        ("text_area", "step_arrow") => Styled::Icon(theme.text_area.step_arrow(q.input()?)),
         ("link", "container") => Styled::Part(theme.link.container(q.style()?)),
         ("link", "label") => Styled::Text(theme.link.label(q.style()?)),
         ("slider", "track") => Styled::Part(theme.slider.track(q.style()?)),
@@ -434,6 +437,8 @@ pub fn ruled_style(
         ("combo_box", "chevron") => Styled::Icon(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "list") => Styled::Part(theme.combo_box.list(q.style()?)),
         ("combo_box", "item") => Styled::Part(theme.combo_box.item(q.style()?)),
+        ("combo_box", "item_label") => Styled::Text(theme.combo_box.item_label(q.style()?)),
+        ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
         ("segmented_control", "track") => Styled::Part(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => {
             Styled::Part(theme.segmented_control.segment(q.style()?))
@@ -447,6 +452,18 @@ pub fn ruled_style(
         ("expander", "header") => Styled::Part(theme.expander.header(q.style()?)),
         ("expander", "header_label") => Styled::Text(theme.expander.header_label(q.style()?)),
         ("expander", "arrow") => Styled::Icon(theme.expander.arrow(q.style()?)),
+        ("group_box", "container") => Styled::Part(theme.group_box.container(q.style()?)),
+        ("group_box", "title") => Styled::Text(theme.group_box.title(q.style()?)),
+        ("message", "container") => Styled::Part(theme.message.container(q.status()?)),
+        ("message", "label") => Styled::Text(theme.message.label(q.status()?)),
+        ("message", "icon") => Styled::Icon(theme.message.icon(q.status()?)),
+        ("tag", "container") => Styled::Part(theme.tag.container(q.style()?)),
+        ("tag", "label") => Styled::Text(theme.tag.label(q.style()?)),
+        ("badge", "container") => Styled::Part(theme.badge.container(q.status()?)),
+        ("badge", "label") => Styled::Text(theme.badge.label(q.status()?)),
+        ("breadcrumb", "container") => Styled::Part(theme.breadcrumb.container(q.style()?)),
+        ("breadcrumb", "item") => Styled::Part(theme.breadcrumb.item(q.style()?)),
+        ("breadcrumb", "item_label") => Styled::Text(theme.breadcrumb.item_label(q.style()?)),
         _ => return Ok(None),
     };
     Ok(Some((style, q.state)))
@@ -780,7 +797,19 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 38] = [
+const LENGTHS: [&str; 50] = [
+    "arrow_room",
+    "step_column",
+    "arrow_column",
+    "label_inset",
+    "tick_length_above_only",
+    "icon_sizes",
+    "icon_inset",
+    "icon_room",
+    "icon_size",
+    "sort_arrow_gap",
+    "gap",
+    "min_height",
     "corners",
     "check_column",
     "submenu_offset",
@@ -871,7 +900,10 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("defined_size"), "px") => Some("px"),
         (Some("sizes"), _) => Some("px"),
         (
-            Some("padding" | "margin" | "row_padding" | "header_padding" | "footer_padding"),
+            Some(
+                "padding" | "margin" | "row_padding" | "header_padding" | "footer_padding"
+                | "title_padding",
+            ),
             "top" | "right" | "bottom" | "left",
         ) => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
@@ -1167,6 +1199,26 @@ impl<'a> Query<'a> {
             )?;
         }
         Ok(self.base().variant(variant))
+    }
+
+    fn status(&self) -> Result<StatusQuery, String> {
+        if self.shape.is_some() || self.alternate.is_some() {
+            return Err("a status widget's query has no axis but `variant`".to_owned());
+        }
+        let mut kind = StatusKind::default();
+        if let Some(v) = self.variant {
+            kind = named(
+                "variant",
+                v,
+                &[
+                    ("Error", StatusKind::Error),
+                    ("Warning", StatusKind::Warning),
+                    ("Success", StatusKind::Success),
+                    ("Information", StatusKind::Information),
+                ],
+            )?;
+        }
+        Ok(self.base().variant(kind))
     }
 }
 

@@ -270,12 +270,16 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
 /// Where a home is stated: `route` says what writes it, `key` the entry it states whole (a
 /// part's `stroke`, a widget's metric, a colour role, a global field), `entry` that entry's
 /// serialised value on the theme (`None` where it states none), and `rest` the home's
-/// component inside the entry (`.top`, `.color`, `[1]`, or empty).
+/// component inside the entry (`.top`, `.color`, `[1]`, or empty). `variants` are a list part's
+/// entries in the list variants whose entry is not the home's own (kde-breeze's table rows state
+/// their padding), by the variant's name in a rule: a splice of one component states it in each,
+/// so the other components stay each variant's own.
 struct Located {
     route: Route,
     entry: Option<serde_json::Value>,
     key: String,
     rest: String,
+    variants: Vec<(&'static str, serde_json::Value)>,
 }
 
 impl Located {
@@ -341,18 +345,47 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
             };
             (styled, route)
         };
-        let whole = match styled {
-            Styled::Part(p) => serde_json::to_value(&p),
-            Styled::Text(t) => serde_json::to_value(&t),
-            Styled::Icon(i) => serde_json::to_value(&i),
-        }
-        .map_err(|e| e.to_string())?;
+        let serialised = |styled: Styled| {
+            match styled {
+                Styled::Part(p) => serde_json::to_value(&p),
+                Styled::Text(t) => serde_json::to_value(&t),
+                Styled::Icon(i) => serde_json::to_value(&i),
+            }
+            .map_err(|e| e.to_string())
+        };
+        let whole = serialised(styled)?;
         let (key, rest) = split_prop(prop);
+        let entry = whole.get(&key).cloned();
+        let mut variants = Vec::new();
+        if widget == "list" && !query.contains(';') && !rest.is_empty() {
+            for (name, matcher) in [
+                ("InsetGrouped", "inset_grouped"),
+                ("Sidebar", "sidebar"),
+                ("Table", "table"),
+            ] {
+                let at = format!("{query}; variant={name}");
+                let Some((styled, _)) = native_theme_showcase_support::values::ruled_style(
+                    &c.resolved,
+                    widget,
+                    part,
+                    &at,
+                )?
+                else {
+                    continue;
+                };
+                if let Some(own) = serialised(styled)?.get(&key)
+                    && Some(own) != entry.as_ref()
+                {
+                    variants.push((matcher, own.clone()));
+                }
+            }
+        }
         return Ok(Located {
             route,
-            entry: whole.get(&key).cloned(),
+            entry,
             key,
             rest,
+            variants,
         });
     }
     let segments: Vec<&str> = home.split('.').collect();
@@ -370,6 +403,7 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
             entry: (!entry.is_null()).then(|| entry.clone()),
             key: field.to_owned(),
             rest: home[field.len()..].to_owned(),
+            variants: Vec::new(),
         });
     }
     // a colour role (`colors.caret`, `colors.window.background`), a static widget's part
@@ -407,6 +441,7 @@ fn locate(c: &Combination, home: &str) -> Result<Located, String> {
         entry: json_at(&c.json, table).get(&key).cloned(),
         key,
         rest,
+        variants: Vec::new(),
     })
 }
 
@@ -603,12 +638,27 @@ fn edit_for(from: Option<&Base>, at: &Located, value: &serde_json::Value) -> Res
             part,
             query,
         } => {
-            let rule = rule(widget, query, part, &at.key, to_toml(&entry?)?)?;
+            let mut all = vec![toml::Value::Table(rule(
+                widget,
+                query,
+                part,
+                &at.key,
+                to_toml(&entry?)?,
+            )?)];
+            for (variant, own) in &at.variants {
+                let entry = merged(Some(own), &at.key, &at.rest, value)?;
+                let mut r = rule(
+                    widget,
+                    &format!("{query}; variant={variant}"),
+                    part,
+                    &at.key,
+                    to_toml(&entry)?,
+                )?;
+                r.insert("alternate".to_owned(), toml::Value::Boolean(false));
+                all.push(toml::Value::Table(r));
+            }
             let mut rules = toml::Table::new();
-            rules.insert(
-                "rules".to_owned(),
-                toml::Value::Array(vec![toml::Value::Table(rule)]),
-            );
+            rules.insert("rules".to_owned(), toml::Value::Array(all));
             patch(nest(
                 &["widgets".to_owned(), widget.clone()],
                 toml::Value::Table(rules),
@@ -1079,7 +1129,8 @@ fn t2_every_row_s_declared_sinks_are_exactly_what_its_leaf_moves()
         for scheme in 0..SCHEMES.len() {
             for (a_name, b_name) in PAIRS {
                 let (a, b) = (get(a_name, scheme)?, get(b_name, scheme)?);
-                if at_home(&a.combo, home) == at_home(&b.combo, home) {
+                // the serialised form too: T10 reads a ruled text's family or slant as one
+                if reading(&a.combo, home) == reading(&b.combo, home) {
                     continue;
                 }
                 if no_route {
