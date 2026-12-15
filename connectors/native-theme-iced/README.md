@@ -219,6 +219,16 @@ let controls: Column<'_, Message> = column![
   the background, and the focus ring of the field's own part. Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
+- `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
+  tool button in its kind's `styles` function that takes the keyboard focus
+  (Tab and a press; Space and Enter press it once per key press; a tool
+  button only where `toolbar.button_takes_focus` lets it), draws the theme's
+  focused line and focus ring (`focus_ring.trigger`), its shadow in each
+  state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
+  theme's icon size in the icon colour the theme states for each state, or
+  in the label's (`Icon::in_text_color`), or in its own colours
+  (`Icon::in_own_colors`). It needs a renderer with SVG support (iced's
+  `svg` feature).
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).
 - `part_box` — any content on a part's box (`popover.panel`,
@@ -653,7 +663,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   scale nor the scroll's offset in physical pixels. A per-side line where a
   drawn side meets a rounded corner, and an opacity other than 1, return
   `Unmapped` from `part_box`.
-- **Focus & interaction:** iced buttons and sliders do not take keyboard focus,
+- **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
+  focus, so the theme's focused line and ring reach only `widgets::Button`;
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
   `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
   never stop, so the theme's `caret` reaches only `widgets::TextField` and
@@ -673,8 +684,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   neither iced's nor `iced_aw`'s menu style has a shortcut colour, so an
   application gives its shortcut `Text` `menu.shortcut(NONE).color` itself,
   as the showcase does;
-  iced `Button` does not propagate hover/pressed states to child SVG/image
-  icons; and minimum widths have no receiver on `PickList` or `ProgressBar`.
+  iced's own `Button` does not pass its hovered and pressed states to an SVG
+  or image icon inside it, so an icon in the theme's colour for each state
+  needs `widgets::Button`, which colours an SVG icon alone (an image takes no
+  colour); and minimum widths have no receiver on `PickList` or `ProgressBar`.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase
