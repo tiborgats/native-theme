@@ -2407,6 +2407,15 @@ const SLIDER_THUMB_MARGIN: f32 = 1.0;
 // `widgets_*.png`: mark rows 400 to 408)
 const SLIDER_TICK_LENGTH: f32 = 9.0;
 
+/// The length of a slider's tick marks above (left of) the groove alone.
+// `slider.tick_length_above_only`: kde-more.md K130's measured rows, S §3.1: with marks above or
+// left alone Breeze lays the handle's space and the groove 1 px nearer them and the widget's edge
+// cuts the marks to 8 rows (in 23 rows the marks at 0 to 7, the groove at 9 to 14, row 22 empty),
+// light and dark, enabled and disabled; with marks on both sides each is 9 (breezestyle.cpp
+// `drawSliderComplexControl`, `sliderTickMarksLength` at breeze v6.8.4; measured 2026-12-15,
+// offscreen Breeze 6.8.4, Qt 6.12.1, `kde-measure/more-controls/`)
+const SLIDER_TICK_LENGTH_ABOVE_ONLY: f32 = 8.0;
+
 /// The space between a tick mark and the groove, on the side facing it.
 // `slider.tick` margin: kde-more.md K130 (settled 2026-12-15), S §3.1: one free row between the
 // groove's last row and the mark (`Slider_TickMarginWidth` 2 from that row; breezemetrics.h,
@@ -2485,6 +2494,13 @@ const SPINNER_DIAMETER: f32 = 32.0;
 // centred in it (BusyIndicator.qml `implicitWidth`, `anchors.centerIn` at qqc2-desktop-style
 // v6.33.0; units.cpp at kirigami v6.33.0)
 const SPINNER_ROOM: f32 = 36.0;
+
+/// The sizes a spinner's icon is rounded down to.
+// `spinner.icon_sizes`: kde-more.md K69: `Kirigami.Icon` draws the icon at the control's size
+// rounded down to an icon size: 16, 22, 32, 48 from 16 up to below 64, the size itself below 16
+// and from 64 on (icon.cpp `updatePaintedGeometry`, `roundToIconSize` true by default, units.cpp
+// `IconSizes::roundedIconSize` at kirigami v6.33.0)
+const SPINNER_ICON_SIZES: [f32; 5] = [16.0, 22.0, 32.0, 48.0, 64.0];
 
 /// A spinner's turn.
 // `spinner.period_ms`: kde.md B10, kde-more.md K68: one turn in 2000 ms, linear, clockwise, not
@@ -6954,7 +6970,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             [fill(c.disabled_frame)],
         )
         .build();
-    SliderWidget::new(
+    let mut slider = SliderWidget::new(
         WidgetOrigin::Native,
         track,
         active_track,
@@ -6965,7 +6981,9 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
         // disabled slider is drawn in its disabled colours, not faded (breezestyle.cpp
         // `drawSliderComplexControl` at breeze v6.8.4)
         Some(roles.disabled_opacity),
-    )
+    );
+    slider.tick_length_above_only = Some(SLIDER_TICK_LENGTH_ABOVE_ONLY);
+    slider
 }
 
 /// The progress bar: a groove in WindowText at 0.2 × 0.7 over the window
@@ -7100,6 +7118,7 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
     // `process-working-symbolic`, turned (BusyIndicator.qml at qqc2-desktop-style v6.33.0)
     spinner.kind = Some(SpinnerKind::Icon);
     spinner.room = Some(SPINNER_ROOM);
+    spinner.icon_sizes = Some(Arc::from(SPINNER_ICON_SIZES));
     spinner
 }
 

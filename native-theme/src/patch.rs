@@ -1116,7 +1116,7 @@ widget_patch! {
     ruled slider: SliderWidget, SliderPatch, SliderRule<()> {
         parts { track: PartPatch, active_track: PartPatch, thumb: PartPatch, tick: PartPatch }
         set { tick_length: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, tick_length_above_only: f32 => size }
     }
 }
 
@@ -1400,7 +1400,12 @@ widget_patch! {
             min_diameter: f32 => size,
             stroke_width: f32 => size,
         }
-        opt { period_ms: u32 => none, kind: SpinnerKind => none, room: f32 => size }
+        opt {
+            period_ms: u32 => none,
+            kind: SpinnerKind => none,
+            room: f32 => size,
+            icon_sizes: Arc<[f32]> => ascending_sizes,
+        }
     }
 }
 
@@ -2724,6 +2729,7 @@ pub(crate) mod check {
         MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration,
         Timing, Transform, Transition,
     };
+    use std::sync::Arc;
 
     /// The check of one number, a side of [`edges`].
     pub(super) type Side = fn(&str, &f32) -> Result<(), Error>;
@@ -2957,6 +2963,21 @@ pub(crate) mod check {
     /// A pair of finite numbers.
     pub(super) fn finites(path: &str, value: &[f32; 2]) -> Result<(), Error> {
         each(path, value, finite)
+    }
+
+    /// Sizes, each larger than the one before it.
+    pub(super) fn ascending_sizes(path: &str, value: &Arc<[f32]>) -> Result<(), Error> {
+        each(path, value, size)?;
+        match value
+            .windows(2)
+            .position(|pair| pair.first() >= pair.get(1))
+        {
+            Some(index) => Err(invalid(
+                &format!("{path}[{}]", index + 1),
+                "not larger than the size before it",
+            )),
+            None => Ok(()),
+        }
     }
 
     /// A progress bar's stripes: a width above zero and a colour.

@@ -1202,6 +1202,7 @@
   "slider": {
     "origin": "native",
     "tick_length": 4.0,
+    "tick_length_above_only": null,
     "disabled_opacity": 0.3,
     "track": {
       "base": {
@@ -2261,6 +2262,7 @@
     "min_diameter": 16.0,
     "stroke_width": 2.0,
     "room": null,
+    "icon_sizes": null,
     "period_ms": null
   },
   "splitter": {

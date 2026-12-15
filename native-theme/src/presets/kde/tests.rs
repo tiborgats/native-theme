@@ -3170,7 +3170,8 @@ fn a_slider_tick_s_margin_faces_the_groove() {
 /// kde-more.md K130's measured row: the handle's space is 20 (an 18 px handle 1 inside it, U50),
 /// so the slider is 20 across, 23 with marks on one side and 26 with both, its end marks 10 inside
 /// it; with marks below, the groove's rows 7 to 12 and the marks' 14 to 22; with marks above
-/// alone, 1 px nearer them and cut to 8 by the widget's edge (S §3.1).
+/// alone, 1 px nearer them and cut to 8 by the widget's edge (S §3.1), which
+/// `tick_length_above_only` states.
 #[test]
 fn a_slider_is_20_across_and_3_more_per_marked_side() -> TestResult {
     for theme in both_schemes() {
@@ -3204,6 +3205,7 @@ fn a_slider_is_20_across_and_3_more_per_marked_side() -> TestResult {
         let above_groove_top = per_side + groove_top - 1.0;
         let above_mark_rows = above_groove_top - tick.margin.top;
         assert_eq!([above_groove_top, above_mark_rows], [9.0, 8.0]);
+        assert_eq!(theme.slider.tick_length_above_only, Some(above_mark_rows));
     }
     Ok(())
 }
@@ -3415,6 +3417,34 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
         assert_eq!(theme.spinner.diameter, 32.0);
         assert_eq!(theme.spinner.room, Some(36.0));
     }
+}
+
+/// kde-more.md K69: Kirigami draws a spinner's icon at its size rounded down to an icon size,
+/// 16, 22, 32 or 48, the size itself below 16 and from 64 on: the room of 36 gives the icon of 32.
+#[test]
+fn a_spinner_s_icon_is_rounded_down_to_an_icon_size() {
+    for theme in both_schemes() {
+        let spinner = &theme.spinner;
+        assert_eq!(
+            spinner.room.map(|room| spinner.icon_size(room)),
+            Some(spinner.diameter)
+        );
+        let drawn: Vec<f32> = [
+            8.0, 15.9, 16.0, 21.0, 22.0, 31.5, 32.0, 36.0, 47.0, 48.0, 63.0, 64.0, 100.0,
+        ]
+        .into_iter()
+        .map(|size| spinner.icon_size(size))
+        .collect();
+        assert_eq!(
+            drawn,
+            [
+                8.0, 15.9, 16.0, 16.0, 22.0, 22.0, 32.0, 32.0, 32.0, 48.0, 48.0, 64.0, 100.0
+            ]
+        );
+    }
+    let unstated = Theme::preset(Preset::Material3).resolve_current().spinner;
+    assert_eq!(unstated.icon_sizes, None);
+    assert_eq!(unstated.icon_size(36.0), 36.0);
 }
 
 /// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.5 round,
