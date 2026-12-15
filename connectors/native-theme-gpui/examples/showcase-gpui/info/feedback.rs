@@ -147,10 +147,31 @@ pub fn severity_alert(t: &Theme, severity: Severity, closable: bool) -> WidgetIn
         t.transparent,
         "gpui-component/button/button.rs:1113",
     ))
-    .colors(super::chrome::ghost_colours(t, super::chrome::GhostContent::Icon))
+    .colors(
+        super::chrome::ghost_colours(t, super::chrome::GhostContent::Icon)
+            .into_iter()
+            .map(|c| ColorClaim {
+                role: close_button_role(c.role),
+                ..c
+            }),
+    )
     .not_themeable("close button", "after the message, a ghost, extra small Button named Close, a Tab stop: gpui-component's own, which the theme reaches through the ghost variant's tokens alone (alert.rs, Alert::render; button/button.rs, ButtonVariant::bg_color, text_color, hovered and active)")
     .instance("close", "a click on the close button hides the Alert until the Feedback page is shown again (alert.rs, Alert::on_close)")
     .not_themeable("own icons", super::own_icons(&format!("{icon}, and Close on its close button (alert.rs, Alert::render)")))
+}
+
+/// The role of a Ghost Button's colour (`chrome::ghost_colours`, an icon's)
+/// on an Alert's close button: named for the button, as the Alert's own
+/// colours are named for the Alert.
+fn close_button_role(role: &'static str) -> &'static str {
+    match role {
+        "icon" => "close button icon",
+        "icon on hover" => "close button icon on hover",
+        "hover" => "close button hover",
+        "hover, at 50% (dark mode)" => "close button hover, at 50% (dark mode)",
+        "pressed" => "close button pressed",
+        other => other,
+    }
 }
 
 /// A `Progress` bar at `value` percent, or loading where `value` is `None`,

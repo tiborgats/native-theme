@@ -12890,7 +12890,7 @@ fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext
                 .find(|c| c.role.starts_with(role))
                 .map(|c| c.value)
         };
-        (of("hover"), of("pressed"))
+        (of("close button hover"), of("close button pressed"))
     });
     let (hovered, pressed) = read(&mut cx, &showcase, |_, cx| {
         let t = Theme::global(cx);
