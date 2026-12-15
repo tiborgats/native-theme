@@ -25,6 +25,15 @@ fn hover(info: WidgetInfo) -> WidgetInfo {
     )
 }
 
+/// The text on a solid status fill, which the field holds as the theme
+/// states it, or else the crate's default (1005).
+fn status_text(info: WidgetInfo) -> WidgetInfo {
+    info.config(
+        "unstated",
+        "where the theme states no text on the fill (kde-breeze, kde-more.md K121), the crate's default, libadwaita's, which the field holds (RequiredValue::DEFAULT_*); gpui-component's own text pairs with its own fills",
+    )
+}
+
 /// `active_color`, which makes the field from the model's colour.
 fn active(info: WidgetInfo) -> WidgetInfo {
     info.config(
@@ -479,10 +488,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:453",
             ),
             |i| {
-                i.config("model", "colors.error.foreground").config(
+                status_text(i.config("model", "colors.error.foreground").config(
                     "copied",
                     "danger_foreground's value (native-theme-gpui/colors.rs, assign_buttons)",
-                )
+                ))
             },
         ),
         ThemeToken::ButtonInfo => (
@@ -538,10 +547,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:457",
             ),
             |i| {
-                i.config("model", "colors.info.foreground").config(
+                status_text(i.config("model", "colors.info.foreground").config(
                     "copied",
                     "info_foreground's value (native-theme-gpui/colors.rs, assign_buttons)",
-                )
+                ))
             },
         ),
         ThemeToken::ButtonSuccess => (
@@ -593,10 +602,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:461",
             ),
             |i| {
-                i.config("model", "colors.success.foreground").config(
+                status_text(i.config("model", "colors.success.foreground").config(
                     "copied",
                     "success_foreground's value (native-theme-gpui/colors.rs, assign_buttons)",
-                )
+                ))
             },
         ),
         ThemeToken::ButtonWarning => (
@@ -648,10 +657,10 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:465",
             ),
             |i| {
-                i.config("model", "colors.warning.foreground").config(
+                status_text(i.config("model", "colors.warning.foreground").config(
                     "copied",
                     "warning_foreground's value (native-theme-gpui/colors.rs, assign_buttons)",
-                )
+                ))
             },
         ),
         ThemeToken::Danger => (
@@ -670,7 +679,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.danger_foreground,
                 "native-theme-gpui/colors.rs:411",
             ),
-            |i| i.config("model", "colors.error.foreground"),
+            |i| status_text(i.config("model", "colors.error.foreground")),
         ),
         ThemeToken::DangerHover => (
             claim(
@@ -719,7 +728,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.success_foreground,
                 "native-theme-gpui/colors.rs:415",
             ),
-            |i| i.config("model", "colors.success.foreground"),
+            |i| status_text(i.config("model", "colors.success.foreground")),
         ),
         ThemeToken::SuccessHover => (
             claim(
@@ -768,7 +777,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.warning_foreground,
                 "native-theme-gpui/colors.rs:419",
             ),
-            |i| i.config("model", "colors.warning.foreground"),
+            |i| status_text(i.config("model", "colors.warning.foreground")),
         ),
         ThemeToken::WarningHover => (
             claim(
@@ -817,7 +826,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 t.info_foreground,
                 "native-theme-gpui/colors.rs:423",
             ),
-            |i| i.config("model", "colors.info.foreground"),
+            |i| status_text(i.config("model", "colors.info.foreground")),
         ),
         ThemeToken::InfoHover => (
             claim(
