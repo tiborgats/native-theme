@@ -3084,6 +3084,11 @@ fn kirigami_s_parts_take_kirigami_s_durations() {
         assert_eq!(theme.dialog.entrance_distance, Some(36.0));
         assert_eq!(theme.timings.tooltip_reshow_delay_ms, Some(20));
         assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
+        assert_eq!(theme.timings.tooltip_hide_ms, Some(10_000));
+        assert_eq!(
+            theme.timings.tooltip_hide_per_char,
+            Some(TooltipCharTime::new(40, 100))
+        );
     }
 }
 

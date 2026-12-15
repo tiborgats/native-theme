@@ -294,7 +294,7 @@ pub use layout::{
 pub use marks::{MarkShape, Marks};
 pub use motion::{
     CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Timing,
-    Transition, UiTimings,
+    TooltipCharTime, Transition, UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
@@ -545,6 +545,7 @@ mod model_tests {
         assert_send_sync_clone_debug::<IconThemeSpec>();
         assert_send_sync_clone_debug::<LayoutMetrics>();
         assert_send_sync_clone_debug::<UiTimings>();
+        assert_send_sync_clone_debug::<TooltipCharTime>();
         assert_send_sync_clone_debug::<MotionTokens>();
         assert_send_sync_clone_debug::<CaretSpec>();
         assert_send_sync_clone_debug::<CaptionLayout>();

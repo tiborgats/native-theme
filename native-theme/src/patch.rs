@@ -21,7 +21,7 @@ use super::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide,
 };
 use super::marks::{MarkShape, Marks};
-use super::motion::{DialogEntranceStyle, Timing, Transition, UiTimings};
+use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
     ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
@@ -992,6 +992,8 @@ sparse! {
         tooltip_reshow_delay_ms: opt u32,
         /// `tooltip_linger_ms`.
         tooltip_linger_ms: opt u32,
+        /// `tooltip_hide_per_char`.
+        tooltip_hide_per_char: opt TooltipCharTime,
     }
 }
 
@@ -1003,6 +1005,10 @@ impl TimingsPatch {
             self.tooltip_reshow_delay_ms,
         );
         set_some(&mut timings.tooltip_linger_ms, self.tooltip_linger_ms);
+        set_some(
+            &mut timings.tooltip_hide_per_char,
+            self.tooltip_hide_per_char,
+        );
     }
 }
 
@@ -1522,6 +1528,7 @@ macro_rules! finite_without_numbers {
 finite_without_numbers!(
     bool,
     u32,
+    TooltipCharTime,
     TabIndicatorSide,
     ArrowSide,
     LabelSide,

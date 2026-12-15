@@ -230,6 +230,10 @@
   "timings": {
     "tooltip_show_ms": 700,
     "tooltip_hide_ms": 10000,
+    "tooltip_hide_per_char": {
+      "ms": 40,
+      "after_chars": 100
+    },
     "tooltip_reshow_ms": 2000,
     "tooltip_reshow_delay_ms": 20,
     "tooltip_linger_ms": 300,

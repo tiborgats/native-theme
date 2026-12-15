@@ -106,6 +106,11 @@ pub struct UiTimings {
     pub tooltip_show_ms: Option<u32>,
     /// How long a tooltip stays, in milliseconds.
     pub tooltip_hide_ms: Option<u32>,
+    /// The time a tooltip of a long text stays beyond
+    /// [`tooltip_hide_ms`](Self::tooltip_hide_ms); `None` where no source
+    /// states one: a tooltip of any length then stays `tooltip_hide_ms`.
+    /// Read only where `tooltip_hide_ms` is stated.
+    pub tooltip_hide_per_char: Option<TooltipCharTime>,
     /// The window within which a further tooltip shows after
     /// [`tooltip_reshow_delay_ms`](Self::tooltip_reshow_delay_ms) in place of
     /// [`tooltip_show_ms`](Self::tooltip_show_ms), counted from the moment
@@ -129,6 +134,32 @@ pub struct UiTimings {
     pub key_repeat_delay_ms: Option<u32>,
     /// The interval of a repeating key, in milliseconds.
     pub key_repeat_interval_ms: Option<u32>,
+}
+
+/// The time a tooltip stays longer for each character of a long text: it
+/// stays `tooltip_hide_ms + ms × (characters − after_chars)` where it has
+/// more than `after_chars`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct TooltipCharTime {
+    /// The milliseconds added for each character beyond `after_chars`.
+    pub ms: u32,
+    /// How many characters add no time. A character is a UTF-16 code unit
+    /// of the text as shown, without markup.
+    pub after_chars: u32,
+}
+
+impl TooltipCharTime {
+    /// A time of `ms` for each character beyond `after_chars`.
+    #[must_use]
+    pub fn new(ms: u32, after_chars: u32) -> Self {
+        Self { ms, after_chars }
+    }
 }
 
 /// Global motion tokens of a theme. Each field is `None` where neither the
@@ -215,6 +246,7 @@ mod tests {
             tooltip_hide_ms,
             tooltip_reshow_ms,
             tooltip_reshow_delay_ms,
+            tooltip_hide_per_char,
             tooltip_linger_ms,
             double_click_ms,
             drag_threshold_px,
@@ -223,6 +255,7 @@ mod tests {
             key_repeat_delay_ms,
             key_repeat_interval_ms,
         } = UiTimings::default();
+        assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,
             tooltip_hide_ms,

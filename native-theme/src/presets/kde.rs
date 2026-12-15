@@ -231,7 +231,8 @@ use crate::layout::{
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
-    CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, Timing, Transition, UiTimings,
+    CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, Timing, TooltipCharTime, Transition,
+    UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -1803,6 +1804,15 @@ const CARET_WIDTH: f32 = 1.0;
 // `timings.tooltip_hide_ms`: kde-more.md K82: a Qt Widgets tooltip hides after 10,000 ms, 40 more
 // for each character beyond 100 (qtooltip.cpp `restartExpireTimer` at qtbase v6.12.1)
 const TOOLTIP_HIDE_MS: u32 = 10_000;
+
+/// The time a tooltip stays longer for each character of a long text.
+// `timings.tooltip_hide_per_char`: kde-more.md K82: 40 ms for each character beyond 100, the
+// length the plain text's in UTF-16 code units (qtooltip.cpp `QTipLabel::restartExpireTimer`:
+// `10000 + 40 * qMax(0, textLength - 100)`, `textLength` a `QString`'s size, at qtbase v6.12.1)
+const TOOLTIP_HIDE_PER_CHAR: TooltipCharTime = TooltipCharTime {
+    ms: 40,
+    after_chars: 100,
+};
 
 /// The time within which a further tooltip shows at once, in milliseconds.
 // `timings.tooltip_reshow_ms`: kde-more.md K82, K98: 2000 ms, counted from the moment the last
@@ -3818,6 +3828,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: Some(TOOLTIP_HIDE_MS),
+            tooltip_hide_per_char: Some(TOOLTIP_HIDE_PER_CHAR),
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),

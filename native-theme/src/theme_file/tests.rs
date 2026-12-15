@@ -7,7 +7,7 @@ use crate::geometry::{
 };
 use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle};
 use crate::marks::MarkShape;
-use crate::motion::{Timing, Transition};
+use crate::motion::{Timing, TooltipCharTime, Transition};
 use crate::paint::{BlendMode, ComplexPaint, GradientStop, MaterialKind, Paint, PaintLayer};
 use crate::patch::{ButtonRule, IconPatch, PartPatch, SwitchPatch, TextPatch, WidgetPatchMap};
 use crate::query::{ButtonShape, ButtonVariant, Scheme, StyleQuery, ThemeContext, WidgetState};
@@ -719,6 +719,7 @@ mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 [timings]
 tooltip_reshow_delay_ms = 30
 tooltip_linger_ms = 400
+tooltip_hide_per_char = { ms = 50, after_chars = 80 }
 
 [widgets.dialog]
 entrance_distance = 8.0
@@ -809,6 +810,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(30));
     assert_eq!(resolved.timings.tooltip_linger_ms, Some(400));
+    assert_eq!(
+        resolved.timings.tooltip_hide_per_char,
+        Some(TooltipCharTime::new(50, 80))
+    );
 
     let dialog = &resolved.dialog;
     assert_eq!(dialog.entrance_distance, Some(8.0));
@@ -885,6 +890,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(marks.mixed);
     differs_from_base!(timings.tooltip_reshow_delay_ms);
     differs_from_base!(timings.tooltip_linger_ms);
+    differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
     differs_from_base!(dialog.button_icons);
