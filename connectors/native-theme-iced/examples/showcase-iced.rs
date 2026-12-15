@@ -44769,6 +44769,109 @@ mod tests {
         assert!(failures.is_empty(), "{failures:#?}");
     }
 
+    /// The Boxes info's colour rows ([`boxes_info`]), the connector's boxes'
+    /// own, over every bundled preset in both modes: each names a row of
+    /// `contract-homes.toml` (`crate::widgets::<box>`) and a home the
+    /// export records as moving it (a line's side as its stroke's
+    /// `.color`), and shows the colour the resolved theme holds at that
+    /// home, read back from its serialised form (`values::home_value`); a
+    /// line on a side, which no home names alone, the colour of that side.
+    #[test]
+    fn the_boxes_colours_are_rows_of_the_export_at_their_homes() -> Result<(), String> {
+        let export = contract_homes().ok_or("contract-homes.toml does not parse")?;
+        let mut failures = Vec::new();
+        let mut checked = 0usize;
+        over_bundled_infos(|state, combination, infos| {
+            let Some(info) = info_titled(infos, "Boxes") else {
+                failures.push(format!("{combination}: no Boxes info"));
+                return;
+            };
+            let r = state.shown();
+            let json = match theme_json(r) {
+                Ok(json) => json,
+                Err(error) => {
+                    failures.push(format!("{combination}: {error}"));
+                    return;
+                }
+            };
+            let family = |path: &str, font: &StatedFont| listed_family(r, path, font);
+            let mut colours = false;
+            for line in info.lines().skip(1) {
+                if !line.starts_with(' ') {
+                    colours = line == "Theme colors:";
+                    continue;
+                }
+                if !colours {
+                    continue;
+                }
+                let parsed = line
+                    .trim()
+                    .split_once(": ")
+                    .and_then(|(_, rest)| rest.split_once(" — "))
+                    .and_then(|(row, rest)| {
+                        rest.rsplit_once(' ').map(|(home, hex)| (row, home, hex))
+                    });
+                let Some((row, home, hex)) = parsed else {
+                    failures.push(format!("{combination}: \"{line}\" is no row, home and hex"));
+                    continue;
+                };
+                checked += 1;
+                let (moved, read, side) = match home.split_once(".stroke") {
+                    Some((part, side)) => (
+                        format!("{part}.stroke.color"),
+                        format!("{part}.stroke.color"),
+                        side.strip_prefix('.'),
+                    ),
+                    None => (home.to_owned(), home.to_owned(), None),
+                };
+                match export.rows.get(row) {
+                    Some(exported) if exported.homes.contains(&moved) => {}
+                    Some(_) => failures.push(format!(
+                        "{combination}: \"{line}\": {moved} moves no {row} in the export"
+                    )),
+                    None => failures.push(format!(
+                        "{combination}: \"{line}\": {row} is no row of the export"
+                    )),
+                }
+                if let Some(side) = side {
+                    let shown = BOXES
+                        .iter()
+                        .find(|shown| row.strip_prefix("crate::widgets::") == Some(shown.function))
+                        .map(|shown| (shown.part.0)(r).stroke);
+                    let colour = match (&shown, side) {
+                        (Some(Stroke::Complex(sides)), "top") => Some(&sides.top.paint),
+                        (Some(Stroke::Complex(sides)), "right") => Some(&sides.right.paint),
+                        (Some(Stroke::Complex(sides)), "bottom") => Some(&sides.bottom.paint),
+                        (Some(Stroke::Complex(sides)), "left") => Some(&sides.left.paint),
+                        _ => None,
+                    };
+                    match colour {
+                        Some(native_theme::Paint::Solid(colour))
+                            if color_to_hex(iced_colour(*colour)) == hex => {}
+                        other => failures.push(format!(
+                            "{combination}: \"{line}\": the part's {side} side holds {other:?}"
+                        )),
+                    }
+                    continue;
+                }
+                match native_theme_showcase_support::values::home_value(&read, r, &json, &family) {
+                    Ok(value) => match value.colour {
+                        Some(colour) if color_to_hex(iced_colour(colour)) == hex => {}
+                        other => failures
+                            .push(format!("{combination}: \"{line}\": {read} holds {other:?}")),
+                    },
+                    Err(error) => failures.push(format!("{combination}: \"{line}\": {error}")),
+                }
+            }
+        });
+        if checked == 0 {
+            failures.push("no Boxes colour row was checked".to_owned());
+        }
+        failures.dedup();
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
     /// What is wrong with the colour rows of `info`, a page widget's Widget
     /// Info, on `state`'s theme: a row of a style function shows the hex
     /// that function's output paints at the row's status, or "not drawn"
