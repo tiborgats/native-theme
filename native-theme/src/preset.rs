@@ -26,6 +26,7 @@ use super::roles::{
 use super::rules::{RuleBuilder, RuleSet};
 use super::style::{FocusIndicator, FocusKind, IconStyle, PartStyle, TextStyle};
 use super::typography::{TextRendering, Typography};
+use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
     TooltipWidget, WidgetOrigin,
@@ -1192,6 +1193,11 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
         segmented_control: SegmentedControlWidget::unstated(native),
         card: CardWidget::unstated(native),
         expander: ExpanderWidget::unstated(native),
+        group_box: GroupBoxWidget::unstated(native),
+        message: MessageWidget::unstated(native),
+        tag: TagWidget::unstated(native),
+        badge: BadgeWidget::unstated(native),
+        breadcrumb: BreadcrumbWidget::unstated(native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
     }

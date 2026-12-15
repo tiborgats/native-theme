@@ -2,10 +2,12 @@ use super::*;
 
 use crate::platform::kde_effects::{KdeGroup, kde_disabled_mix, kde_effects};
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, Contrast, ListQuery, MotionPreference, StyleQuery};
+use crate::query::{
+    ButtonKind, ButtonQuery, Contrast, ListQuery, MotionPreference, StatusQuery, StyleQuery,
+};
 use crate::reader::{KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeStateEffects};
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
-use crate::style::PartStated;
+use crate::style::{IconStated, PartStated};
 
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -3240,6 +3242,296 @@ fn a_column_header_has_its_line_below_and_margins_of_6() {
         let header = theme.list.header(ListQuery::default());
         assert_eq!(header.stroke, bottom_line_of(c.list_header_separator));
         assert_eq!(header.padding, Edges::new(6.0, 6.0, 5.0, 6.0));
+    }
+}
+
+/// The four status kinds, each with its colour of `c`.
+fn kinds(c: &SchemeColors) -> [(StatusKind, Color); 4] {
+    [
+        (StatusKind::Information, c.info),
+        (StatusKind::Success, c.success),
+        (StatusKind::Warning, c.warning),
+        (StatusKind::Error, c.error),
+    ]
+}
+
+/// A solid paint's colour in 8 bits; `None` for any other paint.
+fn solid8(paint: &Paint) -> Option<[u8; 4]> {
+    match paint {
+        Paint::Solid(color) => Some(color.to_srgb8()),
+        _ => None,
+    }
+}
+
+/// A uniform stroke's width and colour in 8 bits; `None` for any other
+/// stroke.
+fn line8(stroke: &Stroke) -> Option<(f32, [u8; 4])> {
+    match stroke {
+        Stroke::Uniform { width, color, .. } => Some((*width, color.to_srgb8())),
+        _ => None,
+    }
+}
+
+/// QGroupBox in Breeze: the frame of Window mixed towards Base in the frame's line, corners 5,
+/// no shadow, the same in every state; the title centred in the general font, normal weight,
+/// WindowText; the title 5 below the line and 1 from its sides, the content 10 below the title and
+/// 7 inside the line (kde-more.md K112 to K114: breezestyle.cpp `drawFrameGroupBoxPrimitive`,
+/// `groupBoxSubControlRect`, breezehelper.cpp `frameBackgroundColor`, `frameOutlineColor` at breeze
+/// v6.8.4).
+#[test]
+fn kde_s_group_box_is_qt_widgets_frame_with_a_centred_title() {
+    let expected = [
+        (0xf4f5_f5ff, 0xc6c8_c9ff, 0x2326_29ff),
+        (0x1c1f_22ff, 0x4c4e_51ff, 0xfcfc_fcff),
+    ];
+    for ((theme, c), (fill, line, text)) in both_schemes().iter().zip([LIGHT, DARK]).zip(expected) {
+        let group_box = &theme.group_box;
+        assert!(group_box.is_native());
+        let frame = group_box.container(WidgetState::NONE);
+        assert_eq!(solid8(&frame.fill), Some(srgb8(fill).to_srgb8()));
+        assert_eq!(frame.fill, Paint::Solid(c.menu_background));
+        assert_eq!(line8(&frame.stroke), Some((1.0, srgb8(line).to_srgb8())));
+        assert_eq!(frame.corners, Corners::uniform(5.0));
+        assert!(frame.stated.contains(PartStated::SHADOWS));
+        assert_eq!(frame.shadows, None);
+        assert_eq!(frame.padding, Edges::all(7.0));
+        for state in [WidgetState::HOVER, WidgetState::FOCUS_VISIBLE] {
+            assert_eq!(group_box.container(state), frame, "{state:?}");
+        }
+        let title = group_box.title(WidgetState::NONE);
+        assert_eq!(title.color.to_srgb8(), srgb8(text).to_srgb8());
+        assert_eq!(title.weight, 400);
+        assert_eq!(title.family, theme.typography.body.family);
+        assert_eq!(group_box.title_align, Some(TitleAlign::Center));
+        assert_eq!(
+            group_box.title_padding,
+            Some(Edges::new(5.0, 1.0, 10.0, 1.0))
+        );
+    }
+}
+
+/// Kirigami's InlineMessage: a 1 px line in the status colour round its fifth over the window,
+/// corners 5, padding 4 above and below and 8 at the sides, the text WindowText, the icon 22 px in
+/// its own colours 8 from the text (kde-more.md K117, K118: templates/InlineMessage.qml at kirigami
+/// v6.33.0).
+#[test]
+fn a_message_is_a_fifth_of_its_status_colour_inside_its_line() {
+    let fills = [
+        [0xcbe3_efff, 0xc7e3_d4ff, 0xf0d7_c1ff, 0xebce_d1ff],
+        [0x263f_4dff, 0x213f_32ff, 0x4b33_1eff, 0x452a_2fff],
+    ];
+    for ((theme, c), fills) in both_schemes().iter().zip([LIGHT, DARK]).zip(fills) {
+        let message = &theme.message;
+        assert!(message.is_native());
+        assert_eq!(message.icon_text_gap, Some(8.0));
+        for ((kind, status), fill) in kinds(&c).into_iter().zip(fills) {
+            let query = StatusQuery::from(kind);
+            let container = message.container(query);
+            assert_eq!(
+                solid8(&container.fill),
+                Some(srgb8(fill).to_srgb8()),
+                "{kind:?}"
+            );
+            assert_eq!(
+                line8(&container.stroke),
+                Some((1.0, status.to_srgb8())),
+                "{kind:?}"
+            );
+            assert_eq!(container.corners, Corners::uniform(5.0), "{kind:?}");
+            assert_eq!(
+                container.padding,
+                Edges::new(4.0, 8.0, 4.0, 8.0),
+                "{kind:?}"
+            );
+            assert_eq!(message.label(query).color, c.window_foreground, "{kind:?}");
+            let icon = message.icon(query);
+            assert_eq!(icon.size, 22.0, "{kind:?}");
+            assert_eq!(
+                icon.rendering_mode,
+                IconRenderingMode::Multicolor,
+                "{kind:?}"
+            );
+            assert!(!icon.stated.contains(IconStated::COLOR), "{kind:?}");
+        }
+    }
+}
+
+/// Kirigami's Chip as a tag: the window's fill in Kirigami's line, corners 5, padding 4 and 7;
+/// hovered, the line DecorationHover; checked, Highlight at 0.2 in Highlight at 0.9; pressed, 0.3
+/// in 0.7, whether checked or not; checked under the pointer, the checked line; the text WindowText
+/// always (kde-more.md K122: controls/private/DefaultChipBackground.qml at kirigami v6.33.0).
+#[test]
+fn a_tag_s_states_are_kirigami_s_chip() {
+    let composites = [
+        (0xcbe3_efff, 0x4fb5_eaff, 0xbadc_efff, 0x72c2_ebff),
+        (0x263f_4dff, 0x3aa0_d6ff, 0x294d_60ff, 0x3484_aeff),
+    ];
+    let near = |got: Color, want: u32| {
+        let want = srgb8(want).to_srgb8();
+        got.to_srgb8()
+            .iter()
+            .zip(want)
+            .all(|(g, w)| g.abs_diff(w) <= 1)
+    };
+    for ((theme, c), (checked, checked_line, pressed, pressed_line)) in
+        both_schemes().iter().zip([LIGHT, DARK]).zip(composites)
+    {
+        let tag = &theme.tag;
+        assert!(tag.is_native());
+        let rest = tag.container(WidgetState::NONE);
+        assert_eq!(rest.fill, Paint::Solid(c.window_background));
+        assert_eq!(rest.stroke, Stroke::uniform(1.0, c.popover_border));
+        assert_eq!(rest.corners, Corners::uniform(5.0));
+        assert_eq!(rest.padding, Edges::new(4.0, 7.0, 4.0, 7.0));
+        let hovered = tag.container(WidgetState::HOVER);
+        assert_eq!(hovered.fill, rest.fill);
+        assert_eq!(hovered.stroke, Stroke::uniform(1.0, c.decoration_hover));
+        let colours = |state: WidgetState| {
+            let part = tag.container(state);
+            let fill = match part.fill {
+                Paint::Solid(fill) => fill,
+                _ => Color::default(),
+            };
+            let line = match part.stroke {
+                Stroke::Uniform { color, .. } => color,
+                _ => Color::default(),
+            };
+            (
+                over(fill, c.window_background),
+                over(line, c.window_background),
+            )
+        };
+        let (fill, line) = colours(WidgetState::CHECKED);
+        assert!(near(fill, checked), "{fill:?}");
+        assert!(near(line, checked_line), "{line:?}");
+        let (fill, line) = colours(WidgetState::PRESSED);
+        assert!(near(fill, pressed), "{fill:?}");
+        assert!(near(line, pressed_line), "{line:?}");
+        assert_eq!(
+            tag.container(WidgetState::CHECKED | WidgetState::PRESSED),
+            tag.container(WidgetState::PRESSED)
+        );
+        assert_eq!(
+            tag.container(WidgetState::CHECKED | WidgetState::HOVER),
+            tag.container(WidgetState::CHECKED)
+        );
+        for state in [WidgetState::FOCUS_VISIBLE, WidgetState::DISABLED] {
+            assert_eq!(tag.container(state), rest, "{state:?}");
+        }
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::CHECKED,
+            WidgetState::PRESSED,
+        ] {
+            assert_eq!(tag.label(state).color, c.window_foreground, "{state:?}");
+        }
+    }
+}
+
+/// Kirigami's Badge: a pill in the message's line and fill, padding 3 and 7 inside the line; the
+/// smallest readable font, bold, its colour WindowText moved 0.17 towards the fill in HSV
+/// (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami v6.33.0; measured).
+#[test]
+fn a_badge_is_a_pill_in_its_kind_s_colours() {
+    let texts = [
+        [0x4046_4bff, 0x3e45_49ff, 0x3f4b_4bff, 0x3f40_4aff],
+        [0xcbd7_deff, 0xcadc_d4ff, 0xded2_c7ff, 0xddce_d1ff],
+    ];
+    for ((theme, c), texts) in both_schemes().iter().zip([LIGHT, DARK]).zip(texts) {
+        let badge = &theme.badge;
+        assert!(badge.is_native());
+        for ((kind, status), text) in kinds(&c).into_iter().zip(texts) {
+            let query = StatusQuery::from(kind);
+            let container = badge.container(query);
+            assert_eq!(container.corners, Corners::pill(), "{kind:?}");
+            assert_eq!(
+                container.padding,
+                Edges::new(3.0, 7.0, 3.0, 7.0),
+                "{kind:?}"
+            );
+            assert_eq!(
+                line8(&container.stroke),
+                Some((1.0, status.to_srgb8())),
+                "{kind:?}"
+            );
+            assert_eq!(
+                container.fill,
+                theme.message.container(query).fill,
+                "{kind:?}"
+            );
+            let label = badge.label(query);
+            assert_eq!(label.color.to_srgb8(), srgb8(text).to_srgb8(), "{kind:?}");
+            assert_eq!(label.weight, 700, "{kind:?}");
+            assert_eq!(label.size_px, 11.0, "{kind:?}");
+            assert_eq!(label.defined_size, Some(FontSize::Pt(8.0)), "{kind:?}");
+        }
+    }
+    let (text, fill) = (srgb8(0x1020_30ff), srgb8(0xc0d0_e0ff));
+    assert_eq!(
+        badge_text(text, fill),
+        interpolate(text, fill, BADGE_TEXT_BALANCE)
+    );
+}
+
+/// KUrlNavigator: the text field's frame filled with AlternateBase, at least 100 wide and 32 high;
+/// its parts 5 from their ends, nothing at rest, the flat button's hovered look under the pointer,
+/// with the focus or the menu open; their text the Text role, the last part bold; the arrow's room
+/// half the bar (kde-more.md K125, K126: kio kurlnavigator.cpp, kurlnavigatorbutton.cpp at kio
+/// v6.33.0).
+#[test]
+fn the_breadcrumb_is_a_field_of_flat_parts() {
+    for ((theme, c), alternate) in both_schemes()
+        .iter()
+        .zip([LIGHT, DARK])
+        .zip([0xf7f7_f7ff, 0x1d1f_22ff])
+    {
+        let breadcrumb = &theme.breadcrumb;
+        assert!(breadcrumb.is_native());
+        let field = theme.input.field(WidgetState::NONE);
+        let bar = breadcrumb.container(WidgetState::NONE);
+        assert_eq!(solid8(&bar.fill), Some(srgb8(alternate).to_srgb8()));
+        assert_eq!(bar.stroke, field.stroke);
+        assert_eq!(bar.corners, field.corners);
+        assert_eq!(bar.min_size, [Some(100.0), Some(32.0)]);
+        for state in [WidgetState::HOVER, WidgetState::FOCUSED] {
+            assert_eq!(
+                breadcrumb.container(state).stroke,
+                theme.input.field(state).stroke,
+                "{state:?}"
+            );
+            assert_ne!(breadcrumb.container(state).stroke, bar.stroke, "{state:?}");
+        }
+        let item = breadcrumb.item(WidgetState::NONE);
+        assert_eq!(item.fill, Paint::None);
+        assert_eq!(item.stroke, Stroke::None);
+        assert_eq!(item.padding, Edges::new(0.0, 5.0, 0.0, 5.0));
+        let flat = theme
+            .button
+            .body(ButtonQuery::new(WidgetState::HOVER).variant(ButtonKind {
+                variant: ButtonVariant::Flat,
+                ..ButtonKind::default()
+            }));
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::FOCUS_VISIBLE,
+            WidgetState::OPEN,
+        ] {
+            let hovered = breadcrumb.item(state);
+            assert_eq!(hovered.fill, flat.fill, "{state:?}");
+            assert_eq!(hovered.stroke, flat.stroke, "{state:?}");
+            assert_eq!(
+                hovered.stroke,
+                Stroke::uniform(1.0, c.selection_background),
+                "{state:?}"
+            );
+            assert_eq!(hovered.corners, flat.corners, "{state:?}");
+        }
+        let label = breadcrumb.item_label(WidgetState::NONE);
+        assert_eq!(label.color, c.view_foreground);
+        assert_eq!(label.weight, 400);
+        assert_eq!(breadcrumb.item_label(WidgetState::SELECTED).weight, 700);
+        assert_eq!(breadcrumb.arrow_room, Some(16.0));
     }
 }
 

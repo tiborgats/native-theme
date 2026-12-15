@@ -19,6 +19,7 @@ use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke,
 use super::layout::LayoutMetrics;
 use super::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide,
+    TitleAlign,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, TooltipCharTime, Transition, UiTimings};
@@ -39,6 +40,7 @@ use super::style::{
     TextDecoration, TextStated, TextStyle,
 };
 use super::typography::Typography;
+use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -1292,6 +1294,46 @@ widget_patch! {
 }
 
 widget_patch! {
+    ruled group_box: GroupBoxWidget, GroupBoxPatch, GroupBoxRule<()> {
+        parts { container: PartPatch, title: TextPatch }
+        set {}
+        opt { title_align: TitleAlign => none, title_padding: Edges => padding }
+    }
+}
+
+widget_patch! {
+    ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
+        parts { container: PartPatch, label: TextPatch, icon: IconPatch }
+        set {}
+        opt { icon_text_gap: f32 => size }
+    }
+}
+
+widget_patch! {
+    ruled tag: TagWidget, TagPatch, TagRule<()> {
+        parts { container: PartPatch, label: TextPatch }
+        set {}
+        opt {}
+    }
+}
+
+widget_patch! {
+    ruled badge: BadgeWidget, BadgePatch, BadgeRule<Option<StatusKind>> {
+        parts { container: PartPatch, label: TextPatch }
+        set {}
+        opt {}
+    }
+}
+
+widget_patch! {
+    ruled breadcrumb: BreadcrumbWidget, BreadcrumbPatch, BreadcrumbRule<()> {
+        parts { container: PartPatch, item: PartPatch, item_label: TextPatch }
+        set {}
+        opt { arrow_room: f32 => size }
+    }
+}
+
+widget_patch! {
     static status_bar: StatusBarWidget, StatusBarPatch {
         parts { bar: PartPatch, label: TextPatch, separator: PartPatch }
         set {}
@@ -1389,6 +1431,24 @@ impl TabRule {
     }
 }
 
+impl MessageRule {
+    /// This rule, limited to the messages of `kind`.
+    #[must_use]
+    pub fn variant(mut self, kind: StatusKind) -> Self {
+        self.selector.matcher = Some(kind);
+        self
+    }
+}
+
+impl BadgeRule {
+    /// This rule, limited to the badges of `kind`.
+    #[must_use]
+    pub fn variant(mut self, kind: StatusKind) -> Self {
+        self.selector.matcher = Some(kind);
+        self
+    }
+}
+
 impl ListRule {
     /// This rule, limited to the lists of `variant`.
     #[must_use]
@@ -1463,6 +1523,16 @@ sparse! {
         separator: all SeparatorPatch,
         /// `link`.
         link: all LinkPatch,
+        /// `group_box`.
+        group_box: all GroupBoxPatch,
+        /// `message`.
+        message: all MessagePatch,
+        /// `tag`.
+        tag: all TagPatch,
+        /// `badge`.
+        badge: all BadgePatch,
+        /// `breadcrumb`.
+        breadcrumb: all BreadcrumbPatch,
     }
 }
 
@@ -1473,7 +1543,8 @@ macro_rules! for_each_widget {
         $callback!(
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
-            popover dialog tooltip spinner splitter separator link
+            popover dialog tooltip spinner splitter separator link group_box message tag badge
+            breadcrumb
         )
     };
 }
@@ -1537,6 +1608,7 @@ finite_without_numbers!(
     DialogPlacement,
     MenuCheckStyle,
     SpinnerKind,
+    TitleAlign,
 );
 
 impl Finite for ProgressStripes {
@@ -2063,8 +2135,10 @@ impl Rescale {
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
+        self.optional_gap(&mut theme.message.icon_text_gap);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
+        self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
@@ -2473,6 +2547,11 @@ rule_shortcuts! {
     card: CardRule,
     splitter: SplitterRule,
     link: LinkRule,
+    group_box: GroupBoxRule,
+    message: MessageRule,
+    tag: TagRule,
+    badge: BadgeRule,
+    breadcrumb: BreadcrumbRule,
 }
 
 impl ThemePatch {

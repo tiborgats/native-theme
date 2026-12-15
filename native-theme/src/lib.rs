@@ -289,7 +289,7 @@ pub use geometry::{
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
-    TabIndicatorSide,
+    TabIndicatorSide, TitleAlign,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
@@ -305,6 +305,10 @@ pub use patch::{
     StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
 };
 pub use patch::{
+    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, GroupBoxPatch, GroupBoxRule,
+    MessagePatch, MessageRule, TagPatch, TagRule,
+};
+pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
     ComboBoxRule, DialogPatch, ExpanderPatch, ExpanderRule, InputPatch, InputRule, LinkPatch,
     LinkRule, ListPatch, ListRule, MenuBarPatch, MenuBarRule, MenuPatch, MenuRule, PopoverPatch,
@@ -317,7 +321,8 @@ pub use preset::{Preset, Theme};
 pub use query::{
     ButtonKind, ButtonQuery, ButtonShape, ButtonVariant, Contrast, ControlSize, Direction,
     GroupPosition, InputQuery, InputVariant, ListKind, ListQuery, ListVariant, MotionPreference,
-    Orientation, Scheme, StyleQuery, Surface, TabQuery, TabVariant, ThemeContext, WidgetState,
+    Orientation, Scheme, StatusQuery, StyleQuery, Surface, TabQuery, TabVariant, ThemeContext,
+    WidgetState,
 };
 #[cfg(feature = "__reader-cases")]
 #[doc(hidden)]
@@ -340,6 +345,10 @@ pub use style::{
     TextStated, TextStyle,
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
+pub use widgets::{
+    BadgeParts, BadgeWidget, BreadcrumbParts, BreadcrumbWidget, GroupBoxParts, GroupBoxWidget,
+    MessageParts, MessageWidget, TagParts, TagWidget,
+};
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,
     RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,

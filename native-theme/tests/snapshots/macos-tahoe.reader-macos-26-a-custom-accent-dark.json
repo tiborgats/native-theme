@@ -2494,6 +2494,61 @@
       ]
     }
   },
+  "group_box": {
+    "origin": "native",
+    "title_align": null,
+    "title_padding": null,
+    "container": {
+      "base": {}
+    },
+    "title": {
+      "base": {}
+    }
+  },
+  "message": {
+    "origin": "native",
+    "icon_text_gap": null,
+    "container": {
+      "base": {}
+    },
+    "label": {
+      "base": {}
+    },
+    "icon": {
+      "base": {}
+    }
+  },
+  "tag": {
+    "origin": "native",
+    "container": {
+      "base": {}
+    },
+    "label": {
+      "base": {}
+    }
+  },
+  "badge": {
+    "origin": "native",
+    "container": {
+      "base": {}
+    },
+    "label": {
+      "base": {}
+    }
+  },
+  "breadcrumb": {
+    "origin": "native",
+    "arrow_room": null,
+    "container": {
+      "base": {}
+    },
+    "item": {
+      "base": {}
+    },
+    "item_label": {
+      "base": {}
+    }
+  },
   "custom_colors": {},
   "custom_metrics": {}
 }

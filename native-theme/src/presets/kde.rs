@@ -227,7 +227,7 @@ use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeA
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
-    TabIndicatorSide,
+    TabIndicatorSide, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -267,10 +267,11 @@ use crate::rules::{
     TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
-    PartStyle, TextDecoration, TextStated, TextStyle,
+    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle,
+    IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::Typography;
+use crate::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
     TooltipWidget, WidgetOrigin,
@@ -2910,6 +2911,108 @@ const EXPANDER_FRAME_ENABLED: bool = false;
 /// `expander.hover_background`: platform-facts.md (§2.27), no fill, transparent.
 const EXPANDER_HEADER_HOVER_BACKGROUND: Color = srgb8(0x0000_0000);
 
+/// A group box's padding, from the line's inner edge to the content.
+// kde-more.md K114, settled 2026-12-15: 7 on all four sides, the frame's 2 and the layout's child
+// margin 6 less the 1 px line (breezestyle.cpp `SC_GroupBoxContents`, `Layout_ChildMarginWidth` at
+// breeze v6.8.4); measured on the offscreen sheets of 2026-12-15
+const GROUP_BOX_PADDING: f32 = 7.0;
+
+/// Where a group box's title stands.
+// kde-more.md K113: centred whatever alignment the application asks for (breezestyle.cpp
+// `groupBoxSubControlRect`, `drawGroupBoxComplexControl` at breeze v6.8.4)
+const GROUP_BOX_TITLE_ALIGN: TitleAlign = TitleAlign::Center;
+
+/// A group box title's distances from the line's inner edge, and the content's below it.
+// kde-more.md K113, settled 2026-12-15: top 5, sides 1, bottom 10 (2 + 4 - 1 above the title's line
+// box, 4 + 6 from it to the content, 2 - 1 at the sides; breezemetrics.h `GroupBox_TitleMarginWidth`
+// 4 at breeze v6.8.4); measured on the offscreen sheets of 2026-12-15
+const GROUP_BOX_TITLE_PADDING: Edges = Edges::new(5.0, 1.0, 10.0, 1.0);
+
+/// The share of the status colour in a message's and a badge's fill.
+// kde-more.md K117, K123: the status colour at `opacity: 0.20` over the set's background
+// (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0)
+const STATUS_FILL_ALPHA: f32 = 0.2;
+
+/// A message's padding, from the line's inner edge.
+// kde-more.md K118, settled 2026-12-15 (design): the control's padding 4, and at the sides the
+// icon's `leftMargin: smallSpacing` 4 before it and the 4 `fixedContentWidth` keeps after the text
+// (templates/InlineMessage.qml at kirigami v6.33.0); read, not measured
+const MESSAGE_PADDING: Edges = Edges::new(4.0, 8.0, 4.0, 8.0);
+
+/// The size of a message's icon.
+// kde-more.md K118: `Units.iconSizes.smallMedium`, 22 (templates/InlineMessage.qml at kirigami
+// v6.33.0)
+const MESSAGE_ICON_SIZE: f32 = 22.0;
+
+/// The space between a message's icon and its text.
+// kde-more.md K118, settled 2026-12-15 (design): the label's `leftMargin: Units.largeSpacing`, 8
+// (templates/InlineMessage.qml at kirigami v6.33.0)
+const MESSAGE_ICON_TEXT_GAP: f32 = 8.0;
+
+/// A tag's padding, from the line's inner edge.
+// kde-more.md K122, settled 2026-12-15: top 4, right 7, bottom 4, left 7 for a tag with no icon
+// and no remove button (controls/Chip.qml at kirigami v6.33.0); measured (`quick_light.png`)
+const TAG_PADDING: Edges = Edges::new(4.0, 7.0, 4.0, 7.0);
+
+/// The alpha of Highlight in a checked tag's fill and in its line.
+// kde-more.md K122: fill 0.2, line 0.9 (private/DefaultChipBackground.qml at kirigami v6.33.0)
+const TAG_CHECKED_ALPHA: [f32; 2] = [0.2, 0.9];
+
+/// The alpha of Highlight in a pressed tag's fill and in its line.
+// kde-more.md K122: fill 0.3, line 0.7 (private/DefaultChipBackground.qml at kirigami v6.33.0)
+const TAG_PRESSED_ALPHA: [f32; 2] = [0.3, 0.7];
+
+/// A badge's padding, from the line's inner edge.
+// kde-more.md K123, settled 2026-12-15: 3 and 7 (Kirigami's 4 and 8 from the outer edge;
+// templates/Badge.qml at kirigami v6.33.0); measured (`quick_*.png`)
+const BADGE_PADDING: Edges = Edges::new(3.0, 7.0, 3.0, 7.0);
+
+/// How far a badge's text colour moves from WindowText towards the badge's fill.
+// kde-more.md K123, settled 2026-12-15: ForegroundNormal moved 0.17 towards the fill, interpolated
+// in HSV as Kirigami's colorutils.cpp does (controls/Badge.qml at kirigami v6.33.0)
+const BADGE_TEXT_BALANCE: f64 = 0.17;
+
+/// A badge's text colour as measured, for WindowText and the badge's fill of Breeze's two schemes:
+/// `(text, fill, measured)`. [`badge_text`] takes it where the inputs are these, as
+/// [`interpolate`] gives the information kind of Breeze Light one step greener (#40454b).
+// kde-more.md K123, settled 2026-12-15: the label's colour measured on the offscreen sheets
+// (`quick_*.png`): information #40464b / #cbd7de, success #3e4549 / #cadcd4, warning #3f4b4b /
+// #ded2c7, error #3f404a / #ddced1 (controls/Badge.qml at kirigami v6.33.0)
+const BADGE_TEXT_MEASURED: [(Color, Color, Color); 8] = [
+    (srgb8(0x2326_29ff), srgb8(0xcbe3_efff), srgb8(0x4046_4bff)),
+    (srgb8(0x2326_29ff), srgb8(0xc7e3_d4ff), srgb8(0x3e45_49ff)),
+    (srgb8(0x2326_29ff), srgb8(0xf0d7_c1ff), srgb8(0x3f4b_4bff)),
+    (srgb8(0x2326_29ff), srgb8(0xebce_d1ff), srgb8(0x3f40_4aff)),
+    (srgb8(0xfcfc_fcff), srgb8(0x263f_4dff), srgb8(0xcbd7_deff)),
+    (srgb8(0xfcfc_fcff), srgb8(0x213f_32ff), srgb8(0xcadc_d4ff)),
+    (srgb8(0xfcfc_fcff), srgb8(0x4b33_1eff), srgb8(0xded2_c7ff)),
+    (srgb8(0xfcfc_fcff), srgb8(0x452a_2fff), srgb8(0xddce_d1ff)),
+];
+
+/// A badge's text weight.
+// kde-more.md K123: bold (controls/Badge.qml at kirigami v6.33.0)
+const BADGE_TEXT_WEIGHT: u16 = 700;
+
+/// A breadcrumb bar's least width and height.
+// kde-more.md K125, K126, settled 2026-12-15 (design): `setMinimumWidth(100)`, and the height
+// fixed at the editable path box's size hint, Breeze's `MenuButton_IndicatorWidth` 20 plus twice
+// the frame width 6 (kio kurlnavigator.cpp at kio v6.33.0; breezestyle.cpp
+// `comboBoxSizeFromContents` at breeze v6.8.4)
+const BREADCRUMB_MIN_SIZE: [f32; 2] = [100.0, 32.0];
+
+/// A breadcrumb item's padding at both ends.
+// kde-more.md K126: 5 (kurlnavigatorbutton.cpp `sizeHint`, `paintEvent` at kio v6.33.0)
+const BREADCRUMB_ITEM_PADDING_HORIZONTAL: f32 = 5.0;
+
+/// The width of the room between two breadcrumb items that holds the arrow.
+// kde-more.md K126, settled 2026-12-15: half the bar's 32 (kurlnavigatorbutton.cpp `arrowWidth`
+// at kio v6.33.0)
+const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
+
+/// The weight of a breadcrumb's last item.
+// kde-more.md K126: the last part bold (kurlnavigatorbutton.cpp `paintEvent` at kio v6.33.0)
+const BREADCRUMB_LAST_WEIGHT: u16 = 700;
+
 /// The state precedence of the combo box's field: disabled over open over
 /// hover, as the button's (an open combo box is "a pressed button frame
 /// whatever the pointer does": `combo_box.open_background`'s citation).
@@ -3950,6 +4053,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         segmented_control: segmented_control(c, &colors, &typography, ctx.direction, motion),
         card: card(c, &colors),
         expander: expander(c, &colors, &typography, &layout),
+        group_box: group_box(c, &typography, &layout),
+        message: message(c, &typography, &layout),
+        tag: tag(c, &typography, &layout),
+        badge: badge(c, &typography, &layout),
+        breadcrumb: breadcrumb(c, &colors, &typography, &layout, motion),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
         colors,
@@ -5322,33 +5430,9 @@ fn input(
     motion: Motion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
-        .base([fill(c.view_background)])
-        .base(roles.window.border.map(|border| outline(layout, border)))
-        .base([
-            corners(layout),
-            // `input.border.shadow_enabled`: platform-facts.md (§2.4): no shadow
-            PartProp::Shadows(None),
-            PartProp::Padding(padding),
-            // kde-more.md K50: the hover and focus line in 100 ms, linear.
-            fade(CONTROL_TRANSITION, motion),
-        ])
-        .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])))
-        // Pressed, the hovered outline: the line edit frame reads State_MouseOver and
-        // State_HasFocus only, no State_Sunken (breezestyle.cpp:4065-4066, :3991-3992 at breeze
-        // f0b1d75), and frameOutlineColor gives hoverColor under the pointer
-        // (breezehelper.cpp:142-168); once the press gives the field the focus, the focused
-        // outline.
-        .rules(
-            [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            ],
-            [outline(layout, c.decoration_hover)],
-        )
-        .rule(
-            RuleSelector::on(WidgetState::FOCUSED),
-            [outline(layout, c.accent)],
-        )
+        .base([fill(c.view_background), PartProp::Padding(padding)])
+        .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])));
+    let field = field_frame(field, c, roles, layout, motion)
         // Disabled, the outline from the Disabled group (kde.md B14: breezehelper.cpp:144 at
         // breeze v6.8.2; measured).
         .rule(
@@ -5385,6 +5469,44 @@ fn input(
         RuleBuilder::new(TextStyle::default()).build(),
         Some(roles.disabled_opacity),
     )
+}
+
+/// The line edit frame onto `builder`: the line, the corners, no shadow,
+/// its transition, and the hovered, pressed and focused lines, the text
+/// field's and the breadcrumb bar's (kde-more.md K125: "line, corners, hover
+/// and focus as `input.field`").
+fn field_frame<M: Default>(
+    builder: RuleBuilder<PartStyle, PartProp, M>,
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    layout: &LayoutMetrics,
+    motion: Motion,
+) -> RuleBuilder<PartStyle, PartProp, M> {
+    builder
+        .base(roles.window.border.map(|border| outline(layout, border)))
+        .base([
+            corners(layout),
+            // `input.border.shadow_enabled`: platform-facts.md (§2.4): no shadow
+            PartProp::Shadows(None),
+            // kde-more.md K50: the hover and focus line in 100 ms, linear.
+            fade(CONTROL_TRANSITION, motion),
+        ])
+        // Pressed, the hovered outline: the line edit frame reads State_MouseOver and
+        // State_HasFocus only, no State_Sunken (breezestyle.cpp:4065-4066, :3991-3992 at breeze
+        // f0b1d75), and frameOutlineColor gives hoverColor under the pointer
+        // (breezehelper.cpp:142-168); once the press gives the field the focus, the focused
+        // outline.
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            ],
+            [outline(layout, c.decoration_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED),
+            [outline(layout, c.accent)],
+        )
 }
 
 /// The hyperlink, Kirigami's `LinkButton` (kde.md D10, D11, B18: the
@@ -6993,6 +7115,268 @@ fn expander(
         Some(EXPANDER_ARROW_GAP),
         Some(EXPANDER_CONTENT_INDENT),
         Some(EXPANDER_FRAME_ENABLED),
+    )
+}
+
+/// QGroupBox in Breeze: the frame filled with the menu's fill (Window mixed 30 % towards Base) in
+/// the frame's line, the default corners, no shadow, and no hover or focus look (kde-more.md K112:
+/// breezestyle.cpp `drawFrameGroupBoxPrimitive`; breezehelper.cpp `frameBackgroundColor`,
+/// `frameOutlineColor`, `renderFrame` at breeze v6.8.4); the title centred in the general font at
+/// its weight, WindowText (K113), and the content 7 inside the line (K114). A checkable box's check
+/// box (K113) has no part; Breeze's flat box and Qt Quick's `GroupBox` (K115) are not taken, as Qt
+/// Widgets comes first.
+fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> GroupBoxWidget {
+    let container = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.menu_background),
+            outline(layout, c.window_border),
+            corners(layout),
+            PartProp::Shadows(None),
+            PartProp::Padding(Edges::all(GROUP_BOX_PADDING)),
+        ])
+        .build();
+    let title = RuleBuilder::new(label(&typography.body, Some(c.window_foreground))).build();
+    GroupBoxWidget::new(
+        WidgetOrigin::Native,
+        container,
+        title,
+        Some(GROUP_BOX_TITLE_ALIGN),
+        Some(GROUP_BOX_TITLE_PADDING),
+    )
+}
+
+/// The status colour of `kind`: ForegroundNegative, ForegroundNeutral, ForegroundPositive and
+/// ForegroundActive (kde-more.md K117).
+fn status_color(c: &SchemeColors, kind: StatusKind) -> Color {
+    match kind {
+        StatusKind::Error => c.error,
+        StatusKind::Warning => c.warning,
+        StatusKind::Success => c.success,
+        StatusKind::Information => c.info,
+    }
+}
+
+/// The fill of a message or a badge of `kind`: its status colour at [`STATUS_FILL_ALPHA`] over the
+/// window's background, opaque (kde-more.md K117: InlineMessage draws an inner rectangle in the
+/// set's background and the status colour at 0.2 over it).
+fn status_fill(c: &SchemeColors, kind: StatusKind) -> Color {
+    over(
+        translucent(status_color(c, kind), STATUS_FILL_ALPHA),
+        c.window_background,
+    )
+}
+
+/// The four status kinds, in the order the rules state them.
+const STATUS_KINDS: [StatusKind; 4] = [
+    StatusKind::Error,
+    StatusKind::Warning,
+    StatusKind::Success,
+    StatusKind::Information,
+];
+
+/// Kirigami's `InlineMessage`: per kind a 1 px line in the status colour round its fifth over the
+/// window, the default corners, padding 4 above and below and 8 at the sides (kde-more.md K117,
+/// K118: controls/InlineMessage.qml, templates/InlineMessage.qml at kirigami v6.33.0); the text
+/// WindowText in every kind, the icon 22 px in its own colours, 8 from the text (K118). Not in the
+/// model: the inner rectangle's corners, 3 where a line inside corners 5 leaves 4; the look as a
+/// page's header or footer (no corners, one line); the 200 ms opening.
+fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> MessageWidget {
+    let container = STATUS_KINDS
+        .into_iter()
+        .fold(
+            RuleBuilder::new(PartStyle::default())
+                .base([corners(layout), PartProp::Padding(MESSAGE_PADDING)]),
+            |builder, kind| {
+                builder.rule(
+                    RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+                    [
+                        fill(status_fill(c, kind)),
+                        outline(layout, status_color(c, kind)),
+                    ],
+                )
+            },
+        )
+        .build();
+    let label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground))).build();
+    let icon = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(MESSAGE_ICON_SIZE),
+            IconProp::RenderingMode(IconRenderingMode::Multicolor),
+        ])
+        .build();
+    MessageWidget::new(
+        WidgetOrigin::Native,
+        container,
+        label,
+        icon,
+        Some(MESSAGE_ICON_TEXT_GAP),
+    )
+}
+
+/// Kirigami's `Chip` as a tag with no icon and no remove button: the window's fill in Kirigami's
+/// line of the Window set, the default corners; hovered, the line DecorationHover, the fill
+/// unchanged; checked, Highlight at 0.2 in Highlight at 0.9; pressed, 0.3 in 0.7, after the checked
+/// rule as the source tests `down` before `checked`; no look of its own for focus or disabled; the
+/// text WindowText in the general font always (kde-more.md K122:
+/// controls/private/DefaultChipBackground.qml, controls/Chip.qml at kirigami v6.33.0). The fills
+/// and lines are translucent, as the source draws them over what lies behind.
+fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> TagWidget {
+    let highlight = |[fill_alpha, line_alpha]: [f32; 2]| {
+        [
+            fill(translucent(c.selection_background, fill_alpha)),
+            outline(layout, translucent(c.selection_background, line_alpha)),
+        ]
+    };
+    let container = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.window_background),
+            outline(layout, c.popover_border),
+            corners(layout),
+            PartProp::Padding(TAG_PADDING),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [outline(layout, c.decoration_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED),
+            highlight(TAG_CHECKED_ALPHA),
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED),
+            highlight(TAG_PRESSED_ALPHA),
+        )
+        .build();
+    let text = label(&typography.body, Some(c.window_foreground));
+    let (selectors, color) = rest_color_rules(
+        &text,
+        [
+            WidgetState::HOVER,
+            WidgetState::CHECKED,
+            WidgetState::PRESSED,
+        ],
+    );
+    TagWidget::new(
+        WidgetOrigin::Native,
+        container,
+        RuleBuilder::new(text).rules(selectors, color).build(),
+    )
+}
+
+/// Kirigami's `Badge`: a pill (radius half the height, for one line) in the message's line and fill
+/// of its kind, padding 3 and 7 inside the line; the smallest readable font, bold, WindowText moved
+/// 0.17 towards the fill (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami
+/// v6.33.0). Not in the model: corners 5 for a badge of more lines, and a badge never narrower than
+/// high.
+fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> BadgeWidget {
+    let container = STATUS_KINDS
+        .into_iter()
+        .fold(
+            RuleBuilder::new(PartStyle::default()).base([
+                PartProp::Corners(Corners::pill()),
+                PartProp::Padding(BADGE_PADDING),
+            ]),
+            |builder, kind| {
+                builder.rule(
+                    RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+                    [
+                        fill(status_fill(c, kind)),
+                        outline(layout, status_color(c, kind)),
+                    ],
+                )
+            },
+        )
+        .build();
+    let text = typography
+        .caption
+        .as_ref()
+        .map_or_else(TextStyle::default, |caption| label(caption, None));
+    let label = STATUS_KINDS
+        .into_iter()
+        .fold(
+            RuleBuilder::new(text).base([TextProp::Weight(BADGE_TEXT_WEIGHT)]),
+            |builder, kind| match badge_text(c.window_foreground, status_fill(c, kind)) {
+                Some(color) => builder.rule(
+                    RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+                    [TextProp::Color(color)],
+                ),
+                None => builder,
+            },
+        )
+        .build();
+    BadgeWidget::new(WidgetOrigin::Native, container, label)
+}
+
+/// A badge's text colour: `text` moved [`BADGE_TEXT_BALANCE`] towards the badge's `fill`
+/// ([`interpolate`]), or the measured colour where `text` and `fill` are Breeze's
+/// ([`BADGE_TEXT_MEASURED`]).
+fn badge_text(text: Color, fill: Color) -> Option<Color> {
+    let measured = BADGE_TEXT_MEASURED
+        .iter()
+        .find(|(t, f, _)| t.to_srgb8() == text.to_srgb8() && f.to_srgb8() == fill.to_srgb8());
+    match measured {
+        Some((_, _, measured)) => Some(*measured),
+        None => interpolate(text, fill, BADGE_TEXT_BALANCE),
+    }
+}
+
+/// kio's `KUrlNavigator`: the bar is the text field's frame ([`field_frame`]), hovered as a whole,
+/// filled with AlternateBase, at least 100 wide and 32 high (kde-more.md K125, K126: kio
+/// kurlnavigator.cpp `paintEvent` at kio v6.33.0); a part has 5 at both ends, nothing at rest, and
+/// hovered, focused or with its menu open the flat button's hovered look ([`button`]); its text the
+/// Text role, the last part bold (K126: kurlnavigatorbutton.cpp, kurlnavigatorbuttonbase.cpp
+/// `drawHoverBackground` at kio v6.33.0). The arrow between two parts is `marks.arrow` in the
+/// text's colour, in a room half the bar's height. Not in the model: the paler text of a navigator
+/// that is not the active one, which the application sets; the fade of a long text.
+fn breadcrumb(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    layout: &LayoutMetrics,
+    motion: Motion,
+) -> BreadcrumbWidget {
+    let [min_width, min_height] = BREADCRUMB_MIN_SIZE;
+    let container = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER).base([
+        fill(c.list_alternate_row),
+        PartProp::MinSize([Some(min_width), Some(min_height)]),
+    ]);
+    let container = field_frame(container, c, roles, layout, motion).build();
+    let item = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            corners(layout),
+            PartProp::PaddingSides(
+                Edges::symmetric(0.0, BREADCRUMB_ITEM_PADDING_HORIZONTAL),
+                EdgeFlags::LEFT | EdgeFlags::RIGHT,
+            ),
+        ])
+        // The flat button's hovered look: alphaColor(Highlight, 0), nothing, in a Highlight pen
+        // (breezehelper.cpp:688-691, :710-712 at breeze f0b1d75), as `button`'s flat rule.
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::FOCUS_VISIBLE),
+                RuleSelector::on(WidgetState::OPEN),
+            ],
+            [
+                fill(TOOLBAR_BUTTON_HOVER_BACKGROUND),
+                outline(layout, c.selection_background),
+            ],
+        )
+        .build();
+    let item_label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            [TextProp::Weight(BREADCRUMB_LAST_WEIGHT)],
+        )
+        .build();
+    BreadcrumbWidget::new(
+        WidgetOrigin::Native,
+        container,
+        item,
+        item_label,
+        Some(BREADCRUMB_ARROW_ROOM),
     )
 }
 

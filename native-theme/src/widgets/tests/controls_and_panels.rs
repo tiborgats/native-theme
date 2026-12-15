@@ -1,9 +1,13 @@
 //! The tests of `popover`, `switch`, `dialog`, `combo_box`,
-//! `segmented_control`, `card` and `expander`.
+//! `segmented_control`, `card`, `expander`, `group_box`, `message`, `tag`,
+//! `badge` and `breadcrumb`.
 
 use super::*;
-use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide};
+use crate::geometry::Edges;
+use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, TitleAlign};
 use crate::motion::DialogEntranceStyle;
+use crate::query::StatusQuery;
+use crate::roles::StatusKind;
 
 #[test]
 fn switch_getters_evaluate_their_rule_sets() {
@@ -283,9 +287,172 @@ fn the_unstated_controls_and_panels_state_nothing() {
     assert_eq!(theme.expander.frame_enabled, None);
 }
 
+#[test]
+fn the_new_widgets_getters_evaluate_their_rule_sets() {
+    let container = part_rules(RED, GREEN, BLUE, ());
+    let item = part_rules(GREEN, BLUE, RED, ());
+    let text = text_rules(BLUE, RED);
+    let group_box = GroupBoxWidget::new(
+        WidgetOrigin::Native,
+        container.clone(),
+        text.clone(),
+        Some(TitleAlign::Center),
+        Some(Edges::all(2.0)),
+    );
+    let tag = TagWidget::new(WidgetOrigin::Native, container.clone(), text.clone());
+    let breadcrumb = BreadcrumbWidget::new(
+        WidgetOrigin::Synthesized,
+        container.clone(),
+        item.clone(),
+        text.clone(),
+        Some(16.0),
+    );
+    assert!(group_box.is_native() && tag.is_native() && !breadcrumb.is_native());
+    assert_eq!(group_box.title_align, Some(TitleAlign::Center));
+    assert_eq!(group_box.title_padding, Some(Edges::all(2.0)));
+    assert_eq!(breadcrumb.arrow_room, Some(16.0));
+    for state in states() {
+        let query = StyleQuery::new(state);
+        assert_eq!(group_box.container(query), container.eval(&query));
+        assert_eq!(group_box.title(query), text.eval(&query));
+        assert_eq!(
+            group_box.parts(query),
+            GroupBoxParts {
+                container: group_box.container(query),
+                title: group_box.title(query),
+            }
+        );
+        assert_eq!(tag.container(query), container.eval(&query));
+        assert_eq!(tag.label(query), text.eval(&query));
+        assert_eq!(
+            tag.parts(query),
+            TagParts {
+                container: tag.container(query),
+                label: tag.label(query),
+            }
+        );
+        assert_eq!(breadcrumb.item(query), item.eval(&query));
+        assert_eq!(breadcrumb.item_label(query), text.eval(&query));
+        assert_eq!(
+            breadcrumb.parts(query),
+            BreadcrumbParts {
+                container: breadcrumb.container(query),
+                item: breadcrumb.item(query),
+                item_label: breadcrumb.item_label(query),
+            }
+        );
+    }
+
+    let error = Some(StatusKind::Error);
+    let container = part_rules(RED, GREEN, BLUE, error);
+    let label = text_rules(BLUE, RED);
+    let icon = icon_rules(GREEN, BLUE);
+    let message = MessageWidget::new(
+        WidgetOrigin::Native,
+        container.clone(),
+        label.clone(),
+        icon.clone(),
+        Some(8.0),
+    );
+    let badge = BadgeWidget::new(WidgetOrigin::Native, container.clone(), label.clone());
+    assert!(message.is_native() && badge.is_native());
+    assert_eq!(message.icon_text_gap, Some(8.0));
+    for kind in [StatusKind::Error, StatusKind::Information] {
+        let query = StatusQuery::new(WidgetState::PRESSED).variant(kind);
+        assert_eq!(message.container(query), container.eval(&query));
+        assert_eq!(message.label(query), label.eval(&query));
+        assert_eq!(message.icon(query), icon.eval(&query));
+        assert_eq!(
+            message.parts(query),
+            MessageParts {
+                container: message.container(query),
+                label: message.label(query),
+                icon: message.icon(query),
+            }
+        );
+        assert_eq!(badge.container(query), container.eval(&query));
+        assert_eq!(
+            badge.parts(query),
+            BadgeParts {
+                container: badge.container(query),
+                label: badge.label(query),
+            }
+        );
+    }
+    let pressed = |kind| message.container(StatusQuery::new(WidgetState::PRESSED).variant(kind));
+    assert_eq!(pressed(StatusKind::Error).fill, Paint::Solid(BLUE));
+    assert_eq!(pressed(StatusKind::Information).fill, Paint::Solid(RED));
+    assert_eq!(
+        StatusQuery::new(WidgetState::NONE).variant,
+        StatusKind::Information
+    );
+    assert_eq!(
+        StatusQuery::from(StatusKind::Warning).variant,
+        StatusKind::Warning
+    );
+}
+
+/// KDE spec §2.7: a preset that has not read its platform for the five new widgets leaves every
+/// part and metric unstated, and their origin `Native`.
+#[test]
+fn the_new_widgets_state_nothing_in_the_other_presets() {
+    let kinds = [
+        StatusKind::Error,
+        StatusKind::Warning,
+        StatusKind::Success,
+        StatusKind::Information,
+    ];
+    for preset in Preset::ALL
+        .iter()
+        .filter(|preset| **preset != Preset::KdeBreeze)
+    {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let theme = crate::Theme::preset(*preset).resolve(&ctx);
+            let at = format!("{preset:?} {:?}", ctx.scheme);
+            for state in states() {
+                let group_box = theme.group_box.parts(state);
+                assert_eq!(group_box.container, PartStyle::default(), "{at}");
+                assert_eq!(group_box.title, TextStyle::default(), "{at}");
+                let tag = theme.tag.parts(state);
+                assert_eq!(tag.container, PartStyle::default(), "{at}");
+                assert_eq!(tag.label, TextStyle::default(), "{at}");
+                let breadcrumb = theme.breadcrumb.parts(state);
+                assert_eq!(breadcrumb.container, PartStyle::default(), "{at}");
+                assert_eq!(breadcrumb.item, PartStyle::default(), "{at}");
+                assert_eq!(breadcrumb.item_label, TextStyle::default(), "{at}");
+                for kind in kinds {
+                    let query = StatusQuery::new(state).variant(kind);
+                    let message = theme.message.parts(query);
+                    assert_eq!(message.container, PartStyle::default(), "{at}");
+                    assert_eq!(message.label, TextStyle::default(), "{at}");
+                    assert_eq!(message.icon, IconStyle::default(), "{at}");
+                    let badge = theme.badge.parts(query);
+                    assert_eq!(badge.container, PartStyle::default(), "{at}");
+                    assert_eq!(badge.label, TextStyle::default(), "{at}");
+                }
+            }
+            assert_eq!(theme.group_box.title_align, None, "{at}");
+            assert_eq!(theme.group_box.title_padding, None, "{at}");
+            assert_eq!(theme.message.icon_text_gap, None, "{at}");
+            assert_eq!(theme.breadcrumb.arrow_room, None, "{at}");
+            assert!(
+                theme.group_box.is_native() && theme.message.is_native(),
+                "{at}"
+            );
+            assert!(theme.tag.is_native() && theme.badge.is_native(), "{at}");
+            assert!(theme.breadcrumb.is_native(), "{at}");
+        }
+    }
+}
+
 // Spec §1, "Thread safety & traits".
 #[test]
 fn controls_and_panels_are_clone_debug_eq_send_sync() {
+    assert_send_sync_clone_debug_eq::<GroupBoxWidget>();
+    assert_send_sync_clone_debug_eq::<MessageWidget>();
+    assert_send_sync_clone_debug_eq::<TagWidget>();
+    assert_send_sync_clone_debug_eq::<BadgeWidget>();
+    assert_send_sync_clone_debug_eq::<BreadcrumbWidget>();
     assert_send_sync_clone_debug_eq::<SwitchWidget>();
     assert_send_sync_clone_debug_eq::<PopoverWidget>();
     assert_send_sync_clone_debug_eq::<DialogWidget>();
