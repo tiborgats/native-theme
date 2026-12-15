@@ -189,6 +189,12 @@ name = "menu_bar_modifier"
 kind = "absent"
 reason = "egui's `MenuBar::style` takes a `StyleModifier`, and this one is the installed atlas's menu-bar title style (issue #4's leftovers, E3: the titles' fills, text and padding; connectors/native-theme-egui/src/ext.rs, its doc). iced styles its bar per widget (`styles::aw::menu`), and gpui-component's `AppMenuBar` has no receiver for it (E14)"
 
+[[exception]]
+connector = ["iced", "gpui"]
+name = "native_tooltip"
+kind = "absent"
+reason = "egui shows a tooltip through `egui::Tooltip`, which a function can hand out configured: this one in the theme's frame, style and times (connectors/native-theme-egui/src/tooltip.rs, its doc; docs/todo_v0.8.3_kde-spec-egui.md E3). Neither sibling's toolkit takes a tooltip so, and their specifications make it a widget type, not a function: gpui's `widgets::Tooltip` for gpui's `.tooltip()` (docs/todo_v0.8.3_kde-spec-gpui.md G1), timed by the host's `TooltipOverlay` (G15); iced's `Tooltip` wrapper, whose overlay runs the theme's times (docs/todo_v0.8.3_kde-spec-iced.md I15). None of them is built yet"
+
 # ── icons: one conversion per toolkit type ──────────────────────────────────
 # Each connector converts an `IconData` into its toolkit's image type and is
 # named after it: iced has two widgets, `Image` with an `image::Handle` and
