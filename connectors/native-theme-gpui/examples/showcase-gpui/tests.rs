@@ -2647,6 +2647,43 @@ fn a_menu_acts_after_the_focused_widget_left_the_page(cx: &mut TestAppContext) {
     );
 }
 
+/// gpui-component's own check box ("Mixed, gpui-component's" on Inputs)
+/// paints its indicator where its Widget Info says: centred on the label's
+/// first line, `info::inputs::indicator_offset` below the row's top at the
+/// default size, within half a device pixel, the layout's rounding (1.0.0
+/// paints it 2 device px higher than 0.13.0 at scale 2, as measured for the
+/// move's spec, U3).
+#[gpui::test]
+fn upstreams_check_box_indicator_stands_where_its_info_says(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    show(&mut cx, &showcase, Page::Inputs);
+    let row = bounds_of(&mut cx, "inputs-checkbox-mixed");
+    let (indicator_top, expected, scale) = cx.update(|window, cx| {
+        let s = window.scale_factor();
+        let row = row.scale(s);
+        let primary = gpui_component::ActiveTheme::theme(cx).primary;
+        let top = scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(primary))
+            .filter(|q| row.contains(&q.bounds.origin))
+            .map(|q| q.bounds.origin.y.0)
+            .fold(f32::INFINITY, f32::min);
+        let offset = crate::info::inputs::indicator_offset(
+            crate::info::inputs::MEDIUM_INDICATOR_AND_LABEL_REMS,
+        );
+        (
+            top - row.origin.y.0,
+            f32::from(offset.to_pixels(window.rem_size())) * s,
+            s,
+        )
+    });
+    assert!(indicator_top.is_finite(), "no indicator filled in primary");
+    assert!(
+        (indicator_top - expected).abs() <= 0.5,
+        "the indicator {indicator_top} device px below the row's top, the info says {expected} (scale {scale})"
+    );
+}
+
 /// Each item of `menu` as a line: an action's row by its name and its
 /// action's, a separator as `-`, an OS submenu by its name.
 fn menu_lines(menu: &gpui::Menu) -> Vec<String> {

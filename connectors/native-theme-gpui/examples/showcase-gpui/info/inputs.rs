@@ -711,6 +711,56 @@ fn toggled(info: WidgetInfo, control: Toggled, checked: bool, disabled: bool) ->
     }
 }
 
+/// gpui-component's indicator and label text sizes in rems at `Size::Medium`,
+/// the default, which the showcase's own check boxes and radios take
+/// (gpui-component `checkbox.rs`, `RenderOnce for Checkbox`, and `radio.rs`,
+/// `RenderOnce for Radio`: `indicator_rem`, `label_rem`).
+pub(crate) const MEDIUM_INDICATOR_AND_LABEL_REMS: (f32, f32) = (1.0, 0.875);
+
+/// The same at `Size::Large` (the same symbols).
+const LARGE_INDICATOR_AND_LABEL_REMS: (f32, f32) = (1.125, 1.0);
+
+/// The label's first line in ems of its text, on which gpui-component centres
+/// the indicator: the label's line height of 1.25 em (the same symbols,
+/// `indicator_offset`).
+const LABEL_LINE_EMS: f32 = 1.25;
+
+/// How far below the row's top gpui-component puts the indicator of a check
+/// box or a radio whose indicator and label text are `(indicator, label)`
+/// rems: the label's first line, its line height of [`LABEL_LINE_EMS`] at the
+/// label's size, less the indicator, halved, and never above the row's top
+/// (gpui-component `checkbox.rs`, `RenderOnce for Checkbox`, and `radio.rs`,
+/// `RenderOnce for Radio`, `indicator_offset`).
+pub(crate) fn indicator_offset((indicator, label): (f32, f32)) -> gpui::Rems {
+    gpui::rems(((LABEL_LINE_EMS * label - indicator) / 2.0).max(0.0))
+}
+
+/// `info` with the place gpui-component gives the indicator of its own
+/// check box or radio at the default size and at Large, `source` naming
+/// where upstream computes it.
+fn indicator_place(info: WidgetInfo, t: &Theme, source: &str) -> WidgetInfo {
+    let (medium, large) = (
+        MEDIUM_INDICATOR_AND_LABEL_REMS,
+        LARGE_INDICATOR_AND_LABEL_REMS,
+    );
+    info.not_themeable("indicator place", format!(
+        "{} below the row's top at Size::Medium, the default, and {} at Size::Large: the indicator ({} rem, {} rem) is centred on the label's first line, a line height of {} em at the label's text size ({} rem, {} rem), so it stands half their difference lower, in rems of the theme's font size ({source}): literals",
+        super::rems_text(indicator_offset(medium), t),
+        super::rems_text(indicator_offset(large), t),
+        medium.0,
+        large.0,
+        LABEL_LINE_EMS,
+        medium.1,
+        large.1,
+    ))
+}
+
+/// Where gpui-component computes its own check box's indicator place.
+const CHECKBOX_PLACE: &str = "gpui-component/checkbox.rs, RenderOnce for Checkbox";
+
+/// Where gpui-component computes its own radio's indicator place.
+const RADIO_PLACE: &str = "gpui-component/radio.rs, RenderOnce for Radio";
+
 /// A `Checkbox` reading `label`, `checked` or not, `disabled` or not. Its
 /// geometry line is recorded where `demo::checkbox` applies the builder.
 pub fn checkbox(t: &Theme, label: &'static str, checked: bool, disabled: bool) -> WidgetInfo {
@@ -790,7 +840,12 @@ pub fn checkbox(t: &Theme, label: &'static str, checked: bool, disabled: bool) -
         .not_themeable("unchecked fill", "input_background(), as an Input's: the window background in light mode, input faded toward transparent in dark (gpui-component/checkbox.rs, Checkbox::render)")
         .not_themeable("indicator size", "rems(0.75 / 0.875 / 1 / 1.125) per Size (gpui-component/checkbox.rs, Checkbox::render indicator_size), so the box already scales with the platform font -- the rem is Theme::font_size. What has no route is checkbox.indicator(NONE).min_size[0], which the model states in absolute px: Size::Size falls into the same catch-all arm as Medium. Tier U for the px, not for the scaling")
         .instance("label", label);
-    toggled(info, CHECKBOX, checked, disabled)
+    toggled(
+        indicator_place(info, t, CHECKBOX_PLACE),
+        CHECKBOX,
+        checked,
+        disabled,
+    )
 }
 
 /// A horizontal `RadioGroup` of Radios reading `labels`, the one at
@@ -800,7 +855,7 @@ pub fn radio_group(t: &Theme, labels: &[&'static str], selected: Option<usize>) 
     let selected = selected
         .and_then(|ix| labels.get(ix).copied())
         .unwrap_or("none");
-    WidgetInfo::new("RadioGroup")
+    indicator_place(WidgetInfo::new("RadioGroup"), t, RADIO_PLACE)
         .variant("horizontal")
         .color(claim(
             "selected fill and border",
@@ -1385,7 +1440,7 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
         .not_themeable("own icons", super::own_icons("the dash, Minus, drawn while it is mixed (checkbox.rs, checkbox_check_icon)"))
         .config("indicator radius", format!("radius, capped at 4px: {}px", t.radius.as_f32().min(4.0)))
         .instance("label", label);
-    checkbox_state(info, true, false, true)
+    checkbox_state(indicator_place(info, t, CHECKBOX_PLACE), true, false, true)
 }
 
 /// The focus ring a theme-drawn control draws round its `part` while focused
