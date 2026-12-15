@@ -634,8 +634,9 @@ fn a_toolbar_button_is_rounded_as_the_push_button_s_frame() {
 }
 
 /// kde-more.md K149: a toolbar button's widget box is 34 square round a 22 px icon, its visible
-/// box 1 inside it, its 1 px line there whether drawn or not, its icon 4 inside the line
-/// (`ToolButton_MarginWidth` 6 less the `shadowedRect` inset and the line; measured 2026-12-15).
+/// box 1 inside it, its 1 px line there whether drawn or not (at rest unseen), its icon 4 inside
+/// the line (`ToolButton_MarginWidth` 6 less the `shadowedRect` inset and the line; measured
+/// 2026-12-15).
 #[test]
 fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
     for theme in both_schemes() {
@@ -652,7 +653,10 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
             assert_eq!(button.padding, Edges::all(4.0), "{scheme:?} {state:?}");
             let icon = theme.toolbar.button_icon(state).size;
             assert_eq!(icon, 22.0, "{scheme:?} {state:?}");
-            let line = 1.0;
+            let line = match button.stroke.prevailing() {
+                Stroke::Uniform { width, .. } => width,
+                _ => 0.0,
+            };
             assert_eq!(
                 button.margin.left
                     + line
@@ -669,6 +673,12 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
         assert_eq!(
             hovered.stroke.prevailing(),
             Stroke::uniform(1.0, theme.colors.selection.background).prevailing(),
+            "{scheme:?}"
+        );
+        let rest = theme.toolbar.button(WidgetState::NONE);
+        assert_eq!(
+            rest.stroke.prevailing(),
+            Stroke::uniform(1.0, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
             "{scheme:?}"
         );
     }

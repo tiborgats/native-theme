@@ -3193,6 +3193,10 @@
     },
     "button": {
       "base": {
+        "stroke": {
+          "width": 1.0,
+          "color": "#f6740000"
+        },
         "corners": 5.0,
         "padding": {
           "top": 4.0,
