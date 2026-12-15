@@ -3375,6 +3375,7 @@ homes = ["colors.text_selection.foreground"]
 homes = ["expander.arrow(NONE).color"]
 
 [rows."crate::widgets::number_arrows"]
+cfg = "iced_aw"
 homes = ["input.text(DISABLED).color", "input.text(NONE).color"]
 
 [rows."crate::widgets::part_box (card.container(NONE))"]

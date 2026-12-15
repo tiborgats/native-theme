@@ -227,9 +227,10 @@ impl std::fmt::Display for Reached {
 }
 
 /// The feature a row exists under where a build can lack it: `styles::aw`
-/// needs `iced_aw`, the `Spinner` needs `spinner`.
+/// and `widgets::number_arrows` need `iced_aw`, the `Spinner` needs
+/// `spinner`.
 fn row_cfg(row: &str) -> Option<&'static str> {
-    if row.starts_with("styles::aw::") {
+    if row.starts_with("styles::aw::") || row.starts_with("crate::widgets::number_arrows") {
         Some("iced_aw")
     } else if row.starts_with("crate::Spinner") {
         Some("spinner")
