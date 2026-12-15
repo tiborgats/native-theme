@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
-use crate::{look, reads, scope};
+use crate::{layers, look, reads, scope};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -227,7 +227,15 @@ impl egui::Widget for Button<'_> {
             if skips_tab {
                 button = button.sense(egui::Sense::CLICK);
             }
-            ui.add(button)
+            // the body's outer layers under it, in the state it is drawn in (the 0.8.3 spec,
+            // E10): egui draws its box `expansion` beyond the response, in the selectable look
+            // (`egui::Button::atom_ui`)
+            let slot = layers::Slot::take(ui);
+            let response = ui.add(button);
+            let visuals = ui.style().interact_selectable(&response, on);
+            let rect = response.rect.expand(visuals.expansion);
+            slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
+            response
         })
     }
 }

@@ -315,7 +315,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.popup_shadow.offset" },
   { path = "visuals.popup_shadow.blur" },
-  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "visuals.popup_shadow.spread", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "visuals.popup_shadow.color" },
   { path = "visuals.popup_shadow.offset", scope = "combo_box.list", when = "combo_box.list(NONE) states its shadows (style::roles::combo_box_list)" },
   { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "combo_box.list(NONE) states its shadows (style::roles::combo_box_list)" },
@@ -602,7 +602,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "card" },
   { path = "shadow.blur", surface = "card" },
-  { path = "shadow.spread", surface = "card", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "card", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "card" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -732,7 +732,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "dialog" },
   { path = "shadow.blur", surface = "dialog" },
-  { path = "shadow.spread", surface = "dialog", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "dialog", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "dialog" },
 ]
 probe   = []
@@ -1059,7 +1059,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.popup_shadow.offset" },
   { path = "visuals.popup_shadow.blur" },
-  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "visuals.popup_shadow.spread", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "visuals.popup_shadow.color" },
 ]
 note    = "egui's menus and popups cast the popup shadow under layout.shadow_enabled (mapping::build::base_source, popup_drop): this part's first outset layer where it states its shadows, egui's geometry where it states none, popover.panel.shadows where it states nothing"
@@ -1337,7 +1337,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "popover" },
   { path = "shadow.blur", surface = "popover" },
-  { path = "shadow.spread", surface = "popover", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "popover", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "popover" },
   { path = "visuals.popup_shadow.offset", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
   { path = "visuals.popup_shadow.blur", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
@@ -1441,7 +1441,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "tooltip" },
   { path = "shadow.blur", surface = "tooltip" },
-  { path = "shadow.spread", surface = "tooltip", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "tooltip", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "tooltip" },
 ]
 probe   = []
@@ -1532,7 +1532,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.window_shadow.offset" },
   { path = "visuals.window_shadow.blur" },
-  { path = "visuals.window_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "visuals.window_shadow.spread", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "visuals.window_shadow.color" },
 ]
 probe   = []
@@ -1765,8 +1765,8 @@ sinks   = [
 ["button.body(NONE).shadows"]
 leaf    = "button.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Button (layers::Slot): the body's outer layers in the state it is drawn in, under it (native_theme_egui::shadow_shape); an inner layer is noted Unmapped (mapping::build::note_inner_layers), egui drawing the label with the fill; egui's own Button casts none, WidgetVisuals holding no shadow (egui 0.38.0 style/visuals.rs)"
 
 ["button.body(NONE).stroke.color"]
 leaf    = "button.border.color"
@@ -3336,8 +3336,8 @@ sinks   = [{ path = "spacing.button_padding.y", scope = "combo_box" }]
 ["combo_box.field(NONE).shadows"]
 leaf    = "combo_box.border.shadow_enabled"
 verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget casts one, only a Frame does (egui-0.37.0/src/style.rs, src/containers/frame.rs)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ComboBox (layers::Slot): the field's outer layers in the state it is drawn in, under it (native_theme_egui::shadow_shape); an inner layer is noted Unmapped (mapping::build::note_inner_layers), egui drawing the selected text with the fill; egui's own ComboBox casts none, WidgetVisuals holding no shadow (egui 0.38.0 style/visuals.rs)"
 
 ["combo_box.field(NONE).stroke.color"]
 leaf    = "combo_box.border.color"
@@ -3544,7 +3544,7 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list
 sinks   = [
   { path = "visuals.popup_shadow.offset", scope = "combo_box.list" },
   { path = "visuals.popup_shadow.blur", scope = "combo_box.list" },
-  { path = "visuals.popup_shadow.spread", scope = "combo_box.list", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "visuals.popup_shadow.spread", scope = "combo_box.list", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "visuals.popup_shadow.color", scope = "combo_box.list" },
 ]
 
@@ -4782,7 +4782,7 @@ upstream = "native-theme-egui-widgets: Expander (expander::Look, painted): the f
 leaf    = "expander.border.shadow_enabled"
 verdict  = "unmappable"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: Expander (expander::next_shadows, painted): every outset layer cast under the frame frame_enabled draws, egui's Frame casting one shadow and egui none inset (epaint-0.37.0/src/shadow.rs); egui's CollapsingHeader has no frame to cast one"
+upstream = "native-theme-egui-widgets: Expander (expander::painted, layers::Slot): the outer layers under the frame frame_enabled draws, the inner ones over its fill (native_theme_egui::shadow_shape); egui's CollapsingHeader has no frame to cast one"
 
 ["expander.container(NONE).stroke.color"]
 leaf    = "expander.border.color"
@@ -4972,11 +4972,11 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "panel_left" },
   { path = "shadow.blur", surface = "panel_left" },
-  { path = "shadow.spread", surface = "panel_left", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "panel_left", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "panel_left" },
   { path = "shadow.offset", surface = "panel_right" },
   { path = "shadow.blur", surface = "panel_right" },
-  { path = "shadow.spread", surface = "panel_right", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "panel_right", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "panel_right" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -5100,7 +5100,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "panel_bottom" },
   { path = "shadow.blur", surface = "panel_bottom" },
-  { path = "shadow.spread", surface = "panel_bottom", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "panel_bottom", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "panel_bottom" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -5430,7 +5430,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "panel_top" },
   { path = "shadow.blur", surface = "panel_top" },
-  { path = "shadow.spread", surface = "panel_top", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
+  { path = "shadow.spread", surface = "panel_top", when = "the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted" },
   { path = "shadow.color", surface = "panel_top" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]

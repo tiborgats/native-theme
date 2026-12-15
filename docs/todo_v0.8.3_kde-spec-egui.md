@@ -446,8 +446,16 @@ pub struct Under {
     /// The alpha of what the part draws over its own edge: the fill's, under a stroke `1 − (1 − f)(1 − s)`,
     /// 0 with neither.
     pub cover: f32,
+    /// Where, in points, the shadows can be seen: `Ui::clip_rect` in a widget, `ClippedShape::clip_rect` in the
+    /// plugin; `Rect::EVERYTHING` for all of them.
+    pub clip: egui::Rect,
 }
 ```
+
+A box whose layers reach past `clip` draws only the cells inside it (a pixel wider on each side), each as the whole
+box's mesh draws it, and one whose layers reach nowhere into it draws nothing: without it a box larger than any
+screen (a hostile theme's knob, `f32::MAX` across) computed cells along its whole outline and never ended. Its key in
+the cache then holds the clip's place; a box inside its clip is drawn and kept whole.
 
 `corners` are top left, top right, bottom right, bottom left, as `CornerRadius::PerCorner` lists them. `inset`
 picks the inner layers, which are painted over the fill, or the outer ones, painted under it.

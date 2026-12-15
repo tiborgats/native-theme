@@ -6467,3 +6467,54 @@ fn an_applications_own_frame_with_another_shadow_is_left_alone() -> TestResult {
     assert_eq!(left_pairs(last), 1);
     Ok(())
 }
+
+/// E10, Q8: an inner layer of the push button's body, the drop-down's field or the expander's
+/// header, whose label egui draws with the fill, is noted `Unmapped` at its home when the atlas
+/// is built, at the state that states it; an outer one is not, and kde-breeze states none.
+/// Test data, no platform's value.
+#[test]
+fn an_inner_layer_under_a_label_is_noted() -> TestResult {
+    let unmapped = |atlas: &ThemeAtlas| -> Vec<&'static str> {
+        atlas
+            .notes()
+            .iter()
+            .filter_map(|n| match n {
+                crate::Note::Unmapped { path } if path.ends_with(".shadows") => Some(*path),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        unmapped(&theme_atlas(&NtTheme::preset(Preset::KdeBreeze))?),
+        Vec::<&str>::new()
+    );
+    let layer = "[{ offset_y = 1.0, blur = 2.0, inset = true, color = \"#000000\" }]";
+    for (patch, home) in [
+        (
+            format!("[[widgets.button.rules]]\nstates = []\nbody.shadows = {layer}\n"),
+            "button.body(NONE).shadows",
+        ),
+        (
+            format!("[[widgets.combo_box.rules]]\nstates = [\"hover\"]\nfield.shadows = {layer}\n"),
+            "combo_box.field(HOVER).shadows",
+        ),
+        (
+            format!("[[widgets.expander.rules]]\nstates = []\nheader.shadows = {layer}\n"),
+            "expander.header(NONE).shadows",
+        ),
+    ] {
+        let notes = theme_atlas(&patched(Preset::KdeBreeze, &patch)?)?;
+        assert!(
+            unmapped(&notes).contains(&home),
+            "{home}: {:?}",
+            unmapped(&notes)
+        );
+    }
+    let outer = "[[widgets.button.rules]]\nstates = []\n\
+                 body.shadows = [{ offset_y = 1.0, blur = 2.0, color = \"#000000\" }]\n";
+    assert_eq!(
+        unmapped(&theme_atlas(&patched(Preset::KdeBreeze, outer)?)?),
+        Vec::<&str>::new()
+    );
+    Ok(())
+}

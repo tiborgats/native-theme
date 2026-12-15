@@ -1995,11 +1995,59 @@ pub(crate) fn frame_source(
 /// # Errors
 ///
 /// [`focus_ring_source`]'s.
+/// Each state's `$p(<state>).shadows` home of a part asked at the states `$state`, with the
+/// state.
+macro_rules! layer_homes {
+    ($p:literal, [$($state:ident),+]) => {
+        [$((WidgetState::$state, concat!($p, "(", stringify!($state), ").shadows"))),+]
+    };
+}
+
+/// An inner layer of a part whose label egui draws in the same call as its fill cannot lie
+/// between the two (the 0.8.3 spec, E10, Q8): the push button's body, the drop-down's field and
+/// the expander's header (the widgets crate's `Button`, `ComboBox` and `Expander`). Where one
+/// of those parts states one at a state the widget is drawn in, a [`Note::Unmapped`] at that
+/// state's `shadows`; its outer layers are drawn.
+fn note_inner_layers(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    let inner = |part: &native_theme::PartStyle| {
+        part.stated.contains(PartStated::SHADOWS)
+            && part
+                .shadows
+                .as_deref()
+                .is_some_and(|layers| layers.iter().any(|layer| layer.inset))
+    };
+    let button = layer_homes!(
+        "button.body",
+        [NONE, HOVER, PRESSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+    );
+    let field = layer_homes!(
+        "combo_box.field",
+        [NONE, HOVER, PRESSED, FOCUS_VISIBLE, OPEN, DISABLED]
+    );
+    let header = layer_homes!("expander.header", [NONE, HOVER, PRESSED, FOCUSED, DISABLED]);
+    for (state, path) in button {
+        if inner(&r.button.body(state)) {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+    for (state, path) in field {
+        if inner(&r.combo_box.field(state)) {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+    for (state, path) in header {
+        if inner(&r.expander.header(state)) {
+            push_note(notes, Note::Unmapped { path });
+        }
+    }
+}
+
 pub(crate) fn sources(
     r: &ResolvedTheme,
     inactive: &ResolvedTheme,
     notes: &mut Vec<Note>,
 ) -> Mapped<Sources> {
+    note_inner_layers(r, notes);
     Ok(Sources {
         base: base_source(r, notes),
         cells: cell_source(r, notes),

@@ -1,0 +1,274 @@
+//! E10: a part's own shadows under the widget that draws it, in the state it is drawn in.
+
+use super::button::{Drive, driven};
+use super::*;
+
+use crate::button::{Button, ButtonKind};
+use native_theme_egui::native_theme::{ButtonQuery, PartStyle, WidgetState as S};
+
+/// The box a pass painted for `rect`: the first rectangle centred on it, of its size within a
+/// point either way, that shows.
+fn frame_of(out: &egui::FullOutput, rect: egui::Rect) -> Option<(usize, egui::epaint::RectShape)> {
+    flat(&out.shapes)
+        .into_iter()
+        .enumerate()
+        .find_map(|(at, s)| match s {
+            egui::Shape::Rect(r)
+                if (r.rect.center() - rect.center()).length() < 1.0
+                    && (r.rect.size() - rect.size()).length() < 2.0
+                    && r.fill.a() > 0 =>
+            {
+                Some((at, r))
+            }
+            _ => None,
+        })
+}
+
+/// The meshes a pass painted around `rect`: reaching past it, within its height of it on
+/// every side, as a widget's own layers lie; a mark inside it lies within it, a panel's or a
+/// window's layers lie wider.
+fn meshes_around(out: &egui::FullOutput, rect: egui::Rect) -> Vec<(usize, egui::Shape)> {
+    let room = rect.expand(rect.height());
+    flat(&out.shapes)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, s)| match s {
+            egui::Shape::Mesh(m) => {
+                let bounds = m.calc_bounds();
+                room.contains_rect(bounds) && bounds.intersects(rect) && !rect.contains_rect(bounds)
+            }
+            _ => false,
+        })
+        .collect()
+}
+
+/// `part`'s outer layers drawn under the box `frame` at `frame_at`, and nothing else around it:
+/// the one mesh there is [`layers_for`]'s, painted before the box.
+fn assert_under(
+    out: &egui::FullOutput,
+    ctx: &egui::Context,
+    part: &PartStyle,
+    (frame_at, frame): (usize, &egui::epaint::RectShape),
+    what: &str,
+) {
+    let want = layers_for(ctx, part, frame, false);
+    assert!(matches!(want, egui::Shape::Mesh(_)), "{what}: {want:?}");
+    let drawn = meshes_around(out, frame.rect);
+    assert_eq!(drawn.len(), 1, "{what}: {} meshes", drawn.len());
+    let [(at, mesh)] = &drawn[..] else {
+        return;
+    };
+    assert!(*mesh == want, "{what}: not the part's layers");
+    assert!(
+        *at < frame_at,
+        "{what}: the layers are painted over the box"
+    );
+}
+
+/// K7: kde-breeze's push button has its one-row shade under it at rest, hovered and focused
+/// (`button.body`'s layer, kde-more.md K7), and none pressed, on, disabled, flat, or in a
+/// window in the background, where the theme states none.
+#[test]
+fn a_button_has_its_layer_at_rest_and_none_pressed_checked_disabled_flat_or_in_a_background_window()
+-> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    for (what, drive, kind, on, enabled, shaded) in [
+        ("at rest", Drive::Rest, ButtonKind::Push, false, true, true),
+        (
+            "hovered",
+            Drive::Hovered,
+            ButtonKind::Push,
+            false,
+            true,
+            true,
+        ),
+        (
+            "focused",
+            Drive::Focused,
+            ButtonKind::Push,
+            false,
+            true,
+            true,
+        ),
+        (
+            "pressed",
+            Drive::Pressed,
+            ButtonKind::Push,
+            false,
+            true,
+            false,
+        ),
+        ("on", Drive::Rest, ButtonKind::Push, true, true, false),
+        (
+            "disabled",
+            Drive::Rest,
+            ButtonKind::Push,
+            false,
+            false,
+            false,
+        ),
+        ("flat", Drive::Hovered, ButtonKind::Flat, false, true, false),
+    ] {
+        let mut state = match drive {
+            Drive::Rest => S::NONE,
+            Drive::Focused => S::FOCUS_VISIBLE,
+            Drive::Hovered => S::HOVER,
+            Drive::Pressed => S::HOVER | S::PRESSED,
+        };
+        if on {
+            state |= S::CHECKED;
+        }
+        if !enabled {
+            state = S::DISABLED;
+        }
+        let body = r.button.body(match kind {
+            ButtonKind::Flat => ButtonQuery::flat().state(state),
+            _ => ButtonQuery::new(state),
+        });
+        assert_eq!(
+            body.shadows.as_deref().is_some_and(|l| !l.is_empty()),
+            shaded,
+            "{what}: the theme's layers"
+        );
+        let ctx = installed(&theme);
+        let (out, button) = driven(&ctx, drive, |ui| {
+            ui.add(
+                Button::new("Apply")
+                    .kind(kind)
+                    .selected(on)
+                    .enabled(enabled),
+            )
+        });
+        let Some((at, frame)) = frame_of(&out, button.rect) else {
+            assert!(!shaded, "{what}: no box");
+            assert!(meshes_around(&out, button.rect).is_empty(), "{what}");
+            continue;
+        };
+        if shaded {
+            assert_under(&out, &ctx, &body, (at, &frame), what);
+        } else {
+            assert!(meshes_around(&out, frame.rect).is_empty(), "{what}: a mesh");
+        }
+    }
+    let background = egui::RawInput {
+        focused: false,
+        ..Default::default()
+    };
+    let ctx = installed(&theme);
+    let mut add = |ui: &mut egui::Ui| ui.add(Button::new("Apply"));
+    let _ = response(&ctx, background.clone(), &mut add);
+    let (out, button) = response(&ctx, background, &mut add);
+    let (_, frame) = frame_of(&out, button.rect).ok_or("a box in the background")?;
+    assert!(
+        meshes_around(&out, frame.rect).is_empty(),
+        "a button in a window in the background"
+    );
+    Ok(())
+}
+
+/// K7: kde-breeze's drop-down has the button's one-row shade under its field
+/// (`combo_box.field`'s layer, kde-more.md K7).
+#[test]
+fn a_combo_field_has_the_buttons_line() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let field = r.combo_box.field(S::NONE);
+    assert_eq!(
+        field.shadows,
+        r.button.body(ButtonQuery::new(S::NONE)).shadows,
+        "the button's layer"
+    );
+    let ctx = installed(&theme);
+    let mut add = |ui: &mut egui::Ui| {
+        crate::combo_box::ComboBox::from_id_salt("fruit")
+            .selected_text("Apple")
+            .show_ui(ui, |_| ())
+            .response
+    };
+    let _ = response(&ctx, idle(), &mut add);
+    let (out, combo) = response(&ctx, idle(), &mut add);
+    let (at, frame) = frame_of(&out, combo.rect).ok_or("no field")?;
+    assert_under(&out, &ctx, &field, (at, &frame), "the field");
+    Ok(())
+}
+
+/// K8: kde-breeze's slider handle has its shade to the lower right under the knob at rest
+/// (`slider.thumb`'s layer, kde-more.md K8), drawn for the knob's round box, and none while it
+/// is dragged, where the theme states none.
+#[test]
+fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
+    use egui::emath::GuiRounding as _;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let rest = r.slider.thumb(S::NONE);
+    assert!(rest.shadows.as_deref().is_some_and(|l| !l.is_empty()));
+    assert_eq!(r.slider.thumb(S::HOVER | S::PRESSED).shadows, None);
+    let ctx = installed(&theme);
+    let mut value = 40.0;
+    let mut add = |ui: &mut egui::Ui| ui.add(crate::slider::Slider::new(&mut value, 0.0..=100.0));
+    let _ = response(&ctx, idle(), &mut add);
+    let (out, slider) = response(&ctx, idle(), &mut add);
+    let knob = |out: &egui::FullOutput| {
+        flat(&out.shapes)
+            .into_iter()
+            .enumerate()
+            .find_map(|(at, s)| match s {
+                egui::Shape::Circle(c) if slider.rect.contains(c.center) => Some((at, c)),
+                _ => None,
+            })
+    };
+    let (at, disc) = knob(&out).ok_or("no knob")?;
+    let outer = disc.radius + disc.stroke.width;
+    let box_ = egui::Rect::from_center_size(disc.center, egui::Vec2::splat(outer + outer));
+    let alpha = |c: egui::Color32| f32::from(c.a()) / f32::from(u8::MAX);
+    let feather = ctx.tessellation_options(|o| {
+        if o.feathering {
+            o.feathering_size_in_pixels
+        } else {
+            0.0
+        }
+    });
+    let stroke = if disc.stroke.width > 0.0 {
+        alpha(disc.stroke.color)
+    } else {
+        0.0
+    };
+    let want = native_theme_egui::shadow_shape(
+        box_,
+        [f32::from(u8::MAX); 4],
+        rest.shadows.as_deref().unwrap_or_default(),
+        false,
+        native_theme_egui::Under {
+            pixels_per_point: ctx.pixels_per_point(),
+            feather,
+            cover: 1.0 - (1.0 - alpha(disc.fill)) * (1.0 - stroke),
+            clip: ctx.content_rect(),
+        },
+    );
+    assert!(matches!(want, egui::Shape::Mesh(_)), "{want:?}");
+    let drawn = meshes_around(&out, box_);
+    let [(mesh_at, mesh)] = &drawn[..] else {
+        return Err(format!("{} meshes at the knob", drawn.len()).into());
+    };
+    assert!(*mesh == want, "not the handle's layer");
+    assert!(*mesh_at < at, "the layer is painted over the knob");
+    // the shade lies to the lower right: its mesh reaches past the knob there only
+    let bounds = match mesh {
+        egui::Shape::Mesh(m) => m.calc_bounds(),
+        _ => egui::Rect::NOTHING,
+    };
+    assert!(bounds.max.x > box_.max.x && bounds.max.y > box_.max.y);
+    assert!(bounds.min.x >= box_.min.x.round_to_pixels(ctx.pixels_per_point()) - 1.0);
+    // dragged: pressed on the knob and held
+    let _ = response(&ctx, pointer(disc.center, true), &mut add);
+    let (out, _) = response(&ctx, idle(), &mut add);
+    let (_, held) = knob(&out).ok_or("no knob while dragged")?;
+    let outer = held.radius + held.stroke.width;
+    let held_box = egui::Rect::from_center_size(held.center, egui::Vec2::splat(outer + outer));
+    assert!(
+        meshes_around(&out, held_box).is_empty(),
+        "a layer under the dragged knob"
+    );
+    Ok(())
+}

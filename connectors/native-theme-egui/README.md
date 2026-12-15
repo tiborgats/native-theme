@@ -606,7 +606,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   width and solid colours, at least three of them one colour, is drawn as that
   uniform stroke (`Stroke::prevailing`). A line on one side of a panel, on the
   edge that faces the content (a status bar's top, a toolbar's bottom, a side
-  bar's right or left), is drawn as the panel's separator line. Any other
+  bar's right or left), is drawn as the panel's separator line. On a window's,
+  dialog's, popover's, tooltip's or card's frame whose corners between two
+  differing sides are square, the install plugin draws each side's line, held
+  in the frame's inner margin. Any other
   per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
   the application paints itself, a text field in the frame of `input_frame`
   or `text_area_frame`, and the progress bar of `native-theme-egui-widgets`, draw it side by side
@@ -620,9 +623,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   container, keep egui's own and are reported as a `Note::Unmapped`.
 - **Fills & shadows:** egui paints one solid colour per fill: a layered or
   gradient fill is drawn in its fallback colour, and one of gradients only
-  keeps egui's own and is reported as a `Note::Unmapped`. A frame takes at
-  most one outset shadow; inset layers, further layers and a widget's own
-  shadow are not drawn.
+  keeps egui's own and is reported as a `Note::Unmapped`. A frame's shadows
+  are drawn by the install plugin, every layer (`shadow_shape`); egui's own
+  `Frame` shadow carries only the frame's place to it. The widgets of
+  `native-theme-egui-widgets` draw theirs; an inner layer of a part whose label
+  egui draws with its fill (a button's body, a drop-down's field, an
+  expander's header) is not drawn and is reported as a `Note::Unmapped`. A
+  shadow is drawn within the clip it is painted in.
 - **Focus rings:** the plugin strokes the ring outward from the widget's edge
   grown by its offset, and a second ring inward where the theme states
   `inner_stroke`. For the global ring (`focus_ring`), a `Fill` or `Underline`

@@ -163,6 +163,7 @@ pub mod slider;
 pub mod spinner;
 pub mod switch;
 
+mod layers;
 mod look;
 mod reads;
 mod scope;

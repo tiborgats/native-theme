@@ -9,7 +9,7 @@ use native_theme_egui::{padding_of, stroke_width_of};
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{reads, scope};
+use crate::{layers, look as pass, reads, scope};
 
 /// A drop-down: egui's own `ComboBox` in the `Role::ComboBox` scope, sized to
 /// its text and theme padding (`combo_box`).
@@ -197,7 +197,8 @@ impl ComboBox {
             // of one of its own (`IdSalt::new`, `egui-0.38.0/src/id_salt.rs`), which
             // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
             let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
-            let look = if egui::ComboBox::is_open(ui.ctx(), button_id) {
+            let open = egui::ComboBox::is_open(ui.ctx(), button_id);
+            let look = if open {
                 ui.visuals().widgets.open
             } else if let Some(last) = ui.ctx().read_response(button_id) {
                 *ui.visuals().widgets.state(last.widget_state())
@@ -279,7 +280,19 @@ impl ComboBox {
                 painted.set(Some(place));
             });
             let vertical = ui.layout().vertical_align();
+            // the field's outer layers under it, in the state egui draws it in (the 0.8.3 spec,
+            // E10)
+            let mut state = pass::pass_state(ui, button_id);
+            if open {
+                state |= WidgetState::OPEN;
+            }
+            let field = atlas.resolved(ui.ctx()).map(|r| r.combo_box.field(state));
+            let slot = layers::Slot::take(ui);
             let out = combo.show_ui(ui, contents);
+            if let Some(field) = &field {
+                let rect = out.response.rect.expand(look.expansion);
+                slot.fill(ui, field, layers::Drawn::boxed(rect, &look));
+            }
             if !egui::ComboBox::is_open(ui.ctx(), button_id) {
                 // a list opened again starts at the chosen row ([`row`])
                 ui.ctx()
@@ -395,7 +408,7 @@ pub fn row<'a>(
         if !is_current {
             // egui hides a resting row's frame (`Button::selectable`); a row that is not the
             // current one keeps it hidden in every state, a focused one too, as KDE highlights
-            // one row
+            // one row (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132)
             look.fill = look.fill.or(Some(egui::Color32::TRANSPARENT));
             look.line = look.line.or(Some(egui::Color32::TRANSPARENT));
         }

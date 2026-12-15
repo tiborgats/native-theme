@@ -11,7 +11,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::parts::Parts;
-use crate::{reads, scope};
+use crate::{layers, reads, scope};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -1026,6 +1026,7 @@ fn slider_ui(
             lit: response.hovered(),
             on_knob,
             focused: response.has_focus(),
+            pressed: response.dragged(),
         };
         paint_handle(ui, p, &knob);
     }
@@ -1147,6 +1148,29 @@ struct Knob {
     /// The pointer on the knob, or the knob dragged: the hovered outline, where stated.
     on_knob: bool,
     focused: bool,
+    /// The knob dragged.
+    pressed: bool,
+}
+
+impl Knob {
+    /// The state `slider.thumb` is asked at for the knob's own layers: disabled, else under
+    /// the pointer, dragged and focused as the knob is.
+    fn state(&self, enabled: bool) -> WidgetState {
+        if !enabled {
+            return WidgetState::DISABLED;
+        }
+        let mut state = WidgetState::NONE;
+        if self.on_knob {
+            state |= WidgetState::HOVER;
+        }
+        if self.pressed {
+            state |= WidgetState::PRESSED;
+        }
+        if self.focused {
+            state |= WidgetState::FOCUSED;
+        }
+        state
+    }
 }
 
 /// Paint `knob`: [`Slider`]'s rule, its disc and outline faded as one over the ground where
@@ -1198,6 +1222,22 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         }
         None => thumb,
     };
+    // the knob's own layers in its state (the 0.8.3 spec, E10): the outer ones under it, the
+    // inner ones over it, nothing lying over a knob; faded as the knob is
+    let part = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
+        atlas
+            .resolved(ui.ctx())
+            .map(|r| r.slider.thumb(knob.state(enabled)))
+    });
+    let drawn = layers::Drawn::round(
+        egui::Rect::from_center_size(knob.centre, egui::Vec2::splat(knob.radius + knob.radius)),
+        thumb,
+        outline,
+    )
+    .faded(fade.map(|f| f.alpha));
+    if let Some(part) = &part {
+        layers::paint_outer(ui, part, drawn);
+    }
     // epaint strokes a circle outside its radius (`epaint/src/tessellator.rs:1531`), so the
     // disc is the knob less its outline.
     ui.painter().add(egui::epaint::CircleShape {
@@ -1206,6 +1246,9 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
         fill: thumb,
         stroke: outline,
     });
+    if let Some(part) = &part {
+        layers::paint_inner(ui, part, drawn);
+    }
 }
 
 /// One of a range slider's two handles.
@@ -1560,6 +1603,7 @@ fn range_ui(
                         .hover_pos()
                         .is_some_and(|p| p.distance(centre) <= knob_radius),
                 focused,
+                pressed: grabbed,
             };
             paint_handle(ui, p, &knob);
         }

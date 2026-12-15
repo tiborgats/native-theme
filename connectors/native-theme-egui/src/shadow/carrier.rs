@@ -347,6 +347,7 @@ pub(crate) fn draw_carried(
             pixels_per_point,
             feather,
             cover: cover_of(frame),
+            clip: clipped.clip_rect,
         };
         clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, (fade, rounded), under));
     }
@@ -362,7 +363,8 @@ fn fade_of(
     frame: &egui::epaint::RectShape,
 ) -> Option<f32> {
     let own = carrier.as_shape(frame.rect, frame.corner_radius);
-    let near = |a: egui::Pos2, b: egui::Pos2| (a - b).abs().max_elem() <= PLACE;
+    let near =
+        |a: egui::Pos2, b: egui::Pos2| (a.x - b.x).abs() <= PLACE && (a.y - b.y).abs() <= PLACE;
     let placed = near(own.rect.min, carried.rect.min)
         && near(own.rect.max, carried.rect.max)
         && own.blur_width == carried.blur_width

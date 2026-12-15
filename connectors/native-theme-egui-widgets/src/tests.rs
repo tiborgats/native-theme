@@ -31,6 +31,7 @@ mod busy;
 mod button;
 mod combo_list;
 mod drawn;
+mod layers;
 mod marks;
 mod menu;
 mod ticks;
@@ -3407,9 +3408,49 @@ fn a_disabled_windows_11_segmented_control_fades_as_the_facts_compose() -> TestR
     Ok(())
 }
 
-/// adwaita's framed expander is filled with `expander.container(NONE).fill` and casts both
+/// The layers of `part` that `native_theme_egui::shadow_shape` draws for the box `drawn` as
+/// `ctx` tessellates it: its rectangle on whole pixels, its corners, and its fill's and stroke's
+/// alpha over its edge, seen within the screen, a top-level `Ui`'s clip; `inset` picks the
+/// inner layers.
+fn layers_for(
+    ctx: &egui::Context,
+    part: &native_theme_egui::native_theme::PartStyle,
+    drawn: &egui::epaint::RectShape,
+    inset: bool,
+) -> egui::Shape {
+    use egui::emath::GuiRounding as _;
+    let ppp = ctx.pixels_per_point();
+    let feather = ctx.tessellation_options(|o| {
+        if o.feathering {
+            o.feathering_size_in_pixels
+        } else {
+            0.0
+        }
+    });
+    let alpha = |c: egui::Color32| f32::from(c.a()) / f32::from(u8::MAX);
+    let stroke = if drawn.stroke.width > 0.0 {
+        alpha(drawn.stroke.color)
+    } else {
+        0.0
+    };
+    let r = drawn.corner_radius;
+    native_theme_egui::shadow_shape(
+        drawn.rect.round_to_pixels(ppp),
+        [r.nw, r.ne, r.se, r.sw].map(f32::from),
+        part.shadows.as_deref().unwrap_or_default(),
+        inset,
+        native_theme_egui::Under {
+            pixels_per_point: ppp,
+            feather,
+            cover: 1.0 - (1.0 - alpha(drawn.fill)) * (1.0 - stroke),
+            clip: ctx.content_rect(),
+        },
+    )
+}
+
+/// adwaita's framed expander is filled with `expander.container(NONE).fill` and draws the
 /// layers of `expander.container(NONE).shadows` (`docs/platform-facts.md` §2.27) under its
-/// frame, each as egui's `Shadow` holds it, in both schemes.
+/// frame, as `native_theme_egui::shadow_shape` draws them for the frame's box, in both schemes.
 #[test]
 fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
     let theme = NtTheme::preset(Preset::Adwaita);
@@ -3420,8 +3461,11 @@ fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
         let r = theme.resolve(&ctx_of);
         let look = crate::expander::Look::of(&r);
         let fill = look.fill.ok_or("adwaita states no expander fill")?;
-        let want = crate::expander::shadows(&r);
-        assert_eq!(want.len(), 2, "{scheme:?}: {want:?}");
+        let container = r
+            .expander
+            .container(native_theme_egui::native_theme::WidgetState::NONE);
+        let stated = container.shadows.as_deref().unwrap_or_default();
+        assert_eq!(stated.len(), 2, "{scheme:?}: {stated:?}");
         let ctx = installed(&theme);
         ctx.set_theme(scheme);
         let mut header = None;
@@ -3432,53 +3476,36 @@ fn adwaitas_expander_is_filled_and_casts_both_shadows() -> TestResult {
         let frame = Parts::of(&header)
             .and_then(|p| p.get("frame"))
             .ok_or("no frame")?;
-        let all = rects(&out);
-        assert!(
-            all.iter()
-                .any(|s| s.rect == frame && s.fill == fill && s.blur_width == 0.0),
-            "{scheme:?}: the frame is not filled {fill:?}: {all:#?}"
-        );
-        let cast: Vec<_> = want
+        let all = flat(&out.shapes);
+        let filled = all
             .iter()
-            .map(|shadow| shadow.as_shape(frame, look_radius(&r)))
-            .collect();
-        for shadow in &cast {
-            assert!(
-                all.iter().any(|s| s == shadow),
-                "{scheme:?}: {shadow:?} is not cast in {all:#?}"
-            );
-        }
-        let at = |shape: &egui::epaint::RectShape| all.iter().position(|s| s == shape);
-        let filled = all.iter().position(|s| s.rect == frame && s.fill == fill);
+            .position(|s| matches!(s, egui::Shape::Rect(b) if b.rect == frame && b.fill == fill))
+            .ok_or(format!("{scheme:?}: the frame is not filled {fill:?}"))?;
+        let egui::Shape::Rect(b) = &all[filled] else {
+            return Err("the frame".into());
+        };
+        assert_eq!(b.corner_radius, look_radius(&r), "{scheme:?}");
+        let cast = layers_for(&ctx, &container, b, false);
+        assert!(matches!(cast, egui::Shape::Mesh(_)), "{scheme:?}: {cast:?}");
+        let at = all.iter().position(|s| *s == cast).ok_or_else(|| {
+            let meshes: Vec<_> = all
+                .iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Mesh(m) => Some((m.calc_bounds(), m.vertices.len())),
+                    _ => None,
+                })
+                .collect();
+            let want = match &cast {
+                egui::Shape::Mesh(m) => Some((m.calc_bounds(), m.vertices.len())),
+                _ => None,
+            };
+            format!("{scheme:?}: the layers are not drawn: {want:?} in {meshes:?}")
+        })?;
         assert!(
-            cast.iter().all(|s| at(s) < filled),
-            "{scheme:?}: a shadow is painted over the frame"
+            at < filled,
+            "{scheme:?}: the layers are painted over the frame"
         );
     }
-    Ok(())
-}
-
-/// The expander's shadow layers are painted in the theme's order with the first on top (CSS
-/// `box-shadow`), so the first is painted last: two layers told apart by their colours.
-#[test]
-fn the_expanders_first_shadow_layer_is_painted_on_top() -> TestResult {
-    let patch = "[[widgets.expander.rules]]\nstates = []\n\
-                 container.shadows = [{ offset_y = 1.0, blur = 2.0, color = \"#ff0000\" }, \
-                 { offset_y = 3.0, blur = 6.0, color = \"#0000ff\" }]\n";
-    let theme = patched_theme(Preset::Adwaita, patch);
-    let ctx = installed(&theme);
-    let out = pass(&ctx, at(0.0), |ui| {
-        let _ = Expander::new("Details").show(ui, |_| ());
-    });
-    let all = rects(&out);
-    let at = |colour: egui::Color32| {
-        all.iter()
-            .position(|s| s.fill == colour && s.blur_width > 0.0)
-            .ok_or(format!("no shadow in {colour:?} in {all:#?}"))
-    };
-    let top = at(egui::Color32::from_rgb(255, 0, 0))?;
-    let below = at(egui::Color32::from_rgb(0, 0, 255))?;
-    assert!(below < top, "the first layer is painted under the second");
     Ok(())
 }
 
@@ -3524,7 +3551,13 @@ fn arrow_square(
                 _ => None,
             })
             .collect();
-        match meshes.as_slice() {
+        // the field's own layers (E10) lie round the field, the arrow with it: not an arrow
+        let arrows: Vec<egui::Rect> = meshes
+            .iter()
+            .filter(|m| !meshes.iter().any(|n| n != *m && m.contains_rect(*n)))
+            .copied()
+            .collect();
+        match arrows.as_slice() {
             [one] => Ok(*one),
             _ => Err(format!("not one arrow: {meshes:?}")),
         }

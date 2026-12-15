@@ -1520,6 +1520,37 @@ fn an_expander_takes_its_stated_frame_indent_gap_and_side() -> TestResult {
     Ok(())
 }
 
+/// A framed expander whose theme states no container fill keeps `egui::Frame::NONE`'s own fill,
+/// as `Frame::group`, the frame it is modelled on, sets none; one that states a fill is filled
+/// with it: every preset with its frame on.
+#[test]
+fn a_framed_expander_with_no_stated_fill_keeps_egui_s_own() -> TestResult {
+    let framed = "[widgets.expander]\nframe_enabled = true\n";
+    let mut unfilled = 0;
+    for &preset in Preset::ALL {
+        let stated = crate::expander::Look::of(&patched(preset, framed)?).fill;
+        let (out, _, parts) = drawn_expander(&patched_installed(preset, framed)?);
+        let frame = parts.get("frame").ok_or("no frame")?;
+        let fill = rects(&out)
+            .into_iter()
+            .find(|r| r.rect == frame)
+            .map(|r| r.fill)
+            .ok_or(format!("{preset:?}: the frame is not drawn"))?;
+        match stated {
+            Some(stated) => assert_eq!(fill, stated, "{preset:?}"),
+            None => {
+                unfilled += 1;
+                assert_eq!(fill, egui::Frame::NONE.fill, "{preset:?}");
+            }
+        }
+    }
+    assert!(
+        unfilled > 0,
+        "every preset fills its expander: the test proves nothing"
+    );
+    Ok(())
+}
+
 /// A site that keeps egui's own treatment of the flag `s` on a part it draws at `s | t`, `read`
 /// from the theme, takes the theme's value where the theme states it for `s` by either of spec
 /// §2's two queries (`from_state`), on every preset with `widget`'s `property` first stated by a

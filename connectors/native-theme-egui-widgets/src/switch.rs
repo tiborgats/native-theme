@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Note, Role, ThemeAtlas, register_focus_shape};
 
 use crate::parts::Parts;
-use crate::{reads, scope};
+use crate::{layers, reads, scope};
 
 /// A two-state switch: `switch`'s track and thumb, the label after it, or before it where the
 /// theme states `switch.label_side` `Leading`.
@@ -665,10 +665,41 @@ fn switch_ui(
     // (`tessellator.rs:1494-1496`), so that thumb is a disc in the outline's colour.
     let stroke = thumb_edge.unwrap_or(egui::Stroke::NONE);
     let inner = 0.5 * diameter - stroke.width;
+    // the thumb's own layers in the switch's state (the 0.8.3 spec, E10): the outer ones under
+    // it, the inner ones over it, nothing lying over a thumb; faded as the thumb is
+    let mut state = if enabled {
+        let mut state = WidgetState::NONE;
+        if hovered {
+            state |= WidgetState::HOVER;
+        }
+        if pressed {
+            state |= WidgetState::PRESSED;
+        }
+        if laid.response.has_focus() {
+            state |= WidgetState::FOCUSED;
+        }
+        state
+    } else {
+        WidgetState::DISABLED
+    };
+    if checked {
+        state |= WidgetState::CHECKED;
+    }
+    let part = ThemeAtlas::from_ctx(ui.ctx())
+        .and_then(|atlas| atlas.resolved(ui.ctx()).map(|r| r.switch.thumb(state)));
+    let knob = egui::Rect::from_center_size(centre, egui::Vec2::splat(diameter));
+    let drawn = layers::Drawn::round(knob, thumb, stroke).faded(ground.map(|_| alpha));
+    if let Some(part) = &part {
+        layers::paint_outer(ui, part, drawn);
+    }
+    let painter = ui.painter();
     if inner > 0.0 {
         painter.circle(centre, inner, thumb, stroke);
     } else {
         painter.circle_filled(centre, 0.5 * diameter, stroke.color);
+    }
+    if let Some(part) = &part {
+        layers::paint_inner(ui, part, drawn);
     }
     let mut parts = Parts::default();
     parts.push("track", track);

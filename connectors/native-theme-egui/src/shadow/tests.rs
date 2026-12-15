@@ -32,6 +32,7 @@ fn miss(part: &PartStyle, size: egui::Vec2, cuts: Cuts) -> Result<(f64, usize), 
         pixels_per_point: 1.0,
         feather: 1.0,
         cover: 1.0,
+        clip: egui::Rect::EVERYTHING,
     };
     let rect = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), size);
     emptied();
@@ -179,6 +180,7 @@ fn layers_against_formula(
         pixels_per_point: ppp,
         feather: 1.0,
         cover: 1.0,
+        clip: egui::Rect::EVERYTHING,
     };
     let shape = shadow_shape(rect, corners, layers, false, under);
     let egui::Shape::Mesh(mesh) = shape else {
@@ -395,6 +397,7 @@ fn a_still_part_builds_its_mesh_once() -> Result<(), String> {
         pixels_per_point: 1.25,
         feather: 1.0,
         cover: 1.0,
+        clip: egui::Rect::EVERYTHING,
     };
     let rect = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(200.0, 30.0));
     emptied();
@@ -450,6 +453,7 @@ fn the_edge_pixels_mix_the_part_and_the_shadow() -> Result<(), String> {
                 pixels_per_point: ppp,
                 feather: 1.0,
                 cover,
+                clip: egui::Rect::EVERYTHING,
             };
             let egui::Shape::Mesh(shadow) = shadow_shape(rect, [radius; 4], &layers, false, under)
             else {
@@ -575,6 +579,60 @@ fn the_sweep_is_printed() -> Result<(), String> {
 /// `shadow_shape` for K1's two layers (the menu's panel) under a box of 200 × 30 and K6's two
 /// (an active window's frame) under 800 × 600, each with the corners' cuts summed at each vertex
 /// and read from the corners' tables. Run in a release build:
+/// A box far larger than the clip draws only the cells the clip shows, each as the whole box's
+/// mesh draws it: kde-breeze's button line (K7, cells) under a box two million points wide, seen
+/// through a clip 200 by 100, against a box whose ends lie 100 points past the clip, drawn whole;
+/// a box whose layers reach nowhere into the clip draws nothing.
+#[test]
+fn a_box_larger_than_its_clip_draws_only_what_the_clip_shows() -> Result<(), String> {
+    let part = kde().button.body(native_theme::ButtonVariant::Standard);
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let clip = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(200.0, 100.0));
+    let under = |clip| Under {
+        pixels_per_point: 1.0,
+        feather: 1.0,
+        cover: 1.0,
+        clip,
+    };
+    let drawn =
+        |rect: egui::Rect, clip| match shadow_shape(rect, corners, &layers, false, under(clip)) {
+            egui::Shape::Mesh(mesh) => Ok(mesh),
+            other => Err(format!("{rect:?}: {other:?}")),
+        };
+    let huge = drawn(
+        egui::Rect::from_min_max(egui::pos2(-1.0e6, 20.0), egui::pos2(1.0e6, 50.0)),
+        clip,
+    )?;
+    let whole = drawn(
+        egui::Rect::from_min_max(egui::pos2(-100.0, 20.0), egui::pos2(300.0, 50.0)),
+        egui::Rect::EVERYTHING,
+    )?;
+    let bounds = huge.calc_bounds();
+    assert!(clip.expand(1.0).contains_rect(bounds), "{bounds:?}");
+    let (mut seen, mut all) = (Canvas::new(0, 0, 200, 100), Canvas::new(0, 0, 200, 100));
+    seen.draw(&huge, 1.0);
+    all.draw(&whole, 1.0);
+    let mut differ = Vec::new();
+    let mut touched = 0;
+    for y in 0..100 {
+        for x in 0..200 {
+            if seen.at(x, y) != all.at(x, y) {
+                differ.push((x, y));
+            }
+            touched += usize::from(seen.at(x, y).is_some_and(|(_, t)| t));
+        }
+    }
+    assert!(differ.is_empty(), "{differ:?}");
+    assert!(touched > 0, "the line is drawn");
+    let away = egui::Rect::from_min_max(egui::pos2(-1.0e6, 300.0), egui::pos2(1.0e6, 330.0));
+    assert_eq!(
+        shadow_shape(away, corners, &layers, false, under(clip)),
+        egui::Shape::Noop
+    );
+    Ok(())
+}
+
 /// `cargo test --release -p native-theme-egui --lib shadow::tests::a_cache_miss_is_timed -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measure that prints; run in a release build with --ignored --nocapture"]

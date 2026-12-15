@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{ButtonQuery, PartStyle, WidgetState as S};
 /// How a test brings a button into a state before the pass it reads: none (at rest), the
 /// pointer moved over it, the pointer pressed on it and held, or a Tab.
 #[derive(Clone, Copy, Debug)]
-enum Drive {
+pub(super) enum Drive {
     Rest,
     Hovered,
     Pressed,
@@ -17,7 +17,7 @@ enum Drive {
 
 /// Three passes of `add` on `ctx`: one to lay it out, one that brings it into `drive`'s state,
 /// and the pass read, which draws the look of the state the second left.
-fn driven(
+pub(super) fn driven(
     ctx: &egui::Context,
     drive: Drive,
     mut add: impl FnMut(&mut egui::Ui) -> egui::Response,

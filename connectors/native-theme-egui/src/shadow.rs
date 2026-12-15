@@ -98,6 +98,11 @@ pub struct Under {
     /// The alpha of what the part draws over its own edge: the fill's, under a stroke
     /// `1 − (1 − f)(1 − s)`, 0 with neither.
     pub cover: f32,
+    /// Where, in points, the shadows can be seen: the painter's clip rectangle in a widget
+    /// (`Ui::clip_rect`), the shape's own (`ClippedShape::clip_rect`) in the plugin;
+    /// `Rect::EVERYTHING` for all of them. The pixels a layer drawn in cells has outside it are
+    /// left out, so that a box larger than the clip costs no more than the clip holds.
+    pub clip: egui::Rect,
 }
 
 /// The shadows `layers` of a part whose box is `rect`, its corners' radii `corners` (top left, top
@@ -212,6 +217,41 @@ fn placed(
     } else {
         0.0
     };
+    // How far past the part a layer reaches, as its cells do, and the soft edge: the clip, a
+    // pixel wider on each side for the soft edge of its own pixels, holds every pixel that can
+    // be seen; where it holds the whole reach the mesh is the whole one, else only the cells
+    // within it are drawn.
+    let reach = layers
+        .iter()
+        .map(|layer| (0.5 + REACH * layer.sigma() + layer.extent() + 1.0).ceil())
+        .fold(0.0_f64, f64::max)
+        + feather;
+    let reached = part.grown_box(reach);
+    let clip = [
+        under.clip.min.x,
+        under.clip.min.y,
+        under.clip.max.x,
+        under.clip.max.y,
+    ]
+    .map(|v| f64::from(v) * ppp);
+    let [cl, ct, cr, cb] = clip;
+    if [cl, ct, cr, cb].iter().any(|v| v.is_nan()) {
+        return None;
+    }
+    // the first and the last pixel of each axis, inclusive
+    let window = [
+        (cl - origin.0).floor() - 1.0,
+        (ct - origin.1).floor() - 1.0,
+        (cr - origin.0).ceil(),
+        (cb - origin.1).ceil(),
+    ];
+    let [wl, wt, wr, wb] = window;
+    let (wr, wb) = (wr + 1.0, wb + 1.0);
+    if reached[0] >= wr || reached[2] <= wl || reached[1] >= wb || reached[3] <= wt {
+        return None;
+    }
+    let window = (reached[0] < wl || reached[1] < wt || reached[2] > wr || reached[3] > wb)
+        .then_some(window);
     let mut key = vec![
         0,
         u64::from(inset),
@@ -222,6 +262,9 @@ fn placed(
     ];
     key.extend([part.left, part.top, part.right, part.bottom].map(f64::to_bits));
     key.extend(part.radii.map(f64::to_bits));
+    if let Some(window) = window {
+        key.extend(window.map(f64::to_bits));
+    }
     for layer in &layers {
         key.extend(
             [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
@@ -238,6 +281,7 @@ fn placed(
         cover,
         ppp,
         cuts,
+        window,
     };
     let mesh = cached_mesh(key, || built.mesh())?;
     let delta = egui::vec2((origin.0 / ppp) as f32, (origin.1 / ppp) as f32);
@@ -301,6 +345,10 @@ struct Built<'a> {
     cover: f64,
     ppp: f64,
     cuts: Cuts,
+    /// The pixels that can be seen, as the first and the last column and row `[left, top,
+    /// right, bottom]` in the part's pixels, where they do not hold all the layers reach: cells
+    /// outside them are left out.
+    window: Option<[f64; 4]>,
 }
 
 impl Built<'_> {
@@ -525,7 +573,7 @@ impl Built<'_> {
     /// `hi`, holding the layers' means over it laid over each other.
     fn cells(&self, mesh: &mut Mesh, fields: &[(Layer, Field)], lo: f64, hi: f64) {
         let mut runs = Runs::default();
-        self.part.band(lo, hi, |px, py, _| {
+        self.part.band(lo, hi, self.window, |px, py, _| {
             let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
             let laid = self.laid(fields, |_, field| field.coverage(x, y));
             runs.push(px, py, laid_premultiplied(laid));
@@ -540,18 +588,19 @@ impl Built<'_> {
     fn edge(&self, mesh: &mut Mesh, fields: &[(Layer, Field)]) {
         let half = self.edge_half();
         let mut runs = Runs::default();
-        self.part.band(-half, self.bound(), |px, py, d| {
-            let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
-            let c = (0.5 - d / self.feather).clamp(0.0, 1.0);
-            let kept = (1.0 - c) / (1.0 - c * self.cover);
-            let laid = self.laid(fields, |_, field| field.coverage(x, y));
-            let color = if kept.is_finite() {
-                laid_premultiplied(laid.map(|v| v * kept))
-            } else {
-                Color32::TRANSPARENT
-            };
-            runs.push(px, py, color);
-        });
+        self.part
+            .band(-half, self.bound(), self.window, |px, py, d| {
+                let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
+                let c = (0.5 - d / self.feather).clamp(0.0, 1.0);
+                let kept = (1.0 - c) / (1.0 - c * self.cover);
+                let laid = self.laid(fields, |_, field| field.coverage(x, y));
+                let color = if kept.is_finite() {
+                    laid_premultiplied(laid.map(|v| v * kept))
+                } else {
+                    Color32::TRANSPARENT
+                };
+                runs.push(px, py, color);
+            });
         runs.flush();
         runs.into_mesh(mesh, self.ppp);
     }
@@ -891,30 +940,89 @@ impl Shape {
         }
     }
 
+    /// The box `[left, top, right, bottom]` of the shape grown by `growth` on every side.
+    fn grown_box(&self, growth: f64) -> [f64; 4] {
+        [
+            self.left - growth,
+            self.top - growth,
+            self.right + growth,
+            self.bottom + growth,
+        ]
+    }
+
+    /// The stretch `(from, to)` of the row at `y` whose points lie less than `t` from the
+    /// outline ([`Self::distance`]): the shape grown by `t` (shrunk where `t` is negative), each
+    /// corner's radius grown by `t` about its centre, square where that is not above 0, as the
+    /// points within a distance of a convex shape lie; `None` where the row misses it.
+    fn span(&self, t: f64, y: f64) -> Option<(f64, f64)> {
+        let [tl, tr, br, bl] = self.radii;
+        if !(y > self.top - t && y < self.bottom + t) {
+            return None;
+        }
+        // how far in from the grown side the row's end lies, at a corner of radius `r` whose
+        // centre is `dy` past the row, on the row's side
+        let cut = |r: f64, dy: f64| {
+            let grown = r + t;
+            if grown <= 0.0 || dy <= 0.0 {
+                return 0.0;
+            }
+            grown - (grown * grown - dy * dy).max(0.0).sqrt()
+        };
+        let left = self.left - t + cut(tl, self.top + tl - y).max(cut(bl, y - (self.bottom - bl)));
+        let right =
+            self.right + t - cut(tr, self.top + tr - y).max(cut(br, y - (self.bottom - br)));
+        (left < right).then_some((left, right))
+    }
+
     /// Each pixel whose centre's signed distance from the outline `d` lies from `lo` up to
-    /// `hi`, handed to `visit` with `d`, row by row from the top, each row from the left. Rows
-    /// deep inside the part skip their middle, which lies deeper than `lo`.
-    fn band(&self, lo: f64, hi: f64, mut visit: impl FnMut(i32, i32, f64)) {
+    /// `hi`, and within `window` (its first and last column and row, `[left, top, right,
+    /// bottom]`) where given, handed to `visit`
+    /// with `d`, row by row from the top, each row from the left. Each row looks only at the
+    /// pixels a pixel or less from its stretch closer than `hi` ([`Self::span`]) that lie not
+    /// more than a pixel inside its stretch closer than `lo`.
+    fn band(
+        &self,
+        lo: f64,
+        hi: f64,
+        window: Option<[f64; 4]>,
+        mut visit: impl FnMut(i32, i32, f64),
+    ) {
         let pixel = |v: f64| v.floor() as i32;
-        let rmax = self.radii.iter().fold(0.0_f64, |m, r| m.max(*r));
-        let deep = (-lo).max(rmax) + 1.0;
-        let (x0, x1) = (pixel(self.left - hi - 1.0), pixel(self.right + hi + 1.0));
-        for py in pixel(self.top - hi - 1.0)..=pixel(self.bottom + hi + 1.0) {
+        let [wl, wt, wr, wb] = window.unwrap_or([
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::INFINITY,
+        ]);
+        let rows = (
+            pixel((self.top - hi - 1.0).max(wt)),
+            pixel((self.bottom + hi + 1.0).min(wb)),
+        );
+        for py in rows.0..=rows.1 {
             let y = f64::from(py) + 0.5;
-            let skip = (y - self.top > deep && self.bottom - y > deep)
-                .then(|| (pixel(self.left + deep), pixel(self.right - deep)))
-                .filter(|(a, b)| a < b);
-            for px in x0..=x1 {
-                if let Some((a, b)) = skip
-                    && px > a
-                    && px < b
-                {
-                    continue;
-                }
+            let Some((from, to)) = self.span(hi, y) else {
+                continue;
+            };
+            let (x0, x1) = (pixel((from - 1.0).max(wl)), pixel((to + 1.0).min(wr)));
+            let inner = if lo.is_finite() {
+                self.span(lo, y)
+                    .map(|(a, b)| (pixel(a + 1.0), pixel(b - 1.0)))
+                    .filter(|(a, b)| a < b)
+            } else {
+                None
+            };
+            let mut look = |px: i32| {
                 let d = self.distance(f64::from(px) + 0.5, y);
                 if d >= lo && d < hi {
                     visit(px, py, d);
                 }
+            };
+            match inner {
+                Some((a, b)) => {
+                    (x0..=a.min(x1)).for_each(&mut look);
+                    (b.max(x0)..=x1).for_each(&mut look);
+                }
+                None => (x0..=x1).for_each(look),
             }
         }
     }
