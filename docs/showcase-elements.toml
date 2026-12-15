@@ -584,9 +584,7 @@ sample = { text = "glyph" }
 id = "chrome.side_panel.settings.theme"
 name = "Drop-down"
 parent = "chrome.side_panel.settings.theme_label"
-# homes: input.selection_background: the selection of a Theme row its toolkit lets one type in
-#          (iced's ComboBox).
-homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "colors.text_selection.background", "typography.line_height_multiplier"]
+homes = ["combo_box.field(NONE).fill", "combo_box.label(NONE)", "combo_box.label(NONE).color", "combo_box.field(NONE).min_size[1]", "combo_box.field(NONE).min_size[0]", "combo_box.chevron(NONE).size", "combo_box.arrow_area_width", "combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color", "combo_box.field(NONE).stroke.color", "combo_box.field(NONE).corners", "combo_box.field(NONE).stroke.width", "combo_box.field(NONE).shadows", "combo_box.field(NONE).padding.top", "combo_box.field(NONE).padding.right", "combo_box.field(NONE).padding.bottom", "combo_box.field(NONE).padding.left", "typography.line_height_multiplier"]
 states = ["Normal"]
 sample = { fill = [0.5, 1.0, 0.0, -2.5], border = [0.5, 1.0, 0.0, -0.5], text = { glyph = [0.0, 0.2, 0.6, 0.8] } }
 

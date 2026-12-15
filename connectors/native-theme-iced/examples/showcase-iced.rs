@@ -61,9 +61,9 @@
 
 use iced::advanced::graphics::text::cosmic_text::{self, Fallback, fontdb};
 use iced::widget::{
-    button, canvas, center, checkbox, column, combo_box, container, grid, markdown, mouse_area,
-    opaque, pane_grid, pick_list, progress_bar, qr_code, radio, rich_text, row, rule, scrollable,
-    slider, space, span, stack, svg, table, text, text_editor, text_input, toggler, tooltip,
+    button, canvas, center, checkbox, column, container, grid, markdown, mouse_area, opaque,
+    pane_grid, pick_list, progress_bar, qr_code, radio, rich_text, row, rule, scrollable, slider,
+    space, span, stack, svg, table, text, text_editor, text_input, toggler, tooltip,
     vertical_slider,
 };
 use iced::{Color, Element, Fill, Length, Padding, Theme};
@@ -1909,10 +1909,10 @@ struct State {
     /// (`native_theme_iced::Theme::preset_id`), the platform's (`Preset::detect`) where
     /// the startup read failed; updated at each read of the OS theme.
     default_preset: String,
-    /// The Theme row's combo box ([`theme_picker`]): its rows,
+    /// The Theme row's drop-down's rows ([`theme_picker`]):
     /// [`theme_choices`] of `default_preset`, rebuilt where that changes
-    /// ([`State::keep_os_theme`]), and what is typed into it.
-    theme_combo: combo_box::State<ThemeChoice>,
+    /// ([`State::keep_os_theme`]).
+    theme_choices: Vec<ThemeChoice>,
 
     // Navigation
     active_tab: Tab,
@@ -2299,7 +2299,7 @@ impl State {
             preference_overrides: PreferenceOverrides::default(),
             current_icon_set: init_icon_set,
             current_icon_theme: init_icon_theme,
-            theme_combo: combo_box::State::new(theme_choices(&system_preset)),
+            theme_choices: theme_choices(&system_preset),
             default_preset: system_preset,
             active_tab: Tab::Basic,
             hovered: None,
@@ -2707,7 +2707,7 @@ impl State {
         self.os_accessibility = prefs;
         if self.default_preset != preset {
             self.default_preset = preset.to_string();
-            self.theme_combo = combo_box::State::new(theme_choices(&self.default_preset));
+            self.theme_choices = theme_choices(&self.default_preset);
         }
     }
 
@@ -7483,110 +7483,18 @@ fn icon_theme_picker(state: &State) -> Element<'_, Message> {
     }
 }
 
-/// The Theme row's drop-down: a `combo_box` over [`theme_choices`]
-/// (`State::theme_combo`), searchable as the gpui showcase's preset switch
-/// is, dressed as [`setting_picker`]'s fallback dresses the other rows' --
-/// the model's combo box at the same padding, line box, font and arrow, in
-/// [`theme_picker_style`] -- so it is as wide and as tall as they are. It
-/// stays iced's: the element list names it a drop-down in
-/// `combo_box.field`, and the connector's `widgets::ComboBox` draws its
-/// field as a text field, in `input.field`.
-///
-/// Typing filters the rows by the name each shows. gpui's also matches the
-/// preset's key (`showcase-gpui/support.rs`, `PresetItem::matches`); iced's
-/// `combo_box` matches the text a row shows and nothing else (iced_widget
-/// 0.14.2 `src/combo_box.rs:970-1013`, `search` over the matchers built
-/// from the option's `Display`, which `overlay/menu.rs:559` draws as the
-/// row's label), so a key's word missing from the name finds no row of that
-/// preset here: `3` of material-3 (Material) and `13` of ios-13 (iOS),
-/// though the `default (..)` row, which names the default preset's key, is
-/// found by its words. Its placeholder, shown while the field is empty,
-/// says so.
-///
-/// The arrow is the field's icon: [`arrow_handle`]'s chevron at its
-/// size, right-aligned at the right padding's inner edge as the drop-down's
-/// is (`text_input.rs:363-369`; `pick_list.rs:654-657`), no gap before it, as
-/// a drop-down's label runs to that padding (`pick_list.rs:675-684`). Where
-/// the theme gives iced no drop-down or field style, the field keeps iced's
-/// own (spec §10, rule 0).
+/// The Theme row's drop-down: a [`setting_picker`] over [`theme_choices`]
+/// (`State::theme_choices`), the connector's `widgets::DropDown` as the
+/// other rows' are: a choice among fixed rows, as Breeze's own theme
+/// switch is a `QComboBox` that is not editable.
 fn theme_picker(state: &State) -> Element<'_, Message> {
-    let r = state.shown();
-    let label = r.combo_box.label(WidgetState::NONE);
-    let pad = combo_field_padding(r);
-    let min_height = r.combo_box.field(WidgetState::NONE).min_size[1];
-    let field = combo_box(
-        &state.theme_combo,
-        "Filter by name\u{2026}",
-        Some(&state.current_choice),
+    setting_picker(
+        state,
+        &state.theme_choices,
+        Some(state.current_choice.clone()),
         Message::ThemeSelected,
+        None,
     )
-    .padding(pad)
-    .line_height(control_line(r, &label, min_height, pad))
-    .size(label.size_px)
-    .themed_font(&label, |field, font| field.font(font))
-    .themed_style(
-        native_theme_iced::styles::pick_list(r).and_then(|picker| {
-            native_theme_iced::styles::text_input(r).map(|input| theme_picker_style(picker, input))
-        }),
-        |field, style| field.input_style(style),
-    )
-    .themed_style(native_theme_iced::styles::menu(r), |field, style| {
-        field.menu_style(style)
-    })
-    .width(Fill);
-    match arrow_handle(r) {
-        pick_list::Handle::Static(arrow) => field.icon(text_input::Icon {
-            font: arrow.font,
-            code_point: arrow.code_point,
-            size: arrow.size,
-            spacing: 0.0,
-            side: text_input::Side::Right,
-        }),
-        // `pick_list_handle` builds a `Handle::Static` (the connector's
-        // `lib.rs`); another kind carries no glyph a `text_input::Icon` can
-        // take, so the field would go without its arrow, which
-        // `the_theme_rows_arrow_is_a_glyph` rules out under every preset.
-        _ => field,
-    }
-    .into()
-}
-
-/// The Theme row's field in the model's combo box: in each status the look
-/// `picker`, `styles::pick_list`, gives the other rows' drop-downs in the
-/// matching one -- hovered as hovered, focused as hovered or at rest, by the
-/// pointer -- its arrow in the drop-down's `handle_color`, and the selection
-/// in what is typed `field`'s, `styles::text_input`, the text field's. A
-/// focused field is not drawn open: the model has no editable combo box, and
-/// Breeze draws its pressed-button look on a closed one alone (E10), so the
-/// field keeps today's look under every theme. The field always takes
-/// input, so it is never drawn disabled; that status is the drop-down's at
-/// rest.
-fn theme_picker_style(
-    picker: impl Fn(&Theme, pick_list::Status) -> pick_list::Style,
-    field: impl Fn(&Theme, text_input::Status) -> text_input::Style,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
-    move |theme, status| {
-        let look = picker(
-            theme,
-            match status {
-                text_input::Status::Active | text_input::Status::Disabled => {
-                    pick_list::Status::Active
-                }
-                text_input::Status::Hovered | text_input::Status::Focused { is_hovered: true } => {
-                    pick_list::Status::Hovered
-                }
-                text_input::Status::Focused { is_hovered: false } => pick_list::Status::Active,
-            },
-        );
-        text_input::Style {
-            background: look.background,
-            border: look.border,
-            icon: look.handle_color,
-            placeholder: look.placeholder_color,
-            value: look.text_color,
-            selection: field(theme, status).selection,
-        }
-    }
 }
 
 /// The inspector's tab row, Widget and Theme, the shown view's tab open.
@@ -7867,14 +7775,6 @@ fn drop_down_padding(r: &native_theme::ResolvedTheme) -> Padding {
     native_theme_iced::combo_box_padding(r).unwrap_or(button::DEFAULT_PADDING)
 }
 
-/// A searchable combo box's padding on the installed 0.8.0 theme,
-/// `native_theme_iced::combo_box_padding`; iced's own `ComboBox`
-/// padding, `text_input::DEFAULT_PADDING` (iced_widget 0.14.2
-/// `src/combo_box.rs`, `ComboBox::new`), where the theme gives none.
-fn combo_field_padding(r: &native_theme::ResolvedTheme) -> Padding {
-    native_theme_iced::combo_box_padding(r).unwrap_or(text_input::DEFAULT_PADDING)
-}
-
 /// The Basic text area's padding on the installed 0.8.0 theme,
 /// `native_theme_iced::text_area_padding`
 /// (`text_area.field(NONE).padding` plus its stroke width); the text
@@ -8105,6 +8005,80 @@ fn drop_down_width(r: &native_theme::ResolvedTheme) -> f32 {
     match r.combo_box.field(WidgetState::NONE).min_size[0] {
         Some(min) => BASIC_WIDTH.max(min),
         None => BASIC_WIDTH,
+    }
+}
+
+/// Where the connector's `widgets::DropDown` draws its label and its arrow
+/// on the installed 0.8.0 theme, read from the theme as it reads them
+/// (`drop_down.rs`, `drop_down_look` and `draw`).
+#[derive(Clone, Copy)]
+struct DropDownParts {
+    /// The room inside the field's edge: each side
+    /// `combo_box.field(NONE).padding` states plus the field's stroke
+    /// width, iced's own `button::DEFAULT_PADDING` on a side it leaves
+    /// unstated.
+    padding: Padding,
+    /// The arrow's column: `combo_box.arrow_area_width`, else the arrow's
+    /// size ([`arrow_size`]).
+    column: f32,
+    /// The arrow's size, [`arrow_size`].
+    arrow: f32,
+    /// The label's line box, `combo_box.label(NONE)`'s ([`line_box`]).
+    line: f32,
+}
+
+impl DropDownParts {
+    /// The column at the end of the field `b`, inside its trailing padding.
+    fn column(self, b: iced::Rectangle) -> iced::Rectangle {
+        iced::Rectangle::new(
+            iced::Point::new(b.x + b.width - self.padding.right - self.column, b.y),
+            iced::Size::new(self.column, b.height),
+        )
+    }
+
+    /// The label's line in the field `b`: from the leading padding to the
+    /// column, one line box centred across the field.
+    fn label(self, b: iced::Rectangle) -> iced::Rectangle {
+        let x = b.x + self.padding.left;
+        iced::Rectangle::new(
+            iced::Point::new(x, b.center_y() - self.line / 2.0),
+            iced::Size::new((self.column(b).x - x).max(0.0), self.line),
+        )
+    }
+
+    /// The arrow, centred in the column.
+    fn arrow(self, b: iced::Rectangle) -> iced::Rectangle {
+        let centre = self.column(b).center();
+        iced::Rectangle::new(
+            iced::Point::new(centre.x - self.arrow / 2.0, centre.y - self.arrow / 2.0),
+            iced::Size::new(self.arrow, self.arrow),
+        )
+    }
+}
+
+/// [`DropDownParts`] of `r`. A field stroke iced's one border cannot draw
+/// adds iced's own border width, as the connector's padding does.
+fn drop_down_parts(r: &native_theme::ResolvedTheme) -> DropDownParts {
+    let field = r.combo_box.field(WidgetState::NONE);
+    let line = native_theme_iced::stroke_width_of(&field).unwrap_or(iced::Border::default().width);
+    let [top, right, bottom, left] = native_theme_iced::padding_of(&field);
+    let own = button::DEFAULT_PADDING;
+    let side = |stated: Option<f32>, own: f32| stated.map_or(own, |side| side + line);
+    let arrow = arrow_size(r);
+    DropDownParts {
+        padding: Padding {
+            top: side(top, own.top),
+            right: side(right, own.right),
+            bottom: side(bottom, own.bottom),
+            left: side(left, own.left),
+        },
+        column: r
+            .combo_box
+            .arrow_area_width
+            .filter(|width| width.is_finite() && *width >= 0.0)
+            .unwrap_or(arrow),
+        arrow,
+        line: line_box(&r.typography, &r.combo_box.label(WidgetState::NONE)),
     }
 }
 
@@ -9848,18 +9822,16 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             "styles::text_editor.",
             "crate::widgets::TextField, TextArea (",
         ]),
-        // The Theme row is a field in the drop-down's look, never drawn open,
-        // which selects typed text in the text field's selection
-        // ([`theme_picker_style`]).
-        _ if id == "chrome.side_panel.settings.theme" => Drawing::only(
-            &["styles::pick_list.", "styles::text_input.selection"],
-            &[],
-            &["Opened"],
-        ),
-        _ if under("basic.drop_down") => Drawing::of(&["styles::pick_list."]),
-        // The connector's `DropDown`, closed and enabled: its field, label,
-        // arrow and ring.
-        _ if ["palette", "mode", "icon_theme"]
+        // The Basic page's `DropDown`, enabled, closed and open: its field,
+        // label, arrow and ring.
+        _ if under("basic.drop_down") => Drawing::of(&[
+            "crate::widgets::DropDown (field, closed",
+            "crate::widgets::DropDown (field, open",
+            "crate::widgets::DropDown (ring)",
+        ]),
+        // The side panel's `DropDown`s, closed and enabled: their field,
+        // label, arrow and ring.
+        _ if ["theme", "palette", "mode", "icon_theme"]
             .iter()
             .any(|s| id == format!("chrome.side_panel.settings.{s}")) =>
         {
@@ -13131,57 +13103,17 @@ fn switch_route(home: &str) -> Option<String> {
 }
 
 /// The route of the home `home` of an element of the Basic page's
-/// drop-down: the label's text and line box, the field's width, height,
-/// padding, corners and outline width, and the chevron's size and column.
-/// `None` for a home none of them reads, the colours the export routes
+/// drop-down, the connector's `widgets::DropDown`: its width
+/// ([`drop_down_width`]), and as the side panel's ([`setting_route`]) the
+/// rest. `None` for a home none of them reads, the colours the export routes
 /// ([`colour_home_route`]) among them.
 fn drop_down_route(home: &str) -> Option<String> {
     let route = match home {
-        "combo_box.label(NONE)" => {
-            "PickList text_size and font: combo_box.label(NONE)'s size and font"
-        }
-        "typography.line_height_multiplier" => {
-            "control_line: the label's line box, combo_box.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box), \
-             grown to fill combo_box.field(NONE).min_size[1] inside the padding"
-        }
-        "combo_box.field(NONE).min_size[1]" => {
-            "control_line: PickList::text_line_height, the line box that fills \
-             combo_box.field(NONE).min_size[1] inside the padding; combo_box.label(NONE)'s line \
-             box (line_box) where unstated"
-        }
         "combo_box.field(NONE).min_size[0]" => {
-            "drop_down_width: PickList::width, the page's own width, at least \
+            "drop_down_width: DropDown::width, the page's own width, at least \
              combo_box.field(NONE).min_size[0] where stated"
         }
-        "combo_box.chevron(NONE).size" => {
-            "arrow_handle: the chevron glyph's size, combo_box.chevron(NONE).size, iced's \
-             own (the renderer's default text size) where unstated"
-        }
-        "combo_box.arrow_area_width" => {
-            "native_theme_iced::combo_box_padding: the right padding holds half the column \
-             combo_box.arrow_area_width leaves the chevron"
-        }
-        "combo_box.field(NONE).padding.top"
-        | "combo_box.field(NONE).padding.right"
-        | "combo_box.field(NONE).padding.bottom"
-        | "combo_box.field(NONE).padding.left" => {
-            "native_theme_iced::combo_box_padding: PickList::padding, the side of \
-             combo_box.field(NONE).padding plus its stroke width, iced's own \
-             (button::DEFAULT_PADDING) where unstated"
-        }
-        "combo_box.field(NONE).corners" => {
-            "styles::pick_list: pick_list::Style::border.radius, combo_box.field(NONE).corners"
-        }
-        "combo_box.field(NONE).stroke.width" => {
-            "styles::pick_list: pick_list::Style::border.width, \
-             combo_box.field(NONE).stroke.width"
-        }
-        "combo_box.field(NONE).shadows" => {
-            "not reachable: iced's pick_list::Style has no shadow (text_color, \
-             placeholder_color, handle_color, background, border)"
-        }
-        _ => return None,
+        _ => setting_route(home)?,
     };
     Some(route.to_owned())
 }
@@ -13696,10 +13628,6 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
              typography.line_height_multiplier where it states no line height (line_box)"
                 .into()
         }
-        "combo_box.field(NONE).min_size[0]" if id == "chrome.side_panel.settings.theme" => {
-            "not reachable: ComboBox takes a width, not a minimum; the side panel's width".into()
-        }
-        _ if id == "chrome.side_panel.settings.theme" => theme_row_route(home)?.into(),
         _ if id.starts_with("chrome.side_panel.settings.") => setting_route(home)?.into(),
         "sidebar.item_label(NONE)" if info => {
             "info_text: the text's size, family and line box, sidebar.item_label(NONE)".into()
@@ -13793,58 +13721,6 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         _ => layout_gap_route(home)?.into(),
     };
     Some(route.into_owned())
-}
-
-/// The route of the home `home` of the side panel's Theme row, a
-/// searchable `combo_box` ([`theme_picker`]): its text and line box, the
-/// field's height, chevron, padding, corners and outline width. `None` for
-/// a home none of them reads, the colours the export routes
-/// ([`colour_home_route`]) among them.
-fn theme_row_route(home: &str) -> Option<&'static str> {
-    Some(match home {
-        "combo_box.label(NONE)" => "ComboBox size and font: combo_box.label(NONE)'s size and font",
-        "typography.line_height_multiplier" => {
-            "control_line: ComboBox::line_height, combo_box.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box), \
-             grown to fill combo_box.field(NONE).min_size[1] inside the padding"
-        }
-        "combo_box.field(NONE).min_size[1]" => {
-            "control_line: ComboBox::line_height, the line box that fills \
-             combo_box.field(NONE).min_size[1] inside the padding; combo_box.label(NONE)'s line \
-             box (line_box) where unstated"
-        }
-        "combo_box.chevron(NONE).size" => {
-            "theme_picker: the field's text_input::Icon, arrow_handle's chevron at \
-             combo_box.chevron(NONE).size, iced's own (the renderer's default text size) where \
-             unstated"
-        }
-        "combo_box.arrow_area_width" => {
-            "native_theme_iced::combo_box_padding: the right padding holds half the column \
-             combo_box.arrow_area_width leaves the chevron"
-        }
-        "combo_box.field(NONE).padding.top"
-        | "combo_box.field(NONE).padding.right"
-        | "combo_box.field(NONE).padding.bottom"
-        | "combo_box.field(NONE).padding.left" => {
-            "combo_field_padding: ComboBox::padding, the side of \
-             combo_box.field(NONE).padding plus its stroke width \
-             (native_theme_iced::combo_box_padding), iced's own (text_input::DEFAULT_PADDING) where \
-             unstated"
-        }
-        "combo_box.field(NONE).corners" => {
-            "theme_picker_style: styles::pick_list's border.radius, the field's, \
-             combo_box.field(NONE).corners"
-        }
-        "combo_box.field(NONE).stroke.width" => {
-            "theme_picker_style: styles::pick_list's border.width, the field's, \
-             combo_box.field(NONE).stroke.width"
-        }
-        "combo_box.field(NONE).shadows" => {
-            "not reachable: the field's text_input::Style has no shadow, nor has the \
-             pick_list::Style it takes its look from"
-        }
-        _ => return None,
-    })
 }
 
 /// The route of the home `home` of the Basic page's separator, the page
@@ -14096,13 +13972,7 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         return line;
     }
     if let Some(line) = colour_home_route(element, home, Shown::of(state), installed.as_deref()) {
-        // The side panel's Theme row draws the drop-down's look in a text
-        // field's style ([`theme_picker_style`]).
-        return if id == "chrome.side_panel.settings.theme" && line.starts_with("iced: ") {
-            format!("{line}; the field's text_input::Style (theme_picker_style)")
-        } else {
-            line
-        };
+        return line;
     }
     let under = |prefix: &str| id.starts_with(prefix);
     // The frame's corners and line are its container's; a row's, the
@@ -16855,76 +16725,98 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     );
     let number = group("basic.number_input.heading", "Number input", number);
 
-    // The drop-down on the installed 0.8.0 theme: its label
-    // `combo_box.label(NONE)`, its padding
-    // [`drop_down_padding`], at least `combo_box.field(NONE).min_size`
-    // ([`control_line`]), its arrow [`arrow_handle`].
+    // The drop-down on the installed 0.8.0 theme: the connector's
+    // `widgets::DropDown`, its label `combo_box.label(NONE)` in the room
+    // [`drop_down_parts`] gives it, its arrow centred in its column; iced's
+    // `PickList` where the connector maps none, its label
+    // `combo_box.label(NONE)`, its padding [`drop_down_padding`], at least
+    // `combo_box.field(NONE).min_size` ([`control_line`]), its arrow
+    // [`arrow_handle`].
     let combo_field = next.combo_box.field(WidgetState::NONE);
     let combo_label = next.combo_box.label(WidgetState::NONE);
     let combo_size = combo_label.size_px;
     let combo_pad = drop_down_padding(next);
     let arrow_size = arrow_size(next);
+    let fruit_text = MeasuredText::new(
+        state.basic_fruit.to_string(),
+        combo_size,
+        line_box(&next.typography, &combo_label),
+        measured_font(&combo_label),
+    );
+    let ours = native_theme_iced::widgets::DropDown::new(
+        next,
+        &BASIC_FRUITS,
+        Some(&state.basic_fruit),
+        Message::BasicFruitSelected,
+    );
+    let trigger: Element<'_, Message> = if let Ok(ours) = ours {
+        let parts = drop_down_parts(next);
+        tagged(
+            "basic.drop_down.trigger",
+            ours.themed_font(&combo_label, |ours, font| ours.font(font))
+                .width(Length::Fixed(drop_down_width(next))),
+        )
+        .text_part("basic.drop_down.trigger.text", fruit_text, move |layout| {
+            Some(parts.label(layout.bounds()))
+        })
+        .part("basic.drop_down.trigger.arrow", move |layout| {
+            Some(parts.arrow(layout.bounds()))
+        })
+        .into()
+    } else {
+        tagged(
+            "basic.drop_down.trigger",
+            pick_list(
+                BASIC_FRUITS,
+                Some(state.basic_fruit),
+                Message::BasicFruitSelected,
+            )
+            .handle(arrow_handle(next))
+            .padding(combo_pad)
+            // `combo_box.field(NONE).min_size[1]`, as the line box that
+            // fills it inside the padding.
+            .text_line_height(control_line(
+                next,
+                &combo_label,
+                combo_field.min_size[1],
+                combo_pad,
+            ))
+            .text_size(combo_size)
+            .themed_font(&combo_label, |list, font| list.font(font))
+            .themed_style(native_theme_iced::styles::pick_list(next), |list, style| {
+                list.style(style)
+            })
+            .themed_style(native_theme_iced::styles::menu(next), |list, style| {
+                list.menu_style(style)
+            })
+            // `BASIC_WIDTH`, and at least `combo_box.field(NONE).min_size[0]`,
+            // which `PickList` has no setter for: the width is the
+            // application's, as the gpui page's select's refinement and
+            // the egui page's combo box take it.
+            .width(Length::Fixed(drop_down_width(next))),
+        )
+        // The text inside the padding, left of the arrow; the arrow
+        // right-aligned at the right padding's inner edge, centred
+        // (iced_widget 0.14.2 `src/pick_list.rs:636-660`).
+        .text_part("basic.drop_down.trigger.text", fruit_text, move |layout| {
+            Some(layout.bounds().shrink(combo_pad))
+        })
+        .part("basic.drop_down.trigger.arrow", move |layout| {
+            let inner = layout.bounds().shrink(combo_pad);
+            Some(iced::Rectangle::new(
+                iced::Point::new(
+                    inner.x + inner.width - arrow_size,
+                    inner.center_y() - arrow_size / 2.0,
+                ),
+                iced::Size::new(arrow_size, arrow_size),
+            ))
+        })
+        .into()
+    };
     let drop_down = group(
         "basic.drop_down.heading",
         "Drop-down",
-        probe(
-            probes::BASIC_PICK_LIST,
-            Length::Shrink,
-            tagged(
-                "basic.drop_down.trigger",
-                pick_list(
-                    BASIC_FRUITS,
-                    Some(state.basic_fruit),
-                    Message::BasicFruitSelected,
-                )
-                .handle(arrow_handle(next))
-                .padding(combo_pad)
-                // `combo_box.field(NONE).min_size[1]`, as the line box that
-                // fills it inside the padding.
-                .text_line_height(control_line(
-                    next,
-                    &combo_label,
-                    combo_field.min_size[1],
-                    combo_pad,
-                ))
-                .text_size(combo_size)
-                .themed_font(&combo_label, |list, font| list.font(font))
-                .themed_style(native_theme_iced::styles::pick_list(next), |list, style| {
-                    list.style(style)
-                })
-                .themed_style(native_theme_iced::styles::menu(next), |list, style| {
-                    list.menu_style(style)
-                })
-                // `BASIC_WIDTH`, and at least `combo_box.field(NONE).min_size[0]`,
-                // which `PickList` has no setter for: the width is the
-                // application's, as the gpui page's select's refinement and
-                // the egui page's combo box take it.
-                .width(Length::Fixed(drop_down_width(next))),
-            )
-            // The text inside the padding, left of the arrow; the arrow
-            // right-aligned at the right padding's inner edge, centred
-            // (iced_widget 0.14.2 `src/pick_list.rs:636-660`).
-            .text_part(
-                "basic.drop_down.trigger.text",
-                MeasuredText::new(
-                    state.basic_fruit.to_string(),
-                    combo_size,
-                    line_box(&next.typography, &combo_label),
-                    measured_font(&combo_label),
-                ),
-                move |layout| Some(layout.bounds().shrink(combo_pad)),
-            )
-            .part("basic.drop_down.trigger.arrow", move |layout| {
-                let inner = layout.bounds().shrink(combo_pad);
-                Some(iced::Rectangle::new(
-                    iced::Point::new(
-                        inner.x + inner.width - arrow_size,
-                        inner.center_y() - arrow_size / 2.0,
-                    ),
-                    iced::Size::new(arrow_size, arrow_size),
-                ))
-            }),
-        ),
+        probe(probes::BASIC_PICK_LIST, Length::Shrink, trigger),
     );
 
     // The slider's groove and handle as `widgets::Slider` draws them, as
@@ -27674,48 +27566,6 @@ mod tests {
             "colour mode: the installed theme did not follow the mode"
         );
 
-        // Typing filters the presets: `material` leaves the Material preset
-        // alone on offer, and Enter installs the row highlighted. ArrowDown
-        // moves the highlight to the next row offered, back to the first
-        // after the last (`combo_box.rs:706-730`), so Enter after it picks
-        // the first row again only where that row is the one offered. It
-        // runs before the preset step below, from the default row: where
-        // adwaita is the default (CI's runner, no desktop) material-3 is the
-        // only preset offered with another background, so the preset step
-        // would install it and leave this step nothing to change.
-        let material = ThemeChoice::Preset("material-3".to_string());
-        assert_ne!(
-            state.current_choice, material,
-            "the theme picker shows Material already"
-        );
-        let expected = Preset::from_name("material-3")
-            .map(|preset| {
-                native_theme::Theme::preset(preset)
-                    .resolve_current()
-                    .name
-                    .to_string()
-            })
-            .ok_or_else(|| "the 0.8.0 model has no preset material-3".to_string());
-        let messages = drive(state, |ui| {
-            click_probe(ui, probes::THEME);
-            let _ = ui.typewrite("material");
-            let _ = ui.tap_key(iced::keyboard::key::Named::ArrowDown);
-            let _ = ui.tap_key(iced::keyboard::key::Named::Enter);
-        });
-        assert!(
-            matches!(messages.as_slice(), [Message::ThemeSelected(choice)] if *choice == material),
-            "typing material: {messages:?}"
-        );
-        assert_eq!(
-            state.current_choice, material,
-            "typing material: the choice did not reach the state"
-        );
-        assert_eq!(
-            Ok(theme(state).to_string()),
-            expected,
-            "typing material: another theme is installed"
-        );
-
         // Theme preset. The entry is the first preset this platform offers
         // that would put a different background on screen, so the assertion
         // is about the installed theme moving and not about which desktop
@@ -27815,7 +27665,7 @@ mod tests {
         };
         let wanted = labels(&theme_choices(other));
         assert_ne!(
-            labels(state.theme_combo.options()),
+            labels(&state.theme_choices),
             wanted,
             "the rows were built on {other} already"
         );
@@ -27823,55 +27673,32 @@ mod tests {
         state.keep_os_theme();
         assert_eq!(state.default_preset, other);
         assert_eq!(
-            labels(state.theme_combo.options()),
+            labels(&state.theme_choices),
             wanted,
             "the Theme row's rows after a read whose preset is {other}"
         );
         Ok(())
     }
 
-    /// The Theme row's field carries its arrow: `arrow_handle` gives a
-    /// `Handle::Static`, the one kind `theme_picker` turns into the field's
-    /// icon, under every preset of the 0.8.0 model in both modes, so the
-    /// row's `combo_box.chevron(NONE).size` route names an icon that is
-    /// drawn.
+    /// The Theme row's Widget Info names the connector's `widgets::DropDown`
+    /// that draws it, as the Mode row's does: its font, its padding and its
+    /// arrow.
     #[test]
-    fn the_theme_rows_arrow_is_a_glyph() {
-        for (preset, dark) in Preset::ALL
-            .iter()
-            .flat_map(|preset| [(preset.as_str(), false), (preset.as_str(), true)])
-        {
-            let state = loaded(preset, dark);
-            assert!(
-                matches!(arrow_handle(state.shown()), pick_list::Handle::Static(_)),
-                "{preset} dark={dark}: the drop-down's arrow is no glyph the Theme row can carry"
-            );
-        }
-    }
-
-    /// The Theme row's Widget Info names the combo box that draws it, and
-    /// the Mode row's the drop-down: its font, its padding, its arrow and its
-    /// colours, these through the field's style; and the typed text's
-    /// selection through the text field's style, which the Mode row's
-    /// drop-down has none of.
-    #[test]
-    fn the_theme_rows_routes_name_its_combo_box() {
+    fn the_theme_rows_routes_name_its_drop_down() {
         let state = loaded("kde-breeze", false);
-        for (leaf, named) in [
-            ("combo_box.label(NONE)", "ComboBox size"),
-            ("combo_box.field(NONE).min_size[1]", "ComboBox::line_height"),
-            ("combo_box.field(NONE).padding.left", "ComboBox::padding"),
-            ("combo_box.chevron(NONE).size", "text_input::Icon"),
-            ("combo_box.field(NONE).fill", "theme_picker_style"),
-            (
-                "colors.text_selection.background",
-                "styles::text_input.selection",
-            ),
+        for leaf in [
+            "combo_box.label(NONE)",
+            "combo_box.field(NONE).min_size[1]",
+            "combo_box.field(NONE).padding.left",
+            "combo_box.chevron(NONE).size",
         ] {
             let theme = route_of(&state, "chrome.side_panel.settings.theme", leaf);
-            assert!(theme.contains(named), "the Theme row's {leaf}: {theme}");
+            assert!(
+                theme.contains("widgets::DropDown"),
+                "the Theme row's {leaf}: {theme}"
+            );
             let mode = route_of(&state, "chrome.side_panel.settings.mode", leaf);
-            assert!(!mode.contains(named), "the Mode row's {leaf}: {mode}");
+            assert_eq!(theme, mode, "the Theme row's {leaf} against the Mode row's");
         }
     }
 
@@ -30213,10 +30040,6 @@ mod tests {
             ctor: "pick_list",
             styles: &[&["styles::pick_list"], &["styles::menu"]],
         },
-        Dressed {
-            ctor: "combo_box",
-            styles: &[&["styles::text_input"], &["styles::menu"]],
-        },
         // The Basic list's bar is the connector's, held off the frame's
         // rounded corners (`list_bar`, `list_bar_style`).
         Dressed {
@@ -30650,11 +30473,6 @@ mod tests {
             "chrome.side_panel.settings.theme",
             "native_theme_iced::styles::pick_list(r)",
             "pick_list",
-        ),
-        (
-            "chrome.side_panel.settings.theme",
-            "native_theme_iced::styles::text_input(r)",
-            "text_input",
         ),
         (
             "chrome.side_panel.settings.palette",
@@ -34807,8 +34625,7 @@ mod tests {
         let state = page_state("kde-breeze", Tab::Display);
         let mut ui = interface(&state);
         let offered = state
-            .theme_combo
-            .options()
+            .theme_choices
             .iter()
             .filter(|choice| !matches!(choice, ThemeChoice::OsTheme(_)))
             .count();

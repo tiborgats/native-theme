@@ -52,7 +52,7 @@ reason = "iced's crate root hands an iced application these values one by one; g
 
 [[exception]]
 connector = "gpui"
-name = ["control_line_height", "focus_ring", "font", "pick_list_handle", "radio", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line"]
+name = ["control_line_height", "focus_ring", "font", "pick_list_handle", "radio", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line", "text_line_height"]
 kind = "absent"
 reason = "iced's crate root gives an iced application these widgets, widget parts and font helpers (the spinner's is `spinner`, `Spinner::new`'s), and gpui's crate root has none of them: gpui's `widgets` module draws its own switch, radio and tab bar, gpui-component its own focus ring, select caret and control heights, and gpui's `geometry` builders set each stated font (connectors/native-theme-gpui/src/mapping.rs, the module's doc: `to_theme` and the `geometry`, `variants` and `base_layer` builders); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
@@ -323,7 +323,7 @@ reason = "egui repaints on demand, so these read the `Context`'s clock and sched
 
 [[exception]]
 connector = "egui"
-name = ["apply", "border_line_width", "border_opacity", "border_shadow_enabled", "button_content_min_size", "button_padding", "combo_box_padding", "control_line_height", "dialog_button_gap", "dialog_max_height", "dialog_max_width", "dialog_min_height", "dialog_min_width", "dialog_padding", "dialog_title_font_color", "expander_arrow_color", "focus_ring", "font", "icon_sizes", "input_padding", "is_dark_resolved", "link_color", "pick_list_handle", "radio", "selection_background", "selection_text_color", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line", "text_area_padding", "text_scale", "toolbar_bar_height", "toolbar_border_line_width", "toolbar_item_gap", "toolbar_padding"]
+name = ["apply", "border_line_width", "border_opacity", "border_shadow_enabled", "button_content_min_size", "button_padding", "combo_box_padding", "control_line_height", "dialog_button_gap", "dialog_max_height", "dialog_max_width", "dialog_min_height", "dialog_min_width", "dialog_padding", "dialog_title_font_color", "expander_arrow_color", "focus_ring", "font", "icon_sizes", "input_padding", "is_dark_resolved", "link_color", "pick_list_handle", "radio", "selection_background", "selection_text_color", "spinner", "switch", "switch_over", "system_font_family", "tab_flares", "tab_indicator", "tab_indicator_line", "text_area_padding", "text_line_height", "text_scale", "toolbar_bar_height", "toolbar_border_line_width", "toolbar_item_gap", "toolbar_padding"]
 kind = "absent"
 reason = "iced's or gpui's crate root has these, and egui's crate root has none: egui takes a value the atlas writes into egui's `Style`, where egui reads it itself (src/mapping.md lists each home's sink), draws its own widgets and focus ring (native-theme-egui-widgets, the install plugin), and installs a theme with `ThemeAtlas::install` (the spinner's: iced's `spinner` is `Spinner::new`'s twin, and egui draws its own `Spinner`); each name's own reason stood in the entry of its 0.7.2 crate-root name, retired at the cut (this file at 909194dcc)"
 
