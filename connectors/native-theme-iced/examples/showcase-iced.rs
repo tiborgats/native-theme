@@ -40212,7 +40212,12 @@ mod tests {
         ] {
             let drawn = drawing(listed(id)?, "colors.caret", Shown::opening(state.shown()))
                 .ok_or(format!("{id}: no drawing"))?;
-            for row in ["caret", "selected text", "background window's selection"] {
+            for row in [
+                "caret",
+                "selected text",
+                "background window's selection, \
+                 colors.text_selection read before colors.selection",
+            ] {
                 assert!(
                     drawn.draws_row(&format!("crate::widgets::TextField, TextArea ({row})")),
                     "{id}: {row}"

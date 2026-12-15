@@ -1171,11 +1171,13 @@ impl Reading {
             text.as_ref().map(|look| look.selected),
         );
         x.accessor(
-            "crate::widgets::TextField, TextArea (background window's selection)",
+            "crate::widgets::TextField, TextArea (background window's selection, \
+             colors.text_selection read before colors.selection)",
             text.as_ref().map(|look| look.unfocused_background),
         );
         x.accessor(
-            "crate::widgets::TextField, TextArea (background window's selected text)",
+            "crate::widgets::TextField, TextArea (background window's selected text, \
+             colors.text_selection read before colors.selection)",
             text.as_ref().map(|look| look.unfocused_foreground),
         );
         #[cfg(feature = "spinner")]

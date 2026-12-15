@@ -939,13 +939,13 @@ why = "the selected-item labels that rows read inherit it: `menu.hover_text_colo
 [homes."colors.selection.unfocused_background"]
 leaves = ["defaults.selection_inactive_background"]
 moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selection)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
+  { row = "crate::widgets::TextField, TextArea (background window's selection, colors.text_selection read before colors.selection)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
 ]
 
 [homes."colors.selection.unfocused_foreground"]
 leaves = ["defaults.selection_inactive_text_color"]
 moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selected text)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
+  { row = "crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
 ]
 
 [homes."colors.shadow"]
@@ -987,12 +987,12 @@ moves = [
 
 [homes."colors.text_selection.unfocused_background"]
 moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selection)" },
+  { row = "crate::widgets::TextField, TextArea (background window's selection, colors.text_selection read before colors.selection)" },
 ]
 
 [homes."colors.text_selection.unfocused_foreground"]
 moves = [
-  { row = "crate::widgets::TextField, TextArea (background window's selected text)" },
+  { row = "crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)" },
 ]
 
 [homes."colors.view.background"]
@@ -3051,10 +3051,10 @@ homes = ["focus_ring.stroke.color"]
 [rows."crate::widgets::Slider (Vertical, track, rest)"]
 homes = ["slider.track(NONE).fill"]
 
-[rows."crate::widgets::TextField, TextArea (background window's selected text)"]
+[rows."crate::widgets::TextField, TextArea (background window's selected text, colors.text_selection read before colors.selection)"]
 homes = ["colors.selection.unfocused_foreground", "colors.text_selection.unfocused_foreground"]
 
-[rows."crate::widgets::TextField, TextArea (background window's selection)"]
+[rows."crate::widgets::TextField, TextArea (background window's selection, colors.text_selection read before colors.selection)"]
 homes = ["colors.selection.unfocused_background", "colors.text_selection.unfocused_background"]
 
 [rows."crate::widgets::TextField, TextArea (caret)"]
