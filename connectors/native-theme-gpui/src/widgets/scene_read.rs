@@ -121,7 +121,7 @@ pub(super) fn scene_shadows(window: &gpui::Window) -> Vec<gpui::Shadow> {
 /// Every path the window's last frame painted, read as [`scene_quads`] reads
 /// the quads: the bounds of the pixels each paints, in device pixels, and
 /// its colour where it is one colour. GPUI Fast only: official GPUI gives a
-/// test no read of its scene's paths (gpui-pre 0.3.12 src/window.rs has
+/// test no read of its scene's paths (gpui 0.3.0 src/window.rs has
 /// `painted_quads` and `painted_underlines` alone). A path's paint is
 /// crate-private on GPUI Fast; `PaintedPath::append_to` hands it out
 /// (gpui-fast 0.1.23 src/scene.rs, `PaintedPath`, `PathPaint`).
