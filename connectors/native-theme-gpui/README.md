@@ -206,6 +206,11 @@ a theme of another name stored it.
   contrast, motion), resolve again and `apply`.
 - `to_theme(&resolved)` builds the gpui-component `Theme` alone, without
   installing it.
+- The body's weight and slant, which gpui-component's `Root` sets neither of,
+  are set on every window's gpui-base `Root` by a plugin `apply` registers,
+  so a text that sets none of its own takes them; a `Root`'s own style wins.
+  `root_text(&resolved)` gives the same refinement, for a `Root` styled
+  without `apply` or made before it.
 - The connector draws the theme it is given. A desktop that states another
   look for an inactive window (KDE's `window_active: false`) has it drawn
   only where the application resolves the theme for that context and calls

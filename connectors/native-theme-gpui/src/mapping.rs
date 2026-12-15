@@ -41,7 +41,7 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{App, Hsla, SharedString, px};
+use gpui::{App, Hsla, SharedString, StyleRefinement, px};
 use gpui_base::ResizableTheme;
 use gpui_base::input::CursorBlink;
 use gpui_component::theme::{Theme as GpuiTheme, ThemeColor, ThemeConfig, ThemeMode};
@@ -1119,6 +1119,10 @@ pub(crate) struct Installed {
     /// Whether the platform shows its focus ring for keyboard focus only,
     /// and the ring has a width.
     pub(crate) keyboard_focus_band: bool,
+    /// [`root_text`], which the root plugin sets on every `Root`; `None`
+    /// where the body's slant is one gpui has none for, which `root_text`
+    /// reports.
+    pub(crate) root_text: Option<StyleRefinement>,
 }
 
 impl fmt::Debug for Installed {
@@ -1153,6 +1157,7 @@ impl Installed {
             tooltip_delay: tooltip_show_delay(r),
             keyboard_focus_band: r.focus_ring.trigger == Some(FocusTrigger::KeyboardOnly)
                 && focus_ring_width(r)? > 0.0,
+            root_text: root_text(r).ok(),
         })
     }
 }
@@ -1415,6 +1420,34 @@ fn text_weight(text: &TextStyle, home: &'static str) -> Mapped<u16> {
 /// [`Unmapped`] where the theme states no body weight.
 pub fn font_weight(r: &ResolvedTheme) -> Mapped<u16> {
     text_weight(&r.typography.body, "typography.body.weight")
+}
+
+/// The body text's weight and slant (`typography.body.weight`, `.style`)
+/// for a window's root, which gpui-component's own `Root` sets neither of:
+/// a text in the window that sets none of its own takes them. A property the
+/// theme leaves unstated is not set, so it stays the toolkit's.
+///
+/// [`apply`] applies it at every render of gpui-base's `Root` through the
+/// connector's root plugin, so it follows a theme change in every window,
+/// and a `Root`'s own style, refined after the plugins', still wins
+/// (gpui-base `src/root.rs`, `Root::render`). It is for an application that
+/// installs through [`to_theme`] without `apply`, or styles a `Root` made
+/// before the first `apply`.
+///
+/// # Errors
+///
+/// [`Unmapped`] where the body's slant is one gpui has none for.
+pub fn root_text(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let body = &r.typography.body;
+    let mut style = StyleRefinement::default();
+    if body.stated.contains(TextStated::WEIGHT) {
+        style.text.font_weight = Some(gpui::FontWeight(f32::from(body.weight)));
+    }
+    if body.stated.contains(TextStated::STYLE) {
+        style.text.font_style =
+            Some(font_style(body.style).ok_or(Unmapped("typography.body.style"))?);
+    }
+    Ok(style)
 }
 
 /// Where the theme gives no body text a label can take its size and weight
