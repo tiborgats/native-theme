@@ -257,8 +257,9 @@ pub(crate) enum Field {
 /// side, and the line of the state `field` is in (`DISABLED` disabled, `FOCUSED` with the focus,
 /// `HOVER` under the pointer, else at rest; the theme's answer for that state) is painted here
 /// side by side over its rect (`native_theme_egui::paint_edges`; 0.8.3 spec, the egui part,
-/// E8). Nothing where `framed` is false, the field in egui's own frame, or where the theme lines
-/// the field alike on every side, which the frame strokes.
+/// E8). Nothing where `framed` is false, the field in egui's own frame, or where the theme does
+/// not line the field at rest on some sides only, by the frames' own test: a line alike on every
+/// side, which the frame strokes, or none.
 pub(crate) fn paint_field_edges(
     ui: &egui::Ui,
     field: &egui::Response,
@@ -273,7 +274,14 @@ pub(crate) fn paint_field_edges(
         Field::Input => r.input.field(state),
         Field::TextArea => r.text_area.field(state),
     };
-    if native_theme_egui::stroke_width_of(&part(S::NONE)).is_some() {
+    // the frames' own test (`input_frame`, `text_area_frame`): a line on some sides only, which
+    // no one `egui::Stroke` holds, so that the frame strokes no side
+    let rest = part(S::NONE);
+    let by_side = native_theme_egui::stroke_width_of(&rest).is_none()
+        && native_theme_egui::edge_strokes_of(&rest)
+            .iter()
+            .any(Option::is_some);
+    if !by_side {
         return;
     }
     let state = if !field.enabled() {
