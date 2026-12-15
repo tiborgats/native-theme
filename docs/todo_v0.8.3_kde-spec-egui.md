@@ -101,9 +101,11 @@ nested immediate viewports keep their parts in the first pass. *Waits for:* noth
 
 Still true: `fonts.rs` installs two faces, from the light theme only, and no cell names another family.
 
-*Built.* For each text style a role cell or a surface reads, the atlas collects family, weight and slant, of both schemes. Those
-equal to the light theme's body keep `FontFamily::Proportional`. Each other one gets a `FontFamily::Name` of ours, and the
-cell's `override_font_id` or `text_styles` entry names it, the switch's label among them.
+*Built.* For each text style a role cell or a surface reads, the atlas collects family, weight and slant, from all four themes
+(each scheme's, for an active window and for one in the background). Those equal to the light theme's body keep
+`FontFamily::Proportional`, and the monospace slot keeps `FontFamily::Monospace` where it equals the light theme's monospace.
+Each other one gets a `FontFamily::Name` of ours, and the cell's `override_font_id` or `text_styles` entry names it; the
+switch's label is among them, and the widgets crate asks `ThemeAtlas::font_family(&TextStyle)` for its family.
 
 - `font_plan_from_system_for(themes: &[&ResolvedTheme]) -> FontPlan` beside today's `font_plan_from_system` for one theme.
   `to_theme` uses all four themes it has.
@@ -111,10 +113,13 @@ cell's `override_font_id` or `text_styles` entry names it, the switch's label am
 - **The public font functions stay as they are.** `window_title_bar_font`, `list_header_font` and `text_role_font` see only a
   `ResolvedTheme`: not whether a face was found, nor whether an atlas is installed. A name nobody bound would be drawn
   as boxes. `ThemeAtlas` gets methods of the same names that take the `egui::Theme` and return the family its provider has, or
-  `Proportional`; the window's title and the table's header (E7) use these.
+  `Proportional`; `ThemeAtlas::role_font_is_italic(theme, role)` says whether the face the role is drawn in still needs the
+  synthetic slant, and the free `role_font_weight` and `role_font_is_italic` stay as they are. The window's title and the
+  table's header (E7) use these.
 
 *Rests on:* `epaint::text::FontProvider::fonts_for_family`, registered once by the plugin with
-`Context::add_font_provider`. Our provider answers for our names only: the widget's face first, then the body's chain.
+`Context::add_font_provider`. Our provider answers for our names only: the widget's face first, then the chain of the family it replaces: the body's,
+for the monospace slot the monospace one.
 
 - It is called while the `Context` is locked, so it never asks the context for the atlas. It has a map of its own,
   which `install` fills before it sets a style.
@@ -122,7 +127,7 @@ cell's `override_font_id` or `text_styles` entry names it, the switch's label am
   loads nothing. So a name is made of every face of its chain, with weight and slant: another face is another name. The map keeps
   the older names, so text that still uses one is drawn.
 - epaint panics on a face it cannot parse (`Family::new`), so the provider hands out only faces `Builder::build` has parsed.
-- The provider's faces count in `widest_glyph`; E1's cap would miss them otherwise.
+- The provider's faces count in `largest_glyph`; E1's cap would miss them otherwise.
 
 *Decided:* a provider, not entries in `FontDefinitions`, because an application's own later `set_fonts` would drop such
 entries and its menus would be drawn as boxes. The reason the old entry gives for waiting is untrue now: an unbound
@@ -130,7 +135,8 @@ family draws boxes by default (`MissingGlyphPolicy::Tofu`) and does not panic.
 
 *Tests:* a menu font of another family is the face the galley uses; a dark variant with another family is drawn in it; a second
 atlas that differs only in the menu's family shows it; the application's `set_fonts` after the install leaves both; the cap
-follows a wide glyph of the menu's face; an installed theme without other families registers nothing new. *Waits for:* E1. **L**
+follows a wide glyph of the menu's face; an installed theme without other families registers nothing new; a dark monospace
+text of another family is drawn in it; a role drawn in an italic face of its own needs no synthetic slant. *Waits for:* E1. **L**
 
 ## E3 — Menus: item, title, frame; tooltip; the drop-down's list
 
@@ -717,12 +723,17 @@ starts on a Sunday and of a February; the keys; each row of the table in both sc
 *Ends:* no row of the three files; it draws K56. Today our `ProgressBar` has no state for "unknown", and egui's `animate` pulses the
 fill and turns an arc at its end.
 
-*Built:* `ProgressBar::busy()`. Where `progress_bar.indeterminate_stripes` is stated, the whole bar is one
-`RectShape::with_texture`: a picture of two bands, each as wide as the field says, tiled with `TextureWrapMode::Repeat`, its `uv`
-moved by one pair per `progress_bar.indeterminate_period_ms` (800), in reading direction. epaint rounds the bar's ends by itself.
-The bands take `progress_bar.fill`'s colour and the field's second one. Without the field it is egui's own animated
-bar, as `animate(true)` draws it today. Reduced motion stops either (§2.5). *Tests:* the `uv` at 0, a quarter and a whole period; the bands'
-width at 1 and 2 pixels per point; still under reduced motion; a known value jumps. *Waits for:* no unit. **S**
+*Built:* `ProgressBar::busy()`, a constructor: a busy bar has no value, and reports none. Where `progress_bar.indeterminate_stripes` is stated, the whole bar is one
+`RectShape::with_texture`: a picture of two bands, each as wide as the field says, tiled with `TextureOptions::NEAREST_REPEAT`,
+its `uv` moved by one pair per `progress_bar.indeterminate_period_ms` (800), in the reading direction of the theme
+(`context.direction`); without a period, or with one of 0 (noted), the bands stand still. epaint rounds the bar's ends by itself.
+The first band takes the fill of `progress_bar.fill(INDETERMINATE)`; the second the field's `color`. The track and its line
+are painted first, the bands over the whole bar (K56), then the line `progress_bar.fill(INDETERMINATE)` states; kde-breeze
+states none. Without the field it is egui's own animated bar at 0, `egui::ProgressBar::new(0.0).animate(true)`, with its
+accessibility value cleared. Reduced motion stops either (§2.5). *Tests:* the `uv` at 0, a quarter and a whole period; the bands'
+width at 1 and 2 pixels per point; still under reduced motion; a known value jumps; the busy bar's node has no numeric value,
+with stripes and without; no line lies over the bands under kde-breeze; from right to left the `uv` moves the other way; a
+period of 0 is a still bar and a note. *Waits for:* no unit. **S**
 
 ## E22 — Group box; what egui has no widget for
 
