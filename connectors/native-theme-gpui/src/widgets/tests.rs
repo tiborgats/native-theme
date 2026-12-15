@@ -4885,6 +4885,27 @@ fn edited_tab_window(
     cx
 }
 
+/// [`edited_tab_window`] with the tab's own focus the global ring once
+/// `edit` is applied: kde-breeze's tab states a line under its label
+/// (kde-more.md K164), which the tab bar does not draw, and the ring's tests
+/// need a ring.
+#[cfg(feature = "gpui-fast")]
+fn ringed_tab_window(
+    cx: &mut TestAppContext,
+    selected: usize,
+    activated: Rc<RefCell<Vec<usize>>>,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> &mut VisualTestContext {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    edited_tab_window(cx, selected, activated, |r| {
+        edit(r);
+        let ring = std::sync::Arc::new(r.focus_ring.clone());
+        r.apply_patch(
+            &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().focus(Some(ring)))),
+        );
+    })
+}
+
 /// The tab Enter activates, which is the focused one, or none.
 fn focused_tab(cx: &mut VisualTestContext, activated: &Rc<RefCell<Vec<usize>>>) -> Option<usize> {
     activated.borrow_mut().clear();
@@ -4969,7 +4990,7 @@ fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Sh
 fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let cx = keyboard_tab_window(cx, 0, activated.clone());
+    let cx = ringed_tab_window(cx, 0, activated.clone(), |_| {});
     let bar = bounds(cx, "native-tab-bar");
     let painted = shadows_over(cx, bar);
     assert!(painted.is_empty(), "no ring at rest: {painted:?}");
@@ -5044,7 +5065,7 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
         painted.len() == 1 && painted.iter().all(|s| s.bounds.contains(&tab.center()))
     };
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let cx = keyboard_tab_window(cx, 0, activated.clone());
+    let cx = ringed_tab_window(cx, 0, activated.clone(), |_| {});
     let bar = bounds(cx, "native-tab-bar");
     focus_next(cx);
     redraw(cx);
@@ -5063,7 +5084,7 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
         "the ring on tab 1 after a mouse move"
     );
 
-    let cx = edited_tab_window(cx, 0, activated, |r| {
+    let cx = ringed_tab_window(cx, 0, activated, |r| {
         r.focus_ring.trigger = Some(FocusTrigger::Always);
     });
     let bar = bounds(cx, "native-tab-bar");
@@ -7767,6 +7788,13 @@ fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
         )))),
         [Unmapped("tab.tab(FOCUSED).focus.corners")]
     );
+    // The global ring, under a tab that states no focus of its own (KDE's
+    // states its focus line, kde-more.md K164).
+    let global = |r: &native_theme::ResolvedTheme| {
+        let mut part = r.tab.tab(WidgetState::FOCUSED);
+        part.stated = native_theme::PartStated::default();
+        TabLook::ring_unmapped(r, &part)
+    };
     let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let width = match r.focus_ring.stroke {
         Stroke::Uniform { width, .. } => width,
@@ -7774,11 +7802,11 @@ fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
     };
     assert!(width > 0.0, "kde-breeze states a ring of one stroke");
     r.focus_ring.offset = -width;
-    assert_eq!(unmapped(&r), []);
+    assert_eq!(global(&r), []);
     r.focus_ring.offset = 0.0;
     r.focus_ring.corners = Some(Corners::uniform(3.0));
     assert_eq!(
-        unmapped(&r),
+        global(&r),
         [
             Unmapped("focus_ring.offset"),
             Unmapped("focus_ring.corners")
