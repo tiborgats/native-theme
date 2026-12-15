@@ -666,13 +666,22 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   box-shadow on `wgpu` and `tiny-skia` alike, through iced's default feature
   `web-colors` (without it `wgpu` blends in linear light and misses by
   more); and a translucent outline with its fill beside it, never under it.
-  It needs the window's scale (`window_scale`): a tree not wrapped, or a
-  scale of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to
-  26 steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow
-  misses by up to 15 steps, since iced 0.14 tells a widget neither the
-  scale nor the scroll's offset in physical pixels. A per-side line where a
-  drawn side meets a rounded corner, and an opacity other than 1, return
-  `Unmapped` from `part_box`.
+  A pixel the box's edge crosses holds the fill and the shadow mixed by the
+  areas they cover in it, as the shadow lies under no part of the box. It
+  needs the window's scale (`window_scale`): a tree not wrapped, or a scale
+  of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 24
+  steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow
+  misses by up to 28 steps (KDE's shadows at 1.25, scrolled by 1, 2, 3 and
+  7 px, the worst at 2), since iced 0.14 tells a widget neither the scale
+  nor the scroll's offset in physical pixels. A shadow whose cells would
+  take more than the painter's cache of 8 MiB is not drawn: `part_box`
+  returns `Unmapped` for one that does at scale 1 (a blur above 144 px),
+  and one that a larger window scale brings past it is left out without a
+  report, since iced gives a widget's drawing no way to report (KDE's
+  window shadow, K6, is drawn up to a scale of 3, its other shadows up to
+  7 and beyond). A per-side
+  line where a drawn side meets a rounded corner, and an opacity other than
+  1, return `Unmapped` from `part_box`.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the

@@ -242,8 +242,13 @@ pub(crate) fn reference_cell(
 /// Every cell [`draw`] hands out for `part` and `layers`, by pixel; each
 /// pixel drawn at most once.
 pub(crate) fn drawn(part: &Shape, layers: &[Layer]) -> HashMap<(i32, i32), Rgba> {
+    drawn_under(part, layers, None)
+}
+
+/// [`drawn`] under a fill of alpha `under`.
+fn drawn_under(part: &Shape, layers: &[Layer], under: Option<f64>) -> HashMap<(i32, i32), Rgba> {
     let mut pixels = HashMap::new();
-    draw(part, layers, |cells| {
+    let done = draw(part, layers, under, |cells| {
         assert!(cells.width > 0 && cells.height > 0, "{cells:?}");
         for y in cells.y..cells.y + cells.height {
             for x in cells.x..cells.x + cells.width {
@@ -252,6 +257,7 @@ pub(crate) fn drawn(part: &Shape, layers: &[Layer]) -> HashMap<(i32, i32), Rgba>
             }
         }
     });
+    assert_eq!(done, Ok(()), "{part:?} not drawn");
     pixels
 }
 
@@ -303,7 +309,18 @@ struct Found {
 /// reference's at the sampled pixels off the box's edge.
 fn compare(case: &Case, at: (f64, f64), size: (f64, f64), scale: f64, found: &mut Found) {
     let (part, layers) = physical(case, at, size, scale);
-    let shadow = reference_of(&part, &layers);
+    // The box as `draw` places it, its edges on the grid ([`GRID`]): at a
+    // pixel of alpha 6 steps beside a hard edge, the straight colour moves
+    // by more than half a step for the 1/2048 px that puts an edge there.
+    let [left, top, right, bottom] = [part.left, part.top, part.right, part.bottom].map(on_grid);
+    let placed = Shape {
+        left,
+        top,
+        right,
+        bottom,
+        ..part
+    };
+    let shadow = reference_of(&placed, &layers);
     let cells = drawn(&part, &layers);
     for (x, y) in sampled(&part, margin(case), scale) {
         let Some(want) = reference_cell(&shadow, &layers, x, y) else {
@@ -379,16 +396,19 @@ fn layout_equals_direct_grid() {
                     let at = (margin(case), margin(case));
                     let (part, layers) = physical(case, at, size, scale);
                     let laid = drawn(&part, &layers);
-                    let fl = part.left.floor();
-                    let ft = part.top.floor();
+                    let [left, top, right, bottom] =
+                        [part.left, part.top, part.right, part.bottom].map(on_grid);
+                    let (fl, ft) = (left.floor(), top.floor());
                     let own = Shape {
-                        left: part.left - fl,
-                        top: part.top - ft,
-                        right: part.right - fl,
-                        bottom: part.bottom - ft,
+                        left: left - fl,
+                        top: top - ft,
+                        right: right - fl,
+                        bottom: bottom - ft,
                         radii: part.radii,
                     };
-                    let grid = Grid::of(&own, &layers);
+                    let grid = Grid::of(&own, &layers, None);
+                    assert!(grid.is_some(), "{}: too large", case.name);
+                    let Some(grid) = grid else { continue };
                     let (fl, ft) = (fl as i32, ft as i32);
                     for y in grid.top..grid.bottom {
                         for x in grid.left..grid.right {
@@ -429,7 +449,7 @@ fn kde_set_fits_the_cache() {
         for case in kde_cases() {
             let at = (margin(&case), margin(&case));
             let (part, layers) = physical(&case, at, (case.width, case.height), scale);
-            draw(&part, &layers, |_| {});
+            assert_eq!(draw(&part, &layers, None, |_| {}), Ok(()));
         }
         println!("KDE's set at {scale}: {} bytes", held().1 - before);
     }
@@ -479,7 +499,7 @@ fn lru_keeps_the_entry_in_use() {
     let mut get = |cache: &mut Cache, key: u64, count: usize| {
         cache.get(vec![key], || {
             made += 1;
-            slices_of(count)
+            Some(slices_of(count))
         });
     };
     get(&mut cache, 1, third);
@@ -487,7 +507,7 @@ fn lru_keeps_the_entry_in_use() {
     get(&mut cache, 1, third);
     get(&mut cache, 3, third);
     let keys = |cache: &Cache| {
-        let mut keys: Vec<u64> = cache.entries.iter().flat_map(|e| e.key.clone()).collect();
+        let mut keys: Vec<u64> = cache.entries.keys().flatten().copied().collect();
         keys.sort_unstable();
         keys
     };
@@ -496,4 +516,232 @@ fn lru_keeps_the_entry_in_use() {
     assert_eq!(keys(&cache), [4], "the entry in use stays");
     get(&mut cache, 4, 1);
     assert_eq!(made, 4, "a kept entry is not computed again");
+}
+
+/// The cache's entries on this thread.
+fn entries() -> usize {
+    CACHE.with(|cache| cache.borrow().entries.len())
+}
+
+/// `x` logical at `scale` as the painter computes it: an `f32` place
+/// times an `f32` scale, in `f64`.
+fn painted(x: i32, scale: f32) -> f64 {
+    f64::from(x as f32) * f64::from(scale)
+}
+
+/// At 1.2 and 1.3 a box 100 wide at each of 1900 whole logical places,
+/// its right edge at 2000 at the most, keys one entry for each place
+/// between two pixels its edges take (5 at 1.2, 10 at 1.3), not one for
+/// each place: the noise of `f32` places is rounded away before the key.
+#[test]
+fn boxes_at_whole_places_share_their_entries() {
+    let case = &kde_cases()[2];
+    for (scale, places) in [(1.2_f32, 5), (1.3, 10)] {
+        let before = entries();
+        let s = f64::from(scale);
+        for x in 0..1900 {
+            let left = painted(x, scale);
+            let part = Shape {
+                left,
+                top: painted(40, scale),
+                right: painted(x + 100, scale),
+                bottom: painted(70, scale),
+                radii: [case.radius * s; 4],
+            };
+            let layers: Vec<Layer> = case
+                .layers
+                .iter()
+                .map(|l| Layer {
+                    offset_y: l.offset_y * s,
+                    ..*l
+                })
+                .collect();
+            assert_eq!(draw(&part, &layers, None, |_| {}), Ok(()));
+        }
+        assert_eq!(entries() - before, places, "at {scale}");
+    }
+}
+
+/// At 1.3 no whole place floors one pixel short over 2000 places, which
+/// the `f32` product alone does at some of them.
+#[test]
+fn no_edge_floors_short_at_one_point_three() {
+    let mut short = 0;
+    for x in 0..2000_i32 {
+        let exact = f64::from((x * 13).div_euclid(10));
+        let v = painted(x, 1.3);
+        short += usize::from(v.floor() < exact);
+        assert_eq!(on_grid(v).floor(), exact, "x = {x}");
+    }
+    println!("the f32 product floors short at {short} of 2000 places");
+    assert!(short > 0, "no noise left to round away");
+}
+
+/// A shadow whose cells exceed the cache's bound is not drawn and nothing
+/// is kept: a blur of 2000 and of 1e9 and an offset of 1e9 at scale 1,
+/// which [`fits`] refuses too, and KDE's popover (K11) at scale 1e6.
+#[test]
+fn a_shadow_past_the_bound_is_not_drawn() {
+    let part = Shape {
+        left: 10.0,
+        top: 10.0,
+        right: 310.0,
+        bottom: 210.0,
+        radii: [5.0; 4],
+    };
+    for layer in [
+        black(0.0, 4.0, 2000.0, 0.0, 0.3),
+        black(0.0, 4.0, 1e9, 0.0, 0.3),
+        black(1e9, 4.0, 4.2, 0.0, 0.3),
+    ] {
+        assert!(!fits(&[layer]), "{layer:?}");
+        let before = entries();
+        let mut emitted = 0;
+        assert_eq!(draw(&part, &[layer], None, |_| emitted += 1), Err(TooLarge));
+        assert_eq!((emitted, entries()), (0, before), "{layer:?}");
+    }
+    let k11 = kde_cases()
+        .into_iter()
+        .find(|case| case.name.starts_with("K11"))
+        .map(|case| case.layers);
+    assert!(k11.as_ref().is_some_and(|layers| fits(layers)));
+    let Some(k11) = k11 else { return };
+    let (huge, layers) = physical(
+        &Case {
+            name: "K11 at 1e6".to_owned(),
+            width: 300.0,
+            height: 200.0,
+            radius: 5.0,
+            layers: k11,
+        },
+        (24.0, 24.0),
+        (300.0, 200.0),
+        1e6,
+    );
+    let mut emitted = 0;
+    assert_eq!(draw(&huge, &layers, None, |_| emitted += 1), Err(TooLarge));
+    assert_eq!(emitted, 0);
+    let (mut fitting, mut over) = (0.0_f64, 2000.0_f64);
+    while over - fitting > 0.5 {
+        let blur = (fitting + over) / 2.0;
+        if fits(&[black(0.0, 0.0, blur, 0.0, 0.3)]) {
+            fitting = blur;
+        } else {
+            over = blur;
+        }
+    }
+    println!("the largest blur that fits at scale 1: {fitting:.1}");
+    for case in kde_cases() {
+        let largest = (4..=40)
+            .map(|quarter| f64::from(quarter) / 4.0)
+            .take_while(|&scale| {
+                let (_, layers) = physical(&case, (0.0, 0.0), (1.0, 1.0), scale);
+                fits(&layers)
+            })
+            .last();
+        println!("{} fits up to scale {largest:?}", case.name);
+    }
+    assert!(fits(&kde_cases()[1].layers), "K6 fits at scale 1");
+}
+
+/// The pixels of the bottom edge's row of KDE's menu (K1) off the grid at
+/// 1.25, away from its corners, under no fill, a fill of alpha 0.5 and an
+/// opaque fill: the cell with the fill laid over it by the share `c` the
+/// box covers equals the area mix within one step: `f·c + a·(1 − c)`
+/// under a fill of alpha `f`, `a·(1 − c)` under none, `a` the reference's
+/// layers uncut there. The reference leaves an edge pixel out, so `a` is
+/// read from a box moved up by 3 px whose layers are moved down by as
+/// much: the same layers, the pixel now outside the box.
+#[test]
+fn edge_pixels_mix_the_fill_and_the_shadow_by_area() {
+    let case = &kde_cases()[0];
+    let scale = 1.25;
+    let at = margin(case);
+    let (part, layers) = physical(case, (at + 0.3, at + 0.7), (case.width, case.height), scale);
+    let row = part.bottom.floor();
+    let c = part.bottom - row;
+    assert!(c > 0.1 && c < 0.9, "the bottom edge crosses its row: {c}");
+    let shift = 3.0;
+    let moved = Shape {
+        top: part.top - shift,
+        bottom: part.bottom - shift,
+        ..part
+    };
+    let moved_layers: Vec<Layer> = layers
+        .iter()
+        .map(|l| Layer {
+            offset_y: l.offset_y + shift,
+            ..*l
+        })
+        .collect();
+    let reference = reference_of(&moved, &moved_layers);
+    let y = row as i32;
+    let xs = (part.left + part.radii[0] + 2.0) as i32..(part.right - part.radii[0] - 2.0) as i32;
+    let mut worst = 0.0_f64;
+    for under in [None, Some(0.5), Some(1.0)] {
+        let cells = drawn_under(&part, &layers, under);
+        for x in xs.clone() {
+            let a = reference_cell(&reference, &moved_layers, x, y).map(|cell| cell[3] / 255.0);
+            assert!(a.is_some(), "({x}, {y}) is outside the moved box");
+            let Some(a) = a else { continue };
+            let drawn = f64::from(cells.get(&(x, y)).copied().unwrap_or(CLEAR)[3]) / 255.0;
+            let (shown, want) = match under {
+                Some(f) => (f * c + drawn * (1.0 - c * f), f * c + a * (1.0 - c)),
+                None => (drawn, a * (1.0 - c)),
+            };
+            let off = (shown - want).abs() * 255.0;
+            worst = worst.max(off);
+            assert!(
+                off <= 1.0,
+                "{under:?} at ({x}, {y}): {shown} against {want}"
+            );
+        }
+    }
+    println!("the edge row within {worst:.3} steps of the area mix");
+}
+
+/// Blurs on each side of [`FINE`], and on to K11's 4.2: each layer's
+/// coverage outside a box of radius 5 at 1, 1.25 and 2 against the
+/// reference's, unrounded; the largest difference is printed, and it lies
+/// far below a step.
+#[test]
+fn blurs_on_each_side_of_fine_meet_the_reference() {
+    let mut worst = 0.0_f64;
+    for blur in [0.03, 0.04, 0.05, 0.06, 0.1, 0.5, 1.0, 2.0, 4.2] {
+        for scale in [1.0, 1.25, 2.0] {
+            let case = Case {
+                name: format!("blur {blur}"),
+                width: 60.0,
+                height: 40.0,
+                radius: 5.0,
+                layers: vec![black(0.0, 1.0, blur, 0.0, 1.0)],
+            };
+            let (part, layers) = physical(&case, (8.3, 8.7), (60.0, 40.0), scale);
+            let reference = reference_of(&part, &layers);
+            let fitted = part.fitted();
+            let casts: Vec<Cast> = layers.iter().map(|l| Cast::of(&fitted, l)).collect();
+            let [left, top, right, bottom] = canvas(&fitted, &casts);
+            let columns: Vec<i32> = (left as i32..right as i32).collect();
+            let rows: Vec<i32> = (top as i32..bottom as i32).collect();
+            for cast in &casts {
+                let coverage = cast.coverage(&columns, &rows);
+                let pixels = rows
+                    .iter()
+                    .flat_map(|&y| columns.iter().map(move |&x| (x, y)));
+                for ((x, y), got) in pixels.zip(coverage) {
+                    if reference.place(x, y) != reference::Place::Outside {
+                        continue;
+                    }
+                    if let Some(want) = reference.alphas(x, y).and_then(|a| a.first().copied()) {
+                        worst = worst.max((got - want).abs());
+                    }
+                }
+            }
+        }
+    }
+    println!(
+        "coverage within {worst:.2e} of the reference's, {:.4} step",
+        worst * 255.0
+    );
+    assert!(worst * 255.0 < 0.01, "{worst}");
 }

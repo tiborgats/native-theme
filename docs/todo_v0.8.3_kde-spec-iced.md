@@ -91,7 +91,10 @@ query, or from a style function's `Background` and `Border` with a part's shadow
 
 - **The shadow's strength.** For each pixel round the box the Gaussian's formula gives every layer's strength: along one axis in
   closed form, across rounded corners summed. The layers are laid over each other into one colour and one alpha, and the part's
-  box, with its rounded corners, is cut out. Inner layers are the same, cut to the inside and painted after the fill. No layer is
+  box, with its rounded corners, is cut out. A pixel the box's edge crosses, which the box covers by a share `c`, holds the
+  outer layers' alpha `a` times `(1 − c) / (1 − c·f)` under a fill of alpha `f`, so that once the fill is laid over it the
+  pixel holds `f·c + a·(1 − c)`, the two mixed by their areas (shared part §4: no shadow under the box); with no fill
+  `a·(1 − c)`, under an opaque fill `a`. Inner layers are the same, cut to the inside and painted after the fill. No layer is
   drawn where the theme states that there is none (the bit `SHADOWS` set and no list). Where it states nothing, a box of ours
   has no shadow, as iced's container.
 - **How it is drawn is decided by the plan's T3,** the first step of this unit, between two ways:
@@ -109,8 +112,10 @@ query, or from a style function's `Background` and `Border` with a part's shadow
     size. It is exact within the reference's reach, since a pixel of an edge away from the corners depends only on its
     distance from that edge.
   - **Where it is kept.** One thread-local cache in the crate (`RefCell`, taken with `try_borrow_mut`; where that fails the
-    patch is computed uncached), keyed by corner radii, layers and the scale's bits, bounded at 8 MiB, least recently used
-    dropped, the entry in use kept. I1's test prints the real size of KDE's set at scales 1, 1.25 and 2; the bound stands
+    patch is computed uncached), keyed by corner radii, layers, the fill's alpha and the box's edges on a grid of 1/1024 px (the
+    scale's noise rounded away), bounded at 8 MiB, least recently used dropped, the entry in use kept. A shadow whose cells
+    alone would exceed the 8 MiB is not drawn: `Unmapped` where it does at scale 1, left out where a larger scale brings it
+    there. I1's test prints the real size of KDE's set at scales 1, 1.25 and 2; the bound stands
     while that is under half of it. A fading shadow (I15) fades over cached geometry, not a new key each frame.
   - **How the painter learns the scale.** iced 0.14 gives a widget none (no accessor on `Renderer`; `Limits`, `Layout` and
     `Shell` are logical; X11 sends no `Rescaled` at the start), so the application supplies it:

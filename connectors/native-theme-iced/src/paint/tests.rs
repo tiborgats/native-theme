@@ -229,11 +229,24 @@ fn shadows_meet_s4_at_each_scale() {
     }
 }
 
+/// The most an unwrapped tree's shadow misses S §4 by at 1.25 and 2, in
+/// steps, over KDE's shadows: the README's *Limits* states it. Measured
+/// 23.5, K6's at 2.
+const UNWRAPPED_MISS: f64 = 24.0;
+
+/// The most a shadow in a scrolled `scrollable` misses S §4 by at 1.25,
+/// in steps, over KDE's shadows and the scroll offsets 1, 2, 3 and 7 (the
+/// three places between two pixels a whole offset takes at 1.25): the
+/// README's *Limits* states it. Measured 27.9, K6's at an offset of 2.
+const SCROLLED_MISS: f64 = 28.0;
+
 /// With no scale, at 1, the shadows meet S §4; at 2 they are the scale-1
-/// picture with every pixel doubled.
+/// picture with every pixel doubled; at 1.25 and 2 they miss by
+/// [`UNWRAPPED_MISS`] at the most.
 #[test]
 fn no_scale_draws_as_for_one() {
     let mut renderer = renderer();
+    let mut worst = 0.0_f64;
     for case in kde_cases() {
         let size = canvas(&case);
         let mut element = window_scale(None, boxed(&case));
@@ -265,8 +278,11 @@ fn no_scale_draws_as_for_one() {
                  {} pixels over one step, {} inside touched",
                 case.name, found.max, found.over, found.inside_touched
             );
+            worst = worst.max(found.max);
         }
     }
+    println!("unwrapped: at most {worst:.3} steps");
+    assert!(worst <= UNWRAPPED_MISS, "{worst} steps");
 }
 
 /// A widget with `content` in place and `floating` in an overlay at its
@@ -503,6 +519,84 @@ fn an_unwrapped_tree_after_a_wrapped_one_gets_one() {
     assert!(!unwrapped.is_empty() && on_grid(&unwrapped, 1.0));
 }
 
+/// A part whose shadow would take more than the cache's bound at scale 1
+/// (a blur of 2000 or 1e9, an offset of 1e9) is `Unmapped` at its home;
+/// one that fits at 1 but not at a window scale of 1e6 draws no shadow
+/// there, and its fill still.
+#[test]
+fn a_shadow_past_the_bound_is_unmapped_or_not_drawn() {
+    let layer = |offset_x: f32, blur: f32| ShadowLayer {
+        offset_x,
+        offset_y: 4.0,
+        blur,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    };
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(1.0, 1.0, 1.0, 1.0));
+    part.stated = PartStated::SHADOWS | PartStated::FILL;
+    for (offset_x, blur) in [(0.0, 2000.0), (0.0, 1e9), (1e9, 4.2)] {
+        part.shadows = Some(Arc::from([layer(offset_x, blur)]));
+        assert_eq!(
+            Look::of(&part, "popover.panel", None).err(),
+            Some(Unmapped("popover.panel")),
+            "offset {offset_x}, blur {blur}"
+        );
+    }
+    part.shadows = Some(Arc::from([layer(0.0, 4.2)]));
+    assert!(quads_of(&part, Some(1.0)).len() > 1, "drawn at 1");
+    let huge = quads_of(&part, Some(1e6));
+    assert_eq!(huge.len(), 1, "the fill alone at 1e6: {}", huge.len());
+}
+
+/// A part box wholly outside the viewport, its shadow's reach included,
+/// draws nothing; one whose shadow alone reaches into it draws.
+#[test]
+fn a_box_outside_the_viewport_draws_nothing() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 4.0,
+        blur: 4.2,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    }]));
+    part.stated = PartStated::SHADOWS;
+    // The quads drawn with the viewport `gap` below the box; the shadow
+    // reaches 14.5 below it.
+    let drawn_below = |gap: f32| -> Mapped<usize> {
+        let content = iced_widget::Space::new().width(100.0).height(40.0);
+        let mut element: Element<'_, (), Theme, Recorder> = part_box(&part, "test", None, content)?;
+        let mut recorder = Recorder::default();
+        let mut tree = Tree::new(&element);
+        let node = element.as_widget_mut().layout(
+            &mut tree,
+            &recorder,
+            &Limits::new(Size::ZERO, Size::new(100.0, 40.0)),
+        );
+        element.as_widget().draw(
+            &tree,
+            &mut recorder,
+            &Theme::Light,
+            &renderer::Style {
+                text_color: Color::BLACK,
+            },
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+            &Rectangle::new(Point::new(0.0, 40.0 + gap), Size::new(100.0, 60.0)),
+        );
+        Ok(recorder.0.len())
+    };
+    assert_eq!(drawn_below(30.0)?, 0, "the viewport far below the box");
+    assert!(
+        drawn_below(2.0)? > 0,
+        "its shadow reaches down into the viewport"
+    );
+    Ok(())
+}
+
 /// A stroke stated on one side alone draws one quad: that side's band.
 #[test]
 fn one_side_draws_one_quad() {
@@ -669,12 +763,14 @@ fn translucent_outline_same_on_both_renderers() {
 
 /// Boxes off the physical grid at 1.25 (spec I1, "not tried yet, so tried
 /// here"): one at logical x = 13, which the painter computes at its
-/// fractional place, and one in a `scrollable` scrolled by 7, whose
-/// translation the painter does not see.
+/// fractional place and which meets S §4, and one in a `scrollable`
+/// scrolled by 1, 2, 3 and 7, whose translation the painter does not see,
+/// which misses by [`SCROLLED_MISS`] at the most.
 #[test]
 fn boxes_off_the_physical_grid() {
     let scale = 1.25_f32;
     let mut renderer = renderer();
+    let mut worst = 0.0_f64;
     for case in kde_cases() {
         let m = margin(&case);
         let size = canvas(&case);
@@ -695,29 +791,35 @@ fn boxes_off_the_physical_grid() {
         let found = check_at(&case, &rgba, f64::from(scale), (13.0, m), wide);
         meets(&found, &format!("{} at x = 13 at 1.25", case.name));
 
-        let column = iced_widget::column![iced_widget::Space::new().height(20.0), boxed(&case)];
-        let hidden = iced_widget::scrollable::Direction::Vertical(
-            iced_widget::scrollable::Scrollbar::hidden(),
-        );
-        // 7 short of its content, so it scrolls by 7 at most.
-        let tall = Size::new(size.width, size.height + 13.0);
-        let scrolled = iced_widget::scrollable(column)
-            .id("scrolled")
-            .direction(hidden)
-            .height(tall.height);
-        let mut element = window_scale(Some(scale), scrolled);
-        let rgba = shot_scrolled(
-            &mut renderer,
-            &mut element,
-            tall,
-            scale,
-            Some(("scrolled", 7.0)),
-        );
-        let found = check_at(&case, &rgba, f64::from(scale), (m, m + 13.0), tall);
-        println!(
-            "{} in a scrollable scrolled by 7 at 1.25: largest difference {:.3} steps, \
-             {} pixels over one step, {} inside touched",
-            case.name, found.max, found.over, found.inside_touched
-        );
+        for offset in [1.0_f32, 2.0, 3.0, 7.0] {
+            let column = iced_widget::column![iced_widget::Space::new().height(20.0), boxed(&case)];
+            let hidden = iced_widget::scrollable::Direction::Vertical(
+                iced_widget::scrollable::Scrollbar::hidden(),
+            );
+            // 7 short of its content, so it scrolls by 7 at most.
+            let tall = Size::new(size.width, size.height + 13.0);
+            let scrolled = iced_widget::scrollable(column)
+                .id("scrolled")
+                .direction(hidden)
+                .height(tall.height);
+            let mut element = window_scale(Some(scale), scrolled);
+            let rgba = shot_scrolled(
+                &mut renderer,
+                &mut element,
+                tall,
+                scale,
+                Some(("scrolled", offset)),
+            );
+            let at = (m, m + 20.0 - f64::from(offset));
+            let found = check_at(&case, &rgba, f64::from(scale), at, tall);
+            println!(
+                "{} in a scrollable scrolled by {offset} at 1.25: largest difference {:.3} \
+                 steps, {} pixels over one step, {} inside touched",
+                case.name, found.max, found.over, found.inside_touched
+            );
+            worst = worst.max(found.max);
+        }
     }
+    println!("scrolled: at most {worst:.3} steps");
+    assert!(worst <= SCROLLED_MISS, "{worst} steps");
 }

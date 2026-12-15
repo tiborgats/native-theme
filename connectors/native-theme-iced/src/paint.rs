@@ -206,11 +206,14 @@ impl Look {
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where a layer is not one the painter draws: a
-/// number not finite, a negative blur, a colour channel outside 0 to 1.
+/// number not finite, a negative blur, a colour channel outside 0 to 1;
+/// or where the layers' cells would take more than the shadow cache's
+/// bound (8 MiB) at scale 1 at some size of the box, whose corners the
+/// drawn box's size bounds ([`shadow::fits`]).
 pub(crate) fn shadows_of(part: &PartStyle, home: &'static str) -> Mapped<Arc<[ShadowLayer]>> {
     match &part.shadows {
         Some(layers) if part.stated.contains(PartStated::SHADOWS) => {
-            if layers.iter().all(drawable) {
+            if layers.iter().all(drawable) && shadow::fits(&physical_layers(layers, 1.0)) {
                 Ok(Arc::clone(layers))
             } else {
                 Err(Unmapped(home))
@@ -370,11 +373,15 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     // shadows' cut-out follows the drawn fill.
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = look.radii.map(|r| r.min(half).max(0.0));
-    let scale = crate::scale::current();
+    let fill = look.fill.filter(|fill| fill.a > 0.0);
+    let under = Under {
+        radii,
+        scale: crate::scale::current(),
+        fill: fill.map(|fill| fill.a),
+    };
     let (inner, outer): (Vec<ShadowLayer>, Vec<ShadowLayer>) =
         look.shadows.iter().partition(|layer| layer.inset);
-    shadows(renderer, bounds, radii, &outer, scale);
-    let fill = look.fill.filter(|fill| fill.a > 0.0);
+    shadows(renderer, bounds, &outer, under);
     let background = |fill: Option<Color>| Background::Color(fill.unwrap_or(Color::TRANSPARENT));
     match &look.line {
         Some(Lines::Uniform {
@@ -405,7 +412,7 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
                 };
                 renderer.fill_quad(quad(body, border), fill);
             }
-            shadows(renderer, bounds, radii, &inner, scale);
+            shadows(renderer, bounds, &inner, under);
             let color = match fill {
                 Some(fill) if !opaque && !look.given => Line {
                     color: *color,
@@ -432,7 +439,7 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
                 };
                 renderer.fill_quad(quad(bounds, border), fill);
             }
-            shadows(renderer, bounds, radii, &inner, scale);
+            shadows(renderer, bounds, &inner, under);
             sides(renderer, bounds, *widths, *colors, *align);
         }
         None => {
@@ -443,7 +450,7 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
                 };
                 renderer.fill_quad(quad(bounds, border), fill);
             }
-            shadows(renderer, bounds, radii, &inner, scale);
+            shadows(renderer, bounds, &inner, under);
         }
     }
 }
@@ -494,28 +501,10 @@ fn sides<Renderer: iced_core::Renderer>(
     }
 }
 
-/// The shadows `layers` of the box `bounds` with corners `radii`, each
-/// rectangle of cells one quad on whole physical pixels at `scale`.
-fn shadows<Renderer: iced_core::Renderer>(
-    renderer: &mut Renderer,
-    bounds: Rectangle,
-    radii: [f32; 4],
-    layers: &[ShadowLayer],
-    scale: f32,
-) {
-    if layers.is_empty() {
-        return;
-    }
-    let s = f64::from(scale);
-    let physical = |v: f32| f64::from(v) * s;
-    let part = Shape {
-        left: physical(bounds.x),
-        top: physical(bounds.y),
-        right: (f64::from(bounds.x) + f64::from(bounds.width)) * s,
-        bottom: (f64::from(bounds.y) + f64::from(bounds.height)) * s,
-        radii: radii.map(physical),
-    };
-    let layers: Vec<shadow::Layer> = layers
+/// `layers` in physical pixels at `scale`, as the shadow module takes them.
+fn physical_layers(layers: &[ShadowLayer], scale: f64) -> Vec<shadow::Layer> {
+    let physical = |v: f32| f64::from(v) * scale;
+    layers
         .iter()
         .map(|layer| shadow::Layer {
             offset_x: physical(layer.offset_x),
@@ -525,9 +514,72 @@ fn shadows<Renderer: iced_core::Renderer>(
             color: [layer.color.r, layer.color.g, layer.color.b, layer.color.a].map(f64::from),
             inset: layer.inset,
         })
-        .collect();
+        .collect()
+}
+
+/// Where [`paint_part`] may draw `look` on `bounds`: the box, grown by the
+/// stroke beyond its edge and by each outer shadow's offset, spread and
+/// blur's reach, and a pixel more for the cells' rounding.
+fn painted_bounds(bounds: Rectangle, look: &Look) -> Rectangle {
+    let stroke = match &look.line {
+        Some(Lines::Uniform { width, align, .. }) => outward(*width, *align),
+        Some(Lines::Sides { widths, align, .. }) => widths
+            .iter()
+            .map(|width| outward(*width, *align))
+            .fold(0.0, f32::max),
+        None => 0.0,
+    };
+    let shadow = look
+        .shadows
+        .iter()
+        .filter(|layer| !layer.inset)
+        .map(|layer| {
+            let blur = (shadow::REACH * f64::from(layer.blur) / 2.0) as f32;
+            layer.offset_x.abs().max(layer.offset_y.abs()) + layer.spread.max(0.0) + blur + 1.0
+        })
+        .fold(0.0, f32::max);
+    grown(bounds, [stroke.max(shadow); 4])
+}
+
+/// What the shadows of a box are drawn with besides their layers.
+#[derive(Clone, Copy, Debug)]
+struct Under {
+    /// The box's corners, as iced draws them.
+    radii: [f32; 4],
+    /// Physical pixels per logical pixel.
+    scale: f32,
+    /// The alpha of the box's fill; `None` where it has none.
+    fill: Option<f32>,
+}
+
+/// The shadows `layers` of the box `bounds` as `under` gives it, each
+/// rectangle of cells one quad on whole physical pixels. A shadow whose
+/// cells would take more than the cache's bound is not drawn
+/// ([`shadow::TooLarge`]); [`shadows_of`] refuses a theme's that does at
+/// every size of the box at scale 1, so only a larger scale reaches it.
+fn shadows<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    layers: &[ShadowLayer],
+    under: Under,
+) {
+    if layers.is_empty() {
+        return;
+    }
+    let Under { radii, scale, fill } = under;
+    let s = f64::from(scale);
+    let physical = |v: f32| f64::from(v) * s;
+    let part = Shape {
+        left: physical(bounds.x),
+        top: physical(bounds.y),
+        right: (f64::from(bounds.x) + f64::from(bounds.width)) * s,
+        bottom: (f64::from(bounds.y) + f64::from(bounds.height)) * s,
+        radii: radii.map(physical),
+    };
+    let layers = physical_layers(layers, s);
     let logical = |v: i32| v as f32 / scale;
-    shadow::draw(&part, &layers, |cells: &Cells| {
+    let fill = fill.map(f64::from);
+    let _not_drawn = shadow::draw(&part, &layers, fill, |cells: &Cells| {
         let [r, g, b, a] = cells.rgba;
         renderer.fill_quad(
             Quad {
@@ -552,7 +604,8 @@ fn shadows<Renderer: iced_core::Renderer>(
 /// Shadows are drawn on the window's physical pixels, which the painter
 /// learns from [`crate::widgets::window_scale`]: wrap each window's `view`
 /// in it. A part whose theme states no shadows draws none, as iced's
-/// container.
+/// container. A shadow whose cells a larger scale brings past the
+/// painter's cache of 8 MiB is not drawn.
 ///
 /// # Errors
 ///
@@ -560,7 +613,8 @@ fn shadows<Renderer: iced_core::Renderer>(
 /// draw: a fill of gradients alone, a stroke whose side is painted in
 /// layers, a per-side stroke meeting a rounded corner, a radius of a kind
 /// iced has no form for, a shadow whose numbers are not finite or whose
-/// blur is negative, or an opacity other than 1.
+/// blur is negative, shadows whose cells take more than the painter's
+/// cache of 8 MiB at scale 1, or an opacity other than 1.
 pub fn part_box<'a, Message, Renderer>(
     part: &PartStyle,
     home: &'static str,
@@ -631,7 +685,10 @@ where
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        paint_part(renderer, layout.bounds(), &self.look);
+        let bounds = layout.bounds();
+        if viewport.intersects(&painted_bounds(bounds, &self.look)) {
+            paint_part(renderer, bounds, &self.look);
+        }
         let style = renderer::Style {
             text_color: self.look.text.unwrap_or(style.text_color),
         };
