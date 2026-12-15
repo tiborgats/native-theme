@@ -272,8 +272,15 @@ pub(crate) fn watch_windows(
                             u32::try_from(period.as_millis()).unwrap_or(super::DEBOUNCE_MS);
                         if timer != 0 {
                             let _ = KillTimer(None, timer);
+                            timer = 0;
                         }
-                        timer = SetTimer(None, 0, period_ms, None);
+                        // Past the longest wait the burst ends here: a timer of
+                        // 0 would wait USER_TIMER_MINIMUM, and its WM_TIMER comes
+                        // only while no posted message waits, so an endless
+                        // stream of events would put it off for ever.
+                        if period_ms != 0 {
+                            timer = SetTimer(None, 0, period_ms, None);
+                        }
                         if timer == 0 {
                             burst_start = None;
                             super::fire(&callback);
