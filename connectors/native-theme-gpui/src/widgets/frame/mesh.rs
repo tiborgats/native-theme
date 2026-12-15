@@ -709,13 +709,27 @@ fn nine_slice(
     let row = |from: i32, to: i32, shift: i32| {
         runs((from..to).map(|x| (x.saturating_sub(shift), field.at(x, ct))))
     };
+    let strips = [
+        column(gy0, ct, 0),
+        column(y_after, gy1, fb),
+        row(gx0, cl, 0),
+        row(x_after, gx1, fr),
+    ];
+    let spent = strips
+        .iter()
+        .map(|strip| strip.len() as f64 * size_of::<Run>() as f64)
+        .sum::<f64>();
+    if spent > budget {
+        return None;
+    }
+    let [top, bottom, left, right] = strips;
     Some(Slices::Nine(Nine {
         cuts,
         corners,
-        top: column(gy0, ct, 0),
-        bottom: column(y_after, gy1, fb),
-        left: row(gx0, cl, 0),
-        right: row(x_after, gx1, fr),
+        top,
+        bottom,
+        left,
+        right,
     }))
 }
 
