@@ -2194,16 +2194,6 @@ pub(crate) fn loaded_in<T>(
     loaded
 }
 
-/// The colour egui letters a selected button in where the theme states no label colour for it:
-/// `role`'s Selected cell's `visuals.selection.stroke`, the scope the widgets crate's button
-/// opens while on; `None` without an installed atlas.
-pub(crate) fn selected_text(ui: &egui::Ui, role: Role) -> Option<egui::Color32> {
-    let modifier = role_modifier(ui, role, RoleVariant::Selected)?;
-    let mut style = (**ui.style()).clone();
-    modifier.apply(&mut style);
-    Some(style.visuals.selection.stroke.color)
-}
-
 /// The height egui gives an icon-only tool button with a `size` tall icon in a `Role::Button`
 /// scope over `ui` ([`tool_button`]), padded by the scope's own `button_padding.y`: the icon
 /// and, above and below it, the padding as egui frames a button, its inner margin whole points,

@@ -16477,19 +16477,20 @@ fn the_side_toggle_notes_a_checked_value_stated_for_its_state_only() -> Result<(
 }
 
 /// The Basic page's Edit switch under macos-tahoe light, a bundled Material icon: checked, its
-/// icon is not the texture it is painted from unchecked at rest, loaded in the resting
+/// icon is not painted as it is unchecked at rest, tinted in the resting
 /// `toolbar.button_icon(NONE).color` #4d4d4d: it takes the colour the rule for `CHECKED`
-/// states, #ffffff (os-probe run 45663039135; macos.rs, `toolbar_checked_icon`). The icon is a
+/// states, #ffffff (os-probe run 45663039135; macos.rs, `toolbar_checked_icon`), the button
+/// tinting the icon loaded white (`Button::image_tint_follows_icon_color`). The icon is a
 /// bundled Material one, so the test needs that set.
 #[cfg(feature = "material-icons")]
 #[test]
-fn the_checked_edit_icon_is_not_loaded_in_the_resting_icon_colour() -> Result<(), String> {
+fn the_checked_edit_icon_is_not_painted_in_the_resting_icon_colour() -> Result<(), String> {
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
     harness.state_mut().settings.icon = IconSetChoice::Material;
     harness.run_steps(SETTLE);
     harness.remove_cursor();
     harness.run_steps(3);
-    let textures = |harness: &Harness<'_, App>| -> Result<Vec<egui::TextureId>, String> {
+    let textures = |harness: &Harness<'_, App>| -> Result<Vec<_>, String> {
         let place = harness
             .state()
             .registry
@@ -16503,7 +16504,7 @@ fn the_checked_edit_icon_is_not_loaded_in_the_resting_icon_colour() -> Result<()
             .iter()
             .filter_map(|clipped| match &clipped.shape {
                 egui::Shape::Rect(r) if place.contains_rect(r.rect) => {
-                    r.brush.as_ref().map(|b| b.fill_texture_id)
+                    r.brush.as_ref().map(|b| (b.fill_texture_id, r.fill))
                 }
                 _ => None,
             })
@@ -16520,7 +16521,7 @@ fn the_checked_edit_icon_is_not_loaded_in_the_resting_icon_colour() -> Result<()
     );
     assert_ne!(
         checked, rest,
-        "the checked Edit icon is loaded in the resting icon colour"
+        "the checked Edit icon is painted in the resting icon colour"
     );
     Ok(())
 }

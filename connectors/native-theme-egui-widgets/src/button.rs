@@ -118,10 +118,12 @@ impl<'a> Button<'a> {
     }
 
     /// Whether an image in the button takes the state's icon colour (`button.icon`, or
-    /// `toolbar.button_icon`) as its tint, where the theme states one. Off by default, as egui's
-    /// own `Button::image_tint_follows_text_color`: egui's tint multiplies, so switch it on only
-    /// for an image of one colour loaded white (`icons::IconKey::tint(Color32::WHITE)` in the
-    /// connector). An image with a tint of its own, not `Color32::WHITE`, keeps it.
+    /// `toolbar.button_icon`) as its tint, where the theme states one, else the colour the
+    /// button letters its label in at the state (egui's own
+    /// `Button::image_tint_follows_text_color`). Off by default, as egui's: egui's tint
+    /// multiplies, so switch it on only for an image of one colour loaded white
+    /// (`icons::IconKey::tint(Color32::WHITE)` in the connector). An image with a tint of its
+    /// own, not `Color32::WHITE`, keeps it.
     pub fn image_tint_follows_icon_color(mut self, follows: bool) -> Self {
         self.image_tint_follows_icon_color = follows;
         self
@@ -167,7 +169,8 @@ impl egui::Widget for Button<'_> {
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
-            let button = egui_button(atoms, kind, selected, false, (small, min_size));
+            let button = egui_button(atoms, kind, selected, false, (small, min_size))
+                .image_tint_follows_text_color(image_tint_follows_icon_color);
             return ui.add_enabled(enabled, button);
         };
         let on = selected == Some(true);
@@ -217,7 +220,10 @@ impl egui::Widget for Button<'_> {
                     }
                 });
             }
-            let mut button = egui_button(atoms, kind, selected, filled_at_rest, (small, min_size));
+            let mut button = egui_button(atoms, kind, selected, filled_at_rest, (small, min_size))
+                .image_tint_follows_text_color(
+                    image_tint_follows_icon_color && look.icon.is_none(),
+                );
             if skips_tab {
                 button = button.sense(egui::Sense::CLICK);
             }

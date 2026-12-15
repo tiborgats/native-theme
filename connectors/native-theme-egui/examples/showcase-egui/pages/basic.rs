@@ -1467,7 +1467,9 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`), drawn in the theme's
 /// `toolbar.button(<state>)` and `.button_label` of the state it is drawn in, with `CHECKED`
 /// while on, each value the theme leaves unstated the toolbar scope's own, which its Widget Info
-/// names while on ([`edit_look`]). Save is disabled, the one that is never enabled, in the toolbar's
+/// names while on ([`edit_look`]), its icon loaded white and tinted by the button in the icon
+/// colour the theme states for the state, else its label's
+/// (`Button::image_tint_follows_icon_color`). Save is disabled, the one that is never enabled, in the toolbar's
 /// Disabled cell ([`demo::disabled_toolbar_button`]), its icon loaded in
 /// `toolbar.button_icon(DISABLED).color` where a rule states it for the state
 /// ([`demo::disabled_tool_icon_color`]); an OS icon theme's is drawn in the disabled colour the
@@ -1556,38 +1558,12 @@ fn icon_buttons(
                 let key = egui::Id::unique(("basic state", id));
                 let was: (bool, bool) = demo::previous_state(ui, key);
                 wrap_before(ui, id);
-                // The icon in the colour the theme states for the state of the switch's
-                // previous response; else, while on, in the colour the switch letters a label in
-                // its place, as the widgets crate's tool button reads it: at rest
-                // `toolbar.button_label(CHECKED).color` where a rule for `CHECKED` states it, in
-                // another state `toolbar.button_label(<state>|CHECKED).color` where the theme
-                // states it for `CHECKED` by either of 0.8.0 spec §2's two queries, else the
-                // resting one ([`edit_look`], with its `button.label(CHECKED).color`); else
-                // egui's selected button's, the toolbar's Selected cell's
-                // `visuals.selection.stroke`; else in the scope's text.
-                let label = r.filter(|_| on).and_then(|r| {
-                    let state = if was.1 {
-                        NtState::HOVER | NtState::PRESSED
-                    } else if was.0 {
-                        NtState::HOVER
-                    } else {
-                        NtState::NONE
-                    };
-                    let rest = native_theme_egui::state_text_color_of(
-                        &r.toolbar.button_label(NtState::CHECKED),
-                    );
-                    let own = r.toolbar.button_label(
-                        native_theme::StyleQuery::new(state | NtState::CHECKED)
-                            .asking(NtState::CHECKED),
-                    );
-                    (rest.is_some() || own.from_state.contains(native_theme::TextStated::COLOR))
-                        .then(|| native_theme_egui::text_color_of(&own))
-                        .flatten()
-                        .or(edit_look(Some(r)).text)
-                        .or_else(|| demo::selected_text(ui, Role::Toolbar))
+                // The icon loaded white and tinted by the switch: in the colour the theme states
+                // for the icon at the state it is drawn in, else the one it letters a label in
+                // there (`Button::image_tint_follows_icon_color`).
+                let image = demo::loaded_in(ui, Some(egui::Color32::WHITE), |ui| {
+                    image_at(ui, IconRole::ActionEdit)
                 });
-                let tint = demo::tool_icon_color(r, was, on).or(label);
-                let image = demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionEdit));
                 let drawn = image.is_some();
                 let kind = if on {
                     "icon button, checked"
@@ -1599,7 +1575,12 @@ fn icon_buttons(
                         Some(image) => image.into_atoms(),
                         None => "Edit".into_atoms(),
                     };
-                    let r = ui.add(ThemedButton::new(atoms).kind(ButtonKind::Tool).selected(on));
+                    let r = ui.add(
+                        ThemedButton::new(atoms)
+                            .kind(ButtonKind::Tool)
+                            .selected(on)
+                            .image_tint_follows_icon_color(true),
+                    );
                     r.widget_info(|| {
                         egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
                     });

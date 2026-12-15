@@ -711,8 +711,9 @@ fn tab_skips_a_tool_button_where_the_theme_says_so() {
 }
 
 /// With `image_tint_follows_icon_color` on, an image loaded white takes the state's icon colour
-/// as its tint, and an image tinted otherwise keeps its tint; with it off, a white image stays
-/// white. The image is a texture of its own, painted as a textured rectangle whose fill is the
+/// as its tint, where the theme states none the colour the button letters its label in (egui's
+/// `image_tint_follows_text_color`), and an image tinted otherwise keeps its tint; with it off, a
+/// white image stays white. The image is a texture of its own, painted as a textured rectangle whose fill is the
 /// tint (`egui/src/widgets/image.rs`, `paint_texture_at`); kde-breeze with an icon colour laid
 /// over its button, as no bundled preset states one.
 #[test]
@@ -747,7 +748,74 @@ fn image_tint_follows_icon_color() -> TestResult {
             .collect();
         assert_eq!(painted, [want], "follows {follows}, tint {tint:?}");
     }
+    // no icon colour stated (kde-breeze's own): a white image takes the label's colour, on and
+    // off, at rest and disabled
+    let plain = NtTheme::preset(Preset::KdeBreeze);
+    assert_eq!(
+        Look::of(&light(&plain), ButtonKind::Tool, S::NONE, &mut Vec::new()).icon,
+        None,
+        "kde-breeze states the tool button's icon colour: the case is not tested"
+    );
+    for (selected, enabled) in [(false, true), (true, true), (true, false)] {
+        let ctx = installed(&plain);
+        let out = pass(&ctx, idle(), |ui| {
+            let image = egui::Image::from_texture(sized).tint(white);
+            ui.add(
+                Button::new((image, "Bold"))
+                    .kind(ButtonKind::Tool)
+                    .selected(selected)
+                    .enabled(enabled)
+                    .image_tint_follows_icon_color(true),
+            );
+        });
+        let painted: Vec<egui::Color32> = rects(&out)
+            .into_iter()
+            .filter(|r| {
+                r.brush
+                    .as_ref()
+                    .is_some_and(|b| b.fill_texture_id == texture)
+            })
+            .map(|r| r.fill)
+            .collect();
+        let label = painted_label(&out, "Bold");
+        assert_ne!(label, Some(white), "the test proves nothing");
+        assert_eq!(
+            painted.first().copied(),
+            label,
+            "on {selected}, enabled {enabled}"
+        );
+    }
     Ok(())
+}
+
+/// A tool button that is off shows its frame at rest where the theme fills a toolbar button at
+/// rest (`toolbar.button(NONE).fill`), in that fill, and none where it does not (kde-breeze's
+/// own): egui hides a frameless button's frame while inactive, which a stated fill keeps.
+#[test]
+fn a_tool_button_filled_at_rest_shows_its_frame() -> TestResult {
+    let fill = egui::Color32::from_rgb(0x30, 0x70, 0xb0);
+    let filled = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.toolbar.rules]]\nstates = []\nbutton.fill = \"#3070b0\"\n",
+    );
+    let plain = NtTheme::preset(Preset::KdeBreeze);
+    for (theme, want) in [(&filled, Some(fill)), (&plain, None)] {
+        let ctx = installed(theme);
+        let (out, shown) = driven(&ctx, Drive::Rest, |ui| {
+            ui.add(Button::new("Bold").kind(ButtonKind::Tool))
+        });
+        let (frame, _) = painted(&out, shown.rect, "Bold");
+        assert_eq!(frame.map(|(fill, _)| fill), want);
+    }
+    Ok(())
+}
+
+/// The colour of the label `text` a pass painted.
+fn painted_label(out: &egui::FullOutput, text: &str) -> Option<egui::Color32> {
+    flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == text => Some(t.fallback_color),
+        _ => None,
+    })
 }
 
 /// A button's node is a `Button` with its label, whether it is enabled, and whether it is on

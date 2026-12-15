@@ -1343,20 +1343,21 @@ pub(crate) const TOOL_ICON_PRESSED: &str = "egui: per call, the colour the icon 
      pressed, in the state of the button's previous response, where stated \
      (demo::tool_icon_color, demo::loaded_in)";
 /// The route of the edit switch's icon colour while on, at rest.
-pub(crate) const EDIT_ICON_CHECKED: &str = "egui: per call, the colour the edit switch's icon \
-     loads in while on, at rest, where stated, a colour stated at rest holding while on, as \
-     egui draws a selected button's image as it loads; else the switch's label colour \
-     (demo::tool_icon_color, demo::loaded_in)";
+pub(crate) const EDIT_ICON_CHECKED: &str = "egui: per call, native-theme-egui-widgets \
+     button::Button tints the edit switch's icon, loaded white, while on at rest in this \
+     colour where stated, a colour stated at rest holding while on, as egui draws a selected \
+     button's image as it is tinted; else in the colour it letters its label in \
+     (Button::image_tint_follows_icon_color, egui's image_tint_follows_text_color)";
 /// The route of the edit switch's icon colour while on under the pointer.
-pub(crate) const EDIT_ICON_HOVER_CHECKED: &str = "egui: per call, the colour the edit switch's \
-     icon loads in while on under the pointer, in the state of its previous response, where \
-     stated, as egui has no treatment of CHECKED for a button's image \
-     (demo::tool_icon_color, demo::loaded_in)";
+pub(crate) const EDIT_ICON_HOVER_CHECKED: &str = "egui: per call, native-theme-egui-widgets \
+     button::Button tints the edit switch's icon, loaded white, while on under the pointer in \
+     this colour where stated, as egui has no treatment of CHECKED for a button's image; else in \
+     the colour it letters its label in (Button::image_tint_follows_icon_color)";
 /// The route of the edit switch's icon colour while on and pressed.
-pub(crate) const EDIT_ICON_PRESSED_CHECKED: &str = "egui: per call, the colour the edit switch's \
-     icon loads in while on and pressed, in the state of its previous response, where stated, \
-     as egui has no treatment of CHECKED for a button's image \
-     (demo::tool_icon_color, demo::loaded_in)";
+pub(crate) const EDIT_ICON_PRESSED_CHECKED: &str = "egui: per call, native-theme-egui-widgets \
+     button::Button tints the edit switch's icon, loaded white, while on and pressed in this \
+     colour where stated, as egui has no treatment of CHECKED for a button's image; else in the \
+     colour it letters its label in (Button::image_tint_follows_icon_color)";
 
 /// The homes of the side-panel toggle's icon's colour, which the chrome loads the icon in per
 /// call from the installed 0.8.0 theme and no `mapping.toml` row holds, each with its route.
@@ -2016,25 +2017,26 @@ pub(crate) const DIALOG_DEFAULT_CORNERS: &str = "egui: per call, where the theme
      rounded as the push button, by the button scope's own (pages::basic::buttons)";
 
 /// The edit switch's icon at rest: [`TOOL_BUTTON_ROUTES`]' line holds only while the switch is
-/// off; while on, `demo::tool_icon_color` reads `CHECKED` and its forms instead.
-pub(crate) const EDIT_ICON_REST: &str = "egui: while the edit switch is off, as the other tool buttons: the \
-     colour the icon loads in at rest, where stated (demo::tool_icon_color, demo::loaded_in); \
-     while it is on (it opens on), toolbar.button_icon(CHECKED)'s colour, the colour stated at \
-     rest where no rule states one for CHECKED, native-theme-egui-widgets button::Button drawing \
-     the image as it loads; where none is stated, the switch's label colour, \
-     toolbar.button_label(<state>|CHECKED).color where stated, else the toolbar scope's selected \
-     text (pages::basic::icon_buttons, demo::selected_text)";
+/// off; while on, the switch reads `CHECKED` and its forms instead.
+pub(crate) const EDIT_ICON_REST: &str = "egui: per call, native-theme-egui-widgets \
+     button::Button tints the edit switch's icon, loaded white, while it is off at rest in this \
+     colour where stated; while it is on (it opens on), in toolbar.button_icon(CHECKED)'s \
+     colour, the colour stated at rest where no rule states one for CHECKED; where none is \
+     stated, in the colour it letters its label in (Button::image_tint_follows_icon_color, \
+     egui's image_tint_follows_text_color; pages::basic::icon_buttons)";
 
 /// The edit switch's icon under the pointer, as [`EDIT_ICON_REST`].
-pub(crate) const EDIT_ICON_HOVER: &str = "egui: while the edit switch is off, the colour the icon loads in \
-     under the pointer, in the state of the button's previous response, where stated \
-     (demo::tool_icon_color, demo::loaded_in); while it is on (it opens on), not drawn: \
+pub(crate) const EDIT_ICON_HOVER: &str = "egui: per call, native-theme-egui-widgets \
+     button::Button tints the edit switch's icon, loaded white, while it is off under the \
+     pointer in this colour where stated, else in the colour it letters its label in \
+     (Button::image_tint_follows_icon_color); while it is on (it opens on), not drawn: \
      toolbar.button_icon(HOVER|CHECKED)'s colour is read instead";
 
 /// The edit switch's icon while pressed, as [`EDIT_ICON_REST`].
-pub(crate) const EDIT_ICON_PRESSED: &str = "egui: while the edit switch is off, the colour the icon loads in \
-     while pressed, in the state of the button's previous response, where stated \
-     (demo::tool_icon_color, demo::loaded_in); while it is on (it opens on), not drawn: \
+pub(crate) const EDIT_ICON_PRESSED: &str = "egui: per call, native-theme-egui-widgets \
+     button::Button tints the edit switch's icon, loaded white, while it is off and pressed in \
+     this colour where stated, else in the colour it letters its label in \
+     (Button::image_tint_follows_icon_color); while it is on (it opens on), not drawn: \
      toolbar.button_icon(PRESSED|CHECKED)'s colour is read instead";
 
 /// Save's fill, the disabled tool button's, in the toolbar's Disabled cell.
