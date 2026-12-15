@@ -31,7 +31,12 @@ pub enum Timing {
     Linear,
     /// A cubic Bézier curve through `(0, 0)`, `(x1, y1)`, `(x2, y2)`, `(1, 1)`.
     CubicBezier(f32, f32, f32, f32),
-    /// A damped spring.
+    /// A damped spring, let go one unit short of its rest at no speed:
+    /// `mass·x″ + damping·x′ + stiffness·x = 0`, read in seconds from the
+    /// transition's start, whatever its `duration_ms`. At `duration_ms` the
+    /// run ends and the look stands at its target, wherever the spring is.
+    /// A theme states there the time its platform ends the spring
+    /// (libadwaita: `estimated-duration`); a shorter one cuts it short.
     Spring {
         /// The mass.
         mass: f32,
