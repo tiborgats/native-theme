@@ -18,7 +18,7 @@ pub use types::{IconData, IconProvider, IconRole, IconSet, RgbaData, icon_name};
 
 mod bundled;
 mod theme_spec;
-mod types;
+pub(crate) mod types;
 
 /// The largest buffer, in bytes, built while decoding an icon from outside
 /// data: a PNG's output buffer, a sprite sheet's frames (`frame_count ×
@@ -297,11 +297,12 @@ pub struct IconColors {
 }
 
 impl IconColors {
-    /// The colours of `theme`'s roles, as KDE's icon loader takes them from
-    /// the palette in the normal state: the text and the background the
+    /// The colours of `theme`'s roles: the text and the background the
     /// window's, the highlight and its text the selection's, the accent its
     /// fill, and the positive, neutral and negative text the standalone
-    /// colours of success, warning and error.
+    /// colours of success, warning and error. Whether KDE's icon loader takes
+    /// the text and the background from the window's colours or the view's
+    /// is not settled; these are the window's.
     #[must_use]
     pub fn from_theme(theme: &ResolvedTheme) -> Self {
         let colors = &theme.colors;
@@ -2870,6 +2871,39 @@ mod load_where_tests {
                 icons,
                 "roles",
                 &[("dialog-error", &svg("roles/dialog-error"))],
+            )
+        })
+    }
+
+    #[test]
+    fn a_role_of_two_names_falls_back_to_its_second() -> std::io::Result<()> {
+        const NAME: &str = "icons::load_where_tests::a_role_of_two_names_falls_back_to_its_second";
+        if in_child() {
+            for (role, wanted) in [
+                (IconRole::StatusCheck, "second/emblem-default"),
+                (IconRole::StatusBusy, "second/content-loading-symbolic"),
+            ] {
+                let loader = || FreedesktopLoader::new(role).theme("second");
+                let loaded = loader().load().expect("second has the role's second name");
+                assert_eq!(title(&loaded).as_deref(), Some(wanted), "{role:?}");
+                let kept = loader()
+                    .load_where(|_| true)
+                    .expect("second has the role's second name");
+                assert_eq!(title(&kept).as_deref(), Some(wanted), "{role:?}");
+            }
+            return Ok(());
+        }
+        run(NAME, Child::kde("second"), |icons| {
+            write_scalable_theme(
+                icons,
+                "second",
+                &[
+                    ("emblem-default", &svg("second/emblem-default")),
+                    (
+                        "content-loading-symbolic",
+                        &svg("second/content-loading-symbolic"),
+                    ),
+                ],
             )
         })
     }
