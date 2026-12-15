@@ -1,7 +1,9 @@
 //! The readers' test cases: the data of 0.7.2's GNOME, Windows and macOS reader tests, each case named,
 //! which the presets' snapshot tests feed to the readers' pure entries
 //! (`portal::snapshot_from_gnome_data`, `windows::snapshot_from_settings`,
-//! `macos::snapshot_from_settings`) and compare with the case's snapshot.
+//! `macos::snapshot_from_settings`) and compare with the case's snapshot. With the private feature
+//! `__reader-cases`, [`reader_cases`] gives each case's theme, and each KDE fixture's, to the
+//! connectors' tests.
 
 use crate::{Color, FontSize, OsFont};
 
@@ -660,4 +662,219 @@ pub(crate) fn macos_cases() -> Vec<(
             Some(Preset::MacosTahoe),
         ),
     ]
+}
+
+/// The theme of a reader's snapshot: its preset (or `pinned`) with its context and settings, as
+/// `Theme::from_system` makes it.
+#[cfg(any(
+    feature = "__reader-cases",
+    all(
+        test,
+        any(feature = "serde", all(target_os = "linux", feature = "kde"))
+    )
+))]
+fn theme_of(
+    snapshot: super::SystemSnapshot,
+    pinned: Option<crate::preset::Preset>,
+) -> crate::preset::Theme {
+    crate::preset::Theme::preset(pinned.unwrap_or(snapshot.preset))
+        .with_context(snapshot.context)
+        .with_system_overrides(snapshot.overrides)
+}
+
+/// The theme of each case of GNOME's (on Linux with `portal`), Windows' and macOS' readers, named
+/// `<reader>: <case>`.
+#[cfg(any(feature = "__reader-cases", all(test, feature = "serde")))]
+fn themes() -> Vec<(String, crate::preset::Theme)> {
+    let mut themes = Vec::new();
+    #[cfg(all(target_os = "linux", feature = "portal"))]
+    themes.extend(gnome_cases().into_iter().map(|(name, data)| {
+        let snapshot = super::portal::snapshot_from_gnome_data(&data);
+        (format!("GNOME: {name}"), theme_of(snapshot, None))
+    }));
+    themes.extend(windows_cases().into_iter().map(|(name, settings)| {
+        let snapshot = super::windows::snapshot_from_settings(&settings);
+        (format!("Windows: {name}"), theme_of(snapshot, None))
+    }));
+    themes.extend(macos_cases().into_iter().map(|(name, settings, pinned)| {
+        let snapshot = super::macos::snapshot_from_settings(&settings);
+        (format!("macOS: {name}"), theme_of(snapshot, pinned))
+    }));
+    themes
+}
+
+/// The kdeglobals files of `tests/fixtures/kde/`, by name.
+#[cfg(all(
+    target_os = "linux",
+    feature = "kde",
+    any(feature = "__reader-cases", test)
+))]
+const KDE_FIXTURES: [&str; 7] = [
+    "breeze-dark",
+    "breeze-light",
+    "custom-accent",
+    "high-dpi",
+    "malformed-values",
+    "minimal",
+    "missing-groups",
+];
+
+/// The folder of the KDE reader's fixtures, `tests/fixtures/kde/`.
+#[cfg(all(
+    target_os = "linux",
+    feature = "kde",
+    any(feature = "__reader-cases", test)
+))]
+fn kde_fixtures() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/kde")
+}
+
+/// The theme of each of [`KDE_FIXTURES`] in `dir`, read through the KDE reader, named
+/// `KDE: <file stem>`; the first file that cannot be read is the error, naming it.
+#[cfg(all(
+    target_os = "linux",
+    feature = "kde",
+    any(feature = "__reader-cases", test)
+))]
+fn kde_themes(dir: &std::path::Path) -> crate::Result<Vec<(String, crate::preset::Theme)>> {
+    KDE_FIXTURES
+        .iter()
+        .map(|name| {
+            let path = dir.join(format!("{name}.ini"));
+            let text = std::fs::read_to_string(&path).map_err(|err| {
+                crate::Error::Io(std::io::Error::new(
+                    err.kind(),
+                    format!("{}: {err}", path.display()),
+                ))
+            })?;
+            let mut ini = crate::kde::create_kde_parser();
+            crate::kde::read_kconfig(&mut ini, &text);
+            let snapshot = super::kde::snapshot_from_kdeglobals(&ini, None, None);
+            Ok((format!("KDE: {name}"), theme_of(snapshot, None)))
+        })
+        .collect()
+}
+
+/// The readers' test cases, each named and its theme: GNOME's (on Linux), Windows' and macOS' reader
+/// cases, then the KDE reader's fixtures (on Linux), `native-theme/tests/fixtures/kde/*.ini`, read
+/// through the KDE reader. A name is `<reader>: <case>`, unique among them.
+///
+/// For the connectors' tests only (feature `__reader-cases`); not part of the API.
+///
+/// # Errors
+///
+/// [`Error::Io`](crate::Error::Io), naming the file, where a KDE fixture cannot be read.
+#[cfg(feature = "__reader-cases")]
+pub fn reader_cases() -> crate::Result<Vec<(String, crate::preset::Theme)>> {
+    #[cfg_attr(not(all(target_os = "linux", feature = "kde")), allow(unused_mut))]
+    let mut cases = themes();
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    cases.extend(kde_themes(&kde_fixtures())?);
+    Ok(cases)
+}
+
+#[cfg(all(
+    test,
+    any(feature = "serde", all(target_os = "linux", feature = "kde"))
+))]
+mod tests {
+    use super::*;
+
+    /// The test data's own count: GNOME's 24 cases (on Linux with `portal`), Windows' 16 and macOS' 19,
+    /// as the presets' snapshot tests count them.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn every_case_of_the_three_readers_gives_a_theme() {
+        let cases = themes();
+        let gnome = if cfg!(all(target_os = "linux", feature = "portal")) {
+            24
+        } else {
+            0
+        };
+        assert_eq!(cases.len(), gnome + 16 + 19);
+        let mut names = std::collections::BTreeSet::new();
+        for (name, theme) in &cases {
+            assert!(names.insert(name.clone()), "two cases named {name}");
+            let _ = theme.resolve_current();
+        }
+        let first = cases.first().map(|(name, _)| name.as_str());
+        if gnome > 0 {
+            assert_eq!(first, Some("GNOME: the default data"));
+        }
+        assert!(names.contains("Windows: light, no shade"));
+        assert!(names.contains("macOS: macOS 15 pinned to macos-tahoe, dark"));
+    }
+
+    /// A case's theme is its reader's snapshot: the snapshot's preset (or the pinned one), context and
+    /// settings.
+    #[cfg(feature = "serde")]
+    #[test]
+    fn a_case_s_theme_is_its_snapshot() {
+        let cases = themes();
+        let Some((_, theme)) = cases
+            .iter()
+            .find(|(name, _)| name == "macOS: macOS 26 pinned to macos-monterey")
+        else {
+            panic!("the pinned macOS case");
+        };
+        let Some((_, settings, _)) = macos_cases()
+            .into_iter()
+            .find(|(name, _, _)| *name == "macOS 26 pinned to macos-monterey")
+        else {
+            panic!("the pinned macOS case's settings");
+        };
+        let snapshot = super::super::macos::snapshot_from_settings(&settings);
+        assert_eq!(theme.preset_id(), crate::Preset::MacosMonterey);
+        assert_eq!(theme.context(), &snapshot.context);
+        assert_eq!(theme.system_overrides(), Some(&snapshot.overrides));
+    }
+
+    /// KDE's cases are the seven kdeglobals files of `tests/fixtures/kde/`, each read through the KDE
+    /// reader, named by its file.
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    #[test]
+    fn kde_s_cases_are_the_seven_fixtures() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = kde_fixtures();
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(&dir)? {
+            let path = entry?.path();
+            if path.extension().is_some_and(|ext| ext == "ini") {
+                files.push(format!(
+                    "KDE: {}",
+                    path.file_stem().and_then(|s| s.to_str()).ok_or("a name")?
+                ));
+            }
+        }
+        files.sort();
+        let cases = kde_themes(&dir)?;
+        let names: Vec<String> = cases.iter().map(|(name, _)| name.clone()).collect();
+        assert_eq!(names, files);
+        assert_eq!(names.len(), 7);
+        for (name, theme) in &cases {
+            assert_eq!(theme.preset_id(), crate::Preset::KdeBreeze, "{name}");
+            let _ = theme.resolve_current();
+        }
+        Ok(())
+    }
+
+    /// A fixture that cannot be read is an error naming its file, not a case left out.
+    #[cfg(all(target_os = "linux", feature = "kde"))]
+    #[test]
+    fn a_missing_kde_fixture_is_an_error() {
+        let dir = std::env::temp_dir().join("native-theme-no-kde-fixtures-here");
+        let Err(err) = kde_themes(&dir) else {
+            panic!("no fixture can be read from {}", dir.display());
+        };
+        assert_eq!(err.kind(), crate::ErrorKind::Io);
+        assert!(err.to_string().contains("breeze-dark.ini"), "{err}");
+    }
+
+    /// With the feature, every case: the three readers' and KDE's.
+    #[cfg(all(target_os = "linux", feature = "__reader-cases"))]
+    #[test]
+    fn reader_cases_gives_every_case() -> Result<(), crate::Error> {
+        let cases = reader_cases()?;
+        assert_eq!(cases.len(), 24 + 16 + 19 + 7);
+        Ok(())
+    }
 }
