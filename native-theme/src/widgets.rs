@@ -15,9 +15,11 @@ use super::color::Color;
 use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
 use super::layout::LayoutMetrics;
+use super::marks::Marks;
 use super::motion::{CaretSpec, MotionTokens, UiTimings};
 use super::preset::Preset;
 use super::query::{ButtonQuery, ListQuery, Scheme, StyleQuery, ThemeContext};
+use super::required::Unstated;
 use super::roles::ColorRoles;
 use super::rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleBuilder, RuleSet, TextProp,
@@ -79,12 +81,12 @@ pub use link::{LinkParts, LinkWidget};
 pub use menu::{MenuParts, MenuWidget};
 pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use popover::PopoverWidget;
-pub use progress_bar::{ProgressBarParts, ProgressBarWidget};
+pub use progress_bar::{ProgressBarParts, ProgressBarWidget, ProgressStripes};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
 pub use separator::SeparatorWidget;
 pub use sidebar::{SidebarParts, SidebarWidget};
 pub use slider::{SliderParts, SliderWidget};
-pub use spinner::SpinnerWidget;
+pub use spinner::{SpinnerKind, SpinnerWidget};
 pub use splitter::{SplitterParts, SplitterWidget};
 pub use status_bar::StatusBarWidget;
 pub use switch::{SwitchParts, SwitchWidget};
@@ -465,6 +467,15 @@ pub struct ListWidget {
     pub origin: WidgetOrigin,
     /// The colour of a table's grid lines.
     pub grid_color: Color,
+    /// Whether a table shows its grid lines; `None` where no source states
+    /// it.
+    pub grid_shown: Option<bool>,
+    /// Whether rows alternate their background; `None` where no source
+    /// states it.
+    pub alternate_rows: Option<bool>,
+    /// Whether a column header's sort arrow points up for an ascending sort;
+    /// `None` where no source states it.
+    pub ascending_arrow_up: Option<bool>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -514,6 +525,9 @@ impl ListWidget {
         Self {
             origin,
             grid_color,
+            grid_shown: None,
+            alternate_rows: None,
+            ascending_arrow_up: None,
             container,
             row,
             highlight,
@@ -600,6 +614,9 @@ impl ListWidget {
 pub struct TooltipWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
+    /// Whether a shown tooltip glides to the next control the pointer moves
+    /// to, instead of jumping there; `None` where no source states it.
+    pub glides: Option<bool>,
     /// The panel.
     pub panel: PartStyle,
     /// The text.
@@ -611,6 +628,7 @@ impl TooltipWidget {
     pub(crate) fn new(origin: WidgetOrigin, panel: PartStyle, text: TextStyle) -> Self {
         Self {
             origin,
+            glides: None,
             panel,
             text,
         }
@@ -633,7 +651,8 @@ impl TooltipWidget {
 /// Produced by [`Theme::resolve`](crate::Theme::resolve) or
 /// [`Theme::resolve_current`](crate::Theme::resolve_current). Holds the
 /// effective `context`, global design tokens (`colors`, `typography`, `icons`,
-/// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`),
+/// `layout`, `timings`, `motion_tokens`, `focus_ring`, `caret`, `elevations`,
+/// `marks`),
 /// `window` chrome, all 27 widgets, and any application custom tokens.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -664,6 +683,11 @@ pub struct ResolvedTheme {
     pub caret: CaretSpec,
     /// The elevation levels, `0..N`, each its shadow layers.
     pub elevations: Arc<[Arc<[ShadowLayer]>]>,
+    /// The shapes of the check mark, the half-checked mark and the arrows.
+    pub marks: Marks,
+    /// The required values the builder calls unstated ([`Self::states`]).
+    #[cfg_attr(feature = "serde", serde(skip))]
+    pub(crate) unstated: Unstated,
     /// The window chrome.
     pub window: WindowChrome,
     /// The push button.

@@ -17,6 +17,10 @@ pub struct SegmentedControlWidget {
     /// The opacity of the whole disabled control drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// The space between adjacent segments, in logical pixels; negative where
+    /// neighbours overlap (-1: they share one line). `None` where no source
+    /// states it.
+    pub segment_gap: Option<f32>,
     pub(crate) track: PartRules,
     pub(crate) segment: PartRules,
     pub(crate) label: TextRules,
@@ -52,6 +56,7 @@ impl SegmentedControlWidget {
             origin,
             separator_width,
             disabled_opacity,
+            segment_gap: None,
             track,
             segment,
             label,

@@ -1,8 +1,9 @@
 //! The dialog (spec §5).
 
 use super::WidgetOrigin;
-use crate::layout::DialogButtonOrder;
-use crate::motion::DialogEntranceStyle;
+use crate::geometry::{Edges, Stroke};
+use crate::layout::{DialogButtonOrder, DialogPlacement};
+use crate::motion::{DialogEntranceStyle, Transition};
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
 /// A dialog window. Its size limits are `panel.min_size` and
@@ -22,6 +23,32 @@ pub struct DialogWidget {
     /// How the dialog moves onto the screen as it opens; `None` where no
     /// source states it.
     pub entrance: Option<DialogEntranceStyle>,
+    /// How far the entrance moves the dialog, in logical pixels; `None` where
+    /// no source states it.
+    pub entrance_distance: Option<f32>,
+    /// The entrance's duration and curve; `None` where no source states it.
+    pub entrance_transition: Option<Transition>,
+    /// Where the dialog is placed; `None` where no source states it (the
+    /// toolkit's own place).
+    pub placement: Option<DialogPlacement>,
+    /// Whether the buttons of the button row (OK, Cancel) carry icons; `None`
+    /// where no source states it.
+    pub button_icons: Option<bool>,
+    /// The padding of the header, which holds the title, in logical pixels.
+    /// Where both it and [`footer_padding`](Self::footer_padding) are stated,
+    /// `panel.padding` is the content's alone; where either is `None`, one
+    /// `panel.padding` goes round the whole dialog.
+    pub header_padding: Option<Edges>,
+    /// The padding of the footer, which holds the button row, in logical
+    /// pixels; as [`header_padding`](Self::header_padding).
+    pub footer_padding: Option<Edges>,
+    /// The line under the header and above the footer, drawn only while the
+    /// content scrolls; `None` where no source states it.
+    pub area_line: Option<Stroke>,
+    /// Whether a dialog that can be dismissed has a close button in its
+    /// title; `None` where no source states it (what the toolkit's own
+    /// dialog does).
+    pub close_button: Option<bool>,
     /// The panel.
     pub panel: PartStyle,
     /// The title.
@@ -53,6 +80,14 @@ impl DialogWidget {
             button_gap,
             button_order,
             entrance,
+            entrance_distance: None,
+            entrance_transition: None,
+            placement: None,
+            button_icons: None,
+            header_padding: None,
+            footer_padding: None,
+            area_line: None,
+            close_button: None,
             panel,
             title,
             body,

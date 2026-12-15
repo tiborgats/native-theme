@@ -91,6 +91,7 @@
     },
     "find_highlight": null,
     "scrim": null,
+    "spelling_error": null,
     "accent": {
       "fill": "#050505",
       "foreground": "#060606",
@@ -197,6 +198,7 @@
       "subpixel_order": null,
       "smoothing": null
     },
+    "composition_underline": null,
     "font_dpi": 96.0,
     "font_whole_pixels": null
   },
@@ -222,6 +224,9 @@
     "border_width": 1.0,
     "border_opacity": 1.0,
     "shadow_enabled": true,
+    "scroll_edge_fade": null,
+    "scroll_chaining": null,
+    "overscroll": null,
     "cursor_size_px": null,
     "cursor_theme": null
   },
@@ -229,6 +234,8 @@
     "tooltip_show_ms": 800,
     "tooltip_hide_ms": null,
     "tooltip_reshow_ms": null,
+    "tooltip_reshow_delay_ms": null,
+    "tooltip_linger_ms": null,
     "double_click_ms": null,
     "drag_threshold_px": null,
     "scrollbar_auto_hide_ms": null,
@@ -266,6 +273,11 @@
     "shape": null
   },
   "elevations": [],
+  "marks": {
+    "check": null,
+    "mixed": null,
+    "arrow": null
+  },
   "window": {
     "origin": "native",
     "caption_layout": null,
@@ -1614,6 +1626,7 @@
   "progress_bar": {
     "origin": "native",
     "indeterminate_period_ms": null,
+    "indeterminate_stripes": null,
     "track": {
       "base": {
         "fill": "#010101",
@@ -1835,6 +1848,10 @@
   "menu": {
     "origin": "native",
     "icon_text_gap": 12.0,
+    "check_style": null,
+    "check_column": null,
+    "submenu_offset": null,
+    "section_label": {},
     "panel": {
       "base": {
         "fill": "#010101"
@@ -1925,6 +1942,9 @@
   "list": {
     "origin": "native",
     "grid_color": "#020202",
+    "grid_shown": null,
+    "alternate_rows": null,
+    "ascending_arrow_up": null,
     "container": {
       "base": {
         "fill": "#010101",
@@ -2062,6 +2082,7 @@
   "sidebar": {
     "origin": "native",
     "item_gap": null,
+    "width": null,
     "container": {
       "base": {
         "fill": "#f3f3f300",
@@ -2152,6 +2173,7 @@
   "toolbar": {
     "origin": "native",
     "item_gap": 0.0,
+    "button_takes_focus": null,
     "bar": {
       "base": {
         "fill": "#010101",
@@ -2372,6 +2394,8 @@
     "origin": "native",
     "arrow_area_width": 38.0,
     "disabled_opacity": 1.0,
+    "row_padding": null,
+    "max_rows": null,
     "field": {
       "base": {
         "fill": "#ffffffb3",
@@ -2473,6 +2497,9 @@
         }
       ]
     },
+    "list": {
+      "base": {}
+    },
     "chevron": {
       "base": {
         "size": 12.0
@@ -2483,6 +2510,7 @@
     "origin": "native",
     "separator_width": 0.0,
     "disabled_opacity": 0.55,
+    "segment_gap": null,
     "track": {
       "base": {
         "fill": "#030303",
@@ -2738,6 +2766,14 @@
     "button_gap": 8.0,
     "button_order": "primary_left",
     "entrance": "scale_fade",
+    "entrance_distance": null,
+    "entrance_transition": null,
+    "placement": null,
+    "button_icons": null,
+    "header_padding": null,
+    "footer_padding": null,
+    "area_line": null,
+    "close_button": null,
     "panel": {
       "fill": "#f3f3f3",
       "stroke": {
@@ -2786,6 +2822,7 @@
   },
   "tooltip": {
     "origin": "native",
+    "glides": null,
     "panel": {
       "fill": "#010101",
       "stroke": {
@@ -2817,10 +2854,12 @@
   },
   "spinner": {
     "origin": "native",
+    "kind": null,
     "color": "#050505",
     "diameter": 32.0,
     "min_diameter": 16.0,
     "stroke_width": 4.0,
+    "room": null,
     "period_ms": null
   },
   "splitter": {

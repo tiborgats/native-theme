@@ -161,6 +161,7 @@ mod color;
 mod error;
 mod geometry;
 mod layout;
+mod marks;
 mod motion;
 mod paint;
 mod palette;
@@ -170,6 +171,7 @@ mod preset;
 mod presets;
 mod query;
 mod reader;
+mod required;
 mod roles;
 mod rules;
 #[cfg(feature = "serde")]
@@ -283,7 +285,11 @@ pub use geometry::{
     StrokeAlign, StrokeSide, Transform,
 };
 pub use icons::{IconSizes, IconThemeSpec};
-pub use layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
+pub use layout::{
+    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    TabIndicatorSide,
+};
+pub use marks::{MarkShape, Marks};
 pub use motion::{
     CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Timing,
     Transition, UiTimings,
@@ -293,8 +299,8 @@ pub use paint::{
 };
 pub use palette::Palette;
 pub use patch::{
-    AccentPatch, ColorPatch, IconPatch, PartPatch, SelectionPatch, StatusPatch, SurfacePatch,
-    TextPatch, ThemePatch, WidgetPatchMap,
+    AccentPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch, SelectionPatch,
+    StatusPatch, SurfacePatch, TextPatch, ThemePatch, WidgetPatchMap,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -319,8 +325,9 @@ pub use reader::{
     KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
     SystemSnapshot, WindowsAccentRamp,
 };
+pub use required::RequiredValue;
 pub use roles::{
-    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
+    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 pub use rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleSelector, RuleSet, TextProp, VariantMatcher,
@@ -342,7 +349,8 @@ pub use widgets::{
 };
 pub use widgets::{
     InputParts, InputWidget, LinkParts, LinkWidget, ProgressBarParts, ProgressBarWidget,
-    SeparatorWidget, SliderParts, SliderWidget, SpinnerWidget, SplitterParts, SplitterWidget,
+    ProgressStripes, SeparatorWidget, SliderParts, SliderWidget, SpinnerKind, SpinnerWidget,
+    SplitterParts, SplitterWidget,
 };
 pub use widgets::{
     MenuBarParts, MenuBarWidget, MenuParts, MenuWidget, SidebarParts, SidebarWidget,

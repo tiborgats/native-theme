@@ -214,6 +214,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics};
+use crate::marks::Marks;
 use crate::motion::{CaretSpec, MotionTokens, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -226,6 +227,7 @@ use crate::query::{
     ButtonVariant, Contrast, Direction, Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsColors, OsFont, SystemOverrides};
+use crate::required::Unstated;
 use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -2947,6 +2949,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         border_width: g.border_width,
         border_opacity: g.border_opacity,
         shadow_enabled: g.shadow_enabled,
+        scroll_edge_fade: None,
+        scroll_chaining: None,
+        overscroll: None,
         cursor_size_px: None,
         cursor_theme: None,
     };
@@ -2981,6 +2986,8 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         ),
         caret: CaretSpec::default(),
         elevations: Arc::from([]),
+        marks: Marks::default(),
+        unstated: Unstated::default(),
         button: button(c, g, &colors, &typography, &layout),
         checkbox: checkbox(c, g, &colors, &typography, &layout),
         radio: radio(c, g, &colors, &typography, &layout),
@@ -3111,6 +3118,7 @@ fn roles(c: &SchemeColors, g: &Generation, palette: Option<&Palette>) -> ColorRo
         ),
         find_highlight: None,
         scrim: None,
+        spelling_error: None,
         accent: AccentColors {
             fill: c.accent,
             foreground: c.accent_foreground,
@@ -3499,6 +3507,7 @@ fn typography(
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: TextRendering::default(),
+        composition_underline: None,
         font_dpi: units.dpi,
         font_whole_pixels: None,
     }
