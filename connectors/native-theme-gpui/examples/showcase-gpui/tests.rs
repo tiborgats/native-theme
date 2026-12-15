@@ -573,6 +573,56 @@ fn the_scroll_area_scrolls_inside_its_frame(cx: &mut TestAppContext) {
     );
 }
 
+/// The Data page's table scrolls under the connector's bars (G6, Q3): where
+/// the theme's bar is no overlay (kde-breeze, its text at scale 2 so that
+/// the five rows overflow), the table is laid out its groove's width
+/// narrower than the box round it, from the box's top, so the bar's strip
+/// stands beside the header and the rows (Qt: `layoutChildren_helper`);
+/// where the bar floats (windows-11, whose 40px rows overflow), the table
+/// takes the whole box and the bar lies over its rows.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for (preset, text_scale) in [("kde-breeze", 2.0), ("windows-11", 1.0)] {
+        use_preset_scaled(&mut cx, &showcase, preset, text_scale);
+        show(&mut cx, &showcase, Page::Data);
+        // The strip follows the last frame's scroll range (`ScrollBars`).
+        for _ in 0..2 {
+            cx.run_until_parked();
+            draw(&mut cx);
+        }
+        let measured = scrollbar_of(&mut cx, &showcase);
+        assert!(
+            matches!(measured, Some((Some(groove), _)) if groove > px(0.)),
+            "{preset}: no 0.8.0 theme is installed, or it states no groove, so nothing was measured"
+        );
+        let Some((Some(groove), overlay)) = measured else {
+            return;
+        };
+        let scrolls = read(&mut cx, &showcase, |this, cx| {
+            let handle = &this.table_state.read(cx).vertical_scroll_handle;
+            gpui_base::ScrollbarHandle::content_size(handle).height
+                > gpui_base::ScrollbarHandle::viewport_bounds(handle)
+                    .size
+                    .height
+        });
+        assert!(
+            scrolls,
+            "{preset}: the table's rows fit, so this proves nothing"
+        );
+        let frame = bounds_of(&mut cx, "data-table-bars");
+        let table = bounds_of(&mut cx, "data-table");
+        let room = if overlay { px(0.) } else { groove };
+        assert_eq!(
+            (table.left(), table.top(), frame.right() - table.right()),
+            (frame.left(), frame.top(), room),
+            "{preset}: the table {table:?} in its box {frame:?} leaves {room:?} for a \
+                 {groove:?} bar (overlay: {overlay})"
+        );
+    }
+}
+
 /// The page body lays gpui-component's `ScrollbarLayer` over its right edge
 /// (setting/page.rs:350-384, scroll/scrollable.rs:19-31) and reserves only the
 /// `px_4` each group's row is wrapped in, inside the list (setting/page.rs:367-371);
@@ -9372,6 +9422,12 @@ fn a_list_or_tree_rows_info_names_the_scrollbar_room_it_keeps(cx: &mut TestAppCo
             )
         };
         for row in ["data-list-row-0", "data-tree-row-1"] {
+            #[cfg(feature = "widgets")]
+            let says = if row.starts_with("data-list") {
+                crate::info::data::LIST_OWN_BAR_ROOM.to_string()
+            } else {
+                says.clone()
+            };
             let info = settle_on(&mut cx, &showcase, row);
             let note = shown_note(info.as_ref(), "right margin");
             assert!(

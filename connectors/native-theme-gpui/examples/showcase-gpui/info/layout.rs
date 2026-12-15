@@ -2118,7 +2118,12 @@ pub fn form(t: &Theme, label_width: Pixels) -> WidgetInfo {
 /// installed, whose scrollbar the connector writes onto gpui-base; its
 /// gutter's geometry line is recorded where `demo::scroll_area` applies the
 /// builder.
-pub fn scroll_area(t: &Theme, styled: bool, items: usize) -> WidgetInfo {
+pub fn scroll_area(t: &Theme, styled: bool, items: usize, native: Option<&NtTheme>) -> WidgetInfo {
+    #[cfg(not(feature = "widgets"))]
+    let native = native.filter(|_| false);
+    if let Some(r) = native {
+        return themed_scroll_area(t, r, items);
+    }
     let info = WidgetInfo::new("Scrollbar")
         .color(claim(
             "track",
@@ -2166,6 +2171,103 @@ pub fn scroll_area(t: &Theme, styled: bool, items: usize) -> WidgetInfo {
             super::rems_text(crate::demo::SCROLL_SAMPLE_PADDING, t)
         ),
     )
+}
+
+/// The scrollable area under the installed 0.8.0 theme `r`, drawn by the
+/// connector's `widgets::scroll_area`; `t` is gpui-component's theme.
+fn themed_scroll_area(t: &Theme, r: &NtTheme, items: usize) -> WidgetInfo {
+    let s = &r.scrollbar;
+    let thumb = |state: WidgetState, home: &'static str| fill_of(&s.thumb(state), home);
+    let room = if s.overlay_mode {
+        "scrollbar.overlay_mode is true: the bar lies over the content, at its right edge (the left right to left)".to_string()
+    } else {
+        "scrollbar.overlay_mode is false: the bar stands in a strip beside the content, the groove's width, while the content is taller than the area; the content is laid out narrower by it, which is the bar's room (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper)".to_string()
+    };
+    WidgetInfo::new("ScrollBar")
+        .instance(
+            "drawn by",
+            "native_theme_gpui::widgets::scroll_area: a div tracking the showcase's handle, in widgets::ScrollBars, in gpui-base's ScrollBounce (native-theme-gpui/widgets/scroll_bar.rs, scroll_area)",
+        )
+        .colors(stated_claim(
+            "track",
+            "scrollbar.track(NONE).fill",
+            fill_of(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "handle",
+            "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+            thumb(WidgetState::UNFOCUSED_VIEW, "scrollbar.thumb(UNFOCUSED_VIEW).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "handle, the pointer on the bar",
+            "scrollbar.thumb(UNFOCUSED_VIEW|HOVER_WITHIN).fill",
+            thumb(
+                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER_WITHIN,
+                "scrollbar.thumb(UNFOCUSED_VIEW|HOVER_WITHIN).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "handle under the pointer",
+            "scrollbar.thumb(UNFOCUSED_VIEW|HOVER).fill",
+            thumb(
+                WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER,
+                "scrollbar.thumb(UNFOCUSED_VIEW|HOVER).fill",
+            ),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "handle held",
+            "scrollbar.thumb(UNFOCUSED_VIEW|PRESSED).fill",
+            thumb(
+                WidgetState::UNFOCUSED_VIEW | WidgetState::PRESSED,
+                "scrollbar.thumb(UNFOCUSED_VIEW|PRESSED).fill",
+            ),
+            "showcase",
+        ))
+        .config(
+            "track and handle",
+            "the track scrollbar.track(NONE; orientation=Vertical), its line on the side the theme states, scrollbar.track(NONE; orientation=Vertical).min_size[0] wide; the handle scrollbar.thumb(NONE; orientation=Vertical).min_size[0] wide, centred, the track's length times the view over the content and at least scrollbar.min_thumb_length long, with no inset off its ends; its corners and pen as scrollbar.thumb states them, its colours mixed over its transition (native-theme-gpui/widgets/scroll_bar.rs, ScrollBar)",
+        )
+        .config("room", room)
+        .config(
+            "focus",
+            "the area is not a focus stop, so its view has no focus: the handle is asked UNFOCUSED_VIEW (native-theme-gpui/widgets/scroll_bar.rs, ScrollBar::focused)",
+        )
+        .instance(
+            "press on the track",
+            "moves the handle's middle to the press, then holds it: a move drags it and it is drawn held until the release, as Qt's bar does (QScrollBar::mousePressEvent; KStyle's SH_ScrollBar_LeftClickAbsolutePosition)",
+        )
+        .config(
+            "wheel",
+            match r.layout.scroll_chaining {
+                Some(false) => "layout.scroll_chaining is false: the wheel stops at the area's end; the page does not move (native-theme-gpui/widgets/wheel.rs, WheelChain)",
+                Some(true) => "layout.scroll_chaining is true: at the area's end the wheel goes on to the page, by gpui-base's chain (gpui-base/scroll_bounce.rs, takes_wheel)",
+                None => "layout.scroll_chaining is unstated: at the area's end the wheel goes on to the page, by gpui-base's chain (gpui-base/scroll_bounce.rs, takes_wheel)",
+            },
+        )
+        .config(
+            "bounce",
+            match r.layout.overscroll {
+                Some(true) => "layout.overscroll is true: the area bounces at its ends (gpui-base/scroll_bounce.rs, ScrollBounce::enabled)",
+                Some(false) => "layout.overscroll is false: the area does not bounce (gpui-base/scroll_bounce.rs, ScrollBounce::enabled)",
+                None => "layout.overscroll is unstated: the area bounces where gpui-base's ScrollBounce does by default, on macOS, iOS and Android (gpui-base/scroll_bounce.rs, ScrollBounce::enabled_by_default)",
+            },
+        )
+        .instance(
+            "content",
+            format!("{items} Labels, each of which reports itself"),
+        )
+        .not_themeable(
+            "content spacing",
+            format!(
+                "{} between the Labels, SCROLL_SAMPLE_GAP, and {} round them, SCROLL_SAMPLE_PADDING: the showcase's own choices rather than a platform's, as the theme states no such column (unstated-sizes spec §3.1)",
+                super::rems_text(crate::demo::SCROLL_SAMPLE_GAP, t),
+                super::rems_text(crate::demo::SCROLL_SAMPLE_PADDING, t)
+            ),
+        )
 }
 
 /// The Layout page's `Settings` sample. Its geometry line is recorded where

@@ -324,6 +324,7 @@ impl Showcase {
                 "layout-scroll-area",
                 px(150.0),
                 20,
+                &self.layout_scroll,
             ))
             .child(demo::heading(
                 ui,

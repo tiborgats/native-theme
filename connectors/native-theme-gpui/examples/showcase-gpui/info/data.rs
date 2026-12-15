@@ -126,6 +126,12 @@ pub fn data_table(
         info.not_themeable("row height", "upstream's Medium 32px: with no native theme installed nothing states list.row(NONE).min_size[1] (sizing.rs, table_row_height)")
             .not_themeable("text", "text_sm, which a Medium cell sets on itself (sizing.rs, table_cell_size)")
     };
+    #[cfg(feature = "widgets")]
+    let info = info.config("scroll bars", if styled {
+        "native_theme_gpui::widgets::ScrollBars round the table, on TableState's vertical_scroll_handle and horizontal_scroll_handle, the table's own turned off (table/data_table.rs, DataTable::scrollbar_visible): the track scrollbar.track(NONE; orientation=…) and the handle scrollbar.thumb(UNFOCUSED_VIEW; orientation=…), HOVER_WITHIN with the pointer on the bar, HOVER on the handle and PRESSED while it is held, the track scrollbar.track(NONE; orientation=Vertical).min_size[0] wide. Where scrollbar.overlay_mode is false each bar stands in a strip beside the table while its handle has something to scroll, the vertical one from the table's top, beside the header (Qt: QAbstractScrollAreaPrivate::layoutChildren_helper), the corner square scrollbar.track(NONE; orientation=Vertical).fill; where it is true each lies over its handle's viewport, the rows below the header (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
+    } else {
+        "native_theme_gpui::widgets::ScrollBars round the table, which with no native theme installed are gpui-base's own Scrollbar over the table (native-theme-gpui/widgets/scroll_bar.rs, ScrollBars)"
+    });
     info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:263-296, focus_style); DataTable::new turns it on (table/data_table.rs:117, 267-274)")
         .instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
@@ -831,6 +837,11 @@ pub fn list(rows: usize, native: Option<&NtTheme>) -> WidgetInfo {
         .instance("rows", format!("{rows}; a click selects one, and each reports itself"))
 }
 
+/// The room a List's row keeps for the scrollbar where the List's bar is
+/// the connector's (`demo::list_with_bars`).
+#[cfg(feature = "widgets")]
+pub const LIST_OWN_BAR_ROOM: &str = "none: the List's bar is native_theme_gpui::widgets::ScrollBars', which stands in a strip of its own beside the rows, the groove's width (scrollbar.track(NONE; orientation=Vertical).min_size[0]), while they are taller than the List and the theme's bar is no overlay (scrollbar.overlay_mode false), and lies over their right end where it is one (demo::list_with_bars)";
+
 /// The room a List's or a Tree's row keeps at its right end for the
 /// scrollbar its view lays over the rows: `gutter`, the groove's width
 /// (`demo::list_gutter`), where a native theme's scrollbar is no overlay.
@@ -855,7 +866,7 @@ fn list_item(
     label: &str,
     state: ListRowState,
     styled: bool,
-    gutter: Option<gpui::Pixels>,
+    room: String,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("ListItem").variant(match state {
         ListRowState::Idle => label.to_string(),
@@ -914,7 +925,7 @@ fn list_item(
     };
     let info = info
         .not_themeable("fill at rest", NO_LIST_FILL)
-        .instance("right margin", scrollbar_room(styled, gutter));
+        .instance("right margin", room);
     // The label is plain text, so it takes the row's own text style: the
     // foreground and text_base ListItem sets (list/list_item.rs:206-207),
     // which geometry::list_item then refines with list.item_label(NONE),
@@ -940,7 +951,8 @@ fn list_item(
 }
 
 /// A row of the List reading `label`, in `state`, keeping `gutter` clear
-/// for the scrollbar.
+/// for the scrollbar; with the `widgets` feature the List's bar is the
+/// connector's, which takes its own room, so the row keeps none.
 pub fn list_row(
     t: &Theme,
     label: &str,
@@ -948,7 +960,14 @@ pub fn list_row(
     styled: bool,
     gutter: Option<gpui::Pixels>,
 ) -> WidgetInfo {
-    let info = list_item(t, label, state, styled, gutter).instance("click", "selects the row");
+    #[cfg(feature = "widgets")]
+    let room = {
+        let _ = gutter;
+        LIST_OWN_BAR_ROOM.to_string()
+    };
+    #[cfg(not(feature = "widgets"))]
+    let room = scrollbar_room(styled, gutter);
+    let info = list_item(t, label, state, styled, room).instance("click", "selects the row");
     if styled
         && matches!(
             state,
@@ -986,7 +1005,7 @@ pub fn tree_row(
     } else {
         ListRowState::Idle
     };
-    list_item(t, label, state, styled, gutter)
+    list_item(t, label, state, styled, scrollbar_room(styled, gutter))
         .not_themeable("right-click", "not followed here: Tree tells the row's builder whether the row is selected and nothing else (gpui-component/tree.rs, Tree::new), and marks a right-clicked row after it is built (gpui-component/tree.rs, RenderOnce for Tree). A right-clicked row paints no hover fill and gains a 1px selection outline, over the selected fill when it is selected (list/list_item.rs, ListItem::render); the showcase's hover text and outline, built before the mark, still show under the pointer")
         .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
 }

@@ -359,6 +359,8 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
+| `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
+| `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining` |
 
 ```rust,no_run
 use gpui_kit::SharedString;
@@ -694,14 +696,20 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `ColorPicker` builds gpui-base's `ColorSwatch` with no focus style). The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
   separator, and draws a splitter's line in the groups `widgets::h_resizable`
-  and `v_resizable` build and in a dock's splits (`widgets::DockSkin`); the
-  roadmap's
+  and `v_resizable` build and in a dock's splits (`widgets::DockSkin`), and
+  the scroll bars round content whose handle the application holds
+  (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
+  `set_scrollbar_renderer`). A `MessageScroller` (its list's handle is
+  private), a `Tree`, a `Command` and `Settings` keep gpui-base's bar, which
+  `apply` themes. The roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)
   lists the changes proposed upstream.
-- **`DataTable` scroll bar width & cell selection:** `DataTable` sizes its
+- **`DataTable` scroll bar width & cell selection:** `DataTable` sizes its own
   scroll bars' box at a fixed 16 px, so a wider groove (21 px under
-  `kde-breeze`) is cut to 16 px with its thumb off centre; an application whose
-  tables matter more narrows the groove to 16 px with a `ThemePatch`. With cell
+  `kde-breeze`) is cut to 16 px with its thumb off centre; turn them off with
+  `DataTable::scrollbar_visible(false, false)` and lay `widgets::ScrollBars`
+  round the table on `TableState`'s `vertical_scroll_handle` and
+  `horizontal_scroll_handle`, which draws them at the theme's width. With cell
   selection on (`cell_selectable`) it paints `table_active` *over* a selected
   cell, which hides the text where the theme's row selection is opaque (every
   bundled preset but `windows-11`): write a translucent `table_active` with
@@ -768,9 +776,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **`widgets::Slider`** lacks what gpui-component's `Slider` has since 0.10.0:
   Page Up and Page Down steps, a numeric `SetValue` from assistive technology,
   and a `Release` event after a key's `Change`.
-- **Scroll bounce** is not mapped: it is a platform behaviour, not theme data.
-  gpui-base bounces by build target (macOS, iOS and Android), never under
-  reduced motion.
+- **Scroll bounce and the wheel's chain** follow `layout.overscroll` and
+  `layout.scroll_chaining` where the theme states them in `widgets::scroll_area`
+  and `widgets::WheelChain` only. Elsewhere gpui-base bounces by build target
+  (macOS, iOS and Android), never under reduced motion, and hands the wheel on
+  at an area's end.
 - **Observer assumptions:** `apply` assumes it owns `gpui_base::Theme` and the
   12 private base-palette fields; loading a theme via `ThemeRegistry` under the
   same display name replaces the connector's colours.

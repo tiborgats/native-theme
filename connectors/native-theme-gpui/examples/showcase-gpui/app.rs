@@ -367,6 +367,9 @@ pub(crate) struct Showcase {
     /// Where the side panel's content is scrolled, where it is taller than
     /// the panel (`support::gutter_scroll`).
     pub(crate) side_panel_scroll: gpui::ScrollHandle,
+    /// Where the Layout page's scroll area sample is scrolled
+    /// (`demo::scroll_area`).
+    pub(crate) layout_scroll: gpui::ScrollHandle,
     /// The inspector, in the side panel, which shows the info the registry
     /// settles on.
     pub(crate) inspector: Entity<Inspector>,
@@ -1476,9 +1479,11 @@ impl Showcase {
         });
         let basic_slider_state = cx.new(|_cx| SliderState::new().default_value(BASIC_SLIDER));
         let basic_textarea = cx.new(|cx| {
-            TextareaState::new(window, cx)
+            let mut state = TextareaState::new(window, cx)
                 .auto_grow(BASIC_TEXTAREA_ROWS, BASIC_TEXTAREA_ROWS)
-                .default_value(BASIC_TEXTAREA_TEXT)
+                .default_value(BASIC_TEXTAREA_TEXT);
+            state.set_scrollbar_renderer(demo::editor_scroll_bar());
+            state
         });
         let basic_number_state =
             cx.new(|cx| InputState::new(window, cx).default_value(BASIC_NUMBER.to_string()));
@@ -1550,6 +1555,7 @@ impl Showcase {
         let input_group_textarea_state = cx.new(|cx| {
             let mut state = TextareaState::new(window, cx).auto_grow(3, 8);
             state.set_placeholder("Describe what the theme should look like…", window, cx);
+            state.set_scrollbar_renderer(demo::editor_scroll_bar());
             state
         });
 
@@ -1865,6 +1871,7 @@ impl Showcase {
                 .language("rust")
                 .default_value(EDITOR_SAMPLE);
             state.lsp_mut().inlay_hint_provider = Some(Rc::new(demo::SampleInlayHints));
+            state.set_scrollbar_renderer(demo::editor_scroll_bar());
             state
         });
         let diff_state =
@@ -1947,6 +1954,7 @@ impl Showcase {
             menus,
             content_scroll: gpui::ScrollHandle::new(),
             side_panel_scroll: gpui::ScrollHandle::new(),
+            layout_scroll: gpui::ScrollHandle::new(),
             inspector,
             panel_look: None,
             _native_theme,

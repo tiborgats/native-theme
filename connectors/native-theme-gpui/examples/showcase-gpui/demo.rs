@@ -81,7 +81,6 @@ use gpui_component::{
     progress::{Progress, ProgressCircle},
     radio::{Radio, RadioGroup},
     rating::Rating,
-    scroll::ScrollableElement as _,
     select::{SearchableVec, Select, SelectState},
     separator::Separator,
     setting::{
@@ -6729,9 +6728,39 @@ pub(crate) fn data_table(
         .with_size(size.unwrap_or_default())
         .when_some(header, DataTable::header_row_height)
         .stripe(true)
-        .bordered(true)
-        .info(ui, id, table_info);
-    refined(table, style.as_ref())
+        .bordered(true);
+    // The connector's scroll bars round the table, on the table's own
+    // handles, in place of gpui-base's, which the table lays in a 16px box
+    // (table/state.rs, TableState): `widgets::ScrollBars`.
+    #[cfg(feature = "widgets")]
+    {
+        let (vertical, horizontal) = {
+            let state = state.read(cx);
+            (
+                state.vertical_scroll_handle.clone(),
+                state.horizontal_scroll_handle.clone(),
+            )
+        };
+        let table = refined(
+            table
+                .scrollbar_visible(false, false)
+                .info(ui, id, table_info),
+            style.as_ref(),
+        )
+        .size_full()
+        .debug_selector(move || id.into());
+        div()
+            .id(SharedString::from(format!("{id}-bars")))
+            .h(height)
+            .debug_selector(move || format!("{id}-bars"))
+            .child(
+                native_theme_gpui::widgets::ScrollBars::new(format!("{id}-scroll-bars"), table)
+                    .vertical(&vertical)
+                    .horizontal(&horizontal),
+            )
+    }
+    #[cfg(not(feature = "widgets"))]
+    refined(table.info(ui, id, table_info), style.as_ref())
         .h(height)
         .debug_selector(move || id.into())
 }
@@ -6971,10 +7000,68 @@ pub(crate) fn list(
         "list",
         &mut list_info,
     )
-    .child(List::new(state))
+    .child(list_with_bars(id, state, cx))
     .info(ui, id, list_info)
     .self_start()
     .debug_selector(move || selector.into())
+}
+
+/// The connector's scroll bars for a text area or the code editor, lying
+/// over the editor's viewport as gpui-base's own do, through gpui-base's
+/// `set_scrollbar_renderer` (input/base/state.rs, InputBaseState); without
+/// the `widgets` feature none, which keeps gpui-base's.
+#[cfg(feature = "widgets")]
+pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRenderer> {
+    use native_theme_gpui::widgets::ScrollBar;
+    Some(Rc::new(|context, _, _| {
+        let vertical = matches!(
+            context.axis(),
+            gpui_base::ScrollbarAxis::Vertical | gpui_base::ScrollbarAxis::Both
+        )
+        .then(|| ScrollBar::vertical(&context));
+        let horizontal = matches!(
+            context.axis(),
+            gpui_base::ScrollbarAxis::Horizontal | gpui_base::ScrollbarAxis::Both
+        )
+        .then(|| ScrollBar::horizontal(&context));
+        div()
+            .size_full()
+            .children(vertical)
+            .children(horizontal)
+            .into_any_element()
+    }))
+}
+
+/// Without the `widgets` feature, gpui-base's own bars.
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn editor_scroll_bar() -> Option<gpui_base::input::EditorScrollbarRenderer> {
+    None
+}
+
+/// The `List` over `state`, with the connector's scroll bar on the list's
+/// own handle in place of gpui-base's (`widgets::ScrollBars`).
+#[cfg(feature = "widgets")]
+fn list_with_bars(
+    id: &'static str,
+    state: &Entity<ListState<SampleListDelegate>>,
+    cx: &App,
+) -> impl IntoElement {
+    let handle = state.read(cx).scroll_handle().clone();
+    native_theme_gpui::widgets::ScrollBars::new(
+        format!("{id}-scroll-bars"),
+        List::new(state).scrollbar_visible(false),
+    )
+    .vertical(&handle)
+}
+
+/// The `List` over `state`, with gpui-base's scroll bar.
+#[cfg(not(feature = "widgets"))]
+fn list_with_bars(
+    _: &'static str,
+    state: &Entity<ListState<SampleListDelegate>>,
+    _: &App,
+) -> impl IntoElement {
+    List::new(state)
 }
 
 /// What a `ListItem` row is marked as.
@@ -7218,6 +7305,17 @@ fn list_gutter(cx: &App) -> Option<Pixels> {
     .flatten()
 }
 
+/// The room a List's row leaves for the scrollbar: none with the `widgets`
+/// feature, where the List's bar is the connector's, which takes a strip of
+/// its own (`list_with_bars`); `list_gutter` without it.
+fn list_row_gutter(cx: &App) -> Option<Pixels> {
+    if cfg!(feature = "widgets") {
+        None
+    } else {
+        list_gutter(cx)
+    }
+}
+
 /// The inner radius of `native_theme_gpui::geometry::list`'s frame under `r`:
 /// `list.container(NONE)`'s corner radius less its stroke width, none below
 /// zero; `None` where the theme states either in no form gpui can take. A
@@ -7321,7 +7419,7 @@ impl RenderOnce for ListRow {
         let state = ListRowState::of(self.selected, self.right_clicked);
         let styled = applies(cx, native_theme_gpui::geometry::list_item);
         let mut row_info =
-            info::data::list_row(cx.theme(), &self.label, state, styled, list_gutter(cx));
+            info::data::list_row(cx.theme(), &self.label, state, styled, list_row_gutter(cx));
         // A selected row's text in `list.item_label(SELECTED).color`, over
         // the list font's colour `native_theme_gpui::geometry::list_item` gives every row:
         // the row refines itself with its style after its own `foreground`
@@ -7399,7 +7497,7 @@ impl RenderOnce for ListRow {
         div()
             .flex()
             .flex_col()
-            .when_some(list_gutter(cx), |row, gutter| row.mr(gutter))
+            .when_some(list_row_gutter(cx), |row, gutter| row.mr(gutter))
             .child(item)
             .info(&self.ui, SharedString::from(id.clone()), row_info)
             .w_full()
@@ -9416,8 +9514,10 @@ pub(crate) const SCROLL_SAMPLE_GAP: Rems = rems(0.5);
 pub(crate) const SCROLL_SAMPLE_PADDING: Rems = rems(0.75);
 
 /// A column of `items` small Labels, each reporting itself, `height` tall in
-/// the showcase's frame, scrolled by gpui-component's scrollbar and kept
-/// clear of it by `geometry::scrollbar_gutter`.
+/// the showcase's frame, scrolled on `handle`: by the connector's
+/// `widgets::scroll_area`, which makes the bar's room itself, or without the
+/// `widgets` feature by gpui-component's scrollbar, kept clear of it by
+/// `geometry::scrollbar_gutter`.
 ///
 /// The frame is a box of its own around the scrolling viewport: framed
 /// itself, the viewport would scroll its border with the content and draw
@@ -9428,35 +9528,54 @@ pub(crate) fn scroll_area(
     id: &'static str,
     height: Pixels,
     items: usize,
+    handle: &gpui::ScrollHandle,
 ) -> Stateful<Div> {
     // Whether the connector wrote the installed 0.8.0 theme's scroll bar onto
     // gpui-base (`native_theme_gpui::base_layer::scrollbar_geometry`).
     let styled = applies(cx, native_theme_gpui::base_layer::scrollbar_geometry);
-    let mut area_info = info::layout::scroll_area(cx.theme(), styled, items);
-    let viewport = native_info(
+    let area_info = info::layout::scroll_area(cx.theme(), styled, items, resolved(cx));
+    let column = v_flex()
+        .gap(SCROLL_SAMPLE_GAP)
+        .p(SCROLL_SAMPLE_PADDING)
+        .children((1..=items).map(|n| {
+            label(
+                ui,
+                cx,
+                format!("{id}-item-{n}"),
+                format!("Scrollable item #{n} - demonstrates scrollbar theming"),
+            )
+        }));
+    #[cfg(feature = "widgets")]
+    let viewport = {
         div()
             .id(SharedString::from(format!("{id}-viewport")))
             .size_full()
             .debug_selector(move || format!("{id}-viewport"))
-            .overflow_y_scrollbar(),
-        cx,
-        native_theme_gpui::geometry::scrollbar_gutter,
-        "scrollbar_gutter",
-        &mut area_info,
-    )
-    .child(
-        v_flex()
-            .gap(SCROLL_SAMPLE_GAP)
-            .p(SCROLL_SAMPLE_PADDING)
-            .children((1..=items).map(|n| {
-                label(
-                    ui,
-                    cx,
-                    format!("{id}-item-{n}"),
-                    format!("Scrollable item #{n} - demonstrates scrollbar theming"),
-                )
-            })),
-    );
+            .child(native_theme_gpui::widgets::scroll_area(
+                SharedString::from(format!("{id}-area")),
+                handle,
+                column,
+            ))
+    };
+    #[cfg(not(feature = "widgets"))]
+    let (viewport, area_info) = {
+        use gpui_component::scroll::ScrollableElement as _;
+        let _ = handle;
+        let mut area_info = area_info;
+        let viewport = native_info(
+            div()
+                .id(SharedString::from(format!("{id}-viewport")))
+                .size_full()
+                .debug_selector(move || format!("{id}-viewport"))
+                .overflow_y_scrollbar(),
+            cx,
+            native_theme_gpui::geometry::scrollbar_gutter,
+            "scrollbar_gutter",
+            &mut area_info,
+        )
+        .child(column);
+        (viewport, area_info)
+    };
     div()
         .h(height)
         .w_full()
