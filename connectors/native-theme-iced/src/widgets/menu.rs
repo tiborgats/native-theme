@@ -1336,7 +1336,12 @@ where
             match submenu {
                 Some(entries) => Item::with_menu(
                     widget,
-                    menu_of(look, entries, submenu_offset, (depth + 1, spots)),
+                    menu_of(
+                        look,
+                        entries,
+                        submenu_offset,
+                        (depth.saturating_add(1), spots),
+                    ),
                 ),
                 None => Item::new(widget),
             }
@@ -1768,22 +1773,24 @@ impl<Message, Renderer> Delayed<'_, Message, Renderer> {
                 self.wait.released = Some(release);
                 false
             }
-            Event::Window(window::Event::RedrawRequested(now)) => match since {
-                Some(since) if *now >= since + self.delay => {
-                    self.wait.resting = None;
-                    self.wait.released = Some(release);
-                    false
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                let start = match since {
+                    Some(since) if now.saturating_duration_since(since) >= self.delay => {
+                        self.wait.resting = None;
+                        self.wait.released = Some(release);
+                        return false;
+                    }
+                    Some(since) => since,
+                    None => {
+                        self.wait.resting = Some((spot.bounds, Some(*now)));
+                        *now
+                    }
+                };
+                if let Some(at) = start.checked_add(self.delay) {
+                    shell.request_redraw_at(at);
                 }
-                Some(since) => {
-                    shell.request_redraw_at(since + self.delay);
-                    true
-                }
-                None => {
-                    self.wait.resting = Some((spot.bounds, Some(*now)));
-                    shell.request_redraw_at(*now + self.delay);
-                    true
-                }
-            },
+                true
+            }
             _ => {
                 if since.is_none() {
                     self.wait.resting = Some((spot.bounds, None));

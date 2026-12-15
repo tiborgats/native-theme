@@ -229,6 +229,21 @@ let controls: Column<'_, Message> = column![
 - `widgets::number_arrows` (feature `iced_aw`) — `iced_aw`'s `NumberInput`
   with `marks.arrow` up and down at its step buttons, in the field's text
   colour, in place of its font's letters.
+- `widgets::menu` (feature `iced_aw`: `Entry`, `CheckKind`, `separator`,
+  `section`, `panel`, `bar`, `style`) — `iced_aw`'s `Menu` and `MenuBar`
+  with rows, separators and headings of the connector's own: a row draws
+  `menu.item` and its label, shortcut, icon and submenu arrow as they are
+  stated at rest, hovered, pressed and disabled, a check box or radio
+  button in `menu.check_column` (the mark alone where `menu.check_style`
+  says so), its text at `menu.label_inset` in a menu with no icon, the
+  arrow centred in `menu.arrow_column`; every row is as wide as the
+  widest, the panel's padding and line round them, and the last entry
+  paints the panel's shadow. `bar` draws its titles in `menu_bar.item` and
+  `item_label`, the open one as such while the pointer is away, none a Tab
+  stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
+  under the pointer. `panel` alone lies under its title's foot; pair it
+  with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
+  theme's. `Entry::id` names an entry to an operation.
 - `radio` — draws `radio.dot` at its exact theme diameter and `radio.indicator`
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
@@ -795,9 +810,18 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `SelectionList` row's highlight is a square, unframed quad; iced's menu
   `Style` has one radius for both the popup and its highlighted row, and
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
-  neither iced's nor `iced_aw`'s menu style has a shortcut colour, so an
-  application gives its shortcut `Text` `menu.shortcut(NONE).color` itself,
-  as the showcase does;
+  neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled
+  label, a separator or a bar title's colour: the rows of `widgets::menu`
+  draw them, and under `DrawPath::Backdrop` (an application's own bar) the
+  open path's row is still `iced_aw`'s `path` quad. In `widgets::menu`, a
+  submenu's first row lies level with the row that opened it, whatever
+  `menu.submenu_offset`'s second number states (`iced_aw`'s `Menu` has one
+  offset); a menu taller than its window, which `iced_aw` cuts to a slice
+  and scrolls inside a panel that stays, is drawn without the theme's
+  shadow; only `bar` waits before it opens a submenu, a `panel` in an
+  application's own bar opens it at once; a bar title at rest takes
+  `menu.item_label(NONE)`'s colour where `menu_bar.item_label(NONE)` states
+  none;
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
