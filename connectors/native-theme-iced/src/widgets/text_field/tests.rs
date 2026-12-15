@@ -387,9 +387,15 @@ fn selected_text_in_two_colours() -> TestResult {
 /// `colors.caret`.
 #[test]
 fn caret_follows_blink_at_given_times() -> TestResult {
-    let r = kde();
-    let look = text_look(&r)?;
-    let mut window = Window::new(ours(&r, "", |f| f)?, SIZE)?;
+    caret_at_times(&kde(), &[(250, true), (750, false), (1250, true)])
+}
+
+/// Whether the field focused under `r` shows its caret, in `colors.caret`
+/// on each of the `caret.width` columns from the text's start (and not on
+/// the next), at each of `times` (ms after it gained the focus).
+fn caret_at_times(r: &ResolvedTheme, times: &[(u64, bool)]) -> TestResult {
+    let look = text_look(r)?;
+    let mut window = Window::new(ours(r, "", |f| f)?, SIZE)?;
     window.focus(ID);
     let changed = state_of::<State<Paragraph>>(&window.tree)
         .ok_or("no state")?
@@ -401,17 +407,45 @@ fn caret_follows_blink_at_given_times() -> TestResult {
         .bounds();
     let (x, y) = (text.x.floor() as u32, (text.y + text.height / 2.0) as u32);
     let caret = look.caret.into_rgba8();
-    for (ms, shown) in [(250, true), (750, false), (1250, true)] {
+    let wide = look.caret_width.round() as u32;
+    for &(ms, shown) in times {
         let _ = window.redraw_at(changed + Duration::from_millis(ms));
         let shot = window.shot(1.0);
-        let pixel = window.pixel(&shot, 1.0, x, y).ok_or("outside the shot")?;
-        assert_eq!(
-            pixel == [caret[0], caret[1], caret[2]],
-            shown,
-            "at {ms} ms: {pixel:?}"
-        );
+        for column in x..x.saturating_add(wide.max(1)) {
+            let pixel = window.pixel(&shot, 1.0, column, y).ok_or("outside")?;
+            assert_eq!(
+                pixel == [caret[0], caret[1], caret[2]],
+                shown,
+                "at {ms} ms, column {column}: {pixel:?}"
+            );
+        }
+        let past = window.pixel(&shot, 1.0, x.saturating_add(wide.max(1)), y);
+        assert_ne!(past, Some([caret[0], caret[1], caret[2]]), "at {ms} ms");
     }
     Ok(())
+}
+
+/// A blink of 300 ms on and 700 off: hidden at 400 ms, where iced's own
+/// (500 on, 500 off) shows it; and a blink of KDE's 500 and 500 that stops
+/// after 1000 ms: shown for good at 1750, where iced's hides it.
+#[test]
+fn caret_follows_the_themes_blink_where_iceds_differs() -> TestResult {
+    let mut r = kde();
+    r.caret.blink_on_ms = Some(300);
+    r.caret.blink_off_ms = Some(700);
+    caret_at_times(&r, &[(100, true), (400, false), (1100, true)])?;
+    let mut r = kde();
+    r.caret.blink_timeout_ms = Some(1000);
+    caret_at_times(&r, &[(750, false), (1750, true)])
+}
+
+/// A caret `caret.width` 2 wide: both columns in `colors.caret`, the next
+/// not.
+#[test]
+fn caret_is_as_wide_as_the_theme_states() -> TestResult {
+    let mut r = kde();
+    r.caret.width = Some(2.0);
+    caret_at_times(&r, &[(250, true), (750, false)])
 }
 
 /// A field scrolled to its end: a click a quarter into a letter's drawn
