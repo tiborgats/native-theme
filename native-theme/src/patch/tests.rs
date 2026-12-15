@@ -1071,6 +1071,26 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     assert_eq!(theme.list.icon_size, base.list.icon_size);
 }
 
+/// `spacing_scale` scales a side bar item's icon inset, icon-to-text gap and icon room, as the
+/// list's, and leaves a colour combo box's swatch, a control's own sizes (S §2).
+#[test]
+fn spacing_scale_scales_the_side_bar_s_icon_lengths_and_not_the_swatch() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let sidebar = &base.sidebar;
+    for (before, after) in [
+        (sidebar.icon_inset, theme.sidebar.icon_inset),
+        (sidebar.icon_text_gap, theme.sidebar.icon_text_gap),
+        (sidebar.icon_room, theme.sidebar.icon_room),
+    ] {
+        let before = before.ok_or("kde-breeze states the side bar's icon lengths")?;
+        assert_eq!(after, Some(before * SCALE));
+    }
+    assert!(base.combo_box.swatch.is_some());
+    assert_eq!(theme.combo_box.swatch, base.combo_box.swatch);
+    Ok(())
+}
+
 /// `spacing_scale` scales the gap before a sorted header's arrow, as the list's other gaps, and
 /// leaves the combo box list's negative margin as it is: it stands for a line's width, as a
 /// negative padding does (S §2).

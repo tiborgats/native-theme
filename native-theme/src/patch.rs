@@ -42,9 +42,9 @@ use super::style::{
 use super::typography::Typography;
 use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
-    ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget, PopoverWidget,
-    ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
+    ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
+    ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget,
+    PopoverWidget, ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
     SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
     TooltipWidget,
@@ -1212,6 +1212,7 @@ widget_patch! {
             icon_size: f32 => size,
             icon_room: f32 => size,
             sort_arrow_gap: f32 => size,
+            header_align: TitleAlign => none,
         }
     }
 }
@@ -1226,7 +1227,13 @@ widget_patch! {
             section_header: TextPatch,
         }
         set {}
-        opt { item_gap: f32 => size, width: f32 => size }
+        opt {
+            item_gap: f32 => size,
+            width: f32 => size,
+            icon_inset: f32 => size,
+            icon_text_gap: f32 => size,
+            icon_room: f32 => size,
+        }
     }
 }
 
@@ -1261,6 +1268,7 @@ widget_patch! {
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
             max_rows: u32 => positive,
+            swatch: ColorSwatch => swatch,
         }
     }
 }
@@ -1646,6 +1654,12 @@ impl Finite for ProgressStripes {
 impl Finite for MenuSection {
     fn all_finite(&self) -> bool {
         self.padding.all_finite() && self.min_height.is_finite() && self.gap.is_finite()
+    }
+}
+
+impl Finite for ColorSwatch {
+    fn all_finite(&self) -> bool {
+        self.field_inset.all_finite() && self.row_inset.is_finite() && self.radius.is_finite()
     }
 }
 
@@ -2179,6 +2193,9 @@ impl Rescale {
         self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_room);
         self.optional_gap(&mut theme.list.sort_arrow_gap);
+        self.optional_gap(&mut theme.sidebar.icon_inset);
+        self.optional_gap(&mut theme.sidebar.icon_text_gap);
+        self.optional_gap(&mut theme.sidebar.icon_room);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
@@ -2741,9 +2758,9 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape,
-        MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration,
-        Timing, Transform, Transition,
+        Color, ColorSwatch, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop,
+        MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke,
+        TextDecoration, Timing, Transform, Transition,
     };
     use std::sync::Arc;
 
@@ -3008,6 +3025,14 @@ pub(crate) mod check {
         padding(&format!("{path}.padding"), &value.padding)?;
         size(&format!("{path}.min_height"), &value.min_height)?;
         size(&format!("{path}.gap"), &value.gap)
+    }
+
+    /// A colour combo box's swatch: its field inset finite, which may be
+    /// negative, its row inset and radius sizes.
+    pub(super) fn swatch(path: &str, value: &ColorSwatch) -> Result<(), Error> {
+        edges(&format!("{path}.field_inset"), &value.field_inset, finite)?;
+        size(&format!("{path}.row_inset"), &value.row_inset)?;
+        size(&format!("{path}.radius"), &value.radius)
     }
 
     /// A text decoration: its colour and thickness, where stated.

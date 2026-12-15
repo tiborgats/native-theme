@@ -48,8 +48,16 @@ const MIN_CONTRAST: f32 = 3.0;
 const ACCENT: Color = Color::rgb(0.2, 0.4, 0.8);
 
 /// Path segments of the numbers that may be negative: offsets and spreads,
-/// and the gap between segments (KDE spec §2, "Negative ones").
-const SIGNED: &[&str] = &["offset", "spread", "letter_spacing", "angle", "segment_gap"];
+/// the gap between segments and a colour swatch's field inset (KDE spec §2,
+/// "Negative ones").
+const SIGNED: &[&str] = &[
+    "offset",
+    "spread",
+    "letter_spacing",
+    "angle",
+    "segment_gap",
+    "field_inset",
+];
 
 /// The parts whose padding and margin may be negative (KDE spec §2,
 /// "Negative ones").

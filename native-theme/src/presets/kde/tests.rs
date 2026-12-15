@@ -829,20 +829,57 @@ fn asked_about_disabled_the_disabled_checked_indicators_state_their_frame() {
     }
 }
 
+/// kde-more.md K167 (measured 2026-12-15, KPageView's page list): a side bar's rows are a framed
+/// list's, drawn by the same `drawPanelItemViewItemPrimitive`: in every state the item's fill,
+/// line and transition are `list.highlight`'s, so a hovered one without the focus is the list's
+/// #ecf5fb / #16232b in a line #cce5f7 / #1a3a4b (tested on the list); without the focus the
+/// selected row is the Inactive Highlight #c2e0f5 / #1b4155 lettered in the view's text #232629 /
+/// #fcfcfc; a hovered selected item is lighter (L3), its label the selected one's.
 #[test]
-fn a_hovered_selected_sidebar_item_is_the_selected_item() {
-    for theme in both_schemes() {
+fn a_sidebar_item_draws_as_a_list_row() {
+    for (theme, (selected_unfocused, text)) in both_schemes()
+        .iter()
+        .zip([(0xc2e0f5, 0x232629), (0x1b4155, 0xfcfcfc)])
+    {
         let scheme = theme.context.scheme;
-        let selected = WidgetState::SELECTED;
-        let hovered_selected = selected.union(WidgetState::HOVER);
-        assert_ne!(
-            theme.sidebar.item(WidgetState::HOVER),
-            theme.sidebar.item(selected),
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+            WidgetState::SELECTED | WidgetState::HOVER,
+            WidgetState::UNFOCUSED_VIEW,
+            WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER,
+            WidgetState::UNFOCUSED_VIEW | WidgetState::SELECTED,
+            WidgetState::UNFOCUSED_VIEW | WidgetState::SELECTED | WidgetState::HOVER,
+        ] {
+            let item = theme.sidebar.item(state);
+            let row = theme.list.highlight(ListQuery::new(state));
+            assert_eq!(item.fill, row.fill, "{scheme:?} {state:?}");
+            assert_eq!(item.stroke, row.stroke, "{scheme:?} {state:?}");
+            assert_eq!(item.transition, row.transition, "{scheme:?} {state:?}");
+        }
+        let unfocused = WidgetState::UNFOCUSED_VIEW;
+        let item = |state| theme.sidebar.item(state);
+        assert_eq!(
+            solid(&item(unfocused | WidgetState::SELECTED).fill).map(Color::to_srgb8),
+            Some(hex(selected_unfocused).to_srgb8()),
             "{scheme:?}"
         );
         assert_eq!(
-            theme.sidebar.item(hovered_selected),
-            theme.sidebar.item(selected),
+            theme
+                .sidebar
+                .item_label(unfocused | WidgetState::SELECTED)
+                .color
+                .to_srgb8(),
+            hex(text).to_srgb8(),
+            "{scheme:?}"
+        );
+        let selected = WidgetState::SELECTED;
+        let hovered_selected = selected.union(WidgetState::HOVER);
+        assert_ne!(
+            item(hovered_selected).fill,
+            item(selected).fill,
             "{scheme:?}"
         );
         assert_eq!(
@@ -851,6 +888,169 @@ fn a_hovered_selected_sidebar_item_is_the_selected_item() {
             "{scheme:?}"
         );
     }
+}
+
+/// kde-more.md K167 (measured 2026-12-15, KPageView's page list in its `FlatList` face, a row
+/// (0, 0, 299, 26)): the fill 1 inside the row, (1, 1) to (297, 24), corners 5 (B11); the content
+/// 3 / 6 from the row's edge, so the item's padding 2 / 5 inside its margin 1; the icon 16, x 5
+/// to 20, 4 from the item's box; the text from x 28, 7 after the icon; rows of 26 with the icon,
+/// 2 more than a text-only row's 24, edge to edge. The line is one edge in the frame's colour,
+/// `list.container`'s, the same with the focus (S2 corrected), the leading one from right to left.
+#[test]
+fn a_sidebar_row_stands_where_the_page_list_draws_it() -> TestResult {
+    const ROW: [f32; 2] = [299.0, 26.0];
+    const QT_LINE: f32 = 18.0;
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let sidebar = &theme.sidebar;
+        let item = sidebar.item(WidgetState::NONE);
+        assert_eq!(item.margin, Edges::all(1.0), "{scheme:?}");
+        assert_eq!(item.padding, Edges::symmetric(2.0, 5.0), "{scheme:?}");
+        assert_eq!(item.corners, Corners::uniform(5.0), "{scheme:?}");
+        let fill = (
+            item.margin.left,
+            item.margin.top,
+            ROW[0] - 1.0 - item.margin.right,
+            ROW[1] - 1.0 - item.margin.bottom,
+        );
+        assert_eq!(fill, (1.0, 1.0, 297.0, 24.0), "{scheme:?}");
+        let icon = sidebar.item_icon(WidgetState::NONE).size;
+        assert_eq!(icon, 16.0, "{scheme:?}");
+        let inset = sidebar.icon_inset.ok_or("no icon inset")?;
+        let gap = sidebar.icon_text_gap.ok_or("no icon text gap")?;
+        let room = sidebar.icon_room.ok_or("no icon room")?;
+        let icon_x = item.margin.left + inset;
+        assert_eq!((icon_x, icon_x + icon - 1.0), (5.0, 20.0), "{scheme:?}");
+        assert_eq!(icon_x + icon + gap, 28.0, "{scheme:?}");
+        let height = QT_LINE.max(icon)
+            + room
+            + item.margin.top
+            + item.padding.top
+            + item.padding.bottom
+            + item.margin.bottom;
+        assert_eq!(height, ROW[1], "{scheme:?}");
+        assert_eq!(sidebar.item_gap, Some(0.0), "{scheme:?}");
+        let rest = sidebar.container(WidgetState::NONE);
+        for state in [
+            WidgetState::FOCUSED,
+            WidgetState::FOCUS_WITHIN,
+            WidgetState::HOVER,
+        ] {
+            assert_eq!(sidebar.container(state).stroke, rest.stroke, "{scheme:?}");
+        }
+        let frame = line8(&theme.list.container(ListQuery::default()).stroke);
+        let line = sides(&rest.stroke).ok_or("the side bar's line is not one side")?;
+        assert_eq!(line.left, StrokeSide::default(), "{scheme:?}");
+        let color = match line.right.paint {
+            Paint::Solid(color) => Some(color.to_srgb8()),
+            _ => None,
+        };
+        assert_eq!(
+            color.map(|color| (line.right.width, color)),
+            frame,
+            "{scheme:?}"
+        );
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    let stroke = rtl.sidebar.container(WidgetState::NONE).stroke;
+    let line = sides(&stroke).ok_or("the side bar's line is not one side")?;
+    assert_eq!(line.right, StrokeSide::default());
+    assert_ne!(line.left, StrokeSide::default());
+    Ok(())
+}
+
+/// The sides of a stroke drawn per side.
+fn sides(stroke: &Stroke) -> Option<&crate::geometry::ComplexStroke> {
+    match stroke {
+        Stroke::Complex(sides) => Some(sides),
+        _ => None,
+    }
+}
+
+/// kde-more.md K164, K168 (`kde-measure/design-run-3/`: 96 readings of 96): a focused selected
+/// tab draws no ring but a 1 px line in the View set's DecorationFocus, 2 below its label's box,
+/// for the keyboard's focus alone (`Qt::TabFocus`); under a scheme whose focus colour differs
+/// from Highlight it follows DecorationFocus (`focusColor`, `_viewFocusBrush`).
+#[test]
+fn a_focused_tab_draws_a_line_under_its_label() -> TestResult {
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let tab = theme
+            .tab
+            .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+        assert!(tab.stated.contains(PartStated::FOCUS), "{scheme:?}");
+        let focus = tab.focus.ok_or("a focused tab states no line")?;
+        assert_eq!(focus.kind, FocusKind::Underline, "{scheme:?}");
+        assert_eq!(
+            focus.stroke,
+            Stroke::uniform(1.0, srgb8(0x3dae_e9ff)),
+            "{scheme:?}"
+        );
+        assert_eq!(focus.inner_stroke, Stroke::None, "{scheme:?}");
+        assert_eq!(focus.offset, 2.0, "{scheme:?}");
+        assert_eq!(focus.corners, None, "{scheme:?}");
+        assert_eq!(
+            focus.trigger,
+            Some(FocusTrigger::KeyboardOnly),
+            "{scheme:?}"
+        );
+    }
+    let theme = light_with(hover_roles_system());
+    let focus = theme
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE)
+        .focus;
+    assert_eq!(
+        focus.map(|focus| focus.stroke.clone()),
+        Some(Stroke::uniform(1.0, hex(0xff0000)))
+    );
+    Ok(())
+}
+
+/// kde-more.md K170 (measured 2026-12-15): a `QTableView`'s header centres its title.
+#[test]
+fn a_table_s_header_centres_its_title() {
+    for theme in both_schemes() {
+        assert_eq!(theme.list.header_align, Some(TitleAlign::Center));
+    }
+}
+
+/// kde-more.md K133 (measured 2026-12-15, a `KColorCombo` 150 x 32): in the field the swatch is
+/// the label's room (7, 7, 121, 18) and 1 px of the arrow's column, (7, 7, 122, 18); in a row
+/// (0, 0, 129, 24) it is (3, 3, 123, 18); its corners 2. Right to left the 1 px is on the left.
+#[test]
+fn a_colour_combo_box_s_swatch_fills_the_label_s_room_and_a_pixel_more() -> TestResult {
+    for theme in both_schemes() {
+        let swatch = theme.combo_box.swatch.ok_or("no swatch")?;
+        assert_eq!(swatch.field_inset, Edges::new(0.0, -1.0, 0.0, 0.0));
+        assert_eq!(swatch.row_inset, 3.0);
+        assert_eq!(swatch.radius, 2.0);
+        let room = (7.0_f32, 7.0_f32, 121.0_f32, 18.0_f32);
+        let inset = swatch.field_inset;
+        assert_eq!(
+            (
+                room.0 + inset.left,
+                room.1 + inset.top,
+                room.2 - inset.left - inset.right,
+                room.3 - inset.top - inset.bottom
+            ),
+            (7.0, 7.0, 122.0, 18.0)
+        );
+        let row = [129.0, 24.0];
+        let r = swatch.row_inset;
+        assert_eq!(
+            (r, r, row[0] - 2.0 * r, row[1] - 2.0 * r),
+            (3.0, 3.0, 123.0, 18.0)
+        );
+    }
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    assert_eq!(
+        rtl.combo_box.swatch.map(|swatch| swatch.field_inset),
+        Some(Edges::new(0.0, 0.0, 0.0, -1.0))
+    );
+    Ok(())
 }
 
 #[test]
@@ -2072,7 +2272,8 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 /// Right to left: the theme from left to right with every per-side value
 /// mirrored, the menu item's, the status bar's and the combo box's padding
 /// (stated for a left-to-right layout), the vertical scroll bar's line
-/// (`S1`), the sidebar's line (kde-more.md S2) and the segments' outer
+/// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
+/// swatch (K133) and the segments' outer
 /// corners (K26), in every state; nothing else differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
@@ -2137,7 +2338,7 @@ fn right_to_left_is_left_to_right_mirrored() {
                 );
             }
         }
-        // kde-more.md S2: the sidebar's one line on the edge towards the content.
+        // kde-more.md K167: the sidebar's one line on the edge towards the content.
         for state in [WidgetState::NONE, WidgetState::FOCUS_WITHIN] {
             let side = ltr.sidebar.container(state);
             assert_eq!(

@@ -65,6 +65,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
     assert_eq!(combo_box.disabled_opacity, None);
     assert_eq!(combo_box.row_padding, None);
     assert_eq!(combo_box.max_rows, None);
+    assert_eq!(combo_box.swatch, None);
     for state in states() {
         let query = StyleQuery::new(state);
         assert_eq!(combo_box.field(query), field.eval(&query));

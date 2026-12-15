@@ -7,6 +7,39 @@ use crate::geometry::Edges;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
+/// A colour shown as a box in a combo box (a colour combo box): in the
+/// field and in a row of its list.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct ColorSwatch {
+    /// The box's edges in the field, each as a distance inward from the
+    /// label's room (inside the field's padding, before the arrow's area),
+    /// in logical pixels; a negative one lies outside the room.
+    pub field_inset: Edges,
+    /// The box's distance from a list row's edge, on every side, in logical
+    /// pixels; a colour's row is as high as the text's line and twice this.
+    pub row_inset: f32,
+    /// The box's corner radius, in logical pixels.
+    pub radius: f32,
+}
+
+impl ColorSwatch {
+    /// A swatch of these insets and radius.
+    #[must_use]
+    pub fn new(field_inset: Edges, row_inset: f32, radius: f32) -> Self {
+        Self {
+            field_inset,
+            row_inset,
+            radius,
+        }
+    }
+}
+
 /// A combo box, the button that opens a drop-down list: its field, the
 /// current choice's label, the chevron and the open list. The open combo box
 /// is the one queried with `OPEN`.
@@ -28,6 +61,10 @@ pub struct ComboBoxWidget {
     /// How many rows the open list shows before it scrolls, at least one;
     /// `None` where no source states it.
     pub max_rows: Option<u32>,
+    /// The box a colour combo box shows its colour in; `None` where no
+    /// source states it (the box fills the label's room and the row's
+    /// content room, square).
+    pub swatch: Option<ColorSwatch>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -74,6 +111,7 @@ impl ComboBoxWidget {
             disabled_opacity,
             row_padding: None,
             max_rows: None,
+            swatch: None,
             field,
             label,
             list: unstated_part(),
