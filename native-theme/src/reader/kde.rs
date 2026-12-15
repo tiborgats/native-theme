@@ -213,7 +213,13 @@ fn animation_duration_factor(ini: &Ini) -> Option<f32> {
 /// `startkde/plasma-setup-xwayland/main.cpp`, `main`: antialiasing on,
 /// `hintslight`, `rgb`), a native Wayland Qt program fontconfig's own
 /// settings, which Plasma's font settings write
-/// (`kcms/fonts/kxftconfig.cpp`). `None` where no field is stated.
+/// (`kcms/fonts/kxftconfig.cpp`). A written key is read as written: every
+/// Apply of the Fonts page writes what the page shows, and the page shows
+/// `none` and `hintnone` also where no fontconfig file, the system's or the
+/// user's, sets the value (`FontAASettingsStore::load`, `save`); X11 programs
+/// then get exactly these values, while a native Wayland program draws by
+/// fontconfig's own defaults, which this reader does not read. `None` where
+/// no field is stated.
 fn text_rendering(ini: &Ini) -> Option<TextRendering> {
     let subpixel_order = ini
         .get("General", "XftSubPixel")
