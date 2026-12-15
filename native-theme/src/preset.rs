@@ -83,9 +83,11 @@ impl Preset {
     /// iOS → `Ios13`, Android → `Material3`, any other target → `Adwaita`.
     ///
     /// Works without any reader feature enabled: on Linux it takes the
-    /// desktop the last system read refined, or before one
-    /// `XDG_CURRENT_DESKTOP` (and, with the `kde` feature, a `kdeglobals`
-    /// file where that names no known desktop); on macOS it checks the OS
+    /// desktop a system read refines
+    /// ([`DetectionContext::refined_linux_desktop_sync`](crate::detect::DetectionContext::refined_linux_desktop_sync):
+    /// `XDG_CURRENT_DESKTOP`, where that names no known desktop the portal's
+    /// backend with the `portal` feature, then a `kdeglobals` file with the
+    /// `kde` feature); on macOS it checks the OS
     /// version when the `macos` feature is enabled and returns
     /// `MacosMonterey` otherwise.
     #[must_use]
@@ -170,7 +172,8 @@ impl Preset {
     }
 
     /// The presets meant for the platform this runs on, in [`Preset::ALL`]'s
-    /// order: `Adwaita`, `KdeBreeze` and `Material3` on KDE Linux; `Adwaita`
+    /// order: `Adwaita`, `KdeBreeze` and `Material3` on KDE Linux (the desktop
+    /// [`Preset::detect`] takes); `Adwaita`
     /// and `Material3` on other Linux desktops and on any target other than
     /// Linux, Windows, macOS and iOS; `Windows11` and `Material3` on Windows;
     /// `MacosMonterey`, `MacosTahoe`, `Material3` and `Ios13` on macOS;
@@ -212,7 +215,8 @@ impl Preset {
 }
 
 /// The platform's tag, as 0.7.2's `detect_platform` gives it
-/// (`native-theme/src/presets.rs`).
+/// (`native-theme/src/presets.rs`); on Linux by the desktop
+/// [`Preset::detect`] takes ([`linux_platform_tag`]).
 fn platform_tag() -> &'static str {
     #[cfg(target_os = "macos")]
     {
@@ -224,11 +228,7 @@ fn platform_tag() -> &'static str {
     }
     #[cfg(target_os = "linux")]
     {
-        if crate::detect::detect_linux_desktop() == crate::detect::LinuxDesktop::Kde {
-            "linux-kde"
-        } else {
-            "linux"
-        }
+        linux_platform_tag(crate::detect::system().refined_linux_desktop_sync())
     }
     #[cfg(target_os = "ios")]
     {
@@ -241,6 +241,17 @@ fn platform_tag() -> &'static str {
         target_os = "ios"
     )))]
     {
+        "linux"
+    }
+}
+
+/// The Linux platform tag of the desktop `desktop`: `linux-kde` on KDE, else
+/// `linux`.
+#[cfg(target_os = "linux")]
+fn linux_platform_tag(desktop: crate::detect::LinuxDesktop) -> &'static str {
+    if desktop == crate::detect::LinuxDesktop::Kde {
+        "linux-kde"
+    } else {
         "linux"
     }
 }
@@ -476,14 +487,11 @@ impl Theme {
     /// other platforms' readers are not written yet (plan, M2):
     /// `PlatformUnsupported`.
     ///
-    /// A `kde-breeze` detection is not read by the KDE reader directly:
-    /// [`Preset::detect`] refines without the portal
-    /// (`refined_linux_desktop_sync`), so with `XDG_CURRENT_DESKTOP` unset, a
-    /// GNOME portal backend and a `kdeglobals` file it gives `kde-breeze`,
-    /// where 0.7.2's `select_reader`, asking the portal's backend, ran the
-    /// GNOME reader; reading both desktop presets by the refined desktop
-    /// keeps the result independent of whether the desktop cache was filled
-    /// before.
+    /// Both desktop presets are read by the refined desktop, the one
+    /// [`Preset::detect`] takes too (`refined_linux_desktop_sync`, which
+    /// asks the portal's backend where `XDG_CURRENT_DESKTOP` names none, as
+    /// 0.7.2's `select_reader` did), so the reader is the detected preset's
+    /// whether or not the desktop cache was filled before.
     fn read_system(detected: Preset) -> Result<SystemRead, Error> {
         match detected {
             Preset::KdeBreeze | Preset::Adwaita => Self::read_desktop(),
@@ -1263,18 +1271,40 @@ mod tests {
         );
     }
 
-    /// On Linux the presets follow the desktop: Breeze on KDE only.
+    /// On Linux the presets follow the desktop [`Preset::detect`] takes:
+    /// Breeze on KDE only.
     #[cfg(target_os = "linux")]
     #[test]
     fn linux_offers_breeze_on_kde_alone() {
         use Preset::{Adwaita, KdeBreeze, Material3};
-        let expected: &[Preset] =
-            if crate::detect::detect_linux_desktop() == crate::detect::LinuxDesktop::Kde {
-                &[Adwaita, KdeBreeze, Material3]
-            } else {
-                &[Adwaita, Material3]
-            };
+        let expected: &[Preset] = if crate::detect::system().refined_linux_desktop_sync()
+            == crate::detect::LinuxDesktop::Kde
+        {
+            &[Adwaita, KdeBreeze, Material3]
+        } else {
+            &[Adwaita, Material3]
+        };
         assert_eq!(Preset::list_for_platform(), expected);
+    }
+
+    /// The platform list maps the refined desktop: Breeze where it is KDE,
+    /// not where it is unknown.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_platform_list_follows_the_refined_desktop() {
+        use crate::detect::LinuxDesktop;
+        assert!(
+            Preset::for_platform_tag(linux_platform_tag(LinuxDesktop::Kde))
+                .contains(&Preset::KdeBreeze)
+        );
+        assert!(
+            !Preset::for_platform_tag(linux_platform_tag(LinuxDesktop::Unknown))
+                .contains(&Preset::KdeBreeze)
+        );
+        assert!(
+            !Preset::for_platform_tag(linux_platform_tag(LinuxDesktop::Gnome))
+                .contains(&Preset::KdeBreeze)
+        );
     }
 
     /// Windows offers Windows 11 and Material 3.
@@ -1600,7 +1630,7 @@ mod tests {
     }
 
     /// RV-C2a MF1: with `XDG_CURRENT_DESKTOP` unset, a GNOME portal backend and a `kdeglobals`
-    /// file, the refinement without the portal (`Preset::detect`'s) names KDE, the one that asks
+    /// file, the refinement without the portal (`Preset::detect`'s before 0.8.3) names KDE, the one that asks
     /// the portal names GNOME, and the GNOME reader runs, as 0.7.2's `select_reader` chose: on
     /// Linux both desktop presets are read by the refined desktop (`read_system`'s
     /// `read_desktop`), never by the KDE reader straight from the detection.

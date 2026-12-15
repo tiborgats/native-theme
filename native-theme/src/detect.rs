@@ -970,7 +970,7 @@ impl<T> CacheSlot<T> {
     }
 
     /// The cached value, if any.
-    #[cfg(any(test, target_os = "linux"))]
+    #[cfg(test)]
     fn get(&self) -> Option<T>
     where
         T: Clone,
@@ -1131,6 +1131,7 @@ impl DetectionContext {
     /// `portal` feature), blocking until it answers, then `kdeglobals` is
     /// looked for. The system reads (`Theme::from_system`,
     /// `from_system_with_preset`, `AccessibilityPreferences::from_system`)
+    /// and [`refined_linux_desktop_sync()`](Self::refined_linux_desktop_sync)
     /// fill the cache.
     /// [`invalidate_linux_desktop()`](Self::invalidate_linux_desktop) clears it.
     #[cfg(target_os = "linux")]
@@ -1154,10 +1155,9 @@ impl DetectionContext {
         refined
     }
 
-    /// Cache `refined`, the desktop a system read refined. Where it is not
-    /// `without_portal`, the desktop a synchronous caller refines while
-    /// nothing is cached ([`refined_linux_desktop_sync`](Self::refined_linux_desktop_sync)),
-    /// the values detected from that desktop are cleared: the
+    /// Cache `refined`, the desktop just refined. Where the portal changed
+    /// the answer (`refined` is not `without_portal`, the desktop refined
+    /// without it), the values detected from a desktop are cleared: the
     /// icon theme, dark mode and reduced motion.
     #[cfg(target_os = "linux")]
     fn finish_refined_desktop(
@@ -1184,22 +1184,19 @@ impl DetectionContext {
     /// detection decide by it, and the icon enums
     /// native-theme-build generates pick their per-desktop names by it.
     ///
-    /// A system read caches the desktop it refined; until one has, this call
-    /// does not ask the portal and caches nothing, so on an unrecognised
-    /// desktop whose portal backend names one it can differ from what the
-    /// next system read caches (a KDE backend without `kdeglobals` is
-    /// `Unknown` here, a GNOME backend with `kdeglobals` is KDE here); the
-    /// system read then clears the icon theme, dark mode and reduced
-    /// motion detected from this desktop.
+    /// It is the desktop a system read refines and caches, so the answer is
+    /// the same before and after one: where nothing is cached, this call
+    /// refines it as a system read does, asking the portal backend on an
+    /// unrecognised desktop (with the `portal` feature) and caching the
+    /// answer. The first call on a desktop `XDG_CURRENT_DESKTOP` does not
+    /// name can therefore block until the portal answers, at most its
+    /// 2-second deadline.
     /// [`invalidate_linux_desktop()`](Self::invalidate_linux_desktop) clears
     /// the cached desktop.
     #[cfg(target_os = "linux")]
     #[must_use]
     pub fn refined_linux_desktop_sync(&self) -> LinuxDesktop {
-        if let Some(v) = self.refined_linux_desktop.get() {
-            return v.desktop;
-        }
-        refine_linux_desktop(self.linux_desktop(), None, kdeglobals_exists)
+        self.refined_linux_desktop().desktop
     }
 
     /// Clear the cached dark-mode value.
@@ -1222,12 +1219,16 @@ impl DetectionContext {
         self.icon_theme.invalidate();
     }
 
-    /// Clear the cached Linux desktop environment, and the desktop refined
-    /// from it.
+    /// Clear the cached Linux desktop environment, the desktop refined from
+    /// it, and what was detected from that desktop: the icon theme, dark
+    /// mode and reduced motion.
     #[cfg(target_os = "linux")]
     pub fn invalidate_linux_desktop(&self) {
         self.linux_desktop.invalidate();
         self.refined_linux_desktop.invalidate();
+        self.invalidate_icon_theme();
+        self.invalidate_is_dark();
+        self.invalidate_reduced_motion();
     }
 
     /// Clear all cached values.
@@ -1570,6 +1571,21 @@ mod detection_context_tests {
         );
     }
 
+    /// Clearing the desktop clears what was detected from it: the icon
+    /// theme, dark mode and reduced motion; the accessibility block stays.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn invalidating_the_desktop_clears_what_was_read_from_it() {
+        let ctx = filled();
+        ctx.invalidate_linux_desktop();
+        assert!(ctx.linux_desktop.get().is_none(), "linux_desktop");
+        assert!(ctx.refined_linux_desktop.get().is_none(), "refined");
+        assert!(ctx.icon_theme.get().is_none(), "icon_theme");
+        assert_eq!(ctx.is_dark.get(), None, "is_dark");
+        assert_eq!(ctx.reduced_motion.get(), None, "reduced_motion");
+        assert!(ctx.reader_accessibility.get().is_some(), "accessibility");
+    }
+
     #[test]
     fn invalidate_is_dark_empties_only_is_dark() {
         let ctx = filled();
@@ -1717,10 +1733,10 @@ mod detection_context_tests {
         ctx
     }
 
-    /// An icon theme, dark mode or reduced motion read before the
-    /// first system read came from the desktop refined without the portal; a
-    /// portal answer that names another desktop clears them, so they are read
-    /// again from the reader's desktop (docs/archive/todo_closed.md, *Closed
+    /// A portal answer that names another desktop than the refinement
+    /// without the portal clears the icon theme, dark mode and reduced
+    /// motion, so they are read again from the reader's desktop
+    /// (docs/archive/todo_closed.md, *Closed
     /// items from Font DPI*, 'For M4: an unrecognised `XDG_CURRENT_DESKTOP`
     /// with a GNOME portal backend', M4-49).
     #[cfg(target_os = "linux")]
