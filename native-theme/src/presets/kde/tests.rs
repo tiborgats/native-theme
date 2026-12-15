@@ -320,6 +320,27 @@ fn the_icon_theme_is_dropped_with_its_sizes_where_the_system_was_in_the_other_sc
     assert_eq!(other.icons, light.icons);
 }
 
+/// A push button's icon is the small icon size, the system's where it states one
+/// (kstyle.cpp `KStyle::pixelMetric` `PM_ButtonIconSize` at frameworkintegration v6.33.0).
+#[test]
+fn a_push_button_s_icon_is_the_small_icon_size() {
+    for theme in both_schemes() {
+        let icon = theme.button.icon(ButtonQuery::new(WidgetState::NONE));
+        assert_eq!(icon.size, ICON_SMALL);
+        assert_eq!(Some(icon.size), theme.icons.sizes.small);
+    }
+    let theme = light_with(SystemOverrides {
+        scheme: Some(Scheme::Light),
+        icon_theme: Some(Arc::from("Papirus")),
+        icon_sizes: Some(IconSizes::new(None, Some(22.0), None, None, None)),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(
+        theme.button.icon(ButtonQuery::new(WidgetState::NONE)).size,
+        22.0
+    );
+}
+
 #[test]
 fn a_caret_without_blink_keeps_the_preset_s_visible_half() {
     let theme = light_with(SystemOverrides {

@@ -3853,7 +3853,15 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         elevations: Arc::from([]),
         marks: marks(),
         unstated,
-        button: button(c, &colors, &typography, &layout, ctx.window_active, motion),
+        button: button(
+            c,
+            &colors,
+            &typography,
+            &layout,
+            icon_size(|s| s.small, ICON_SMALL),
+            ctx.window_active,
+            motion,
+        ),
         checkbox: checkbox(c, &colors, &typography, &layout, motion),
         radio: radio(c, &colors, &typography, &layout, motion),
         scrollbar: scrollbar(c, ctx.direction, motion),
@@ -4367,11 +4375,13 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
 /// nor disabled; in an inactive window the default button is a plain one
 /// (kde.md D41: breezehelper.cpp:700 `else if (isActiveWindow &&
 /// defaultButton)` at breeze v6.8.2; measured in both windows and schemes).
+/// Its icon is `icon_size`, the small icon size.
 fn button(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    icon_size: f32,
     window_active: bool,
     motion: Motion,
 ) -> ButtonWidget {
@@ -4574,11 +4584,18 @@ fn button(
             [TextProp::Color(c.disabled_text)],
         )
         .build();
+    // `button.icon` size: the small icon size, `icons.sizes.small`: Breeze leaves
+    // `PM_ButtonIconSize` to KStyle, which returns KIconLoader's current Small size
+    // (kstyle.cpp `KStyle::pixelMetric` at frameworkintegration v6.33.0; breezestyle.cpp
+    // `Style::pixelMetric`, `ParentStyleClass` KStyle in breezestyle.h at breeze v6.8.4)
+    let icon = RuleBuilder::new(IconStyle::default())
+        .base([IconProp::Size(icon_size)])
+        .build();
     ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
-        RuleBuilder::new(IconStyle::default()).build(),
+        icon,
         BUTTON_ICON_TEXT_GAP,
         // 0.7.2: `button.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
