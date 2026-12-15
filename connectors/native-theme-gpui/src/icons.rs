@@ -355,9 +355,9 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Undo2 => "undo-2",
         IconName::User => "user",
         IconName::WindowClose => "x",
-        IconName::WindowMaximize => "maximize",
+        IconName::WindowMaximize => "square",
         IconName::WindowMinimize => "minus",
-        IconName::WindowRestore => "minimize-2",
+        IconName::WindowRestore => "copy",
         IconName::WholeWord => "whole-word",
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
@@ -1742,11 +1742,11 @@ mod tests {
         );
         assert_eq!(
             lucide_name_for_gpui_icon(IconName::WindowMaximize),
-            Some("maximize")
+            Some("square")
         );
         assert_eq!(
             lucide_name_for_gpui_icon(IconName::WindowRestore),
-            Some("minimize-2")
+            Some("copy")
         );
         assert_eq!(lucide_name_for_gpui_icon(IconName::StarFill), None);
         assert_eq!(material_name_for_gpui_icon(IconName::StarOff), None);
