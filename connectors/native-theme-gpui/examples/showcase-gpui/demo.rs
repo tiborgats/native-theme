@@ -2861,7 +2861,8 @@ pub(crate) const TAB_PADDING: Rems = rems(0.75);
 /// rounded up, as gpui's text element rounds a line's width up (gpui-pre
 /// 0.3.12 `src/elements/text.rs:772`), inside the segment's stated side
 /// padding ([`SEGMENT_PADDING`] on a side left unstated) and its own line at
-/// rest, the `separator_width` line before each segment after the first
+/// rest, at least as wide as high where the theme says so
+/// ([`SegmentedLook::least_width`]), the `separator_width` line before each segment after the first
 /// where one is drawn, `segment_gap` between neighbours, and the frame's
 /// line width and the track's padding at both ends
 /// ([`SegmentedLook::drawn_track_padding`]), each padding snapped to the
@@ -2941,23 +2942,23 @@ pub(crate) fn segmented_width(
     // Each segment's own line at rest, at its position, lies outside its
     // padding, on both sides.
     let own_line = |ix: usize| {
-        let at = match (ix, count) {
-            (_, 0 | 1) => native_theme::GroupPosition::Single,
-            (0, _) => native_theme::GroupPosition::First,
-            (ix, count) if ix.saturating_add(1) >= count => native_theme::GroupPosition::Last,
-            _ => native_theme::GroupPosition::Middle,
-        };
+        let at = native_theme_gpui::segment_position(ix, count);
         let part = r
             .segmented_control
             .segment(native_theme::StyleQuery::new(WidgetState::NONE).position(at));
-        native_theme_gpui::stroke_width_of(&part)
-            .map(|width| snapped(width) + snapped(width))
-            .unwrap_or_default()
+        native_theme_gpui::stroke_width_of(&part).unwrap_or_default()
     };
+    let line_box = look.label_line_box(r.typography.line_height_multiplier, window);
+    // At least as wide as high where the theme says so (K28).
     let segments: f32 = labels
         .iter()
         .enumerate()
-        .map(|(ix, label)| shaped(label) + padding + own_line(ix))
+        .map(|(ix, label)| {
+            let line = own_line(ix);
+            let content = shaped(label) + padding + snapped(line) + snapped(line);
+            look.least_width(line_box, line, t.font_size)
+                .map_or(content, |least| content.max(snapped(least)))
+        })
         .sum();
     // No line between segments and no frame, as upstream's, take no room.
     let line: f32 = look.separator_line().iter().map(|(_, width)| width).sum();

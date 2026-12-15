@@ -2997,4 +2997,5 @@ mod segmented;
 
 pub use segmented::{
     SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SEGMENTED_TRACK_PADDING, SegmentedLook,
+    segment_position,
 };

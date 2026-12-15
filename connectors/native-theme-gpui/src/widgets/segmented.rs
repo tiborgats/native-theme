@@ -13,7 +13,7 @@ use gpui::{
 use gpui_base::{Toggle, ToggleGroup};
 use gpui_component::ActiveTheme as _;
 use native_theme::{
-    CornerRadius, Corners, Direction, GroupPosition, PartStated, PartStyle, StyleQuery, WidgetState,
+    CornerRadius, Corners, Direction, PartStated, PartStyle, StyleQuery, WidgetState,
 };
 
 use super::frame::FramePointer;
@@ -21,7 +21,10 @@ use super::{
     FrameLook, FrameParts, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
     focus_seen,
 };
-use crate::{Mapped, SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SegmentedLook};
+use crate::{
+    Mapped, SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SegmentedLook,
+    segment_position as position,
+};
 
 /// One segment of a [`SegmentedControl`]: its label, and whether it can be
 /// chosen.
@@ -84,8 +87,11 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `ToggleGroup`, one `Toggle` per segment.
 ///
 /// **Keys.** Every enabled segment is a Tab stop of its own, in index order,
-/// as Kirigami Addons' `SegmentedButton` is one button per action; Space and
-/// Enter choose the focused segment; the arrow keys are not taken. A
+/// as Kirigami Addons' `SegmentedButton` is one button per action; Space
+/// chooses the focused segment on its release, as a QQC2 `AbstractButton`
+/// acts on the platform's press keys (Space and Select; gpui names no
+/// Select), and Enter and Return go on to the dialog
+/// ([`super::checkbox::space_only`]); the arrow keys are not taken. A
 /// disabled segment, or every segment of a disabled control, is no Tab stop.
 ///
 /// **Look.** Each segment is a [`PartFrame`] of
@@ -120,10 +126,13 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// no ring (KDE, K33) draws none; one that states a ring gets the
 /// connector's ring round the focused segment.
 ///
-/// Not drawn: Kirigami's least width of a segment, its height
-/// (`Layout.minimumWidth: height`, kde-more.md K28), which the model does
-/// not state yet. Without a native theme, or with one the control cannot
-/// read, it is gpui-component's segmented `TabBar`.
+/// **Least width.** Where `segment_at_least_square` is `Some(true)`, a
+/// segment is at least as wide as it is high, as Kirigami's
+/// (`Layout.minimumWidth: height`, kde-more.md K28)
+/// ([`SegmentedLook::least_width`]).
+///
+/// Without a native theme, or with one the control cannot read, it is
+/// gpui-component's segmented `TabBar`.
 pub struct SegmentedControl {
     id: ElementId,
     segments: Vec<Segment>,
@@ -169,7 +178,7 @@ impl SegmentedControl {
     }
 
     /// What choosing a segment runs, with its index: a click on it, or Space
-    /// or Enter while it has the focus. Choosing the chosen segment runs
+    /// while it has the focus. Choosing the chosen segment runs
     /// nothing.
     #[must_use]
     pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
@@ -205,16 +214,6 @@ impl SegmentedControl {
                 bar.on_click(move |ix, window, cx| on_change(ix, window, cx))
             })
             .into_any_element()
-    }
-}
-
-/// The position of the segment at `ix` of `count` in its row.
-fn position(ix: usize, count: usize) -> GroupPosition {
-    match (ix, count) {
-        (_, 0 | 1) => GroupPosition::Single,
-        (0, _) => GroupPosition::First,
-        (ix, count) if ix.saturating_add(1) >= count => GroupPosition::Last,
-        _ => GroupPosition::Middle,
     }
 }
 
@@ -380,6 +379,7 @@ impl RenderOnce for SegmentedControl {
             .map_or(SEGMENT_HEIGHT.to_pixels(rem), px);
         let [pad_top, pad_right, pad_bottom, pad_left] = look.padding;
         let side = SEGMENT_PADDING.to_pixels(rem);
+        let line_box = look.label_line_box(r.typography.line_height_multiplier, window);
         let observer = self.observer.clone();
         let on_change = self.on_change.clone();
         let mut row = SegmentRow::new(rtl);
@@ -430,6 +430,9 @@ impl RenderOnce for SegmentedControl {
                 .items_center()
                 .justify_center()
                 .min_h(segment_height)
+                .when_some(look.least_width(line_box, d.line, rem), |frame, least| {
+                    frame.min_w(px(least))
+                })
                 .pt(inset(pad_top, px(0.)))
                 .pb(inset(pad_bottom, px(0.)))
                 .pl(inset(pad_left, side))
@@ -452,7 +455,7 @@ impl RenderOnce for SegmentedControl {
                         })
                 });
             let on_change = on_change.clone();
-            let toggle = Toggle::new(("native-segment", ix))
+            let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)))
                 .track_focus(&handle)
                 .map(|toggle| match isize::try_from(ix) {
                     Ok(order) => toggle.tab_index(order),

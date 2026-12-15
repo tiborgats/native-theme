@@ -150,6 +150,29 @@ fn highlighted_segments_are_painted_last(cx: &mut TestAppContext) {
     cx.simulate_mouse_up(centre(first), MouseButton::Left, Modifiers::default());
 }
 
+/// K25: a segment focused by a key is painted after those that show no
+/// highlight, beside the selected one in index order. Official GPUI only,
+/// as [`highlighted_segments_are_painted_last`].
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_key_focused_segment_is_painted_after_the_plain_ones(cx: &mut TestAppContext) {
+    let (cx, _) = control_window(cx, ThemeContext::light(), 0, None);
+    cx.simulate_mouse_move(point(px(900.), px(700.)), None, Modifiers::default());
+    activate_key(cx, "right");
+    for _ in 0..3 {
+        focus_next(cx);
+    }
+    settle(cx);
+    let [a, b, c] = SEGMENTS.map(|selector| {
+        let bounds = bounds(cx, selector);
+        quads_in(cx, bounds).last().map(|(ix, _)| *ix)
+    });
+    assert!(
+        b < a && a < c,
+        "the plain one, then the selected, then the focused: {a:?} {b:?} {c:?}"
+    );
+}
+
 /// K26: the outer corners are the ends' only round ones, 6 on the outer
 /// side, the middle square; right to left the first segment stands at the
 /// right with its corners there.
@@ -218,9 +241,53 @@ fn width_is_the_sum_of_segments_less_the_shared_lines(cx: &mut TestAppContext) {
     }
 }
 
+/// K28: under kde-breeze (`segment_at_least_square` `Some(true)`) a segment
+/// whose label is narrower than its line is as wide as it is high; a wider
+/// one keeps its label and 12. Where the field is not `Some(true)` no least
+/// width is set.
+#[gpui::test]
+fn a_narrow_segment_is_as_wide_as_it_is_high_under_kde(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.segmented_control.segment_at_least_square, Some(true));
+    let mut look = crate::SegmentedLook::of(&r);
+    assert!(look.at_least_square);
+    look.at_least_square = false;
+    assert_eq!(look.least_width(18., 1., px(16.)), None);
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .p(px(20.))
+                .child(SegmentedControl::new("seg").segments(
+                    ["i", "Month"].into_iter().enumerate().map(|(ix, label)| {
+                        Segment::new(label).debug_selector(move || format!("seg-{ix}"))
+                    }),
+                ))
+                .into_any_element()
+        }),
+    );
+    let (narrow, wide) = (bounds(cx, "seg-0"), bounds(cx, "seg-1"));
+    let label = bounds(cx, "native-segment-label-0");
+    assert!(
+        f32::from(label.size.width) + 12. < f32::from(narrow.size.height),
+        "the label {label:?} is narrower than the segment is high"
+    );
+    assert!(
+        (f32::from(narrow.size.width) - f32::from(narrow.size.height)).abs() < 0.01,
+        "square: {narrow:?}"
+    );
+    let label = bounds(cx, "native-segment-label-1");
+    assert!(
+        (f32::from(wide.size.width) - f32::from(label.size.width) - 12.).abs() < 0.01,
+        "the label and 12: {wide:?}"
+    );
+}
+
 /// Q4 (2026-12-15): every enabled segment is a Tab stop of its own, in
-/// index order, a disabled one none; Space and Enter choose the focused
-/// one; the arrow keys choose nothing.
+/// index order, a disabled one none; Space chooses the focused one; the
+/// arrow keys choose nothing.
 #[gpui::test]
 fn every_enabled_segment_is_a_tab_stop_and_arrows_choose_nothing(cx: &mut TestAppContext) {
     let (cx, chosen) = control_window(cx, ThemeContext::light(), 0, Some(1));
@@ -238,9 +305,9 @@ fn every_enabled_segment_is_a_tab_stop_and_arrows_choose_nothing(cx: &mut TestAp
         "Space on the third: the second is no stop"
     );
     cx.update(|window, cx| window.focus_prev(cx));
-    activate_key(cx, "enter");
+    activate_key(cx, "space");
     redraw(cx);
-    assert_eq!(*chosen.log.borrow(), [2, 0], "Enter on the first");
+    assert_eq!(*chosen.log.borrow(), [2, 0], "Space on the first");
     assert_eq!(chosen.selected.get(), 0);
     activate_key(cx, "space");
     redraw(cx);
@@ -249,6 +316,44 @@ fn every_enabled_segment_is_a_tab_stop_and_arrows_choose_nothing(cx: &mut TestAp
         [2, 0],
         "the chosen one again: nothing"
     );
+}
+
+/// Measured 2026-12-15 (`kde-measure/keys-and-marks`): a segment is a QQC2 `AbstractButton`,
+/// pressed by Space on its release; Enter (gpui's name for Return too)
+/// chooses nothing and goes on to a listener round the control.
+#[gpui::test]
+fn enter_chooses_no_segment_and_goes_on(cx: &mut TestAppContext) {
+    let chosen = Rc::new(RefCell::new(Vec::new()));
+    let enters = Rc::new(Cell::new(0usize));
+    let (c, e) = (chosen.clone(), enters.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let (c, e) = (c.clone(), e.clone());
+            div()
+                .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
+                    if event.keystroke.key == "enter" {
+                        e.set(e.get() + 1);
+                    }
+                })
+                .child(
+                    SegmentedControl::new("seg")
+                        .segments(LABELS)
+                        .on_change(move |ix, _, _| c.borrow_mut().push(*ix)),
+                )
+                .into_any_element()
+        }),
+    );
+    focus_next(cx);
+    focus_next(cx);
+    activate_key(cx, "enter");
+    redraw(cx);
+    assert!(chosen.borrow().is_empty(), "Enter chooses nothing");
+    assert_eq!(enters.get(), 1, "Enter goes on to the listener round it");
+    activate_key(cx, "space");
+    redraw(cx);
+    assert_eq!(*chosen.borrow(), [1], "Space chooses the second");
 }
 
 /// K18, K33, K24: kde-breeze draws no track round the segments and no ring
