@@ -745,7 +745,7 @@ impl RenderOnce for Slider {
             .child(track);
         // Registered for gpui-kit's test API outside the disabled mark, so its
         // snapshot sees the flag, and the focus bound after the registration,
-        // so the snapshot sees the binding (gpui-base a11y_disabled.rs:52-61,
+        // so the snapshot sees the binding (gpui-base a11y_disabled.rs:63-72,
         // observe.rs:25).
         A11yDisabled::new(root, disabled)
             .test_support()

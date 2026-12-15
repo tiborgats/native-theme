@@ -30,7 +30,7 @@ pub fn heading(t: &Theme, role: Option<HeadingRole>) -> WidgetInfo {
         "text",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:246",
+        "gpui-component/label.rs:244",
     ));
     let own = "semibold at text_base -- one rem, so it follows the platform's font, a step above the text_sm of the captions and labels -- in the foreground the Label paints itself (gpui-component/label.rs, Label::render)";
     match role {
@@ -84,7 +84,7 @@ pub fn heading(t: &Theme, role: Option<HeadingRole>) -> WidgetInfo {
             match role.weight {
                 Some(_) => info.not_themeable(
                     "weight of a variable face",
-                    "on Linux official GPUI's renderer picks a face by style and weight and sets no variation axis (gpui-pre-wgpu/cosmic_text_system.rs:992-1037), so a weight a variable face covers only through its wght axis draws at the face's default: adwaita's 700 over Adwaita Sans draws regular; GPUI Fast 0.1.23 draws a variable face at the weight asked for, on Linux and Windows, and the connector sets no variation axis on either engine",
+                    "on Linux official GPUI's renderer picks a face by style and weight and sets no variation axis (gpui_renderer_wgpu/cosmic_text_system.rs:992-1037), so a weight a variable face covers only through its wght axis draws at the face's default: adwaita's 700 over Adwaita Sans draws regular; GPUI Fast 0.1.23 draws a variable face at the weight asked for, on Linux and Windows, and the connector sets no variation axis on either engine",
                 ),
                 None => info,
             }
@@ -120,7 +120,7 @@ pub fn label(t: &Theme) -> WidgetInfo {
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/label.rs:246",
+            "gpui-component/label.rs:244",
         ))
         .instance(
             "style",
@@ -143,7 +143,7 @@ pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
         "text",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:246",
+        "gpui-component/label.rs:244",
     ));
     let info = match kind {
         LabelKind::Plain => info.instance("text", text.to_string()),
@@ -152,7 +152,7 @@ pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
                 "secondary",
                 "muted_foreground",
                 t.muted_foreground,
-                "gpui-component/label.rs:198",
+                "gpui-component/label.rs:196",
             ))
             .instance("text", text.to_string())
             .instance(
@@ -185,7 +185,7 @@ pub fn sized_label(t: &Theme, size: TextSize) -> WidgetInfo {
         "text",
         "foreground",
         t.foreground,
-        "gpui-component/label.rs:246",
+        "gpui-component/label.rs:244",
     ));
     let info = match size {
         TextSize::Xs => info.instance("size", "text_xs: rems(0.75) (gpui-pre/styled.rs, text_xs)"),

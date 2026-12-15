@@ -370,7 +370,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.icons.",
         &["toolbar.button_label(NONE).color"],
-        "not drawn: no builder of a tool Button reads the toolbar's label at rest; the Button is lettered in its variant's foreground, native_theme_gpui::variants::toolbar_button's, the ghost's ThemeColor secondary_foreground, which its untinted Icon takes (demo::icon_button; gpui-component/button/button.rs:1260-1266, text_color)",
+        "not drawn: no builder of a tool Button reads the toolbar's label at rest; the Button is lettered in its variant's foreground, native_theme_gpui::variants::toolbar_button's, the ghost's ThemeColor secondary_foreground, which its untinted Icon takes (demo::icon_button; gpui-component/button/button.rs:1309-1315, text_color)",
     ),
     (
         "basic.icons.save",
@@ -865,7 +865,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.page_tabs.menu.icon",
         &["button.label(NONE; variant=Flat).color"],
-        "not drawn: no builder reads the flat button's label at rest; where no rule states button.icon(NONE; variant=Flat).color, the ChevronDown is untinted and takes the Ghost Button's text colour, toolkit::variants::ghost_button's foreground, ThemeColor secondary_foreground, which the connector sets from the push button's button.label(NONE).color (demo::native_tab_bar; gpui-component/button/button.rs:1260-1266, text_color; native-theme-gpui native-theme-gpui/mapping.rs, slice_colors)",
+        "not drawn: no builder reads the flat button's label at rest; where no rule states button.icon(NONE; variant=Flat).color, the ChevronDown is untinted and takes the Ghost Button's text colour, toolkit::variants::ghost_button's foreground, ThemeColor secondary_foreground, which the connector sets from the push button's button.label(NONE).color (demo::native_tab_bar; gpui-component/button/button.rs:1309-1315, text_color; native-theme-gpui native-theme-gpui/mapping.rs, slice_colors)",
     ),
     (
         "chrome.page_tabs.menu.icon",
@@ -883,12 +883,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.status_bar.toggle.icon",
         &["button.label(NONE; variant=Flat).color"],
-        "not drawn: no builder reads the flat button's label at rest; while the side panel is closed, where no rule states button.icon(NONE; variant=Flat).color, the toggle's icon is untinted and takes the Ghost Button's text colour, toolkit::variants::ghost_button's foreground, ThemeColor secondary_foreground, which the connector sets from the push button's button.label(NONE).color (demo::panel_toggle; gpui-component/button/button.rs:1260-1266, text_color; native-theme-gpui native-theme-gpui/mapping.rs, slice_colors)",
+        "not drawn: no builder reads the flat button's label at rest; while the side panel is closed, where no rule states button.icon(NONE; variant=Flat).color, the toggle's icon is untinted and takes the Ghost Button's text colour, toolkit::variants::ghost_button's foreground, ThemeColor secondary_foreground, which the connector sets from the push button's button.label(NONE).color (demo::panel_toggle; gpui-component/button/button.rs:1309-1315, text_color; native-theme-gpui native-theme-gpui/mapping.rs, slice_colors)",
     ),
     (
         "chrome.status_bar.toggle.icon",
         &["button.label(CHECKED; variant=Flat).color"],
-        "gpui: demo::ghost_checked_variant's foreground, the open toggle's text colour, button.label(CHECKED; variant=Flat).color where a rule states it for CHECKED, else gpui-component's own selected ghost's, ThemeColor secondary_foreground, which the toggle's icon takes while the side panel is open where no rule states button.icon(CHECKED; variant=Flat).color for CHECKED (demo::panel_toggle, demo::tool_icon_tinted; gpui-component/button/button.rs:1260-1266, text_color)",
+        "gpui: demo::ghost_checked_variant's foreground, the open toggle's text colour, button.label(CHECKED; variant=Flat).color where a rule states it for CHECKED, else gpui-component's own selected ghost's, ThemeColor secondary_foreground, which the toggle's icon takes while the side panel is open where no rule states button.icon(CHECKED; variant=Flat).color for CHECKED (demo::panel_toggle, demo::tool_icon_tinted; gpui-component/button/button.rs:1309-1315, text_color)",
     ),
     (
         "chrome.page_tabs.menu",
@@ -977,7 +977,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["button.body(NONE).shadows"],
-        "not reachable: only a Custom variant takes a shadow (gpui-component/button/button.rs:1172-1177, shadow)",
+        "not reachable: only a Custom variant takes a shadow (gpui-component/button/button.rs:1221-1226, shadow)",
     ),
     (
         "",
@@ -1017,7 +1017,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["button.label(HOVER).color"],
-        "gpui: native_theme_gpui::variants::bordered_button's hover_foreground, where the variant is built and a rule states the colour for the state (demo::bordered); where the theme states no hovered stroke the Button is the stock Default variant, which keeps its text colour under the pointer (gpui-component/button/button.rs:1260-1266, text_color)",
+        "gpui: native_theme_gpui::variants::bordered_button's hover_foreground, where the variant is built and a rule states the colour for the state (demo::bordered); where the theme states no hovered stroke the Button is the stock Default variant, which keeps its text colour under the pointer (gpui-component/button/button.rs:1309-1315, text_color)",
     ),
     (
         "",
@@ -1323,7 +1323,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["combo_box.chevron(NONE).size"],
-        "not reachable: the caret is the trigger's own, sized inside it (gpui-component/select.rs:642-643, Caret)",
+        "not reachable: the caret is the trigger's own, sized inside it (gpui-component/select.rs:622-623, Caret)",
     ),
     (
         "",
@@ -1455,7 +1455,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["focus_ring.stroke.color"],
-        "gpui: the ring the theme-drawn Checkbox, Radio, Slider and Switch draw over the control, as stated, and the TabBar inside its focused tab (widgets/mod.rs, FocusRing::of, FocusRing::indicator), each in place of a part's own ring where the theme states one, PartStyle.focus of checkbox.indicator, radio.indicator, switch.track, slider.thumb or tab.tab (widgets/mod.rs, part_focus); and ThemeColor ring (colors.rs, ring_colour: opaque where the band is off): a focused Input's edge and ring, which focus_ring_style hands to focus_style (gpui-component/styled.rs:179-184, focus_ring_style; :250-298, focus_style). gpui-component's widgets draw that ring 3px wide with its alpha set to 0.5, whatever the colour's own (gpui-component/styled.rs:12, FOCUS_RING_OPACITY; :250-298, focus_style), and the Tab draws another, 2px inset at the full colour, on keyboard focus only (gpui-component/tab/tab.rs:931, ring; :960-971, focus_visible)",
+        "gpui: the ring the theme-drawn Checkbox, Radio, Slider and Switch draw over the control, as stated, and the TabBar inside its focused tab (widgets/mod.rs, FocusRing::of, FocusRing::indicator), each in place of a part's own ring where the theme states one, PartStyle.focus of checkbox.indicator, radio.indicator, switch.track, slider.thumb or tab.tab (widgets/mod.rs, part_focus); and ThemeColor ring (colors.rs, ring_colour: opaque where the band is off): a focused Input's edge and ring, which focus_ring_style hands to focus_style (gpui-component/styled.rs:179-184, focus_ring_style; :250-298, focus_style). gpui-component's widgets draw that ring 3px wide with its alpha set to 0.5, whatever the colour's own (gpui-component/styled.rs:12, FOCUS_RING_OPACITY; :250-298, focus_style), and the Tab draws another, 2px inset at the full colour, on keyboard focus only (gpui-component/tab/tab.rs:942, ring; :971-982, focus_visible)",
     ),
     (
         "",
@@ -1470,7 +1470,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["focus_ring.stroke.width"],
-        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring and the TabBar's inset ring, this wide, none where it is not positive (widgets/mod.rs, FocusRing::of, FocusRing::indicator), a part's own ring by its own width (widgets/mod.rs, part_focus); upstream's own widgets' ring is FOCUS_RING_WIDTH, 3px (gpui-component/styled.rs:11, FOCUS_RING_WIDTH), and a width > 0 turns it on where the theme does not say keyboard only (native-theme-gpui/colors.rs, focus_band)",
+        "gpui: the theme-drawn Checkbox, Radio, Slider and Switch's ring and the TabBar's inset ring, this wide, none where it is not positive (widgets/mod.rs, FocusRing::of, FocusRing::indicator), a part's own ring by its own width (widgets/mod.rs, part_focus); upstream's own widgets' ring is FOCUS_RING_WIDTH, 3px (gpui-component/styled.rs:13, FOCUS_RING_WIDTH), and a width > 0 turns it on where the theme does not say keyboard only (native-theme-gpui/colors.rs, focus_band)",
     ),
     (
         "basic.typography.body",
@@ -1480,7 +1480,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["typography.body"],
-        "gpui: the window's font, Theme::font_family and font_size (config.rs; gpui-component/root.rs:879, font_size; :889, font_family)",
+        "gpui: the window's font, Theme::font_family and font_size (config.rs; gpui-component/root.rs:981, font_size; :992, font_family)",
     ),
     (
         "basic.typography",
@@ -1490,7 +1490,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["typography.body.color"],
-        "gpui: the Label paints `foreground`, colors.window.foreground (gpui-component/label.rs:246, foreground)",
+        "gpui: the Label paints `foreground`, colors.window.foreground (gpui-component/label.rs:244, foreground)",
     ),
     (
         "basic.typography",
@@ -1500,7 +1500,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["typography.body.family"],
-        "gpui: the window's font, Theme::font_family (config.rs), set by gpui-component's WindowState root plugin (gpui-component/root.rs:889, font_family)",
+        "gpui: the window's font, Theme::font_family (config.rs), set by gpui-component's WindowState root plugin (gpui-component/root.rs:992, font_family)",
     ),
     (
         "basic.icons.large",
@@ -1660,7 +1660,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu.theme.preferences.shortcut",
         &["typography.line_height_multiplier"],
-        "gpui: typography.line_height_multiplier, the row's line height as native_theme_gpui::geometry::menu_item sets it, which the plain Kbd text inherits (MenuLook::of; gpui-component/kbd.rs:264-266, appearance)",
+        "gpui: typography.line_height_multiplier, the row's line height as native_theme_gpui::geometry::menu_item sets it, which the plain Kbd text inherits (MenuLook::of; gpui-component/kbd.rs:275-277, appearance)",
     ),
     (
         "chrome.menu.",
@@ -1902,12 +1902,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["input.text(DISABLED).color"],
-        "gpui: native_theme_gpui::geometry::input_fill's text colour for a disabled field, which gpui-base draws at half its alpha (gpui-base/input/base/element.rs:3930, opacity)",
+        "gpui: native_theme_gpui::geometry::input_fill's text colour for a disabled field, which gpui-base draws at half its alpha (gpui-base/input/base/element.rs:4158, opacity)",
     ),
     (
         "",
         &["input.field(FOCUSED).stroke.color"],
-        "not reachable: a focused Input edges itself in `ring` after the caller's style (gpui-component/input/input.rs:915-918, ring)",
+        "not reachable: a focused Input edges itself in `ring` after the caller's style (gpui-component/input/input.rs:926-929, ring)",
     ),
     (
         "basic.text_area",
@@ -1922,7 +1922,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["input.text(NONE).color", "text_area.text(NONE).color"],
-        "gpui: native_theme_gpui::geometry::input's text colour, over the `foreground` Input sets on itself before the caller's style (gpui-component/input/input.rs:950, text_color)",
+        "gpui: native_theme_gpui::geometry::input's text colour, over the `foreground` Input sets on itself before the caller's style (gpui-component/input/input.rs:957, text_color)",
     ),
     (
         "basic.number_input",
@@ -2037,7 +2037,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["link.label(PRESSED).color"],
-        "not reachable: a pressed Link is `link` at 0.6 opacity (gpui-component/link.rs:84-85, active)",
+        "not reachable: a pressed Link is `link` at 0.6 opacity (gpui-component/link.rs:92-93, active)",
     ),
     (
         "",
@@ -2052,7 +2052,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["link.label(NONE).color"],
-        "gpui: ThemeColor link (colors.rs): the Link's text (gpui-component/link.rs:76, link)",
+        "gpui: ThemeColor link (colors.rs): the Link's text (gpui-component/link.rs:82, link)",
     ),
     (
         "",
@@ -2183,12 +2183,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.table.",
         &["list.header(HOVER).fill"],
-        "gpui: list.header(HOVER).fill where a rule states it, demo::files_table's header cells' .hover(..) bg: gpui-component's own table header has no hover style (gpui-component/table/state.rs:2340-2386, render_th; demo::SectionFills)",
+        "gpui: list.header(HOVER).fill where a rule states it, demo::files_table's header cells' .hover(..) bg: gpui-component's own table header has no hover style (gpui-component/table/state.rs:2415-2461, render_th; demo::SectionFills)",
     ),
     (
         "basic.table.",
         &["list.header(PRESSED).fill"],
-        "gpui: list.header(PRESSED).fill where a rule states it, else the hovered fill, demo::files_table's header cells' .active(..) bg: gpui-component's own table header has no press style (gpui-component/table/state.rs:2340-2386, render_th; demo::SectionFills)",
+        "gpui: list.header(PRESSED).fill where a rule states it, else the hovered fill, demo::files_table's header cells' .active(..) bg: gpui-component's own table header has no press style (gpui-component/table/state.rs:2415-2461, render_th; demo::SectionFills)",
     ),
     (
         "basic.table",
@@ -2330,12 +2330,12 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "chrome.menu.theme.preferences.shortcut",
         &["menu.item_label(NONE)"],
-        "gpui: menu.item_label(NONE), the row's font as native_theme_gpui::geometry::menu_item sets it, which the plain Kbd text inherits (MenuLook::of; gpui-component/kbd.rs:264-266, appearance)",
+        "gpui: menu.item_label(NONE), the row's font as native_theme_gpui::geometry::menu_item sets it, which the plain Kbd text inherits (MenuLook::of; gpui-component/kbd.rs:275-277, appearance)",
     ),
     (
         "chrome.menu.theme.preferences.shortcut",
         &["menu.shortcut(NONE).color"],
-        "gpui: menu.shortcut(NONE).color, the shortcut's text on a row at rest, on a box round the plain Kbd text, which takes no style of its own (gpui-component/kbd.rs:264-266, appearance); on the highlighted row menu.shortcut(HOVER).color and while it is pressed menu.shortcut(PRESSED).color where a rule states each; where unstated, the row's text of that state (MenuLook::of, MenuRowsLook::shortcut, MenuBar::popup)",
+        "gpui: menu.shortcut(NONE).color, the shortcut's text on a row at rest, on a box round the plain Kbd text, which takes no style of its own (gpui-component/kbd.rs:275-277, appearance); on the highlighted row menu.shortcut(HOVER).color and while it is pressed menu.shortcut(PRESSED).color where a rule states each; where unstated, the row's text of that state (MenuLook::of, MenuRowsLook::shortcut, MenuBar::popup)",
     ),
     (
         "chrome.menu_bar",
@@ -3595,7 +3595,7 @@ const GHOST_PUSH_HOVER_LABEL: &str = "not drawn: the Button is native_theme_gpui
 const TOOL_PUSH_HOVER_LABEL: &str = "not drawn: the Button is native_theme_gpui::variants::toolbar_button, which reads the toolbar button's hovered label, toolbar.button_label(HOVER).color, in its place, where a rule states it for the state; the push button's is not drawn there. With no theme installed, or a home gpui cannot take, the variant is toolkit::variants::ghost_button (support::toolbar_variant) and the hovered label keeps the rest colour";
 
 /// Why a pressed Button's label is not drawn.
-const PRESSED_KEEPS_TEXT: &str = "not reachable: a pressed Button keeps its variant's text colour (gpui-component/button/button.rs:1337-1341, text_color)";
+const PRESSED_KEEPS_TEXT: &str = "not reachable: a pressed Button keeps its variant's text colour (gpui-component/button/button.rs:1386-1390, text_color)";
 
 /// The line for `home` of the element `element`, per [`HOW`].
 pub fn how(element: &str, home: &str) -> Option<&'static str> {

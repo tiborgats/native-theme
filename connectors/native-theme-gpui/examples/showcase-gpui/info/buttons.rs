@@ -26,13 +26,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "bg",
                 "button",
                 t.button,
-                "gpui-component/button/button.rs:1057",
+                "gpui-component/button/button.rs:1106",
             ),
             claim(
                 "text",
                 "button_foreground",
                 t.button_foreground,
-                "gpui-component/button/button.rs:1071",
+                "gpui-component/button/button.rs:1120",
             ),
         ],
         ButtonKind::Primary => vec![
@@ -40,13 +40,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "bg",
                 "button_primary",
                 t.button_primary,
-                "gpui-component/button/button.rs:1058",
+                "gpui-component/button/button.rs:1107",
             ),
             claim(
                 "text",
                 "button_primary_foreground",
                 t.button_primary_foreground,
-                "gpui-component/button/button.rs:1076",
+                "gpui-component/button/button.rs:1125",
             ),
         ],
         ButtonKind::Secondary => vec![
@@ -54,13 +54,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "bg",
                 "button_secondary",
                 t.button_secondary,
-                "gpui-component/button/button.rs:1059",
+                "gpui-component/button/button.rs:1108",
             ),
             claim(
                 "text",
                 "button_secondary_foreground",
                 t.button_secondary_foreground,
-                "gpui-component/button/button.rs:1083",
+                "gpui-component/button/button.rs:1132",
             ),
         ],
         ButtonKind::Danger => vec![
@@ -68,13 +68,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "bg",
                 "button_danger",
                 t.button_danger,
-                "gpui-component/button/button.rs:1060",
+                "gpui-component/button/button.rs:1109",
             ),
             claim(
                 "text",
                 "button_danger_foreground",
                 t.button_danger_foreground,
-                "gpui-component/button/button.rs:1091",
+                "gpui-component/button/button.rs:1140",
             ),
         ],
         ButtonKind::Success => vec![
@@ -82,13 +82,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "bg",
                 "button_success",
                 t.button_success,
-                "gpui-component/button/button.rs:1062",
+                "gpui-component/button/button.rs:1111",
             ),
             claim(
                 "text",
                 "button_success_foreground",
                 t.button_success_foreground,
-                "gpui-component/button/button.rs:1105",
+                "gpui-component/button/button.rs:1154",
             ),
         ],
         ButtonKind::Warning => vec![
@@ -96,13 +96,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "bg",
                 "button_warning",
                 t.button_warning,
-                "gpui-component/button/button.rs:1061",
+                "gpui-component/button/button.rs:1110",
             ),
             claim(
                 "text",
                 "button_warning_foreground",
                 t.button_warning_foreground,
-                "gpui-component/button/button.rs:1098",
+                "gpui-component/button/button.rs:1147",
             ),
         ],
         ButtonKind::Info => vec![
@@ -110,13 +110,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "bg",
                 "button_info",
                 t.button_info,
-                "gpui-component/button/button.rs:1063",
+                "gpui-component/button/button.rs:1112",
             ),
             claim(
                 "text",
                 "button_info_foreground",
                 t.button_info_foreground,
-                "gpui-component/button/button.rs:1112",
+                "gpui-component/button/button.rs:1161",
             ),
         ],
         ButtonKind::Ghost => vec![claim(
@@ -138,13 +138,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
             "text",
             "link",
             t.link,
-            "gpui-component/button/button.rs:1115",
+            "gpui-component/button/button.rs:1164",
         )],
         ButtonKind::Text => vec![claim(
             "text, foreground at 90%",
             "foreground",
             t.foreground.opacity(0.9),
-            "gpui-component/button/button.rs:1116",
+            "gpui-component/button/button.rs:1165",
         )],
         ButtonKind::DefaultOutline => vec![
             input_background(t),
@@ -152,7 +152,7 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "text",
                 "button_foreground",
                 t.button_foreground,
-                "gpui-component/button/button.rs:1071",
+                "gpui-component/button/button.rs:1120",
             ),
         ],
         ButtonKind::PrimaryOutline => vec![
@@ -160,13 +160,13 @@ fn at_rest(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "fill, primary at 10%",
                 "primary",
                 t.primary.opacity(0.1),
-                "gpui-component/button/button.rs:993",
+                "gpui-component/button/button.rs:1042",
             ),
             claim(
                 "text",
                 "primary",
                 t.primary,
-                "gpui-component/button/button.rs:1074",
+                "gpui-component/button/button.rs:1123",
             ),
         ],
     }
@@ -180,13 +180,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_hover",
                 t.button_hover,
-                "gpui-component/button/button.rs:1201",
+                "gpui-component/button/button.rs:1250",
             ),
             claim(
                 "active",
                 "button_active",
                 t.button_active,
-                "gpui-component/button/button.rs:1286",
+                "gpui-component/button/button.rs:1335",
             ),
         ],
         ButtonKind::Primary => vec![
@@ -194,13 +194,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_primary_hover",
                 t.button_primary_hover,
-                "gpui-component/button/button.rs:1208",
+                "gpui-component/button/button.rs:1257",
             ),
             claim(
                 "active",
                 "button_primary_active",
                 t.button_primary_active,
-                "gpui-component/button/button.rs:1293",
+                "gpui-component/button/button.rs:1342",
             ),
         ],
         ButtonKind::Secondary => vec![
@@ -208,13 +208,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_secondary_hover",
                 t.button_secondary_hover,
-                "gpui-component/button/button.rs:1215",
+                "gpui-component/button/button.rs:1264",
             ),
             claim(
                 "active",
                 "button_secondary_active",
                 t.button_secondary_active,
-                "gpui-component/button/button.rs:1300",
+                "gpui-component/button/button.rs:1349",
             ),
         ],
         ButtonKind::Danger => vec![
@@ -222,13 +222,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_danger_hover",
                 t.button_danger_hover,
-                "gpui-component/button/button.rs:1222",
+                "gpui-component/button/button.rs:1271",
             ),
             claim(
                 "active",
                 "button_danger_active",
                 t.button_danger_active,
-                "gpui-component/button/button.rs:1308",
+                "gpui-component/button/button.rs:1357",
             ),
         ],
         ButtonKind::Success => vec![
@@ -236,13 +236,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_success_hover",
                 t.button_success_hover,
-                "gpui-component/button/button.rs:1236",
+                "gpui-component/button/button.rs:1285",
             ),
             claim(
                 "active",
                 "button_success_active",
                 t.button_success_active,
-                "gpui-component/button/button.rs:1322",
+                "gpui-component/button/button.rs:1371",
             ),
         ],
         ButtonKind::Warning => vec![
@@ -250,13 +250,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_warning_hover",
                 t.button_warning_hover,
-                "gpui-component/button/button.rs:1229",
+                "gpui-component/button/button.rs:1278",
             ),
             claim(
                 "active",
                 "button_warning_active",
                 t.button_warning_active,
-                "gpui-component/button/button.rs:1315",
+                "gpui-component/button/button.rs:1364",
             ),
         ],
         ButtonKind::Info => vec![
@@ -264,13 +264,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover",
                 "button_info_hover",
                 t.button_info_hover,
-                "gpui-component/button/button.rs:1243",
+                "gpui-component/button/button.rs:1292",
             ),
             claim(
                 "active",
                 "button_info_active",
                 t.button_info_active,
-                "gpui-component/button/button.rs:1329",
+                "gpui-component/button/button.rs:1378",
             ),
         ],
         ButtonKind::Ghost => vec![
@@ -306,13 +306,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover text",
                 "link_hover",
                 t.link_hover,
-                "gpui-component/button/button.rs:1261",
+                "gpui-component/button/button.rs:1310",
             ),
             claim(
                 "pressed text",
                 "link_active",
                 t.link_active,
-                "gpui-component/button/button.rs:1338",
+                "gpui-component/button/button.rs:1387",
             ),
         ],
         ButtonKind::Text => vec![
@@ -320,13 +320,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover text",
                 "foreground",
                 t.foreground,
-                "gpui-component/button/button.rs:1262",
+                "gpui-component/button/button.rs:1311",
             ),
             claim(
                 "pressed text, foreground at 70%",
                 "foreground",
                 t.foreground.opacity(0.7),
-                "gpui-component/button/button.rs:1339",
+                "gpui-component/button/button.rs:1388",
             ),
         ],
         ButtonKind::DefaultOutline => vec![
@@ -334,13 +334,13 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover bg, 50% input mixed with 50% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.5),
-                "gpui-component/button/button.rs:982-986",
+                "gpui-component/button/button.rs:1031-1035",
             ),
             claim(
                 "active bg, 70% input mixed with 30% transparent",
                 "input",
                 t.input.mix_oklab(t.transparent, 0.7),
-                "gpui-component/button/button.rs:987-991",
+                "gpui-component/button/button.rs:1036-1040",
             ),
         ],
         ButtonKind::PrimaryOutline => vec![
@@ -348,20 +348,20 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
                 "hover bg, primary_hover at 20%",
                 "primary_hover",
                 t.primary_hover.opacity(0.2),
-                "gpui-component/button/button.rs:996",
+                "gpui-component/button/button.rs:1045",
             ),
             claim(
                 "active bg, primary_active at 40%",
                 "primary_active",
                 t.primary_active.opacity(0.4),
-                "gpui-component/button/button.rs:999",
+                "gpui-component/button/button.rs:1048",
             ),
         ],
     }
 }
 
 /// The edge of a Button of `kind`: upstream's, which only Default and an
-/// outlined Button have (button/button.rs:724-729), or, refined from
+/// outlined Button have (button/button.rs:752-757), or, refined from
 /// `native`, the resting body's stroke at rest and upstream's colour under
 /// the pointer at that stroke's width, which replaces upstream's: none at 0.
 fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim> {
@@ -395,25 +395,25 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
             "border, hovered or pressed",
             "input",
             t.input,
-            "gpui-component/button/button.rs:1123",
+            "gpui-component/button/button.rs:1172",
         )),
         (ButtonKind::Default | ButtonKind::DefaultOutline, false) => Some(claim(
             "border",
             "input",
             t.input,
-            "gpui-component/button/button.rs:1123",
+            "gpui-component/button/button.rs:1172",
         )),
         (ButtonKind::PrimaryOutline, true) => Some(claim(
             "border, hovered or pressed",
             "primary",
             t.primary,
-            "gpui-component/button/button.rs:1125",
+            "gpui-component/button/button.rs:1174",
         )),
         (ButtonKind::PrimaryOutline, false) => Some(claim(
             "border",
             "primary",
             t.primary,
-            "gpui-component/button/button.rs:1125",
+            "gpui-component/button/button.rs:1174",
         )),
         _ => None,
     };
@@ -526,7 +526,7 @@ fn disabled_fill(t: &Theme, kind: ButtonKind) -> Option<ColorClaim> {
             "bg, at 15%",
             "button_primary",
             t.button_primary.opacity(0.15),
-            "gpui-component/button/button.rs:1399",
+            "gpui-component/button/button.rs:1448",
         )),
         // `opacity(1.5)`: gpui clamps the factor to 1 (gpui-pre
         // color.rs:637-644), so the fill is the token as it stands, in both
@@ -535,15 +535,15 @@ fn disabled_fill(t: &Theme, kind: ButtonKind) -> Option<ColorClaim> {
             "bg, button_secondary at 150% (clamped to 100%)",
             "button_secondary",
             t.button_secondary.opacity(1.5),
-            "gpui-component/button/button.rs:1404",
+            "gpui-component/button/button.rs:1453",
         )),
         ButtonKind::Danger => Some(claim(
             "bg, at 15%",
             "button_danger",
             t.button_danger.opacity(0.15),
-            "gpui-component/button/button.rs:1400",
+            "gpui-component/button/button.rs:1449",
         )),
-        // `input_background()` at 0.5 (button/button.rs:1376-1380), which
+        // `input_background()` at 0.5 (button/button.rs:1425-1429), which
         // reads a different field in each mode (theme/mod.rs:493-498).
         ButtonKind::Default if t.is_dark() => Some(claim(
             "bg (input mixed toward transparent), at 50%",
@@ -562,8 +562,8 @@ fn disabled_fill(t: &Theme, kind: ButtonKind) -> Option<ColorClaim> {
 }
 
 /// What a loading Button of `kind` paints: its colours at rest, faded with
-/// the whole element to 80% (button/button.rs:861). It is not interactive,
-/// so it takes no hover or press style (:536-538, :737, :755).
+/// the whole element to 80% (button/button.rs:907). It is not interactive,
+/// so it takes no hover or press style (:564-566, :765, :783).
 ///
 /// Only the variant the page shows loading has an arm: read another's rest
 /// arms before the page loads one.
@@ -571,16 +571,16 @@ fn loading(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
     match kind {
         ButtonKind::Primary => vec![
             claim(
-                "bg, at 80% (the whole Button fades, button/button.rs:861)",
+                "bg, at 80% (the whole Button fades, button/button.rs:907)",
                 "button_primary",
                 t.button_primary.opacity(0.8),
-                "gpui-component/button/button.rs:1058",
+                "gpui-component/button/button.rs:1107",
             ),
             claim(
-                "text, at 80% (the whole Button fades, button/button.rs:861)",
+                "text, at 80% (the whole Button fades, button/button.rs:907)",
                 "button_primary_foreground",
                 t.button_primary_foreground.opacity(0.8),
-                "gpui-component/button/button.rs:1076",
+                "gpui-component/button/button.rs:1125",
             ),
         ],
         _ => Vec::new(),
@@ -653,7 +653,7 @@ pub fn button(
                     "text, at 50%",
                     "muted_foreground",
                     t.muted_foreground.opacity(0.5),
-                    "gpui-component/button/button.rs:1407",
+                    "gpui-component/button/button.rs:1456",
                 ))
         }
     };
@@ -673,7 +673,7 @@ pub fn button(
                     ButtonKind::Bordered => "button.body(HOVER).stroke.color, the colour variants::bordered_button gives its custom variant (native-theme-gpui/mapping/builders.rs, hover_border)",
                 }),
                 (ButtonState::Disabled, _) => "button.body(NONE).stroke.color, as at rest: upstream's disabled style sets an edge colour of its own and then replays the caller's style over it, so geometry::button's colour wins (button/button.rs, RenderOnce for Button)".to_string(),
-                (ButtonState::Loading, _) => "button.body(NONE).stroke.color, and it stays: a loading Button takes no hover or press style, so nothing repaints it (button/button.rs, Button::interactive). It is painted at 80% all the same: while loading, the whole element fades, border included (button/button.rs, Button::render: line 861, the opacity(0.8))".to_string(),
+                (ButtonState::Loading, _) => "button.body(NONE).stroke.color, and it stays: a loading Button takes no hover or press style, so nothing repaints it (button/button.rs, Button::interactive). It is painted at 80% all the same: while loading, the whole element fades, border included (button/button.rs, Button::render: line 907, the opacity(0.8))".to_string(),
             })
     } else {
         info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
@@ -735,7 +735,7 @@ pub fn button(
             .not_themeable("spinner", "where an icon would sit: a loading Button without an icon shows a Spinner there (button/button.rs, RenderOnce for Button). This one is given no loading icon, so the Spinner turns its own default, gpui-component's Loader (gpui-component/spinner.rs, Spinner::new), which the connector's widget icons serve from the chosen icon theme (native-theme-gpui/icons/widget.rs, WidgetIcons): that theme's loading icon by the connector's table, not gpui-component's glyph. It inherits the button's text colour and turns every 0.8s, a literal (gpui-component/spinner.rs, Spinner::new)")
             .not_themeable("interaction", "inert, as a disabled button is, but not styled as one: it keeps its variant's colours and the whole button fades to 0.8 (button/button.rs, Button::interactive)"),
         (ButtonState::Loading, _) => info
-            .not_themeable("spinner", "where an icon would sit: a loading Button without an icon shows a Spinner there, turning the Button's loading icon, or the Spinner's own default, gpui-component's Loader, drawn as the application's icon resolver answers it (the `spinner icon` line says what is turned here), where it is given none (button/button.rs:797-806, loading_icon; gpui-component/spinner.rs, Spinner::new). It inherits the button's text colour and turns every 0.8s, a literal (gpui-component/spinner.rs, Spinner::new)")
+            .not_themeable("spinner", "where an icon would sit: a loading Button without an icon shows a Spinner there, turning the Button's loading icon, or the Spinner's own default, gpui-component's Loader, drawn as the application's icon resolver answers it (the `spinner icon` line says what is turned here), where it is given none (button/button.rs:843-852, loading_icon; gpui-component/spinner.rs, Spinner::new). It inherits the button's text colour and turns every 0.8s, a literal (gpui-component/spinner.rs, Spinner::new)")
             .not_themeable("interaction", "inert, as a disabled button is, but not styled as one: it keeps its variant's colours and the whole button fades to 0.8 (button/button.rs, Button::interactive)"),
     };
     let info = match native {
@@ -873,12 +873,12 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// Button `geometry::button` edges at `button.body(NONE).stroke.width`: not
 /// mapped where gpui-component's own focus treatment draws another colour or
 /// on another trigger. Upstream styles a focused Button after the caller's
-/// style and gives no hook for it (gpui-component/button/button.rs:957-959), only while the
+/// style and gives no hook for it (gpui-component/button/button.rs:1006-1008), only while the
 /// last input was the keyboard (gpui-component/styled.rs, is_focus_visible):
 /// its border in `ring`, with the band round it where the band is on, and
 /// with no border width and the band off a 1 px line inside the edge in the
 /// variant's text colour at 60 % (gpui-component/styled.rs:261-309, focus_style;
-/// button/button.rs:23, FOCUS_LINE_OPACITY; :673-679). The trigger differs where a focus that did not
+/// button/button.rs:23, FOCUS_LINE_OPACITY; :701-707). The trigger differs where a focus that did not
 /// follow a key, `button.body(FOCUSED; variant=Flat)`, gives a visible
 /// stroke, a colour whose alpha is above 0 (0.8.0 spec §2, `from_state`):
 /// upstream draws no focus look for that focus. `info` as it is where no rule
@@ -916,7 +916,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
         (
             inside,
             format!(
-                "with no border width a 1 px line inside its edge in the variant's text colour, secondary_foreground, at 60 %, {} (button/button.rs:23, FOCUS_LINE_OPACITY; :673-679)",
+                "with no border width a 1 px line inside its edge in the variant's text colour, secondary_foreground, at 60 %, {} (button/button.rs:23, FOCUS_LINE_OPACITY; :701-707)",
                 super::as_rgba(inside)
             ),
         )
@@ -945,7 +945,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
     info.config(
         "focus stroke",
         format!(
-            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:957-959), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:261-309, focus_style). So {}",
+            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:1006-1008), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:261-309, focus_style). So {}",
             why.join("; and ")
         ),
     )
@@ -1830,7 +1830,7 @@ pub fn dropdown_button(t: &Theme, kind: ButtonKind) -> WidgetInfo {
             "menu bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:190",
+            "gpui-component/styled.rs:192",
         ))
         .not_themeable("dropdown arrow", "a Caret, not an icon the caller passes: the right half is a Button::dropdown_caret and the glyph comes from select.rs, Caret. The shape is fixed, but its colour is not -- upstream paints it with the button variant's own text colour at 75% (button/button.rs, Button::render dropdown_caret), so it follows the platform through the same token the label does")
         .not_themeable("own icons", super::own_icons("the dropdown arrow's ChevronDown (select.rs, Caret)"))
@@ -1859,30 +1859,30 @@ pub(super) fn toggle_hover(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         "hover bg",
         "accent",
         t.accent,
-        "gpui-component/button/toggle.rs:238",
+        "gpui-component/button/toggle.rs:241",
     ))
     .color(claim(
         "hover text",
         "accent_foreground",
         t.accent_foreground,
-        "gpui-component/button/toggle.rs:239",
+        "gpui-component/button/toggle.rs:242",
     ))
 }
 
 /// The colours of a checked Toggle, of either variant, which is not
-/// hoverable (button/toggle.rs:161), and why they are what they are.
+/// hoverable (button/toggle.rs:164), and why they are what they are.
 pub(super) fn toggle_checked(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
         "checked bg",
         "accent",
         t.accent,
-        "gpui-component/button/toggle.rs:187",
+        "gpui-component/button/toggle.rs:190",
     ))
     .color(claim(
         "checked text",
         "accent_foreground",
         t.accent_foreground,
-        "gpui-component/button/toggle.rs:188",
+        "gpui-component/button/toggle.rs:191",
     ))
     .not_themeable("checked fill", "accent, the menu highlight, by default -- but not out of reach: a Toggle folds the caller's refinement into its checked style too (button/toggle.rs, Toggle::render), so an application that refines a checked Toggle with segmented_control.segment(SELECTED).fill and segmented_control.label(SELECTED).color gets them. Only an unchecked one's hover is Tier U. Nothing applies them: geometry::toggle carries the Toggle's text alone")
 }

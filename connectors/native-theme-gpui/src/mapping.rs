@@ -756,11 +756,11 @@ pub(crate) fn theme_color(r: &ResolvedTheme) -> Mapped<ThemeColor> {
 /// `secondary_active`, which gpui-component paints the controls unfilled at
 /// rest in: the ghost button (`toolkit::variants::ghost_button`; gpui-component
 /// 0.10.0 `button/button.rs:984, 987, 1346`), the title bar's buttons
-/// (`title_bar.rs:184, 193`), the Outline tab (`tab/tab.rs:234`), the
+/// (`title_bar.rs:248, 257`), the Outline tab (`tab/tab.rs:240`), the
 /// calendar's days (`time/calendar.rs:184`), the stepper's trigger
-/// (`stepper/trigger.rs:130-131`), the dock's tab panel
-/// (`dock/tab_panel.rs:545-546`) and a pressed table cell
-/// (`table/state.rs:1916`). Each is `button.body(<state>; variant=Flat).fill`
+/// (`stepper/trigger.rs:143-144`), the dock's tab panel
+/// (`dock/tab_panel.rs:666-667`) and a pressed table cell
+/// (`table/state.rs:1991`). Each is `button.body(<state>; variant=Flat).fill`
 /// where a rule states it for that state alone (0.8.0 spec §2, `from_state`),
 /// else gpui-component's own (0.8.0 spec §10, rule 0). A rule that names no variant
 /// is the flat button's too (0.8.0 spec §2), so a theme that states no flat rule

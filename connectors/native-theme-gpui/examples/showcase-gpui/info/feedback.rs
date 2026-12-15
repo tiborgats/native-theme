@@ -30,19 +30,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "info",
                 t.info,
-                "gpui-component/alert.rs:30",
+                "gpui-component/alert.rs:32",
             ),
             claim(
                 "bg, info at 4%",
                 "info",
                 t.info.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:40",
+                "gpui-component/alert.rs:42",
             ),
             claim(
                 "border, info at 30%",
                 "info",
                 t.info.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:50",
+                "gpui-component/alert.rs:52",
             ),
         ),
         Severity::Success => (
@@ -50,19 +50,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "success",
                 t.success,
-                "gpui-component/alert.rs:31",
+                "gpui-component/alert.rs:33",
             ),
             claim(
                 "bg, success at 4%",
                 "success",
                 t.success.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:41",
+                "gpui-component/alert.rs:43",
             ),
             claim(
                 "border, success at 30%",
                 "success",
                 t.success.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:51",
+                "gpui-component/alert.rs:53",
             ),
         ),
         Severity::Warning => (
@@ -70,19 +70,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "warning",
                 t.warning,
-                "gpui-component/alert.rs:32",
+                "gpui-component/alert.rs:34",
             ),
             claim(
                 "bg, warning at 4%",
                 "warning",
                 t.warning.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:42",
+                "gpui-component/alert.rs:44",
             ),
             claim(
                 "border, warning at 30%",
                 "warning",
                 t.warning.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:52",
+                "gpui-component/alert.rs:54",
             ),
         ),
         Severity::Error => (
@@ -90,19 +90,19 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
                 "text and icon",
                 "danger",
                 t.danger,
-                "gpui-component/alert.rs:33",
+                "gpui-component/alert.rs:35",
             ),
             claim(
                 "bg, danger at 4%",
                 "danger",
                 t.danger.mix_oklab(transparent_white(), 0.04),
-                "gpui-component/alert.rs:43",
+                "gpui-component/alert.rs:45",
             ),
             claim(
                 "border, danger at 30%",
                 "danger",
                 t.danger.mix_oklab(transparent_white(), 0.3),
-                "gpui-component/alert.rs:53",
+                "gpui-component/alert.rs:55",
             ),
         ),
     };
@@ -151,13 +151,13 @@ pub fn progress(t: &Theme, label: &str, value: Option<f32>, reduce_motion: bool)
             "bar",
             "progress_bar",
             t.progress_bar,
-            "gpui-component/progress/progress.rs:87",
+            "gpui-component/progress/progress.rs:92",
         ))
         .color(claim(
-            "track, progress_bar at 20% (progress/progress.rs:135)",
+            "track, progress_bar at 20% (progress/progress.rs:140)",
             "progress_bar",
             t.progress_bar.opacity(0.2),
-            "gpui-component/progress/progress.rs:87",
+            "gpui-component/progress/progress.rs:92",
         ))
         .not_themeable("animation", "not hardcoded upstream: the fill transitions over the theme's duration_normal and easing_move (progress/progress.rs, Progress). Theme::motion is a writable field (theme/mod.rs, MotionTokens) the connector leaves at its default, because native-theme models no motion -- our model's gap, not upstream's");
     let Some(value) = value else {
@@ -390,24 +390,24 @@ pub fn progress_circle(
 ) -> WidgetInfo {
     let info = WidgetInfo::new("ProgressCircle").variant(kind.name());
     // Under reduced motion an indeterminate circle holds its loop's start,
-    // where both ends are at 0 (progress_circle.rs:186-190), and an arc of
-    // no length is not painted (:108): only the track shows.
+    // where both ends are at 0 (progress_circle.rs:191-195), and an arc of
+    // no length is not painted (:113): only the track shows.
     let arc_drawn = kind != CircleKind::Indeterminate || !reduce_motion;
     let info = if arc_drawn {
         info.color(claim(
             "arc",
             "progress_bar",
             t.progress_bar,
-            "gpui-component/progress/progress_circle.rs:161",
+            "gpui-component/progress/progress_circle.rs:166",
         ))
     } else {
         info
     };
     let info = info.color(claim(
-        "track, progress_bar at 20% (progress/progress_circle.rs:103)",
+        "track, progress_bar at 20% (progress/progress_circle.rs:108)",
         "progress_bar",
         t.progress_bar.opacity(0.2),
-        "gpui-component/progress/progress_circle.rs:161",
+        "gpui-component/progress/progress_circle.rs:166",
     ));
     let determinate_size = "size_2 to size_5 per Size, rems, so it follows the platform font; the model carries no circular-progress diameter";
     let info = match kind {
@@ -462,7 +462,7 @@ pub fn spinner(
             "showcase",
         )),
         // No colour of its own: the Loader icon takes the text colour it
-        // inherits (spinner.rs:64-66, icon.rs:264), which the showcase sets
+        // inherits (spinner.rs:64-66, icon.rs:268), which the showcase sets
         // on its window.
         None => info.color(claim(
             "icon, inherited foreground",
@@ -504,28 +504,28 @@ pub fn skeleton(
     // is simply what is painted.
     let info = match (secondary, reduce_motion) {
         (true, false) => info.variant("secondary").color(claim(
-            "bg, skeleton at 50% (skeleton.rs:43), at the pulse's peak",
+            "bg, skeleton at 50% (skeleton.rs:44), at the pulse's peak",
             "skeleton",
             t.skeleton.opacity(0.5),
-            "gpui-component/skeleton.rs:43",
+            "gpui-component/skeleton.rs:44",
         )),
         (true, true) => info.variant("secondary").color(claim(
-            "bg, skeleton at 50% (skeleton.rs:43)",
+            "bg, skeleton at 50% (skeleton.rs:44)",
             "skeleton",
             t.skeleton.opacity(0.5),
-            "gpui-component/skeleton.rs:43",
+            "gpui-component/skeleton.rs:44",
         )),
         (false, false) => info.color(claim(
             "bg, at the pulse's peak",
             "skeleton",
             t.skeleton,
-            "gpui-component/skeleton.rs:45",
+            "gpui-component/skeleton.rs:46",
         )),
         (false, true) => info.color(claim(
             "bg",
             "skeleton",
             t.skeleton,
-            "gpui-component/skeleton.rs:45",
+            "gpui-component/skeleton.rs:46",
         )),
     };
     let info = if radius_lg {
@@ -673,10 +673,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/tag.rs:70",
+                "gpui-component/tag.rs:74",
             ),
             claim("border", "primary", t.primary, "gpui-component/tag.rs:47"),
-            claim("text", "primary", t.primary, "gpui-component/tag.rs:68"),
+            claim("text", "primary", t.primary, "gpui-component/tag.rs:72"),
         ),
         TagKind::Secondary => (
             "Secondary",
@@ -685,14 +685,14 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/tag.rs:77",
+                "gpui-component/tag.rs:81",
             ),
             claim("border", "border", t.border, "gpui-component/tag.rs:48"),
             claim(
                 "text",
                 "muted_foreground",
                 t.muted_foreground,
-                "gpui-component/tag.rs:75",
+                "gpui-component/tag.rs:79",
             ),
         ),
         TagKind::Danger => (
@@ -702,10 +702,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "danger_foreground",
                 t.danger_foreground,
-                "gpui-component/tag.rs:84",
+                "gpui-component/tag.rs:88",
             ),
             claim("border", "danger", t.danger, "gpui-component/tag.rs:49"),
-            claim("text", "danger", t.danger, "gpui-component/tag.rs:82"),
+            claim("text", "danger", t.danger, "gpui-component/tag.rs:86"),
         ),
         TagKind::Success => (
             "Success",
@@ -714,10 +714,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "success_foreground",
                 t.success_foreground,
-                "gpui-component/tag.rs:91",
+                "gpui-component/tag.rs:95",
             ),
             claim("border", "success", t.success, "gpui-component/tag.rs:50"),
-            claim("text", "success", t.success, "gpui-component/tag.rs:89"),
+            claim("text", "success", t.success, "gpui-component/tag.rs:93"),
         ),
         TagKind::Warning => (
             "Warning",
@@ -726,10 +726,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "warning_foreground",
                 t.warning_foreground,
-                "gpui-component/tag.rs:98",
+                "gpui-component/tag.rs:102",
             ),
             claim("border", "warning", t.warning, "gpui-component/tag.rs:51"),
-            claim("text", "warning", t.warning, "gpui-component/tag.rs:96"),
+            claim("text", "warning", t.warning, "gpui-component/tag.rs:100"),
         ),
         TagKind::Info => (
             "Info",
@@ -738,10 +738,10 @@ pub fn tag(t: &Theme, kind: TagKind, outline: bool, label: &str) -> WidgetInfo {
                 "text",
                 "info_foreground",
                 t.info_foreground,
-                "gpui-component/tag.rs:105",
+                "gpui-component/tag.rs:109",
             ),
             claim("border", "info", t.info, "gpui-component/tag.rs:52"),
-            claim("text", "info", t.info, "gpui-component/tag.rs:103"),
+            claim("text", "info", t.info, "gpui-component/tag.rs:107"),
         ),
     };
     let info = WidgetInfo::new("Tag").variant(if outline {
@@ -948,8 +948,8 @@ pub fn tooltip(
         info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
     };
     let info = match (built.is_some(), delay) {
-        (true, Some(delay)) => info.config("delay", format!("timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through Button::tooltip, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/mapping.rs, tooltip_show_delay; gpui-pre/elements/div.rs, tooltip_show_delay, line 1755)", delay.as_millis())),
-        (true, None) => info.not_themeable("delay", "500ms: gpui's own tooltip, set on an element rather than through Button::tooltip, so it waits gpui's default (gpui-pre/elements/div.rs, DEFAULT_TOOLTIP_SHOW_DELAY, lines 53 and 3784) unless the element's own tooltip_show_delay sets another (gpui-pre/elements/div.rs, tooltip_show_delay, line 1755), which the showcase sets to the theme's timings.tooltip_show_ms where the theme states one; this one states none, or no native theme is installed"),
+        (true, Some(delay)) => info.config("delay", format!("timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through Button::tooltip, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/mapping.rs, tooltip_show_delay; gpui/elements/div.rs, tooltip_show_delay, line 1754)", delay.as_millis())),
+        (true, None) => info.not_themeable("delay", "500ms: gpui's own tooltip, set on an element rather than through Button::tooltip, so it waits gpui's default (gpui/elements/div.rs, DEFAULT_TOOLTIP_SHOW_DELAY, lines 52 and 3850) unless the element's own tooltip_show_delay sets another (gpui/elements/div.rs, tooltip_show_delay, line 1754), which the showcase sets to the theme's timings.tooltip_show_ms where the theme states one; this one states none, or no native theme is installed"),
         (false, _) => info,
     };
     let info = if built.is_some() {
@@ -961,8 +961,8 @@ pub fn tooltip(
             defaults.grace_period().as_millis(),
         );
         let info = match delay {
-            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108), where apply installed the theme's delay and kept the grace period (native-theme-gpui/lib.rs, install_tooltip_delay); the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 424)")),
-            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 424). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_delay), and the showcase installs none")),
+            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108), where apply installed the theme's delay and kept the grace period (native-theme-gpui/lib.rs, install_tooltip_delay); the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 445)")),
+            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 445). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_delay), and the showcase installs none")),
         };
         info
             .not_themeable("position", "beside its trigger, unless Button::tooltip_placement pins a side (gpui-base/tooltip.rs, TooltipPositioner): on the default engine flipping to stay in the window; with GPUI Fast shown on a surface of its own, beyond the window where the platform can (gpui-base/beyond_window.rs, ExtendBeyondWindow)")
@@ -1050,13 +1050,13 @@ pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -
             "bg",
             "popover",
             t.popover,
-            "gpui-component/notification.rs:432",
+            "gpui-component/notification.rs:438",
         ))
         .color(claim(
             "border",
             "border",
             t.border,
-            "gpui-component/notification.rs:431",
+            "gpui-component/notification.rs:437",
         ))
         .color(icon)
         .config("border-radius", format!("radius_lg: {}px", t.radius_lg.as_f32()))

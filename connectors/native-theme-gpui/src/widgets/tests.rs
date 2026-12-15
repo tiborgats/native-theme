@@ -2895,7 +2895,7 @@ fn fill_after(cx: &mut VisualTestContext, ms: u64) -> Bounds<Pixels> {
 }
 
 /// M6-28: a loading bar sweeps its fill across the track on
-/// gpui-component's motion (progress/progress.rs:149-160), over the theme's
+/// gpui-component's motion (progress/progress.rs:154-165), over the theme's
 /// track. The fill's colour is checked still, under reduced motion: while it
 /// sweeps, it is under a pixel wide for part of each turn, and gpui drops a
 /// quad that empty.
@@ -2909,7 +2909,7 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
     let first = fill_after(cx, 0);
     assert_eq!(first.size.height, bar.size.height, "the track's height");
     // Frames 20 ms apart on the test clock until one lays the fill out
-    // elsewhere: the sweep takes a second (progress/progress.rs:152), so 100
+    // elsewhere: the sweep takes a second (progress/progress.rs:157), so 100
     // frames, 2 s, cover two turns.
     let moved = (0..100).any(|_| fill_after(cx, 20) != first);
     assert!(moved, "the fill moves");
@@ -2917,7 +2917,7 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
 
 /// M6-28: under reduced motion the loading fill stands still in the middle,
 /// gpui-component's `left(relative(0.325)).right(relative(0.325))`
-/// (progress/progress.rs:161-164).
+/// (progress/progress.rs:166-169).
 #[gpui::test]
 fn a_loading_progress_bar_stands_still_under_reduced_motion(cx: &mut TestAppContext) {
     let (cx, look) = loading_window(cx);
@@ -3285,7 +3285,7 @@ fn a_switch_announces_its_accessibility_label(cx: &mut TestAppContext) {
 /// What gpui-kit's test API finds of sliders drawn one under another, each
 /// over a state of its own and built by its `build`, under `theme` (with no
 /// native theme where `None`): each looked up by gpui-base's slider id,
-/// `("slider", entity_id)` (gpui-base slider.rs:610-612).
+/// `("slider", entity_id)` (gpui-base slider.rs:785-787).
 fn slider_snapshots(
     cx: &mut TestAppContext,
     theme: Option<(Preset, ThemeContext)>,
@@ -3375,7 +3375,7 @@ fn a_slider_announces_its_accessibility_label(cx: &mut TestAppContext) {
 }
 
 /// G3 T7: a disabled themed slider's node is disabled, as gpui-base marks
-/// its own slider's (a11y_disabled.rs:130-135, slider.rs:656); an enabled
+/// its own slider's (a11y_disabled.rs:143-148, slider.rs:662); an enabled
 /// one's is not.
 #[gpui::test]
 fn a_disabled_slider_reports_itself_disabled(cx: &mut TestAppContext) {
@@ -3399,7 +3399,7 @@ fn a_disabled_slider_reports_itself_disabled(cx: &mut TestAppContext) {
 /// G3 T7: without a native theme the slider passes its label and its
 /// disabled state on to gpui-component's, whose gpui-base slider registers
 /// them for gpui-kit's test API (gpui-base slider.rs:610-612,
-/// test_support.rs:497-509).
+/// test_support.rs:525-537).
 #[gpui::test]
 fn without_a_native_theme_a_slider_passes_on_its_label_and_disabled_state(cx: &mut TestAppContext) {
     let found = slider_snapshots(
@@ -4189,7 +4189,7 @@ fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
 
 /// M6-20: the start of a range moves by pointer: a press on the rail nearer
 /// the start moves the start, as gpui-base picks the nearer thumb
-/// (slider.rs:789-801), and the start thumb follows; dragging that thumb
+/// (slider.rs:795-807), and the start thumb follows; dragging that thumb
 /// moves the start, not the end.
 #[gpui::test]
 fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
@@ -7722,7 +7722,7 @@ fn a_checked_disabled_mark_is_read_only_where_stated() {
 /// rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the control's
 /// checked state, and where no rule does in gpui-component's own disabled
 /// border, the enabled one at half alpha (0.8.0 spec §10, rule 0; gpui-component
-/// 0.10.0 checkbox.rs:286-290, radio.rs:198-199): kde-breeze, which states
+/// 0.10.0 checkbox.rs:286-290, radio.rs:201-202): kde-breeze, which states
 /// none for an unchecked control and Breeze's disabled checked frame for
 /// `DISABLED|CHECKED` (0.8.0 spec §2's two queries), and the same theme patched to
 /// state one for each control, a sentinel colour at the rest stroke's width,

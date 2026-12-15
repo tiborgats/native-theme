@@ -194,7 +194,7 @@ pub fn input(t: &Theme, field: InputField, taken: FieldTaken) -> WidgetInfo {
             "border",
             "input",
             t.input,
-            "gpui-component/input/input.rs:943",
+            "gpui-component/input/input.rs:950",
         ))
     };
     let info = if filled {
@@ -203,18 +203,18 @@ pub fn input(t: &Theme, field: InputField, taken: FieldTaken) -> WidgetInfo {
         info.color(input_background(t))
     };
     // Input takes only the fill from input_style
-    // (gpui-component/input/input.rs:841) and sets foreground on its root
-    // before refine_style (gpui-component/input/input.rs:950), so the text
+    // (gpui-component/input/input.rs:847) and sets foreground on its root
+    // before refine_style (gpui-component/input/input.rs:957), so the text
     // is the colour of the root: the one geometry::input refines it with, or
     // else Input's own foreground.
     let info = if field == InputField::Refined && styled {
-        info.instance("text", "input.text(NONE).color, which geometry::input refines the root with, over the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:950, text_color); the editor paints the field's text in the root's (gpui-base/input/base/element.rs, prepaint)")
+        info.instance("text", "input.text(NONE).color, which geometry::input refines the root with, over the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:957, text_color); the editor paints the field's text in the root's (gpui-base/input/base/element.rs, prepaint)")
     } else {
         info.color(claim(
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/input/input.rs:950",
+            "gpui-component/input/input.rs:957",
         ))
     };
     let info = info.color(claim(
@@ -239,7 +239,7 @@ pub fn input(t: &Theme, field: InputField, taken: FieldTaken) -> WidgetInfo {
     let info = if field == InputField::Refined && styled {
         info
     } else {
-        info.not_themeable("text colour","Input's own: it takes only the fill from input_style and sets foreground on its root before the caller's style, so the text is foreground whatever its host hands down (gpui-component/input/input.rs:950, text_color); geometry::input gives a refined field input.text(NONE).color, which the caller's style lays over it")
+        info.not_themeable("text colour","Input's own: it takes only the fill from input_style and sets foreground on its root before the caller's style, so the text is foreground whatever its host hands down (gpui-component/input/input.rs:957, text_color); geometry::input gives a refined field input.text(NONE).color, which the caller's style lays over it")
     };
     let info = info
         .not_themeable("focus ring", "the connector uses the platform's focus_ring_width and focus_ring_keyboard_only only as a switch: upstream drops the ring where Theme::focus_ring is off, which the connector leaves off where the width is 0 or the theme says keyboard only, there but for a focus that followed a key press in a window under Root (styled.rs, FocusableExt::focus_ring_style), and draws it 3px wide with the ring colour's alpha set to 0.5 where it is on (styled.rs, FOCUS_RING_WIDTH), so the platform's width itself is Tier U. The ring is `ring` with that alpha, shown on the InputGroup's info; the OtpInput and Select show `ring` only as their focused border");
@@ -287,7 +287,7 @@ pub fn textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
     // geometry::text_area letters the field in input.text(NONE).color, over
     // the foreground Input sets on its root before refine_style (a Textarea
     // renders as an Input, input/textarea.rs:221;
-    // gpui-component/input/input.rs:950): its geometry line names it. A field
+    // gpui-component/input/input.rs:957): its geometry line names it. A field
     // over the showcase's surface has no fill or edge colour of its own, and
     // the surface's info claims the edge.
     let info = if taken.fill {
@@ -302,7 +302,7 @@ pub fn textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/input/input.rs:950",
+            "gpui-component/input/input.rs:957",
         ))
     };
     let info = if taken.surface {
@@ -312,14 +312,14 @@ pub fn textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
             "border",
             "input",
             t.input,
-            "gpui-component/input/input.rs:943",
+            "gpui-component/input/input.rs:950",
         ))
     };
     info.color(claim(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/input/input.rs:918",
+            "gpui-component/input/input.rs:929",
         ))
         .instance("row height", "typography.line_height_multiplier times the text size: geometry::text_area carries the platform's line height, which Input applies after its own 1.25rem (input/input.rs, Input::render: line_height then refine_style), and each row is the window's line height (gpui-base/input/base/element.rs, TextElement::request_layout)")
         .instance("height", "the showcase's own 90px, set after geometry::text_area, which sets none")
@@ -412,12 +412,12 @@ pub fn number_input(t: &Theme, unstated: Option<&str>) -> WidgetInfo {
         ))
         .color(input_background(t))
         // The digits are the inner Input's, which sets foreground on its root
-        // before refine_style (gpui-component/input/input.rs:950).
+        // before refine_style (gpui-component/input/input.rs:957).
         .color(claim(
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/input/input.rs:950",
+            "gpui-component/input/input.rs:957",
         ))
         .instance("padding", "none from geometry::input: the showcase leaves out its padding sides, because the refinement lands on the frame round the buttons (input/number_input.rs, NumberInput::render) and the Input inside it keeps upstream's own padding")
         .not_themeable("step buttons", "hardcoded +/- icons; the Size enum sets their min width (input/number_input.rs, NumberInput::render: min_w_6 / min_w_8), not the field's height")
@@ -661,7 +661,7 @@ pub fn native_number_input(
     info.config("why drawn", "upstream's NumberInput fills its frame with input_background and edges it with the input token, ring while focused, and no hover edge (input/number_input.rs, NumberInput::render), so input.field(NONE).fill and the hovered and focused field's stroke colours would have no receiver there: the showcase draws the frame round gpui-base's NumberInput, the spin button upstream composes")
         .config("padding", format!("geometry::input's padding, the sides input.field(NONE) states, on the value inside the step buttons, {sides}: an unstated side keeps upstream's Size::Medium padding, which the refinement lands after (input/input.rs, Input::render: input_px and input_py, then refine_style); the frame round the buttons takes none"))
         .config("frame", format!("geometry::input's height, radius {}px and edge width {}px, on the frame round the value and the buttons", px_text(radius), px_text(width)))
-        .instance("text", "input.text(NONE).color, which geometry::input refines the value with, over the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:950, text_color); the editor paints the field's text in the root's (gpui-base/input/base/element.rs, prepaint)")
+        .instance("text", "input.text(NONE).color, which geometry::input refines the value with, over the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:957, text_color); the editor paints the field's text in the root's (gpui-base/input/base/element.rs, prepaint)")
         .instance("focus ring", "none: the value is an Input without its appearance, which carries upstream's ring (input/input.rs, Input::render), and the frame marks focus by its edge alone")
         .not_themeable("step buttons", "upstream's: transparent at rest, as wide as upstream's at the field's Size (input/number_input.rs, NumberInput::render: min_w_8), each half the field's height, stacked at its right end (gpui-base/number_input.rs, controls_right): the theme states no spin-box layout")
         .instance("step glyphs", format!(
@@ -728,13 +728,13 @@ pub fn checkbox(t: &Theme, label: &'static str, checked: bool, disabled: bool) -
                 "checked bg",
                 "primary",
                 t.primary,
-                "gpui-component/checkbox.rs:362",
+                "gpui-component/checkbox.rs:370",
             ))
             .color(claim(
                 "checked border",
                 "primary",
                 t.primary,
-                "gpui-component/checkbox.rs:295",
+                "gpui-component/checkbox.rs:303",
             ))
             .color(claim(
                 "checkmark",
@@ -753,7 +753,7 @@ pub fn checkbox(t: &Theme, label: &'static str, checked: bool, disabled: bool) -
                 "checked bg and border, at 50%",
                 "primary",
                 t.primary.opacity(0.5),
-                "gpui-component/checkbox.rs:295-297",
+                "gpui-component/checkbox.rs:303-305",
             ))
             .color(claim(
                 "checkmark, at 50%",
@@ -773,14 +773,14 @@ pub fn checkbox(t: &Theme, label: &'static str, checked: bool, disabled: bool) -
             "label",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/checkbox.rs:402",
+            "gpui-component/checkbox.rs:410",
         ))
     } else {
         info.color(claim(
             "label",
             "foreground",
             t.foreground,
-            "gpui-component/checkbox.rs:400",
+            "gpui-component/checkbox.rs:408",
         ))
         .not_themeable("focus look", "on the row of box and label, rounded at half the theme's radius: while Theme::focus_ring is on, the 3px band in ring at alpha 0.5 round it, otherwise a 1px line at its edge in ring (gpui-component/checkbox.rs, Checkbox::render; gpui-component/styled.rs, focus_style). It is drawn only while the last input was the keyboard, so after a key press and until the next pointer move or press, whatever Theme::focus_ring says (gpui-component/styled.rs, is_focus_visible)")
     };
@@ -806,7 +806,7 @@ pub fn radio_group(t: &Theme, labels: &[&'static str], selected: Option<usize>) 
             "selected fill and border",
             "primary",
             t.primary,
-            "gpui-component/radio.rs:199",
+            "gpui-component/radio.rs:202",
         ))
         .color(claim(
             "unselected border",
@@ -821,7 +821,7 @@ pub fn radio_group(t: &Theme, labels: &[&'static str], selected: Option<usize>) 
             "upstream label",
             "foreground",
             t.foreground,
-            "gpui-component/radio.rs:230",
+            "gpui-component/radio.rs:229",
         ))
         .not_themeable("unselected fill", "input_background(), as an Input's -- not the input at 50% upstream computes and never paints. Disabled halves the border and a checked fill, never an unchecked one (gpui-component/radio.rs, Radio::render)")
         .not_themeable("corner radius", "a circle, through radius_full() -- and square where the theme's radius is 0, since radius_full() follows it (gpui-component/styled.rs, rounded_full_style). The radius * 0.5 is the row's, which only the focus ring shows (gpui-component/radio.rs, Radio::render)")
@@ -941,7 +941,7 @@ pub fn switch(
             "focus ring, ring at 50% alpha",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:272",
+            "gpui-component/styled.rs:285",
         ))
     } else {
         // With the band off the bordered track (switch.rs:278), focused through
@@ -950,7 +950,7 @@ pub fn switch(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:270",
+            "gpui-component/styled.rs:283",
         ))
         .config("focus ring", NO_BAND)
     };
@@ -1008,7 +1008,7 @@ pub fn slider(t: &Theme, vertical: bool, range: bool) -> WidgetInfo {
             "text",
             "foreground",
             t.foreground,
-            "gpui-component/slider.rs:337",
+            "gpui-component/slider.rs:340",
         ))
         .not_themeable("track height", "Tier U, not an absence: slider.track(NONE).min_size[1] is modelled and carried. Upstream sets h_1p5() on SliderIndicator, a child of the element the refinement lands on (gpui-component/slider.rs, Slider::render)")
         .not_themeable("thumb size", "Tier U, not an absence: slider.thumb(NONE).min_size[0] is modelled and carried. The thumb is built by a closure inside the indicator, deeper still than the track (gpui-component/slider.rs, Slider::render)")
@@ -1302,7 +1302,7 @@ fn drawn_checkbox(
         (None, true) => info.not_themeable("mixed mark", super::own_icons("Minus, the dash gpui-component's own checkbox draws in the mixed state (checkbox.rs, checkbox_check_icon), which widgets::Checkbox draws through the application's icon resolver where the theme states no checkbox.checkmark(NONE).stroke_width, filling the box inside its stroke, in the mixed look's mark colour")),
     };
     let info = if mixed {
-        info.config("mixed look", "checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:354-358), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::mixed)")
+        info.config("mixed look", "checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:362-366), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::mixed)")
     } else {
         info
     };
@@ -1360,13 +1360,13 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
             "mixed bg",
             "primary",
             t.primary,
-            "gpui-component/checkbox.rs:367",
+            "gpui-component/checkbox.rs:375",
         ))
         .color(claim(
             "mixed border",
             "primary",
             t.primary,
-            "gpui-component/checkbox.rs:295",
+            "gpui-component/checkbox.rs:303",
         ))
         .color(claim(
             "dash",
@@ -1378,10 +1378,10 @@ pub fn mixed_checkbox(t: &Theme, label: &'static str) -> WidgetInfo {
             "label",
             "foreground",
             t.foreground,
-            "gpui-component/checkbox.rs:400",
+            "gpui-component/checkbox.rs:408",
         ))
-        .not_themeable("mixed look", "the checked state's: its border in primary and its fill in tokens.primary, which the connector fills from the same accent (gpui-component/checkbox.rs:364-368, indeterminate)")
-        .not_themeable("mark", "IconName::Minus, a dash, in place of the check, asked of the application's icon resolver first, in primary_foreground (gpui-component/checkbox.rs:375-382, CheckboxState::Indeterminate; :255, resolve_icon_path; :236-240, primary_foreground)")
+        .not_themeable("mixed look", "the checked state's: its border in primary and its fill in tokens.primary, which the connector fills from the same accent (gpui-component/checkbox.rs:372-376, indeterminate)")
+        .not_themeable("mark", "IconName::Minus, a dash, in place of the check, asked of the application's icon resolver first, in primary_foreground (gpui-component/checkbox.rs:383-390, CheckboxState::Indeterminate; :255, resolve_icon_path; :236-240, primary_foreground)")
         .not_themeable("own icons", super::own_icons("the dash, Minus, drawn while it is mixed (checkbox.rs, checkbox_check_icon)"))
         .config("indicator radius", format!("radius, capped at 4px: {}px", t.radius.as_f32().min(4.0)))
         .instance("label", label);
@@ -2567,9 +2567,9 @@ pub fn rating(t: &Theme, value: usize, disabled: bool) -> WidgetInfo {
             "active star",
             "yellow",
             t.yellow,
-            "gpui-component/rating.rs:121",
+            "gpui-component/rating.rs:122",
         ))
-        // Rating colours only a filled or hovered star (rating.rs:159), so
+        // Rating colours only a filled or hovered star (rating.rs:176), so
         // an empty one takes the colour the showcase sets on its window.
         .color(claim(
             "inactive star, inherited",
@@ -2602,13 +2602,13 @@ pub fn otp_input(t: &Theme) -> WidgetInfo {
             "border",
             "input",
             t.input,
-            "gpui-component/input/otp_input.rs:109",
+            "gpui-component/input/otp_input.rs:122",
         ))
         .color(claim(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/input/otp_input.rs:113",
+            "gpui-component/input/otp_input.rs:126",
         ))
         .color(input_background(t))
         .color(claim(
@@ -2621,7 +2621,7 @@ pub fn otp_input(t: &Theme) -> WidgetInfo {
             "caret",
             "caret",
             t.caret,
-            "gpui-component/input/otp_input.rs:153",
+            "gpui-component/input/otp_input.rs:166",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("fill", "input_background(), as an Input's, and the digits take the Input's foreground. The secondary_foreground and muted_foreground the panel had named colour a masked asterisk, and this OtpState is not masked (input/otp_input.rs, OtpInput)")
@@ -2650,13 +2650,13 @@ pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/select.rs:598",
+            "gpui-component/select.rs:578",
         ))
         .color(claim(
             "placeholder",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/select.rs:493",
+            "gpui-component/select.rs:473",
         ))
         .not_themeable("carried colour", "the one difference from a Combobox, such as the theme settings' preset switch: Select's selected-title child sets its own colour, so a carried colour yields to the disabled colour instead of beating it, and the connector carries it (native-theme-gpui/mapping/geometry.rs, combobox)")
         .not_themeable("caret", "its colour is themed -- upstream paints it with muted_foreground (select.rs, Caret) -- and its size is not: Caret maps Size::Size into the same arm as Medium (gpui-component/select.rs, Caret::render), so combo_box.chevron(NONE).size has no route at all, not even through the Size::Size escape hatch a DataTable row accepts. Tier U for the size")
@@ -2673,10 +2673,10 @@ pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo 
             "match",
             "list_highlight_foreground",
             t.list_highlight_foreground,
-            "gpui-component/label.rs:264",
+            "gpui-component/label.rs:262",
         ))
         .instance("highlight", "typed into its search field, the query filters the rows, and each row's text that matches it, case-insensitively, is drawn in list_highlight_foreground; the rest of the row keeps the row's own colour (gpui-component/label.rs, highlight_matches; searchable_list/delegate.rs, render_highlighted)")
-        .not_themeable("search field", "at the top of its open list, with a rule in border under it: gpui-component's own Input without its frame, led by a Search icon in muted_foreground, gpui-component's own whichever icon theme is chosen, and cleanable (gpui-component/list/list.rs:743-763, query_input)");
+        .not_themeable("search field", "at the top of its open list, with a rule in border under it: gpui-component's own Input without its frame, led by a Search icon in muted_foreground, gpui-component's own whichever icon theme is chosen, and cleanable (gpui-component/list/list.rs:763-783, query_input)");
     if native {
         info.config("match colour", "list_highlight_foreground, which the connector fills with the window's text colour, colors.window.foreground: the model states no colour for a match (native-theme-gpui/mapping.rs, slice_colors; native-theme-gpui/colors.rs, assign_list_table_slice). So the match reads as the rest of the row at rest only: a hovered row and the selected row alike are lettered accent_foreground, which the connector fills with menu.item_label(HOVER).color (native-theme-gpui/mapping.rs, widget_colors; native-theme-gpui/colors.rs, assign_core; gpui-component/searchable_list/item.rs, SearchableListItemElement), and on both the match stands out in the resting colour")
             .not_themeable("match limit", "no one colour reads in all three row states on every preset: this one never falls below a contrast of 1.5 at rest or hovered, and does on the selected row in 7 of the 34 bundled preset and mode combinations, against 20 for the info colour, 10 of them invisible. Upstream's highlight replaces the row's text colour with the one colour; SearchableListItem::render_highlighted is the way to draw a match that keeps the row's text colour")
@@ -2784,7 +2784,7 @@ fn upstream_combo_fill(info: WidgetInfo, t: &Theme, combobox: bool) -> WidgetInf
                     "trigger border",
                     "input",
                     t.input,
-                    "gpui-component/select.rs:591",
+                    "gpui-component/select.rs:571",
                 )
             })
             .not_themeable("fill", "input_background(), as an Input's: the window background in light mode, and input mixed toward transparent in dark -- one accessor, two sources (theme/mod.rs, input_background)")
@@ -2797,79 +2797,79 @@ pub fn color_picker(t: &Theme) -> WidgetInfo {
             "popover",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:190",
+            "gpui-component/styled.rs:192",
         ))
         .color(claim(
             "featured red",
             "red",
             t.red,
-            "gpui-component/color_picker.rs:212",
+            "gpui-component/color_picker.rs:215",
         ))
         .color(claim(
             "featured red light",
             "red_light",
             t.red_light,
-            "gpui-component/color_picker.rs:213",
+            "gpui-component/color_picker.rs:216",
         ))
         .color(claim(
             "featured blue",
             "blue",
             t.blue,
-            "gpui-component/color_picker.rs:214",
+            "gpui-component/color_picker.rs:217",
         ))
         .color(claim(
             "featured blue light",
             "blue_light",
             t.blue_light,
-            "gpui-component/color_picker.rs:215",
+            "gpui-component/color_picker.rs:218",
         ))
         .color(claim(
             "featured green",
             "green",
             t.green,
-            "gpui-component/color_picker.rs:216",
+            "gpui-component/color_picker.rs:219",
         ))
         .color(claim(
             "featured green light",
             "green_light",
             t.green_light,
-            "gpui-component/color_picker.rs:217",
+            "gpui-component/color_picker.rs:220",
         ))
         .color(claim(
             "featured yellow",
             "yellow",
             t.yellow,
-            "gpui-component/color_picker.rs:218",
+            "gpui-component/color_picker.rs:221",
         ))
         .color(claim(
             "featured yellow light",
             "yellow_light",
             t.yellow_light,
-            "gpui-component/color_picker.rs:219",
+            "gpui-component/color_picker.rs:222",
         ))
         .color(claim(
             "featured cyan",
             "cyan",
             t.cyan,
-            "gpui-component/color_picker.rs:220",
+            "gpui-component/color_picker.rs:223",
         ))
         .color(claim(
             "featured cyan light",
             "cyan_light",
             t.cyan_light,
-            "gpui-component/color_picker.rs:221",
+            "gpui-component/color_picker.rs:224",
         ))
         .color(claim(
             "featured magenta",
             "magenta",
             t.magenta,
-            "gpui-component/color_picker.rs:222",
+            "gpui-component/color_picker.rs:225",
         ))
         .color(claim(
             "featured magenta light",
             "magenta_light",
             t.magenta_light,
-            "gpui-component/color_picker.rs:223",
+            "gpui-component/color_picker.rs:226",
         ))
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("swatch", "the picked colour itself, edged with it darkened by 30%: background and input frame only an empty swatch, and this one starts with a value (color_picker.rs, ColorPickerButton)")
@@ -2884,26 +2884,26 @@ pub fn color_select(t: &Theme, picked: bool) -> WidgetInfo {
             "border",
             "input",
             t.input,
-            "gpui-component/color_picker.rs:773",
+            "gpui-component/color_picker.rs:891",
         ))
         .color(claim(
             "caret",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/color_picker.rs:812",
+            "gpui-component/color_picker.rs:930",
         ))
         .color(claim(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/color_picker.rs:778",
+            "gpui-component/color_picker.rs:896",
         ));
     let info = if t.focus_ring {
         info.color(claim(
             "focus ring, ring at 50% alpha",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:272",
+            "gpui-component/styled.rs:285",
         ))
     } else {
         info.config("focus ring", NO_BAND)
@@ -2921,13 +2921,13 @@ pub fn color_select(t: &Theme, picked: bool) -> WidgetInfo {
             "placeholder",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/color_picker.rs:806",
+            "gpui-component/color_picker.rs:924",
         ))
         .color(claim(
             "swatch edge",
             "input",
             t.input,
-            "gpui-component/color_picker.rs:786",
+            "gpui-component/color_picker.rs:904",
         ))
     };
     info.not_themeable("frame", "the field is an inner element that sets its own height, padding and text size from the Input ladder (color_picker.rs, ColorPickerButton::render_field); a refinement lands on the outer wrapper and reaches only its width, so no geometry builder is applied")
@@ -3026,14 +3026,14 @@ pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -
     )
     .instance("signal", "the showcase's own synthetic level envelope (speech.rs), no microphone; the Button is shown only while that input captures, which is what the indicator is for (speech/indicator.rs:45, SpeechState)")
     .instance("click", "stops the session")
-    .instance("colour", "the Button's text colour, the text claim: the indicator paints in the text colour it is drawn in (speech/indicator.rs:109-110, text_style), and so does its stop glyph (icon.rs:295-300, text_style)");
+    .instance("colour", "the Button's text colour, the text claim: the indicator paints in the text colour it is drawn in (speech/indicator.rs:109-110, text_style), and so does its stop glyph (icon.rs:299-304, text_style)");
     let info = if keyboard {
         info.instance("keyboard focus", "the Button shows its name, Stop, in place of the indicator: keyboard focus has no pointer to reveal the stop glyph, so the indicator's doc asks for the glyph instead (speech/indicator.rs:55-57, SpeechButton), and the chosen icon theme has no stop icon, while another theme's is never shown")
     } else {
         info
     };
     let padding = if keyboard {
-        "with upstream's side padding round the name, px_2p5 at the default Size (button/button.rs:700-703, px_2p5), so a longer name widens it"
+        "with upstream's side padding round the name, px_2p5 at the default Size (button/button.rs:757-760, px_2p5), so a longer name widens it"
     } else {
         "with no padding, so the indicator fills the Button as its doc asks (speech/indicator.rs:52-54, SpeechButton)"
     };
@@ -3049,7 +3049,7 @@ pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -
         None => info.not_themeable(
             "square",
             format!(
-                "size_8, the square upstream gives an icon Button at the default Size, {padding}; a Button with a child is laid out as a labelled one (button/button.rs:713-719, size_8), so the showcase sets it, where the installed 0.8.0 theme states no value gpui can take at button.body(NONE).min_size[1] or button.body(NONE).corners"
+                "size_8, the square upstream gives an icon Button at the default Size, {padding}; a Button with a child is laid out as a labelled one (button/button.rs:741-747, size_8), so the showcase sets it, where the installed 0.8.0 theme states no value gpui can take at button.body(NONE).min_size[1] or button.body(NONE).corners"
             ),
         ),
     };
@@ -3067,13 +3067,13 @@ pub fn date_picker(t: &Theme) -> WidgetInfo {
             "border",
             "input",
             t.input,
-            "gpui-component/time/date_picker.rs:740",
+            "gpui-component/time/date_picker.rs:748",
         ))
         .color(claim(
             "popover",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:190",
+            "gpui-component/styled.rs:192",
         ))
         .color(claim(
             "selected day",
@@ -3135,36 +3135,36 @@ pub fn time_field(t: &Theme) -> WidgetInfo {
             "border",
             "input",
             t.input,
-            "gpui-component/time/time_field.rs:110",
+            "gpui-component/time/time_field.rs:118",
         ))
         .color(claim(
             "border, invalid",
             "danger",
             t.danger,
-            "gpui-component/time/time_field.rs:118",
+            "gpui-component/time/time_field.rs:126",
         ))
         .color(claim(
             "selected segment",
             "selection",
             t.selection,
-            "gpui-component/time/time_field.rs:137",
+            "gpui-component/time/time_field.rs:145",
         ));
     let info = if t.focus_ring {
         info.color(claim(
             "focus ring, ring at 50% alpha",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:272",
+            "gpui-component/styled.rs:285",
         ))
     } else {
-        // With the band off the bordered field (time/time_field.rs:109),
-        // focused through focus_ring_style (:116), has its border tinted
+        // With the band off the bordered field (time/time_field.rs:117),
+        // focused through focus_ring_style (:124), has its border tinted
         // (styled.rs:269-270).
         info.color(claim(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:270",
+            "gpui-component/styled.rs:283",
         ))
         .config("focus ring", NO_BAND)
     };
@@ -3252,20 +3252,20 @@ pub fn with_list(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "popup bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:190",
+            "gpui-component/styled.rs:192",
         ))
         .color(claim(
             "popup text",
             "popover_foreground",
             t.popover_foreground,
-            "gpui-component/styled.rs:191",
+            "gpui-component/styled.rs:193",
         ))
         // POPOVER_RING_INK, a literal 0.1 (styled.rs:28).
         .color(claim(
             "popup edge ring, at 10%",
             "foreground",
             t.foreground.alpha(0.1),
-            "gpui-component/styled.rs:37",
+            "gpui-component/styled.rs:39",
         ))
         .color(claim(
             "hovered row",

@@ -23,7 +23,7 @@ pub fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry> {
 /// the splitter's handle fill at rest and hovered
 /// (`splitter.handle(NONE).fill`, `splitter.handle(HOVER).fill`). Upstream
 /// projects `border` / `drag_border` into the same two slots
-/// (gpui-component `src/theme/mod.rs:460-461`); the handle width is a
+/// (gpui-component `src/theme/mod.rs:481-482`); the handle width is a
 /// constant upstream (gpui-base `src/resizable/resize_handle.rs:13`), out of
 /// the caller's reach: upstream work (ROADMAP.md, *Upstream receivers for the
 /// gpui connector*).
@@ -31,14 +31,14 @@ pub fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry> {
 /// They reach every handle gpui-base draws with its built-in line: groups
 /// built with `gpui_base::h_resizable` / `v_resizable` (re-exported as
 /// `gpui_kit::base::h_resizable` / `v_resizable`), which install no renderer
-/// (gpui-base `src/resizable/resize_handle.rs:357-384`) — the splitter's
+/// (gpui-base `src/resizable/resize_handle.rs:356-383`) — the splitter's
 /// colours at that 1 px width, not `splitter.divider_width`, the hover colour
 /// only while the handle is dragged. They do not reach gpui-component 0.9.1's
 /// `h_resizable` / `v_resizable`, which install gpui-component's own
 /// renderer (a `border` hairline and a `muted_foreground` pill,
 /// gpui-component `src/resizable.rs:28-31, 108, 119-126`), nor `Settings`'
 /// divider or the dock's edges, which install it internally
-/// (`src/setting/settings.rs:465`, `src/dock/dock.rs:142`).
+/// (`src/setting/settings.rs:497`, `src/dock/dock.rs:142`).
 pub fn resizable_theme(r: &ResolvedTheme) -> Mapped<ResizableTheme> {
     super::resizable_theme(r)
 }

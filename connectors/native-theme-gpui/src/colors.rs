@@ -346,7 +346,7 @@ fn assign_core(tc: &mut ThemeColor, c: &ResolvedColors) {
     // `accent` is upstream's item highlight, not the platform's accent colour
     // (gpui-component `src/theme/schema.rs:268-269`); see `ResolvedColors`.
     // `Toggle` reads the same token for its pressed state
-    // (`src/button/toggle.rs:163, 216`), where Adwaita, Windows 11 and Material
+    // (`src/button/toggle.rs:190, 241`), where Adwaita, Windows 11 and Material
     // would want `segmented_control.segment(SELECTED).fill`; the menu family has
     // seven readers to its one, and no value serves both. Tier U.
     tc.accent = c.menu_hover_bg;
@@ -357,7 +357,7 @@ fn assign_core(tc: &mut ThemeColor, c: &ResolvedColors) {
     tc.link = c.link;
     // Both are text colours upstream, each the `fg` of a `Button::link` over
     // the transparent fill that variant paints in every state
-    // (`button/button.rs:1224, 1300, 1342` against `:1218, 1295, 1335`), so
+    // (`button/button.rs:1310, 1387, 1429` against `:1304, 1295, 1335`), so
     // they take the platform's hover and pressed link text. Feeding
     // `link.container(HOVER).fill` into `link_hover` painted a ~9 % alpha fill as
     // a label.
@@ -428,7 +428,7 @@ fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
 }
 
 /// The 28 `button*` fields gpui-component reads for `Button`
-/// (`src/button/button.rs:1014-1079`) take the values the semantic fields their
+/// (`src/button/button.rs:1100-1165`) take the values the semantic fields their
 /// variant used in 0.5.1 (`0.5.1 src/button/button.rs:642-647, 936-941`), so a
 /// native theme's solid button surfaces render as before (v0.5.8 spec §6.1). Nothing
 /// new is read; upstream's alternative is a tinted house style (rationale §2.4).
@@ -471,8 +471,8 @@ fn assign_list_table_slice(tc: &mut ThemeColor, c: &SliceColors) {
     tc.list_active = c.list_selection_bg;
     tc.list_even = c.alternate_row;
     // The column header's own fill, which upstream paints as the header row
-    // (`table/column.rs:302`, `table/state.rs:1864, :2131`,
-    // `table/table.rs:199`) and the model states as `list.header(NONE).fill`.
+    // (`table/column.rs:304`, `table/state.rs:2304, :2627`,
+    // `table/table.rs:278`) and the model states as `list.header(NONE).fill`.
     // Not the window background: that is the surface the header sits on,
     // not the header.
     tc.list_head = c.list_header_bg;
@@ -488,12 +488,12 @@ fn assign_list_table_slice(tc: &mut ThemeColor, c: &SliceColors) {
     tc.table_active = tc.list_active;
     tc.table_even = tc.list_even;
     tc.table_head = c.list_header_bg;
-    // The header row's own text (`table/table.rs:200`,
-    // `table/state.rs:2132`): `list.header_label(NONE).color`, not the muted
-    // foreground upstream falls back to (`theme/schema.rs:1025`).
+    // The header row's own text (`table/table.rs:279`,
+    // `table/state.rs:2628`): `list.header_label(NONE).color`, not the muted
+    // foreground upstream falls back to (`theme/schema.rs:1029`).
     tc.table_head_foreground = c.list_header_fg;
-    // The grid line between rows and columns (`table/table.rs:203`,
-    // `table/state.rs:1716`), which the model states as `list.grid_color`.
+    // The grid line between rows and columns (`table/table.rs:282`,
+    // `table/state.rs:2144`), which the model states as `list.grid_color`.
     tc.table_row_border = c.list_grid;
     // The footer's text: see `table_foot` in `assign_list_table`.
     tc.table_foot_foreground = c.muted_fg;
@@ -503,14 +503,14 @@ fn assign_list_table(tc: &mut ThemeColor, c: &ResolvedColors) {
     // List active border: 60% primary over background.
     tc.list_active_border = c.bg.blend(c.primary.opacity(0.6));
     tc.table_active_border = tc.list_active_border;
-    // The grid of a chart (`chart/mod.rs:493`, `chart/bar_chart.rs:878`,
-    // `chart/radar_chart.rs:507`): a set of separating lines, so the model's
+    // The grid of a chart (`chart/mod.rs:504`, `chart/bar_chart.rs:916`,
+    // `chart/radar_chart.rs:521`): a set of separating lines, so the model's
     // separator colour (issue #4's D2); `list.grid_color` is a table's grid,
     // Qt's `Mid` on KDE, which would all but vanish under a chart in dark
     // mode, and stays `table_row_border`'s (above).
     tc.chart_grid = c.separator;
     // Derivation (v0.5.8 spec §6.2): upstream paints a table footer
-    // (`table/table.rs:340-341`) and the model states no footer colour of any
+    // (`table/table.rs:419-420`) and the model states no footer colour of any
     // kind, so these stay the window's own background and muted text rather
     // than naming a native footer value there is none of.
     tc.table_foot = c.bg;
@@ -527,7 +527,7 @@ fn assign_tab_sidebar(tc: &mut ThemeColor, c: &ResolvedColors) {
     // for exactly this control, so the token takes its track's fill,
     // `segmented_control.track(NONE).fill` (Issue 42). The active segment is not
     // reachable: upstream fills it with `tokens.background`
-    // (`tab/tab.rs:301`) and labels it `tab_active_foreground` (`:299`).
+    // (`tab/tab.rs:307`) and labels it `tab_active_foreground` (`:305`).
     tc.tab_bar_segmented = c.segmented_bg;
     tc.tab_foreground = c.tab_fg;
 
@@ -589,7 +589,7 @@ fn assign_misc_slice(
     // `accessibilityDisplayShouldReduceTransparency` asks for no
     // semitransparent backgrounds ("use only opaque windows"), and an opaque
     // scrim would hide the whole window. Transparent black is upstream's own
-    // colour for no overlay (dialog/dialog.rs:335-337); the backdrop still
+    // colour for no overlay (dialog/dialog.rs:375-377); the backdrop still
     // takes the clicks, whatever its colour.
     let shadow = c.shadow;
     tc.overlay = if reduce_transparency {
@@ -668,14 +668,14 @@ struct BaseHues {
 /// plain fields' solid colours; `true` when any differed.
 ///
 /// `ThemeConfigColors` keeps these 12 private (gpui-component
-/// `src/theme/schema.rs:657-691`), so the config a stored variant installs
+/// `src/theme/schema.rs:660-694`), so the config a stored variant installs
 /// cannot carry them and `Theme::apply_config` resets them to upstream's
-/// constants on every rebuild (`:705-713`, `:1093-1097`); `apply`'s observer
+/// constants on every rebuild (`:708-716`, `:1102-1106`); `apply`'s observer
 /// copies the stored variant's back with this (D43).
 ///
 /// gpui-component 0.9.1 keeps a token beside each of the 12
-/// (`Theme::tokens`, `src/theme/mod.rs:158`; `ThemeTokens`' fields `red` …
-/// `cyan_light`, `src/theme/theme_color.rs:535-546`), and a rebuild resets
+/// (`Theme::tokens`, `src/theme/mod.rs:169`; `ThemeTokens`' fields `red` …
+/// `cyan_light`, `src/theme/theme_color.rs:538-549`), and a rebuild resets
 /// both to its constants; a token is a colour's solid form
 /// (`From<Hsla> for ThemeToken`, `src/theme/theme_color.rs:31-38`).
 pub(crate) fn copy_base_palette(from: &ThemeColor, to: &mut Theme) -> bool {
@@ -1342,7 +1342,7 @@ mod tests {
 
         // The theme's selection color should be used as-is, not alpha-clamped to 0.3.
         // `selection` is upstream's *input* selection background
-        // (`theme_color.rs:230`), so the field is the text selection's.
+        // (`theme_color.rs:232`), so the field is the text selection's.
         let expected = hsla(r.colors.text_selection.background);
         assert_eq!(
             tc.selection, expected,

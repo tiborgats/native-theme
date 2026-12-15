@@ -30,7 +30,7 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
     config.shadow = Some(s.shadow);
     // Stated, not left None: Theme::change keeps the previous theme's window
     // radius for a config without one (gpui-component
-    // src/theme/schema.rs:1117-1119).
+    // src/theme/schema.rs:1126-1128).
     config.window_radius = Some(s.window_radius.round() as usize);
 
     // D41: the highlighter style for this mode. Theme::change installs a
@@ -47,17 +47,17 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
 /// field fill `fill` over the window's `background`.
 ///
 /// A code editor is an `Input` in code mode, whose root upstream fills with
-/// `Theme::editor_background` (gpui-component `src/input/input.rs:715-717`):
+/// `Theme::editor_background` (gpui-component `src/input/input.rs:847-849`):
 /// the highlight theme's `editor_background`, a fixed `#ffffff` or `#0a0a0a`
 /// in the defaults, else `input_background()`, which is not the platform's
-/// field fill (`src/theme/mod.rs:493-507`). The fill is the field's,
+/// field fill (`src/theme/mod.rs:514-528`). The fill is the field's,
 /// `input.field(NONE).fill`, as
 /// [`geometry::input_fill`](crate::geometry::input_fill) gives a text field.
 /// gpui-base paints the gutter as an overlay above text that scrolls under
 /// it, in `editor_gutter_background` or else the editor's fill, which it
 /// halves in a disabled editor as upstream halves the root's
-/// (gpui-base `src/input/base/element.rs:3832-3836`, `:4045-4051`;
-/// gpui-component `src/input/input.rs:721-725`). A translucent field fill,
+/// (gpui-base `src/input/base/element.rs:4962-4966`, `:5205-5211`;
+/// gpui-component `src/input/input.rs:853-857`). A translucent field fill,
 /// as windows-11 states, would show the text through, so there the gutter is
 /// that fill composited over `window.frame(normal).fill`; an opaque one is
 /// left unset, and the gutter is the editor's fill, halved with it.
@@ -65,7 +65,7 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
 /// The current line, the line numbers, the invisibles and the syntax colours
 /// stay upstream's scheme: the model states none of them. So do the status
 /// colours the scheme states (gpui-component
-/// `src/theme/default-theme.json:113-128`, `:315-340`): a hint's in both
+/// `src/theme/default-theme.json:113-128`, `:441-466`): a hint's in both
 /// modes, a warning's in light mode, several backgrounds and borders in dark
 /// mode, and the `created`, `modified` and `deleted` colours gpui-component
 /// 0.9 added. A status colour the scheme leaves unstated falls back to the
@@ -102,7 +102,7 @@ pub(crate) fn highlight_style_of(
 /// 140 plus `group_box_title_foreground` (`src/theme/schema.rs:375`), which no
 /// `ThemeColor` field feeds. 128 are exported. The 12 base colours (`red`,
 /// `blue`, `green`, `yellow`, `magenta`, `cyan` and their `_light` variants)
-/// are private in `ThemeConfigColors` (`schema.rs:660-694`) and stay `None`,
+/// are private in `ThemeConfigColors` (`schema.rs:663-697`) and stay `None`,
 /// as does `group_box_title_foreground`.
 pub(crate) fn theme_color_to_config_colors(
     tc: &gpui_component::theme::ThemeColor,
@@ -111,9 +111,9 @@ pub(crate) fn theme_color_to_config_colors(
 
     // ThemeConfigColors keeps the 12 base-palette fields (red, blue, green,
     // yellow, magenta, cyan and their _light variants) private (gpui-component
-    // src/theme/schema.rs:657-691), so this config cannot carry them and
+    // src/theme/schema.rs:660-694), so this config cannot carry them and
     // Theme::apply_config resets them to ThemeColor::dark()/light() on every
-    // rebuild (:705-713, :1093-1097). `apply`'s observer restores them (D43).
+    // rebuild (:708-716, :1102-1106). `apply`'s observer restores them (D43).
     let mut colors = ThemeConfigColors::default();
     colors.accent = h(tc.accent);
     colors.accent_foreground = h(tc.accent_foreground);
@@ -351,7 +351,7 @@ mod tests {
 
     /// K4: `Theme::change` reinstalls this config, so it must carry the
     /// native grid colour, or upstream's `border × 0.6` fallback
-    /// (`theme/schema.rs:942`) replaces it.
+    /// (`theme/schema.rs:945`) replaces it.
     #[test]
     fn the_config_carries_the_native_chart_grid() -> Mapped<()> {
         let (theme, config) = config_of(&mocha())?;

@@ -19,17 +19,17 @@ use crate::{Mapped, fill, radius, stated, stroke_color, stroke_width};
 
 /// The period of an indeterminate bar's sweep, which the model does not
 /// state: gpui-component's `Animation::new(Duration::from_secs(1)).repeat()`
-/// (progress/progress.rs:152).
+/// (progress/progress.rs:160).
 const LOADING_PERIOD: Duration = Duration::from_secs(1);
 
 /// How far in from either end of the track a still indeterminate fill
 /// stands under reduced motion: gpui-component's `relative(0.325)`
-/// (progress/progress.rs:162-163).
+/// (progress/progress.rs:167-168).
 const LOADING_STILL_INSET: f32 = 0.325;
 
 /// Where an indeterminate bar's fill lies at `delta` of its sweep, as the
 /// fractions of the track left before its start and after its end:
-/// gpui-component's `progress-loading` motion (progress/progress.rs:153-157),
+/// gpui-component's `progress-loading` motion (progress/progress.rs:158-162),
 /// the end running out over the whole turn, `ease_in_out(1 − delta)` short of
 /// the track's end, and the start following over its second half,
 /// `ease_in_out((delta − 0.5) / 0.5)` from the track's start.
@@ -121,7 +121,7 @@ struct ProgressBarReads {
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.5), on gpui-base's headless
 /// `Progress`: it reports itself as a progress indicator with its value out
 /// of 100. The fill follows a new value on gpui-component's eased transition
-/// (progress/progress.rs:111-118).
+/// (progress/progress.rs:116-123).
 /// A [`loading`](Self::loading) bar is indeterminate: its fill sweeps across
 /// the track on gpui-component's motion.
 ///
@@ -176,9 +176,9 @@ impl ProgressBar {
 
     /// Whether the bar is indeterminate. The value is then ignored: the fill,
     /// in the theme's colours and radius, sweeps across the track once a
-    /// second on gpui-component's own motion (progress/progress.rs:149-160;
+    /// second on gpui-component's own motion (progress/progress.rs:154-165;
     /// the model states no motion), and stands still in the middle of the
-    /// track under reduced motion (`App::reduce_motion`, :161-164). It reports
+    /// track under reduced motion (`App::reduce_motion`, :166-169). It reports
     /// itself as an indeterminate progress indicator, with no value.
     #[must_use]
     pub fn loading(mut self, loading: bool) -> Self {
@@ -241,7 +241,7 @@ impl RenderOnce for ProgressBar {
                     .as_ref()
                     .map(|o| part_bounds(Part::Fill, o, px(0.))),
             );
-        // As gpui-component lays its indicator out (progress/progress.rs:148-168):
+        // As gpui-component lays its indicator out (progress/progress.rs:153-173):
         // sweeping from the start edge, still in the middle under reduced
         // motion, or as wide as the value from the start edge.
         let indicator = if loading && !cx.reduce_motion() {
@@ -308,7 +308,7 @@ impl RenderOnce for ProgressBar {
 mod tests {
     use super::*;
 
-    /// gpui-component's sweep (progress/progress.rs:153-157): the fill grows
+    /// gpui-component's sweep (progress/progress.rs:158-162): the fill grows
     /// from the track's start over the first half turn, then its start runs
     /// after its end, and the turn ends with the fill gone at the far end.
     #[test]

@@ -483,7 +483,7 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// mouse wheel scrolls them sideways too: gpui turns it so on a row that
 /// scrolls on one axis alone (gpui-pre `src/elements/div.rs:3415-3423`), as
 /// gpui-component 0.9.1's `TabBar`, whose row locks its axis, does by a wheel
-/// mask (`tab/tab_bar.rs:691`, `:697`).
+/// mask (`tab/tab_bar.rs:723`, `:729`).
 ///
 /// The focus is gpui-base's `Tabs` list's, one tab stop that Tab enters on
 /// the selected tab. A left click on an enabled tab activates and focuses
@@ -649,7 +649,7 @@ impl RenderOnce for TabBar {
             return self.fallback();
         };
         // Without a tracked handle the bar keeps one, to reveal a clicked
-        // tab, as gpui-component's does (tab/tab_bar.rs:458-466).
+        // tab, as gpui-component's does (tab/tab_bar.rs:462-470).
         let scroll = self.scroll.clone().unwrap_or_else(|| {
             window
                 .use_keyed_state(format!("{}-scroll", self.id), cx, |_, _| {
@@ -916,7 +916,7 @@ impl RenderOnce for TabBar {
                 }
             })
             // Room for the end tabs' flares, inside the row's clip, as
-            // gpui-component pads its Folder row (tab/tab_bar.rs:686-687).
+            // gpui-component pads its Folder row (tab/tab_bar.rs:718-719).
             .when_some(outward, |row, r| row.pl(r).pr(r))
             .gap(look.gap)
             .track_scroll(&scroll)

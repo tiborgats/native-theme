@@ -3,9 +3,9 @@
 //!
 //! gpui-component's `Theme::change`, `sync_system_appearance` and `sync_base`
 //! rebuild `gpui_base::Theme` with fixed scrollbar styles (gpui-component
-//! `src/theme/mod.rs:412-465`), so these values are written after every such
+//! `src/theme/mod.rs:433-486`), so these values are written after every such
 //! rebuild by the observer `apply` installs (`crate::apply`). The
-//! rebuild also carries 0.7.0's plot theme (`:462`), which this module leaves
+//! rebuild also carries 0.7.0's plot theme (`:483`), which this module leaves
 //! as upstream projects it.
 //!
 //! Upstream citations in this module are verified against gpui-component 0.9.1,
@@ -18,7 +18,7 @@ use gpui_component::scroll::ScrollbarStyles;
 /// [`ResolvedTheme`](native_theme::ResolvedTheme).
 ///
 /// Exists because gpui-base's style structs have private fields and derive
-/// only `Clone, Default` (gpui-base `src/scrollbar.rs:640, 667, 706`),
+/// only `Clone, Default` (gpui-base `src/scrollbar.rs:681, 708, 747`),
 /// so the geometry is computed into this inspectable struct, tested, and then
 /// converted with one setter per field by [`scrollbar_styles`].
 ///
@@ -45,7 +45,7 @@ pub struct ScrollbarGeometry {
     /// one inset gpui-base takes for both directions cannot avoid.
     pub thumb_inset: Pixels,
     /// `layout.corner_radius`, mirroring upstream's projection
-    /// (gpui-component `src/theme/mod.rs:428-448`); the theme has no
+    /// (gpui-component `src/theme/mod.rs:449-469`); the theme has no
     /// scrollbar radius and platform-facts records none.
     pub thumb_radius: Pixels,
     /// `scrollbar.min_thumb_length`, the drawn thumb's minimum length along
@@ -55,7 +55,7 @@ pub struct ScrollbarGeometry {
     /// one colour).
     pub track: Hsla,
     /// `colors.window.border` for the active track border, mirroring upstream
-    /// (`src/theme/mod.rs:427`).
+    /// (`src/theme/mod.rs:448`).
     pub track_active_border: Hsla,
     /// `scrollbar.thumb(UNFOCUSED_VIEW).fill`, gpui-component's own
     /// `scrollbar_thumb` where the theme leaves it unstated.
@@ -64,7 +64,7 @@ pub struct ScrollbarGeometry {
     pub thumb_hover: Hsla,
     /// `scrollbar.thumb(PRESSED).fill`, or `thumb_hover` where no rule states
     /// it for `PRESSED`; upstream
-    /// itself puts the hover colour in the active slot (`theme/mod.rs:449-458`).
+    /// itself puts the hover colour in the active slot (`theme/mod.rs:470-479`).
     pub thumb_active: Hsla,
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn geometry_of(s: &ScrollbarSource) -> ScrollbarGeometry {
 }
 
 /// One setter per field onto gpui-base's builders
-/// (gpui-base `src/scrollbar.rs:648-697`).
+/// (gpui-base `src/scrollbar.rs:689-738`).
 #[must_use]
 pub fn scrollbar_styles(g: &ScrollbarGeometry) -> ScrollbarStyles {
     ScrollbarStyles::default()
@@ -138,7 +138,7 @@ pub fn scrollbar_styles(g: &ScrollbarGeometry) -> ScrollbarStyles {
 
 /// The `min_length` gpui-base takes for the thumb: `min_thumb_length` and the
 /// inset at both ends, which gpui-base takes off the clamped length
-/// (`src/scrollbar.rs:1225-1230`), so the drawn thumb is at least the stated
+/// (`src/scrollbar.rs:1293-1298`), so the drawn thumb is at least the stated
 /// minimum.
 fn thumb_min_length(g: &ScrollbarGeometry) -> Pixels {
     px(f32::from(g.min_thumb_length) + 2.0 * f32::from(g.thumb_inset))
@@ -313,7 +313,7 @@ mod tests {
     }
 
     /// gpui-base clamps the thumb's length to `min_length` and then draws it
-    /// shorter by the inset at both ends (`src/scrollbar.rs:1225-1230`), so
+    /// shorter by the inset at both ends (`src/scrollbar.rs:1293-1298`), so
     /// the drawn minimum is the stated one only when `min_length` pays for
     /// both insets: `min_thumb_length` and the groove's room beside the
     /// thumb, of which the inset is half

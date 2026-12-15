@@ -446,7 +446,7 @@ fn a_non_overlay_scrollbar_keeps_off_the_content(cx: &mut TestAppContext) {
 }
 
 /// A page that fits its pane keeps no strip for a scrollbar: gpui-base
-/// draws none while the content fits (gpui-base src/scrollbar.rs:1421-1424),
+/// draws none while the content fits (gpui-base src/scrollbar.rs:1422-1425),
 /// so the Basic page takes the pane's whole width under kde-breeze, whose
 /// scrollbars are not overlays.
 #[gpui::test]
@@ -673,14 +673,14 @@ type ScrolledTo = fn(&mut VisualTestContext, &Entity<Showcase>) -> String;
 
 /// The Diff's lines that the left line-number column holds a quarter, half
 /// and three quarters of the way down the Diff, which a click there selects
-/// (gpui-component `diff/mod.rs:1400-1409`, `begin_line_selection`):
+/// (gpui-component `diff/mod.rs:1425-1434`, `begin_line_selection`):
 /// `DiffState` has no public scroll offset, so the lines under fixed points
 /// stand for it. A point over a hunk separator selects none, as the row has
-/// nothing there to click (`render_hunk_separator`, `diff/mod.rs:1017-1022`),
+/// nothing there to click (`render_hunk_separator`, `diff/mod.rs:1036-1041`),
 /// so at least one of the three has to select a line. A file header and a
 /// fold row hold a button there instead, which a click presses: the
-/// header's collapse button (`:1278-1296`) or the fold's expand buttons
-/// (`:1071-1092`), which would change what the Diff shows. Today's sample is
+/// header's collapse button (`:1303-1321`) or the fold's expand buttons
+/// (`:1090-1111`), which would change what the Diff shows. Today's sample is
 /// one file. Its header row lies above the quarter point at rest, and once
 /// the row is scrolled at all a copy of its header bar, collapse button and
 /// all, is pinned at the Diff's top (gpui-component 0.12.0 diff/mod.rs,
@@ -739,10 +739,10 @@ fn diff_lines_down_the_middle(cx: &mut VisualTestContext, showcase: &Entity<Show
 /// `src/scroll_bounce.rs:248-270`, `:556-620`), so the page's listener never
 /// runs. gpui-base's editor claims it in the capture phase too, and scrolls
 /// and stops it in the bubble phase, before the page's listener, an outer
-/// element's (`src/input/base/element.rs:770-787`,
-/// `src/input/base/state.rs:2919-2991`). There is no chaining: at its end the
+/// element's (`src/input/base/element.rs:771-788`,
+/// `src/input/base/state.rs:2973-3045`). There is no chaining: at its end the
 /// inner area keeps the wheel. An inner area whose content fits lets it go
-/// (`scroll_bounce.rs:570`), so a site here is one whose content overflows.
+/// (`scroll_bounce.rs:953`), so a site here is one whose content overflows.
 ///
 /// Each site is centred in a 1280 x 720 window, its page scrolled to it, and
 /// turned once towards its end and once back. Neither turn may move the
@@ -877,7 +877,7 @@ fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
 /// Table, List and Tree are framed alike, and by the list theme.
 ///
 /// The `DataTable` draws a frame of its own from `Theme::radius` and
-/// `Theme::border` (gpui-component `src/table/data_table.rs:248-252`); the
+/// `Theme::border` (gpui-component `src/table/data_table.rs:260-264`); the
 /// `List` and the `Tree` draw none — both only refine a plain `div()`
 /// (`src/list/list.rs`, `RenderOnce for List<D>`; `src/tree.rs`,
 /// `RenderOnce for Tree`) — so the box around them is the showcase's own
@@ -5840,7 +5840,7 @@ fn the_status_bars_item_gap_note_names_the_widget_gap(cx: &mut TestAppContext) {
 
 /// The fill the panel toggle tagged `selector` paints with the pointer
 /// elsewhere: the checked variant's active colour while it is selected
-/// (button/button.rs:1337, `colors.active`, which
+/// (button/button.rs:1424, `colors.active`, which
 /// `demo::ghost_checked_variant` fills with the flat button's
 /// checked fill where a rule states it, else `secondary_active`), and none
 /// at rest -- the variant is transparent there.
@@ -6000,9 +6000,9 @@ const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
 /// expanded and in the collapsed sample's rail.
 ///
 /// Upstream gives no hook to measure the drawn icon: `SidebarMenuItem`
-/// places the `Icon` it is given itself (sidebar/menu.rs:321), and an `Icon`
+/// places the `Icon` it is given itself (sidebar/menu.rs:495), and an `Icon`
 /// builds its `svg()` with nothing of it reachable but its style
-/// (icon.rs:213-221), so no debug selector gets there. What is checked:
+/// (icon.rs:217-225), so no debug selector gets there. What is checked:
 ///
 /// - the Icon `demo::sidebar_icon_sized` hands an item has the size
 ///   `native_theme_gpui::geometry::icon_size_small` gives the installed 0.8.0 theme, read
@@ -6012,12 +6012,12 @@ const SIDEBAR_ICON_PRESETS: [(&str, &str); 7] = [
 ///   own: an item is as wide as the rail lets it be whatever its icon, and
 ///   grows taller rather than overlap. What does is the item's height:
 ///   there a row has no height of its own and holds its icon alone
-///   (sidebar/menu.rs:322-329), inside `p_2` on every side (:305), so the
+///   (sidebar/menu.rs:496-503), inside `p_2` on every side (:478), so the
 ///   measured height less that padding is the icon's, and the icon, as
 ///   wide as it is tall (the first check), has to fit the item's measured
 ///   width;
 /// - expanded, where every row is `h_7` whatever its icon
-///   (sidebar/menu.rs:329), the icon is no taller than that: 1.75 rem at the
+///   (sidebar/menu.rs:503), the icon is no taller than that: 1.75 rem at the
 ///   rem the `WindowState` root plugin installs, the theme's font size
 ///   (root.rs:714). The items'
 ///   measured heights are checked to be that row. The icon's is a model
@@ -6709,7 +6709,7 @@ fn an_environment_too_wide_for_the_status_bar_is_cut_short(cx: &mut TestAppConte
 /// (unstated-sizes spec §3.2): with Material's taken out of the loaded gallery, the toggle
 /// is as wide as its tooltip's text in `button.label(NONE)` (a Small Button's
 /// `text_sm`, sizing.rs:340, without a native theme) plus the theme's button
-/// padding, or the `px_2` on either side (button/button.rs:697-699) where it
+/// padding, or the `px_2` on either side (button/button.rs:725-727) where it
 /// states none, and says why in its info.
 #[cfg(feature = "material-icons")] // the bundled Material set it chooses
 #[gpui::test]
@@ -7050,7 +7050,7 @@ fn settle_at(
 }
 
 /// A swatch shows the colour upstream paints, not the token it dims: the
-/// Text Button's label is foreground at 90% (button/button.rs:1079). A text
+/// Text Button's label is foreground at 90% (button/button.rs:1128). A text
 /// colour is not a quad of the scene, so the swatch is checked against that
 /// line, not against the frame.
 #[gpui::test]
@@ -8433,7 +8433,7 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
 
 /// The Basic page's disabled Button is filled with the platform's disabled
 /// fill, through `geometry::button_disabled` -- not with upstream's
-/// `input_background()` at half opacity (button/button.rs:1376-1380) -- in
+/// `input_background()` at half opacity (button/button.rs:1425-1429) -- in
 /// either mode, and its info names the builder.
 #[gpui::test]
 fn a_disabled_button_is_filled_with_the_platforms_disabled_fill(cx: &mut TestAppContext) {
@@ -8621,7 +8621,7 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
 /// The preset Combobox's swatches are the colours it paints: its fill is
 /// `combo_box.field(NONE).fill`, which the showcase paints under the
 /// trigger over upstream's `input_background()`, and a hovered row is
-/// accent at 70% (searchable_list/item.rs:115) -- checked against that
+/// accent at 70% (searchable_list/item.rs:117) -- checked against that
 /// line, since no row is drawn while the popup is shut.
 #[gpui::test]
 fn the_preset_combobox_paints_its_fill_swatch_and_names_its_row_hover(cx: &mut TestAppContext) {
@@ -9423,7 +9423,7 @@ fn an_animations_info_follows_reduced_motion(cx: &mut TestAppContext) {
 
 /// An Alert's swatches are the tints upstream paints, not its variant's
 /// colour at full strength: the Info Alert fills with 4% info mixed toward
-/// transparent white (alert.rs:39), and that is the fill the frame holds
+/// transparent white (alert.rs:41), and that is the fill the frame holds
 /// inside it.
 #[gpui::test]
 fn an_alerts_fill_swatch_is_the_painted_tint(cx: &mut TestAppContext) {
@@ -10216,10 +10216,10 @@ fn the_grid_layouts_info_says_its_gap_and_motion_are_upstreams() {
 
 /// The Folder TabBar paints its bar in `tab_bar` (gpui-component
 /// `tab/tab_bar.rs:424`) and the 1px separator between two unselected tabs
-/// in `border` (`tab/tab.rs:1028`), the colours its Widget Info claims, read
+/// in `border` (`tab/tab.rs:1039`), the colours its Widget Info claims, read
 /// off the painted scene under the first two bundled presets whose mapped
 /// `tab_bar` and `border` are opaque. The pointer is kept off the bar: a
-/// hovered tab hides the separators beside it (`tab/tab_bar.rs:499-528`).
+/// hovered tab hides the separators beside it (`tab/tab_bar.rs:530-559`).
 #[gpui::test]
 fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -10282,7 +10282,7 @@ fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut Tes
 }
 
 /// A click on a Folder tab selects it, the showcase keeping the state; a
-/// click on the disabled one selects nothing (gpui-base `tabs.rs:174-179`
+/// click on the disabled one selects nothing (gpui-base `tabs.rs:177-182`
 /// drops a disabled tab's click handler).
 #[gpui::test]
 fn a_click_selects_a_folder_tab_and_not_the_disabled_one(cx: &mut TestAppContext) {
@@ -11548,7 +11548,7 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
         );
         let info = settle_on(&mut cx, &showcase, selector);
         // A loading Button given no icon turns its Spinner's own Loader
-        // (button/button.rs:777-786), and says so.
+        // (button/button.rs:818-827), and says so.
         let start = if matches!(name, IconName::Loader) && !icon.drawn.shown() {
             "gpui-component's own Loader, the Spinner's default".to_string()
         } else {
@@ -11567,7 +11567,7 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
 /// Button loses the width its icon took, and the Toggle shows its icon's
 /// name instead. The two loading Buttons are the exception, and say so: a
 /// loading Button given no icon turns its Spinner's own default,
-/// gpui-component's Loader (button/button.rs:777-786). Under adwaita, the
+/// gpui-component's Loader (button/button.rs:818-827). Under adwaita, the
 /// platform preset where the runner detects no desktop, on every host: a
 /// theme whose `button.body(NONE).min_size[0]` is wider than the Search Button with its
 /// icon, as kde-breeze's 82 is, keeps the Button that wide without it too.
@@ -12003,7 +12003,7 @@ fn the_list_input_opens_its_popup_below_the_field(cx: &mut TestAppContext) {
     );
     let Some(root) = root else { return };
     // Upstream sets the popup to the bounds the Input's root reports in
-    // prepaint (gpui-component input/list_popup.rs:407, `.w(field.size.width)`),
+    // prepaint (gpui-component input/list_popup.rs:430, `.w(field.size.width)`),
     // and those are its box inside its border: they come from an absolute
     // canvas child (gpui-base element_ext.rs, `ElementExt::on_prepaint`).
     let edge = root.border_widths;
@@ -12573,7 +12573,7 @@ fn line_glyph_colours(cx: &mut VisualTestContext, selector: &'static str) -> Vec
 
 /// The Typography page's `Kbd::label` (spec §4.6) paints its text, a glyph
 /// for each of its characters, in `muted_foreground`, the colour its info
-/// claims (gpui-component kbd.rs:275). Read in the GPUI Fast form, which
+/// claims (gpui-component kbd.rs:286). Read in the GPUI Fast form, which
 /// paints glyphs under [`PaintedGlyphs`].
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
@@ -12603,7 +12603,7 @@ fn the_kbd_label_paints_its_text_in_muted_foreground(base: &mut TestAppContext) 
 
 /// The Typography page's code editor letters its first inlay hint, `: Theme`
 /// after `let theme` (`demo::SAMPLE_INLAY_HINTS`), in the colour its info
-/// claims for an inlay hint (gpui-base input/base/element.rs:3317-3321):
+/// claims for an inlay hint (gpui-base input/base/element.rs:3385-3389):
 /// once the editor's fetch has waited its 100 ms on the test clock (gpui-base
 /// input/editor/lsp/inlay_hints.rs, `update_inlay_hints`), the first glyphs
 /// right of `let theme` on its line are in that colour, one for each of the
@@ -20314,8 +20314,8 @@ fn the_about_title_reports_the_dialog(cx: &mut TestAppContext) {
 /// padding (unstated-sizes spec §3.6), the reported defect. Under kde-breeze that is
 /// `Layout_TopLevelMarginWidth`, 10px (platform-facts §2.22), measured from
 /// the frame's inner edge: upstream draws the frame with `border_1`
-/// (dialog/dialog.rs:780) and pads each section inside it with the
-/// refinement's sides (dialog/dialog.rs:694-706, :815-817).
+/// (dialog/dialog.rs:787) and pads each section inside it with the
+/// refinement's sides (dialog/dialog.rs:694-706, :819-821).
 #[gpui::test]
 fn the_about_content_is_inset_by_the_dialogs_padding(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -21042,7 +21042,7 @@ fn twice(
 /// The hover and the settle come first, and a frame `draw` draws after
 /// them: in it GPUI Fast builds again a view whose hover changed, and one
 /// that read the registry since an update of it (gpui-fast
-/// src/fast/retained.rs:608-633), as settling the choice is.
+/// src/fast/retained.rs:610-635), as settling the choice is.
 #[gpui::test]
 fn a_reused_views_target_is_hovered_and_listed_after_a_partial_frame(cx: &mut TestAppContext) {
     let (host, ui, [host_renders, hosted_renders, _], cx) = open_host(cx, true, false);

@@ -595,15 +595,15 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 }
 
 /// A box `id` that scrolls `content` vertically: the structure
-/// gpui-component's `Scrollable` builds (scroll/scrollable.rs:153-227, a
+/// gpui-component's `Scrollable` builds (scroll/scrollable.rs:155-229, a
 /// root the caller sizes, a scroll area filling it, the content at least the
 /// area's height, the scrollbar laid over the root; this one leaves out the root's flex
-/// column, :203-207, and the `gpui_base::ScrollBounce` 0.9.1 wraps the area in, :209-215),
+/// column, :205-209, and the `gpui_base::ScrollBounce` 0.9.1 wraps the area in, :211-217),
 /// on the application's own `handle`, so the content keeps `native_theme_gpui::geometry::scrollbar_gutter`'s
 /// strip of the installed 0.8.0 theme free only while it overflows the area;
 /// none where the theme states no scroll bar the builder can take, as
 /// upstream's `Scrollable` keeps none (0.8.0 spec §10, rule 0). gpui-base hides the bar while the
-/// content fits (gpui-base src/scrollbar.rs:1421-1424), and the platform's
+/// content fits (gpui-base src/scrollbar.rs:1422-1425), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks
 /// the view for another frame.
@@ -624,7 +624,7 @@ pub(crate) fn gutter_scroll(
         content
     };
     let watched = handle.clone();
-    // Clipped on the scrolled axis, as upstream's root (scrollable.rs:269-304):
+    // Clipped on the scrolled axis, as upstream's root (scrollable.rs:271-306):
     // a flex item that is not keeps its content's height as its minimum and
     // grows to it instead of scrolling.
     gpui::div()
@@ -1350,7 +1350,7 @@ impl TableDelegate for SampleTableDelegate {
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
         // `demo::data_table` stripes the table, which shades its odd rows
-        // (table/state.rs:2339).
+        // (table/state.rs:2414).
         let striped = !row_ix.is_multiple_of(2);
         let (row, cells) = match self.rows.get(row_ix) {
             Some(cells) => (
@@ -1526,7 +1526,7 @@ impl SearchableListItem for PresetItem {
     }
 }
 
-/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:768`),
+/// `Combobox` is generic over a `SearchableListDelegate` (`combobox.rs:785`),
 /// so the theme settings' preset switch takes a delegate: [`preset_items`],
 /// filtered as the user types.
 pub(crate) struct PresetDelegate {

@@ -7,7 +7,7 @@
 //! (`checkbox.rs:230-235`), the switch's track and thumb in pixels
 //! (`switch.rs:195-204`), the slider's rail as its fill at 0.2
 //! (`slider.rs:301`), the progress bar's track likewise
-//! (`progress/progress.rs:135`), and the spinner as a turning icon
+//! (`progress/progress.rs:142`), and the spinner as a turning icon
 //! (`spinner.rs:25`). The controls here are built the way gpui-component
 //! builds its own -- on gpui-base's headless primitives, which own
 //! activation, focus, keyboard, dragging and the AccessKit role -- and paint
@@ -18,7 +18,7 @@
 //!
 //! The tab bar joins them because no gpui-component `TabBar` variant draws
 //! what `tab.*` states: each paints an idle tab transparent
-//! (`tab/tab.rs:173`) and marks the selected one its own way, with a primary
+//! (`tab/tab.rs:179`) and marks the selected one its own way, with a primary
 //! underline or a frame in `border` (`tab/tab.rs`, `TabVariant`). The
 //! separator joins them because gpui-component's draws its line a literal
 //! `px(1.)` thick (`separator.rs:78-82`).
@@ -756,7 +756,7 @@ fn focus_followed_key(key: impl Into<ElementId>, window: &mut Window, cx: &mut A
 /// then faded by `opacity` over `ground`. A platform that dims a disabled
 /// control by opacity fades the finished control as a whole
 /// (docs/platform-facts.md §2.1.6: libadwaita's `filter: Opacity(..)`),
-/// where gpui fades each quad on its own (gpui-pre src/window.rs:4937-4945,
+/// where gpui fades each quad on its own (gpui-pre src/window.rs:5496-5504,
 /// `paint_quad`), which would show a faded part through another.
 fn faded(ground: Hsla, under: Hsla, colour: Hsla, opacity: f32) -> Hsla {
     over(ground, over(under, colour).opacity(opacity))
@@ -864,7 +864,7 @@ enum OwnTrigger {
     /// A focus that followed a key press: its tab, ringed in `focus_visible`
     /// (gpui-component 0.13.0 tab/tab.rs:963), and since 0.13.0 its check box,
     /// radio and switch, which ring only while the last input was the keyboard
-    /// (styled.rs:255-257, `is_focus_visible`; checkbox.rs:292, radio.rs:191,
+    /// (styled.rs:255-257, `is_focus_visible`; checkbox.rs:300, radio.rs:194,
     /// switch.rs:191).
     KeyboardOnly,
 }

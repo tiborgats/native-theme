@@ -62,7 +62,7 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
             "tooltip bg",
             "popover",
             t.popover,
-            "gpui-component/styled.rs:190",
+            "gpui-component/styled.rs:192",
         ))
         .color(claim(
             "tooltip label",
@@ -96,19 +96,19 @@ pub fn bar_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/bar_chart.rs:865",
+            "gpui-component/chart/bar_chart.rs:880",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/bar_chart.rs:835",
+            "gpui-component/chart/bar_chart.rs:850",
         ))
         .color(claim(
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/bar_chart.rs:901",
+            "gpui-component/chart/bar_chart.rs:916",
         ))
         .not_themeable(
             "colour source",
@@ -151,19 +151,19 @@ pub fn line_chart(t: &Theme) -> WidgetInfo {
             "axis labels",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/chart/line_chart.rs:441",
+            "gpui-component/chart/line_chart.rs:447",
         ))
         .color(claim(
             "axis line",
             "border",
             t.border,
-            "gpui-component/chart/line_chart.rs:428",
+            "gpui-component/chart/line_chart.rs:434",
         ))
         .color(claim(
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/mod.rs:493",
+            "gpui-component/chart/mod.rs:504",
         ))
         .not_themeable(
             "colour source",
@@ -197,7 +197,7 @@ pub fn area_chart(t: &Theme) -> WidgetInfo {
     let info = WidgetInfo::new("AreaChart")
         .color(claim("line", "chart_3", t.chart_3, "showcase"))
         // The showcase asks for the series colour at AREA_FILL_OPACITY, and
-        // upstream paints the fill as given (gpui-base/plot/shape/area.rs:212,
+        // upstream paints the fill as given (gpui-base/plot/shape/area.rs:193,
         // 224).
         .color(claim(
             "fill, faded",
@@ -221,7 +221,7 @@ pub fn area_chart(t: &Theme) -> WidgetInfo {
             "grid",
             "chart_grid",
             t.chart_grid,
-            "gpui-component/chart/mod.rs:493",
+            "gpui-component/chart/mod.rs:504",
         ))
         .not_themeable(
             "colour source",

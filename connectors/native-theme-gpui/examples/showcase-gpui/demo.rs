@@ -359,7 +359,7 @@ pub(crate) fn title_bar(
 ) -> Stateful<Div> {
     let label: SharedString = label.into();
     // After `native_theme_gpui::geometry::title_bar`: the inactive window's fill and
-    // text, over upstream's gradient (title_bar.rs:345-349), from the theme
+    // text, over upstream's gradient (title_bar.rs:359-363), from the theme
     // resolved for an inactive window; upstream's where it leaves one
     // unmapped (0.8.0 spec §10, rule 0).
     let inactive = (!active)
@@ -385,7 +385,7 @@ pub(crate) fn title_bar(
     };
     let bar = refined(bar, applied)
         // Linux only: upstream drops the handler on every other platform
-        // (title_bar.rs:96-105). On Windows the OS acts on the X itself; macOS
+        // (title_bar.rs:97-106). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
         // Plain text, not a Label: `Label::render` sets `foreground` on its own
@@ -400,7 +400,7 @@ pub(crate) fn title_bar(
 
 /// A menu title's side and top/bottom padding where neither
 /// `menu_bar.item(NONE)` nor `menu.item(NONE)` states the side's padding: upstream's for a title of its `AppMenuBar`, a Small
-/// compact Button (button/button.rs:697-699, `px_1p5`) given `py_0p5`
+/// compact Button (button/button.rs:725-727, `px_1p5`) given `py_0p5`
 /// (menu/app_menu_bar.rs:276).
 const MENU_TITLE_PADDING_X: Rems = rems(0.375);
 const MENU_TITLE_PADDING_Y: Rems = rems(0.125);
@@ -417,8 +417,8 @@ pub(crate) const MENU_ROW_PADDING_X: Rems = rems(0.5);
 pub(crate) const MENU_ROW_HEIGHT: Rems = rems(1.625);
 
 /// What upstream's `PopupMenu` leaves round and between its rows, and
-/// between a row's label and its shortcut (menu/popup_menu.rs:1617-1619,
-/// `p_1`, `gap_y_0p5`, `min_w(rems(8.))`; :1449, `gap_3`); the model states
+/// between a row's label and its shortcut (menu/popup_menu.rs:1789-1791,
+/// `p_1`, `gap_y_0p5`, `min_w(rems(8.))`; :1531, `gap_3`); the model states
 /// none of them.
 const MENU_POPUP_PADDING: Rems = rems(0.25);
 pub(crate) const MENU_POPUP_ROW_GAP: Rems = rems(0.125);
@@ -426,7 +426,7 @@ const MENU_POPUP_MIN_WIDTH: Rems = rems(8.);
 const MENU_SHORTCUT_GAP: Rems = rems(0.75);
 
 /// A menu separator's thickness without a native theme: upstream's
-/// `PopupMenu` separator (menu/popup_menu.rs:1380, `border_b(px(2.))`).
+/// `PopupMenu` separator (menu/popup_menu.rs:1401, `border_b(px(2.))`).
 /// With one, it is `separator.thickness`.
 const MENU_SEPARATOR: Pixels = px(2.);
 
@@ -713,7 +713,7 @@ impl MenuLook {
     /// padding is stated, `MENU_ROW_HEIGHT` tall.
     pub(crate) fn row(&self, lit: bool) -> Div {
         // The shortcut is the plain text of a Kbd without its appearance
-        // (kbd.rs:236-238), which takes the row's font and line box.
+        // (kbd.rs:247-249), which takes the row's font and line box.
         let row = match &self.item {
             Some(item) => h_flex().refine_style(item),
             None => h_flex().text_sm(),
@@ -1683,7 +1683,7 @@ pub(crate) struct ToolbarButton<'a> {
 /// The icon is the Button's child, not its `icon`: `Button::icon` resizes
 /// whatever it is given to a size derived from the Button's own
 /// (button/button.rs:638-641, 789-794), and the size an `Icon` is given last
-/// wins over its style (icon.rs:225-231).
+/// wins over its style (icon.rs:229-235).
 pub(crate) fn toolbar_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -2170,7 +2170,7 @@ fn sidebar_label(
 /// only where the margin pads something.
 ///
 /// Plain elements, not upstream's `Sidebar`: a Sidebar's children must
-/// implement `SidebarItem` (sidebar/mod.rs:211), and neither the settings
+/// implement `SidebarItem` (sidebar/mod.rs:217), and neither the settings
 /// nor the inspector is an item.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn side_panel(
@@ -2388,11 +2388,11 @@ impl SidebarItem for SampleItem {
 /// Platform-facts §2.1.8 names macOS's small size the sidebar's, and states
 /// 16px for Windows, KDE and GNOME. The panel size would not fit: KDE states
 /// 48px for its `Panel` group (platform-facts §2.1.8), which fits neither an
-/// expanded item's `h_7` row (sidebar/menu.rs:329) nor the 48px rail
+/// expanded item's `h_7` row (sidebar/menu.rs:503) nor the 48px rail
 /// (sidebar/mod.rs:28). `SidebarMenuItem` keeps the icon it is given
-/// (sidebar/menu.rs:321). The size goes on the Icon's style, which upstream
+/// (sidebar/menu.rs:495). The size goes on the Icon's style, which upstream
 /// lays out as it would the same size given through `with_size`
-/// (icon.rs:215-226), so a test can read it off the Icon this returns.
+/// (icon.rs:219-230), so a test can read it off the Icon this returns.
 ///
 /// It takes the Icon built: a public helper that builds one and does not
 /// report it fails `every_widget_reports_itself`, and the item it is handed
@@ -2428,7 +2428,7 @@ pub(crate) enum TabBarKind {
 /// the bar takes `container_margin`, the installed layout's
 /// `geometry::container_margin`, on its left and right, as the side panel's
 /// settings and the inspector's content do. Its bottom rule is drawn by an
-/// absolute child at the bar's full size (tab_bar.rs:639-649), so it still
+/// absolute child at the bar's full size (tab_bar.rs:671-681), so it still
 /// runs from edge to edge. Where the layout states no margin, upstream's
 /// none stands.
 #[allow(clippy::too_many_arguments)]
@@ -3326,7 +3326,7 @@ pub(crate) fn resize_handles(
             }
             let (id, between) = handles.get(ix).copied()?;
             let base = gpui_base::Theme::global(cx);
-            // gpui-base's `handle_color` (resizable/resize_handle.rs:508-517).
+            // gpui-base's `handle_color` (resizable/resize_handle.rs:509-518).
             let line = if handle.is_active() {
                 base.resizable
                     .active_handle
@@ -4278,7 +4278,7 @@ pub(crate) fn button(ui: &Entity<InfoRegistry>, cx: &App, spec: DemoButton) -> S
 /// A loading Button refined by `geometry::button`, without an icon of its
 /// own, given `spinner`, of the chosen icon theme, as its loading icon:
 /// since gpui-component 0.10.0 a loading Button without an icon shows its
-/// spinner where an icon would sit (button/button.rs:777-786). Where the
+/// spinner where an icon would sit (button/button.rs:843-852). Where the
 /// chosen icon theme has none, it is given none, as a loading Button with
 /// an icon is given none, and the spinner turns its own default; so it is
 /// where the widget icons serve the chosen set's Loader, which that default
@@ -4346,7 +4346,7 @@ pub(crate) fn spinner_note(icon: &SampleIcon, default: SpinnerDefault) -> String
             "the widget icons' Loader of {set}: the Button is given no icon to turn, so the Spinner turns its own default, gpui-component's Loader (gpui-component/spinner.rs, Spinner::new), which the connector's widget icons serve from {set} (native-theme-gpui/icons/widget.rs, WidgetIcons)"
         ),
         SpinnerDefault::Upstream => format!(
-            "gpui-component's own Loader, the Spinner's default (gpui-component/spinner.rs, Spinner::new): {set} holds no SVG of one colour for it, so the Button is given no icon to turn, and a loading Button given none turns the Spinner's own (button/button.rs:797-806, loading_icon)"
+            "gpui-component's own Loader, the Spinner's default (gpui-component/spinner.rs, Spinner::new): {set} holds no SVG of one colour for it, so the Button is given no icon to turn, and a loading Button given none turns the Spinner's own (button/button.rs:843-852, loading_icon)"
         ),
     }
 }
@@ -4444,8 +4444,8 @@ fn button_turning(
     );
     let button = kind.at_rest(button, cx, &mut button_info);
     // The platform's disabled pair, which upstream's disabled style replays
-    // the caller's refinement over (button/button.rs:830-836); a Button that
-    // is not disabled must not take it, since it lands at rest too (:764).
+    // the caller's refinement over (button/button.rs:876-882); a Button that
+    // is not disabled must not take it, since it lands at rest too (:805).
     let theme = button_theme(cx);
     let disabled_pair = theme
         .filter(|_| state == ButtonState::Disabled)
@@ -4502,7 +4502,7 @@ fn button_turning(
 
 /// A Default Button at `size`, left without `geometry::button`: this row
 /// shows upstream's own size scale, which the refinement would overrule
-/// (button/button.rs:694-709, then :764).
+/// (button/button.rs:722-737, then :805).
 pub(crate) fn sized_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -4529,7 +4529,7 @@ pub(crate) fn sized_button(
 
 /// A `ButtonGroup` of Default Buttons reading `labels`, without
 /// `geometry::button`: the group joins its Buttons' corners and edges itself
-/// (button/button_group.rs:182-229), which a refinement's radius would undo.
+/// (button/button_group.rs:187-234), which a refinement's radius would undo.
 pub(crate) fn button_group(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5337,7 +5337,7 @@ impl SurfaceLine {
 /// unfaded.
 ///
 /// The fill is a box of its own inside the line, not under it: gpui fades
-/// each primitive it paints on its own (gpui-pre src/window.rs:4937-4945,
+/// each primitive it paints on its own (gpui-pre src/window.rs:5008-5016,
 /// `paint_quad`), and a quad draws its border over its own background
 /// (gpui-pre-wgpu src/shaders.wgsl:887, `fs_quad`), so a faded control whose
 /// fill lay under its line would show the fill through the faded line,
@@ -5783,7 +5783,7 @@ pub(crate) fn number_input(
 /// stated as none; focused, `focus`, the `input.field(FOCUSED).stroke.color`
 /// a rule states, else `ring`, upstream's: gpui-component's `NumberInput`
 /// edges its frame in `input` at rest and in `ring` while focused
-/// (input/number_input.rs:138-142, :230-231), so the toolkit changes the
+/// (input/number_input.rs:138-142, :247-248), so the toolkit changes the
 /// edge colour between rest and focus, and where the theme states none for
 /// focus its own focused value stands (0.8.0 spec §10, rule 0).
 pub(crate) fn number_edge(
@@ -6407,7 +6407,7 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// (`combo_box.field(NONE)`'s corners, `geometry::select`). Upstream's
 /// trigger sets no hover (select.rs:562-580; combobox.rs:999-1016) and
 /// neither `Select` nor `Combobox` is an `InteractiveElement`
-/// (select.rs:832), so the hover fill is this element's. Without a 0.8.0
+/// (select.rs:812), so the hover fill is this element's. Without a 0.8.0
 /// theme that states the [`ComboLook`] it is a plain box.
 ///
 /// Where a rule states `combo_box.field(HOVER).stroke.color`, the edge is
@@ -6418,7 +6418,7 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// The edge is a child before the trigger, laid absolutely under it, as
 /// wide as `combo_box.field(NONE)`'s stroke, with only a hover style of the
 /// surface's group: gpui paints a later child over an earlier one, so the
-/// focused trigger's own edge in upstream's `ring` (select.rs:596-598)
+/// focused trigger's own edge in upstream's `ring` (select.rs:576-578)
 /// stays over it, and an element that only has a group-hover style gets a
 /// `Normal` hitbox, which leaves the trigger's mouse handling as it is
 /// (gpui-pre 0.3.12 `window.rs:891-894`; `elements/div.rs:2460-2468`).
@@ -6725,14 +6725,14 @@ pub(crate) enum DataTableRow {
 /// reported it to the delegate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BodyRow {
-    /// An odd row of a striped table (table/state.rs:2339).
+    /// An odd row of a striped table (table/state.rs:2414).
     pub striped: bool,
     /// The last of the delegate's rows.
     pub last: bool,
     /// The table's selected row.
     pub selected: bool,
     /// The table is selecting rows, so it paints its selected row as one
-    /// (table/state.rs:540, 2536); a column selection keeps the selected row but
+    /// (table/state.rs:540, 2611); a column selection keeps the selected row but
     /// not its fill.
     pub selection_shown: bool,
     pub right_clicked: bool,
@@ -8341,7 +8341,7 @@ pub(crate) fn tooltip_button(
 /// itself, reading `text`.
 ///
 /// `Button::tooltip` takes a string and builds the tooltip itself
-/// (`button/button.rs:407`), so the only way to a refined one is to build
+/// (`button/button.rs:411`), so the only way to a refined one is to build
 /// it: that is what `geometry::tooltip` documents, and the one place the
 /// platform's tooltip padding, radius and text colour reach the popup. The
 /// width is the content element's, through `Tooltip::element`; without a
@@ -10161,8 +10161,8 @@ pub(crate) fn stepper(
     };
     let mut stepper_info =
         info::layout::stepper(cx.theme(), kind, step, STEPPER_STEPS.len(), &labelled);
-    // The indicator is a circle (stepper/trigger.rs:118-123) around the
-    // icon it is given, which keeps its size (`:138-139`): the installed
+    // The indicator is a circle (stepper/trigger.rs:131-136) around the
+    // icon it is given, which keeps its size (`:151-152`): the installed
     // 0.8.0 theme's `icons.sizes.small`, where it states one.
     let size = if labelled.iter().any(|(_, icon)| icon.shown()) {
         info::native_value(
@@ -10220,7 +10220,7 @@ pub(crate) fn breadcrumb(
 }
 
 /// The width the Layout page's Form gives its labels: the showcase's own,
-/// narrower than upstream's 140px default (form/field.rs:27). The model
+/// narrower than upstream's 140px default (form/field.rs:29). The model
 /// states no form.
 const FORM_LABEL_WIDTH: Pixels = px(100.);
 
@@ -10676,7 +10676,7 @@ pub(crate) fn alert_dialog(
         Some(Ok(None)) | None => alert,
     };
     // An AlertDialog has no `max_w` of its own; `Styled::max_w` lands on the
-    // surface through the refinement (dialog/dialog.rs:787).
+    // surface through the refinement (dialog/dialog.rs:794).
     let alert = match value(cx, native_theme_gpui::geometry::dialog_max_width) {
         Some(Ok(Some(width))) => {
             alert_info = alert_info.geometry("dialog_max_width");

@@ -2223,7 +2223,7 @@ fn the_theme_token_readers_do_their_jobs() {
 // A line and not a symbol, although `file.rs, Symbol` is the form the prose
 // notes use. `ButtonVariant::text_color` holds `Self::Link => link` and
 // `Self::Text => foreground.opacity(0.9)` two lines apart
-// (`button.rs:1078-1079`), so a symbol-scoped check finds `foreground` inside
+// (`button.rs:1164-1165`), so a symbol-scoped check finds `foreground` inside
 // that function and passes Button (Link)'s claim of it. Only a line separates
 // variants that share a function. The cost is drift -- an insertion earlier
 // in a file moves every later line -- so a failure prints what the cited line
@@ -3776,9 +3776,9 @@ type CitedRange<'a> = ((usize, usize), Option<&'a str>);
 
 /// Every `file.rs:N` and `file.rs:N-M` in a panel's prose, as the path and
 /// its line ranges. A `, A`, `, A-B` or `, :A-B` straight after one is
-/// another range of the same file (`button.rs:102-141, 1185`); a `, Symbol`
+/// another range of the same file (`button.rs:102-141, 1234`); a `, Symbol`
 /// after the ranges names what they hold, as a colour claim names its field
-/// (`button.rs:1110-1115, shadow`); a `; :A-B` after that opens another group
+/// (`button.rs:1159-1164, shadow`); a `; :A-B` after that opens another group
 /// of the same file's ranges, with a symbol of its own
 /// (`styled.rs:179-184, focus_ring_style; :250-298, focus_style`). A
 /// symbol's citation followed by the lines inside it, `file.rs, Symbol,
@@ -4050,7 +4050,7 @@ fn line_citation_finding(
 fn the_prose_citation_readers_do_their_jobs() {
     assert_eq!(
         line_citations(
-            "x (button.rs:102-141, 1185) y (status_bar.rs:88, :96) z (a/b.rs:7, 3px) \
+            "x (button.rs:102-141, 1234) y (status_bar.rs:88, :96) z (a/b.rs:7, 3px) \
              (c.rs:9.5) (d.rs:) (e.rs:1110-1115, shadow) \
              (styled.rs:179-184, focus_ring_style; :250-298, focus_style) \
              (f.rs:3, 5, a::B; g)"
@@ -4998,7 +4998,7 @@ pub fn tag(t: &Theme) -> WidgetInfo {
     let s = "claim(\"bg\", \"x\", v, \"y.rs:1\")";
     my_claim("bg", "x", v, "y.rs:1");
     WidgetInfo::new("Tag")
-        .color(claim("bg", "danger", t.danger, "gpui-component/tag.rs:31"))
+        .color(claim("bg", "danger", t.danger, "gpui-component/tag.rs:30"))
         .color(claim(
             "text",
             "danger_foreground",

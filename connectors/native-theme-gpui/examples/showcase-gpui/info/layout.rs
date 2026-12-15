@@ -396,7 +396,7 @@ fn upstream_accordion(
             "bg",
             "accordion",
             t.accordion,
-            "gpui-component/accordion.rs:381",
+            "gpui-component/accordion.rs:407",
         ));
     let info = if edges {
         info
@@ -405,13 +405,13 @@ fn upstream_accordion(
             "border",
             "border",
             t.border,
-            "gpui-component/accordion.rs:111",
+            "gpui-component/accordion.rs:119",
         ))
         .color(claim(
             "line between items",
             "border",
             t.border,
-            "gpui-component/accordion.rs:384",
+            "gpui-component/accordion.rs:410",
         ))
     };
     let info = if titles {
@@ -421,7 +421,7 @@ fn upstream_accordion(
             "open item's title",
             "foreground",
             t.foreground,
-            "gpui-component/accordion.rs:308",
+            "gpui-component/accordion.rs:331",
         ))
         // A closed item's title row sets no colour (accordion.rs:306 is
         // the open one's), so it takes the colour the showcase sets on its
@@ -442,7 +442,7 @@ fn upstream_accordion(
             "chevron",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/accordion.rs:333",
+            "gpui-component/accordion.rs:356",
         ))
         .config(
             "border-radius",
@@ -506,7 +506,7 @@ pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels
 
 /// The ring gpui-component's own tab draws while it has the focus from the
 /// keyboard.
-const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/tab/tab.rs:931, ring; :960-971, focus_visible)";
+const UPSTREAM_TAB_RING: &str = "on keyboard focus only: ring, the theme's focus ring colour (without its alpha where the theme says keyboard only or its ring has no width), as an inset shadow 2px wide inside the tab, a literal the theme's focus_ring.stroke.width and focus_ring.offset do not reach (gpui-component/tab/tab.rs:942, ring; :971-982, focus_visible)";
 
 /// A `TabBar` of the Tab variant over `labels`, the one at `selected`
 /// shown, its per-call seams taken from `native` where a 0.8.0 theme is
@@ -552,31 +552,31 @@ fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
                 "label",
                 "tab_foreground",
                 t.tab_foreground,
-                "gpui-component/tab/tab.rs:172",
+                "gpui-component/tab/tab.rs:178",
             ))
             .color(claim(
                 "selected label",
                 "tab_active_foreground",
                 t.tab_active_foreground,
-                "gpui-component/tab/tab.rs:276",
+                "gpui-component/tab/tab.rs:282",
             ))
             .color(claim(
                 "selected tab",
                 "tab_active",
                 t.tab_active,
-                "gpui-component/tab/tab.rs:277",
+                "gpui-component/tab/tab.rs:283",
             ))
             .color(claim(
                 "selected tab's sides",
                 "border",
                 t.border,
-                "gpui-component/tab/tab.rs:283",
+                "gpui-component/tab/tab.rs:289",
             ))
             .color(claim(
                 "rule under the bar",
                 "border",
                 t.border,
-                "gpui-component/tab/tab_bar.rs:719",
+                "gpui-component/tab/tab_bar.rs:751",
             ))
             .not_themeable("hover", "transparent: a Tab-variant tab paints no hover fill, and the Tab sets its hover style itself, which replaces one a caller gives (tab/tab.rs, TabVariant::hovered and RenderOnce for Tab), so tab.tab(HOVER).fill has no receiver")
             .not_themeable("edges", "the selected tab's 1px sides and the bar's 1px bottom rule in border, px literals set inside render (tab/tab.rs, TabVariant::selected; tab/tab_bar.rs, RenderOnce for TabBar), while the model's tab.tab(SELECTED).stroke states the tab's own edge")
@@ -605,49 +605,49 @@ pub fn folder_tab_row(
             "bar",
             "tab_bar",
             t.tab_bar,
-            "gpui-component/tab/tab_bar.rs:444",
+            "gpui-component/tab/tab_bar.rs:448",
         ))
         .color(claim(
             "label",
             "tab_foreground",
             t.tab_foreground,
-            "gpui-component/tab/tab.rs:211",
+            "gpui-component/tab/tab.rs:217",
         ))
         .color(claim(
             "hovered label",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:266",
+            "gpui-component/tab/tab.rs:272",
         ))
         .color(claim(
             "selected label",
             "tab_active_foreground",
             t.tab_active_foreground,
-            "gpui-component/tab/tab.rs:317",
+            "gpui-component/tab/tab.rs:323",
         ))
         .color(claim(
             "disabled label",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/tab/tab.rs:390",
+            "gpui-component/tab/tab.rs:396",
         ))
         .color(claim(
             "selected tab",
             "tab_active",
             t.tab_active,
-            "gpui-component/tab/tab.rs:1024",
+            "gpui-component/tab/tab.rs:1035",
         ))
         .color(claim(
             "hovered tab",
             "secondary",
             t.secondary,
-            "gpui-component/tab/tab.rs:1038",
+            "gpui-component/tab/tab.rs:1049",
         ))
         .color(claim(
             "separator",
             "border",
             t.border,
-            "gpui-component/tab/tab.rs:1052",
+            "gpui-component/tab/tab.rs:1063",
         ))
         .color(claim("panel", "tab_active", t.tab_active, "showcase"))
         .color(claim(
@@ -1373,7 +1373,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
                     "on the focused tab, for a focus that followed a key press only (native-theme-gpui/widgets/mod.rs, focus_followed_key):"
                 }
                 None => {
-                    "on the focused tab, for a focus that followed a key press only: the theme states no trigger, and gpui-component's own tab rings a keyboard focus only (gpui-component/tab/tab.rs:963, focus_visible; native-theme-gpui/widgets/mod.rs, OwnTrigger):"
+                    "on the focused tab, for a focus that followed a key press only: the theme states no trigger, and gpui-component's own tab rings a keyboard focus only (gpui-component/tab/tab.rs:974, focus_visible; native-theme-gpui/widgets/mod.rs, OwnTrigger):"
                 }
                 Some(_) => "on the focused tab:",
             },
@@ -1615,13 +1615,13 @@ pub fn segmented(
                 "label",
                 "tab_foreground",
                 t.tab_foreground,
-                "gpui-component/tab/tab.rs:200",
+                "gpui-component/tab/tab.rs:206",
             ))
             .color(claim(
                 "selected label",
                 "tab_active_foreground",
                 t.tab_active_foreground,
-                "gpui-component/tab/tab.rs:299",
+                "gpui-component/tab/tab.rs:305",
             ))
             .not_themeable("font", "text_sm, the Tab's own: no native theme is installed (tab/tab.rs, RenderOnce for Tab)"),
     };
@@ -1687,7 +1687,7 @@ pub fn collapsible_toggle(t: &Theme, open: bool, label: &str, icon: &SampleIcon)
 pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
     let info = WidgetInfo::new("Carousel");
     // Carousel::render hands its focus overlay, which has a 1px border
-    // (carousel/carousel.rs:198), to focus_ring_style (:201), whose
+    // (carousel/carousel.rs:197), to focus_ring_style (:200), whose
     // focus_style (styled.rs:183, :250-298) tints the border and draws the
     // ring outside it at FOCUS_RING_OPACITY, 0.5, where the theme turns the
     // ring on (styled.rs:12, :258-262). Where it is off, a bordered element
@@ -1698,20 +1698,20 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:270",
+            "gpui-component/styled.rs:283",
         ))
         .color(claim(
             "focus ring, ring at 50%",
             "ring",
             t.ring.alpha(0.5),
-            "gpui-component/styled.rs:272",
+            "gpui-component/styled.rs:285",
         ))
     } else {
         info.color(claim(
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:270",
+            "gpui-component/styled.rs:283",
         ))
     };
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
@@ -1740,7 +1740,7 @@ pub fn carousel_slide(t: &Theme, index: usize, title: &str, caption: &str) -> Wi
             "title",
             "foreground",
             t.foreground,
-            "gpui-component/label.rs:246",
+            "gpui-component/label.rs:244",
         ))
         .color(claim(
             "caption",
@@ -1768,26 +1768,26 @@ pub fn carousel_slide(t: &Theme, index: usize, title: &str, caption: &str) -> Wi
 pub fn carousel_page(t: &Theme, index: usize, selected: bool) -> WidgetInfo {
     let info = WidgetInfo::new("CarouselPaginationItem");
     // A selected Button takes its selected style and no hover or press
-    // style (button/button.rs:730, :755, :823-828).
+    // style (button/button.rs:758, :783, :869-874).
     let info = if selected {
         info.variant("selected")
             .color(claim(
                 "bg",
                 "button_active",
                 t.button_active,
-                "gpui-component/button/button.rs:1365",
+                "gpui-component/button/button.rs:1414",
             ))
             .color(claim(
                 "text",
                 "button_foreground",
                 t.button_foreground,
-                "gpui-component/button/button.rs:1071",
+                "gpui-component/button/button.rs:1120",
             ))
             .color(claim(
                 "border",
                 "input",
                 t.input,
-                "gpui-component/button/button.rs:1123",
+                "gpui-component/button/button.rs:1172",
             ))
             .not_themeable(
                 "hover",
@@ -1798,31 +1798,31 @@ pub fn carousel_page(t: &Theme, index: usize, selected: bool) -> WidgetInfo {
             "bg",
             "button",
             t.button,
-            "gpui-component/button/button.rs:1057",
+            "gpui-component/button/button.rs:1106",
         ))
         .color(claim(
             "text",
             "button_foreground",
             t.button_foreground,
-            "gpui-component/button/button.rs:1071",
+            "gpui-component/button/button.rs:1120",
         ))
         .color(claim(
             "border",
             "input",
             t.input,
-            "gpui-component/button/button.rs:1123",
+            "gpui-component/button/button.rs:1172",
         ))
         .color(claim(
             "hover",
             "button_hover",
             t.button_hover,
-            "gpui-component/button/button.rs:1201",
+            "gpui-component/button/button.rs:1250",
         ))
         .color(claim(
             "active",
             "button_active",
             t.button_active,
-            "gpui-component/button/button.rs:1286",
+            "gpui-component/button/button.rs:1335",
         ))
     };
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
@@ -1847,10 +1847,10 @@ pub fn stepper(
     count: usize,
     icons: &[(&str, SampleIcon)],
 ) -> WidgetInfo {
-    // Steps up to the current one are checked (stepper/trigger.rs:106), so
+    // Steps up to the current one are checked (stepper/trigger.rs:109), so
     // there is always one; a pending one only before the last step. The
     // separator after step i is passed while i is before the current step
-    // (stepper/item.rs:117).
+    // (stepper/item.rs:124).
     let pending = step.saturating_add(1) < count;
     let passed = step > 0 && count > 1;
     // (on a checked step, on a pending one): the icon or the number the
@@ -1862,13 +1862,13 @@ pub fn stepper(
                 "icon, completed / current",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/stepper/trigger.rs:136",
+                "gpui-component/stepper/trigger.rs:149",
             ),
             claim(
                 "icon, pending",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/stepper/trigger.rs:133",
+                "gpui-component/stepper/trigger.rs:146",
             ),
         ),
         StepperKind::Icons if shown > 0 => (
@@ -1876,13 +1876,13 @@ pub fn stepper(
                 "icon or number, completed / current",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/stepper/trigger.rs:136",
+                "gpui-component/stepper/trigger.rs:149",
             ),
             claim(
                 "icon or number, pending",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/stepper/trigger.rs:133",
+                "gpui-component/stepper/trigger.rs:146",
             ),
         ),
         StepperKind::Icons | StepperKind::Numbers => (
@@ -1890,13 +1890,13 @@ pub fn stepper(
                 "number, completed / current",
                 "primary_foreground",
                 t.primary_foreground,
-                "gpui-component/stepper/trigger.rs:136",
+                "gpui-component/stepper/trigger.rs:149",
             ),
             claim(
                 "number, pending",
                 "secondary_foreground",
                 t.secondary_foreground,
-                "gpui-component/stepper/trigger.rs:133",
+                "gpui-component/stepper/trigger.rs:146",
             ),
         ),
     };
@@ -1906,7 +1906,7 @@ pub fn stepper(
             "completed / current",
             "primary",
             t.primary,
-            "gpui-component/stepper/trigger.rs:135",
+            "gpui-component/stepper/trigger.rs:148",
         ))
         .color(checked_mark);
     let info = if pending {
@@ -1914,26 +1914,26 @@ pub fn stepper(
             "pending",
             "secondary",
             t.secondary,
-            "gpui-component/stepper/trigger.rs:128",
+            "gpui-component/stepper/trigger.rs:141",
         ))
         .color(pending_mark)
         .color(claim(
             "pending hover",
             "secondary_hover",
             t.secondary_hover,
-            "gpui-component/stepper/trigger.rs:130",
+            "gpui-component/stepper/trigger.rs:143",
         ))
         .color(claim(
             "pending pressed",
             "secondary_active",
             t.secondary_active,
-            "gpui-component/stepper/trigger.rs:131",
+            "gpui-component/stepper/trigger.rs:144",
         ))
         .color(claim(
             "separator",
             "border",
             t.border,
-            "gpui-component/stepper/item.rs:266",
+            "gpui-component/stepper/item.rs:276",
         ))
     } else {
         info
@@ -1943,7 +1943,7 @@ pub fn stepper(
             "passed separator",
             "primary",
             t.primary,
-            "gpui-component/stepper/item.rs:267",
+            "gpui-component/stepper/item.rs:277",
         ))
     } else {
         info
@@ -1988,19 +1988,19 @@ pub fn breadcrumb(t: &Theme, pages: &[Page], current: Page) -> WidgetInfo {
             "items",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/breadcrumb.rs:102",
+            "gpui-component/breadcrumb.rs:104",
         ))
         .color(claim(
             "last item",
             "foreground",
             t.foreground,
-            "gpui-component/breadcrumb.rs:103",
+            "gpui-component/breadcrumb.rs:105",
         ))
         .color(claim(
             "separators",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/breadcrumb.rs:151",
+            "gpui-component/breadcrumb.rs:171",
         ))
         .not_themeable("own icons", super::own_icons("the ChevronRight between its items, ChevronLeft in a right-to-left layout (breadcrumb.rs, BreadcrumbSeparator)"))
         .not_themeable("separator icon", "a ChevronRight built inline with no setter to replace it, a ChevronLeft in a right-to-left layout (breadcrumb.rs, BreadcrumbSeparator) -- unlike an Alert's icon, which Alert::icon takes")
@@ -2014,7 +2014,7 @@ pub fn form(t: &Theme, label_width: Pixels) -> WidgetInfo {
     WidgetInfo::new("Form")
         .variant("horizontal")
         // The label's box sets a size and a weight but no colour
-        // (form/field.rs:302-307), so the label takes the colour the
+        // (form/field.rs:319-324), so the label takes the colour the
         // showcase sets on its window.
         .color(claim(
             "label, inherited",
@@ -2026,13 +2026,13 @@ pub fn form(t: &Theme, label_width: Pixels) -> WidgetInfo {
             "description",
             "muted_foreground",
             t.muted_foreground,
-            "gpui-component/form/field.rs:347",
+            "gpui-component/form/field.rs:375",
         ))
         .color(claim(
             "required marker",
             "danger",
             t.danger,
-            "gpui-component/form/field.rs:323",
+            "gpui-component/form/field.rs:340",
         ))
         .not_themeable("fields", "the Field wrapper takes no geometry -- the model has no form theme. Each field's Input is refined by geometry::input and reports itself")
         .not_themeable("label style", "text_sm and font_medium on a box that sets no colour (form/field.rs, Field)")
@@ -2200,12 +2200,12 @@ pub fn grid_layout(t: &Theme) -> WidgetInfo {
         ),
     )
     .config("focus_ring", format!("{}", t.focus_ring))
-    .not_themeable("gap", format!("{}px, spacing_tokens().md: Theme::spacing_tokens returns SpacingTokens::default() with no field behind it, so no theme reaches it (gpui-component/grid_layout.rs:65; gpui-component/theme/mod.rs:596-598; gpui-base/theme_tokens.rs:146-158)", px_text(t.spacing_tokens().md.as_f32())))
+    .not_themeable("gap", format!("{}px, spacing_tokens().md: Theme::spacing_tokens returns SpacingTokens::default() with no field behind it, so no theme reaches it (gpui-component/grid_layout.rs:65; gpui-component/theme/mod.rs:617-619; gpui-base/theme_tokens.rs:146-158)", px_text(t.spacing_tokens().md.as_f32())))
     .not_themeable("motion", "cards settle on Theme::motion's duration_normal and easing_move (gpui-component/grid_layout.rs:66); ResolvedTheme has no motion field, and apply keeps the application's")
     .not_themeable("dragged card", "shadow_lg, two black layers at 10%, gpui's literal (gpui-component/grid_layout.rs:67, dragging_item)")
     .not_themeable("rings", "both are the card's shadow, so the focus ring replaces the selection ring while the keyboard drives the grid, and a read-only grid shows no selection (gpui-component/grid_layout.rs:28-31, :68-73)")
     .not_themeable("placeholder", "a 1px dashed edge round the cells the dragged card will take (gpui-component/grid_layout.rs:74-84)")
-    .not_themeable("resize grip", "a 6px corner mark 3px in from the card's corner, two 2px edges (gpui-component/grid_layout.rs:94-99), in a 16px hit corner (gpui-base/grid_layout/grid_layout.rs:22, RESIZE_HANDLE_SIZE): literals")
+    .not_themeable("resize grip", "a 6px corner mark 3px in from the card's corner, two 2px edges (gpui-component/grid_layout.rs:94-99), in a 16px hit corner (gpui-base/grid_layout/grid_layout.rs:25, RESIZE_HANDLE_SIZE): literals")
     .not_themeable("row height", "2.5 rem unless the caller sets one, a literal (gpui-base/grid_layout/grid_layout.rs, GridLayout::row_height)")
     .instance("cards", format!("{} of the showcase's own cards in 12 columns (GRID_LAYOUT_ITEMS), each framed and rounded as the showcase frames a demonstration (demo_frame)", GRID_LAYOUT_ITEMS.len()))
     .instance("editing", "drag a card to move it and its bottom-right corner to resize it; a click selects one; with the grid focused the arrow keys move it, Shift with them resizes it, Tab moves the selection (gpui-base/grid_layout/grid_layout.rs, GridLayout)")
@@ -2220,19 +2220,19 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
             "bg",
             "sidebar",
             t.sidebar,
-            "gpui-component/sidebar/mod.rs:435",
+            "gpui-component/sidebar/mod.rs:451",
         ))
         .color(claim(
             "text",
             "sidebar_foreground",
             t.sidebar_foreground,
-            "gpui-component/sidebar/mod.rs:436",
+            "gpui-component/sidebar/mod.rs:452",
         ))
         .color(claim(
             "border",
             "sidebar_border",
             t.sidebar_border,
-            "gpui-component/sidebar/mod.rs:437",
+            "gpui-component/sidebar/mod.rs:453",
         ))
         .not_themeable(
             "width",
@@ -2293,32 +2293,32 @@ pub fn sidebar_item(
             "bg",
             "sidebar_accent",
             t.sidebar_accent,
-            "gpui-component/sidebar/menu.rs:614",
+            "gpui-component/sidebar/menu.rs:817",
         ))
         .color(claim(
             "text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:615",
+            "gpui-component/sidebar/menu.rs:818",
         ))
     } else {
         info.color(claim(
             "text (the Sidebar's)",
             "sidebar_foreground",
             t.sidebar_foreground,
-            "gpui-component/sidebar/mod.rs:436",
+            "gpui-component/sidebar/mod.rs:452",
         ))
         .color(claim(
             "hover bg, at 80%",
             "sidebar_accent",
             t.sidebar_accent.opacity(0.8),
-            "gpui-component/sidebar/menu.rs:608",
+            "gpui-component/sidebar/menu.rs:811",
         ))
         .color(claim(
             "hover text",
             "sidebar_accent_foreground",
             t.sidebar_accent_foreground,
-            "gpui-component/sidebar/menu.rs:609",
+            "gpui-component/sidebar/menu.rs:812",
         ))
     };
     let info = info
@@ -2337,7 +2337,7 @@ pub fn sidebar_item(
         )
         .not_themeable(
             "label overflow",
-            "an expanded item's label ends in an ellipsis where it does not fit (gpui-component/sidebar/menu.rs:637, truncate)",
+            "an expanded item's label ends in an ellipsis where it does not fit (gpui-component/sidebar/menu.rs:840, truncate)",
         )
         .instance(
             "icon",

@@ -107,9 +107,9 @@ pub(crate) fn padding(
 /// The platform's line height is the control's line height, which
 /// [`text`] sets, or [`line_height_of`] where no text size is: each
 /// receiving widget takes the refinement after its own line height
-/// (`button/button.rs:763` → `:764`, `input/input.rs:788` → `:808`) or sets
+/// (`button/button.rs:827` → `:828`, `input/input.rs:935` → `:958`) or sets
 /// none (`list/list_item.rs:198-209`, `select.rs:569-580`,
-/// `combobox.rs:999-1016`), so the platform's wins. `stated` is the control's
+/// `combobox.rs:1027-1044`), so the platform's wins. `stated` is the control's
 /// height at a text-scaling factor of 1 or less; above 1 it is its minimum
 /// and the height is automatic, so layout grows the control around its drawn
 /// text and padding. Without a stated height the control keeps the toolkit's
@@ -167,7 +167,7 @@ pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
         .border(px(b.border_width))
         .border_color(b.border_color)
         // The weight, and deliberately not the size. This refinement lands on
-        // the button's outer element (`button/button.rs:764`), and GPUI
+        // the button's outer element (`button/button.rs:828`), and GPUI
         // cascades text style to descendants: the label is a child that sets
         // its own size from the `Size` enum (`button_text_size`, which maps
         // to `text_xs`/`text_sm`/`text_base`) and so would overrule a size
@@ -317,7 +317,7 @@ pub(crate) fn with_tooltip_shadow(mut r: StyleRefinement, ink: Option<Hsla>) -> 
 }
 
 /// The layers of gpui's `shadow_md`, which upstream gives a tooltip
-/// (`src/tooltip.rs:124`), as (y offset, blur radius, spread radius) in
+/// (`src/tooltip.rs:125`), as (y offset, blur radius, spread radius) in
 /// pixels (gpui-pre-macros 0.3.12 `src/styles.rs:445-448`).
 const TOOLTIP_SHADOW: [(f32, f32, f32); 2] = [(4., 6., -1.), (2., 4., -2.)];
 
@@ -337,7 +337,7 @@ pub(crate) fn tooltip_content_from(
     StyleRefinement::default().max_w(px(inner.max(0.0)))
 }
 
-/// Upstream's horizontal tooltip padding, `px_2` (`src/tooltip.rs:128`), in
+/// Upstream's horizontal tooltip padding, `px_2` (`src/tooltip.rs:129`), in
 /// rem: gpui's spacing suffix `2` is `rems(0.5)` (gpui-pre-macros
 /// `src/styles.rs:949-950`).
 const TOOLTIP_UPSTREAM_PX_REM: f32 = 0.5;
@@ -545,11 +545,11 @@ pub(crate) fn title_bar_inactive_from(bar: Hsla, background: Hsla, text: Hsla) -
 
 /// The weight of the bar's own colour in the colour its gradient starts
 /// from, the window background's being the rest: upstream's
-/// `default_title_bar_background` (`src/title_bar.rs:25-30`), which is
+/// `default_title_bar_background` (`src/title_bar.rs:30-35`), which is
 /// private.
 const TITLE_BAR_GRADIENT_OWN: f32 = 0.55;
 
-/// Upstream's title-bar fill (`src/title_bar.rs:22-37`) from `bar` and
+/// Upstream's title-bar fill (`src/title_bar.rs:27-42`) from `bar` and
 /// `background`: a top-to-bottom gradient from `bar` mixed with
 /// `background` in gamma-encoded RGB, [`TITLE_BAR_GRADIENT_OWN`] to the
 /// rest, down to `bar` itself.
@@ -629,8 +629,8 @@ pub(crate) fn list_header_height_from(
 }
 
 /// The bottom border upstream draws under a `DataTable` row and under its
-/// header row, inside the row's height: `border_b_1()` (`src/table/state.rs:2375`,
-/// the header's `:2187-2188`), 1 px (gpui-pre-macros 0.3.12 `src/styles.rs:1336-1340`).
+/// header row, inside the row's height: `border_b_1()` (`src/table/state.rs:3094`,
+/// the header's `:2690-2691`), 1 px (gpui-pre-macros 0.3.12 `src/styles.rs:1336-1340`).
 const TABLE_ROW_BORDER: f32 = 1.0;
 
 /// A `DataTable` row's height by the control-height rule
@@ -1457,7 +1457,7 @@ mod tests {
     }
 
     /// What upstream's `TitleBar` paints for `title_bar` and `background`
-    /// (`title_bar.rs:22-37`, at `:345-348`), written out again from the
+    /// (`title_bar.rs:27-42`, at `:518-521`), written out again from the
     /// tokens it reads.
     fn upstream_bar(title_bar: gpui::Hsla, background: gpui::Hsla) -> gpui::Background {
         let (t, b) = (title_bar.to_rgb(), background.to_rgb());
@@ -1992,9 +1992,9 @@ mod tests {
 
     /// `list_item_selected` letters a selected row in
     /// `list.item_label(SELECTED).color` and carries nothing else: upstream
-    /// changes only a selected row's fill (`list/list_item.rs:257-264`), so
-    /// its text stays the `foreground` set before the refinement (`:205` →
-    /// `:209`), or [`list_item`]'s `list.item_label(NONE).color`, which the
+    /// changes only a selected row's fill (`list/list_item.rs:260-267`), so
+    /// its text stays the `foreground` set before the refinement (`:207` →
+    /// `:211`), or [`list_item`]'s `list.item_label(NONE).color`, which the
     /// platforms' selected text differs from.
     #[test]
     fn a_selected_list_row_is_lettered_in_the_platforms_selection_colour() -> Mapped<()> {
@@ -2378,9 +2378,9 @@ mod tests {
 
             // The same mechanism, upstream's `foreground` one refinement
             // earlier and its disabled colour on a child afterwards:
-            // `list/list_item.rs:205` -> `:209`, `radio.rs:220` -> `:231`
-            // (child muted at `:261-262`) and `select.rs:573` -> `:580`
-            // (through `input_style`, `input/input.rs:126`; the title child
+            // `list/list_item.rs:207` -> `:211`, `radio.rs:229` -> `:240`
+            // (child muted at `:275-276`) and `select.rs:573` -> `:580`
+            // (through `input_style`, `input/input.rs:218`; the title child
             // re-mutes at `select.rs:511-513`).
             assert_eq!(
                 crate::geometry::list_item(&r)?.text.color,
@@ -2449,9 +2449,9 @@ mod tests {
             );
 
             // What upstream paints without the refinement: muted_foreground
-            // on the status bar (`status_bar.rs:95`) and on a dialog's
+            // on the status bar (`status_bar.rs:104`) and on a dialog's
             // description (`dialog/description.rs:50`), popover_foreground
-            // on a tooltip (`tooltip.rs:120`), which the connector fills from
+            // on a tooltip (`tooltip.rs:121`), which the connector fills from
             // `colors.window.foreground_muted` and `popover.text.color`.
             let muted = r.colors.window.foreground_muted.map(crate::hsla);
             assert_ne!(
@@ -2484,11 +2484,11 @@ mod tests {
     /// `geometry::checkbox` and `geometry::combobox` carry no colour although
     /// upstream paints both from `foreground`: the route is blocked past the
     /// element the refinement lands on. A `Checkbox::label` sits in a wrapper
-    /// that sets `foreground` itself (`checkbox.rs:342-347`), so a carried
+    /// that sets `foreground` itself (`checkbox.rs:406-411`), so a carried
     /// colour never reaches it; and both widgets apply their disabled colour
     /// *before* the refinement (`checkbox.rs:263-267`, and
-    /// `input_style(disabled, ..)` at `input/input.rs:120-124` feeding
-    /// `combobox.rs:1009` -> `:1016`, whose selected-title branch `:603-609` sets
+    /// `input_style(disabled, ..)` at `input/input.rs:209-213` feeding
+    /// `combobox.rs:1037` -> `:1044`, whose selected-title branch `:617-623` sets
     /// no colour to re-mute with), so a carried colour would displace it.
     ///
     /// The run therefore also guards the preconditions: every preset states
@@ -2512,7 +2512,7 @@ mod tests {
                 None,
                 "{at}: geometry::checkbox set a text colour; upstream's \
                  label wrapper paints `foreground` itself \
-                 (checkbox.rs:342-347) so it cannot arrive, and the \
+                 (checkbox.rs:406-411) so it cannot arrive, and the \
                  disabled hook (checkbox.rs:263-267) would take it instead \
                  of `muted_foreground`"
             );
@@ -2521,8 +2521,8 @@ mod tests {
                 None,
                 "{at}: geometry::combobox set a text colour; upstream \
                  applies the disabled `muted_foreground` before this \
-                 refinement (input/input.rs:120-124 -> combobox.rs:1009 -> \
-                 :1016), so it would displace the disabled colour"
+                 refinement (input/input.rs:212-216 -> combobox.rs:1037 -> \
+                 :1044), so it would displace the disabled colour"
             );
             assert_eq!(
                 Some(checkbox_ink),
@@ -2547,9 +2547,9 @@ mod tests {
                     window,
                     "{at}: this preset states a combo box text colour that \
                      gpui-component 0.9.1 gives no route for \
-                     (combobox.rs:1009 -> :1016) -- record it as a Tier U \
+                     (combobox.rs:1037 -> :1044) -- record it as a Tier U \
                      candidate; do NOT carry it in the builder, it would \
-                     displace the disabled colour (input/input.rs:120-124)"
+                     displace the disabled colour (input/input.rs:212-216)"
                 );
             }
         }
@@ -2855,7 +2855,7 @@ mod tests {
             );
             assert_next_text(&out, &r, &cb.label(WidgetState::NONE), &at);
             // The trigger's edge is `combo_box.field(NONE).stroke.width`, over
-            // upstream's `border_1` (`select.rs:569`, `combobox.rs:1005`).
+            // upstream's `border_1` (`select.rs:565`, `combobox.rs:1033`).
             assert_eq!(out.border_widths.top, edge, "{at}");
             let combobox = crate::geometry::combobox(&r)?;
             assert_eq!(combobox.border_widths.top, edge, "{at}");

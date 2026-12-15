@@ -22,12 +22,12 @@
 //! So the registry does not ask whether a target recorded in the frame,
 //! but whether the frame drew its element, the way gpui itself tells: an
 //! element's state lives on while each frame draws the element and goes
-//! with the first frame that does not (gpui-fast src/window.rs:1217-1227
-//! and :3780-3786, gpui-pre src/window.rs:1199-1206). A frame that copies a
-//! view copies the element states it used (gpui-fast window.rs:4309-4314 and
-//! :4394-4399, splice.rs:942-946, and for a composited scroll layer
+//! with the first frame that does not (gpui-fast src/window.rs:1226-1236
+//! and :3887-3893, gpui-pre src/window.rs:1198-1205). A frame that copies a
+//! view copies the element states it used (gpui-fast window.rs:4457-4462 and
+//! :4542-4547, splice.rs:970-974, and for a composited scroll layer
 //! src/fast/layers/reuse.rs:101-106 and :204-209; gpui-pre
-//! window.rs:4256-4261). Each record holds a weak handle to a [`Presence`]
+//! window.rs:4327-4332). Each record holds a weak handle to a [`Presence`]
 //! its recorder keeps in its element state ([`begin_record`]): the record
 //! stands for a drawn element while the handle is live.
 //!
@@ -132,7 +132,7 @@ pub struct InfoRegistry {
     /// moves the pointer, presses and releases, each drawing again
     /// (src/test.rs:236-257, with :190, :212 and :233), as its `drag` does
     /// (:393-412), and the showcase's `draw` draws once in its update and
-    /// once more as the test flushes it (gpui-fast src/app.rs:2181-2195).
+    /// once more as the test flushes it (gpui-fast src/app.rs:2176-2190).
     #[cfg(test)]
     draw: u64,
     #[cfg(test)]
@@ -389,7 +389,7 @@ impl InfoRegistry {
     ///
     /// A target that was not drawn is no longer hovered. gpui sends no hover
     /// end to an element it stopped drawing, and drops that element's state
-    /// with the frame (gpui-pre `window.rs:1199-1206`); drawn again under
+    /// with the frame (gpui-pre `window.rs:1198-1205`); drawn again under
     /// the pointer, it starts from not hovered and reports the hover anew
     /// (`elements/div.rs:3215-3224`). Nor does a frame that only takes a
     /// target away send any hover change, so the choice is revisited here.
@@ -469,16 +469,16 @@ fn notify_after_draw(ui: &Entity<InfoRegistry>, window: &mut Window, cx: &mut Ap
 /// last frame was done, that frame's end scheduled ([`end_frame`]):
 /// `Window::defer` runs it as the effects the draw left are flushed, after
 /// the frame was swapped in and the states it did not use were dropped
-/// (gpui-fast src/window.rs:2847-2852; src/app.rs:1446-1461, an update
-/// flushes its effects when it ends, and :2169-2194; the platform's frame
-/// callback draws inside one, src/window.rs:2049-2076).
+/// (gpui-fast src/window.rs:3339-3344; src/app.rs:1447-1462, an update
+/// flushes its effects when it ends, and :2164-2189; the platform's frame
+/// callback draws inside one, src/window.rs:2142-2169).
 ///
 /// `key` tells apart the recorders that share their element's id path, as
 /// an `elements::record` beside another does. An element state is kept
-/// under its type as well as its id (gpui-fast src/window.rs:7672-7685), so
-/// the `unwrap` of `with_element_state`'s downcast (:4726) cannot fail; the
-/// `expect` (:4728) cannot either, since a box is only put back holding a
-/// state (:4732, :4744-4747).
+/// under its type as well as its id (gpui-fast src/window.rs:7882-7895), so
+/// the `unwrap` of `with_element_state`'s downcast (:4874) cannot fail; the
+/// `expect` (:4876) cannot either, since a box is only put back holding a
+/// state (:4880, :4892-4895).
 pub fn begin_record(
     ui: &Entity<InfoRegistry>,
     key: ElementId,

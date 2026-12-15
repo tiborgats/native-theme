@@ -416,7 +416,7 @@ pub(crate) struct Showcase {
     /// Takes the focus back to the view when the focused element stops being
     /// drawn -- a page's widget whose page was left keeps its handle, and
     /// gpui would dispatch from the window's root instead (gpui-pre
-    /// window.rs:6755-6763), out of the view's handlers' reach.
+    /// window.rs:6815-6823), out of the view's handlers' reach.
     _refocus: Subscription,
 
     /// The icons of the Overlays page's dialogs, of the chosen icon theme,

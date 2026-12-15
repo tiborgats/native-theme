@@ -653,8 +653,8 @@ pub(crate) fn apply_inner(
     // not wait for the next input event. The theme is written through
     // `Theme::global_mut` and `sync_base`, which refresh nothing -- upstream
     // leaves the refresh to such a caller (gpui-component
-    // src/theme/mod.rs:476-477), where its own `Theme::change` refreshes every
-    // window (`:343`) -- and `refresh_windows` schedules every window (gpui-pre
+    // src/theme/mod.rs:497-498), where its own `Theme::change` refreshes every
+    // window (`:365`) -- and `refresh_windows` schedules every window (gpui-pre
     // src/app.rs:1420).
     cx.refresh_windows();
 }
@@ -734,8 +734,8 @@ fn handles_hold_native_values(cx: &App) -> bool {
 /// `src/theme/schema.rs:660-694`), so the config `apply` installs for a variant
 /// cannot carry them; every `Theme::change` / `sync_system_appearance` resets
 /// them to `ThemeColor::dark()` / `light()` (`:708-716`, `:1097-1101`) and
-/// ends in `sync_base` (`theme/mod.rs:342`), whose `cx.set_global` of
-/// `gpui_base::Theme` (`:481-486`) is the one write of it; its notification
+/// ends in `sync_base` (`theme/mod.rs:364`), whose `cx.set_global` of
+/// `gpui_base::Theme` (`:502-507`) is the one write of it; its notification
 /// reaches the base-theme observer. Writes only when a field differs; the
 /// styled theme has no upstream observer, so the write triggers no rebuild.
 /// After `apply` the connector is the sole writer of these 12 fields: it

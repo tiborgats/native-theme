@@ -78,7 +78,7 @@ impl SpinnerLook {
 }
 
 /// The arc's turn: a turn a second, gpui-component's indeterminate period
-/// (progress/progress_circle.rs:186) and egui's `Spinner`'s (egui 0.36.2
+/// (progress/progress_circle.rs:191) and egui's `Spinner`'s (egui 0.36.2
 /// `src/widgets/spinner.rs:48`).
 const ARC_PERIOD: Duration = Duration::from_secs(1);
 
@@ -343,7 +343,7 @@ enum IconChoice {
 /// image, whose sprite carries no transformation (gpui-pre 0.3.12
 /// `src/scene.rs:749-758`), and the SVG element draws the icon's alpha
 /// mask in its text colour (`src/svg_renderer.rs:241-250`,
-/// `src/window.rs:5257`, `:5282`), so a spinning icon's own colours are
+/// `src/window.rs:5328`, `:5353`), so a spinning icon's own colours are
 /// lost. Frames play at the indicator's own frame duration, a spinning icon
 /// turns at its own speed, and under reduced motion the first frame stands
 /// still. Name the set with [`icon_set`](Self::icon_set) and, for a

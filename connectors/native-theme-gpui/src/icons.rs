@@ -70,7 +70,7 @@
 //! image gpui draws from as it stands, in the frame that asks for it. The
 //! alternative, `ImageSource::Image`, hands gpui encoded bytes and is decoded
 //! in the background, so an element holding one paints nothing the first time
-//! it comes up (gpui-pre `src/elements/img.rs:530-549`) -- an animation
+//! it comes up (gpui-pre `src/elements/img.rs:545-564`) -- an animation
 //! flickers its way through its first pass, one blank frame at a time. On
 //! official GPUI 0.3.0 and GPUI Fast 0.1.23 gpui frees a [`gpui::RenderImage`]'s
 //! tiles in the window's sprite atlas once its last handle is dropped and no
@@ -758,9 +758,9 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 /// of the feature: the source is an
 /// `ImageSource::Image(Image::from_bytes(ImageFormat::Svg, bytes))` holding
 /// the SVG bytes, colorized first when `color` is `Some`, and gpui decodes it
-/// with its own resvg (gpui-pre `src/platform.rs:3504-3507`). That costs two
+/// with its own resvg (gpui-pre `src/platform.rs:3554-3557`). That costs two
 /// things. gpui decodes it in the background, so an element holding it paints
-/// nothing the first time it comes up (gpui-pre `src/elements/img.rs:530-549`).
+/// nothing the first time it comes up (gpui-pre `src/elements/img.rs:545-564`).
 /// And gpui chooses the raster size, twice the SVG's own size
 /// (`src/svg_renderer.rs:81, 200-206`), so `size` has no effect. The bytes are
 /// not parsed here, so a corrupt SVG yields `Some` and paints nothing. RGBA
@@ -780,7 +780,7 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 /// and keeps a replaced source should hand it to `drop_image`. Without
 /// `svg-rasterize`, an SVG icon's source is an `ImageSource::Image`, which
 /// gpui decodes through its own asset cache
-/// (`window.use_asset`, gpui-pre `src/elements/img.rs:546`): the caller holds
+/// (`window.use_asset`, gpui-pre `src/elements/img.rs:553`): the caller holds
 /// no `RenderImage` to hand to `drop_image`.
 ///
 /// # Examples
@@ -1165,7 +1165,7 @@ fn svg_to_render_source(svg_bytes: &[u8], size: u32) -> Option<ImageSource> {
 /// Hand SVG bytes to gpui as an undecoded [`ImageSource::Image`].
 ///
 /// Without `svg-rasterize` this crate has no rasterizer of its own; gpui
-/// decodes `ImageFormat::Svg` itself (gpui-pre `src/platform.rs:3504-3507`),
+/// decodes `ImageFormat::Svg` itself (gpui-pre `src/platform.rs:3554-3557`),
 /// in the background and at twice the SVG's own size
 /// (`src/svg_renderer.rs:81, 200-206`), so `size` is not used. The bytes are
 /// not parsed here: this returns `Some` for any input, and an SVG gpui cannot
@@ -1185,13 +1185,13 @@ fn svg_to_render_source(svg_bytes: &[u8], _size: u32) -> Option<ImageSource> {
 /// asks for it; `ImageSource::Image` goes through `window.use_asset`, which
 /// returns nothing until a background decode finishes, so an element holding
 /// one paints nothing the first time it comes up (gpui-pre
-/// `src/elements/img.rs:530-549`). An icon this connector has already
+/// `src/elements/img.rs:545-564`). An icon this connector has already
 /// rasterized has no reason to be encoded only for gpui to decode it again.
 ///
 /// The pixels are converted the way gpui's own decoder converts them: it turns
 /// the decoded image into RGBA8 and then swaps each pixel's first and third
 /// byte, leaving a BGRA buffer, and premultiplies nothing (gpui-pre
-/// `src/platform.rs:3373-3387`, the `RenderImage` it builds at `:3512`).
+/// `src/platform.rs:3423-3437`, the `RenderImage` it builds at `:3562`).
 ///
 /// Returns `None` for zero dimensions, for a buffer whose length is not
 /// `width × height × 4`, and for dimensions whose product overflows.
@@ -2112,7 +2112,7 @@ mod tests {
     /// The decoded image behind a source, or a failure naming the variant that
     /// came instead. `ImageSource::Image` is the one that blinks: gpui decodes
     /// it through `window.use_asset` and the element paints nothing until that
-    /// finishes (gpui-pre `src/elements/img.rs:530-549`).
+    /// finishes (gpui-pre `src/elements/img.rs:545-564`).
     fn rendered(source: ImageSource) -> std::sync::Arc<gpui::RenderImage> {
         match source {
             ImageSource::Render(image) => image,
@@ -2155,7 +2155,7 @@ mod tests {
         assert_eq!(image.frame_count(), 1);
         // A `RenderImage` holds BGRA, which is what gpui's own decoder leaves
         // behind: it converts to RGBA8 and then swaps each pixel's first and
-        // third byte (gpui-pre `src/platform.rs:3382-3385`).
+        // third byte (gpui-pre `src/platform.rs:3432-3435`).
         assert_eq!(
             image.as_bytes(0),
             Some(
