@@ -50,7 +50,9 @@ theme files (a new optional key), its line in the snapshots and in `docs/propert
   `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
 - **`spacing_scale`** scales the paddings: `header_padding`, `footer_padding`, `title_padding`, `row_padding` and
   `check_column`. It leaves a negative padding as it is, since that one stands for a line's width, and lines are not
-  scaled. Of the other new lengths only the message's `icon_text_gap` is scaled, as the button's and the menu's are.
+  scaled. Of the other new lengths the message's `icon_text_gap` is scaled, as the button's and the menu's are, and the
+  list's `icon_inset`, `icon_text_gap` and `icon_room` with the row's padding; a control's own sizes (`step_column`,
+  `tick_length_above_only`, `icon_size`, the spinner's `icon_sizes`) are not.
 
 ### 2.1 Which required numbers the theme does not state (C5)
 
@@ -199,6 +201,13 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ComboBoxWidget::edit_chevron` | an icon part with its query: an editable combo box's arrow, `HOVER` with the pointer on the arrow's column | #424447 / #dbdbdc at rest and with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed when disabled (K160, measured); pressed unstated | unstated: the field's text colour |
 | `ListWidget::icon_inset` | `Option<f32>`: a row's leading icon from the row's side, counted as the row's padding is | 6 in the default framed view: the icon at 5, a text-only row's text at 6 (K153, measured) | unstated: the icon stands at the row's padding |
 | `ListWidget::icon_text_gap` | `Option<f32>` | 7 in the default framed view (K154, measured) | unstated: the toolkit's own gap |
+| `ListWidget::icon_size` | `Option<f32>`: a row's leading icon | the small icon size, 16 (K153: the view's `iconSize`, else `PM_SmallIconSize`) | unstated: the toolkit's own |
+| `ListWidget::icon_room` | `Option<f32>`: what a leading icon adds to its row: the content is the larger of the text's line and the icon, plus this | 2 (K154: "Prevent icons from overlapping"; computed, not measured): rows of 26 with a 16 px icon, 24 without | unstated: the larger of the two alone |
+| `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | unstated: K47's colour, the header's button mix, was read and not measured | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
+| `InputWidget::step_arrow` | an icon part with its query: a number field's step button's arrow, `HOVER` and `PRESSED` with the pointer on that button, `DISABLED` in a disabled field or at the bound the button steps towards | Text mixed 15 % towards Base, #444749 / #d9dada; DecorationHover with the pointer on that button and pressed; the Disabled group's mix, #b5b6b7 / #555658, at the bound and disabled, under the pointer too; size 10, pen 1 (K46, measured; `renderSpinBoxArrow`) | unstated: the field's text colour |
+| `InputWidget::step_column` | `Option<[f32; 2]>`: the step buttons in one column at the field's trailing end, increment above decrement, each half its height: the column's distance from the field's trailing edge and its width, the arrows centred | `[2, 20]` (K161, measured: `SC_SpinBoxUp` and `SC_SpinBoxDown` 20 x 10 each) | unstated: the toolkit's own layout |
+| `SliderWidget::tick_length_above_only` | `Option<f32>`: the marks' length above (left of) the groove where the other side has none; the slider is as large as with the marks below | 8 (K130, measured: the widget's edge cuts the ninth row) | unstated: `tick_length` |
+| `SpinnerWidget::icon_sizes` | `Option<Arc<[f32]>>`, ascending, with `SpinnerWidget::icon_size(size)`: the largest not above `size` where `size` is from the first to below the last, else `size` | `[16, 22, 32, 48, 64]` (K69: `Kirigami.Icon` rounds down, units.cpp `roundedIconSize`): the room of 36 draws the icon at 32 | unstated: the spinner's size |
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | where both are stated, `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text, and above a footer its lower side is not applied (K136: "0 below where there are buttons"). Where either is unstated, one `panel.padding` goes round the whole dialog, as today |
 | `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
 | `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed. `Some(false)`: none; unstated: what the toolkit's own dialog does |
@@ -216,9 +225,9 @@ The connectors take the stated durations where their toolkit lets them (each lan
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
-The arrows of trees, spin boxes and sorted headers have no part of their own. They take `marks.arrow` too
-(K46, K47), in the colour the toolkit's widget passes; a header's arrow points up for an ascending sort on KDE,
-which `ListWidget::ascending_arrow_up: Option<bool>` says. A sheet takes the card's shadows (K15) and a toast
+Every arrow takes `marks.arrow`. A spin box's arrows are `input.step_arrow` (K46) and a sorted header's
+`list.sort_arrow` (K47); a tree's arrow has no part of its own and takes the colour the toolkit's widget passes. A
+header's arrow points up for an ascending sort on KDE, which `ListWidget::ascending_arrow_up: Option<bool>` says. A sheet takes the card's shadows (K15) and a toast
 the popover's (its own, K17, is a little stronger).
 
 Not taken, each with a line that says so in `docs/value-findings.toml` (§5): a modal drawer's edge shadow (K16),
@@ -227,8 +236,8 @@ which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do 
 takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look; what KWin does to a
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
 first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132) and of an
-unframed item view (K150); a row's text inset that gives way where the text lacks room (K151) and a row with an
-icon 2 px higher than one without (K154), which no field holds; the line
+unframed item view (K150); a row's text inset that gives way where the text lacks room (K151), which no field
+holds; the sorted header's arrow colour (K47), read and not measured, so `list.sort_arrow` stays unstated; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
 where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
@@ -288,7 +297,8 @@ one), the side facing the groove first: `margin.top` 1 and `margin.bottom` 0 (ve
 for marks on the other side, where both sides have marks 9 long on each. With marks above (left of) the groove alone,
 Breeze lays the handle's space and the groove 1 px nearer them and leaves the far row empty, so the widget's edge cuts
 the marks to 8 (K130's measured row: in 23 rows the groove at 9 to 14, the marks at 0 to 7, row 22 empty); no field
-names the marks' side, so that shift is the connector's to make. `tick_length` is the painted length, 9 (measured).
+names the marks' side, so that shift is the connector's to make, and `tick_length_above_only` states the 8.
+`tick_length` is the painted length, 9 (measured).
 The handle's space is `slider.thumb`'s 18 px with a margin of 1 on every side, `Slider_ControlThickness` 20 (U50; K130's
 measured row), so a slider is 20 across, 23 with marks on one side and 26 with both, and its end marks stand 10 inside
 it; a checked box under the pointer K111, the menu separator's margins K86
@@ -365,9 +375,9 @@ everywhere (5915): the reader's, so `detect::system_is_dark` calls the same func
 light where `kdeglobals` holds no window colour; on another desktop `kdeglobals` is asked after gsettings and answers
 only where it holds the key. Backlog 5727 holds three unlike things. (a) Item views: a table's cells and a row's
 icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30, K152;
-`ListWidget::icon_inset` 6 and `icon_text_gap` 7, the default framed view's, K153, K154, measured); an unframed
-view's first row one pixel more (K150), the text inset that gives way for a long text (K151) and a row with an icon
-2 px higher (K154) are not taken, as K132's pixel and K126's fade are not. (b) An explicit accent: Breeze's own scheme files have no
+`ListWidget::icon_inset` 6 and `icon_text_gap` 7, the default framed view's, K153, K154, measured; the icon's size 16
+and the 2 px it adds to its row, `icon_size` and `icon_room`, K153, K154); an unframed view's first row one pixel more
+(K150) and the text inset that gives way for a long text (K151) are not taken, as K132's pixel and K126's fade are not. (b) An explicit accent: Breeze's own scheme files have no
 `TintFactor` and no `TitlebarIsAccentColored` (K159), so nothing is tinted there; for a user's scheme that has one,
 the reader carries the scheme file's colours and the two keys (`SystemOverrides::kde_scheme_files`), and the builder
 lays the accent over them as Plasma's `applyScheme` does (K155 to K158). It is built with L151. (c) A palette: the
