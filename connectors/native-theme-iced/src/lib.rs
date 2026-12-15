@@ -69,6 +69,11 @@ mod compat;
 #[cfg(all(test, feature = "iced_aw"))]
 mod contract;
 pub(crate) mod extended;
+// The popovers, tooltips and dialogs that appear (spec I15) and the parts
+// that fade (I18) are built on it.
+#[cfg(feature = "widgets")]
+#[cfg_attr(not(test), allow(dead_code))]
+mod fade;
 // The freedesktop icon-theme fixture the tests run in a child process.
 #[cfg(all(test, target_os = "linux", feature = "system-icons"))]
 use native_theme_test_fixtures as icon_fixture;
