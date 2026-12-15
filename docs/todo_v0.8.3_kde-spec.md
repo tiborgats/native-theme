@@ -200,7 +200,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `LayoutMetrics::scroll_chaining` | `Option<bool>`: an inner area at its end hands the wheel to the outer one | `Some(true)`, Qt Widgets' (K127) | backlog 4741 |
 | `SpinnerWidget::room` | `Option<f32>` | 36: the square the 32 px icon stands in (K69) | KDE U58 |
 | `SegmentedControlWidget::segment_gap` | `Option<f32>` | -1: neighbours share one line, the highlighted one on top (K19, K25) | KDE D8 |
-| `ProgressBarWidget::indeterminate_stripes` | `Option<ProgressStripes>`: width and the second colour | 14 px, K56 | KDE's busy bar is striped, not a sliding piece |
+| `ProgressBarWidget::indeterminate_stripes` | `Option<ProgressStripes>`: width, the second colour and `first_color: Option<Color>`, the first stripes' (unstated: the fill's); drawn in `fill` queried with `INDETERMINATE` | 14 px; the first stripes Highlight itself (#3daee9 in both schemes), not the progress fill's colour; the second Highlight mixed 70 % towards the window; the stripes without a line, so `fill` under `INDETERMINATE` has none (K56: `drawProgressBarContentsControl`, `renderProgressBarBusyContents`) | KDE's busy bar is striped, not a sliding piece |
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
 | `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
 

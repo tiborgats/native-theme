@@ -1896,7 +1896,8 @@
     "indeterminate_period_ms": 800,
     "indeterminate_stripes": {
       "width": 14.0,
-      "color": "#355a6f"
+      "color": "#355a6f",
+      "first_color": "#3daee9"
     },
     "track": {
       "base": {
@@ -1938,7 +1939,17 @@
           "delay_ms": 0,
           "timing": "linear"
         }
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "indeterminate"
+          ],
+          "fill": {
+            "stroke": "none"
+          }
+        }
+      ]
     }
   },
   "scrollbar": {

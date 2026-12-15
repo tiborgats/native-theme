@@ -5,7 +5,9 @@ use crate::color::Color;
 use crate::query::StyleQuery;
 use crate::style::PartStyle;
 
-/// The stripes of an indeterminate progress bar's fill.
+/// The stripes of an indeterminate progress bar's fill, drawn in the part
+/// [`ProgressBarWidget::fill`] gives for a query with
+/// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -16,15 +18,22 @@ use crate::style::PartStyle;
 pub struct ProgressStripes {
     /// The width of one stripe, in logical pixels, above zero.
     pub width: f32,
-    /// The colour of every second stripe; the others are the fill's.
+    /// The colour of every second stripe.
     pub color: Color,
+    /// The colour of the first stripe and every second one after it; `None`
+    /// where it is the fill's.
+    pub first_color: Option<Color>,
 }
 
 impl ProgressStripes {
-    /// Stripes of this width and second colour.
+    /// Stripes of this width and second colour, the first ones the fill's.
     #[must_use]
     pub fn new(width: f32, color: Color) -> Self {
-        Self { width, color }
+        Self {
+            width,
+            color,
+            first_color: None,
+        }
     }
 }
 

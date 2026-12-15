@@ -3051,6 +3051,30 @@ fn the_small_fields_are_kde_s() {
     }
 }
 
+/// A busy bar's first stripes are Highlight itself, not the progress fill's colour, and the
+/// stripes have no line (kde-more.md K56: breezestyle.cpp `drawProgressBarContentsControl`,
+/// breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4).
+#[test]
+fn a_busy_bar_s_first_stripes_are_highlight_without_a_line() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let stripes = theme.progress_bar.indeterminate_stripes;
+        assert_eq!(
+            stripes.and_then(|s| s.first_color),
+            Some(c.selection_background)
+        );
+        assert_eq!(
+            c.selection_background.to_srgb8(),
+            srgb8(0x3dae_e9ff).to_srgb8()
+        );
+        let busy = theme.progress_bar.fill(WidgetState::INDETERMINATE);
+        assert_eq!(busy.stroke, Stroke::None);
+        assert_ne!(
+            theme.progress_bar.fill(WidgetState::NONE).stroke,
+            Stroke::None
+        );
+    }
+}
+
 /// The tool bar's line is on its bottom edge alone, inside the 6 px margin: padding 6, 6, 5, 6,
 /// a bar of 46 round a 34 px button (kde.md B21).
 #[test]

@@ -1533,7 +1533,7 @@ finite_without_numbers!(
 
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
-        self.width.is_finite() && self.color.all_finite()
+        self.width.is_finite() && self.color.all_finite() && self.first_color.all_finite()
     }
 }
 
@@ -2840,10 +2840,14 @@ pub(crate) mod check {
         each(path, value, finite)
     }
 
-    /// A progress bar's stripes: a width above zero and a colour.
+    /// A progress bar's stripes: a width above zero and their colours.
     pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
         positive(&format!("{path}.width"), &value.width)?;
-        self::color(&format!("{path}.color"), &value.color)
+        self::color(&format!("{path}.color"), &value.color)?;
+        if let Some(first) = &value.first_color {
+            self::color(&format!("{path}.first_color"), first)?;
+        }
+        Ok(())
     }
 
     /// A text decoration: its colour and thickness, where stated.
