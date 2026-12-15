@@ -1,0 +1,1096 @@
+//! A part's shadows as plain quads on the screen's pixels (spec I1).
+//!
+//! A `ShadowLayer` of the model is CSS's box shadow (CSS Backgrounds and
+//! Borders Module Level 3, W3C Candidate Recommendation Draft, 11 March
+//! 2024): §6.1.1 for its shape (the part's box grown by the spread, the
+//! corner radii grown by it, a growth larger than a radius first multiplied
+//! by `1 + (r - 1)³` where `r` is the radius over the growth, a shrunk
+//! radius floored at zero), §6.1.2 for its blur (a Gaussian whose standard
+//! deviation is half the blur) and §4.5 for radii that do not fit their box.
+//! Each pixel's value is the layer's mean over the pixel's square, the
+//! formula `tools/test-fixtures/src/shadow.rs` states and the tests compare
+//! with: along one axis in closed form (the Gaussian's integrals through
+//! `erfc`), across a rounded corner the rows of the corner's square summed
+//! by Gauss–Legendre quadrature. The layers are laid over each other into
+//! one colour and one alpha per pixel (front to back as the model lists
+//! them, composited from the back), rounded to steps of 1/255, and the
+//! part's box is cut out of an outer layer, an inner one clipped to it.
+//!
+//! The cells are computed once per corner radii, layers, scale and the
+//! box's place between two physical pixels, as a nine-slice: four corner
+//! patches and, between them, four straight strips, each a profile of one
+//! row or column that any size of the box stretches. A cell of a strip
+//! depends only on its distance from its edge, so the strips are exact for
+//! every size whose strips are at least one pixel long. A box too small for
+//! that is computed whole for its own size. Equal neighbours are joined into
+//! rectangles, each drawn as one quad.
+//!
+//! A pixel the box's edge crosses is drawn with the outer layers' value
+//! uncut, under the fill: the fill's own anti-aliasing then lays it over the
+//! part of the pixel outside the box. An inner layer leaves it clear.
+
+use std::cell::RefCell;
+use std::f64::consts::{FRAC_1_SQRT_2, PI};
+use std::sync::Arc;
+
+/// How far from a pixel, in standard deviations of the blur, the formula
+/// still looks: the Gaussian's share beyond is `Φ(−5)`, 2.9e-7, far below
+/// one step of 255.
+const REACH: f64 = 5.0;
+
+/// The standard deviation below which a corner is summed between the
+/// pixel's own edges, as the reference sums it, and not on rows shared by
+/// all pixels: there the integrand has the pixel's hard edges. Shared rows
+/// were measured within 7.3e-6 of the reference's sum from a blur of 0.05
+/// (a standard deviation of 0.025) on.
+const FINE: f64 = 0.025;
+
+/// The most the cache holds, in bytes.
+const CACHE_BOUND: usize = 8 * 1024 * 1024;
+
+/// A cell's colour: red, green, blue (sRGB) and straight alpha, in bytes.
+pub(crate) type Rgba = [u8; 4];
+
+/// A cell nothing is drawn in.
+pub(crate) const CLEAR: Rgba = [0; 4];
+
+/// One shadow, in physical pixels, as the model's `ShadowLayer` states it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Layer {
+    pub offset_x: f64,
+    pub offset_y: f64,
+    /// Twice the Gaussian's standard deviation.
+    pub blur: f64,
+    pub spread: f64,
+    /// Red, green, blue (sRGB) and straight alpha, each from 0 to 1.
+    pub color: [f64; 4],
+    pub inset: bool,
+}
+
+/// A box with rounded corners by its edges, in physical pixels; its radii
+/// top left, top right, bottom right, bottom left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Shape {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
+    pub radii: [f64; 4],
+}
+
+/// A rectangle of cells of one colour, in physical pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Cells {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub rgba: Rgba,
+}
+
+/// Where a pixel lies against the part's box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// Wholly outside the box (it may touch its edge).
+    Outside,
+    /// The box's edge crosses it.
+    Edge,
+    /// Wholly inside the box.
+    Inside,
+}
+
+/// The cells of the shadows `layers` (front to back) of the box `part`,
+/// each rectangle handed to `emit`. `part` and `layers` are finite, the
+/// blurs and radii not negative and the colours within 0 to 1.
+pub(crate) fn draw(part: &Shape, layers: &[Layer], mut emit: impl FnMut(&Cells)) {
+    if layers.is_empty() {
+        return;
+    }
+    let floors = [part.left, part.top, part.right, part.bottom].map(f64::floor);
+    let phases = [
+        part.left - floors[0],
+        part.top - floors[1],
+        part.right - floors[2],
+        part.bottom - floors[3],
+    ];
+    // `as` saturates a box that far out, which is not drawn anyway.
+    let anchors = floors.map(|floor| floor as i32);
+    let [fl, ft, fr, fb] = anchors;
+    let nine = cut_lines(phases, part.radii, layers).filter(|[cl, ct, cr, cb]| {
+        fl.saturating_add(*cl) < fr.saturating_add(*cr)
+            && ft.saturating_add(*ct) < fb.saturating_add(*cb)
+    });
+    let mut key = Vec::with_capacity(layers.len().saturating_add(1).saturating_mul(9));
+    let slices = match nine {
+        Some(cuts) => {
+            key.push(0);
+            key.extend(phases.map(f64::to_bits));
+            key.extend(part.radii.map(f64::to_bits));
+            push_layers(&mut key, layers);
+            cached(key, || nine_slice(phases, part.radii, layers, cuts))
+        }
+        None => {
+            let own = Shape {
+                left: phases[0],
+                top: phases[1],
+                right: part.right - floors[0],
+                bottom: part.bottom - floors[1],
+                radii: part.radii,
+            };
+            key.push(1);
+            key.extend([own.left, own.top, own.right, own.bottom].map(f64::to_bits));
+            key.extend(part.radii.map(f64::to_bits));
+            push_layers(&mut key, layers);
+            cached(key, || whole(&own, layers))
+        }
+    };
+    slices.lay_out(anchors, &mut emit);
+}
+
+/// Each number of `layers` as its bits, onto `key`.
+fn push_layers(key: &mut Vec<u64>, layers: &[Layer]) {
+    for layer in layers {
+        let [r, g, b, a] = layer.color;
+        key.extend(
+            [
+                layer.offset_x,
+                layer.offset_y,
+                layer.blur,
+                layer.spread,
+                r,
+                g,
+                b,
+                a,
+            ]
+            .map(f64::to_bits),
+        );
+        key.push(u64::from(layer.inset));
+    }
+}
+
+/// What a key's cells are, as the cache keeps them.
+#[derive(Debug, PartialEq)]
+enum Slices {
+    /// A box too small for strips: every cell, from the box's floored left
+    /// and top.
+    Whole(Vec<Cells>),
+    /// The four corners and the four strips between them.
+    Nine(Nine),
+}
+
+/// A nine-slice: the strips' cut lines and what lies around them.
+#[derive(Debug, PartialEq)]
+struct Nine {
+    /// The first column of the top and bottom strips, from the box's
+    /// floored left; the first row of the left and right strips, from its
+    /// floored top; the column after those strips, from its floored right;
+    /// the row after them, from its floored bottom.
+    cuts: [i32; 4],
+    /// Top left from the floored left and top, top right from the floored
+    /// right and top, bottom right from the floored right and bottom,
+    /// bottom left from the floored left and bottom.
+    corners: [Vec<Cells>; 4],
+    /// The top strip's rows, from the floored top.
+    top: Vec<Run>,
+    /// The bottom strip's rows, from the floored bottom.
+    bottom: Vec<Run>,
+    /// The left strip's columns, from the floored left.
+    left: Vec<Run>,
+    /// The right strip's columns, from the floored right.
+    right: Vec<Run>,
+}
+
+/// Rows or columns `from..to` of one colour across a strip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Run {
+    from: i32,
+    to: i32,
+    rgba: Rgba,
+}
+
+impl Slices {
+    /// Hands each rectangle of these cells, for a box whose floored left,
+    /// top, right and bottom are `anchors`, to `emit`.
+    fn lay_out(&self, anchors: [i32; 4], emit: &mut impl FnMut(&Cells)) {
+        let [fl, ft, fr, fb] = anchors;
+        let moved = |cells: &Cells, dx: i32, dy: i32| Cells {
+            x: cells.x.saturating_add(dx),
+            y: cells.y.saturating_add(dy),
+            ..*cells
+        };
+        match self {
+            Self::Whole(cells) => {
+                for c in cells {
+                    emit(&moved(c, fl, ft));
+                }
+            }
+            Self::Nine(nine) => {
+                let [cl, ct, cr, cb] = nine.cuts;
+                let shifts = [(fl, ft), (fr, ft), (fr, fb), (fl, fb)];
+                for (corner, (dx, dy)) in nine.corners.iter().zip(shifts) {
+                    for c in corner {
+                        emit(&moved(c, dx, dy));
+                    }
+                }
+                let (x0, x1) = (fl.saturating_add(cl), fr.saturating_add(cr));
+                let (y0, y1) = (ft.saturating_add(ct), fb.saturating_add(cb));
+                for (runs, at) in [(&nine.top, ft), (&nine.bottom, fb)] {
+                    for run in runs {
+                        emit(&Cells {
+                            x: x0,
+                            y: at.saturating_add(run.from),
+                            width: x1.saturating_sub(x0),
+                            height: run.to.saturating_sub(run.from),
+                            rgba: run.rgba,
+                        });
+                    }
+                }
+                for (runs, at) in [(&nine.left, fl), (&nine.right, fr)] {
+                    for run in runs {
+                        emit(&Cells {
+                            x: at.saturating_add(run.from),
+                            y: y0,
+                            width: run.to.saturating_sub(run.from),
+                            height: y1.saturating_sub(y0),
+                            rgba: run.rgba,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// The bytes these cells take.
+    fn bytes(&self) -> usize {
+        let cells = |v: &[Cells]| v.len().saturating_mul(size_of::<Cells>());
+        let runs = |v: &[Run]| v.len().saturating_mul(size_of::<Run>());
+        let held = match self {
+            Self::Whole(all) => cells(all),
+            Self::Nine(nine) => nine
+                .corners
+                .iter()
+                .map(|corner| cells(corner))
+                .chain([&nine.top, &nine.bottom, &nine.left, &nine.right].map(|r| runs(r)))
+                .fold(0, usize::saturating_add),
+        };
+        held.saturating_add(size_of::<Self>())
+    }
+}
+
+/// The strips' cut lines of a box whose left, top, right and bottom lie
+/// `phases` past their floors, as [`Nine::cuts`] states them: the strips
+/// begin where neither a rounded corner of the box nor any layer's corner
+/// or perpendicular edge reaches, within the blur's reach. `None` where a
+/// number is not finite.
+fn cut_lines(phases: [f64; 4], radii: [f64; 4], layers: &[Layer]) -> Option<[i32; 4]> {
+    let [pl, pt, pr, pb] = phases;
+    let [tl, tr, br, bl] = radii;
+    let mut left = pl + tl.max(bl);
+    let mut top = pt + tl.max(tr);
+    let mut right = pr - tr.max(br);
+    let mut bottom = pb - br.max(bl);
+    for layer in layers {
+        let growth = growth(layer);
+        let [gtl, gtr, gbr, gbl] = radii.map(|r| grown_radius(r, growth));
+        let reach = REACH * layer.blur / 2.0;
+        left = left.max(pl - growth + layer.offset_x + gtl.max(gbl) + reach);
+        top = top.max(pt - growth + layer.offset_y + gtl.max(gtr) + reach);
+        right = right.min(pr + growth + layer.offset_x - gtr.max(gbr) - reach);
+        bottom = bottom.min(pb + growth + layer.offset_y - gbr.max(gbl) - reach);
+    }
+    [left, top, right, bottom]
+        .iter()
+        .all(|v| v.is_finite())
+        .then(|| [left.ceil(), top.ceil(), right.floor(), bottom.floor()].map(|v| v as i32))
+}
+
+/// How far a layer grows the box: an outer shadow by its spread, an inner
+/// one shrinks it by its spread.
+fn growth(layer: &Layer) -> f64 {
+    if layer.inset {
+        -layer.spread
+    } else {
+        layer.spread
+    }
+}
+
+/// The nine-slice of a box whose edges lie `phases` past their floors,
+/// computed on the smallest such box whose strips are one pixel long, with
+/// the strips' cut lines `cuts`.
+fn nine_slice(phases: [f64; 4], radii: [f64; 4], layers: &[Layer], cuts: [i32; 4]) -> Slices {
+    let [cl, ct, cr, cb] = cuts;
+    // The floored right and bottom of the smallest box: one strip column
+    // and one strip row.
+    let fr = cl.saturating_add(1).saturating_sub(cr);
+    let fb = ct.saturating_add(1).saturating_sub(cb);
+    let part = Shape {
+        left: phases[0],
+        top: phases[1],
+        right: f64::from(fr) + phases[2],
+        bottom: f64::from(fb) + phases[3],
+        radii,
+    };
+    let grid = Grid::of(&part, layers);
+    let (x_after, y_after) = (cl.saturating_add(1), ct.saturating_add(1));
+    let corners = [
+        grid.joined((grid.left, cl), (grid.top, ct), (0, 0)),
+        grid.joined((x_after, grid.right), (grid.top, ct), (fr, 0)),
+        grid.joined((x_after, grid.right), (y_after, grid.bottom), (fr, fb)),
+        grid.joined((grid.left, cl), (y_after, grid.bottom), (0, fb)),
+    ];
+    let column = |from: i32, to: i32, shift: i32| {
+        runs((from..to).map(|y| (y.saturating_sub(shift), grid.at(cl, y))))
+    };
+    let row = |from: i32, to: i32, shift: i32| {
+        runs((from..to).map(|x| (x.saturating_sub(shift), grid.at(x, ct))))
+    };
+    Slices::Nine(Nine {
+        cuts,
+        corners,
+        top: column(grid.top, ct, 0),
+        bottom: column(y_after, grid.bottom, fb),
+        left: row(grid.left, cl, 0),
+        right: row(x_after, grid.right, fr),
+    })
+}
+
+/// Every cell of `part`'s shadows, from its floored left and top (`part`
+/// lies within one pixel of the origin).
+fn whole(part: &Shape, layers: &[Layer]) -> Slices {
+    let grid = Grid::of(part, layers);
+    Slices::Whole(grid.joined((grid.left, grid.right), (grid.top, grid.bottom), (0, 0)))
+}
+
+/// Runs of equal colour, not clear, along a strip: each `(at, rgba)` in
+/// order, `at` rising by one.
+fn runs(cells: impl Iterator<Item = (i32, Rgba)>) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    for (at, rgba) in cells {
+        match out.last_mut() {
+            Some(run) if run.to == at && run.rgba == rgba => run.to = at.saturating_add(1),
+            _ if rgba == CLEAR => {}
+            _ => out.push(Run {
+                from: at,
+                to: at.saturating_add(1),
+                rgba,
+            }),
+        }
+    }
+    out
+}
+
+/// The cells of a canvas, row by row: columns `left..right`, rows
+/// `top..bottom`.
+struct Grid {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+    width: usize,
+    cells: Vec<Rgba>,
+}
+
+impl Grid {
+    /// The cells of `part`'s shadows `layers` over the canvas they reach.
+    fn of(part: &Shape, layers: &[Layer]) -> Self {
+        let part = part.fitted();
+        let casts: Vec<Cast> = layers.iter().map(|layer| Cast::of(&part, layer)).collect();
+        let (mut x0, mut y0, mut x1, mut y1) = (part.left, part.top, part.right, part.bottom);
+        for cast in casts
+            .iter()
+            .filter(|cast| !cast.inset && !cast.shape.is_empty())
+        {
+            let reach = REACH * cast.sigma + 1.0;
+            x0 = x0.min(cast.shape.left - reach);
+            y0 = y0.min(cast.shape.top - reach);
+            x1 = x1.max(cast.shape.right + reach);
+            y1 = y1.max(cast.shape.bottom + reach);
+        }
+        let (left, top) = (x0.floor() as i32, y0.floor() as i32);
+        let (right, bottom) = (x1.ceil() as i32, y1.ceil() as i32);
+        let columns: Vec<i32> = (left..right).collect();
+        let rows: Vec<i32> = (top..bottom).collect();
+        let places: Vec<Place> = rows
+            .iter()
+            .flat_map(|&py| {
+                columns
+                    .iter()
+                    .map(move |&px| part.place(f64::from(px), f64::from(py)))
+            })
+            .collect();
+        // Premultiplied red, green, blue and the alpha, laid from the back.
+        let mut laid = vec![[0.0_f64; 4]; places.len()];
+        for cast in casts.iter().rev() {
+            let coverage = cast.coverage(&columns, &rows);
+            for ((pixel, covered), place) in laid.iter_mut().zip(coverage).zip(&places) {
+                let a = match (cast.inset, place) {
+                    (false, Place::Outside | Place::Edge) => cast.color[3] * covered,
+                    (true, Place::Inside) => cast.color[3] * (1.0 - covered),
+                    _ => continue,
+                };
+                let [r, g, b, alpha] = *pixel;
+                let [cr, cg, cb, _] = cast.color;
+                *pixel = [
+                    cr * a + r * (1.0 - a),
+                    cg * a + g * (1.0 - a),
+                    cb * a + b * (1.0 - a),
+                    a + alpha * (1.0 - a),
+                ];
+            }
+        }
+        Self {
+            left,
+            top,
+            right,
+            bottom,
+            width: columns.len(),
+            cells: laid.into_iter().map(rounded).collect(),
+        }
+    }
+
+    /// The cell at `(x, y)`, clear outside the canvas.
+    fn at(&self, x: i32, y: i32) -> Rgba {
+        let column = usize::try_from(x.saturating_sub(self.left)).ok();
+        let row = usize::try_from(y.saturating_sub(self.top)).ok();
+        column
+            .filter(|c| *c < self.width)
+            .zip(row)
+            .and_then(|(c, r)| r.checked_mul(self.width)?.checked_add(c))
+            .and_then(|i| self.cells.get(i).copied())
+            .unwrap_or(CLEAR)
+    }
+
+    /// The cells of columns `xs.0..xs.1` and rows `ys.0..ys.1`, equal
+    /// neighbours joined: runs along each row, then equal runs of rows that
+    /// follow each other; each moved back by `shift`.
+    fn joined(&self, xs: (i32, i32), ys: (i32, i32), shift: (i32, i32)) -> Vec<Cells> {
+        let mut done: Vec<Cells> = Vec::new();
+        let mut open: Vec<Cells> = Vec::new();
+        for y in ys.0..ys.1 {
+            let row = runs((xs.0..xs.1).map(|x| (x, self.at(x, y))));
+            let mut next = Vec::with_capacity(row.len());
+            for run in row {
+                let width = run.to.saturating_sub(run.from);
+                let above = open
+                    .iter()
+                    .position(|c| c.x == run.from && c.width == width && c.rgba == run.rgba);
+                match above.map(|i| open.swap_remove(i)) {
+                    Some(mut cells) => {
+                        cells.height = cells.height.saturating_add(1);
+                        next.push(cells);
+                    }
+                    None => next.push(Cells {
+                        x: run.from,
+                        y,
+                        width,
+                        height: 1,
+                        rgba: run.rgba,
+                    }),
+                }
+            }
+            done.append(&mut open);
+            open = next;
+        }
+        done.append(&mut open);
+        for cells in &mut done {
+            cells.x = cells.x.saturating_sub(shift.0);
+            cells.y = cells.y.saturating_sub(shift.1);
+        }
+        done.shrink_to_fit();
+        done
+    }
+}
+
+/// A pixel's premultiplied colour and alpha as one straight colour rounded
+/// to bytes; clear where its alpha rounds to 0.
+fn rounded([r, g, b, alpha]: [f64; 4]) -> Rgba {
+    if alpha <= 0.0 {
+        return CLEAR;
+    }
+    let byte = |v: f64| (v * 255.0).round().clamp(0.0, 255.0) as u8;
+    let a = byte(alpha);
+    if a == 0 {
+        CLEAR
+    } else {
+        [byte(r / alpha), byte(g / alpha), byte(b / alpha), a]
+    }
+}
+
+/// A layer's shape, blur and colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Cast {
+    shape: Shape,
+    sigma: f64,
+    color: [f64; 4],
+    inset: bool,
+}
+
+impl Cast {
+    /// `layer` of the box `part`: the box grown by the layer's growth, its
+    /// radii by CSS's rule, fitted, and moved by the offset.
+    fn of(part: &Shape, layer: &Layer) -> Self {
+        Self {
+            shape: part
+                .grown(growth(layer))
+                .moved(layer.offset_x, layer.offset_y),
+            sigma: layer.blur / 2.0,
+            color: layer.color,
+            inset: layer.inset,
+        }
+    }
+
+    /// The blurred shape's mean over each pixel of the canvas of `columns`
+    /// and `rows`, row by row: its share of the pixel's column times its
+    /// share of the pixel's row, less what the rounded corners cut off.
+    fn coverage(&self, columns: &[i32], rows: &[i32]) -> Vec<f64> {
+        let shape = &self.shape;
+        let sigma = self.sigma;
+        let count = columns.len().saturating_mul(rows.len());
+        if shape.is_empty() {
+            return vec![0.0; count];
+        }
+        let centre = |p: &i32| f64::from(*p) + 0.5;
+        let along_x: Vec<f64> = columns
+            .iter()
+            .map(|p| pixel_share(sigma, centre(p), shape.left, shape.right))
+            .collect();
+        let along_y: Vec<f64> = rows
+            .iter()
+            .map(|p| pixel_share(sigma, centre(p), shape.top, shape.bottom))
+            .collect();
+        let cuts: Vec<Cut> = shape
+            .corners()
+            .into_iter()
+            .filter(|corner| corner.radius > 0.0)
+            .map(|corner| corner.cut(sigma, columns, rows))
+            .collect();
+        let mut out = Vec::with_capacity(count);
+        for (ri, (py, share_y)) in rows.iter().zip(&along_y).enumerate() {
+            for (ci, (px, share_x)) in columns.iter().zip(&along_x).enumerate() {
+                let cut: f64 = cuts
+                    .iter()
+                    .map(|cut| cut.at(sigma, (ci, ri), (centre(px), centre(py))))
+                    .sum();
+                out.push((share_x * share_y - cut).clamp(0.0, 1.0));
+            }
+        }
+        out
+    }
+}
+
+/// What a rounded corner cuts off a layer's blurred shape over a canvas.
+enum Cut {
+    /// Summed on rows of the corner shared by all pixels: per row of the
+    /// canvas each node's weight times the Gaussian's share of the pixel
+    /// around it, per column the pixel's share of each node's strip; empty
+    /// for a row or column beyond the blur's reach of the corner.
+    Shared {
+        rows: Vec<Vec<f64>>,
+        columns: Vec<Vec<f64>>,
+    },
+    /// Summed between each pixel's own edges.
+    Fine(Corner),
+}
+
+impl Cut {
+    /// What is cut off the pixel of column `ci` and row `ri`, centred on
+    /// `(x, y)`.
+    fn at(&self, sigma: f64, (ci, ri): (usize, usize), (x, y): (f64, f64)) -> f64 {
+        match self {
+            Self::Shared { rows, columns } => rows
+                .get(ri)
+                .zip(columns.get(ci))
+                .iter()
+                .map(|(v, u)| v.iter().zip(u.iter()).map(|(v, u)| v * u).sum::<f64>())
+                .sum(),
+            Self::Fine(corner) => corner.fine_cut(sigma, x, y),
+        }
+    }
+}
+
+/// A corner's radius when its box grows by `growth` (shrinks where
+/// negative): CSS's §6.1.1.
+fn grown_radius(radius: f64, growth: f64) -> f64 {
+    if growth <= 0.0 {
+        return (radius + growth).max(0.0);
+    }
+    let growth = if radius < growth {
+        let ratio = radius / growth;
+        growth * (1.0 + (ratio - 1.0).powi(3))
+    } else {
+        growth
+    };
+    radius + growth
+}
+
+impl Shape {
+    fn width(&self) -> f64 {
+        self.right - self.left
+    }
+
+    fn height(&self) -> f64 {
+        self.bottom - self.top
+    }
+
+    /// Whether the shape holds no area.
+    fn is_empty(&self) -> bool {
+        self.width() <= 0.0 || self.height() <= 0.0
+    }
+
+    /// The shape with its radii scaled to fit it: CSS's §4.5.
+    fn fitted(mut self) -> Self {
+        let [tl, tr, br, bl] = self.radii;
+        let mut factor: f64 = 1.0;
+        for (side, sum) in [
+            (self.width(), tl + tr),
+            (self.height(), tr + br),
+            (self.width(), br + bl),
+            (self.height(), bl + tl),
+        ] {
+            if sum > 0.0 {
+                factor = factor.min(side.max(0.0) / sum);
+            }
+        }
+        if factor < 1.0 {
+            self.radii = self.radii.map(|radius| radius * factor);
+        }
+        self
+    }
+
+    /// The shape grown by `growth` on every side, its radii so grown.
+    fn grown(&self, growth: f64) -> Self {
+        Self {
+            left: self.left - growth,
+            top: self.top - growth,
+            right: self.right + growth,
+            bottom: self.bottom + growth,
+            radii: self.radii.map(|radius| grown_radius(radius, growth)),
+        }
+        .fitted()
+    }
+
+    /// The shape moved by `(dx, dy)`.
+    fn moved(&self, dx: f64, dy: f64) -> Self {
+        Self {
+            left: self.left + dx,
+            top: self.top + dy,
+            right: self.right + dx,
+            bottom: self.bottom + dy,
+            radii: self.radii,
+        }
+    }
+
+    /// The four corners, from the top left clockwise.
+    fn corners(&self) -> [Corner; 4] {
+        let [tl, tr, br, bl] = self.radii;
+        [
+            Corner::new(tl, self.left + tl, self.top + tl, -1.0, -1.0),
+            Corner::new(tr, self.right - tr, self.top + tr, 1.0, -1.0),
+            Corner::new(br, self.right - br, self.bottom - br, 1.0, 1.0),
+            Corner::new(bl, self.left + bl, self.bottom - bl, -1.0, 1.0),
+        ]
+    }
+
+    /// Where the pixel square from `(x, y)` to `(x + 1, y + 1)` lies against
+    /// the shape.
+    fn place(&self, x: f64, y: f64) -> Place {
+        let square = Rect {
+            left: x,
+            top: y,
+            right: x + 1.0,
+            bottom: y + 1.0,
+        };
+        let Some(common) = square.meet(&Rect::bounds(self)) else {
+            return Place::Outside;
+        };
+        let corners = self.corners();
+        if corners.iter().any(|corner| corner.cuts_off(&common)) {
+            return Place::Outside;
+        }
+        if common == square && corners.iter().all(|corner| !corner.cuts_into(&square)) {
+            Place::Inside
+        } else {
+            Place::Edge
+        }
+    }
+}
+
+/// A rectangle by its edges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Rect {
+    left: f64,
+    top: f64,
+    right: f64,
+    bottom: f64,
+}
+
+impl Rect {
+    fn bounds(shape: &Shape) -> Self {
+        Self {
+            left: shape.left,
+            top: shape.top,
+            right: shape.right,
+            bottom: shape.bottom,
+        }
+    }
+
+    /// The rectangle both cover, where it holds an area.
+    fn meet(&self, other: &Self) -> Option<Self> {
+        let meet = Self {
+            left: self.left.max(other.left),
+            top: self.top.max(other.top),
+            right: self.right.min(other.right),
+            bottom: self.bottom.min(other.bottom),
+        };
+        (meet.left < meet.right && meet.top < meet.bottom).then_some(meet)
+    }
+}
+
+/// A rounded corner of a shape.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Corner {
+    radius: f64,
+    /// The arc's centre.
+    cx: f64,
+    cy: f64,
+    /// -1 for a left corner, 1 for a right one.
+    side_x: f64,
+    /// -1 for a top corner, 1 for a bottom one.
+    side_y: f64,
+}
+
+impl Corner {
+    fn new(radius: f64, cx: f64, cy: f64, side_x: f64, side_y: f64) -> Self {
+        Self {
+            radius,
+            cx,
+            cy,
+            side_x,
+            side_y,
+        }
+    }
+
+    /// The square between the arc's centre and the shape's corner.
+    fn square(&self) -> Rect {
+        let (x0, x1) = ordered(self.cx, self.cx + self.side_x * self.radius);
+        let (y0, y1) = ordered(self.cy, self.cy + self.side_y * self.radius);
+        Rect {
+            left: x0,
+            top: y0,
+            right: x1,
+            bottom: y1,
+        }
+    }
+
+    /// Whether `rect` lies wholly in the part of the corner's square that the
+    /// arc cuts off.
+    fn cuts_off(&self, rect: &Rect) -> bool {
+        let square = self.square();
+        if self.radius <= 0.0
+            || rect.left < square.left
+            || rect.right > square.right
+            || rect.top < square.top
+            || rect.bottom > square.bottom
+        {
+            return false;
+        }
+        let nearest_x = self.cx.clamp(rect.left, rect.right);
+        let nearest_y = self.cy.clamp(rect.top, rect.bottom);
+        (nearest_x - self.cx).hypot(nearest_y - self.cy) >= self.radius
+    }
+
+    /// Whether part of `rect` lies in the part of the corner's square that
+    /// the arc cuts off.
+    fn cuts_into(&self, rect: &Rect) -> bool {
+        if self.radius <= 0.0 {
+            return false;
+        }
+        let Some(common) = rect.meet(&self.square()) else {
+            return false;
+        };
+        let far_x = farther(self.cx, common.left, common.right);
+        let far_y = farther(self.cy, common.top, common.bottom);
+        (far_x - self.cx).hypot(far_y - self.cy) > self.radius
+    }
+
+    /// The row at the depth `w²` into the corner's square from its
+    /// horizontal edge, and that row's strip between the vertical edge and
+    /// the arc, by its edges. The depth is `w²` so that the strip's width
+    /// `r − w·√(2r − w²)` is smooth in `w`.
+    fn strip(&self, w: f64) -> (f64, f64, f64) {
+        let r = self.radius;
+        let q = w * w;
+        let edge_y = self.cy + self.side_y * r;
+        let edge_x = self.cx + self.side_x * r;
+        let width = r - w * (2.0 * r - q).max(0.0).sqrt();
+        let (x0, x1) = ordered(edge_x, edge_x - self.side_x * width);
+        (edge_y - self.side_y * q, x0, x1)
+    }
+
+    /// Whether the pixel centred on `x`, and the one centred on `y`, lie
+    /// within the blur's reach of the corner's square along that axis.
+    fn reaches(&self, sigma: f64, x: Option<f64>, y: Option<f64>) -> bool {
+        let reach = 0.5 + REACH * sigma;
+        let square = self.square();
+        x.is_none_or(|x| x + reach > square.left && x - reach < square.right)
+            && y.is_none_or(|y| y + reach > square.top && y - reach < square.bottom)
+    }
+
+    /// What the corner cuts off a shape blurred by `sigma`, over the canvas
+    /// of `columns` and `rows`.
+    fn cut(self, sigma: f64, columns: &[i32], rows: &[i32]) -> Cut {
+        if sigma < FINE {
+            return Cut::Fine(self);
+        }
+        // Gauss–Legendre on equal pieces of `w` from 0 to √r, as many as
+        // the depth `r` holds of half a standard deviation, each at least
+        // 1/16 of a pixel; dq = 2w dw.
+        let step = (sigma / 2.0).max(1.0 / 16.0);
+        let nodes: Vec<(f64, f64, f64, f64)> =
+            gauss_legendre_nodes(0.0, self.radius.sqrt(), pieces(self.radius, step))
+                .into_iter()
+                .map(|(w, weight)| {
+                    let (row, x0, x1) = self.strip(w);
+                    (2.0 * w * weight, row, x0, x1)
+                })
+                .collect();
+        let centre = |p: &i32| f64::from(*p) + 0.5;
+        let rows = rows
+            .iter()
+            .map(|p| {
+                let y = centre(p);
+                if !self.reaches(sigma, None, Some(y)) {
+                    return Vec::new();
+                }
+                nodes
+                    .iter()
+                    .map(|(weight, row, _, _)| weight * vertical_density(sigma, y - row))
+                    .collect()
+            })
+            .collect();
+        let columns = columns
+            .iter()
+            .map(|p| {
+                let x = centre(p);
+                if !self.reaches(sigma, Some(x), None) {
+                    return Vec::new();
+                }
+                nodes
+                    .iter()
+                    .map(|(_, _, x0, x1)| pixel_share(sigma, x, *x0, *x1))
+                    .collect()
+            })
+            .collect();
+        Cut::Shared { rows, columns }
+    }
+
+    /// What the corner cuts off the pixel centred on `(x, y)` of a shape
+    /// blurred by `sigma`, summed between the integrand's bends: the pixel's
+    /// own rows and the depths where the arc crosses its columns.
+    fn fine_cut(&self, sigma: f64, x: f64, y: f64) -> f64 {
+        let r = self.radius;
+        if r <= 0.0 || !self.reaches(sigma, Some(x), None) {
+            return 0.0;
+        }
+        let reach = 0.5 + REACH * sigma;
+        let edge_y = self.cy + self.side_y * r;
+        let edge_x = self.cx + self.side_x * r;
+        let depth = |row: f64| (row - edge_y) * -self.side_y;
+        let (near, far) = ordered(depth(y - reach), depth(y + reach));
+        let (from, to) = (near.max(0.0), far.min(r));
+        if from >= to {
+            return 0.0;
+        }
+        let mut breaks = vec![from, to, depth(y - 0.5), depth(y + 0.5)];
+        for column in [x - 0.5, x + 0.5] {
+            let inset = (column - edge_x) * -self.side_x;
+            if inset > 0.0 && inset < r {
+                breaks.push(r - (r * r - (r - inset) * (r - inset)).sqrt());
+            }
+        }
+        breaks.retain(|q| *q >= from && *q <= to);
+        breaks.sort_by(f64::total_cmp);
+        breaks.dedup();
+        let step = (sigma / 2.0).clamp(1.0 / 16.0, 0.5);
+        breaks
+            .windows(2)
+            .flat_map(|pair| match pair {
+                [a, b] => gauss_legendre_nodes(a.sqrt(), b.sqrt(), pieces(b - a, step)),
+                _ => Vec::new(),
+            })
+            .map(|(w, weight)| {
+                let (row, x0, x1) = self.strip(w);
+                2.0 * w * weight * vertical_density(sigma, y - row) * pixel_share(sigma, x, x0, x1)
+            })
+            .sum()
+    }
+}
+
+/// `(a, b)` from the smaller to the larger.
+fn ordered(a: f64, b: f64) -> (f64, f64) {
+    if a <= b { (a, b) } else { (b, a) }
+}
+
+/// Of `a` and `b`, the one farther from `from`.
+fn farther(from: f64, a: f64, b: f64) -> f64 {
+    if (a - from).abs() >= (b - from).abs() {
+        a
+    } else {
+        b
+    }
+}
+
+/// How many pieces a span of `length` is cut into, each at most `step` long.
+fn pieces(length: f64, step: f64) -> u32 {
+    // At least one; `as` saturates a count too large for a `u32`.
+    (length / step).ceil().max(1.0) as u32
+}
+
+/// The standard normal distribution: `Φ(z)`.
+fn normal_cdf(z: f64) -> f64 {
+    0.5 * libm::erfc(-z * FRAC_1_SQRT_2)
+}
+
+/// The standard normal density: `φ(z)`.
+fn normal_pdf(z: f64) -> f64 {
+    (-0.5 * z * z).exp() / (2.0 * PI).sqrt()
+}
+
+/// `∫ Φ(t / σ) dt` from minus infinity to `z`: `σ·(zΦ(z) + φ(z))` with
+/// `z` over `σ`; without a blur, or with one so small that `z / σ` is not
+/// finite, the ramp `max(z, 0)`, its limit.
+fn ramp(sigma: f64, z: f64) -> f64 {
+    let scaled = z / sigma;
+    if sigma <= 0.0 || !scaled.is_finite() {
+        return z.max(0.0);
+    }
+    sigma * (scaled * normal_cdf(scaled) + normal_pdf(scaled))
+}
+
+/// The mean over the pixel centred on `c` of the Gaussian's share of the
+/// span from `a` to `b`; without a blur, the length of the span inside the
+/// pixel. The span is first cut to the blur's reach of the pixel, so the
+/// share no longer depends on an edge beyond it.
+fn pixel_share(sigma: f64, c: f64, a: f64, b: f64) -> f64 {
+    let reach = 0.5 + REACH * sigma;
+    let (a, b) = (a.max(c - reach), b.min(c + reach));
+    if b <= a {
+        return 0.0;
+    }
+    let (high, low) = (c + 0.5, c - 0.5);
+    (ramp(sigma, high - a) - ramp(sigma, high - b)) - (ramp(sigma, low - a) - ramp(sigma, low - b))
+}
+
+/// The density of the pixel's mean Gaussian at `d` from its centre; without
+/// a blur, 1 inside the pixel and 0 outside.
+fn vertical_density(sigma: f64, d: f64) -> f64 {
+    if sigma <= 0.0 {
+        return if d.abs() < 0.5 { 1.0 } else { 0.0 };
+    }
+    normal_cdf((d + 0.5) / sigma) - normal_cdf((d - 0.5) / sigma)
+}
+
+/// The nodes and weights of the five-point Gauss–Legendre rule on `n` equal
+/// pieces from `a` to `b`. The rule's closed forms: `±⅓·√(5 ∓ 2√(10/7))`
+/// with `(322 ± 13√70) / 900`, and 0 with `128 / 225`.
+fn gauss_legendre_nodes(a: f64, b: f64, n: u32) -> Vec<(f64, f64)> {
+    let inner = (5.0 - 2.0 * (10.0_f64 / 7.0).sqrt()).sqrt() / 3.0;
+    let outer = (5.0 + 2.0 * (10.0_f64 / 7.0).sqrt()).sqrt() / 3.0;
+    let inner_weight = (322.0 + 13.0 * 70.0_f64.sqrt()) / 900.0;
+    let outer_weight = (322.0 - 13.0 * 70.0_f64.sqrt()) / 900.0;
+    let rule = [
+        (0.0, 128.0 / 225.0),
+        (inner, inner_weight),
+        (-inner, inner_weight),
+        (outer, outer_weight),
+        (-outer, outer_weight),
+    ];
+    let width = (b - a) / f64::from(n);
+    (0..n)
+        .flat_map(|k| {
+            let mid = a + (f64::from(k) + 0.5) * width;
+            rule.map(|(node, weight)| (mid + node * width / 2.0, weight * width / 2.0))
+        })
+        .collect()
+}
+
+thread_local! {
+    /// The cells drawn on this thread, as [`Cache`] bounds them.
+    static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
+}
+
+/// The cells of `key`, from this thread's cache, computed by `make` and
+/// kept where it holds none; computed and not kept where the cache is in
+/// use already.
+fn cached(key: Vec<u64>, make: impl FnOnce() -> Slices) -> Arc<Slices> {
+    CACHE.with(|cache| match cache.try_borrow_mut() {
+        Ok(mut cache) => cache.get(key, make),
+        Err(_) => Arc::new(make()),
+    })
+}
+
+/// The cells computed so far, at most [`CACHE_BOUND`] bytes of them: the
+/// least recently used dropped first, never the one used last.
+#[derive(Default)]
+struct Cache {
+    entries: Vec<Entry>,
+    clock: u64,
+}
+
+/// One key's cells, the bytes they take and when they were last used.
+struct Entry {
+    key: Vec<u64>,
+    slices: Arc<Slices>,
+    bytes: usize,
+    used: u64,
+}
+
+impl Cache {
+    /// The cells of `key`, computed by `make` where none are kept.
+    fn get(&mut self, key: Vec<u64>, make: impl FnOnce() -> Slices) -> Arc<Slices> {
+        self.clock = self.clock.wrapping_add(1);
+        let now = self.clock;
+        if let Some(entry) = self.entries.iter_mut().find(|entry| entry.key == key) {
+            entry.used = now;
+            return Arc::clone(&entry.slices);
+        }
+        let slices = Arc::new(make());
+        let bytes = slices
+            .bytes()
+            .saturating_add(key.len().saturating_mul(size_of::<u64>()))
+            .saturating_add(size_of::<Entry>());
+        self.entries.push(Entry {
+            key,
+            slices: Arc::clone(&slices),
+            bytes,
+            used: now,
+        });
+        while self.bytes() > CACHE_BOUND {
+            let oldest = self
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, entry)| entry.used != now)
+                .min_by_key(|(_, entry)| entry.used)
+                .map(|(i, _)| i);
+            match oldest {
+                Some(i) => {
+                    self.entries.swap_remove(i);
+                }
+                None => break,
+            }
+        }
+        slices
+    }
+
+    /// The bytes the kept cells take.
+    fn bytes(&self) -> usize {
+        self.entries
+            .iter()
+            .map(|entry| entry.bytes)
+            .fold(0, usize::saturating_add)
+    }
+}
+
+#[cfg(test)]
+mod tests;

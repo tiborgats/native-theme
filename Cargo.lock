@@ -6151,6 +6151,7 @@ dependencies = [
  "iced_test",
  "iced_widget",
  "image",
+ "libm",
  "muda",
  "native-theme",
  "native-theme-showcase-support",

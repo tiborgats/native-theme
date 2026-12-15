@@ -83,6 +83,9 @@ mod focus_ring;
 mod font_database;
 pub mod icons;
 mod mapping;
+#[cfg(feature = "widgets")]
+#[cfg_attr(not(test), allow(dead_code))]
+mod shadow;
 #[cfg(feature = "spinner")]
 pub mod spinner;
 #[cfg(feature = "widgets")]

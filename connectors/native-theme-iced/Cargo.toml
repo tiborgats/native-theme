@@ -29,7 +29,7 @@ default = ["widgets", "spinner", "material-icons", "lucide-icons", "system-icons
 advanced-shaping = ["iced_core/advanced-shaping"]
 
 # Which iced crates this connector covers. Additive, never subtractive.
-widgets = ["dep:iced_widget"]            # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, …)
+widgets = ["dep:iced_widget", "dep:iced_futures", "dep:libm"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
 spinner = ["widgets", "iced_widget/svg", "iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`
 iced_aw = ["widgets", "dep:iced_aw"]     # enables `styles::aw`
 
@@ -60,6 +60,8 @@ native-theme.workspace = true
 iced_core = "0.14"
 iced_widget = { version = "0.14", optional = true }
 iced_futures = { version = "0.14", optional = true }
+# `erfc` for the shadows the part painter draws (`widgets`).
+libm = { version = "0.2.16", optional = true }
 iced_aw = { version = "0.14", optional = true, default-features = false, features = [
     "card",
     "menu",
