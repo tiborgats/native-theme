@@ -21,7 +21,9 @@ pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 /// How far the arrow is turned from pointing down, in radians clockwise, at `openness` (0
 /// closed, 1 open): before the title a quarter turn from the title to down, egui's own turn
 /// (`egui/src/containers/collapsing_header.rs`, `paint_default_icon`), the closed arrow pointing
-/// at the title, right, and from right to left (`rtl`) the mirror image, left; after the title
+/// at the title, right, and in a header mirrored from right to left (`rtl`), where the title
+/// lies left of the arrow, left, as KCollapsibleGroupBox's closed arrow (`PE_IndicatorArrowLeft`
+/// where `isLeftToRight()` is false, kcollapsiblegroupbox.cpp `paintEvent`); after the title
 /// (`trailing`) half a turn from down to up, as libadwaita's and WinUI's trailing chevrons
 /// turn.
 pub(crate) fn turn(openness: f32, trailing: bool, rtl: bool) -> f32 {
@@ -37,14 +39,15 @@ pub(crate) fn turn(openness: f32, trailing: bool, rtl: bool) -> f32 {
 }
 
 /// The icon painter of egui's own header ([`own`]): the expander's [`Arrow`] in the box egui
-/// hands it, turned by the openness before the title ([`turn`]), in `colour` where the theme
-/// states it (`expander.arrow(NONE)`), else the header's state's `fg_stroke`, the colour egui
-/// paints its own arrow in (`paint_default_icon`). Owns its values, so it is `'static` as
-/// `CollapsingHeader::icon` requires.
+/// hands it, turned by the openness before the title ([`turn`]) as egui turns its own, from
+/// right to down in both directions: egui does not mirror its header, and the arrow follows the
+/// header it stands in. In `colour` where the theme states it (`expander.arrow(NONE)`), else
+/// the header's state's `fg_stroke`, the colour egui paints its own arrow in
+/// (`paint_default_icon`). Owns its values, so it is `'static` as `CollapsingHeader::icon`
+/// requires.
 fn arrow_icon(
     arrow: Arrow,
     colour: Option<egui::Color32>,
-    rtl: bool,
 ) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
     move |ui: &mut egui::Ui, openness: f32, response: &egui::Response| {
         let visuals = ui.style().interact(response);
@@ -52,7 +55,12 @@ fn arrow_icon(
             visuals.fg_stroke.width,
             colour.unwrap_or(visuals.fg_stroke.color),
         );
-        let shape = arrow.shape(ui.ctx(), response.rect, turn(openness, false, rtl), stroke);
+        let shape = arrow.shape(
+            ui.ctx(),
+            response.rect,
+            turn(openness, false, false),
+            stroke,
+        );
         ui.painter().add(shape);
     }
 }
@@ -80,9 +88,13 @@ fn arrow_icon(
 ///   unstated), the theme's `marks.arrow` ([`crate::marks::shape`]), else the
 ///   drop-down's chevron; never egui's triangle, which no preset's platform
 ///   draws. Before the title it turns from the title to down as the body
-///   opens, egui's own turn, mirrored from right to left (`context.direction`);
-///   after it (`arrow_side` trailing) from down to up, as libadwaita's and
-///   WinUI's trailing chevrons turn.
+///   opens, egui's own turn; after it (`arrow_side` trailing) from down to up,
+///   as libadwaita's and WinUI's trailing chevrons turn.
+/// * **Right to left** (`context.direction`): the header is mirrored, as
+///   KCollapsibleGroupBox's is: a leading arrow at the right end, the title
+///   `arrow_gap` left of it, the closed arrow pointing left, at the title; a
+///   trailing arrow at the left end. The body keeps its indent at the left, as
+///   KCollapsibleGroupBox's contents margin does.
 /// * **Spacing and indent:** `expander.arrow_gap` between the arrow and the
 ///   title (`Spacing::icon_spacing` where unstated); the body
 ///   `expander.content_indent` in (`Spacing::indent` where unstated), with no
@@ -216,7 +228,8 @@ pub(crate) struct Layout {
     /// The header's line box above a text scale of 1 ([`line()`]).
     pub(crate) line: Option<f32>,
     /// Whether the theme is resolved for right-to-left reading (`context.direction`): the
-    /// closed arrow before the title is mirrored ([`turn`]).
+    /// header we lay out is mirrored, and the closed arrow before the title points left
+    /// ([`turn`]).
     pub(crate) rtl: bool,
 }
 
@@ -441,7 +454,6 @@ fn own<R>(
             header.icon(arrow_icon(
                 Arrow::of(r, &r.expander.arrow(WidgetState::NONE)),
                 Look::of(r).arrow_color,
-                r.context.direction == Direction::Rtl,
             )),
             ui.spacing().icon_width_inner,
         ),
@@ -636,10 +648,19 @@ fn header(
         };
         response = response.on_hover_text(job);
     }
-    let (arrow_x, text_x) = if trailing {
-        (rect.right() - right - arrow, rect.left() + left)
-    } else {
-        (rect.left() + left, rect.left() + left + arrow + gap)
+    // From right to left the header is mirrored, as KCollapsibleGroupBox's is
+    // (kcollapsiblegroupbox.cpp `paintEvent`; the arrow in `SE_CheckBoxIndicator`'s mirrored
+    // rectangle): a leading arrow at the right end, the title ending `gap` left of it; a
+    // trailing arrow at the left end, the title ending at the right padding.
+    let title_width = galley.size().x;
+    let (arrow_x, text_x) = match (trailing, layout.rtl) {
+        (true, false) => (rect.right() - right - arrow, rect.left() + left),
+        (false, false) => (rect.left() + left, rect.left() + left + arrow + gap),
+        (true, true) => (rect.left() + left, rect.right() - right - title_width),
+        (false, true) => {
+            let arrow_x = rect.right() - right - arrow;
+            (arrow_x, arrow_x - gap - title_width)
+        }
     };
     let centre_y = rect.center().y;
     let arrow_box = egui::Rect::from_min_size(

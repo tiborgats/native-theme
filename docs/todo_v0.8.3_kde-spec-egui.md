@@ -522,11 +522,19 @@ clockwise on the screen, about the rect's centre; from `ResolvedTheme::marks`. `
 - Our drop-down's chevron (`combo_box.chevron`, K44) and the expander's arrow take `marks.arrow` in their own `IconStyle` (K42: size
   10, stroke 1). Without one the drop-down keeps its chevron, and the expander draws the same chevron instead of `triangle()`, turned as
   today, since no preset's platform draws a triangle (backlog 821). The submenu's arrow is drawn in E3, the sorted title's in E7.
+- *The expander from right to left* (`context.direction`): the header we lay out is mirrored, as
+  KCollapsibleGroupBox's is (kcollapsiblegroupbox.cpp `paintEvent`; the arrow in `SE_CheckBoxIndicator`'s mirrored
+  rectangle): the arrow at the leading end, the right (`arrow_side` `Trailing`: the left), the title beside it, and
+  the closed arrow before the title points left, at the title; open it points down. The body keeps its indent at
+  the left, as KCollapsibleGroupBox's contents margin does. Over egui's own `CollapsingHeader`, which does not
+  mirror, the arrow keeps egui's turn, from right to down.
 - *Not reached:* egui has no tree or spin box with an arrow (`DragValue` has none), so K46 has no place here. A stock
   `egui::ComboBox` takes ours through `ComboBox::icon`, a stock `SubMenuButton` through `from_button`.
 
 *Tests:* the mark's points at 16 px against K36 and K37 and at 10 px against K42; a list of one point draws nothing and does not
-panic; the arrow closed, half open, open, before and after the title, and from right to left; sizes and strokes from the theme.
+panic; the arrow closed, half open, open, before and after the title; from right to left the arrow at
+the header's right end with the title left of it, the closed arrow pointing left, and the body indented from the
+left; sizes and strokes from the theme.
 *Waits for:* E9; O7 first. **M**
 
 ## E13 — Scroll bars
@@ -613,8 +621,12 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
 - *Our widgets* fade between two states' looks over the part's `transition`, by `Context::animate_bool_with_time_and_easing`: button,
   drop-down, segment, handle and line of the slider, handle of the switch (K50, K54, K34). 0 ms switches at once, as menu
   rows, bar titles, list rows and the progress bar's value do (K51, K55). egui's own widgets switch at once.
-- *Marks:* over `checkbox.indicator`'s `transition` our `CheckBox` draws the check along its line from its first point (K52), and
-  our `RadioButton` grows its dot (K53).
+- *Marks:* over `checkbox.indicator`'s `transition` our `CheckBox` draws the check along its line from its first point (K52) only
+  from unchecked, fading it in over the same time (whole from 117 to 132 ms, K177, K178); from unchecked to partial the squares
+  appear only at the end. Partial to checked and checked to partial change at once, the mark whole. On unchecking, from checked or
+  partial, the mark is gone at once while the fill fades out (settled at 102 to 120 ms, K178). Our `RadioButton`'s dot shrinks and
+  fades together both ways, radius 3c at opacity c (K53, K178): it grows and fades in when checked, and shrinks and fades out when
+  unchecked.
 - *Curves:* linear, `QuadInOut` and the cubics are `emath::easing` functions; any other `Timing` is computed by us.
 - *How a panel appears* (`transition` of `menu.panel`, `tooltip.panel`, `popover.panel`; K59, K60). `Area` fades every popup in over the
   context's `animation_time`, and `Popup` has no setting for it. With 100 ms egui's fade is ahead of KDE's at every moment (where another

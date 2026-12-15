@@ -844,6 +844,143 @@ fn the_expander_is_laid_out_as_stated() -> TestResult {
     Ok(())
 }
 
+/// From right to left the header we lay out is mirrored, as KCollapsibleGroupBox's: under
+/// kde-breeze resolved right to left the arrow's box ends at the header's right less its right
+/// padding and the title ends `arrow_gap` left of it, the closed arrow pointing left; with
+/// `arrow_side` patched to trailing the arrow is at the left end and the title ends at the right
+/// padding; the body is `content_indent` in from the left either way. Over egui's own header
+/// (the four layout fields patched out) the closed arrow points right in both directions.
+#[test]
+fn the_expander_header_is_mirrored_from_right_to_left() -> TestResult {
+    use crate::expander::Layout;
+    use native_theme_egui::native_theme::{ArrowSide, Direction};
+    let rtl = |c: ThemeContext| c.with_direction(Direction::Rtl);
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let layout = Layout::of(&kde.resolve(&rtl(ThemeContext::light())));
+    assert!(layout.rtl, "resolved right to left");
+    let gap = layout.arrow_gap.ok_or("kde-breeze states no arrow gap")?;
+    let indent = layout
+        .content_indent
+        .ok_or("kde-breeze states no content indent")?;
+    // the header's padding, the scope's `button_padding` on a side left unstated
+    let own = {
+        let ctx = installed_atlas(&atlas_of(&kde, rtl));
+        let mut own = egui::Vec2::ZERO;
+        let _ = pass(&ctx, at(0.0), |ui| {
+            own = ui
+                .native_scope(Role::Expander, RoleVariant::Normal, |ui| {
+                    ui.spacing().button_padding
+                })
+                .inner;
+        });
+        own
+    };
+    let right = layout.padding.right.unwrap_or(own.x);
+    let left = layout.padding.left.unwrap_or(own.x);
+    let parts_of = |theme: &NtTheme| -> Result<_, String> {
+        let ctx = installed_atlas(&atlas_of(theme, rtl));
+        let label = std::cell::Cell::new(None);
+        let show = |ui: &mut egui::Ui| {
+            let r = Expander::new("Details")
+                .default_open(true)
+                .show(ui, |ui| ui.label("Body"));
+            label.set(r.body_returned.map(|l| l.rect));
+            r.header_response
+        };
+        let _ = response(&ctx, at(0.0), show);
+        let (_, header) = response(&ctx, at(0.0), show);
+        let parts = Parts::of(&header).ok_or("no parts")?;
+        let get = |name: &str| parts.get(name).ok_or(format!("no {name}"));
+        let body = label.get().ok_or("no body")?;
+        Ok((get("header")?, get("arrow")?, get("title")?, body))
+    };
+    let (header, arrow, title, body) = parts_of(&kde)?;
+    assert!(
+        (arrow.right() - (header.right() - right)).abs() < 1e-4,
+        "{arrow:?}"
+    );
+    assert!(
+        (title.right() - (arrow.left() - gap)).abs() < 1e-4,
+        "{title:?}"
+    );
+    assert_eq!(
+        body.left() - header.left(),
+        indent,
+        "the body indented from the left"
+    );
+    assert_eq!(
+        crate::expander::turn(0.0, false, true),
+        std::f32::consts::FRAC_PI_2,
+        "closed, the arrow points left, at the title"
+    );
+    let trailing = kde
+        .clone()
+        .with_transform(|r| r.expander.arrow_side = Some(ArrowSide::Trailing));
+    let (header, arrow, title, body) = parts_of(&trailing)?;
+    assert!(
+        (arrow.left() - (header.left() + left)).abs() < 1e-4,
+        "{arrow:?}"
+    );
+    assert!(
+        (title.right() - (header.right() - right)).abs() < 1e-4,
+        "{title:?}"
+    );
+    assert_eq!(
+        body.left() - header.left(),
+        indent,
+        "the body indented from the left"
+    );
+
+    let own = kde.with_transform(|r| {
+        r.expander.arrow_side = None;
+        r.expander.arrow_gap = None;
+        r.expander.content_indent = None;
+        r.expander.frame_enabled = None;
+    });
+    let arrow_mark = light(&own).marks.arrow.clone().ok_or("K42")?;
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = installed_atlas(&atlas_of(&own, |c| c.with_direction(direction)));
+        let show = |ui: &mut egui::Ui| {
+            Expander::new("Details")
+                .show(ui, |ui| ui.label("Body"))
+                .header_response
+        };
+        let _ = response(&ctx, at(0.0), show);
+        let (out, header) = response(&ctx, at(0.0), show);
+        let arrow_box = Parts::of(&header)
+            .and_then(|p| p.get("arrow"))
+            .ok_or("no arrow box")?;
+        let drawn: Vec<egui::Rect> = flat(&out.shapes)
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Mesh(m) => Some(m.calc_bounds()),
+                _ => None,
+            })
+            .collect();
+        let [got] = drawn.as_slice() else {
+            return Err(format!("{direction:?}: one arrow: {drawn:?}").into());
+        };
+        let bounds = |rtl: bool| {
+            crate::marks::shape(
+                &ctx,
+                arrow_box,
+                &arrow_mark,
+                crate::expander::turn(0.0, false, rtl),
+                egui::Stroke::new(1.0, egui::Color32::RED),
+            )
+            .map(|s| s.visual_bounding_rect())
+            .ok_or("drawn")
+        };
+        let (right_way, left_way) = (bounds(false)?, bounds(true)?);
+        let off = |want: egui::Rect| (got.min - want.min).length() + (got.max - want.max).length();
+        assert!(
+            off(right_way) < off(left_way),
+            "{direction:?}: closed, pointing right: {got:?} against {right_way:?} and {left_way:?}"
+        );
+    }
+    Ok(())
+}
+
 /// Where the theme states no `expander.frame_enabled` the expander outlines nothing, resting
 /// or hovered, though it states an outline: no platform outlines a header alone, its body
 /// outside (ledger M9-178). material-3 states none of the four structure fields, so egui's own
