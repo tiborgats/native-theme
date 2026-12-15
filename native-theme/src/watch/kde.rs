@@ -9,7 +9,12 @@ use super::ThemeChangeEvent;
 /// The files the watcher observes, each a path in the config directory: the
 /// KDE reader's sources that the user's settings write (`kde/mod.rs`,
 /// "Sources").
-pub(super) const WATCHED_FILES: &[&str] = &["kdeglobals", "kdedefaults/kdeglobals"];
+pub(super) const WATCHED_FILES: &[&str] = &[
+    "kdeglobals",
+    "kdedefaults/kdeglobals",
+    "kwinrc",
+    "kdedefaults/kwinrc",
+];
 
 /// The subdirectory of the config directory that holds Plasma's defaults.
 const KDEDEFAULTS: &str = "kdedefaults";
@@ -233,6 +238,29 @@ mod tests {
         assert!(
             event_rx.recv_timeout(TIMEOUT).is_ok(),
             "no event after kdedefaults/kdeglobals changed"
+        );
+        assert!(drop_returns(subscription));
+    }
+
+    /// A write to `kwinrc`, whose window border size the KDE reader reads
+    /// (kde.md R9), fires.
+    #[test]
+    fn a_write_to_kwinrc_fires() {
+        let dir = temp_config_dir("kwinrc");
+        let (event_tx, event_rx) = mpsc::channel();
+        let subscription = super::watch_kde_dir(dir.0.clone(), move |_| {
+            let _ = event_tx.send(());
+        })
+        .unwrap();
+
+        std::fs::write(
+            dir.0.join("kwinrc"),
+            "[org.kde.kdecoration2]\nBorderSizeAuto=false\n",
+        )
+        .unwrap();
+        assert!(
+            event_rx.recv_timeout(TIMEOUT).is_ok(),
+            "no event after kwinrc changed"
         );
         assert!(drop_returns(subscription));
     }

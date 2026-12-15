@@ -382,15 +382,15 @@
       "shadows": "none"
     },
     "title_bar": {
-      "fill": "#31363b"
+      "fill": "#232629"
     },
     "title_bar_maximized": {
-      "fill": "#31363b",
+      "fill": "#232629",
       "corners": "none"
     },
     "title": {
       "family": "Noto Sans",
-      "color": "#eff0f1",
+      "color": "#fcfcfc",
       "size_px": 13.0,
       "weight": 700,
       "style": "normal",

@@ -382,10 +382,10 @@
       "shadows": "none"
     },
     "title_bar": {
-      "fill": "#e3e5e7"
+      "fill": "#dee0e2"
     },
     "title_bar_maximized": {
-      "fill": "#e3e5e7",
+      "fill": "#dee0e2",
       "corners": "none"
     },
     "title": {

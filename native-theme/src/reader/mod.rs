@@ -119,6 +119,12 @@ pub struct SystemOverrides {
     pub drag_threshold_px: Option<f32>,
     /// The title bar's buttons (GNOME's `button-layout`, KDE's `kwinrc`).
     pub caption_layout: Option<CaptionLayout>, // GNOME button-layout / KDE kwinrc
+    /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSizeAuto`, as written;
+    /// `None` where absent.
+    pub kde_decoration_border_size_auto: Option<bool>,
+    /// KDE `kwinrc` `[org.kde.kdecoration2] BorderSize`, as written (KWin's
+    /// size names, such as `Normal`, `None`, `NoSides`); `None` where absent.
+    pub kde_decoration_border_size: Option<Arc<str>>,
     /// The user's scroller style (macOS `NSScroller.preferredScrollerStyle`,
     /// GNOME's overlay-scrolling setting); overrides the preset's
     /// `scrollbar.overlay_mode`.
@@ -171,9 +177,10 @@ pub struct OsColors {
     /// The status colours, `[error, warning, success, info]`.
     pub status: Option<[Option<Color>; 4]>, // [error, warning, success, info]
     /// Disabled text (macOS `disabledControlTextColor`; Windows
-    /// `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: its
-    /// disabled text is `view.foreground_muted`.
-    pub disabled_text: Option<Color>, // disabled text (macOS `disabledControlTextColor`; Windows `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: its disabled text is `view.foreground_muted`
+    /// `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: the
+    /// `kde-breeze` builder derives its disabled text, the Window set's text
+    /// through `[ColorEffects:Disabled]`.
+    pub disabled_text: Option<Color>, // disabled text (macOS `disabledControlTextColor`; Windows `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: the builder derives it from the Window set and `[ColorEffects:Disabled]`
     /// A text field's placeholder (macOS `placeholderTextColor`).
     pub placeholder: Option<Color>, // a text field's placeholder (macOS `placeholderTextColor`)
     /// The text caret (macOS `textInsertionPointColor`, from macOS 14).
@@ -197,14 +204,23 @@ pub struct OsColors {
     pub kde_contrast: Option<i32>, // KDE `[KDE] contrast`; `None` (unset or not an integer): KColorScheme's default 7
     /// KDE `[ColorEffects:Inactive]` and `[ColorEffects:Disabled]`.
     pub kde_effects: Option<KdeColorEffects>, // KDE `[ColorEffects:Inactive]` & `[ColorEffects:Disabled]`
+    /// KDE `[Colors:Button] DecorationHover`.
+    pub kde_button_decoration_hover: Option<Color>,
+    /// KDE `[Colors:Window] BackgroundAlternate`.
+    pub kde_window_alternate_background: Option<Color>,
+    /// KDE `[Colors:Window] DecorationFocus`.
+    pub kde_window_decoration_focus: Option<Color>,
+    /// KDE `[Colors:Window] DecorationHover`.
+    pub kde_window_decoration_hover: Option<Color>,
 }
 
 impl OsColors {
-    /// System colours of these fields.
+    /// System colours of these fields: the fields 0.8.2 had; a field added
+    /// later is set on the value.
     #[must_use]
     #[allow(
         clippy::too_many_arguments,
-        reason = "spec §1, \"Constructors\": `new` takes every present field"
+        reason = "spec §1, \"Constructors\": `new` takes the fields 0.8.2 had; a field added later is set on the value"
     )]
     pub fn new(
         surfaces: Option<OsSurfaceOverrides>,
@@ -247,6 +263,10 @@ impl OsColors {
             kde_frame_contrast,
             kde_contrast,
             kde_effects,
+            kde_button_decoration_hover: None,
+            kde_window_alternate_background: None,
+            kde_window_decoration_focus: None,
+            kde_window_decoration_hover: None,
         }
     }
 
@@ -274,6 +294,10 @@ impl OsColors {
             kde_frame_contrast: _,
             kde_contrast: _,
             kde_effects: _,
+            kde_button_decoration_hover,
+            kde_window_alternate_background,
+            kde_window_decoration_focus,
+            kde_window_decoration_hover,
         } = self;
         surfaces
             .as_ref()
@@ -295,6 +319,10 @@ impl OsColors {
                 alternate_row_background,
                 kde_decoration_focus,
                 kde_decoration_hover,
+                kde_button_decoration_hover,
+                kde_window_alternate_background,
+                kde_window_decoration_focus,
+                kde_window_decoration_hover,
             ]
             .into_iter()
             .any(Option::is_some)
@@ -475,11 +503,12 @@ impl OsSurfaceOverrides {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct KdeColorEffects {
-    /// The effects of `[ColorEffects:Inactive]`; `None` when the group's
-    /// effect keys were not read (the KDE reader reads none): no effect is
-    /// applied.
+    /// The effects of `[ColorEffects:Inactive]`; `None` where the group was
+    /// not read (the KDE reader: where the file has no such group): no
+    /// effect is applied.
     pub inactive: Option<KdeStateEffects>,
-    /// The effects of `[ColorEffects:Disabled]`; `None` when not read.
+    /// The effects of `[ColorEffects:Disabled]`; `None` where the group was
+    /// not read (the KDE reader: where the file has no such group).
     pub disabled: Option<KdeStateEffects>,
     /// `[ColorEffects:Inactive] ChangeSelectionColor`, falling back to the
     /// group's `Enable` key and then `true` (matching `KColorScheme`).

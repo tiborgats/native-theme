@@ -85,16 +85,18 @@ fn breeze_light() {
                 None,
                 None,
             )),
+            // kde.md R1: the Header set's, as the file has a `[Colors:Header]` group; without
+            // `[Colors:Header][Inactive]` the inactive title bar is the active one.
             title_bar: Some(SurfaceColors::new(
-                rgb(227, 229, 231),
+                rgb(222, 224, 226),
                 rgb(35, 38, 41),
                 None,
                 None,
                 None,
             )),
             title_bar_inactive: Some(SurfaceColors::new(
-                rgb(239, 240, 241),
-                rgb(112, 125, 138),
+                rgb(222, 224, 226),
+                rgb(35, 38, 41),
                 None,
                 None,
                 None,
@@ -125,6 +127,9 @@ fn breeze_light() {
         alternate_row_background: rgb(247, 247, 247),
         kde_decoration_focus: rgb(61, 174, 233),
         kde_decoration_hover: rgb(61, 174, 233),
+        kde_window_alternate_background: rgb(227, 229, 231),
+        kde_window_decoration_focus: rgb(61, 174, 233),
+        kde_window_decoration_hover: rgb(61, 174, 233),
         ..OsColors::default()
     };
     let want = SystemOverrides {
@@ -370,21 +375,28 @@ fn scalars_as_the_0_7_2_reader_parses_them() {
     let o = read("[KDE]\nframeContrast=high\n");
     assert_eq!(os(&o), None);
 
-    // ChangeSelectionColor, else Enable; neither: no effects.
-    let effects = |content: &str| os(&read(content)).and_then(|c| c.kde_effects);
+    // ChangeSelectionColor, else Enable, else true.
+    let change = |content: &str| {
+        os(&read(content))
+            .and_then(|c| c.kde_effects)
+            .map(|e| e.change_selection_color)
+    };
     assert_eq!(
-        effects("[ColorEffects:Inactive]\nChangeSelectionColor=false\nEnable=true\n"),
-        Some(KdeColorEffects::new(None, None, false))
+        change("[ColorEffects:Inactive]\nChangeSelectionColor=false\nEnable=true\n"),
+        Some(false)
     );
     assert_eq!(
-        effects("[ColorEffects:Inactive]\nEnable=FALSE\n"),
-        Some(KdeColorEffects::new(None, None, false))
+        change("[ColorEffects:Inactive]\nEnable=FALSE\n"),
+        Some(false)
     );
     assert_eq!(
-        effects("[ColorEffects:Inactive]\nChangeSelectionColor=true\n"),
-        Some(KdeColorEffects::new(None, None, true))
+        change("[ColorEffects:Inactive]\nChangeSelectionColor=true\n"),
+        Some(true)
     );
-    assert_eq!(effects("[ColorEffects:Inactive]\nEnable=maybe\n"), None);
+    assert_eq!(
+        change("[ColorEffects:Inactive]\nEnable=maybe\n"),
+        Some(true)
+    );
 
     // CursorBlinkRate: bounded to 200..=2000 and halved; 0 or less: off 0 alone.
     let blink = |content: &str| {
@@ -446,6 +458,18 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     }),
     ("Colors:Window", "ForegroundInactive", |c| {
         surfaces(c).window.and_then(|s| s.foreground_muted)
+    }),
+    ("Colors:Window", "BackgroundAlternate", |c| {
+        c.kde_window_alternate_background
+    }),
+    ("Colors:Window", "DecorationFocus", |c| {
+        c.kde_window_decoration_focus
+    }),
+    ("Colors:Window", "DecorationHover", |c| {
+        c.kde_window_decoration_hover
+    }),
+    ("Colors:Button", "DecorationHover", |c| {
+        c.kde_button_decoration_hover
     }),
     ("Colors:View", "BackgroundNormal", |c| {
         surfaces(c).view.and_then(|s| s.background)
@@ -538,7 +562,13 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
         let scheme = got.scheme.ok_or("every file states a scheme")?;
         let active = got.colors_for(scheme, Contrast::Normal).cloned();
         assert!(got.color_schemes.len() <= 1, "{path:?}");
+        // kde.md R1: `[WM]` is read only where the file has no Header group
+        // (`the_title_bars_are_the_header_set_s_where_there_is_one`).
+        let has_header = ini.get_map_ref().contains_key("Colors:Header");
         for (section, key, slot) in COLOUR_KEYS {
+            if *section == "WM" && has_header {
+                continue;
+            }
             let want = ini.get(section, key).as_deref().and_then(stated_colour);
             let have = active.as_ref().and_then(slot);
             assert_eq!(have, want, "{path:?}: [{section}] {key}");
@@ -690,4 +720,196 @@ fn the_theme_renders_text_as_the_fixture_says() {
     );
     let preset = crate::preset::Theme::preset(Preset::KdeBreeze).resolve(&snapshot.context);
     assert_eq!(preset.typography.rendering, TextRendering::default());
+}
+
+/// The colours of the file `content` for its scheme.
+fn os_colors_of(content: &str) -> Option<OsColors> {
+    overrides_from_kdeglobals(&parsed(content), None, None)
+        .color_schemes
+        .first()
+        .map(|(_, colors)| colors.clone())
+}
+
+/// The active and the inactive title bar's background and foreground `content` states.
+fn title_bars_of(content: &str) -> [(Option<Color>, Option<Color>); 2] {
+    let surfaces = os_colors_of(content)
+        .and_then(|c| c.surfaces)
+        .unwrap_or_default();
+    [surfaces.title_bar, surfaces.title_bar_inactive].map(|bar| {
+        let bar = bar.unwrap_or_default();
+        (bar.background, bar.foreground)
+    })
+}
+
+/// kde.md R1: where the file has a `[Colors:Header]` group the title bars are the Header set's
+/// (kwin decorationpalette.cpp, `update`), the inactive one from `[Colors:Header][Inactive]`, a
+/// key the subgroup lacks the Window set's, then KColorScheme's default; `[WM]` is not read.
+#[test]
+fn the_title_bars_are_the_header_set_s_where_there_is_one() {
+    let wm = "[WM]\nactiveBackground=1,2,3\nactiveForeground=4,5,6\n\
+              inactiveBackground=7,8,9\ninactiveForeground=10,11,12\n";
+    let header = "[Colors:Header]\nBackgroundNormal=20,30,40\nForegroundNormal=200,210,220\n";
+    let inactive = "[Colors:Header][Inactive]\nBackgroundNormal=50,60,70\n";
+    let window = "[Colors:Window]\nBackgroundNormal=90,91,92\nForegroundNormal=93,94,95\n";
+    let active = (rgb(20, 30, 40), rgb(200, 210, 220));
+    // Without the subgroup the inactive title bar is the active one.
+    assert_eq!(title_bars_of(&format!("{wm}{header}")), [active, active]);
+    // The subgroup's key, and for the key it lacks the Window set's, not the active Header's.
+    assert_eq!(
+        title_bars_of(&format!("{wm}{header}{inactive}{window}")),
+        [active, (rgb(50, 60, 70), rgb(93, 94, 95))]
+    );
+    // Neither the subgroup nor the Window set states it: KColorScheme's Header default.
+    assert_eq!(
+        title_bars_of(&format!("{header}{inactive}")),
+        [active, (rgb(50, 60, 70), rgb(35, 38, 41))]
+    );
+    // A Header group without the keys: the Window set's.
+    assert_eq!(
+        title_bars_of(&format!(
+            "[Colors:Header]\nBackgroundAlternate=1,1,1\n{window}"
+        )),
+        [(rgb(90, 91, 92), rgb(93, 94, 95)); 2]
+    );
+}
+
+/// kde.md R1: a scheme without a Header group keeps `[WM]`'s four keys.
+#[test]
+fn a_scheme_without_a_header_group_keeps_wm() {
+    let wm = "[WM]\nactiveBackground=1,2,3\nactiveForeground=4,5,6\n\
+              inactiveBackground=7,8,9\ninactiveForeground=10,11,12\n";
+    assert_eq!(
+        title_bars_of(wm),
+        [
+            (rgb(1, 2, 3), rgb(4, 5, 6)),
+            (rgb(7, 8, 9), rgb(10, 11, 12))
+        ]
+    );
+    assert_eq!(
+        title_bars_of("[WM]\nactiveBackground=1,2,3\n")[1],
+        (None, None)
+    );
+}
+
+/// kde.md R3, R5, backlog 604: both `[ColorEffects:*]` groups are read, each key where stated,
+/// else KColorScheme's default for the group; an effect number no member has is `None`; a
+/// disabled group with `Enable=false` applies none; a group the file lacks is `None`.
+#[test]
+fn both_colour_effect_groups_are_read_with_kcolorscheme_s_defaults() {
+    let effects = |content: &str| os_colors_of(content).and_then(|c| c.kde_effects);
+    let grey = |v: u8| Color::from_srgb8(v, v, v, u8::MAX);
+    // A full group, every key stated.
+    let full = effects(
+        "[ColorEffects:Inactive]\nEnable=true\nIntensityEffect=1\nIntensityAmount=0.1\n\
+         ColorEffect=1\nColorAmount=0.5\nColor=1,2,3\nContrastEffect=1\nContrastAmount=0.2\n\
+         ChangeSelectionColor=false\n",
+    );
+    assert_eq!(
+        full,
+        Some(KdeColorEffects::new(
+            Some(KdeStateEffects::new(
+                true,
+                KdeIntensityEffect::Shade,
+                0.1,
+                KdeColorEffect::Desaturate,
+                0.5,
+                Color::from_srgb8(1, 2, 3, u8::MAX),
+                KdeContrastEffect::Fade,
+                0.2,
+            )),
+            None,
+            false,
+        ))
+    );
+    // Missing keys: KColorScheme's defaults of each group.
+    let defaults = effects("[ColorEffects:Inactive]\nColor=x\n[ColorEffects:Disabled]\nColor=\n");
+    assert_eq!(
+        defaults,
+        Some(KdeColorEffects::new(
+            Some(KdeStateEffects::new(
+                false,
+                KdeIntensityEffect::None,
+                0.0,
+                KdeColorEffect::Desaturate,
+                -0.9,
+                Color::from_srgb8(112, 111, 110, u8::MAX),
+                KdeContrastEffect::Tint,
+                0.25,
+            )),
+            Some(KdeStateEffects::new(
+                true,
+                KdeIntensityEffect::Darken,
+                0.1,
+                KdeColorEffect::None,
+                0.0,
+                grey(56),
+                KdeContrastEffect::Fade,
+                0.65,
+            )),
+            true,
+        ))
+    );
+    // A disabled group switched off applies no effect; its amounts stay as read.
+    let off = effects("[ColorEffects:Disabled]\nEnable=false\nIntensityAmount=0.3\n")
+        .and_then(|e| e.disabled);
+    assert_eq!(
+        off,
+        Some(KdeStateEffects::new(
+            false,
+            KdeIntensityEffect::None,
+            0.3,
+            KdeColorEffect::None,
+            0.0,
+            grey(56),
+            KdeContrastEffect::None,
+            0.65,
+        ))
+    );
+    // An effect number no member has: the `None` member.
+    let seven =
+        effects("[ColorEffects:Disabled]\nIntensityEffect=7\nColorEffect=7\nContrastEffect=7\n")
+            .and_then(|e| e.disabled);
+    assert_eq!(
+        seven.map(|e| (e.intensity, e.color, e.contrast)),
+        Some((
+            KdeIntensityEffect::None,
+            KdeColorEffect::None,
+            KdeContrastEffect::None
+        ))
+    );
+    assert_eq!(effects("[Colors:Window]\nBackgroundNormal=1,2,3\n"), None);
+}
+
+/// kde.md D39 and kde-more.md K21, K24: the Button set's DecorationHover, the Window set's
+/// BackgroundAlternate and its two decorations are read, each where stated.
+#[test]
+fn the_button_set_s_hover_and_the_window_s_alternate_are_read() {
+    let c = os_colors_of(
+        "[Colors:Button]\nDecorationHover=1,2,3\n\
+         [Colors:Window]\nBackgroundAlternate=4,5,6\nDecorationFocus=7,8,9\nDecorationHover=10,11,12\n",
+    );
+    let c = c.unwrap_or_default();
+    assert_eq!(c.kde_button_decoration_hover, rgb(1, 2, 3));
+    assert_eq!(c.kde_window_alternate_background, rgb(4, 5, 6));
+    assert_eq!(c.kde_window_decoration_focus, rgb(7, 8, 9));
+    assert_eq!(c.kde_window_decoration_hover, rgb(10, 11, 12));
+    let none = os_colors_of("[Colors:Window]\nBackgroundNormal=1,2,3\n").unwrap_or_default();
+    assert_eq!(none.kde_button_decoration_hover, None);
+    assert_eq!(none.kde_window_alternate_background, None);
+}
+
+/// kde.md R9: `kwinrc`'s `[org.kde.kdecoration2]` `BorderSizeAuto` and `BorderSize`, as written,
+/// each `None` where absent.
+#[test]
+fn kwinrc_s_border_size_is_read() {
+    let read = |content: &str| decoration_border_size(&parsed(content));
+    assert_eq!(
+        read("[org.kde.kdecoration2]\nBorderSizeAuto=false\nBorderSize=NoSides\n"),
+        (Some(false), Some(Arc::from("NoSides")))
+    );
+    assert_eq!(
+        read("[org.kde.kdecoration2]\nBorderSize=Large\n"),
+        (None, Some(Arc::from("Large")))
+    );
+    assert_eq!(read("[Windows]\nBorderSize=None\n"), (None, None));
 }

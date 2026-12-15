@@ -613,6 +613,8 @@ mod tests {
     const SOURCE_NOTIFICATIONS: &[(&str, &str, &str)] = &[
         ("kde", "kdeglobals", "kdeglobals"),
         ("kde", "kdedefaults/kdeglobals", "kdedefaults/kdeglobals"),
+        ("kde", "kwinrc", "kwinrc"),
+        ("kde", "kdedefaults/kwinrc", "kdedefaults/kwinrc"),
         // xdg-desktop-portal-kde's accent is the palette's highlight, which
         // the colour scheme in kdeglobals sets.
         (

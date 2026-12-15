@@ -10,6 +10,9 @@
 //! - `kdeglobals`: the colours, fonts, icon theme, accessibility flags and caret blink rate.
 //! - `kdedefaults/kdeglobals`: the defaults Plasma keeps beneath the user's
 //!   file, read under it as KConfig cascades them.
+//! - `kwinrc`: the window decoration's border size (`[org.kde.kdecoration2]`).
+//! - `kdedefaults/kwinrc`: the defaults beneath the user's `kwinrc`, read
+//!   under it as kdeglobals' are.
 //! - `org.freedesktop.appearance accent-color`: the portal's accent colour,
 //!   with the `portal` feature, which lays it over the kdeglobals theme's
 //!   accent, selection and focus-ring colours where the portal gives one:
@@ -229,16 +232,30 @@ fn kconfig_files_are_dark(files: &[std::path::PathBuf]) -> Option<bool> {
 }
 
 /// The kdeglobals files KConfig reads, lowest priority first
-/// ([`kdeglobals_files_pure`] for `$XDG_CONFIG_DIRS` and [`kdeglobals_path`]).
+/// ([`kconfig_files_pure`] for `$XDG_CONFIG_DIRS` and [`kdeglobals_path`]).
 fn kdeglobals_files() -> Vec<std::path::PathBuf> {
-    kdeglobals_files_pure(
+    kconfig_files_pure(
+        "kdeglobals",
         std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
         kdeglobals_path(),
     )
 }
 
-/// `kdeglobals` in each of `config_dirs` (`$XDG_CONFIG_DIRS`), last first,
-/// then the user's `user_file`, which is `None` without a config directory.
+/// `kwinrc` as KConfig reads it: the `kwinrc` files cascaded as kdeglobals
+/// is ([`kconfig_files_pure`]: the config dirs, `kdedefaults`, then the
+/// user's file in the user's config directory); `None` when none of them can
+/// be read.
+pub(crate) fn read_kwinrc() -> Option<configparser::ini::Ini> {
+    read_kconfig_files(&kconfig_files_pure(
+        "kwinrc",
+        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
+        crate::detect::xdg_config_home().map(|dir| dir.join("kwinrc")),
+    ))
+}
+
+/// The file `name` in each of `config_dirs` (`$XDG_CONFIG_DIRS`), last
+/// first, then the user's `user_file`, which is `None` without a config
+/// directory.
 ///
 /// KConfig reads every `kdeglobals` `QStandardPaths::locateAll` finds, in
 /// reverse, so the user's file comes last and wins (kconfig
@@ -249,8 +266,10 @@ fn kdeglobals_files() -> Vec<std::path::PathBuf> {
 /// first in `$XDG_CONFIG_DIRS` (plasma-workspace
 /// `startkde/startplasma.cpp:419-426` at 8bd4f86a); it is added there when
 /// `config_dirs` lacks it, for a process started outside Plasma's session;
-/// without a `user_file` there is no `kdedefaults` either.
-fn kdeglobals_files_pure(
+/// without a `user_file` there is no `kdedefaults` either. Every KConfig file
+/// of the user's settings, `kwinrc` too, is found so.
+fn kconfig_files_pure(
+    name: &str,
     config_dirs: Option<&str>,
     user_file: Option<std::path::PathBuf>,
 ) -> Vec<std::path::PathBuf> {
@@ -276,11 +295,7 @@ fn kdeglobals_files_pure(
     {
         dirs.insert(0, defaults);
     }
-    let mut files: Vec<std::path::PathBuf> = dirs
-        .iter()
-        .rev()
-        .map(|dir| dir.join("kdeglobals"))
-        .collect();
+    let mut files: Vec<std::path::PathBuf> = dirs.iter().rev().map(|dir| dir.join(name)).collect();
     if let Some(user_file) = user_file
         && !files.contains(&user_file)
     {
@@ -537,6 +552,33 @@ mod tests {
 
     fn paths(paths: &[&str]) -> Vec<std::path::PathBuf> {
         paths.iter().map(std::path::PathBuf::from).collect()
+    }
+
+    /// The kdeglobals files of [`kconfig_files_pure`].
+    fn kdeglobals_files_pure(
+        config_dirs: Option<&str>,
+        user_file: Option<std::path::PathBuf>,
+    ) -> Vec<std::path::PathBuf> {
+        kconfig_files_pure("kdeglobals", config_dirs, user_file)
+    }
+
+    /// `kwinrc` cascades as kdeglobals does, `kdedefaults` beside the user's
+    /// file.
+    #[test]
+    fn kwinrc_files_cascade_as_kdeglobals() {
+        let files = kconfig_files_pure(
+            "kwinrc",
+            Some("/etc/xdg"),
+            Some("/home/u/.config/kwinrc".into()),
+        );
+        assert_eq!(
+            files,
+            paths(&[
+                "/etc/xdg/kwinrc",
+                "/home/u/.config/kdedefaults/kwinrc",
+                "/home/u/.config/kwinrc",
+            ])
+        );
     }
 
     #[test]

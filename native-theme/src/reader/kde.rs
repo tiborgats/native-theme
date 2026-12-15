@@ -6,7 +6,8 @@
 //! ([`qfont_from_string`]) and the scheme by the clean-room dark/light rule
 //! ([`kde_color_scheme()`]) (plan, Appendix B). Nothing but [`read`] reads a
 //! file or D-Bus, and nothing is derived: what the 0.7.2 reader derives from
-//! these settings the `kde-breeze` builder derives.
+//! these settings the `kde-breeze` builder derives. Beside `kdeglobals`,
+//! [`read`] reads `kwinrc`'s window border size ([`decoration_border_size`]).
 
 use std::sync::Arc;
 
@@ -15,8 +16,8 @@ use configparser::ini::Ini;
 use super::kde_color_scheme::{self, kde_color_scheme};
 use super::qfont_from_string::{QtFontFields, qfont_from_string};
 use super::{
-    KdeColorEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
-    SystemSnapshot,
+    KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect, KdeStateEffects,
+    OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides, SystemSnapshot,
 };
 use crate::color::Color;
 use crate::error::Error;
@@ -24,6 +25,7 @@ use crate::icons::IconSizes;
 use crate::kde::colors::{get_color, kconfig_bool};
 use crate::kde::{
     caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_kdeglobals,
+    read_kwinrc,
 };
 use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
@@ -41,9 +43,11 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// (`kde::parse_icon_sizes_from_index_theme`) and, with `portal`, the XDG
 /// portal's accent (`gnome::portal_accent`, 0.7.2's
 /// `GnomePortalKdeReader`) where `with_portal_accent` (else none, 0.7.2's
-/// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them. An
-/// icon theme whose `index.theme` is not found states no sizes. No read
-/// fails: what cannot be read is not stated.
+/// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them; and
+/// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
+/// size ([`decoration_border_size`]). An icon theme whose `index.theme` is
+/// not found states no sizes. No read fails: what cannot be read is not
+/// stated.
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
 pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
@@ -58,7 +62,13 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     };
     #[cfg(not(feature = "portal"))]
     let portal_accent = None;
-    Ok(snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent))
+    let mut snapshot = snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent);
+    if let Some(kwinrc) = read_kwinrc() {
+        let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
+        snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
+        snapshot.overrides.kde_decoration_border_size = border_size;
+    }
+    Ok(snapshot)
 }
 
 /// The snapshot of the settings `ini` states: the `kde-breeze` preset,
@@ -249,21 +259,14 @@ fn os_colors(ini: &Ini) -> OsColors {
         view("ForegroundPositive"),
         view("ForegroundActive"),
     ];
+    let (title_bar, title_bar_inactive) = title_bars(ini);
     let surfaces = OsSurfaceOverrides {
         window: set(ini, "Colors:Window", true),
         view: set(ini, "Colors:View", true),
         header: set(ini, "Colors:Header", false),
         tooltip: set(ini, "Colors:Tooltip", false),
-        title_bar: surface(
-            color(ini, "WM", "activeBackground"),
-            color(ini, "WM", "activeForeground"),
-            None,
-        ),
-        title_bar_inactive: surface(
-            color(ini, "WM", "inactiveBackground"),
-            color(ini, "WM", "inactiveForeground"),
-            None,
-        ),
+        title_bar,
+        title_bar_inactive,
         button: set(ini, "Colors:Button", false),
         ..OsSurfaceOverrides::default()
     };
@@ -292,13 +295,235 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_contrast: ini
             .get("KDE", "contrast")
             .and_then(|v| v.trim().parse::<i32>().ok()),
-        // As `kde::colors::inactive_change_selection_color` resolves it, but
-        // `None` where neither key is stated.
-        kde_effects: kconfig_bool(ini.get("ColorEffects:Inactive", "ChangeSelectionColor"))
-            .or_else(|| kconfig_bool(ini.get("ColorEffects:Inactive", "Enable")))
-            .map(|change| KdeColorEffects::new(None, None, change)),
+        kde_effects: color_effects(ini),
+        kde_button_decoration_hover: color(ini, "Colors:Button", "DecorationHover"),
+        kde_window_alternate_background: color(ini, "Colors:Window", "BackgroundAlternate"),
+        kde_window_decoration_focus: color(ini, "Colors:Window", "DecorationFocus"),
+        kde_window_decoration_hover: color(ini, "Colors:Window", "DecorationHover"),
         ..OsColors::default()
     }
+}
+
+/// The group of the Header colour set.
+const HEADER: &str = "Colors:Header";
+
+/// The `[Inactive]` subgroup of the Header colour set, `[Colors:Header][Inactive]`,
+/// which the parser names so.
+const HEADER_INACTIVE: &str = "Colors:Header][Inactive";
+
+/// KColorScheme's `defaultHeaderColors` `Background` and `Normal`, the Header
+/// set's `BackgroundNormal` and `ForegroundNormal` where neither its group nor
+/// `[Colors:Window]` states them (kcolorscheme.cpp:201, :203, :330-333 at
+/// v6.31.0; rc1 `kde_config/defaults.rs`, `HEADER`).
+const HEADER_DEFAULTS: [(&str, [u8; 3]); 2] = [
+    ("BackgroundNormal", [222, 224, 226]),
+    ("ForegroundNormal", [35, 38, 41]),
+];
+
+/// The title bars `ini` states, active and inactive, as KWin reads them
+/// (kwin v6.8.4 decorationpalette.cpp, `update`; kde.md R1): where the file
+/// has a `[Colors:Header]` group (or its `[Inactive]` subgroup; that KConfig
+/// counts a group holding only a subgroup was not verified), the Header set's
+/// `BackgroundNormal` and `ForegroundNormal`, the inactive ones from
+/// `[Colors:Header][Inactive]` where the file has it, else the active ones
+/// ([`header_value`]); else `[WM]`'s four keys, each where stated.
+fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
+    let has = |section: &str| ini.get_map_ref().contains_key(section);
+    if has(HEADER) || has(HEADER_INACTIVE) {
+        let group = if has(HEADER_INACTIVE) {
+            HEADER_INACTIVE
+        } else {
+            HEADER
+        };
+        let pair = |section: &str| {
+            surface(
+                header_value(ini, section, "BackgroundNormal"),
+                header_value(ini, section, "ForegroundNormal"),
+                None,
+            )
+        };
+        return (pair(HEADER), pair(group));
+    }
+    (
+        surface(
+            color(ini, "WM", "activeBackground"),
+            color(ini, "WM", "activeForeground"),
+            None,
+        ),
+        surface(
+            color(ini, "WM", "inactiveBackground"),
+            color(ini, "WM", "inactiveForeground"),
+            None,
+        ),
+    )
+}
+
+/// The Header set's `key` in `section` (its group or its `[Inactive]`
+/// subgroup) as KColorScheme reads it: the section's value, else
+/// `[Colors:Window]`'s, else KColorScheme's default ([`HEADER_DEFAULTS`]), so
+/// a key the `[Inactive]` subgroup lacks is not the active group's
+/// (kcolorscheme.cpp:330-351 at v6.31.0; rc1 `kde_config/mod.rs`,
+/// `inactive_value`, `default_value`).
+fn header_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    color(ini, section, key)
+        .or_else(|| color(ini, "Colors:Window", key))
+        .or_else(|| {
+            HEADER_DEFAULTS
+                .iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, [r, g, b])| Color::from_srgb8(*r, *g, *b, u8::MAX))
+        })
+}
+
+/// One `[ColorEffects:*]` group's keys where unset, as KColorScheme reads
+/// them (kcolorscheme.cpp:36-49 at v6.31.0; rc1 `kde_config/defaults.rs`,
+/// `DISABLED`, `INACTIVE`): `Enable`, the three effects with their amounts
+/// and the colour effect's colour.
+struct EffectDefaults {
+    enable: bool,
+    intensity: KdeIntensityEffect,
+    intensity_amount: f32,
+    color: KdeColorEffect,
+    color_amount: f32,
+    color_color: [u8; 3],
+    contrast: KdeContrastEffect,
+    contrast_amount: f32,
+}
+
+/// `[ColorEffects:Disabled]`'s defaults: on, Darken 0.1, no colour effect,
+/// Fade 0.65, the colour 56,56,56.
+const DISABLED_DEFAULTS: EffectDefaults = EffectDefaults {
+    enable: true,
+    intensity: KdeIntensityEffect::Darken,
+    intensity_amount: 0.1,
+    color: KdeColorEffect::None,
+    color_amount: 0.0,
+    color_color: [56, 56, 56],
+    contrast: KdeContrastEffect::Fade,
+    contrast_amount: 0.65,
+};
+
+/// `[ColorEffects:Inactive]`'s defaults: off, no intensity effect,
+/// Desaturate −0.9, Tint 0.25, the colour 112,111,110.
+const INACTIVE_DEFAULTS: EffectDefaults = EffectDefaults {
+    enable: false,
+    intensity: KdeIntensityEffect::None,
+    intensity_amount: 0.0,
+    color: KdeColorEffect::Desaturate,
+    color_amount: -0.9,
+    color_color: [112, 111, 110],
+    contrast: KdeContrastEffect::Tint,
+    contrast_amount: 0.25,
+};
+
+/// `[ColorEffects:Inactive] ChangeSelectionColor` where neither it nor the
+/// group's `Enable` is stated: true (kcolorscheme.cpp:304-316 at v6.31.0).
+const CHANGE_SELECTION_COLOR_DEFAULT: bool = true;
+
+/// The colour effects `ini` states: `[ColorEffects:Inactive]` and
+/// `[ColorEffects:Disabled]` ([`state_effects`]), each where the file has the
+/// group, and `[ColorEffects:Inactive] ChangeSelectionColor`, else its
+/// `Enable`, else true, as `kde::colors::inactive_change_selection_color`
+/// resolves it; `None` where the file has neither group.
+fn color_effects(ini: &Ini) -> Option<KdeColorEffects> {
+    let inactive = state_effects(ini, "ColorEffects:Inactive", &INACTIVE_DEFAULTS, false);
+    let disabled = state_effects(ini, "ColorEffects:Disabled", &DISABLED_DEFAULTS, true);
+    let change = kconfig_bool(ini.get("ColorEffects:Inactive", "ChangeSelectionColor"))
+        .or_else(|| kconfig_bool(ini.get("ColorEffects:Inactive", "Enable")));
+    (inactive.is_some() || disabled.is_some() || change.is_some()).then(|| {
+        KdeColorEffects::new(
+            inactive,
+            disabled,
+            change.unwrap_or(CHANGE_SELECTION_COLOR_DEFAULT),
+        )
+    })
+}
+
+/// The effects of the group `section`, `None` where the file has no such
+/// group: each key where stated in a form KConfig converts, else the group's
+/// KColorScheme default `defaults`. An effect is KColorScheme's number, 0 to
+/// 3 by its enums (rc1 `kde_config/mod.rs`, `effects`); another number is
+/// the `None` member. A `disabled` group whose `Enable` is false applies no
+/// effect, all three `None`, as KColorScheme then applies none
+/// (kcolorscheme.cpp:39-40 at v6.31.0).
+fn state_effects(
+    ini: &Ini,
+    section: &str,
+    defaults: &EffectDefaults,
+    disabled: bool,
+) -> Option<KdeStateEffects> {
+    if !ini.get_map_ref().contains_key(section) {
+        return None;
+    }
+    let enabled = kconfig_bool(ini.get(section, "Enable")).unwrap_or(defaults.enable);
+    let off = disabled && !enabled;
+    let effect = |key: &str| {
+        ini.get(section, key)
+            .and_then(|value| value.trim().parse::<i64>().ok())
+    };
+    let amount = |key: &str, default: f32| {
+        ini.get(section, key)
+            .and_then(|value| value.trim().parse::<f32>().ok())
+            .filter(|value| value.is_finite())
+            .unwrap_or(default)
+    };
+    let intensity = match effect("IntensityEffect") {
+        None => defaults.intensity,
+        Some(1) => KdeIntensityEffect::Shade,
+        Some(2) => KdeIntensityEffect::Darken,
+        Some(3) => KdeIntensityEffect::Lighten,
+        Some(_) => KdeIntensityEffect::None,
+    };
+    let color_effect = match effect("ColorEffect") {
+        None => defaults.color,
+        Some(1) => KdeColorEffect::Desaturate,
+        Some(2) => KdeColorEffect::Fade,
+        Some(3) => KdeColorEffect::Tint,
+        Some(_) => KdeColorEffect::None,
+    };
+    let contrast = match effect("ContrastEffect") {
+        None => defaults.contrast,
+        Some(1) => KdeContrastEffect::Fade,
+        Some(2) => KdeContrastEffect::Tint,
+        Some(_) => KdeContrastEffect::None,
+    };
+    let [r, g, b] = defaults.color_color;
+    Some(KdeStateEffects::new(
+        enabled,
+        if off {
+            KdeIntensityEffect::None
+        } else {
+            intensity
+        },
+        amount("IntensityAmount", defaults.intensity_amount),
+        if off {
+            KdeColorEffect::None
+        } else {
+            color_effect
+        },
+        amount("ColorAmount", defaults.color_amount),
+        color(ini, section, "Color").unwrap_or_else(|| Color::from_srgb8(r, g, b, u8::MAX)),
+        if off {
+            KdeContrastEffect::None
+        } else {
+            contrast
+        },
+        amount("ContrastAmount", defaults.contrast_amount),
+    ))
+}
+
+/// The window decoration's border size `kwinrc` states, `[org.kde.kdecoration2]`
+/// `BorderSizeAuto` (a KConfig boolean as [`kconfig_bool`] reads it) and
+/// `BorderSize` (trimmed), each as written, `None` where absent; what they
+/// mean for the tools area the `kde-breeze` builder decides.
+pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<str>>) {
+    const GROUP: &str = "org.kde.kdecoration2";
+    (
+        kconfig_bool(kwinrc.get(GROUP, "BorderSizeAuto")),
+        kwinrc
+            .get(GROUP, "BorderSize")
+            .map(|value| Arc::from(value.trim())),
+    )
 }
 
 /// `value`, or `None` where it states nothing (equals its default).
