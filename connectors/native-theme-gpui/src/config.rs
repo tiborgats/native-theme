@@ -5,8 +5,8 @@
 //! shadow settings, and the colours as hex strings: 128 of `ThemeColor`'s 140
 //! fields (see [`theme_color_to_config_colors`]).
 //!
-//! Upstream citations in this module are verified against gpui-component 0.9.1,
-//! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.0.0,
+//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
 
 use gpui::SharedString;
 use gpui_component::highlighter::{HighlightTheme, HighlightThemeStyle};
@@ -35,7 +35,7 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
 
     // D41: the highlighter style for this mode. Theme::change installs a
     // config's highlight as highlight_theme only when it is Some
-    // (gpui-component src/theme/schema.rs:1084-1091) and otherwise keeps
+    // (gpui-component src/theme/schema.rs:1093-1100) and otherwise keeps
     // the previous mode's; to_theme installs this same style directly, so
     // both paths agree.
     config.highlight = Some(s.highlight.clone());

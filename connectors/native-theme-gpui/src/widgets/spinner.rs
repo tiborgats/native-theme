@@ -122,7 +122,7 @@ enum Indicator {
         frame_ms: u32,
     },
     /// One SVG turned a full turn every `duration_ms`. gpui turns an SVG
-    /// element but not an image (gpui-pre elements/svg.rs,
+    /// element but not an image (gpui elements/svg.rs,
     /// `Svg::with_transformation`), and an SVG element paints every shape in
     /// its text colour: it rasterizes the SVG to an alpha mask and draws that
     /// in the colour (gpui-pre 0.3.12 `src/window.rs:5257`, `:5282`).
@@ -342,8 +342,8 @@ enum IconChoice {
 /// in `colors.window.foreground` alone. gpui turns an SVG element but not an
 /// image, whose sprite carries no transformation (gpui-pre 0.3.12
 /// `src/scene.rs:749-758`), and the SVG element draws the icon's alpha
-/// mask in its text colour (`src/svg_renderer.rs:241-250`,
-/// `src/window.rs:5328`, `:5353`), so a spinning icon's own colours are
+/// mask in its text colour (`src/svg_renderer.rs:299-308`,
+/// `src/window.rs:5864`, `:5889`), so a spinning icon's own colours are
 /// lost. Frames play at the indicator's own frame duration, a spinning icon
 /// turns at its own speed, and under reduced motion the first frame stands
 /// still. Name the set with [`icon_set`](Self::icon_set) and, for a

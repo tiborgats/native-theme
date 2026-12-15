@@ -4,8 +4,8 @@
 //! the size the builder of its name returns. The rules they follow are
 //! [`crate::geometry`]'s module doc's.
 //!
-//! Upstream citations in this module are verified against gpui-component 0.9.1,
-//! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.0.0,
+//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
 
 use gpui::{BoxShadow, FontWeight, Hsla, Pixels, StyleRefinement, Styled, px, relative};
 use gpui_component::Size;
@@ -36,8 +36,8 @@ pub(crate) struct Font<'a> {
 /// its place.
 ///
 /// The line height goes wherever a text size does: gpui's own default is the
-/// golden ratio (gpui-pre `src/style.rs:494`), which upstream leaves in place
-/// on most text it sets (`src/tooltip.rs:114-137`, `src/status_bar.rs:86-96`)
+/// golden ratio (gpui `src/style.rs:494`), which upstream leaves in place
+/// on most text it sets (`src/tooltip.rs:115-145`, `src/status_bar.rs:94-105`)
 /// and replaces with `relative(1.25)` on a dialog title before the caller's
 /// refinement (`src/dialog/title.rs:44` → `:45`), so wrapped text would
 /// otherwise be spaced by a metric of gpui's or upstream's own.
@@ -108,7 +108,7 @@ pub(crate) fn padding(
 /// [`text`] sets, or [`line_height_of`] where no text size is: each
 /// receiving widget takes the refinement after its own line height
 /// (`button/button.rs:827` → `:828`, `input/input.rs:935` → `:958`) or sets
-/// none (`list/list_item.rs:198-209`, `select.rs:569-580`,
+/// none (`list/list_item.rs:199-211`, `select.rs:565-576`,
 /// `combobox.rs:1027-1044`), so the platform's wins. `stated` is the control's
 /// height at a text-scaling factor of 1 or less; above 1 it is its minimum
 /// and the height is automatic, so layout grows the control around its drawn
@@ -338,7 +338,7 @@ pub(crate) fn tooltip_content_from(
 }
 
 /// Upstream's horizontal tooltip padding, `px_2` (`src/tooltip.rs:129`), in
-/// rem: gpui's spacing suffix `2` is `rems(0.5)` (gpui-pre-macros
+/// rem: gpui's spacing suffix `2` is `rems(0.5)` (gpui-macros
 /// `src/styles.rs:949-950`).
 const TOOLTIP_UPSTREAM_PX_REM: f32 = 0.5;
 
@@ -2341,7 +2341,7 @@ mod tests {
     /// disabled state on a child afterwards, an open accordion title with
     /// `foreground` and no disabled colour at all, and it labels the title
     /// bar, a dialog's title and a toolbar with nothing at all
-    /// (`title_bar.rs:332-349`, `dialog/title.rs:39-46`,
+    /// (`title_bar.rs:493-525`, `dialog/title.rs:39-46`,
     /// `toolbar.rs:243-257`) -- so where a theme states a colour of its own
     /// for one of them, the element is painted with it instead of silently
     /// keeping the window's.
@@ -2379,9 +2379,9 @@ mod tests {
             // The same mechanism, upstream's `foreground` one refinement
             // earlier and its disabled colour on a child afterwards:
             // `list/list_item.rs:207` -> `:211`, `radio.rs:229` -> `:240`
-            // (child muted at `:275-276`) and `select.rs:573` -> `:580`
+            // (child muted at `:275-276`) and `select.rs:569` -> `:576`
             // (through `input_style`, `input/input.rs:218`; the title child
-            // re-mutes at `select.rs:511-513`).
+            // re-mutes at `select.rs:496-498`).
             assert_eq!(
                 crate::geometry::list_item(&r)?.text.color,
                 ink(
@@ -2407,7 +2407,7 @@ mod tests {
                 "{at}: select text"
             );
             // Upstream sets no colour on the bar at all
-            // (`title_bar.rs:332-349`), so the route is open and nothing
+            // (`title_bar.rs:493-525`), so the route is open and nothing
             // is displaced.
             assert_eq!(
                 crate::geometry::title_bar(&r)?.text.color,
@@ -2486,8 +2486,8 @@ mod tests {
     /// element the refinement lands on. A `Checkbox::label` sits in a wrapper
     /// that sets `foreground` itself (`checkbox.rs:406-411`), so a carried
     /// colour never reaches it; and both widgets apply their disabled colour
-    /// *before* the refinement (`checkbox.rs:263-267`, and
-    /// `input_style(disabled, ..)` at `input/input.rs:209-213` feeding
+    /// *before* the refinement (`checkbox.rs:316-320`, and
+    /// `input_style(disabled, ..)` at `input/input.rs:212-216` feeding
     /// `combobox.rs:1037` -> `:1044`, whose selected-title branch `:617-623` sets
     /// no colour to re-mute with), so a carried colour would displace it.
     ///
@@ -2513,7 +2513,7 @@ mod tests {
                 "{at}: geometry::checkbox set a text colour; upstream's \
                  label wrapper paints `foreground` itself \
                  (checkbox.rs:406-411) so it cannot arrive, and the \
-                 disabled hook (checkbox.rs:263-267) would take it instead \
+                 disabled hook (checkbox.rs:316-320) would take it instead \
                  of `muted_foreground`"
             );
             assert_eq!(
@@ -2528,10 +2528,10 @@ mod tests {
                 Some(checkbox_ink),
                 window,
                 "{at}: this preset states a checkbox label text colour \
-                 that gpui-component 0.9.1 gives no route for \
-                 (checkbox.rs:342-347) -- record it as a Tier U candidate; \
+                 that gpui-component gives no route for \
+                 (checkbox.rs:406-411) -- record it as a Tier U candidate; \
                  do NOT carry it in the builder, it would displace the \
-                 disabled colour (checkbox.rs:263-267)"
+                 disabled colour (checkbox.rs:316-320)"
             );
             if STATED_COMBO_TEXT.contains(&at.as_str()) {
                 assert_ne!(
@@ -2546,7 +2546,7 @@ mod tests {
                     Some(combo_ink),
                     window,
                     "{at}: this preset states a combo box text colour that \
-                     gpui-component 0.9.1 gives no route for \
+                     gpui-component gives no route for \
                      (combobox.rs:1037 -> :1044) -- record it as a Tier U \
                      candidate; do NOT carry it in the builder, it would \
                      displace the disabled colour (input/input.rs:212-216)"

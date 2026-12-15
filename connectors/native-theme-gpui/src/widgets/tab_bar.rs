@@ -18,7 +18,7 @@ use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
 /// A tab's side padding where `tab.tab(NONE).padding` states none:
-/// gpui-component's for a tab at the default `Size` (tab/tab.rs:112-118,
+/// gpui-component's for a tab at the default `Size` (tab/tab.rs:118-124,
 /// `TabVariant::inner_paddings`).
 const TAB_PADDING: f32 = 12.;
 
@@ -66,7 +66,7 @@ pub struct TabLook {
     pub padding_bottom: Option<Pixels>,
     /// `tab.item_gap`: the space between neighbouring tabs; where the theme
     /// states none, gpui-component's for its `TabVariant::Tab`, none
-    /// (tab/tab_bar.rs:385-388).
+    /// (tab/tab_bar.rs:406-409).
     pub gap: Pixels,
     /// The line that marks the selected tab, where the theme states its
     /// colour, width and side.
@@ -113,14 +113,14 @@ pub(crate) struct FlareQuad {
 /// edge. The outline is painted after the fill and over it, so what shows is
 /// the square less the quarter disc of radius `r` in the fill and the band
 /// in the outline. The fill reaches under the band, not only to `r`, because
-/// gpui snaps each quad's bounds and border width to device pixels but not
-/// its corner radius (gpui-pre `src/window.rs:4934-4946`, `snap_bounds`,
-/// `snap_border_widths`): two annuli that only met at `r` would part along
-/// the curve at a fractional scale, while the overlap stays closed at any.
-/// At the square's top the band covers the side edge's own column, so the
-/// two are one line; below it, the fill covers the side edge's foot. Each
-/// square is the quads' content mask, which gpui widens to whole device
-/// pixels (`snapped_content_mask`, `cover_bounds`, `:3548-3567`). The fills
+/// gpui snaps each quad's bounds and border width to device pixels and only scales its corner
+/// radius (gpui `src/window.rs:5493-5506`); GPUI Fast clamps a radius that fits the quad to the
+/// snapped size without rounding it (gpui-fast `src/window.rs:4127-4144`, called at `:5655`):
+/// two annuli that only met at `r` would part along the curve at a fractional scale, while the
+/// overlap stays closed at any. At the square's top the band covers the side edge's own column,
+/// so the two are one line; below it, the fill covers the side edge's foot. Each square is the
+/// quads' content mask, which gpui widens to whole device pixels (gpui `src/window.rs:4044-4073`,
+/// `cover_bounds`; gpui-fast `src/window.rs:4150-4180`). The fills
 /// come first, then the outlines.
 pub(crate) fn flare_quads(tab: Bounds<Pixels>, look: &TabLook) -> Vec<FlareQuad> {
     let Some(r) = look.outward_radius else {
@@ -198,7 +198,7 @@ pub struct TabIndicator {
 
 /// The space between tabs where `tab.item_gap` is unstated: gpui-component
 /// lays the tabs of its default variant, `TabVariant::Tab`, with no gap
-/// (tab/tab_bar.rs:385-388).
+/// (tab/tab_bar.rs:406-409).
 const TAB_GAP: f32 = 0.;
 
 /// A stated side, `None` where it is unstated, or `Err` where it is not a
@@ -481,9 +481,9 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// ([`track_scroll`](Self::track_scroll)), or wrap onto a further row with
 /// [`wrap`](Self::wrap); a [`suffix`](Self::suffix) follows them. A vertical
 /// mouse wheel scrolls them sideways too: gpui turns it so on a row that
-/// scrolls on one axis alone (gpui-pre `src/elements/div.rs:3415-3423`), as
+/// scrolls on one axis alone (gpui `src/elements/div.rs:3478-3486`), as
 /// gpui-component 0.9.1's `TabBar`, whose row locks its axis, does by a wheel
-/// mask (`tab/tab_bar.rs:723`, `:729`).
+/// mask (`tab/tab_bar.rs:691`, `:697`).
 ///
 /// The focus is gpui-base's `Tabs` list's, one tab stop that Tab enters on
 /// the selected tab. A left click on an enabled tab activates and focuses
@@ -594,7 +594,7 @@ impl TabBar {
     /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
     /// click reveals nothing. A change of the selection, the tabs or the
     /// layout scrolls nothing, as in gpui-component's `TabBar::track_scroll`
-    /// (tab/tab_bar.rs:138-142); use `handle` to reveal a tab otherwise.
+    /// (tab/tab_bar.rs:143-147); use `handle` to reveal a tab otherwise.
     #[must_use]
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.scroll = Some(handle.clone());
@@ -649,7 +649,7 @@ impl RenderOnce for TabBar {
             return self.fallback();
         };
         // Without a tracked handle the bar keeps one, to reveal a clicked
-        // tab, as gpui-component's does (tab/tab_bar.rs:462-470).
+        // tab, as gpui-component's does (tab/tab_bar.rs:484-492).
         let scroll = self.scroll.clone().unwrap_or_else(|| {
             window
                 .use_keyed_state(format!("{}-scroll", self.id), cx, |_, _| {
@@ -916,7 +916,7 @@ impl RenderOnce for TabBar {
                 }
             })
             // Room for the end tabs' flares, inside the row's clip, as
-            // gpui-component pads its Folder row (tab/tab_bar.rs:718-719).
+            // gpui-component pads its Folder row (tab/tab_bar.rs:783-784).
             .when_some(outward, |row, r| row.pl(r).pr(r))
             .gap(look.gap)
             .track_scroll(&scroll)

@@ -20,15 +20,15 @@ use crate::{
 
 /// The alpha of the thumb's outline, which `SliderWidget` does not state:
 /// gpui-component's own, its fill colour at half alpha round the thumb
-/// (slider.rs:224-227).
+/// (slider.rs:268-271).
 const THUMB_OUTLINE_ALPHA: f32 = 0.5;
 
 /// The outline's width inside the thumb: gpui-component's `p(px(1.))`
-/// (slider.rs:227).
+/// (slider.rs:271).
 const THUMB_OUTLINE_WIDTH: Pixels = gpui::px(1.);
 
 /// The length of a vertical slider, which `SliderWidget` does not state:
-/// gpui-component's own, `h(px(120.))` (slider.rs:279).
+/// gpui-component's own, `h(px(120.))` (slider.rs:336).
 const VERTICAL_LENGTH: Pixels = gpui::px(120.);
 
 /// The group name the thumb's hover style listens to.
@@ -56,7 +56,7 @@ pub struct SliderLook {
     /// hover is stated, where the slider is enabled.
     pub hover_thumb: Option<Hsla>,
     /// The thumb's outline, which the model does not state: gpui-component's
-    /// fill colour at half alpha (gpui-component's, slider.rs:224-227).
+    /// fill colour at half alpha (gpui-component's, slider.rs:268-271).
     pub outline: Hsla,
     /// The whole control's opacity: `slider.disabled_opacity` when disabled,
     /// on top of the disabled colours (docs/platform-facts.md §2.1.6), else 1.
@@ -325,10 +325,10 @@ struct SliderReads {
 ///
 /// A range state (`SliderState::default_value(20.0..80.0)`) draws a thumb at
 /// each end and the fill between them, as gpui-component's slider does
-/// (slider.rs:157-164, :316-319): a press moves the nearer thumb, as
+/// (gpui-component 0.8.1 slider.rs:157-164, :316-319): a press moves the nearer thumb, as
 /// gpui-base picks it, and the keys move the end, which stops at the start.
 /// The start moves by pointer only: a screen reader is told the range's end
-/// alone, as gpui-base's slider reports it (slider.rs:618), and AccessKit's
+/// alone, as gpui-base's slider reports it (slider.rs:793), and AccessKit's
 /// Increment and Decrement step the end.
 ///
 /// Where the theme states `slider.thumb(NONE).stroke.width`, a thumb takes
@@ -430,7 +430,7 @@ impl Styled for Slider {
 
 /// The value a key moves `state` to, if the key is one the slider answers: a
 /// range's end, with its start as it was, the end kept from passing the
-/// start, as a pointer keeps it (gpui-base slider.rs:392-396). Left and Right
+/// start, as a pointer keeps it (gpui-base slider.rs:481-485). Left and Right
 /// swap where `mirrored`, a horizontal slider in a right-to-left layout.
 fn stepped(state: &SliderState, key: &str, mirrored: bool) -> Option<SliderValue> {
     let (min, max) = (state.min_value(), state.max_value());
@@ -565,7 +565,7 @@ impl RenderOnce for Slider {
                 percentage.end.clamp(0., 1.),
             )
         };
-        // gpui-base's slider's id (slider.rs:611), under which gpui-kit's
+        // gpui-base's slider's id (slider.rs:786), under which gpui-kit's
         // test API finds gpui-component's slider, so one query finds either.
         let id = ElementId::from(("slider", entity_id));
         let focus_handle = window
@@ -590,7 +590,7 @@ impl RenderOnce for Slider {
         let radius = px(f32::from(look.thumb) / 2.);
         let beyond = px(-f32::from(radius));
         // The rail is a pill unless the theme squares its corners
-        // (slider.rs:182); `slider.track`'s corners are not read.
+        // (slider.rs:214); `slider.track`'s corners are not read.
         let pill = cx.theme().radius_full();
 
         // The end thumb, the one the keys move, draws the focus ring.

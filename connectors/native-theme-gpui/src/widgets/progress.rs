@@ -24,12 +24,12 @@ const LOADING_PERIOD: Duration = Duration::from_secs(1);
 
 /// How far in from either end of the track a still indeterminate fill
 /// stands under reduced motion: gpui-component's `relative(0.325)`
-/// (progress/progress.rs:167-168).
+/// (progress/progress.rs:174-175).
 const LOADING_STILL_INSET: f32 = 0.325;
 
 /// Where an indeterminate bar's fill lies at `delta` of its sweep, as the
 /// fractions of the track left before its start and after its end:
-/// gpui-component's `progress-loading` motion (progress/progress.rs:158-162),
+/// gpui-component's `progress-loading` motion (progress/progress.rs:161-168),
 /// the end running out over the whole turn, `ease_in_out(1 − delta)` short of
 /// the track's end, and the start following over its second half,
 /// `ease_in_out((delta − 0.5) / 0.5)` from the track's start.
@@ -241,7 +241,7 @@ impl RenderOnce for ProgressBar {
                     .as_ref()
                     .map(|o| part_bounds(Part::Fill, o, px(0.))),
             );
-        // As gpui-component lays its indicator out (progress/progress.rs:153-173):
+        // As gpui-component lays its indicator out (progress/progress.rs:156-180):
         // sweeping from the start edge, still in the middle under reduced
         // motion, or as wide as the value from the start edge.
         let indicator = if loading && !cx.reduce_motion() {
@@ -308,7 +308,7 @@ impl RenderOnce for ProgressBar {
 mod tests {
     use super::*;
 
-    /// gpui-component's sweep (progress/progress.rs:158-162): the fill grows
+    /// gpui-component's sweep (progress/progress.rs:161-168): the fill grows
     /// from the track's start over the first half turn, then its start runs
     /// after its end, and the turn ends with the fill gone at the far end.
     #[test]

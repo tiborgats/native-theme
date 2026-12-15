@@ -8,8 +8,8 @@
 //! rebuild also carries 0.7.0's plot theme (`:483`), which this module leaves
 //! as upstream projects it.
 //!
-//! Upstream citations in this module are verified against gpui-component 0.9.1,
-//! gpui-base 0.9.1 and gpui-pre 0.3.12.
+//! Upstream citations in this module are verified against gpui-component 1.0.0,
+//! gpui-base 1.0.0 and gpui 0.3.0.
 
 use gpui::{App, Hsla, Pixels, px};
 use gpui_base::{ResizableTheme, Theme as BaseTheme};
@@ -36,7 +36,7 @@ pub struct ScrollbarGeometry {
     pub thumb_width: Pixels,
     /// `((track_width − thumb_width) / 2).max(0)`: centres the thumb, which
     /// gpui-base anchors `inset` from the track's outer edge
-    /// (gpui-base `src/scrollbar.rs:1214-1245`, painted at `:1525-1550`: 0.6.4
+    /// (gpui-base `src/scrollbar.rs:1282-1332`, painted at `:1605-1639`: 0.6.4
     /// moved the arithmetic into a private `ThumbGeometry`, which subtracts
     /// `2 × inset` from the thumb length and clamps the inset to half of it).
     /// [`scrollbar_styles`] therefore passes `min_thumb_length + 2 × inset` as

@@ -4,9 +4,9 @@
 //! gpui-component builds its checkbox, radio, switch, slider, progress bar and
 //! spinner from sizes and alpha blends of its own, which no `ThemeColor` field
 //! or `StyleRefinement` reaches: the indicator in rems per `Size`
-//! (`checkbox.rs:230-235`), the switch's track and thumb in pixels
-//! (`switch.rs:195-204`), the slider's rail as its fill at 0.2
-//! (`slider.rs:301`), the progress bar's track likewise
+//! (`checkbox.rs:279-287`), the switch's track and thumb in pixels
+//! (`switch.rs:207-216`), the slider's rail as its fill at 0.2
+//! (`slider.rs:358`), the progress bar's track likewise
 //! (`progress/progress.rs:142`), and the spinner as a turning icon
 //! (`spinner.rs:25`). The controls here are built the way gpui-component
 //! builds its own -- on gpui-base's headless primitives, which own
@@ -44,11 +44,11 @@
 //! * a size the theme does not state keeps gpui-component's own value, named
 //!   as a constant with its upstream line.
 //!
-//! Upstream citations are verified against gpui-component 0.9.1, gpui-base
-//! 0.9.1 and gpui-pre 0.3.12, unless a citation names another version.
+//! Upstream citations are verified against gpui-component 1.0.0, gpui-base
+//! 1.0.0 and gpui 0.3.0, unless a citation names another version.
 
 /// `IntoElement` for a `RenderOnce` widget, as gpui's `#[derive(IntoElement)]`
-/// writes it (gpui-pre-macros `derive_into_element.rs`). Written out, so the
+/// writes it (gpui-macros `derive_into_element.rs`). Written out, so the
 /// impl does not rest on the derive's path rewriting: the derive turns its
 /// `gpui::` paths into `gpui_kit::` whenever the manifest names gpui-kit
 /// (`gpui_pre_facade_paths.rs`).
@@ -311,7 +311,7 @@ fn color(rgba: Rgba) -> Hsla {
 /// nothing (as upstream's `focus_ring`), which puts its edges at the border
 /// widths the element states, plus the offset, outside; an unstated border
 /// width or radius is none, as gpui lays it out (upstream reads them the same
-/// way, `src/styled.rs:197-221`). The same geometry as the iced connector's
+/// way, `src/styled.rs:199-223`). The same geometry as the iced connector's
 /// `focus_ring::RingLook::quad` and the egui connector's `paint_focus_ring`
 /// (`connectors/native-theme-iced/src/focus_ring.rs`,
 /// `connectors/native-theme-egui/src/plugin.rs`).
@@ -756,7 +756,7 @@ fn focus_followed_key(key: impl Into<ElementId>, window: &mut Window, cx: &mut A
 /// then faded by `opacity` over `ground`. A platform that dims a disabled
 /// control by opacity fades the finished control as a whole
 /// (docs/platform-facts.md §2.1.6: libadwaita's `filter: Opacity(..)`),
-/// where gpui fades each quad on its own (gpui-pre src/window.rs:5496-5504,
+/// where gpui fades each quad on its own (gpui src/window.rs:5496-5504,
 /// `paint_quad`), which would show a faded part through another.
 fn faded(ground: Hsla, under: Hsla, colour: Hsla, opacity: f32) -> Hsla {
     over(ground, over(under, colour).opacity(opacity))
@@ -864,7 +864,7 @@ enum OwnTrigger {
     /// A focus that followed a key press: its tab, ringed in `focus_visible`
     /// (gpui-component 0.13.0 tab/tab.rs:963), and since 0.13.0 its check box,
     /// radio and switch, which ring only while the last input was the keyboard
-    /// (styled.rs:255-257, `is_focus_visible`; checkbox.rs:300, radio.rs:194,
+    /// (styled.rs:257-259, `is_focus_visible`; checkbox.rs:300, radio.rs:194,
     /// switch.rs:191).
     KeyboardOnly,
 }

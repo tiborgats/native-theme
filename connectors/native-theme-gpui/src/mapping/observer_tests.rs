@@ -1395,7 +1395,7 @@ fn a_mode_switch_keeps_the_applied_variants_blink(cx: &mut TestAppContext) {
 /// mode shows upstream's built-in palette, not the earlier theme's. The
 /// unstored config is `ThemeConfig::default()`, a light one: a change to
 /// an unstored dark mode keeps the window light (gpui-component
-/// src/theme/schema.rs:1129), as the `apply` doc says.
+/// src/theme/schema.rs:1134), as the `apply` doc says.
 #[gpui::test]
 fn a_one_variant_apply_of_another_theme_drops_the_earlier_themes_other_mode(
     cx: &mut TestAppContext,

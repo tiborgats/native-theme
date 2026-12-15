@@ -7,8 +7,8 @@
 //! fields; the remaining ones are derived via shade generation, blending, or
 //! fallback logic that mirrors gpui-component's own `apply_config` derivation.
 //!
-//! Upstream citations in this module are verified against gpui-component 0.9.1,
-//! gpui-base 0.9.1 and gpui-pre 0.3.12, but where one names its version.
+//! Upstream citations in this module are verified against gpui-component 1.0.0,
+//! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
 use gpui::Hsla;
 use gpui_component::theme::{Theme, ThemeColor, ThemeToken};
 
@@ -40,7 +40,7 @@ pub(crate) fn channels_to_hsla([r, g, b, a]: [f32; 4]) -> Hsla {
 ///
 /// Where `base` or `layer` is opaque this is `Hsla::blend` bit for bit (the
 /// same products, added in the same order, and `a` is exactly 1); `blend`
-/// keeps the base's alpha instead (gpui-pre `src/color.rs:58-71`, reached
+/// keeps the base's alpha instead (gpui `src/color.rs:58-71`, reached
 /// through `:580-593`), which a translucent layer over a translucent base
 /// shows.
 pub(crate) fn over(base: Hsla, layer: Hsla) -> Hsla {
@@ -59,7 +59,7 @@ pub(crate) fn over(base: Hsla, layer: Hsla) -> Hsla {
 }
 
 /// Convert an `Hsla` colour to a hex string: `#rrggbb` when opaque, `#rrggbbaa`
-/// when the alpha is below 1 (gpui parses both, gpui-pre
+/// when the alpha is below 1 (gpui parses both, gpui
 /// `src/color.rs:224-262`). Alpha is quantised to 8 bits like the channels.
 pub(crate) fn hsla_to_hex(c: Hsla) -> String {
     let rgba: gpui::Rgba = c.into();
@@ -523,7 +523,7 @@ fn assign_tab_sidebar(tc: &mut ThemeColor, c: &ResolvedColors) {
     tc.tab_active_foreground = c.tab_active_fg;
     tc.tab_bar = c.tab_bar_bg;
     // The track a `TabBar` paints for its `Segmented` variant
-    // (`tab/tab_bar.rs:410`). `SegmentedControlWidget` is the model's widget
+    // (`tab/tab_bar.rs:431`). `SegmentedControlWidget` is the model's widget
     // for exactly this control, so the token takes its track's fill,
     // `segmented_control.track(NONE).fill` (Issue 42). The active segment is not
     // reachable: upstream fills it with `tokens.background`

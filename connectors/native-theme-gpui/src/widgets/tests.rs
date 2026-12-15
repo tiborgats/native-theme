@@ -1063,7 +1063,7 @@ fn recording_resolver(cx: &mut VisualTestContext) -> Rc<RefCell<Vec<String>>> {
 /// Where the theme states no check-mark stroke, the connector draws
 /// gpui-component's check glyph by its asset path, and asks the
 /// application's icon resolver for it first, as gpui-component's check box
-/// does (gpui-component checkbox.rs:220-222). A stroked mark asks nothing.
+/// does (gpui-component checkbox.rs:254-256). A stroked mark asks nothing.
 #[gpui::test]
 fn the_check_mark_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     use gpui_component::{IconName, IconNamed as _};
@@ -2340,7 +2340,7 @@ fn a_clicked_half_hidden_tab_scrolls_into_view(cx: &mut TestAppContext) {
 
 /// M6-26: a tracked handle is the one the bar scrolls; a change of the
 /// selection scrolls nothing, as gpui-component's `TabBar::track_scroll`
-/// says (tab/tab_bar.rs:138-142).
+/// says (tab/tab_bar.rs:143-147).
 #[gpui::test]
 fn a_tracked_tab_bar_scrolls_its_handle_on_a_click_only(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
@@ -2909,7 +2909,7 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
     let first = fill_after(cx, 0);
     assert_eq!(first.size.height, bar.size.height, "the track's height");
     // Frames 20 ms apart on the test clock until one lays the fill out
-    // elsewhere: the sweep takes a second (progress/progress.rs:157), so 100
+    // elsewhere: the sweep takes a second (progress/progress.rs:160), so 100
     // frames, 2 s, cover two turns.
     let moved = (0..100).any(|_| fill_after(cx, 20) != first);
     assert!(moved, "the fill moves");
@@ -2917,7 +2917,7 @@ fn a_loading_progress_bar_sweeps_its_fill_in_the_theme(cx: &mut TestAppContext) 
 
 /// M6-28: under reduced motion the loading fill stands still in the middle,
 /// gpui-component's `left(relative(0.325)).right(relative(0.325))`
-/// (progress/progress.rs:166-169).
+/// (progress/progress.rs:173-176).
 #[gpui::test]
 fn a_loading_progress_bar_stands_still_under_reduced_motion(cx: &mut TestAppContext) {
     let (cx, look) = loading_window(cx);
@@ -3352,7 +3352,7 @@ fn a_themed_slider_registers_for_gpui_kits_test_api(cx: &mut TestAppContext) {
 }
 
 /// G3 T7: a themed slider announces its `accessibility_label`, as
-/// gpui-component's does (slider.rs:126-130, :269-273), and no name without
+/// gpui-component's does (slider.rs:146-150, :329-330), and no name without
 /// one.
 #[gpui::test]
 fn a_slider_announces_its_accessibility_label(cx: &mut TestAppContext) {
@@ -3375,7 +3375,7 @@ fn a_slider_announces_its_accessibility_label(cx: &mut TestAppContext) {
 }
 
 /// G3 T7: a disabled themed slider's node is disabled, as gpui-base marks
-/// its own slider's (a11y_disabled.rs:143-148, slider.rs:662); an enabled
+/// its own slider's (a11y_disabled.rs:135-140, slider.rs:856); an enabled
 /// one's is not.
 #[gpui::test]
 fn a_disabled_slider_reports_itself_disabled(cx: &mut TestAppContext) {
@@ -3398,7 +3398,7 @@ fn a_disabled_slider_reports_itself_disabled(cx: &mut TestAppContext) {
 
 /// G3 T7: without a native theme the slider passes its label and its
 /// disabled state on to gpui-component's, whose gpui-base slider registers
-/// them for gpui-kit's test API (gpui-base slider.rs:610-612,
+/// them for gpui-kit's test API (gpui-base slider.rs:785-787,
 /// test_support.rs:525-537).
 #[gpui::test]
 fn without_a_native_theme_a_slider_passes_on_its_label_and_disabled_state(cx: &mut TestAppContext) {
@@ -4164,7 +4164,7 @@ fn range_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Entity<Slid
 }
 
 /// M6-20: a range state draws a thumb at each end, the fill between them,
-/// as gpui-component's slider draws one (slider.rs:157-164, :316-319).
+/// as gpui-component's slider drew one (gpui-component 0.8.1 slider.rs:157-164, :316-319).
 #[gpui::test]
 fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
     let (cx, state) = range_window(cx);
@@ -4189,7 +4189,7 @@ fn a_range_slider_draws_a_thumb_at_each_end(cx: &mut TestAppContext) {
 
 /// M6-20: the start of a range moves by pointer: a press on the rail nearer
 /// the start moves the start, as gpui-base picks the nearer thumb
-/// (slider.rs:795-807), and the start thumb follows; dragging that thumb
+/// (slider.rs:984-996), and the start thumb follows; dragging that thumb
 /// moves the start, not the end.
 #[gpui::test]
 fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
@@ -4233,7 +4233,7 @@ fn a_range_slider_moves_its_start_by_pointer(cx: &mut TestAppContext) {
 
 /// M6-20: the keys move a range's end and keep its start, where a key turned
 /// `Range(20, 80)` into `Single(81)`; the end never passes the start, as a
-/// pointer keeps it (gpui-base slider.rs:392-396).
+/// pointer keeps it (gpui-base slider.rs:481-485).
 #[gpui::test]
 fn a_range_slider_keeps_its_range_on_the_keys(cx: &mut TestAppContext) {
     use gpui_base::slider::SliderValue;
@@ -4251,7 +4251,7 @@ fn a_range_slider_keeps_its_range_on_the_keys(cx: &mut TestAppContext) {
 }
 
 /// M6-20: along the vertical axis the rail stands up the widget, its minimum
-/// at the bottom, as gpui-base maps the pointer (slider.rs:381-385), and the
+/// at the bottom, as gpui-base maps the pointer (slider.rs:567-575), and the
 /// thumb travels it.
 #[gpui::test]
 fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {

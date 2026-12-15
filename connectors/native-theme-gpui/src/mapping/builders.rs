@@ -510,7 +510,7 @@ pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 
 /// [`super::geometry::dialog`]: the panel's sizes where stated, and its
 /// edge's colour and width (0.8.0 spec §10, rule 2: none is 0 wide), on every
-/// side, where upstream draws one (`src/dialog/dialog.rs:790`, `border_1`).
+/// side, where upstream draws one (`src/dialog/dialog.rs:840`, `border_1`).
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.dialog.panel;
     Ok(geometry::dialog_from(&geometry::DialogFrame {

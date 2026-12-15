@@ -654,8 +654,8 @@ pub(crate) fn apply_inner(
     // `Theme::global_mut` and `sync_base`, which refresh nothing -- upstream
     // leaves the refresh to such a caller (gpui-component
     // src/theme/mod.rs:497-498), where its own `Theme::change` refreshes every
-    // window (`:365`) -- and `refresh_windows` schedules every window (gpui-pre
-    // src/app.rs:1420).
+    // window (`:365`) -- and `refresh_windows` schedules every window (gpui
+    // src/app.rs:1533).
     cx.refresh_windows();
 }
 
@@ -733,7 +733,7 @@ fn handles_hold_native_values(cx: &App) -> bool {
 /// `ThemeConfigColors` keeps them private (gpui-component
 /// `src/theme/schema.rs:660-694`), so the config `apply` installs for a variant
 /// cannot carry them; every `Theme::change` / `sync_system_appearance` resets
-/// them to `ThemeColor::dark()` / `light()` (`:708-716`, `:1097-1101`) and
+/// them to `ThemeColor::dark()` / `light()` (`:708-716`, `:1102-1106`) and
 /// ends in `sync_base` (`theme/mod.rs:364`), whose `cx.set_global` of
 /// `gpui_base::Theme` (`:502-507`) is the one write of it; its notification
 /// reaches the base-theme observer. Writes only when a field differs; the
@@ -819,7 +819,7 @@ fn restore_capped_colors(cx: &mut App) -> bool {
 /// pending mark is removed (`:2292-2297`): the observer's writes yield exactly one
 /// further delivery, which finds nothing to restore and is absorbed.
 ///
-/// The subscription activates through a deferred effect (`src/app.rs:2602-2615`)
+/// The subscription activates through a deferred effect (gpui `src/app.rs:2865-2878`)
 /// at the end of the flush that follows this call, so a base-theme write made by
 /// other code in the same update as the first `apply` (a
 /// `Theme::sync_system_appearance` right after it) would stand until the next

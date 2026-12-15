@@ -77,7 +77,7 @@ pub fn bordered_button(r: &ResolvedTheme, cx: &App) -> Mapped<Option<ButtonCusto
 /// without it upstream mixes that colour toward transparent into the
 /// button's fill at rest (gpui-component 0.10.0 `button/button.rs:1044`) and
 /// lays out no border width for a custom variant (0.10.0
-/// `button/button.rs:755-760`), so the button is tinted at rest and no edge
+/// `button/button.rs:727-732`), so the button is tinted at rest and no edge
 /// shows under the pointer. The caller pads the Button with
 /// `button.body(NONE)`'s padding, which that builder assumes, and then
 /// refines it with the builder.
@@ -164,7 +164,7 @@ fn own_toolbar_states(cx: &App) -> ToolbarButtonStates {
 /// the two apart, the pressed label differs.
 ///
 /// The variant's own rest fill is a fifth of its `color` (0.10.0
-/// `button/button.rs:1093`), so an enabled Button takes
+/// `button/button.rs:1044`), so an enabled Button takes
 /// [`geometry::default_button_rest`](super::geometry::default_button_rest),
 /// the theme's fill and frame, after
 /// [`geometry::button`](super::geometry::button). A disabled one takes

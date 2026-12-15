@@ -8,8 +8,8 @@
 //! `painted_underlines()`. On GPUI Fast `painted_quads()` (gpui-fast 0.1.15
 //! src/window.rs:3139) reads the scene's own quads only, and since 0.1.10
 //! what a rounded overflow clip holds is painted into a clip-group
-//! `LayerFrame` instead (src/fast/rounded_clip_scene.rs:1-10, :60-75), so
-//! these read `painted_scene()` (src/fast/rounded_clip.rs:232-237) and the
+//! `LayerFrame` instead (src/fast/rounded_clip_scene.rs:1-10, :79-96), so
+//! these read `painted_scene()` (src/fast/rounded_clip.rs:266-271) and the
 //! scene of every frame with `tile_size == 0` (src/fast/layers/scene.rs:80-93,
 //! `LayerContent::scene` :186), clip groups inside clip groups included.
 //! Tiled frames, the composited scroll layers, are not followed: every clip
