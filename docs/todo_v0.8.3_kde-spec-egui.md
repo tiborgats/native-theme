@@ -414,9 +414,12 @@ pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer],
 `inset` picks the inner layers, which are painted over the fill, or the outer ones, painted under it.
 
 - **An outset layer is a mesh of our own** (`Shape::Mesh`, coloured vertices). Its inner ring of vertices is the part's outline,
-  the next rings lie outside it, out to three sigma. So nothing is painted inside the part. Each vertex has the colour the
-  Gaussian's formula gives at its place: along one axis in closed form, across the rounded corners summed. The rings stand closer
-  than 0.18 sigma, which keeps the straight line between two vertices within a quarter of 1/255. A negative spread (K3: -2, K6:
+  the next rings lie outside it, out to three sigma beyond the shadow's own box (the part moved by the offset and grown by the
+  spread), not beyond the part. So nothing is painted inside the part. Each vertex has the colour the
+  Gaussian's formula gives at its place: along one axis in closed form, across the rounded corners summed. The rings stand
+  0.09 sigma apart: T2 measured 0.18 sigma at up to 1.12/255 (the mesh alone 0.26 to 0.39 steps off, the vertices' and the
+  pixel's 8 bits adding the rest) and 0.09 sigma at most 0.97/255 (O2). Along the straight sides the vertices may stand
+  farther apart than the rings, as the colour does not change along them. A negative spread (K3: -2, K6:
   -3) and a fractional offset (K8: 0.71) need nothing more, as only the formula changes.
 - **A layer without blur** is the band between the part's outline and the moved, grown box, with epaint's 1 px soft edge.
 - **An inner layer** is the same mesh, inwards. Meshes are kept by size, corners and layers, so a still window computes none.
