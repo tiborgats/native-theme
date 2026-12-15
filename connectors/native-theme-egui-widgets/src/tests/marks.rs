@@ -424,6 +424,63 @@ fn the_check_box_paints_the_themes_mark() {
     assert!(visible_line(&shapes), "egui's own mark: {shapes:?}");
 }
 
+/// Between half checked and checked Breeze starts no animation (`drawIndicatorCheckBoxPrimitive`
+/// animates only from unchecked; measured 2026-12-15, `prep/all-lanes-keys-and-marks.md` item 2):
+/// under kde-breeze, in the first pass after the box goes from half checked to checked, K36 is
+/// drawn whole and at full strength, as at rest; and back, K37's three squares at once.
+#[test]
+fn between_half_checked_and_checked_the_mark_changes_at_once() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let pass = |time: f64, indeterminate: bool| {
+        let add = |ui: &mut egui::Ui| {
+            let mut value = true;
+            ui.add(CheckBox::new(&mut value, "Check").indeterminate(indeterminate))
+        };
+        let (out, r) = response(&ctx, at(time), add);
+        (flat(&out.shapes), r)
+    };
+    let _ = pass(0.0, false);
+    let (rest, _) = pass(0.5, false);
+    let mesh_of = |shapes: &[egui::Shape]| {
+        shapes.iter().find_map(|s| match s {
+            egui::Shape::Mesh(m) => Some((**m).clone()),
+            _ => None,
+        })
+    };
+    let whole = mesh_of(&rest).expect("K36 at rest");
+    let squares = |shapes: &[egui::Shape], mark: egui::Rect| {
+        shapes
+            .iter()
+            .filter(|s| {
+                matches!(s, egui::Shape::Rect(r) if r.round_to_pixels == Some(false)
+                && mark.contains_rect(r.rect))
+            })
+            .count()
+    };
+    let (half, response) = pass(1.0, true);
+    let mark = Parts::of(&response)
+        .and_then(|p| p.get("mark"))
+        .expect("the mark's square");
+    assert_eq!(squares(&half, mark), 3, "K37 at once: {half:?}");
+    assert!(mesh_of(&half).is_none(), "no check beside the squares");
+    let (checked, _) = pass(1.001, false);
+    let first = mesh_of(&checked).expect("K36 in the first pass");
+    assert_eq!(
+        first.calc_bounds(),
+        whole.calc_bounds(),
+        "K36 whole at once"
+    );
+    assert_eq!(
+        first.vertices.iter().map(|v| v.color).collect::<Vec<_>>(),
+        whole.vertices.iter().map(|v| v.color).collect::<Vec<_>>(),
+        "K36 at full strength at once"
+    );
+    assert_eq!(squares(&checked, mark), 0, "no squares beside the check");
+    let (back, _) = pass(1.002, true);
+    assert_eq!(squares(&back, mark), 3, "K37 at once again: {back:?}");
+}
+
 /// In a centred, justified layout egui centres the check box's contents in its row
 /// (`egui/src/atomics/container_atom.rs`, the block aligned by `align2`): the theme's mark is
 /// drawn in the box egui paints there, K36 in a square of 16 centred on it.
