@@ -88,6 +88,7 @@ use native_theme::{
 };
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
+use native_theme_iced::widgets::Checked;
 use native_theme_iced::{AccessibilityPreferences, at_least};
 // The colour-mode picker's rows: its `Display` is the Mode drop-down's and
 // the Theme menu's name of a mode, its `label` the command palette's.
@@ -1928,6 +1929,9 @@ struct State {
     basic_segment: usize,
     basic_details_open: bool,
     basic_more_open: bool,
+    /// The list's id of the Basic tab's expander whose header the pointer
+    /// is over, which `expander_arrow` draws hovered.
+    basic_expander_hovered: Option<&'static str>,
     /// The Basic tab's tab bar and list: their selection.
     basic_tab: usize,
     basic_list_selected: Option<usize>,
@@ -2259,6 +2263,7 @@ impl State {
             basic_segment: BASIC_SEGMENT,
             basic_details_open: true,
             basic_more_open: false,
+            basic_expander_hovered: None,
             basic_tab: 0,
             basic_list_selected: Some(BASIC_LIST_SELECTED),
             window_active: true,
@@ -2998,6 +3003,9 @@ enum Message {
     BasicSegmentSelected(usize),
     BasicDetailsToggled,
     BasicMoreToggled,
+    /// The pointer entered (`Some`, the expander's id) or left (`None`) an
+    /// expander's header.
+    BasicExpanderHovered(Option<&'static str>),
     BasicTabSelected(usize),
     BasicListSelected(usize),
     /// A click on a section of the Basic table's header: a section sorts
@@ -3018,6 +3026,8 @@ enum Message {
     CheckboxAToggled(bool),
     CheckboxBToggled(bool),
     CheckboxCToggled(bool),
+    /// The Selection page's box over the three: all on (`true`) or off.
+    CheckboxAllToggled(bool),
     FruitSelected(Fruit),
     TogglerToggled(bool),
     PickListSelected(String),
@@ -3406,6 +3416,7 @@ fn update_inner(state: &mut State, message: Message) {
         Message::BasicSegmentSelected(i) => state.basic_segment = i,
         Message::BasicDetailsToggled => state.basic_details_open = !state.basic_details_open,
         Message::BasicMoreToggled => state.basic_more_open = !state.basic_more_open,
+        Message::BasicExpanderHovered(id) => state.basic_expander_hovered = id,
         Message::BasicTabSelected(i) => state.basic_tab = i,
         Message::BasicListSelected(i) => state.basic_list_selected = Some(i),
         #[cfg(feature = "iced_aw")]
@@ -3423,6 +3434,11 @@ fn update_inner(state: &mut State, message: Message) {
         Message::CheckboxAToggled(v) => state.checkbox_a = v,
         Message::CheckboxBToggled(v) => state.checkbox_b = v,
         Message::CheckboxCToggled(v) => state.checkbox_c = v,
+        Message::CheckboxAllToggled(v) => {
+            state.checkbox_a = v;
+            state.checkbox_b = v;
+            state.checkbox_c = v;
+        }
         Message::FruitSelected(fruit) => state.selected_fruit = Some(fruit),
         Message::TogglerToggled(v) => state.toggler_enabled = v,
         Message::PickListSelected(v) => state.pick_list_selected = Some(v),
@@ -9457,7 +9473,40 @@ const TOOL_DISABLED: &[&str] = &[
 ];
 const TEXT_INPUT: &[&str] = &["styles::text_input."];
 const TOGGLER: &[&str] = &["styles::toggler."];
+/// An enabled `switch`'s rows: [`TOGGLER`]'s and its focus ring.
+const TOGGLER_FOCUS: &[&str] = &["styles::toggler.", "crate::switch (ring)"];
 const CHECKBOX: &[&str] = &["styles::checkbox."];
+
+/// The rows of a `widgets::Checkbox` (the connector's check box), enabled,
+/// off: at rest, hovered and pressed, each unfocused, focused and focused
+/// by key, and its focus ring.
+const CHECKBOX_OFF: &[&str] = &[
+    "crate::widgets::Checkbox (off, rest",
+    "crate::widgets::Checkbox (off, hovered",
+    "crate::widgets::Checkbox (off, pressed",
+    "crate::widgets::Checkbox (ring)",
+];
+/// As [`CHECKBOX_OFF`], on.
+const CHECKBOX_ON: &[&str] = &[
+    "crate::widgets::Checkbox (on, rest",
+    "crate::widgets::Checkbox (on, hovered",
+    "crate::widgets::Checkbox (on, pressed",
+    "crate::widgets::Checkbox (ring)",
+];
+/// As [`CHECKBOX_OFF`], of a `widgets::Radio`, not selected.
+const RADIO_OFF: &[&str] = &[
+    "crate::widgets::Radio (off, rest",
+    "crate::widgets::Radio (off, hovered",
+    "crate::widgets::Radio (off, pressed",
+    "crate::widgets::Radio (ring)",
+];
+/// As [`RADIO_OFF`], selected.
+const RADIO_ON: &[&str] = &[
+    "crate::widgets::Radio (on, rest",
+    "crate::widgets::Radio (on, hovered",
+    "crate::widgets::Radio (on, pressed",
+    "crate::widgets::Radio (ring)",
+];
 const SEGMENT: &[&str] = &["styles::segment.", "styles::segmented_control."];
 const PALETTE: &[&str] = &["palette.", "extended."];
 #[cfg(feature = "iced_aw")]
@@ -9588,14 +9637,17 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         }
         _ if under("basic.buttons.dialog_default") => Drawing::enabled(DEFAULT_PUSH),
         _ if under("basic.buttons") => Drawing::enabled(PLAIN_PUSH),
-        // The check mark the theme states a line for is the showcase's
-        // ([`CheckMark`]); where it states none, iced's glyph is drawn, in
-        // `styles::checkbox`'s colour.
-        _ if under("basic.checkboxes")
-            && check_stroke(resolved).is_some()
-            && (id.ends_with(".mark") || home == "checkbox.checkmark(CHECKED).color") =>
-        {
-            return None;
+        // The check boxes and the radios are the connector's widgets
+        // ([`themed_checkbox`], [`themed_radio`]): each state's row, and the
+        // focus ring; iced's own in its style where the connector maps none.
+        _ if under("basic.checkboxes.unchecked") && widget_checkbox_maps(resolved) => {
+            Drawing::of(CHECKBOX_OFF)
+        }
+        _ if under("basic.checkboxes.checked") && widget_checkbox_maps(resolved) => {
+            Drawing::of(CHECKBOX_ON)
+        }
+        _ if under("basic.checkboxes.disabled") && widget_checkbox_maps(resolved) => {
+            Drawing::of(&["crate::widgets::Checkbox (on, disabled)"])
         }
         _ if under("basic.checkboxes.unchecked") => {
             Drawing::only(CHECKBOX, &["is_checked: false"], &["Disabled"])
@@ -9605,6 +9657,10 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         }
         _ if under("basic.checkboxes.disabled") => {
             Drawing::only(CHECKBOX, &["Disabled", "is_checked: true"], &[])
+        }
+        _ if under("basic.radios.option_a") && widget_radio_maps(resolved) => Drawing::of(RADIO_ON),
+        _ if under("basic.radios.option_b") && widget_radio_maps(resolved) => {
+            Drawing::of(RADIO_OFF)
         }
         _ if under("basic.radios.option_a") => {
             Drawing::only(&["styles::radio."], &["is_selected: true"], &[])
@@ -9621,11 +9677,12 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         {
             return None;
         }
+        // An enabled switch takes the focus, its ring round the track.
         _ if under("basic.switches.off") => {
-            Drawing::only(TOGGLER, &["is_toggled: false"], &["Disabled"])
+            Drawing::only(TOGGLER_FOCUS, &["is_toggled: false"], &["Disabled"])
         }
         _ if under("basic.switches.on") => {
-            Drawing::only(TOGGLER, &["is_toggled: true"], &["Disabled"])
+            Drawing::only(TOGGLER_FOCUS, &["is_toggled: true"], &["Disabled"])
         }
         _ if under("basic.switches.disabled") => {
             Drawing::only(TOGGLER, &["Disabled", "is_toggled: true"], &[])
@@ -9649,6 +9706,12 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
                 "styles::text_input.",
                 "crate::widgets::TextField, TextArea (",
             ])
+        }
+        // The number input's step arrows are `widgets::number_arrows`'s, in
+        // the field's text colour.
+        #[cfg(feature = "iced_aw")]
+        _ if under("basic.number_input") => {
+            Drawing::enabled(&["styles::text_input.", "crate::widgets::number_arrows"])
         }
         _ if under("basic.text_inputs") || under("basic.number_input") => {
             Drawing::enabled(TEXT_INPUT)
@@ -9719,10 +9782,11 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             &["is_vertical_scrollbar_disabled: false"],
             &[],
         ),
-        // The arrow is the showcase's canvas in the connector's colour; the
-        // header and its title are `styles::expander`'s.
+        // The arrow is the connector's `widgets::expander_arrow`, at rest and
+        // hovered, in the title's colour where it states none; the header
+        // and its title are `styles::expander`'s.
         _ if under("basic.expander") && id.ends_with(".arrow") => {
-            Drawing::of(&["crate::expander_arrow_color"])
+            Drawing::enabled(&["crate::widgets::expander_arrow (", "styles::expander."])
         }
         _ if under("basic.expander") && (id.ends_with(".header") || id.ends_with(".title")) => {
             Drawing::enabled(&["styles::expander."])
@@ -9730,7 +9794,7 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         _ if under("basic.expander") => Drawing::enabled(&[
             "styles::expander.",
             "styles::expander_frame.",
-            "crate::expander_arrow_color",
+            "crate::widgets::expander_arrow (",
         ]),
         // The card is the connector's part painter ([`themed_card`]).
         _ if under("basic.card") => {
@@ -12641,14 +12705,76 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
 }
 
 /// The route of the home `home` of an element of the Basic page's check
-/// boxes of the list's id `id` under `r`, the installed 0.8.0 theme: the
-/// label, the box's size, corners and outline width, the gap, the disabled
-/// opacity, and the mark the showcase paints ([`CheckMark`]) where `r`
-/// states its line, `checkbox.checkmark(NONE).stroke_width`, iced's own
-/// glyph where it does not. `None` for a home none of them reads, the
-/// colours the export routes ([`colour_home_route`]) among them.
-fn check_box_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
-    let mark = check_stroke(r).is_some();
+/// boxes as the connector's `widgets::Checkbox` draws them on `r`, the
+/// installed 0.8.0 theme ([`themed_checkbox`]): the label, the box's size,
+/// corners and outline width, the gap, the disabled opacity, and the mark,
+/// `marks.check` written at `checkbox.checkmark`'s size and line where `r`
+/// states them, iced's own glyph where it does not. `None` for a home none
+/// of them reads, the colours the export routes ([`colour_home_route`])
+/// among them.
+fn check_box_widget_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
+    let written = drawn_check_side(r).is_some();
+    let route = match home {
+        "checkbox.label(NONE)" => {
+            "widgets::Checkbox's label: a text in checkbox.label(NONE)'s size, line box \
+             (line_box) and font"
+        }
+        "typography.line_height_multiplier" => {
+            "text: the label's line box, checkbox.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
+        }
+        "checkbox.indicator(NONE).min_size[0]" => {
+            "widgets::Checkbox: the box's side, checkbox.indicator(NONE).min_size[0], iced's \
+             own check box's where unstated"
+        }
+        "checkbox.indicator(NONE).min_size[1]"
+        | "checkbox.indicator(NONE).max_size[0]"
+        | "checkbox.indicator(NONE).max_size[1]" => {
+            "not reachable: widgets::Checkbox's box is a square \
+             checkbox.indicator(NONE).min_size[0] across"
+        }
+        "checkbox.label_gap" => "widgets::Checkbox: the gap to the label, checkbox.label_gap",
+        "checkbox.indicator(NONE).corners" => {
+            "widgets::Checkbox: the box's corners, checkbox.indicator(<state>).corners"
+        }
+        "checkbox.indicator(NONE).stroke.width" => {
+            "widgets::Checkbox: the box's line, checkbox.indicator(<state>).stroke.width"
+        }
+        "checkbox.disabled_opacity" => {
+            "widgets::Checkbox: a disabled box, its mark and its label faded as one by \
+             checkbox.disabled_opacity over colors.window.background"
+        }
+        "checkbox.checkmark(NONE).stroke_width" if written => {
+            "widgets::Checkbox: marks.check written with lines \
+             checkbox.checkmark(<state>|CHECKED).stroke_width wide, at that style's size"
+        }
+        "checkbox.checkmark(NONE).stroke_width" => {
+            "not drawn: the theme states no marks.check or not its size and line, so iced's \
+             own glyph is drawn, whose line no style reaches"
+        }
+        "checkbox.indicator(NONE).padding.top"
+        | "checkbox.indicator(NONE).padding.right"
+        | "checkbox.indicator(NONE).padding.bottom"
+        | "checkbox.indicator(NONE).padding.left" => {
+            "not drawn: widgets::Checkbox centres its mark on the box at the mark's own size, \
+             checkbox.checkmark(<state>|CHECKED).size, which no padding moves"
+        }
+        _ => return None,
+    };
+    Some(route.to_owned())
+}
+
+/// The route of the home `home` of an element of the Basic page's check
+/// boxes under `r`, the installed 0.8.0 theme: the connector's widget's
+/// ([`check_box_widget_route`]); where it maps none, iced's own check box
+/// in `styles::checkbox`, the label, the box's size, corners and outline
+/// width, the gap, the disabled opacity, and iced's own glyph. `None` for
+/// a home none of them reads, the colours the export routes
+/// ([`colour_home_route`]) among them.
+fn check_box_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
+    if widget_checkbox_maps(r) {
+        return check_box_widget_route(r, home);
+    }
     let route = match home {
         "checkbox.label(NONE)" => {
             "Checkbox text_size, text_line_height and font: checkbox.label(NONE)'s size, line \
@@ -12657,10 +12783,6 @@ fn check_box_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
         "typography.line_height_multiplier" => {
             "text_line_height: the label's line box, checkbox.label(NONE)'s size by \
              typography.line_height_multiplier where it states no line height (line_box)"
-        }
-        "checkbox.indicator(NONE).min_size[0]" if mark => {
-            "Checkbox::size, checkbox.indicator(NONE).min_size[0], iced's own 16 px where \
-             unstated (ICED_CHECKBOX_SIZE); CheckMark: the mark's canvas"
         }
         "checkbox.indicator(NONE).min_size[0]" => {
             "Checkbox::size, checkbox.indicator(NONE).min_size[0], iced's own 16 px where \
@@ -12681,60 +12803,75 @@ fn check_box_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
              checkbox.indicator(NONE).stroke.width"
         }
         "checkbox.disabled_opacity" => {
-            "styles::checkbox: the Disabled colours' alpha times checkbox.disabled_opacity; a \
-             drawn mark fades with its box's fill"
-        }
-        "checkbox.checkmark(NONE).stroke_width" if mark => {
-            "CheckMark: the mark's stroke width, checkbox.checkmark(NONE).stroke_width, over \
-             iced's glyph made transparent"
+            "styles::checkbox: the Disabled colours' alpha times checkbox.disabled_opacity"
         }
         "checkbox.checkmark(NONE).stroke_width" => {
-            "not drawn: unstated, so iced draws its own glyph, whose line no style reaches"
-        }
-        "checkbox.indicator(NONE).padding.top"
-        | "checkbox.indicator(NONE).padding.right"
-        | "checkbox.indicator(NONE).padding.bottom"
-        | "checkbox.indicator(NONE).padding.left"
-            if mark =>
-        {
-            "CheckMark: the mark's box, inside the box by checkbox.indicator(NONE).padding on \
-             this side; where unstated, a box 8/14 of the indicator's width, centred \
-             (EGUI_ICON_WIDTH_INNER / EGUI_ICON_WIDTH)"
+            "not drawn: the connector maps no check box of its own here, so iced draws its own \
+             glyph, whose line no style reaches"
         }
         "checkbox.indicator(NONE).padding.top"
         | "checkbox.indicator(NONE).padding.right"
         | "checkbox.indicator(NONE).padding.bottom"
         | "checkbox.indicator(NONE).padding.left" => {
-            "not drawn: iced's checkbox takes no padding, and the showcase paints no mark of its \
-             own where the theme states no checkbox.checkmark(NONE).stroke_width"
-        }
-        "checkbox.checkmark(CHECKED).color" if mark => {
-            "CheckMark: the mark's stroke colour, native_theme_iced::styles::checkbox's icon_color, \
-             checkbox.checkmark(CHECKED).color, over its fill"
-        }
-        "checkbox.label(DISABLED).color" | "checkbox.label(DISABLED|CHECKED).color"
-            if mark && id.ends_with(".mark") =>
-        {
-            "CheckMark: the disabled mark, native_theme_iced::styles::checkbox's Disabled icon_color: \
-             checkbox.checkmark(DISABLED|CHECKED).color where a rule states \
-             checkbox.checkmark(DISABLED).color; else, where \
-             checkbox.indicator(DISABLED|CHECKED).fill is stated, the checked box's disabled \
-             label, checkbox.label(DISABLED|CHECKED).color where a rule for DISABLED states it \
-             by spec §2's two queries, else checkbox.label(DISABLED).color, iced's own icon \
-             colour where that label colour is unstated; else the \
-             checked mark's, checkbox.checkmark(CHECKED).color"
+            "not drawn: iced's checkbox takes no padding; its glyph is centred in the box"
         }
         _ => return None,
     };
     Some(route.to_owned())
 }
 
-/// The route of the home `home` of an element of the Basic page's radios:
-/// the label, the gap, the circle's outline width, and the circle's and
-/// the dot's sizes `themed_radio` lays out (`native_theme_iced::radio`). `None` for a
-/// home none of them reads, the colours the export routes
-/// ([`colour_home_route`]) among them.
-fn radio_route(home: &str) -> Option<String> {
+/// The route of the home `home` of an element of the Basic page's radios
+/// as the connector's `widgets::Radio` draws them ([`themed_radio`]): the
+/// label, the gap, the circle's outline width and corners, the circle's
+/// and the dot's sizes. `None` for a home none of them reads, the colours
+/// the export routes ([`colour_home_route`]) among them.
+fn radio_widget_route(home: &str) -> Option<String> {
+    let route = match home {
+        "radio.label(NONE)" => {
+            "widgets::Radio's label: a text in radio.label(NONE)'s size, line box (line_box) \
+             and font"
+        }
+        "typography.line_height_multiplier" => {
+            "text: the label's line box, radio.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height (line_box)"
+        }
+        "radio.indicator(NONE).min_size[0]" => {
+            "widgets::Radio: the circle's diameter, radio.indicator(NONE).min_size[0], iced's \
+             own (Radio::DEFAULT_SIZE) where unstated"
+        }
+        "radio.indicator(NONE).min_size[1]"
+        | "radio.indicator(NONE).max_size[0]"
+        | "radio.indicator(NONE).max_size[1]" => {
+            "not reachable: widgets::Radio's circle is radio.indicator(NONE).min_size[0] across"
+        }
+        "radio.dot(NONE).min_size[0]" => {
+            "widgets::Radio: the dot's diameter, radio.dot(NONE).min_size[0], centred; half the \
+             circle, as iced's own, where unstated"
+        }
+        "radio.dot(NONE).min_size[1]"
+        | "radio.dot(NONE).max_size[0]"
+        | "radio.dot(NONE).max_size[1]" => {
+            "not reachable: widgets::Radio's dot is radio.dot(NONE).min_size[0] across"
+        }
+        "radio.label_gap" => "widgets::Radio: the gap to the label, radio.label_gap",
+        "radio.indicator(NONE).stroke.width" => {
+            "widgets::Radio: the circle's line, radio.indicator(<state>).stroke.width"
+        }
+        _ => return None,
+    };
+    Some(route.to_owned())
+}
+
+/// The route of the home `home` of an element of the Basic page's radios
+/// under `r`: the connector's widget's ([`radio_widget_route`]); where it
+/// maps none, the label, the gap, the circle's outline width, and the
+/// circle's and the dot's sizes `themed_radio` lays out
+/// (`native_theme_iced::radio`). `None` for a home none of them reads, the
+/// colours the export routes ([`colour_home_route`]) among them.
+fn radio_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
+    if widget_radio_maps(r) {
+        return radio_widget_route(home);
+    }
     let route = match home {
         "radio.label(NONE)" => {
             "Radio text_size, text_line_height and font: radio.label(NONE)'s size, line box \
@@ -13200,9 +13337,9 @@ fn expander_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
              expander.header(NONE).min_size[1], grown to hold its title's line box and padding"
         }
         "expander.arrow(NONE).size" => {
-            "expander_arrow_size: the DisclosureArrow canvas's size, \
-             expander.arrow(NONE).size, iced's own (the renderer's default text size) where \
-             unstated"
+            "widgets::expander_arrow: the arrow's size, expander.arrow(NONE).size, its \
+             marks.arrow written at it (the renderer's chevron at that size where the theme \
+             states no arrow), the renderer's default text size where unstated"
         }
         "expander.arrow_side" => "the arrow before or after the title, expander.arrow_side",
         "expander.arrow_gap" => {
@@ -13816,9 +13953,9 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     } else if push_button_element(id) {
         push_button_route(id, home)
     } else if under("basic.checkboxes.") {
-        check_box_route(r, id, home)
+        check_box_route(r, home)
     } else if under("basic.radios.") {
-        radio_route(home)
+        radio_route(r, home)
     } else if under("basic.switches.") {
         switch_route(home)
     } else if under("basic.drop_down.") {
@@ -13948,25 +14085,49 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
 const AW_NUMBER_STEPS_PADDING: f32 = 5.0;
 
 /// The Number input's "Not themeable" line on its step buttons: iced_aw's
-/// own, laid out by the field's padding, `pad`, as the Basic page pads the
-/// field ([`input_padding`]): "+" and "-" side by side where its top, bottom or right
-/// side is under [`AW_NUMBER_STEPS_PADDING`], "▲" over "▼" otherwise
-/// (iced_aw 0.14.1 `src/widget/number_input.rs:544-563`), each `size × 2.5 /
-/// 4` against the field's right edge (`:535`, `:577-581`). The model has no
-/// number-input leaf, so nothing in the theme chooses it.
+/// own places, laid out by the field's padding, `pad`, as the Basic page
+/// pads the field ([`input_padding`]): side by side where its top, bottom
+/// or right side is under [`AW_NUMBER_STEPS_PADDING`], one over the other
+/// otherwise (iced_aw 0.14.1 `src/widget/number_input.rs:544-563`), each
+/// `size × 2.5 / 4` against the field's right edge (`:535`, `:577-581`).
+/// The model has no number-input leaf, so nothing in the theme chooses
+/// them. In them `widgets::number_arrows` draws `marks.arrow` where `r`
+/// states it at `combo_box.chevron(NONE)`'s size and line, and iced_aw's
+/// letters stay otherwise, "+" and "-" side by side, "▲" over "▼".
 #[cfg(feature = "iced_aw")]
-fn number_steps_line(pad: Padding) -> String {
+fn number_steps_line(r: &native_theme::ResolvedTheme, pad: Padding) -> String {
     let side_by_side = [pad.top, pad.bottom, pad.right]
         .iter()
         .any(|side| *side < AW_NUMBER_STEPS_PADDING);
-    let layout = if side_by_side {
-        "+ and - side by side, as the field's top, bottom or right padding is under 5"
-    } else {
-        "▲ and ▼ one over the other, as the field's top, bottom and right padding are 5 or more"
+    let arrows = mark_written(
+        r.marks.arrow.as_ref(),
+        &r.combo_box.chevron(WidgetState::NONE),
+    );
+    let layout = match (arrows, side_by_side) {
+        (true, true) => {
+            "side by side, as the field's top, bottom or right padding is under 5 (iced_aw's \
+             own rule), marks.arrow up and down in them at combo_box.chevron(NONE)'s size and \
+             line (widgets::number_arrows)"
+        }
+        (true, false) => {
+            "one over the other, as the field's top, bottom and right padding are 5 or more \
+             (iced_aw's own rule), marks.arrow up and down in them at \
+             combo_box.chevron(NONE)'s size and line (widgets::number_arrows)"
+        }
+        (false, true) => {
+            "+ and - side by side, as the field's top, bottom or right padding is under 5 \
+             (iced_aw's own rule), at its text size × 2.5 / 4, as the theme states no \
+             marks.arrow or not its size and line"
+        }
+        (false, false) => {
+            "▲ and ▼ one over the other, as the field's top, bottom and right padding are 5 \
+             or more (iced_aw's own rule), at its text size × 2.5 / 4, as the theme states no \
+             marks.arrow or not its size and line"
+        }
     };
     format!(
-        "step buttons: iced_aw's, {layout} (iced_aw's own rule), at its text size × 2.5 / 4 \
-         against the field's right edge, in the field's text colour"
+        "step buttons: iced_aw's places, {layout}, against the field's right edge, in the \
+         field's text colour"
     )
 }
 
@@ -14008,7 +14169,18 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
              spinner.period_ms is unstated"
                 .into(),
         ],
-        "Expander" => vec!["arrow shape: a filled triangle on a canvas".into()],
+        "Expander"
+            if !mark_written(
+                state.shown().marks.arrow.as_ref(),
+                &state.shown().expander.arrow(WidgetState::NONE),
+            ) =>
+        {
+            vec![
+                "arrow shape: the renderer's own chevron (iced's icon font), where the theme \
+                 states no marks.arrow or not its size and line"
+                    .into(),
+            ]
+        }
         // `widgets::Slider` draws the handle's shadow and outline as the
         // theme states them ([`themed_slider`]). Where it draws iced's own:
         // iced's slider handle takes no shadow (iced_widget 0.14.2
@@ -14057,7 +14229,9 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
             .into(),
         ],
         #[cfg(feature = "iced_aw")]
-        "Number input" => vec![number_steps_line(input_padding(state.shown())).into()],
+        "Number input" => {
+            vec![number_steps_line(state.shown(), input_padding(state.shown())).into()]
+        }
         #[cfg(not(feature = "iced_aw"))]
         "Number input" => vec!["step buttons: none, a plain text field without iced_aw".into()],
         _ => Vec::new(),
@@ -15648,42 +15822,6 @@ struct CheckIds {
     mark: Option<&'static str>,
 }
 
-/// The step buttons of the Basic page's number input on the installed 0.8.0
-/// theme: no fill of their own, their arrows in the field's text colour,
-/// `input.text(NONE).color`, and disabled in `input.text(DISABLED).color`
-/// faded by `input.disabled_opacity` where the theme states one. The model
-/// states no number input (docs/property-registry.toml), so its buttons take
-/// the field's own colours, where iced_aw's default class paints them in the
-/// palette's primary (iced_aw 0.14.1 `src/style/number_input.rs`,
-/// `primary`); in a status whose text colour the theme leaves unstated, that
-/// class's buttons stay (spec §10, rule 0).
-#[cfg(feature = "iced_aw")]
-fn number_steps(
-    r: &native_theme::ResolvedTheme,
-) -> impl Fn(&Theme, iced_aw::style::Status) -> iced_aw::style::number_input::Style + use<> {
-    let i = &r.input;
-    let ink = native_theme_iced::text_color_of(&i.text(WidgetState::NONE));
-    let disabled = native_theme_iced::text_color_of(&i.text(WidgetState::DISABLED)).map(|mut c| {
-        if let Some(opacity) = i.disabled_opacity {
-            c.a *= opacity;
-        }
-        c
-    });
-    move |theme, status| {
-        let arrows = match status {
-            iced_aw::style::Status::Disabled => disabled,
-            _ => ink,
-        };
-        match arrows {
-            Some(icon_color) => iced_aw::style::number_input::Style {
-                button_background: None,
-                icon_color,
-            },
-            None => iced_aw::style::number_input::primary(theme, status),
-        }
-    }
-}
-
 /// A list row's padding on a side `list.row(NONE).padding` leaves unstated:
 /// iced has no list, and this is the row padding `iced_aw` gives its
 /// `SelectionList` built without one, `padding: 5.0.into()` (iced_aw 0.14.1
@@ -15924,38 +16062,33 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
 /// is one line, centred in it, as a menu row's label. Its arrow is
 /// [`expander_arrow_size`] across, on `expander.arrow_side`
 /// (docs/platform-facts.md §2.27), before the title where the side is
-/// unstated; it is drawn in [`expander_style`] and
-/// `native_theme_iced::expander_arrow_color`.
+/// unstated: the connector's `widgets::expander_arrow`, `marks.arrow` turned
+/// by the side and the state, in `expander.arrow`'s colour, hovered while
+/// the pointer is over the header (`hovered`, which the header's
+/// `mouse_area` reports by [`Message::BasicExpanderHovered`]), else the
+/// title's in [`expander_style`]; the renderer's chevron where the theme
+/// states no arrow.
 fn expander_header<'a>(
     r: &'a native_theme::ResolvedTheme,
     arrow_gap: f32,
     id: &'static str,
     title: &'a str,
-    expanded: bool,
+    (expanded, hovered): (bool, bool),
     toggle: Message,
 ) -> Element<'a, Message> {
     let x = &r.expander;
     let x_pad = expander_header_padding(r);
     let label = x.header_label(WidgetState::NONE);
     let x_height = expander_header_height(r, x_pad);
-    // Where the theme states no arrow or title colour, the title iced's own
-    // header draws, `button::Style::default()`'s black (iced_widget 0.14.2
-    // `src/button.rs`, `impl Default for Style`), and the arrow with it.
-    let arrow_color =
-        native_theme_iced::expander_arrow_color(r).unwrap_or(button::Style::default().text_color);
     let trailing = x.arrow_side == Some(native_theme::ArrowSide::Trailing);
-    let arrow_size = expander_arrow_size(r);
     let arrow = || {
-        let arrow = canvas(DisclosureArrow {
-            expanded,
-            trailing,
-            color: arrow_color,
-        })
-        .width(Length::Fixed(arrow_size))
-        .height(Length::Fixed(arrow_size));
+        let arrow = match native_theme_iced::widgets::expander_arrow(r, expanded, hovered) {
+            Ok(arrow) => arrow,
+            Err(unmapped) => text(unmapped.to_string()).body(r).into(),
+        };
         match listed_part(id, "arrow") {
             Some(arrow_id) => Element::from(tagged(arrow_id, arrow)),
-            None => arrow.into(),
+            None => arrow,
         }
     };
     let tag_title = |title: text::Text<'a>| -> Element<'a, Message> {
@@ -15984,6 +16117,9 @@ fn expander_header<'a>(
     .height(Length::Fixed(x_height))
     .themed_style(expander_style(r), |head, style| head.style(style))
     .on_press(toggle);
+    let head = mouse_area(head)
+        .on_enter(Message::BasicExpanderHovered(Some(id)))
+        .on_exit(Message::BasicExpanderHovered(None));
     match listed_part(id, "header") {
         Some(header_id) => Element::from(tagged(header_id, head)),
         None => head.into(),
@@ -16205,100 +16341,43 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
-    // The check boxes' box, mark and label on the installed 0.8.0 theme:
-    // `checkbox.indicator(NONE)`, `checkbox.checkmark(NONE)`,
-    // `checkbox.label(NONE)`.
-    let c = &next.checkbox;
-    let check_box = c.indicator(WidgetState::NONE);
-    let check_label = c.label(WidgetState::NONE);
-    let stated = check_stroke(next);
-    let page = next.colors.window.background.map(iced_colour);
-    let box_width = check_box_size(next);
-    let [box_top, _, _, box_left] = native_theme_iced::padding_of(&check_box);
+    // The check boxes on the installed 0.8.0 theme ([`themed_checkbox`]):
+    // the connector's `widgets::Checkbox`, iced's own box where it maps
+    // none.
+    let mark_side = drawn_check_side(next);
     let check =
         |ids: CheckIds, checked: bool, label: &'a str, enabled: bool| -> Element<'a, Message> {
-            let boxed = checkbox(checked)
-                .label(label)
-                .spacing(c.label_gap)
-                .size(box_width)
-                .text_size(check_label.size_px)
-                .text_line_height(iced::Pixels(line_box(&next.typography, &check_label)))
-                .themed_font(&check_label, |boxed, font| boxed.font(font))
-                // Drawn on the page, the window's background
-                // (`colors.window.background`), which a disabled box is
-                // faded over as one widget; iced's own box where the theme
-                // states no page or the connector maps no box.
-                .themed_style(
-                    page.map(|page| native_theme_iced::styles::checkbox_over(next, page))
-                        .transpose(),
-                    |boxed, style| match style {
-                        Some(style) => boxed.style(glyphless_when_stated(style, stated)),
-                        None => boxed,
-                    },
-                );
-            // A box with no `on_toggle` is a disabled one (checkbox.rs:154).
-            let boxed = if enabled {
-                boxed.on_toggle(|_| Message::BasicHeld)
-            } else {
-                boxed
-            };
-            // The mark box: inside the padding where the theme states the
-            // padding (GNOME's 3, docs/platform-facts.md §2.5: the 20 px
-            // indicator is the 14 px box plus 3 on each side, its outline an
-            // inset box-shadow that takes no room), and egui's own share of
-            // the box, centred, where it does not.
-            let inset = |side: Option<f32>| match side {
-                Some(pad) => pad.max(0.0),
-                None => box_width * (1.0 - EGUI_ICON_WIDTH_INNER / EGUI_ICON_WIDTH) / 2.0,
-            };
-            let (inset_x, inset_y) = (inset(box_left), inset(box_top));
-            // The mark as the list records it: that box where the showcase
-            // paints the mark, and the whole box where the theme states no
-            // line and iced draws its own glyph, centred in the box
+            let checked = if checked { Checked::On } else { Checked::Off };
+            let held = |_: bool| Message::BasicHeld;
+            let (boxed, _) = themed_checkbox(next, label, checked, enabled.then_some(held));
+            // The box and the label are the check box's two layout nodes
+            // (`layout::next_to_each_other`, the connector's widget as
+            // iced_widget 0.14.2 `src/checkbox.rs:280`).
+            let tagged = tagged(ids.id, boxed)
+                .node(ids.indicator, &[0])
+                .node(ids.label, &[1]);
+            // The mark as the list records it: the written mark's square,
+            // centred on the box, where the widget draws one, and the whole
+            // box where it draws iced's own glyph, centred in the box
             // (iced_widget 0.14.2 `src/checkbox.rs:420-436`).
-            let mark_inset = match stated {
-                Some(_) => Padding::from([inset_y, inset_x]),
-                None => Padding::ZERO,
-            };
-            // The box and the label are the checkbox's two layout nodes
-            // (`layout::next_to_each_other`, iced_widget 0.14.2
-            // `src/checkbox.rs:280`), under the stack's first layer where the
-            // mark is laid over it.
-            let tag =
-                |content: Element<'a, Message>, at: &'static [usize], label: &'static [usize]| {
-                    let tagged = tagged(ids.id, content)
-                        .node(ids.indicator, at)
-                        .node(ids.label, label);
-                    match ids.mark {
-                        Some(mark) => tagged.part(mark, move |layout| {
-                            node_at(layout, at).map(|b| b.bounds().shrink(mark_inset))
-                        }),
-                        None => tagged,
-                    }
-                };
-            let Some((stroke, color)) = stated.zip(check_mark_colour(next, checked, enabled))
-            else {
-                return tag(boxed.into(), &[0], &[1]).into();
-            };
-            // The mark the theme states a line for, over iced's glyph made
-            // transparent: laid out whether checked or not, so the box keeps its
-            // place in the widget tree as it toggles.
-            let mark = canvas(CheckMark {
-                checked,
-                color,
-                stroke,
-                inset: (inset_x, inset_y),
-            })
-            .width(Length::Fixed(box_width))
-            .height(Length::Fixed(box_width));
-            let seat = container(mark)
-                .height(Length::Fill)
-                .align_y(iced::alignment::Vertical::Center);
-            tag(
-                iced::widget::Stack::new().push(boxed).push(seat).into(),
-                &[0, 0],
-                &[0, 1],
-            )
+            match ids.mark {
+                Some(mark) => tagged.part(mark, move |layout| {
+                    node_at(layout, &[0]).map(|b| {
+                        let bounds = b.bounds();
+                        match mark_side {
+                            Some(side) => {
+                                let centre = bounds.center();
+                                iced::Rectangle::new(
+                                    iced::Point::new(centre.x - side / 2.0, centre.y - side / 2.0),
+                                    iced::Size::new(side, side),
+                                )
+                            }
+                            None => bounds,
+                        }
+                    })
+                }),
+                None => tagged,
+            }
             .into()
         };
     let checkboxes = group(
@@ -16353,7 +16432,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let dot = next.radio.dot(WidgetState::NONE).min_size[0].filter(|d| d.is_finite() && *d >= 0.0);
     let radio_label = next.radio.label(WidgetState::NONE);
     let option = |ids: CheckIds, label: &'a str, value: usize| {
-        let (dressed, dressed_by_connector) = themed_radio(
+        let selected = state.basic_radio == value;
+        let (dressed, drawn) = themed_radio(
             next,
             || {
                 radio(
@@ -16366,21 +16446,33 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 .text_line_height(iced::Pixels(line_box(&next.typography, &radio_label)))
                 .themed_font(&radio_label, |radio, font| radio.font(font))
             },
-            state.basic_radio == value,
+            selected,
+            our_radio(
+                next,
+                label,
+                selected,
+                Some(Message::BasicRadioSelected(value)),
+            ),
         );
-        // The dot the connector lays over the radio where it dresses it and
-        // the theme states the dot's size.
-        let dot = dot.filter(|_| dressed_by_connector);
-        let (circle, text_node): (&'static [usize], &'static [usize]) = match dot {
-            Some(_) => (&[0, 0], &[0, 1]),
-            None => (&[0], &[1]),
+        // The dot the connector lays over iced's radio where it dresses it
+        // and the theme states the dot's size; the widget's own dot.
+        let (dot, stacked) = match drawn {
+            RadioDrawn::Widget => (next.radio.dot(WidgetState::NONE).min_size[0], false),
+            RadioDrawn::Dressed => (dot, dot.is_some()),
+            RadioDrawn::Own => (None, false),
+        };
+        let (circle, text_node): (&'static [usize], &'static [usize]) = if stacked {
+            (&[0, 0], &[0, 1])
+        } else {
+            (&[0], &[1])
         };
         let option = tagged(ids.id, dressed)
             .node(ids.indicator, circle)
             .node(ids.label, text_node);
         match ids.mark {
             // The dot, centred in the circle: the theme's diameter, or iced's
-            // own, half the circle (iced_widget 0.14.2 `src/radio.rs:409-433`).
+            // own, half the circle (iced_widget 0.14.2 `src/radio.rs:409-433`),
+            // as the widget's.
             Some(mark) => option.part(mark, move |layout| {
                 node_at(layout, circle).map(|b| {
                     let side = dot.unwrap_or(b.bounds().width / 2.0);
@@ -16528,9 +16620,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let input_field = next.input.field(WidgetState::NONE);
     #[cfg(feature = "iced_aw")]
     let inp_pad = input_padding(next);
+    // Its step buttons the connector's `widgets::number_arrows`:
+    // `marks.arrow` up and down in the field's text colour, iced_aw's
+    // letters where the theme states no arrow.
     #[cfg(feature = "iced_aw")]
-    let number = tagged(
-        "basic.number_input.field",
+    let number = native_theme_iced::widgets::number_arrows(
+        next,
         iced_aw::NumberInput::new(&state.basic_number, .., Message::BasicNumberChanged)
             .step(1)
             .set_size(input_label.size_px)
@@ -16546,10 +16641,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 native_theme_iced::styles::text_input(next),
                 |field, style| field.input_style(style),
             )
-            .style(number_steps(next))
             .width(Length::Fixed(BASIC_WIDTH)),
     )
-    .text_part(
+    .unwrap_or_else(|unmapped| text(unmapped.to_string()).body(next).into());
+    #[cfg(feature = "iced_aw")]
+    let number = tagged("basic.number_input.field", number).text_part(
         "basic.number_input.field.text",
         input_text(&state.basic_number.to_string()),
         |layout| node_at(layout, &[0, 0]).map(|node| node.bounds()),
@@ -17099,8 +17195,10 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     let x_pad = expander_header_padding(next);
     // expander.arrow_gap; the widget gap where it is unstated.
     let arrow_gap = x.arrow_gap.unwrap_or(gap.widget);
+    let hovered = state.basic_expander_hovered;
     let header = move |id: &'static str, title: &'a str, expanded: bool, toggle: Message| {
-        expander_header(next, arrow_gap, id, title, expanded, toggle)
+        let hovered = hovered == Some(id);
+        expander_header(next, arrow_gap, id, title, (expanded, hovered), toggle)
     };
     // The body sits expander.content_indent in, or under the title, past
     // the arrow and its gap, where the theme states no indent.
@@ -17559,66 +17657,6 @@ fn basic_table(state: &State) -> Element<'_, Message> {
     .into()
 }
 
-/// The colour [`CheckMark`] draws a box's mark in on the installed 0.8.0
-/// theme: the style's mark colour, `native_theme_iced::styles::checkbox`'s
-/// `icon_color`, over the box's fill over the page the style fades the box
-/// over, `colors.window.background`, one opaque colour: a translucent one
-/// comes out of iced's mesh pipeline darker than the same colour on a quad,
-/// where the box's fill blends as the connector composites
-/// (`styles::composite_over`). A disabled check fades as a whole, its mark
-/// over its fill and the pair at `checkbox.disabled_opacity` over the page
-/// (docs/platform-facts.md §2.1.6: GNOME's `filter: Opacity` on the whole
-/// widget, which keeps its normal colours), where the style fades each
-/// colour on its own: each is taken back to its unfaded self first; a box
-/// the theme states no opacity for is not faded, as the style draws it.
-/// `None` where the connector gives the box no style, and iced draws its own
-/// glyph.
-fn check_mark_colour(
-    r: &native_theme::ResolvedTheme,
-    checked: bool,
-    enabled: bool,
-) -> Option<Color> {
-    let status = if enabled {
-        checkbox::Status::Active {
-            is_checked: checked,
-        }
-    } else {
-        checkbox::Status::Disabled {
-            is_checked: checked,
-        }
-    };
-    let style = native_theme_iced::styles::checkbox(r).ok()?(&Theme::Light, status);
-    let page = iced_colour(r.colors.window.background?);
-    let opacity = match r.checkbox.disabled_opacity {
-        Some(opacity) if !enabled && opacity.is_finite() => opacity.clamp(0.0, 1.0),
-        _ => 1.0,
-    };
-    let unfaded = |colour: Color| Color {
-        a: if opacity > 0.0 {
-            (colour.a / opacity).min(1.0)
-        } else {
-            0.0
-        },
-        ..colour
-    };
-    Some(match style.background {
-        iced::Background::Color(fill) => {
-            let whole = styles::composite_over(
-                unfaded(style.icon_color),
-                styles::composite_over(unfaded(fill), page),
-            );
-            styles::composite_over(
-                Color {
-                    a: opacity,
-                    ..whole
-                },
-                page,
-            )
-        }
-        _ => style.icon_color,
-    })
-}
-
 /// The colour a switch's label is drawn in ([`switch_label_colour`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum LabelInk {
@@ -17953,45 +17991,52 @@ impl TableColours {
     }
 }
 
-/// `style` with a transparent glyph where the theme states the check mark's
-/// line (`stroke`): the showcase paints that mark itself ([`CheckMark`]).
-/// Where the theme states none, iced's own glyph stands.
-fn glyphless_when_stated(
-    style: impl Fn(&Theme, checkbox::Status) -> checkbox::Style + Clone,
-    stroke: Option<f32>,
-) -> impl Fn(&Theme, checkbox::Status) -> checkbox::Style + Clone {
-    move |theme, status| {
-        let s = style(theme, status);
-        match stroke {
-            Some(_) => checkbox::Style {
-                icon_color: Color::TRANSPARENT,
-                ..s
-            },
-            None => s,
-        }
-    }
+/// What [`themed_radio`] draws a radio button with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RadioDrawn {
+    /// The connector's `widgets::Radio`.
+    Widget,
+    /// iced's radio, dressed by `native_theme_iced::radio`.
+    Dressed,
+    /// iced's own radio.
+    Own,
 }
 
-/// egui's check box and the box its tick fills: `Spacing::icon_width` 14 and
-/// `icon_width_inner` 8 (egui 0.36.2 `src/style.rs:1466-1467`), the tick's box
-/// centred in the check box (`:478`). [`CheckMark`] draws egui's tick, so where
-/// the theme states no padding round the mark it takes egui's share of the box.
-const EGUI_ICON_WIDTH: f32 = 14.0;
-const EGUI_ICON_WIDTH_INNER: f32 = 8.0;
-
-/// The radio `build` builds, dressed by `native_theme_iced::radio` on `r`, the
-/// installed 0.8.0 theme, at the platform's size with its dot, and `true`;
-/// iced's own radio and `false` where the theme lacks a value the connector
-/// needs (spec §10, rule 0).
+/// A radio button on `r`, the installed 0.8.0 theme: `ours`, the
+/// connector's `widgets::Radio` ([`our_radio`]), which draws its circle,
+/// its dot and its label as `radio.*` states them in each state, disabled
+/// included, and takes the keyboard focus; where the connector maps no
+/// radio for the theme, the iced radio `build` builds, dressed by
+/// `native_theme_iced::radio` at the platform's size with its dot, and
+/// iced's own where the theme lacks a value that needs too (spec §10,
+/// rule 0).
 fn themed_radio<'a>(
     r: &native_theme::ResolvedTheme,
     build: impl Fn() -> iced::widget::Radio<'a, Message>,
     is_selected: bool,
-) -> (Element<'a, Message>, bool) {
-    match native_theme_iced::radio(r, build(), is_selected) {
-        Ok(dressed) => (dressed, true),
-        Err(_) => (build().into(), false),
+    ours: native_theme_iced::Mapped<native_theme_iced::widgets::Radio<'a, Message, iced::Renderer>>,
+) -> (Element<'a, Message>, RadioDrawn) {
+    if let Ok(ours) = ours {
+        return (ours.into(), RadioDrawn::Widget);
     }
+    match native_theme_iced::radio(r, build(), is_selected) {
+        Ok(dressed) => (dressed, RadioDrawn::Dressed),
+        Err(_) => (build().into(), RadioDrawn::Own),
+    }
+}
+
+/// The connector's `widgets::Radio` on `r`, `selected` or not, showing
+/// `label` in `radio.label(NONE)`'s size, line box and font, sending
+/// `on_press` (disabled without one).
+fn our_radio<'a>(
+    r: &native_theme::ResolvedTheme,
+    label: &'a str,
+    selected: bool,
+    on_press: Option<Message>,
+) -> native_theme_iced::Mapped<native_theme_iced::widgets::Radio<'a, Message, iced::Renderer>> {
+    let words = text(label).text(&r.radio.label(WidgetState::NONE), &r.typography);
+    native_theme_iced::widgets::Radio::new(r, words, selected)
+        .map(|ours| ours.on_press_maybe(on_press))
 }
 
 /// Where a Basic switch's track and thumb lie, as
@@ -18199,16 +18244,88 @@ fn progress_girth(r: &native_theme::ResolvedTheme) -> f32 {
         .unwrap_or(iced::widget::ProgressBar::<'static, Theme>::DEFAULT_GIRTH)
 }
 
-/// The check mark's line on the installed 0.8.0 theme,
-/// `checkbox.checkmark(NONE).stroke_width`, which the showcase paints
-/// ([`CheckMark`]); `None` where unstated, or where the connector gives the
-/// box no style (`native_theme_iced::styles::checkbox` unmapped), and iced draws its
-/// own glyph in its own style.
-fn check_stroke(r: &native_theme::ResolvedTheme) -> Option<f32> {
-    r.checkbox
-        .checkmark(WidgetState::NONE)
-        .stroke_width
-        .filter(|_| native_theme_iced::styles::checkbox(r).is_ok())
+/// A check box on `r`, the installed 0.8.0 theme, showing `label` in
+/// `checkbox.label(NONE)`'s size, line box and font, `checked`, sending
+/// `on_toggle` with the state it asks for (disabled without one): the
+/// connector's `widgets::Checkbox`, which draws its box, its mark
+/// (`marks.check`, `marks.mixed`) and its label as `checkbox.*` states them
+/// in each state and takes the keyboard focus, and `true`; where the
+/// connector maps no box for the theme, iced's own check box with its
+/// glyph, [`check_box_size`] across, in
+/// `native_theme_iced::styles::checkbox_over`'s colours over the window's
+/// fill where the theme states one, a mixed box drawn unchecked (iced's has
+/// no mixed state), and `false` (spec §10, rule 0).
+fn themed_checkbox<'a>(
+    r: &native_theme::ResolvedTheme,
+    label: &'a str,
+    checked: Checked,
+    on_toggle: Option<impl Fn(bool) -> Message + 'a>,
+) -> (Element<'a, Message>, bool) {
+    let style = r.checkbox.label(WidgetState::NONE);
+    let line = iced::Pixels(line_box(&r.typography, &style));
+    let words = text(label).text(&style, &r.typography);
+    if let Ok(ours) = native_theme_iced::widgets::Checkbox::new(r, words, checked) {
+        return (ours.on_toggle_maybe(on_toggle).into(), true);
+    }
+    let page = r.colors.window.background.map(iced_colour);
+    let own = checkbox(checked == Checked::On)
+        .label(label)
+        .spacing(r.checkbox.label_gap)
+        .size(check_box_size(r))
+        .text_size(style.size_px)
+        .text_line_height(line)
+        .themed_font(&style, |boxed, font| boxed.font(font))
+        .themed_style(
+            page.map(|page| native_theme_iced::styles::checkbox_over(r, page))
+                .transpose(),
+            |boxed, style| match style {
+                Some(style) => boxed.style(style),
+                None => boxed,
+            },
+        )
+        .on_toggle_maybe(on_toggle);
+    (own.into(), false)
+}
+
+/// Whether [`themed_checkbox`] draws the connector's `widgets::Checkbox` on
+/// the installed 0.8.0 theme, which it does wherever that maps the theme's
+/// box.
+fn widget_checkbox_maps(r: &native_theme::ResolvedTheme) -> bool {
+    native_theme_iced::widgets::Checkbox::<Message, iced::Renderer>::new(r, "", Checked::On).is_ok()
+}
+
+/// Whether [`themed_radio`] draws the connector's `widgets::Radio` on the
+/// installed 0.8.0 theme, which it does wherever that maps the theme's
+/// radio.
+fn widget_radio_maps(r: &native_theme::ResolvedTheme) -> bool {
+    our_radio(r, "", false, None).is_ok()
+}
+
+/// The side of the check mark [`themed_checkbox`] draws on the installed
+/// 0.8.0 theme, centred on its box: the connector writes `marks.check` at
+/// `checkbox.checkmark(CHECKED).size`, its lines that style's stroke
+/// width, where the theme states the shape and those values; `None` where
+/// it does not, or the connector maps no box, and iced's own glyph is
+/// drawn, centred in the whole box.
+fn drawn_check_side(r: &native_theme::ResolvedTheme) -> Option<f32> {
+    let style = r.checkbox.checkmark(WidgetState::CHECKED);
+    (mark_written(r.marks.check.as_ref(), &style) && widget_checkbox_maps(r)).then_some(style.size)
+}
+
+/// Whether the connector writes the mark `shape` in `style`: the theme
+/// states the shape, the style its size and, for a mark of lines, their
+/// width; elsewhere the connector draws the toolkit's own mark.
+fn mark_written(shape: Option<&native_theme::MarkShape>, style: &native_theme::IconStyle) -> bool {
+    let lines = match shape {
+        Some(native_theme::MarkShape::Lines { .. }) => true,
+        Some(native_theme::MarkShape::Boxes { .. }) => false,
+        _ => return false,
+    };
+    style.stated.contains(native_theme::IconStated::SIZE)
+        && (!lines
+            || style
+                .stated
+                .contains(native_theme::IconStated::STROKE_WIDTH))
 }
 
 /// A check box's side on the installed 0.8.0 theme,
@@ -18222,110 +18339,6 @@ fn check_box_size(r: &native_theme::ResolvedTheme) -> f32 {
 /// `Checkbox::DEFAULT_SIZE`, 16, private to iced (iced_widget 0.14.2
 /// `src/checkbox.rs:113`).
 const ICED_CHECKBOX_SIZE: f32 = 16.0;
-
-/// A checked box's mark where the theme states `checkbox.checkmark(NONE).stroke_width`:
-/// iced draws its check as a glyph of its icon font (`checkbox.rs`, `Icon`), whose
-/// line no style reaches, so the showcase paints the mark over the box at the
-/// stated width, in the colour the style gives the glyph. The model states the
-/// line, not the shape: the tick is egui's `Checkbox`'s (egui 0.36.2
-/// `src/widgets/checkbox.rs:151-158`), from the middle of the mark box's left
-/// edge through the middle of its bottom edge to its top-right corner, the mark
-/// box being the indicator inside `inset` on each side: its border and the
-/// stated padding, or egui's share of the box where the theme states none.
-struct CheckMark {
-    checked: bool,
-    color: Color,
-    stroke: f32,
-    /// Horizontal and vertical inset of the mark box.
-    inset: (f32, f32),
-}
-
-impl<Message> canvas::Program<Message> for CheckMark {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &Theme,
-        bounds: iced::Rectangle,
-        _cursor: iced::mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        if self.checked {
-            let (x, y) = self.inset;
-            let (left, right) = (x, frame.width() - x);
-            let (top, bottom) = (y, frame.height() - y);
-            let tick = canvas::Path::new(|path| {
-                path.move_to(iced::Point::new(left, (top + bottom) / 2.0));
-                path.line_to(iced::Point::new((left + right) / 2.0, bottom));
-                path.line_to(iced::Point::new(right, top));
-            });
-            frame.stroke(
-                &tick,
-                canvas::Stroke::default()
-                    .with_color(self.color)
-                    .with_width(self.stroke),
-            );
-        }
-        vec![frame.into_geometry()]
-    }
-}
-
-/// The disclosure arrow of the Basic tab's expanders, a filled triangle as
-/// wide and as tall as `expander.arrow(NONE).size`, in
-/// `native_theme_iced::expander_arrow_color`: before the title it points at
-/// the title while collapsed and down while expanded, and after it
-/// (`expander.arrow_side` trailing) down while collapsed and up while
-/// expanded, as libadwaita's and WinUI's trailing chevrons turn
-/// (docs/platform-facts.md §2.27). The model states the arrow's size, colour
-/// and side, and no shape; iced has no expander, so the arrow is drawn here.
-struct DisclosureArrow {
-    expanded: bool,
-    trailing: bool,
-    color: Color,
-}
-
-impl<Message> canvas::Program<Message> for DisclosureArrow {
-    type State = ();
-
-    fn draw(
-        &self,
-        _state: &Self::State,
-        renderer: &iced::Renderer,
-        _theme: &Theme,
-        bounds: iced::Rectangle,
-        _cursor: iced::mouse::Cursor,
-    ) -> Vec<canvas::Geometry> {
-        let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let (w, h) = (frame.width(), frame.height());
-        let arrow = canvas::Path::new(|path| match (self.trailing, self.expanded) {
-            // up
-            (true, true) => {
-                path.move_to(iced::Point::new(0.0, h));
-                path.line_to(iced::Point::new(w, h));
-                path.line_to(iced::Point::new(w / 2.0, 0.0));
-                path.close();
-            }
-            // down
-            (true, false) | (false, true) => {
-                path.move_to(iced::Point::ORIGIN);
-                path.line_to(iced::Point::new(w, 0.0));
-                path.line_to(iced::Point::new(w / 2.0, h));
-                path.close();
-            }
-            // right
-            (false, false) => {
-                path.move_to(iced::Point::ORIGIN);
-                path.line_to(iced::Point::new(w, h / 2.0));
-                path.line_to(iced::Point::new(0.0, h));
-                path.close();
-            }
-        });
-        frame.fill(&arrow, self.color);
-        vec![frame.into_geometry()]
-    }
-}
 
 /// The colours `native_theme_iced::styles::toggler` paints the Selection page's
 /// switches in at rest, on and off, on the installed 0.8.0 theme: their
@@ -19282,9 +19295,296 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
 // Tab: Selection
 // ---------------------------------------------------------------------------
 
+/// A colour `widgets::Checkbox` or `widgets::Radio` (`widget`) draws from
+/// `home` in its row `row`, where the theme states it.
+fn toggle_paint(
+    role: &'static str,
+    widget: &str,
+    row: &str,
+    home: &str,
+    colour: Option<Color>,
+) -> Option<Paint> {
+    colour.map(|colour| {
+        Paint::leaf(
+            role,
+            format!("crate::widgets::{widget} ({row}), {home}"),
+            colour,
+        )
+    })
+}
+
+/// The line `widgets::Checkbox` or `widgets::Radio` (`widget`) draws round
+/// its indicator, `part`, from `home` in its row `row`: its colour and
+/// width where the part states a line wider than 0, else not drawn for
+/// `zero`, what makes it so ([`stroke_zero`], [`checked_stroke_zero`]).
+fn toggle_edge(
+    role: &'static str,
+    widget: &str,
+    row: &str,
+    home: &str,
+    part: &PartStyle,
+    zero: &str,
+) -> Paint {
+    let source = format!("crate::widgets::{widget} ({row}), {home}");
+    let width = native_theme_iced::stroke_width_of(part).filter(|w| w.is_finite() && *w > 0.0);
+    match (width, native_theme_iced::stroke_color_of(part)) {
+        (Some(width), Some(color)) => Paint {
+            role,
+            source,
+            ink: Ink::Edge { color, width },
+            zero: String::new(),
+        },
+        // Not drawn: the colour is never shown.
+        _ => Paint {
+            role,
+            source,
+            ink: Ink::Edge {
+                color: Color::TRANSPARENT,
+                width: 0.0,
+            },
+            zero: zero.to_owned(),
+        },
+    }
+}
+
+/// The rows the Widget Info names for what `widgets::Checkbox` and
+/// `widgets::Radio` (`widget`, of the model's table `table`) read beyond
+/// their colours: their states, their focus ring and their keys.
+fn toggle_widget_rows(widget: &str, table: &str, checks: &str) -> [(&'static str, String); 3] {
+    [
+        (
+            "states",
+            format!(
+                "crate::widgets::{widget} ({checks}, rest | hovered | pressed[, focused[ by \
+                 key]] | disabled) — {table}.indicator, its mark and {table}.label at the \
+                 state, hovered also while checked; disabled at DISABLED, faded as one by \
+                 {table}.disabled_opacity over colors.window.background where it is below 1, \
+                 no Tab stop"
+            ),
+        ),
+        (
+            "focus",
+            format!(
+                "crate::widgets::{widget} (ring) — round the {} where {table}.indicator(FOCUSED) \
+                 states its own focus, else focus_ring round the whole control, shown by \
+                 focus_ring.trigger; Tab and a press focus it",
+                if widget == "Radio" { "circle" } else { "box" }
+            ),
+        ),
+        (
+            "keys",
+            "Space and Enter press it, once for each press of the key".to_owned(),
+        ),
+    ]
+}
+
+/// The Widget Info of the Selection page's check boxes where they are the
+/// connector's `widgets::Checkbox` ([`themed_checkbox`]): the colours it
+/// draws off and on at rest, its box, its gap, its marks, its states, its
+/// focus ring and its keys.
+fn checkbox_widget_info(state: &State) -> String {
+    let next = state.shown();
+    let c = &next.checkbox;
+    let (off, on) = (WidgetState::NONE, WidgetState::CHECKED);
+    let mark = c.checkmark(on);
+    let mark_colour = mark
+        .stated
+        .contains(native_theme::IconStated::COLOR)
+        .then(|| iced_colour(mark.color));
+    let zero = stroke_zero(&c.indicator(off), "checkbox.indicator(NONE)");
+    let checked_zero = checked_stroke_zero(&c.indicator(on), "checkbox.indicator(CHECKED)", &zero);
+    let colours: Vec<Paint> = [
+        toggle_paint(
+            "bg",
+            "Checkbox",
+            "off, rest",
+            "checkbox.indicator(NONE).fill",
+            drawn_fill(&c.indicator(off)),
+        ),
+        Some(toggle_edge(
+            "unchecked border",
+            "Checkbox",
+            "off, rest",
+            "checkbox.indicator(NONE).stroke",
+            &c.indicator(off),
+            &zero,
+        )),
+        toggle_paint(
+            "checked bg",
+            "Checkbox",
+            "on, rest",
+            "checkbox.indicator(CHECKED).fill",
+            drawn_fill(&c.indicator(on)),
+        ),
+        Some(toggle_edge(
+            "checked border",
+            "Checkbox",
+            "on, rest",
+            "checkbox.indicator(CHECKED).stroke",
+            &c.indicator(on),
+            &checked_zero,
+        )),
+        toggle_paint(
+            "checkmark",
+            "Checkbox",
+            "on, rest",
+            "checkbox.checkmark(CHECKED).color",
+            mark_colour,
+        ),
+        toggle_paint(
+            "label",
+            "Checkbox",
+            "off, rest",
+            "checkbox.label(NONE).color",
+            native_theme_iced::text_color_of(&c.label(off)),
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let box_size = check_box_size(next);
+    let box_s = match c.indicator(off).min_size[0] {
+        Some(_) => format!("{box_size:.0}px, checkbox.indicator(NONE).min_size[0]"),
+        None => format!(
+            "{box_size:.0}px, iced's own Checkbox size: checkbox.indicator(NONE).min_size[0] \
+             unstated"
+        ),
+    };
+    let gap_s = format!("{:.0}px, checkbox.label_gap", c.label_gap);
+    let check_s = match drawn_check_side(next) {
+        Some(side) => format!(
+            "marks.check written at {side:.0}px, checkbox.checkmark(<state>|CHECKED)'s size and \
+             stroke width, in its colour (the label's where unstated), centred on the box"
+        ),
+        None => "iced's own check glyph, as the theme states no marks.check or not its size \
+                 and line"
+            .to_owned(),
+    };
+    let mixed_s = if mark_written(
+        next.marks.mixed.as_ref(),
+        &c.checkmark(WidgetState::INDETERMINATE),
+    ) {
+        "marks.mixed at checkbox.checkmark(<state>|INDETERMINATE)'s size, in its colour; a \
+         click on a mixed box asks for on"
+            .to_owned()
+    } else {
+        "none: iced has no mixed mark, so a mixed box is its state's fill and line alone \
+         (only kde-breeze states marks.mixed); a click on it asks for on"
+            .to_owned()
+    };
+    let label_s = themed_font_row("checkbox.label(NONE)", &c.label(off));
+    let widget = toggle_widget_rows("Checkbox", "checkbox", "off | on | mixed");
+    let mut config: Vec<(&str, &str)> = vec![
+        ("box size", &box_s),
+        ("label gap", &gap_s),
+        ("check mark", &check_s),
+        ("mixed mark", &mixed_s),
+        ("label", &label_s),
+    ];
+    config.extend(widget.iter().map(|(what, row)| (*what, row.as_str())));
+    widget_tooltip(
+        "Checkbox (native_theme_iced::widgets::Checkbox)",
+        &colours,
+        &config,
+        &[],
+    )
+}
+
+/// The Widget Info of the Selection page's radio buttons where they are
+/// the connector's `widgets::Radio` ([`themed_radio`]): the colours it
+/// draws off and selected at rest, its circle, its dot, its gap, its
+/// states, its focus ring and its keys.
+fn radio_widget_info(state: &State) -> String {
+    let next = state.shown();
+    let o = &next.radio;
+    let (off, on) = (WidgetState::NONE, WidgetState::CHECKED);
+    let zero = stroke_zero(&o.indicator(off), "radio.indicator(NONE)");
+    let checked_zero = checked_stroke_zero(&o.indicator(on), "radio.indicator(CHECKED)", &zero);
+    let colours: Vec<Paint> = [
+        toggle_paint(
+            "bg",
+            "Radio",
+            "off, rest",
+            "radio.indicator(NONE).fill",
+            drawn_fill(&o.indicator(off)),
+        ),
+        Some(toggle_edge(
+            "border",
+            "Radio",
+            "off, rest",
+            "radio.indicator(NONE).stroke",
+            &o.indicator(off),
+            &zero,
+        )),
+        toggle_paint(
+            "selected bg",
+            "Radio",
+            "on, rest",
+            "radio.indicator(CHECKED).fill",
+            drawn_fill(&o.indicator(on)),
+        ),
+        Some(toggle_edge(
+            "selected border",
+            "Radio",
+            "on, rest",
+            "radio.indicator(CHECKED).stroke",
+            &o.indicator(on),
+            &checked_zero,
+        )),
+        toggle_paint(
+            "dot",
+            "Radio",
+            "on, rest",
+            "radio.dot(CHECKED).fill",
+            drawn_fill(&o.dot(on)),
+        ),
+        toggle_paint(
+            "label",
+            "Radio",
+            "off, rest",
+            "radio.label(NONE).color",
+            native_theme_iced::text_color_of(&o.label(off)),
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    type IcedRadio = iced::widget::Radio<'static, Message>;
+    let circle_s = match o.indicator(off).min_size[0] {
+        Some(width) => format!("{width:.0}px, radio.indicator(NONE).min_size[0]"),
+        None => format!(
+            "{:.0}px, iced's own Radio::DEFAULT_SIZE: radio.indicator(NONE).min_size[0] unstated",
+            IcedRadio::DEFAULT_SIZE
+        ),
+    };
+    let dot_s = match o.dot(off).min_size[0] {
+        Some(dot) => format!("{dot:.0}px, radio.dot(NONE).min_size[0], centred"),
+        None => "half the circle, as iced's own: radio.dot(NONE).min_size[0] unstated".to_owned(),
+    };
+    let gap_s = format!("{:.0}px, radio.label_gap", o.label_gap);
+    let label_s = themed_font_row("radio.label(NONE)", &o.label(off));
+    let widget = toggle_widget_rows("Radio", "radio", "off | on");
+    let mut config: Vec<(&str, &str)> = vec![
+        ("indicator diameter", &circle_s),
+        ("dot diameter", &dot_s),
+        ("label gap", &gap_s),
+        ("label", &label_s),
+    ];
+    config.extend(widget.iter().map(|(what, row)| (*what, row.as_str())));
+    widget_tooltip(
+        "Radio (native_theme_iced::widgets::Radio)",
+        &colours,
+        &config,
+        &[],
+    )
+}
+
 /// The Widget Info of the Selection page's checkboxes, checked and not.
 fn checkbox_info(state: &State) -> String {
     use checkbox::Status;
+    if widget_checkbox_maps(state.shown()) {
+        return checkbox_widget_info(state);
+    }
     let next = state.shown();
     let indicator = next.checkbox.indicator(WidgetState::NONE);
     let style = || native_theme_iced::styles::checkbox(next);
@@ -19393,7 +19693,7 @@ fn radio_info(state: &State) -> String {
     // Whether the connector dresses the page's radios: one built as
     // [`view_selection`] builds them, handed to [`themed_radio`].
     let radio_label = next.radio.label(WidgetState::NONE);
-    let (_, dressed) = themed_radio(
+    let (_, drawn) = themed_radio(
         next,
         || {
             radio("", Fruit::Apple, None, Message::FruitSelected)
@@ -19401,7 +19701,12 @@ fn radio_info(state: &State) -> String {
                 .themed_font(&radio_label, |radio, font| radio.font(font))
         },
         false,
+        our_radio(next, "", false, None),
     );
+    if drawn == RadioDrawn::Widget {
+        return radio_widget_info(state);
+    }
+    let dressed = drawn == RadioDrawn::Dressed;
     let (label_gap_s, indicator_width_s, dot_s) = if dressed {
         (
             format!("{:.0}px, radio.label_gap", next.radio.label_gap),
@@ -19737,30 +20042,23 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     );
 
     // The check boxes as the Basic page's are, on the installed 0.8.0
-    // theme: the box [`check_box_size`] across, `checkbox.label_gap`
-    // from the label in `checkbox.label(NONE)`; their colours and iced's
-    // own check glyph `native_theme_iced::styles::checkbox`'s, iced's own box where
-    // the theme lacks a value the style needs.
-    let check_label = next.checkbox.label(WidgetState::NONE);
-    let check_line = iced::Pixels(line_box(typography, &check_label));
-    let box_width = check_box_size(next);
+    // theme ([`themed_checkbox`]), and over them one for all three: on
+    // where all are, off where none is, mixed otherwise; a click on it, off
+    // or mixed, turns all on, and on, all off.
     let check = |checked: bool, label: &'static str, toggled: fn(bool) -> Message| {
-        checkbox(checked)
-            .label(label)
-            .spacing(next.checkbox.label_gap)
-            .size(box_width)
-            .text_size(check_label.size_px)
-            .text_line_height(check_line)
-            .themed_font(&check_label, |boxed, font| boxed.font(font))
-            .themed_style(native_theme_iced::styles::checkbox(next), |boxed, style| {
-                boxed.style(style)
-            })
-            .on_toggle(toggled)
+        let checked = if checked { Checked::On } else { Checked::Off };
+        themed_checkbox(next, label, checked, Some(toggled)).0
+    };
+    let all = match [state.checkbox_a, state.checkbox_b, state.checkbox_c] {
+        [true, true, true] => Checked::On,
+        [false, false, false] => Checked::Off,
+        _ => Checked::Mixed,
     };
     let checkboxes = hoverable(
         UnlistedKey::Checkboxes,
         column![
             title("Checkboxes"),
+            themed_checkbox(next, "All three", all, Some(Message::CheckboxAllToggled)).0,
             check(
                 state.checkbox_a,
                 "Enable notifications",
@@ -19795,12 +20093,13 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     );
 
     // The radios as the Basic page's are, on the installed 0.8.0 theme
-    // ([`themed_radio`]): `native_theme_iced::radio` draws the circle, the dot, the
-    // gap and their colours together, iced's own radio where the theme
-    // lacks a value it needs; their labels in `radio.label(NONE)`.
+    // ([`themed_radio`]): the connector's `widgets::Radio`, or iced's
+    // dressed by `native_theme_iced::radio` where it maps none; their
+    // labels in `radio.label(NONE)`.
     let radio_label = next.radio.label(WidgetState::NONE);
     let radio_line = iced::Pixels(line_box(typography, &radio_label));
     let option = |label: &'static str, fruit: Fruit| {
+        let selected = state.selected_fruit == Some(fruit);
         themed_radio(
             next,
             || {
@@ -19809,7 +20108,8 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                     .text_line_height(radio_line)
                     .themed_font(&radio_label, |radio, font| radio.font(font))
             },
-            state.selected_fruit == Some(fruit),
+            selected,
+            our_radio(next, label, selected, Some(Message::FruitSelected(fruit))),
         )
         .0
     };
@@ -19832,6 +20132,11 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                 Length::Shrink,
                 option("Cherry", Fruit::Cherry)
             ),
+            // A disabled one, which iced's own radio cannot draw: the
+            // connector's widget alone, where it maps the theme's radio.
+            our_radio(next, "Out of season", false, None)
+                .ok()
+                .map(Element::from),
             caption(format!(
                 "Selected: {}",
                 state
@@ -25465,47 +25770,55 @@ mod tests {
     // the_basic_radio_draws_the_themes_dot
     // -----------------------------------------------------------------------
 
-    /// The Basic page's selected radio, Option A, is drawn by
-    /// `native_theme_iced::radio` ([`themed_radio`]): under kde-breeze its dot is the
-    /// installed 0.8.0 theme's `radio.dot(NONE).min_size[0]`, 6px
-    /// (platform-facts.md:1241), centred in the circle,
-    /// `radio.indicator(NONE).min_size[0]` wide, in the column of Option B's
-    /// circle and above it.
+    /// The Basic page's selected radio, Option A, is the connector's
+    /// `widgets::Radio` ([`themed_radio`]): under kde-breeze its dot, as
+    /// the layout dump records it, is the installed 0.8.0 theme's
+    /// `radio.dot(NONE).min_size[0]`, 6px (platform-facts.md:1241), centred
+    /// in the circle, `radio.indicator(NONE).min_size[0]` wide, in the
+    /// column of Option B's circle and above it; and the dot's colour,
+    /// `radio.dot(CHECKED).fill`, is drawn at its centre.
     #[test]
     fn the_basic_radio_draws_the_themes_dot() -> Result<(), String> {
-        let mut state = State::default();
-        let _ = update(
-            &mut state,
-            Message::ThemeSelected(ThemeChoice::Preset("kde-breeze".to_string())),
-        );
-        assert_eq!(state.basic_radio, 0, "Option A is the selected one");
-        let radio = &state.shown().radio;
-        assert_eq!(radio.dot(WidgetState::NONE).min_size[0], Some(6.0));
-        let circle = radio.indicator(WidgetState::NONE).min_size[0]
-            .ok_or("kde-breeze states no radio circle")?;
-        let mut ui = interface(&state);
-        let option_b = probe_bounds(&mut ui, probes::BASIC_RADIO_B);
-        let found = ui.find(|candidate: Candidate<'_>| -> Option<Rectangle> {
-            match candidate {
-                Candidate::Container {
-                    visible_bounds: Some(bounds),
-                    ..
-                } if bounds.width == 6.0 && bounds.height == 6.0 => Some(bounds),
-                _ => None,
+        recording(|| {
+            let mut state = State {
+                accessibility: native_theme_iced::AccessibilityPreferences::default(),
+                ..State::default()
+            };
+            assert!(state.install_in_mode(
+                ThemeChoice::Preset("kde-breeze".to_owned()),
+                AppColorMode::Light
+            ));
+            assert_eq!(state.basic_radio, 0, "Option A is the selected one");
+            let radio = &state.shown().radio;
+            assert_eq!(radio.dot(WidgetState::NONE).min_size[0], Some(6.0));
+            let circle = radio.indicator(WidgetState::NONE).min_size[0]
+                .ok_or("kde-breeze states no radio circle")?;
+            assert!(widget_radio_maps(state.shown()), "the widget draws it");
+            let (frame, laid, scale) = basic_frame(&state);
+            let rect = |id: &str| laid.get(id).copied().ok_or(format!("{id} is not laid out"));
+            let dot = rect("basic.radios.option_a.dot")?;
+            let a = rect("basic.radios.option_a.indicator")?;
+            let b = rect("basic.radios.option_b.indicator")?;
+            assert_eq!((dot.width, dot.height), (6.0, 6.0), "the dot's size");
+            assert_eq!(a.width, circle, "the circle's width");
+            assert_eq!(dot.center(), a.center(), "the dot is not centred");
+            assert_eq!(a.center().x, b.center().x, "not in the circles' column");
+            assert!(a.y < b.y, "the dot is not Option A's");
+            let fill = drawn_fill(&radio.dot(WidgetState::CHECKED))
+                .ok_or("kde-breeze states no dot fill")?;
+            let at = frame.get_pixel(
+                (dot.center().x * scale) as u32,
+                (dot.center().y * scale) as u32,
+            );
+            let want = fill.into_rgba8();
+            for (got, want) in at.0.iter().zip(want) {
+                assert!(
+                    got.abs_diff(want) <= 2,
+                    "the dot's centre is {at:?}, not {want:?}"
+                );
             }
-        });
-        let dot = match found {
-            Ok(bounds) => bounds,
-            Err(error) => panic!("no 6px dot: {error}"),
-        };
-        let column = option_b.x + circle / 2.0;
-        assert_eq!(
-            dot.center().x,
-            column,
-            "the dot is not in the circles' column"
-        );
-        assert!(dot.y < option_b.y, "the dot is not Option A's");
-        Ok(())
+            Ok(())
+        })
     }
 
     /// The Basic page's check boxes and radios on the installed 0.8.0
@@ -29474,11 +29787,7 @@ mod tests {
             "native_theme_iced::styles::tooltip(r)",
             "tooltip",
         ),
-        (
-            "basic.checkboxes",
-            "native_theme_iced::styles::checkbox_over(next, page)",
-            "checkbox",
-        ),
+        ("basic.checkboxes", "themed_checkbox(next,", "checkbox"),
         ("basic.radios", "themed_radio(next,", "radio"),
         (
             "basic.switches",
@@ -29639,12 +29948,15 @@ mod tests {
 
     /// The functions a page call applies whose rows the export walks under
     /// another's name, as `(called, walked)`: a check box over the page's
-    /// ground is walked as `styles::checkbox`, the connector's radio and
-    /// switch as `styles::radio` and `styles::toggler`, and the default
+    /// ground is walked as `styles::checkbox`, as is [`themed_checkbox`],
+    /// which draws iced's in it where the connector's widget maps none, the
+    /// connector's radio and switch as `styles::radio` and
+    /// `styles::toggler`, and the default
     /// button pressed is the plain button's pressed pair
     /// (`button_default_from`, `src/styles.rs`).
     const WALKED_AS: &[(&str, &str)] = &[
         ("checkbox_over", "checkbox"),
+        ("themed_checkbox", "checkbox"),
         ("themed_radio", "radio"),
         ("switch", "toggler"),
         ("button_default", "button"),
@@ -34183,8 +34495,8 @@ mod tests {
     /// 20 px on a 30 px line, a body on a 23 px line, a combo box label of
     /// 20 px in a field at least 50 tall, a 19 px caption on a 29 px line, a
     /// 13 px widget gap, a 19 px section gap and a 4 px separator draws the
-    /// check box 30 tall, its label's line, and 20 px wider with a 31 px box
-    /// 27 px from its label; with a 33 px radio circle 11 px from its label,
+    /// check box's label 30 tall, its line, and 20 px further right with a
+    /// 31 px box 27 px from it; with a 33 px radio circle 11 px from its label,
     /// the radio's row 33 tall ([`themed_radio`]), and 20 px wider with a 43 px
     /// circle 21 px from it; with a 50 x 26 switch track, 20 px thumbs and a
     /// 15 px label gap, the switch 50 x 26 ([`switch`]) and its label
@@ -34279,9 +34591,9 @@ mod tests {
             )),
         }
         drop(ui);
-        // The check box, which iced's simulator finds by its label as a
-        // whole: 30 tall, its label's line, and 20 px wider where the box is
-        // 10 px wider and 10 px further from the label.
+        // The check box's label, the connector's widget's own text: 30
+        // tall, its line, and 20 px further right where the box is 10 px
+        // wider and 10 px further from the label.
         let check_box = |state: &State| {
             let mut ui = interface(state);
             texts(&mut ui)
@@ -34300,7 +34612,7 @@ mod tests {
         }
         match (narrow, check_box(&state)) {
             (Some(narrow), Some(wide))
-                if near(narrow.height, 30.0) && near(wide.width - narrow.width, 20.0) => {}
+                if near(narrow.height, 30.0) && near(wide.x - narrow.x, 20.0) => {}
             pair => faults.push(format!("the check box at 21 + 17 and at 31 + 27: {pair:?}")),
         }
         // The radio 20 px wider where its circle is 10 px wider and 10 px
@@ -36241,7 +36553,7 @@ mod tests {
                 arrow_gap,
                 "test.expander",
                 TITLE,
-                false,
+                (false, false),
                 Message::BasicDetailsToggled,
             );
             let element: Element<'_, Message> = container(probe(HEADER, Fill, header))
@@ -37182,6 +37494,26 @@ mod tests {
     /// drawn there.
     const DRAWN_IN_NO_BUNDLED_THEME: &[(&str, &str, &str)] = &[
         (
+            "basic.checkboxes.checked",
+            "checkbox.label(NONE).color",
+            CHECKED_LABEL,
+        ),
+        (
+            "basic.checkboxes.checked.label",
+            "checkbox.label(NONE).color",
+            CHECKED_LABEL,
+        ),
+        (
+            "basic.radios.option_a",
+            "radio.label(NONE).color",
+            CHECKED_LABEL,
+        ),
+        (
+            "basic.radios.option_a.label",
+            "radio.label(NONE).color",
+            CHECKED_LABEL,
+        ),
+        (
             "basic.buttons.dialog_default",
             "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
             "the default button is native_theme_iced::widgets::Button of ButtonKind::Default, \
@@ -37419,6 +37751,15 @@ mod tests {
          the edit switch opens on, checked, and toolbar.button(NONE).fill fills only a tool \
          button that is off, `(false, Active)`: native_theme_iced::styles::toolbar_button fills a \
          checked one in toolbar.button(CHECKED).fill, else as the connector's primary button";
+
+    /// Why a checked box's or a selected radio's label draws no label
+    /// colour at rest.
+    const CHECKED_LABEL: &str = "\
+         native_theme_iced::widgets::Checkbox and widgets::Radio letter a checked box or a \
+         selected radio in their state's answers, checkbox.label(CHECKED).color \
+         (radio.label(CHECKED).color) and its hovered and pressed ones, never in the answer at \
+         rest, which a rule for no state states alone (tools/showcase-support/src/patch.rs, \
+         home_patch_toml; contract-homes.toml)";
 
     /// Why a tool button draws no push button's label.
     const TOOL_BUTTON_PUSH_LABEL: &str = "\
@@ -38202,11 +38543,6 @@ mod tests {
                 .map(|first| buttons(&theme, &header_section_style(r, first)))
                 .join("|"),
             "menu_bar_row" => format!("{:?}", menu_bar_row(r)),
-            "CheckMark" => format!(
-                "{:?}",
-                [(true, true), (true, false), (false, true), (false, false)]
-                    .map(|(checked, enabled)| check_mark_colour(r, checked, enabled))
-            ),
             "switch_label_colour" => format!(
                 "{:?}",
                 [(false, true), (true, true), (false, false), (true, false)].map(
@@ -39268,14 +39604,14 @@ mod tests {
         let mut fault = |what: &str| faults.push(format!("{id} {leaf}: {what}: \"{route}\""));
         let not_drawn = route.starts_with("not drawn");
         if id.starts_with("basic.checkboxes.") {
-            match check_stroke(state.shown()) {
-                None if route.contains("CheckMark") => fault("no CheckMark is drawn"),
+            match drawn_check_side(state.shown()) {
+                None if route.contains("marks.check written") => fault("no written mark is drawn"),
                 Some(_)
                     if id.ends_with(".mark")
                         && leaf == "checkbox.checkmark(NONE).stroke_width"
-                        && !route.contains("CheckMark") =>
+                        && !route.contains("marks.check written") =>
                 {
-                    fault("the CheckMark draws it")
+                    fault("the written mark draws it")
                 }
                 _ => {}
             }
@@ -39413,8 +39749,8 @@ mod tests {
     /// icons as an OS icon theme's and none, the side panel shown and hidden,
     /// the first tab, page and inspector tab open and the second, in this
     /// build, each row's open tab read from its drawing ([`drawn_open`]) and
-    /// held to the one the state opens (`tab_open`): no `CheckMark` where
-    /// the theme states no check-mark line (iced's glyph is drawn), the arc's
+    /// held to the one the state opens (`tab_open`): no written check mark
+    /// where the theme states none (iced's glyph is drawn), the arc's
     /// sweep only where the icon set has no indicator, no `iced_aw` widget
     /// without `iced_aw`, a flat button's and a tab's colours as their
     /// drawing functions draw them in the state shown, and a closed tab
@@ -39457,7 +39793,7 @@ mod tests {
                         tab_hover_fill_unstated(&mut state.inactive);
                     }
                     let r = state.shown();
-                    seen.insert(("stroke", check_stroke(r).is_some()));
+                    seen.insert(("stroke", drawn_check_side(r).is_some()));
                     // Every bundled preset states a flat button's hover and
                     // pressed fills on the 0.8.0 model; its checked fill is
                     // the state fill some leave to iced.
@@ -40362,11 +40698,12 @@ mod tests {
     }
 
     /// M9-147 (M9b T5 fix round 1): the layout dump records a check box's
-    /// mark where it is drawn. Where the theme states no check-mark line
-    /// (windows-11), iced draws its own glyph, centred in the whole box
-    /// (iced_widget 0.14.2 `src/checkbox.rs:420-436`), so the mark is the
-    /// box. Where it states one (kde-breeze), the mark is the showcase's
-    /// [`CheckMark`] box, inside the box.
+    /// mark where it is drawn. Where the theme states no check mark
+    /// (windows-11), the connector's check box draws iced's own glyph,
+    /// centred in the whole box (iced_widget 0.14.2
+    /// `src/checkbox.rs:420-436`), so the mark is the box. Where it states
+    /// one (kde-breeze), the mark is the written mark's square,
+    /// `checkbox.checkmark(CHECKED).size` across, centred on the box.
     #[test]
     fn the_check_mark_is_laid_out_where_it_is_drawn() {
         recording(|| {
@@ -40381,11 +40718,8 @@ mod tests {
                         AppColorMode::Light
                     )
                 );
-                assert_eq!(
-                    check_stroke(state.shown()).is_some(),
-                    stated,
-                    "{preset} states a check-mark line"
-                );
+                let side = drawn_check_side(state.shown());
+                assert_eq!(side.is_some(), stated, "{preset} states a check mark");
                 let laid = {
                     let mut ui = interface(&state);
                     let _ = texts(&mut ui);
@@ -40400,14 +40734,17 @@ mod tests {
                         }
                     };
                     let (mark, indicator) = (rect("mark"), rect("indicator"));
-                    if stated {
+                    if let Some(side) = side {
+                        let centre =
+                            |r: &iced::Rectangle| (r.x + r.width / 2.0, r.y + r.height / 2.0);
+                        let ((mx, my), (ix, iy)) = (centre(&mark), centre(&indicator));
                         assert!(
-                            mark != indicator
-                                && mark.x >= indicator.x
-                                && mark.y >= indicator.y
-                                && mark.x + mark.width <= indicator.x + indicator.width
-                                && mark.y + mark.height <= indicator.y + indicator.height,
-                            "{preset} {check}: the mark {mark:?} is not inside the box {indicator:?}"
+                            (mark.width - side).abs() < 0.01
+                                && (mark.height - side).abs() < 0.01
+                                && (mx - ix).abs() < 0.01
+                                && (my - iy).abs() < 0.01,
+                            "{preset} {check}: the mark {mark:?} is not {side} px square, \
+                             centred on the box {indicator:?}"
                         );
                     } else {
                         assert_eq!(
@@ -42644,7 +42981,10 @@ mod tests {
     /// The style functions each page widget's Widget Info names rows of, by
     /// its title: those its page draws the widget with, which
     /// `drawn_with_is_what_the_pages_draw_with` reads in the page's code.
-    /// Every colour row of such an info is a row of one of them.
+    /// Every colour row of such an info is a row of one of them. The check
+    /// boxes and the radios are the connector's widgets under every bundled
+    /// preset ([`themed_checkbox`], [`themed_radio`]), whose infos name
+    /// their rows ([`checkbox_widget_info`], [`radio_widget_info`]).
     const DRAWN_WITH: &[(&str, &[&str])] = &[
         ("Switch (native_theme_iced::switch)", &["styles::toggler"]),
         ("iced's Toggler", &["styles::toggler"]),
@@ -42660,8 +43000,6 @@ mod tests {
         ("TextInput", &["styles::text_input"]),
         ("TextInput (secure)", &["styles::text_input"]),
         ("TextEditor (multi-line)", &["styles::text_editor"]),
-        ("Checkbox", &["styles::checkbox"]),
-        ("Radio", &["styles::radio"]),
         (
             "PickList (dropdown)",
             &["styles::pick_list", "styles::menu"],
@@ -42699,7 +43037,10 @@ mod tests {
     /// model through [`switch`] (`next/mod.rs` `switch`, the 0.8.0
     /// `styles::toggler_over` over the window background, `styles::toggler`'s
     /// colours there); its radio, on the 0.8.0 model, through
-    /// [`themed_radio`] (`next/mod.rs` `radio`, the 0.8.0 `styles::radio`);
+    /// [`themed_radio`] (`next/mod.rs` `radio`, the 0.8.0 `styles::radio`)
+    /// where the connector's `widgets::Radio` maps none; its check box,
+    /// through [`themed_checkbox`] (the connector's `widgets::Checkbox`, or
+    /// iced's in `styles::checkbox_over`, `styles::checkbox`'s colours);
     /// the showcase's tooltips, all built by [`showcase_tooltip`], with
     /// `styles::tooltip`; the text fields, through [`themed_text_field`] (the
     /// connector's `TextField`, or iced's field), with `styles::text_input`;
@@ -42708,6 +43049,7 @@ mod tests {
     const DRAWN_THROUGH: &[(&str, &str)] = &[
         ("switch", "styles::toggler"),
         ("themed_radio", "styles::radio"),
+        ("themed_checkbox", "styles::checkbox"),
         ("showcase_tooltip", "styles::tooltip"),
         ("themed_text_field", "styles::text_input"),
         ("themed_text_area", "styles::text_editor"),
