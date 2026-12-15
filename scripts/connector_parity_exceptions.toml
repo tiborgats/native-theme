@@ -346,6 +346,18 @@ reason = "gpui's checks of whether a theme-drawn widget's label has a font gpui 
 # ── egui's per-call helpers ─────────────────────────────────────────────────
 
 [[exception]]
+connector = ["gpui", "iced"]
+name = "shadow_shape"
+kind = "absent"
+reason = "egui's mesh of a part's shadow layers (connectors/native-theme-egui/src/shadow.rs, `shadow_shape`), the function the 0.8.3 egui spec's E10 names public: egui's `Frame` and `Shadow` cast one outset Gaussian at whole points, so the connector draws every layer of the model's formula itself, and a caller that paints its own frame draws the same shadow with it. gpui's `BoxShadow` and iced's `Shadow` are the toolkits' own shadows, set inside the connectors where a part is styled (connectors/native-theme-gpui/src/toolkit/geometry.rs, `with_tooltip_shadow`; connectors/native-theme-iced/src/mapping/styles.rs, `shadow`), crate-private"
+
+[[exception]]
+connector = ["gpui", "iced"]
+name = "corners_of"
+kind = "absent"
+reason = "the corners `shadow_shape` takes (connectors/native-theme-egui/src/shadow.rs, `corners_of`), public beside it as the 0.8.3 egui spec's E10 names it: a part's stated radii in the order top left, top right, bottom right, bottom left. gpui and iced pass a part's radius to the toolkit's own shadow inside the connectors, so they need no such function"
+
+[[exception]]
 connector = "gpui"
 name = "to_color32"
 kind = "absent"
