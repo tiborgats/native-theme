@@ -73,6 +73,30 @@ impl Look {
         home: &'static str,
         text: Option<&TextStyle>,
     ) -> Mapped<Self> {
+        Self::of_with(part, home, text, Corner::Refused)
+    }
+
+    /// [`Look::of`] for a widget of ours, which no line fails (spec I2,
+    /// C10): a per-side stroke whose drawn side meets a rounded corner is
+    /// drawn as no line, as `styles::*` draw one their border cannot hold.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] at `home` as [`Look::of`], but for such a stroke.
+    pub(crate) fn of_widget(
+        part: &PartStyle,
+        home: &'static str,
+        text: Option<&TextStyle>,
+    ) -> Mapped<Self> {
+        Self::of_with(part, home, text, Corner::NoLine)
+    }
+
+    fn of_with(
+        part: &PartStyle,
+        home: &'static str,
+        text: Option<&TextStyle>,
+        corner: Corner,
+    ) -> Mapped<Self> {
         if part.stated.contains(PartStated::OPACITY) && part.opacity != 1.0 {
             return Err(Unmapped(home));
         }
@@ -83,7 +107,7 @@ impl Look {
             [0.0; 4]
         };
         let line = if part.stated.contains(PartStated::STROKE) {
-            lines(&part.stroke.prevailing(), radii, home)?
+            lines(&part.stroke.prevailing(), radii, home, corner)?
         } else {
             None
         };
@@ -209,9 +233,25 @@ fn drawable(layer: &ShadowLayer) -> bool {
             .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
 }
 
+/// What [`lines`] makes of a per-side stroke whose drawn side meets a
+/// rounded corner.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Corner {
+    /// [`Unmapped`], as [`part_box`] answers.
+    Refused,
+    /// No line, as a widget of ours draws it.
+    NoLine,
+}
+
 /// `stroke`, as [`Stroke::prevailing`] reduces it, as the painter draws it
-/// on corners of `radii`.
-fn lines(stroke: &Stroke, radii: [f32; 4], home: &'static str) -> Mapped<Option<Lines>> {
+/// on corners of `radii`; a drawn side meeting a rounded corner as
+/// `corner` says.
+fn lines(
+    stroke: &Stroke,
+    radii: [f32; 4],
+    home: &'static str,
+    corner: Corner,
+) -> Mapped<Option<Lines>> {
     match stroke {
         Stroke::None => Ok(None),
         Stroke::Uniform {
@@ -259,7 +299,10 @@ fn lines(stroke: &Stroke, radii: [f32; 4], home: &'static str) -> Mapped<Option<
             let meets = [(3, 0), (0, 1), (1, 2), (2, 3)];
             for (radius, (before, after)) in radii.iter().zip(meets) {
                 if *radius > 0.0 && (drawn(before) || drawn(after)) {
-                    return Err(Unmapped(home));
+                    return match corner {
+                        Corner::Refused => Err(Unmapped(home)),
+                        Corner::NoLine => Ok(None),
+                    };
                 }
             }
             Ok(Some(Lines::Sides {

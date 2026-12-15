@@ -20,9 +20,11 @@ mod text_field;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{window_scale, window_scale_changes};
-pub use button::{Button, ButtonKind, Icon, text_icon};
+#[cfg(test)]
+pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use button::{KINDS as BUTTON_KINDS, button_look};
+pub(crate) use button::button_look;
+pub use button::{Button, ButtonKind, Icon, text_icon};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};

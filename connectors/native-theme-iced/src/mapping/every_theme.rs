@@ -191,7 +191,30 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         styles::button_warning(r).map(drop),
     );
     check("styles::button_link", styles::button_link(r).map(drop));
+    let square = iced_core::svg::Handle::from_memory(
+        br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#.as_slice(),
+    );
+    for kind in crate::widgets::BUTTON_KINDS {
+        let label: El<'_> = iced_widget::Space::new().into();
+        check(
+            &format!("widgets::Button::new({kind:?})"),
+            crate::widgets::Button::<(), ()>::new(r, kind, label).map(drop),
+        );
+        let icon = crate::widgets::Icon::in_text_color(square.clone());
+        check(
+            &format!("widgets::Button::icon_only({kind:?})"),
+            crate::widgets::Button::<(), ()>::icon_only(r, kind, icon).map(drop),
+        );
+    }
+    check(
+        "widgets::Slider::new",
+        crate::widgets::Slider::<f32, ()>::new(r, 0.0..=1.0, 0.0, |_| ()).map(drop),
+    );
     for flag in [false, true] {
+        check(
+            "styles::button_flat",
+            styles::button_flat(r, flag).map(drop),
+        );
         check(
             "styles::button_toggle",
             styles::button_toggle(r, flag).map(drop),

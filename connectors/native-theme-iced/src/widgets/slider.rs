@@ -116,7 +116,8 @@ pub(crate) struct SliderLook {
 
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
 /// asked with the orientation: in each state the track's, the filled
-/// part's and the handle's look ([`Look::of`]; a handle whose corners the
+/// part's and the handle's look ([`Look::of_widget`]: a per-side line
+/// meeting a rounded corner drawn as none; a handle whose corners the
 /// theme leaves unstated is round, as `styles::slider` draws it) and the
 /// marks' fill, past the value and up to it (`CHECKED`); the handle's
 /// least size, iced's own handle's where unstated; the groove's least size
@@ -176,9 +177,9 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     };
     let parts = |flags: WidgetState| -> Mapped<PartsLook> {
         Ok(PartsLook {
-            track: Look::of(&s.track(q(flags)), "slider.track", None)?,
-            active_track: Look::of(&s.active_track(q(flags)), "slider.active_track", None)?,
-            thumb: Look::of(&thumb(flags), "slider.thumb", None)?,
+            track: Look::of_widget(&s.track(q(flags)), "slider.track", None)?,
+            active_track: Look::of_widget(&s.active_track(q(flags)), "slider.active_track", None)?,
+            thumb: Look::of_widget(&thumb(flags), "slider.thumb", None)?,
             ticks: [
                 fill_of(&s.tick(q(flags)), "slider.tick.fill")?,
                 fill_of(&s.tick(q(flags | WidgetState::CHECKED)), "slider.tick.fill")?,
@@ -643,6 +644,15 @@ where
             Event::Window(window::Event::Unfocused) => state.focus.window = false,
             _ => {}
         }
+        // A press elsewhere takes the focus even where a widget before this
+        // one captured it, as iced's text input lets it go: iced's `Column`
+        // hands every child each event.
+        if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+        | Event::Touch(touch::Event::FingerPressed { .. }) = event
+            && cursor.position_over(geometry.bounds).is_none()
+        {
+            state.focus.unfocus();
+        }
         if !self.enabled {
             state.focus.unfocus();
             state.dragging = false;
@@ -650,16 +660,13 @@ where
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                    match cursor.position_over(geometry.bounds) {
-                        Some(point) => {
-                            state.focus.focus();
-                            state.dragging = true;
-                            if let Some(value) = self.locate(&geometry, point) {
-                                self.change(value, shell);
-                            }
-                            shell.capture_event();
+                    if let Some(point) = cursor.position_over(geometry.bounds) {
+                        state.focus.focus();
+                        state.dragging = true;
+                        if let Some(value) = self.locate(&geometry, point) {
+                            self.change(value, shell);
                         }
-                        None => state.focus.unfocus(),
+                        shell.capture_event();
                     }
                 }
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
