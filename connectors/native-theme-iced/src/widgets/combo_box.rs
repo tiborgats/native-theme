@@ -14,7 +14,7 @@ use iced_widget::text_input;
 use native_theme::{ResolvedTheme, TextStated, WidgetState};
 
 use super::drop_down::{
-    DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look, moved,
+    DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look, moved, text_size,
 };
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
@@ -82,19 +82,15 @@ where
         let look = drop_down_look(r)?;
         let texts: Vec<String> = options.iter().map(ToString::to_string).collect();
         let base = crate::input_padding(r)?;
-        let column = match (look.column, look.arrow.as_ref(), look.arrow_size) {
-            (Some(column), _, _) => Some(column),
-            (None, Some(arrow), _) => Some(arrow.size),
-            (None, None, size) => size,
-        };
-        let padding = match column {
+        let label = r.input.text(WidgetState::NONE);
+        let padding = match look.column_of(look.text_size.or_else(|| text_size(&label))) {
             Some(column) => base.right(base.right + column),
             None => base,
         };
-        let label = r.input.text(WidgetState::NONE);
         let mut field = TextField::new(r, "", value)?.padding(padding);
         if label.stated.contains(TextStated::SIZE_PX) {
-            let own = label.size_px * r.typography.line_height_multiplier;
+            let own = crate::stated_line(&label)
+                .unwrap_or(label.size_px * r.typography.line_height_multiplier);
             let line = match r.input.field(WidgetState::NONE).min_size {
                 [_, Some(min)] => own.max(min - padding.top - padding.bottom),
                 [_, None] => own,
@@ -240,7 +236,7 @@ where
 
     fn open(&self, list: &mut ListState<Renderer::Paragraph>, renderer: &Renderer) {
         let size = self.row_size(renderer);
-        let line = self.look.line_box(size);
+        let line = self.look.row_line(size);
         list.open_on(
             self.selected,
             &self.texts,
@@ -507,6 +503,7 @@ where
             self.options,
             &self.texts,
             &*self.on_select,
+            None,
             size,
             font,
             ListKeys::Arrows,

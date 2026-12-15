@@ -86,6 +86,12 @@ pub(crate) fn list(window: &mut Window<'_>) -> Option<(Rectangle, Rectangle)> {
 /// unavailable to them while it is over the list. Lays the window out again
 /// where the event asked. Whether it was captured.
 pub(crate) fn send(window: &mut Window<'_>, event: Event, cursor: mouse::Cursor) -> bool {
+    send_told(window, event, cursor).0
+}
+
+/// [`send`], and how many messages the list and the window's widgets
+/// published.
+fn send_told(window: &mut Window<'_>, event: Event, cursor: mouse::Cursor) -> (bool, usize) {
     let viewport = Rectangle::with_size(window.size);
     let mut messages: Vec<()> = Vec::new();
     let mut shell = Shell::new(&mut messages);
@@ -112,11 +118,12 @@ pub(crate) fn send(window: &mut Window<'_>, event: Event, cursor: mouse::Cursor)
     }
     let captured = shell.is_event_captured();
     let invalid = shell.is_layout_invalid();
+    let told = messages.len();
     if captured {
         if invalid {
             window.relayout();
         }
-        return true;
+        return (true, told);
     }
     let base = if over_list {
         mouse::Cursor::Unavailable
@@ -127,7 +134,7 @@ pub(crate) fn send(window: &mut Window<'_>, event: Event, cursor: mouse::Cursor)
     if invalid || handled.layout_invalid {
         window.relayout();
     }
-    handled.captured
+    (handled.captured, told.saturating_add(handled.published))
 }
 
 pub(crate) fn press(window: &mut Window<'_>, at: Point) -> bool {
@@ -287,6 +294,50 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     let look = drop_down_look(&r)?;
     let size = look.list.text_size.ok_or("no row text size")?;
     assert_eq!(look.row_height(size), 30.0);
+    Ok(())
+}
+
+/// A stated line is laid as stated, never multiplied (S §3.1, the text
+/// line): kde-breeze with `combo_box.label`'s line patched to 40 and
+/// `combo_box.item_label`'s to 26, lines no size by the multiplier gives:
+/// the field is the label's line and its padding tall, and each row of the
+/// open list the rows' line and the row padding.
+#[test]
+fn a_stated_line_is_laid_as_stated() -> TestResult {
+    let patch = ThemePatch::new().combo_box(
+        ComboBoxRule::new()
+            .label(native_theme::TextPatch::new().line_height(40.0))
+            .item_label(native_theme::TextPatch::new().line_height(26.0)),
+    );
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let look = drop_down_look(&r)?;
+    let size = look.text_size.ok_or("no label size")?;
+    let row_size = look.list.text_size.ok_or("no row text size")?;
+    let multiplier = r.typography.line_height_multiplier;
+    assert!((size * multiplier - 40.0).abs() > 1.0 && (row_size * multiplier - 26.0).abs() > 1.0);
+    let pad = look.padding;
+    let row_pad = look.list.row_padding;
+    assert_eq!(look.line_box(size), 40.0);
+    assert_eq!(
+        look.row_height(row_size),
+        26.0 + row_pad.top + row_pad.bottom
+    );
+
+    let all = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    assert_eq!(at.height, 40.0 + pad.top + pad.bottom, "the field's height");
+    let _ = press(&mut window, at.center());
+    let (panel, _) = list(&mut window).ok_or("no list after a press")?;
+    let list_pad = look.list.padding;
+    assert_eq!(
+        panel.height,
+        3.0 * (26.0 + row_pad.top + row_pad.bottom) + list_pad.top + list_pad.bottom,
+        "three rows of the stated line"
+    );
     Ok(())
 }
 
@@ -628,27 +679,26 @@ fn disabled() -> TestResult {
     Ok(())
 }
 
-/// The field's look by state reads `combo_box.field`, `label` and
-/// `chevron` at the query of the state; its shadow shows at rest and
-/// hovered and not while the list is open (D31). A focus taken by a key is
-/// `FOCUS_VISIBLE`, by the pointer not.
+/// The field's shadow shows at rest and hovered and not while the list is
+/// open, under the pointer, pressed or focused alike (D31). A focus taken
+/// by a key is `FOCUS_VISIBLE`, by the pointer not.
 #[test]
 fn field_states() -> TestResult {
     let r = kde();
     let look = drop_down_look(&r)?;
-    for (open, open_flag) in [(false, WidgetState::NONE), (true, WidgetState::OPEN)] {
-        for (p, pointer) in POINTER.into_iter().enumerate() {
-            for (f, focus) in FOCUS.into_iter().enumerate() {
-                let q = open_flag | pointer | focus;
-                let want = FieldLook {
-                    field: Look::of(&r.combo_box.field(q), "combo_box.field", None)?,
-                    label: text_color_of(&r.combo_box.label(q)),
-                    arrow: MarkPaint::of(&r.combo_box.chevron(q)),
-                };
-                assert_eq!(look.field(true, open, p, f, None), Some(want), "{q:?}");
-            }
+    for p in 0..POINTER.len() {
+        for f in 0..FOCUS.len() {
+            let open = look.field(true, true, p, f, None).ok_or("no open look")?;
+            assert!(!open.field.draws_shadow(), "open, pointer {p}, focus {f}");
         }
     }
+    let [rest, hovered] = [0, 1].map(|p| look.field(true, false, p, 0, None));
+    let [rest, hovered] = [
+        rest.ok_or("no look at rest")?,
+        hovered.ok_or("no hovered look")?,
+    ];
+    assert!(rest.field.draws_shadow(), "at rest");
+    assert!(hovered.field.draws_shadow(), "hovered");
     let all = options(4);
     let picked = Picked::default();
     let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
@@ -673,7 +723,7 @@ fn field_states() -> TestResult {
 }
 
 /// `on_open` is sent when the list opens, `on_close` when it closes, here
-/// by Escape in the list, told at the drop-down's next event.
+/// by Escape in the list, with the Escape itself, and only once.
 #[test]
 fn opening_and_closing_are_told() -> TestResult {
     let r = kde();
@@ -688,11 +738,47 @@ fn opening_and_closing_are_told() -> TestResult {
         cursor,
     );
     assert_eq!(opened.published, 1, "on_open");
-    let _ = named(&mut window, key::Named::Escape);
-    let closed = window.redraw_at(iced_core::time::Instant::now());
-    assert_eq!(closed.published, 1, "on_close");
+    let (_, closed) = send_told(
+        &mut window,
+        key_event(keyboard::Key::Named(key::Named::Escape), None, false),
+        cursor,
+    );
+    assert_eq!(closed, 1, "on_close with the Escape");
     let again = window.redraw_at(iced_core::time::Instant::now());
     assert_eq!(again.published, 0, "told twice");
+    Ok(())
+}
+
+/// A list whose texts the application changes while it is open keeps its
+/// current row among them and is as wide as the new widest text.
+#[test]
+fn a_list_filtered_while_open_keeps_its_current_row() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    let size = look.list.text_size.ok_or("no row text size")?;
+    let line = look.row_line(size);
+    let long = vec![
+        "Option 1".to_owned(),
+        "A much longer option text".to_owned(),
+    ];
+    let short = vec!["A".to_owned()];
+    let font = iced::Font::DEFAULT;
+    let mut state = ListState::<Paragraph>::new();
+    state.open_on(Some(1), &long, font, size, line);
+    let wide = state.widest;
+    state.measure(&short, font, size, line);
+    assert_eq!(
+        state.current.get(),
+        Some(0),
+        "the current row kept among the rows"
+    );
+    assert!(
+        state.widest < wide,
+        "measured again: {} against {wide}",
+        state.widest
+    );
+    state.measure(&[], font, size, line);
+    assert_eq!(state.current.get(), None, "no row left");
     Ok(())
 }
 

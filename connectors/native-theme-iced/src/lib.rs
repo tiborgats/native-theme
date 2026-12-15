@@ -170,6 +170,17 @@ fn arrow_column_margin(column: f32, arrow: f32) -> f32 {
     ((column - arrow) / 2.0).max(0.0)
 }
 
+/// A text style's line, where it states one that can be drawn: the line box
+/// its text is laid in, in logical pixels, which no multiplier changes
+/// (S §3.1, the text line).
+pub(crate) fn stated_line(text: &native_theme::TextStyle) -> Option<f32> {
+    Some(text.line_height).filter(|line| {
+        text.stated.contains(native_theme::TextStated::LINE_HEIGHT)
+            && line.is_finite()
+            && *line > 0.0
+    })
+}
+
 /// [`control_line_height()`] of the theme's line height `multiplier`.
 pub(crate) fn line_height_from(
     multiplier: f32,
@@ -177,7 +188,16 @@ pub(crate) fn line_height_from(
     min_height: f32,
     padding: iced_core::Padding,
 ) -> iced_core::text::LineHeight {
-    let own = text_size * multiplier;
+    line_at_least(text_size * multiplier, min_height, padding)
+}
+
+/// The line box `own`, raised to what `min_height` leaves inside
+/// `padding`.
+pub(crate) fn line_at_least(
+    own: f32,
+    min_height: f32,
+    padding: iced_core::Padding,
+) -> iced_core::text::LineHeight {
     let room = min_height - padding.top - padding.bottom;
     iced_core::text::LineHeight::Absolute(iced_core::Pixels(own.max(room)))
 }

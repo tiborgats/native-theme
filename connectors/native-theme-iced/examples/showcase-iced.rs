@@ -7353,10 +7353,10 @@ fn side_panel_content_margin(r: &native_theme::ResolvedTheme) -> Option<f32> {
 }
 
 /// The line height of a single-line control's text, `label`, on the 0.8.0
-/// model: [`native_theme_iced::control_line_height`], which makes the
-/// control at least `min_height` tall inside `padding`, where the theme
-/// states that least height; else `label`'s own line box
-/// ([`line_box`]).
+/// model: [`native_theme_iced::text_line_height`], `label`'s line box (its
+/// stated line, else its size by the multiplier) raised so the control is
+/// at least `min_height` tall inside `padding`, where the theme states that
+/// least height; else `label`'s own line box ([`line_box`]).
 fn control_line(
     r: &native_theme::ResolvedTheme,
     label: &TextStyle,
@@ -7364,7 +7364,7 @@ fn control_line(
     padding: Padding,
 ) -> iced::widget::text::LineHeight {
     match min_height {
-        Some(min) => native_theme_iced::control_line_height(r, label.size_px, min, padding),
+        Some(min) => native_theme_iced::text_line_height(r, label, min, padding),
         None => {
             iced::widget::text::LineHeight::Absolute(iced::Pixels(line_box(&r.typography, label)))
         }
@@ -8733,6 +8733,15 @@ fn info_title(info: &str) -> Option<&str> {
 /// line, its padding and its content, the model's box (padding lies inside
 /// the border).
 fn status_bar(state: &State) -> Element<'_, Message> {
+    // Drawn here, not by the connector's `widgets::status_bar`: a side
+    // `status_bar.bar.padding` leaves unstated takes gpui-component's
+    // StatusBar padding (a quarter of `typography.body.size_px` above and
+    // below, a half at the sides, gpui-component 0.9.1
+    // src/status_bar.rs:89-90), each side rounded to device pixels as gpui
+    // does, so the bar lies where the gpui showcase's does;
+    // `widgets::status_bar` pads such a side with nothing, as the connector
+    // takes no value the theme does not state. macos-*, windows-11,
+    // material-3 and ios-* state no status bar padding.
     let r = state.shown();
     let s = &r.status_bar;
     // A flat button padded as the toolbar's are, by the button's own sides.
@@ -13186,13 +13195,13 @@ fn drop_down_route(home: &str) -> Option<String> {
 fn setting_route(home: &str) -> Option<&'static str> {
     Some(match home {
         "combo_box.label(NONE)" => {
-            "widgets::DropDown: the label's size, combo_box.label(NONE)'s; its font \
-             (DropDown::font)"
+            "widgets::DropDown: the label's size and line box, combo_box.label(NONE)'s; its \
+             font (DropDown::font)"
         }
         "typography.line_height_multiplier" => {
-            "widgets::DropDown: the label's line box, combo_box.label(NONE)'s size by \
-             typography.line_height_multiplier, rounded up to a whole pixel where \
-             typography.font_whole_pixels"
+            "widgets::DropDown: the label's line box where combo_box.label(NONE) states no line \
+             height, its size by typography.line_height_multiplier, rounded up to a whole pixel \
+             where typography.font_whole_pixels"
         }
         "combo_box.field(NONE).min_size[1]" => {
             "widgets::DropDown: the field at least combo_box.field(NONE).min_size[1] tall"
@@ -31705,10 +31714,9 @@ mod tests {
     /// given no size is drawn at iced's default under every theme. On the
     /// installed 0.8.0 theme: the Buttons page's label and description in
     /// the line boxes ([`line_box`]) of `button.label(NONE)` and
-    /// `typography.body`; the Inputs page's field `input.text(NONE)`'s size
-    /// by `typography.line_height_multiplier`, raised to
-    /// `input.field(NONE).min_size[1]` where stated, plus
-    /// [`input_padding`] (`native_theme_iced::control_line_height`).
+    /// `typography.body`; the Inputs page's field `input.text(NONE)`'s line
+    /// box, raised to `input.field(NONE).min_size[1]` where stated, plus
+    /// [`input_padding`] (`native_theme_iced::text_line_height`).
     #[test]
     fn text_bearing_widgets_take_the_theme_sizes() {
         for preset in ["kde-breeze", "adwaita"] {
@@ -31720,7 +31728,7 @@ mod tests {
             let body_line = line_box(&next.typography, &next.typography.body);
             let input_label = next.input.text(WidgetState::NONE);
             let pad = input_padding(next);
-            let own = input_label.size_px * next.typography.line_height_multiplier;
+            let own = line_box(&next.typography, &input_label);
             let input_height = match next.input.field(WidgetState::NONE).min_size[1] {
                 Some(min) => own.max(min - pad.y()) + pad.y(),
                 None => line_box(&next.typography, &input_label) + pad.y(),
@@ -35133,8 +35141,9 @@ mod tests {
     /// field text, a field padded 9 on every side and at least 60 tall, a
     /// 19 px caption on a 29 px line, a 13 px widget gap, a 19 px section
     /// gap and a 4 px separator draws the single-line field
-    /// `max(20 × line_height_multiplier, 60 − padding) + padding` tall
-    /// ([`input_padding`]), 13 px under its title and over its caption,
+    /// `max(line, 60 − padding) + padding` tall, its line `input.text(NONE)`'s
+    /// line box ([`line_box`], [`input_padding`]), 13 px under its title and
+    /// over its caption,
     /// the caption 29 tall, and the first group's title 13 + 4 + 19 px under
     /// the header's description.
     #[test]
@@ -35162,7 +35171,7 @@ mod tests {
             return Err("the splice states no caption".into());
         }
         let pad = input_padding(next);
-        let own = 20.0 * next.typography.line_height_multiplier;
+        let own = line_box(&next.typography, &next.input.text(WidgetState::NONE));
         let field_height = own.max(60.0 - pad.y()) + pad.y();
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
@@ -35221,8 +35230,9 @@ mod tests {
     /// 15 px label gap, the switch 50 x 26 ([`switch`]) and its label
     /// 15 px past it; the switch's label on a 25 px line, its own
     /// (`switch.label(state)`, not the body's 23), 25 tall; the drop-down
-    /// `max(20 × line_height_multiplier, 50 − padding) + padding` tall
-    /// ([`drop_down_padding`]); the combo box, a text field, as tall as
+    /// `max(line, 50 − padding) + padding` tall, its line
+    /// `combo_box.label(NONE)`'s line box ([`line_box`],
+    /// [`drop_down_padding`]); the combo box, a text field, as tall as
     /// the text field's line of `input.text(NONE)` at least
     /// `input.field(NONE).min_size[1]` and its padding ([`input_padding`]); a
     /// caption 29 tall; and the first group's title 13 + 4 + 19 px under the
@@ -35269,12 +35279,11 @@ mod tests {
         {
             return Err("the splice states no caption, or the showcase's own gap".into());
         }
-        let own = 20.0 * next.typography.line_height_multiplier;
+        let own = line_box(&next.typography, &next.combo_box.label(WidgetState::NONE));
         let field = |pad: Padding| own.max(50.0 - pad.y()) + pad.y();
         let list_height = field(drop_down_padding(next));
         let input = input_padding(next);
-        let typed =
-            next.input.text(WidgetState::NONE).size_px * next.typography.line_height_multiplier;
+        let typed = line_box(&next.typography, &next.input.text(WidgetState::NONE));
         let combo_height = match next.input.field(WidgetState::NONE).min_size[1] {
             Some(min) => typed.max(min - input.y()),
             None => typed,
@@ -36457,10 +36466,8 @@ mod tests {
     }
 
     /// The height a single-line Basic field is laid out at on the 0.8.0
-    /// theme `r`: its text `label`'s size by
-    /// `typography.line_height_multiplier`, padded by `pad`, and at least
-    /// `min` where stated; `label`'s line box ([`line_box`]) padded
-    /// where not ([`control_line`]).
+    /// theme `r`: its text `label`'s line box ([`line_box`]), padded by
+    /// `pad`, and at least `min` where stated ([`control_line`]).
     fn field_height(
         r: &native_theme::ResolvedTheme,
         label: &TextStyle,
@@ -36468,7 +36475,7 @@ mod tests {
         pad: Padding,
     ) -> f32 {
         match min {
-            Some(min) => min.max(label.size_px * r.typography.line_height_multiplier + pad.y()),
+            Some(min) => min.max(line_box(&r.typography, label) + pad.y()),
             None => line_box(&r.typography, label) + pad.y(),
         }
     }

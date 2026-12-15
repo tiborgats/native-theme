@@ -122,11 +122,6 @@ Aligned = "a layout wrapper with no visual surface: it places its contents withi
 
 [egui_extras]
 
-# The iced connector's own widgets the iced showcase draws by hand instead, each with the
-# reason. `scripts/check_widget_coverage.py` does not read this section.
-[native_theme_iced]
-status_bar = "the chrome's status bar pads a side `status_bar.bar.padding` leaves unstated with gpui-component's StatusBar padding (a quarter of `typography.body.size_px` above and below, a half at the sides, gpui-component 0.9.1 src/status_bar.rs:89-90) and rounds each side to device pixels as gpui does, so it lies where the gpui showcase's does; `widgets::status_bar` pads such a side with nothing, as the connector takes no value the theme does not state. macos-*, windows-11, material-3 and ios-* state no status bar padding"
-
 # Where the three showcases may differ for an element of docs/showcase-elements.toml.
 #
 # `scripts/check_showcase_parity.py` compares the three showcases' layout dumps and captures

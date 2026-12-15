@@ -86,6 +86,8 @@ pub(crate) struct ListLook {
     pub(crate) row_padding: Padding,
     /// The rows' text size, where stated.
     pub(crate) text_size: Option<f32>,
+    /// The rows' text line, where stated ([`crate::stated_line`]).
+    pub(crate) text_line: Option<f32>,
     /// Whether the list is as wide as the field: where the theme states
     /// `combo_box.list`.
     pub(crate) field_wide: bool,
@@ -133,6 +135,8 @@ pub(crate) struct DropDownLook {
     pub(crate) arrow_size: Option<f32>,
     /// The label's text size, where stated.
     pub(crate) text_size: Option<f32>,
+    /// The label's text line, where stated ([`crate::stated_line`]).
+    pub(crate) text_line: Option<f32>,
     /// `typography.line_height_multiplier`.
     pub(crate) multiplier: f32,
     /// `typography.font_whole_pixels`: line boxes on whole pixels, as Qt's
@@ -149,7 +153,7 @@ pub(crate) struct DropDownLook {
 }
 
 /// A text style's size, where stated and drawable.
-fn text_size(text: &TextStyle) -> Option<f32> {
+pub(crate) fn text_size(text: &TextStyle) -> Option<f32> {
     Some(text.size_px)
         .filter(|size| text.stated.contains(TextStated::SIZE_PX) && size.is_finite() && *size > 0.0)
 }
@@ -227,6 +231,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             chevron.stated.contains(IconStated::SIZE) && size.is_finite() && *size > 0.0
         }),
         text_size: text_size(&c.label(WidgetState::NONE)),
+        text_line: crate::stated_line(&c.label(WidgetState::NONE)),
         multiplier: r.typography.line_height_multiplier,
         whole_pixels: r.typography.font_whole_pixels == Some(true),
         fade,
@@ -360,6 +365,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         ],
         row_padding,
         text_size: text_size(&label),
+        text_line: crate::stated_line(&label),
         field_wide: stated,
         room,
         max_rows: c.max_rows.filter(|rows| *rows > 0),
@@ -401,26 +407,45 @@ impl DropDownLook {
     /// written arrow's size, else the chevron's stated size, else
     /// `text_size`, the glyph iced draws.
     pub(crate) fn column(&self, text_size: f32) -> f32 {
+        self.column_of(Some(text_size)).unwrap_or(text_size)
+    }
+
+    /// [`Self::column`] where the text's size may be unknown: `None` where
+    /// the theme states neither column, arrow nor chevron size and no
+    /// `text_size` is given.
+    pub(crate) fn column_of(&self, text_size: Option<f32>) -> Option<f32> {
         match (self.column, &self.arrow, self.arrow_size) {
-            (Some(column), _, _) => column,
-            (None, Some(arrow), _) => arrow.size,
-            (None, None, Some(size)) => size,
+            (Some(column), _, _) => Some(column),
+            (None, Some(arrow), _) => Some(arrow.size),
+            (None, None, Some(size)) => Some(size),
             (None, None, None) => text_size,
         }
     }
 
-    /// The line box of text `size` large: `size` times the theme's line
-    /// height multiplier, rounded up to a whole pixel where the theme's
-    /// fonts measure in whole pixels.
+    /// The field label's line box for text `size` large: the line
+    /// `combo_box.label(NONE)` states, else [`Self::multiplied`].
     pub(crate) fn line_box(&self, size: f32) -> f32 {
+        self.text_line.unwrap_or_else(|| self.multiplied(size))
+    }
+
+    /// A list row's line box for text `size` large: the line the rows'
+    /// label states, else [`Self::multiplied`].
+    pub(crate) fn row_line(&self, size: f32) -> f32 {
+        self.list.text_line.unwrap_or_else(|| self.multiplied(size))
+    }
+
+    /// The line box of text `size` large where its style states none:
+    /// `size` times the theme's line height multiplier, rounded up to a
+    /// whole pixel where the theme's fonts measure in whole pixels.
+    fn multiplied(&self, size: f32) -> f32 {
         let line = size * self.multiplier;
         if self.whole_pixels { line.ceil() } else { line }
     }
 
-    /// A list row's height for text `size` large: its line box and the row
-    /// padding above and below.
+    /// A list row's height for text `size` large: its line box
+    /// ([`Self::row_line`]) and the row padding above and below.
     pub(crate) fn row_height(&self, size: f32) -> f32 {
-        self.line_box(size) + self.list.row_padding.top + self.list.row_padding.bottom
+        self.row_line(size) + self.list.row_padding.top + self.list.row_padding.bottom
     }
 }
 
@@ -481,12 +506,17 @@ pub(crate) fn line_text<Font>(
 pub(crate) struct ListState<P: text::Paragraph> {
     /// Whether the list is open.
     pub(crate) open: bool,
+    /// Whether the list was open when the application was last told.
+    pub(crate) reported: bool,
     /// The scroll area's tree.
     tree: Tree,
     /// The rows' labels, shortened to the rows' room.
     labels: Vec<Label<P>>,
-    /// The widest row's text, measured when the list opens.
+    /// The widest row's text, measured when the list opens and when its
+    /// texts change.
     widest: f32,
+    /// The texts [`Self::widest`] was measured over.
+    measured: Vec<String>,
     /// The current row: the chosen one when the list opens, then the row
     /// the pointer was last on, moved by keys.
     pub(crate) current: Cell<Option<usize>>,
@@ -504,9 +534,11 @@ impl<P: text::Paragraph> ListState<P> {
     pub(crate) fn new() -> Self {
         Self {
             open: false,
+            reported: false,
             tree: Tree::empty(),
             labels: Vec::new(),
             widest: 0.0,
+            measured: Vec::new(),
             current: Cell::new(None),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
@@ -530,10 +562,25 @@ impl<P: text::Paragraph> ListState<P> {
         self.pressed.set(None);
         self.chosen.set(None);
         self.reveal = true;
+        self.measured.clear();
+        self.measure(texts, font, size, line);
+    }
+
+    /// Measures the widest of `texts`, where they are not the texts
+    /// measured last; and keeps the current row among them.
+    fn measure(&mut self, texts: &[String], font: P::Font, size: f32, line: f32) {
+        if let Some(current) = self.current.get() {
+            self.current
+                .set(texts.len().checked_sub(1).map(|last| current.min(last)));
+        }
+        if self.measured.as_slice() == texts {
+            return;
+        }
         self.widest = texts
             .iter()
             .map(|content| P::with_text(line_text(content, size, line, font)).min_width())
             .fold(0.0, f32::max);
+        self.measured = texts.to_vec();
     }
 
     /// Closes the list.
@@ -818,6 +865,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     /// The field, in the window.
     field: Rectangle,
     open: &'b mut bool,
+    reported: &'b mut bool,
     reveal: &'b mut bool,
     current: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
@@ -825,6 +873,9 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     options: &'b [T],
     texts: &'b [String],
     on_select: &'b dyn Fn(T) -> Message,
+    /// The message the list's closing sends, where the application asked
+    /// for one.
+    on_close: Option<&'b Message>,
     /// A row's height.
     height: f32,
     /// The widest row's text.
@@ -835,12 +886,14 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
 impl<'b, T, Message, Renderer> ListOverlay<'b, T, Message, Renderer>
 where
     T: Clone,
-    Message: 'b,
+    Message: Clone + 'b,
     Renderer: text::Renderer + 'b,
 {
     /// The list of `state` under `field` (in the window), its rows `texts`
-    /// of `options`, `on_select` of the one taken, drawn in `look` with text
-    /// `size` large in `font`.
+    /// of `options`, `on_select` of the one taken, `on_close` sent as it
+    /// closes, drawn in `look` with text `size` large in `font`. Texts that
+    /// changed while the list is open are measured again and the current
+    /// row kept among them.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         state: &'b mut ListState<Renderer::Paragraph>,
@@ -849,12 +902,16 @@ where
         options: &'b [T],
         texts: &'b [String],
         on_select: &'b dyn Fn(T) -> Message,
+        on_close: Option<&'b Message>,
         size: f32,
         font: Renderer::Font,
         keys: ListKeys,
     ) -> Self {
+        state.measure(texts, font, size, look.row_line(size));
         let ListState {
             open,
+            reported,
+            measured: _,
             tree,
             labels,
             widest,
@@ -877,7 +934,7 @@ where
             frame,
             look: &look.list,
             height,
-            line: look.line_box(size),
+            line: look.row_line(size),
             size,
             font,
         };
@@ -894,6 +951,7 @@ where
             look: &look.list,
             field,
             open,
+            reported,
             reveal,
             current,
             chosen,
@@ -901,6 +959,7 @@ where
             options,
             texts,
             on_select,
+            on_close,
             height,
             widest: *widest,
             keys,
@@ -931,8 +990,16 @@ where
         self.close(shell);
     }
 
+    /// Closes the list and sends `on_close` at once, where the open list was
+    /// told.
     fn close(&mut self, shell: &mut Shell<'_, Message>) {
         *self.open = false;
+        if *self.reported {
+            *self.reported = false;
+            if let Some(message) = self.on_close {
+                shell.publish(message.clone());
+            }
+        }
         shell.invalidate_layout();
         shell.request_redraw();
     }
@@ -982,7 +1049,7 @@ impl<'b, T, Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
     for ListOverlay<'b, T, Message, Renderer>
 where
     T: Clone,
-    Message: 'b,
+    Message: Clone + 'b,
     Renderer: text::Renderer + 'b,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
@@ -1159,8 +1226,6 @@ struct State<P: text::Paragraph> {
     measured: Vec<paragraph::Plain<P>>,
     /// The state the field was last drawn in: open, pointer, focus.
     drawn: Option<(bool, usize, usize)>,
-    /// Whether the list was open when the application was last told.
-    reported: bool,
     list: ListState<P>,
 }
 
@@ -1172,7 +1237,6 @@ impl<P: text::Paragraph> State<P> {
             label: Label::default(),
             measured: Vec::new(),
             drawn: None,
-            reported: false,
             list: ListState::new(),
         }
     }
@@ -1382,7 +1446,7 @@ where
 
     fn open(&self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer) {
         let size = self.row_size(renderer);
-        let line = self.look.line_box(size);
+        let line = self.look.row_line(size);
         state.list.open_on(
             self.selected,
             &self.texts,
@@ -1542,9 +1606,9 @@ where
             state.list.close();
             shell.invalidate_layout();
         }
-        if state.list.open != state.reported {
-            state.reported = state.list.open;
-            let message = if state.reported {
+        if state.list.open != state.list.reported {
+            state.list.reported = state.list.open;
+            let message = if state.list.reported {
                 &self.on_open
             } else {
                 &self.on_close
@@ -1665,6 +1729,7 @@ where
             self.options,
             &self.texts,
             &*self.on_select,
+            self.on_close.as_ref(),
             size,
             font,
             ListKeys::All,

@@ -52,7 +52,7 @@ fn is_open(window: &Window<'_>) -> bool {
 /// the field's; Down moves the current row, Enter takes it and sends
 /// `on_select` once; Escape closes the list and leaves the field focused.
 #[test]
-fn combo_box_filters_and_takes() -> TestResult {
+fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     let r = kde();
     let all = fruit();
     let (typed, picked) = (Picked::default(), Picked::default());

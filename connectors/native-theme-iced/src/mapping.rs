@@ -1196,6 +1196,24 @@ pub fn control_line_height(
     )
 }
 
+/// The line height of a single-line control whose text is `text`, one of
+/// the theme's text styles, at least `min_height` tall inside `padding`:
+/// the line `text` states, which no multiplier changes (the theme states
+/// the platform's whole-pixel text line, S §3.1), else its size by
+/// `typography.line_height_multiplier`, as [`control_line_height`]; in
+/// either case raised to what the minimum leaves inside the padding.
+#[must_use]
+pub fn text_line_height(
+    r: &ResolvedTheme,
+    text: &TextStyle,
+    min_height: f32,
+    padding: iced_core::Padding,
+) -> iced_core::text::LineHeight {
+    let own =
+        crate::stated_line(text).unwrap_or(text.size_px * r.typography.line_height_multiplier);
+    crate::line_at_least(own, min_height, padding)
+}
+
 /// [`crate::SwitchLook`] of the 0.8.0 model: the track's least size
 /// (`switch.track(NONE).min_size`), the thumb's diameter on
 /// (`switch.thumb(CHECKED).min_size[0]`) and off

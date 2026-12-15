@@ -132,6 +132,12 @@ impl Look {
         self.fill
     }
 
+    /// Whether a shadow is drawn.
+    #[cfg(test)]
+    pub(crate) fn draws_shadow(&self) -> bool {
+        !self.shadows.is_empty()
+    }
+
     /// Whether a line is drawn: none where the part states none, one of no
     /// width, or one [`Look::of`] draws as none.
     pub(crate) fn draws_line(&self) -> bool {

@@ -4,6 +4,7 @@ use iced_widget::Space;
 use native_theme::{Preset, Theme as Model, ThemeContext};
 
 use super::*;
+use crate::widgets::drop_down::tests::shot;
 use crate::widgets::text_field::tests::{El, TestResult, Window};
 
 /// kde-breeze's status bar draws its line along the top edge alone (B19):
@@ -80,8 +81,11 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
 
 /// The close button is there where the preset's icon set names a close
 /// icon (`IconRole::WindowClose`) and its icon loads, which a bundled set's
-/// always does; nothing where the set names none. A bundled set names one,
-/// so the test cannot pass on presets that have none.
+/// always does; nothing where the set names none. Where it is there, it is
+/// laid out and drawn as the flat button ([`Button::icon_only`],
+/// [`ButtonKind::Flat`]) of the named icon at the flat button's stated icon
+/// size. A bundled set names one, so the test cannot pass on presets that
+/// have none.
 #[test]
 fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
     let mut bundled = 0;
@@ -107,11 +111,33 @@ fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
             (Some(_), None) => {}
             (Some(_), Some(ours)) => {
                 bundled += usize::from(is_bundled);
-                let ours = Window::new(ours, Size::new(200.0, 200.0))?;
+                let icon = r.button.icon(flat(WidgetState::NONE));
+                let size = icon
+                    .stated
+                    .contains(IconStated::SIZE)
+                    .then(|| icon.size.round() as u32);
+                let handle = crate::icons::role_icon_to_svg_handle(&r, IconRole::WindowClose, size)
+                    .ok_or_else(|| format!("{preset:?}: the named close icon does not load"))?;
+                let want: El<'_> =
+                    Button::icon_only(&r, ButtonKind::Flat, Icon::in_text_color(handle))?
+                        .on_press_maybe(Some(()))
+                        .into();
+                let room = Size::new(200.0, 200.0);
+                let mut ours = Window::new(ours, room)?;
+                let mut want = Window::new(want, room)?;
                 let size = Layout::new(&ours.node).bounds().size();
                 assert!(
                     size.width > 0.0 && size.height > 0.0,
                     "{preset:?}: {size:?}"
+                );
+                assert_eq!(
+                    Layout::new(&ours.node).bounds(),
+                    Layout::new(&want.node).bounds(),
+                    "{preset:?}: laid out as the flat button of the close icon"
+                );
+                assert!(
+                    shot(&mut ours) == shot(&mut want),
+                    "{preset:?}: drawn as the flat button of the close icon"
                 );
             }
         }
