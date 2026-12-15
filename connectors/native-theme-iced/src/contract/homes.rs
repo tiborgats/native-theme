@@ -42,8 +42,10 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// `menu.shortcut(NONE).color`, which kde-breeze states and the showcases
 /// list since 0.8.1, and `colors.text_selection.unfocused_background` and
 /// `unfocused_foreground`, which `widgets::TextField` and `TextArea` read
-/// before `colors.selection`'s since 0.8.3 (I6).
-const HOMES_LISTED: usize = 320;
+/// before `colors.selection`'s since 0.8.3 (I6), and the 14 of the combo
+/// box's list, rows, row labels and editable arrow, which
+/// `widgets::DropDown` and `widgets::ComboBox` read since 0.8.3 (I8).
+const HOMES_LISTED: usize = 334;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.

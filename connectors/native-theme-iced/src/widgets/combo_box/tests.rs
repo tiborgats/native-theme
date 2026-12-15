@@ -245,6 +245,51 @@ fn the_arrow_column_opens_and_takes_its_colours() -> TestResult {
     Ok(())
 }
 
+/// On kde-breeze the editable box's arrow takes K160's measured colours
+/// from `combo_box.edit_chevron`: #424447 / #dbdbdc at rest, #3daee9 with
+/// the pointer on its column, #aaabac / #606263 disabled; and is drawn at
+/// rest in the rest colour, the field focused too.
+#[test]
+fn the_arrow_takes_kde_breezes_measured_colours() -> TestResult {
+    let hex = |rgb: u32| {
+        let [_, r, g, b] = rgb.to_be_bytes();
+        crate::to_color(native_theme::Color::from_srgb8(r, g, b, 255))
+    };
+    for (ctx, rest, hover, disabled) in [
+        (ThemeContext::light(), 0x424447, 0x3daee9, 0xaaabac),
+        (ThemeContext::dark(), 0xdbdbdc, 0x3daee9, 0x606263),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let look = drop_down_look(&r)?;
+        let [at_rest, on_column, off] = look.edit_arrow;
+        assert_eq!(at_rest.color, Some(hex(rest)), "at rest");
+        assert_eq!(on_column.color, Some(hex(hover)), "on the column");
+        assert_eq!(off.color, Some(hex(disabled)), "disabled");
+    }
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let look = drop_down_look(&r)?;
+    let column_width = look.column.ok_or("no arrow column")?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let at = field(&window).ok_or("no field")?;
+    let column = Rectangle {
+        x: at.x + at.width - look.padding.right - column_width,
+        y: at.y,
+        width: column_width,
+        height: at.height,
+    };
+    let pixels = shot(&mut window);
+    let drawn = nearest(&pixels, column, hex(0x424447));
+    assert!(
+        near(drawn, hex(0x424447), 6.0),
+        "focused, at rest {drawn:?}"
+    );
+    Ok(())
+}
+
 /// Without `on_input` the combo box is disabled: nothing opens it.
 #[test]
 fn disabled() -> TestResult {

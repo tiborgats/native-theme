@@ -1406,6 +1406,21 @@ moves = [
   { row = "styles::progress_bar_status(Secondary).bar" },
 ]
 
+[homes."combo_box.edit_chevron(DISABLED).color"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow)" },
+]
+
+[homes."combo_box.edit_chevron(HOVER).color"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow)" },
+]
+
+[homes."combo_box.edit_chevron(NONE).color"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow)" },
+]
+
 [homes."combo_box.field(DISABLED).fill"]
 leaves = ["combo_box.disabled_background"]
 moves = [
@@ -1505,6 +1520,54 @@ moves = [
   { row = "styles::pick_list.border", statuses = ["Opened { is_hovered: true }"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
+[homes."combo_box.item(HOVER).fill"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item(HOVER).stroke.color"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item(HOVER|PRESSED).fill"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item(HOVER|PRESSED).stroke.color"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item(NONE).fill"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item(NONE).stroke.color"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item_label(HOVER).color"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item_label(HOVER|PRESSED).color"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
+[homes."combo_box.item_label(NONE).color"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
 [homes."combo_box.label(DISABLED).color"]
 leaves = ["combo_box.disabled_text_color"]
 moves = [
@@ -1516,6 +1579,16 @@ leaves = ["combo_box.font.color"]
 moves = [
   { row = "crate::widgets::DropDown (field, closed, rest)" },
   { row = "styles::pick_list.text_color", statuses = ["Active", "Hovered", "Opened { is_hovered: false }", "Opened { is_hovered: true }"] },
+]
+
+[homes."combo_box.list(NONE).fill"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list panel)" },
+]
+
+[homes."combo_box.list(NONE).stroke.color"]
+moves = [
+  { row = "crate::widgets::DropDown, ComboBox (list panel)" },
 ]
 
 [homes."dialog.body.color"]
@@ -3499,6 +3572,9 @@ homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill"
 [rows."crate::widgets::Checkbox (ring)"]
 homes = ["focus_ring.stroke.color"]
 
+[rows."crate::widgets::ComboBox (arrow)"]
+homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color"]
+
 [rows."crate::widgets::DropDown (field, closed, hovered)"]
 homes = ["combo_box.field(HOVER).fill", "combo_box.field(HOVER).stroke.color"]
 
@@ -3548,16 +3624,16 @@ homes = ["input.placeholder(NONE).color"]
 homes = ["focus_ring.stroke.color"]
 
 [rows."crate::widgets::DropDown, ComboBox (list panel)"]
-homes = ["menu.panel(NONE).fill", "menu.panel(NONE).stroke.color", "popover.panel.stroke.color"]
+homes = ["combo_box.list(NONE).fill", "combo_box.list(NONE).stroke.color", "menu.panel(NONE).fill", "menu.panel(NONE).stroke.color", "popover.panel.stroke.color"]
 
 [rows."crate::widgets::DropDown, ComboBox (list row, current)"]
-homes = ["menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item_label(HOVER).color"]
+homes = ["combo_box.item(HOVER).fill", "combo_box.item(HOVER).stroke.color", "combo_box.item_label(HOVER).color", "menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item_label(HOVER).color"]
 
 [rows."crate::widgets::DropDown, ComboBox (list row, current, pressed)"]
-homes = ["menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(HOVER).color", "menu.item_label(PRESSED).color"]
+homes = ["combo_box.item(HOVER).fill", "combo_box.item(HOVER).stroke.color", "combo_box.item(HOVER|PRESSED).fill", "combo_box.item(HOVER|PRESSED).stroke.color", "combo_box.item_label(HOVER).color", "combo_box.item_label(HOVER|PRESSED).color", "menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(HOVER).color", "menu.item_label(PRESSED).color"]
 
 [rows."crate::widgets::DropDown, ComboBox (list row, rest)"]
-homes = ["menu.item(NONE).stroke.color", "menu.item_label(NONE).color"]
+homes = ["combo_box.item(NONE).fill", "combo_box.item(NONE).stroke.color", "combo_box.item_label(NONE).color", "menu.item(NONE).stroke.color", "menu.item_label(NONE).color"]
 
 [rows."crate::widgets::Radio (off, disabled)"]
 homes = ["radio.indicator(DISABLED).fill", "radio.label(DISABLED).color"]
