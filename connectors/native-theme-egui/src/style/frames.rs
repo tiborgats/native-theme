@@ -33,6 +33,10 @@ pub(crate) struct SurfaceSource {
     pub padding: Sides,
     pub shadow: bool,
     pub drop: Option<DropShadow>,
+    /// Each side's line width, top, right, bottom, left, where the install plugin draws the
+    /// part's stroke side by side (`shadow::carrier::sided`), with the stroke width's home: the
+    /// frame strokes none and its inner margin holds each side's line (the 0.8.3 spec, E10).
+    pub lines: Option<([Option<f32>; 4], &'static str)>,
 }
 
 impl SurfaceSource {
@@ -61,7 +65,13 @@ impl SurfaceSource {
         } else {
             (other.shadow, other.drop)
         };
+        let lines = if self.stroke.is_some() || self.width.is_some() {
+            self.lines
+        } else {
+            self.lines.or(other.lines)
+        };
         Self {
+            lines,
             fill: self.fill.or(other.fill),
             stroke,
             width: self.width.or(other.width),
@@ -123,6 +133,32 @@ fn corners_and_padding(f: &mut egui::Frame, s: &SurfaceSource, notes: &mut Vec<N
     f.inner_margin = margin_of(s.padding.paths, f.inner_margin, s.padding.values, notes);
 }
 
+/// Where the install plugin draws the surface's stroke side by side ([`SurfaceSource::lines`]):
+/// no stroke of egui's, and each side's line in the inner margin beside its padding, as a
+/// field's (the 0.8.3 spec, E8, E10), each sum rounded to a whole point, saturating, reported
+/// at the stroke width's home where it saturates.
+fn side_lines(f: &mut egui::Frame, s: &SurfaceSource, notes: &mut Vec<Note>) {
+    let Some(([top, right, bottom, left], path)) = s.lines else {
+        return;
+    };
+    f.stroke = egui::Stroke::NONE;
+    let m = &mut f.inner_margin;
+    for (side, line) in [
+        (&mut m.top, top),
+        (&mut m.right, right),
+        (&mut m.bottom, bottom),
+        (&mut m.left, left),
+    ] {
+        if let Some(w) = line {
+            let sum = f32::from(*side) + w;
+            if saturates_i8(sum) {
+                push_note(notes, Note::ValueSaturated { path });
+            }
+            *side = i8_from_f32_saturating(sum);
+        }
+    }
+}
+
 /// A popup-preset surface — `Dialog`, `Popover`, `Tooltip` (`egui/src/containers/modal.rs:100`,
 /// `egui/src/containers/popup.rs:603`): fill, stroke, radius, the shadow gate and the padding
 /// over `Frame::popup` (`egui/src/containers/frame.rs:214-221`).
@@ -144,6 +180,7 @@ fn popup_like(
         _ => to_shadow(own, shadow_color, s.shadow),
     };
     corners_and_padding(&mut f, s, notes);
+    side_lines(&mut f, s, notes);
     f
 }
 
@@ -184,6 +221,7 @@ pub(crate) fn surface_frame_from(
             let mut f = egui::Frame::window(base);
             fill(&mut f, &src.window);
             outline(&mut f, &src.window, notes);
+            side_lines(&mut f, &src.window, notes);
             f
         }
         // `Window::title_frame` (`window.rs:272`): the window frame with the inactive title-bar
@@ -207,6 +245,7 @@ pub(crate) fn surface_frame_from(
             fill(&mut f, &src.card);
             outline(&mut f, &src.card, notes);
             corners_and_padding(&mut f, &src.card, notes);
+            side_lines(&mut f, &src.card, notes);
             drop_shadow(&mut f, &src.card, notes);
             f
         }

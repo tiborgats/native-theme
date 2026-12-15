@@ -6364,6 +6364,86 @@ fn the_transparent_carrier_changes_no_pixel_and_no_size() -> TestResult {
     Ok(())
 }
 
+/// E10: a frame whose part states a line on one side and no shadow gets that one line from the
+/// plugin, faded as the frame is: kde-breeze's popover panel patched to a 2 px line inside its
+/// top, square corners and no shadows; its frame strokes nothing, holds the line in its inner
+/// margin and notes nothing, and its line is drawn on the box's top, at rest and at half
+/// opacity. Test data, no platform's value.
+#[test]
+fn a_frame_without_a_shadow_gets_its_one_line() -> TestResult {
+    use native_theme::{
+        Color, Corners, Paint, PartStated, Stroke as NtStroke, StrokeAlign, StrokeSide,
+    };
+    const LINE: Color = Color::rgb(0.5, 0.25, 0.75);
+    const WIDTH: f32 = 2.0;
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        let none = StrokeSide::default;
+        let top = StrokeSide {
+            width: WIDTH,
+            paint: Paint::Solid(LINE),
+        };
+        let panel = &mut r.popover.panel;
+        panel.stroke = NtStroke::sides(top, none(), none(), none(), StrokeAlign::Inside);
+        panel.corners = Corners::uniform(0.0);
+        panel.shadows = Some(std::sync::Arc::from([]));
+        panel.stated |= PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS;
+    });
+    let plain = theme_atlas(&NtTheme::preset(Preset::KdeBreeze))?;
+    let mut lines = Vec::new();
+    for opacity in [1.0, 0.5] {
+        let (ctx, atlas, outputs) = shadow_harness_of(&theme)?;
+        assert!(
+            !atlas.notes().iter().any(|n| matches!(n,
+                crate::Note::Unmapped { path } if path.starts_with("popover.panel"))),
+            "{:?}",
+            atlas.notes()
+        );
+        let frame = atlas.surface_frame(egui::Theme::Light, Surface::Popover);
+        let own = plain.surface_frame(egui::Theme::Light, Surface::Popover);
+        assert_eq!(frame.stroke, egui::Stroke::NONE);
+        assert_eq!(
+            f32::from(frame.inner_margin.top),
+            (f32::from(own.inner_margin.top) + WIDTH).round()
+        );
+        let _ = pass(&ctx, at_time(0.0), |ui| {
+            ui.scope(|ui| {
+                ui.multiply_opacity(opacity);
+                frame.show(ui, |ui| ui.label("one line"));
+            });
+        });
+        let kept = outputs.take();
+        let last = kept.last().ok_or("a pass")?;
+        let drawn: Vec<(egui::Rect, egui::Rect, egui::Color32)> = last
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Vec(v) => match v.as_slice() {
+                    // no layer stated, so the transparent carrier goes: the box and its line
+                    [egui::Shape::Rect(frame), egui::Shape::Rect(line)] => {
+                        Some((frame.rect, line.rect, line.fill))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
+        let [(frame_rect, line, colour)] = drawn[..] else {
+            return Err(format!("opacity {opacity}: one frame and its line: {drawn:?}").into());
+        };
+        // on the box as the tessellator rounds it to pixels, at 1 pixel per point
+        let frame_rect = egui::emath::GuiRounding::round_to_pixels(frame_rect, 1.0);
+        assert_eq!(line.min, frame_rect.min, "opacity {opacity}");
+        assert_eq!(line.max.x, frame_rect.max.x, "opacity {opacity}");
+        assert_eq!(line.height(), WIDTH, "opacity {opacity}");
+        lines.push(colour);
+    }
+    let [rest, half] = lines[..] else {
+        return Err("two passes".into());
+    };
+    assert_eq!(rest, crate::to_color32(LINE));
+    assert_eq!(half, rest.gamma_multiply(0.5));
+    Ok(())
+}
+
 /// E10: a frame of the application's own whose shadow no table holds is left as `Frame::paint`
 /// wrote it.
 #[test]

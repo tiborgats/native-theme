@@ -1898,11 +1898,17 @@ fn surface_noting(
 ) -> SurfaceSource {
     let [fill_home, width, corners, top, right, bottom, left, shadows] = homes;
     meet_corners(part, corners, notes);
-    if stroke_noted {
+    // a stroke the install plugin draws side by side is no note (the 0.8.3 spec, E10)
+    let lines = crate::shadow::carrier::sided(part).then(|| {
+        let widths = crate::mapping::edge_strokes_of(part).map(|s| s.map(|s| s.width));
+        (widths, width)
+    });
+    if stroke_noted && lines.is_none() {
         meet_stroke(part, width, notes);
     }
     let (edge, align) = edge(part);
     SurfaceSource {
+        lines,
         fill: fill(part, fill_home, notes),
         stroke: edge.color,
         width: edge.width.map(|v| (v, width)),

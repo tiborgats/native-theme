@@ -66,12 +66,14 @@ impl Part {
         }
     }
 
-    /// Whether the part is a panel, whose one line egui's panel draws from the side it faces
-    /// (`style::frames::panel_like`), so the plugin draws no sides for it.
-    fn is_panel(self) -> bool {
+    /// Whether the plugin draws the sided lines of `surface`'s frame (`style::frames`,
+    /// `side_lines`): not a panel's, whose one line egui's panel draws from the side it faces
+    /// (`style::frames::panel_like`), and not the title bar's, which takes the window's fill
+    /// alone.
+    pub(crate) fn lines_drawn(surface: Surface) -> bool {
         matches!(
-            self,
-            Self::Sidebar | Self::Toolbar | Self::StatusBar | Self::CentralPanel
+            surface,
+            Surface::Window | Surface::Dialog | Surface::Popover | Surface::Tooltip | Surface::Card
         )
     }
 }
@@ -207,7 +209,7 @@ pub(crate) struct Carriers {
     entries: Vec<(egui::Shadow, Entry)>,
     /// Each part's carrier for the shadow the style's code gave it, so a part carried twice
     /// keeps one.
-    given: Vec<(Part, egui::Shadow, egui::Shadow)>,
+    given: Vec<((Part, bool), egui::Shadow, egui::Shadow)>,
 }
 
 impl Carriers {
@@ -222,19 +224,19 @@ impl Carriers {
     /// The carrier of `part` in place of `shadow`, the one the style's code gave a frame filled
     /// with `fill` and outlined with `stroke`: `shadow` itself, a transparent carrier for
     /// `Shadow::NONE`, the blur raised where an earlier part has the same carrier and draws
-    /// otherwise; recorded with what the plugin draws for it.
+    /// otherwise; recorded with what the plugin draws for it. `lines`: whether the frame is a
+    /// surface's whose stroke the plugin draws side by side where the part is [`sided`]
+    /// (`style::frames`), not a style's, whose popups keep egui's outline.
     pub(crate) fn carry(
         &mut self,
         src: &CarrierSource,
-        part: Part,
+        (part, lines): (Part, bool),
         shadow: egui::Shadow,
         (fill, stroke): (egui::Color32, egui::Stroke),
     ) -> egui::Shadow {
-        if let Some((_, _, carrier)) = self
-            .given
-            .iter()
-            .find(|(p, given, carrier)| *p == part && (*given == shadow || *carrier == shadow))
-        {
+        if let Some((_, _, carrier)) = self.given.iter().find(|((p, l), given, carrier)| {
+            *p == part && *l == lines && (*given == shadow || *carrier == shadow)
+        }) {
             return *carrier;
         }
         let style = src.part(part);
@@ -247,7 +249,7 @@ impl Carriers {
             .filter(|list| shadow != egui::Shadow::NONE || list.iter().all(|l| l.inset));
         let entry = Entry {
             layers,
-            sides: style.filter(|s| !part.is_panel() && sided(s)).cloned(),
+            sides: style.filter(|s| lines && sided(s)).cloned(),
             fill,
             stroke,
         };
@@ -269,7 +271,7 @@ impl Carriers {
                 Some(_) => {}
             }
         }
-        self.given.push((part, shadow, carrier));
+        self.given.push(((part, lines), shadow, carrier));
         carrier
     }
 
@@ -450,5 +452,6 @@ fn drawn(
                 .map(faded),
         );
     }
+    shapes.retain(|shape| !matches!(shape, egui::Shape::Noop));
     shapes
 }

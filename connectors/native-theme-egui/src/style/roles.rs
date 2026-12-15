@@ -512,6 +512,11 @@ fn popup_frame(
     frame: &SurfaceSource,
     notes: &mut Vec<Note>,
 ) {
+    // a popup's frame draws no sided lines: the install plugin draws them on the surfaces'
+    // frames alone (the 0.8.3 spec, E10), so egui's outline stays, noted
+    if let Some((_, path)) = frame.lines {
+        crate::style::push_note(notes, Note::Unmapped { path });
+    }
     let v = &mut s.visuals;
     if let Some((w, path)) = frame.width {
         v.window_stroke.width = length(path, w, own.visuals.window_stroke.width, notes);

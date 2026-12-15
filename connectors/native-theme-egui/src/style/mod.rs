@@ -98,8 +98,9 @@ pub(crate) fn compile_from(
     // no style of the atlas holds `Shadow::NONE`: a carrier in each (the 0.8.3 spec, E10)
     let v = &mut base.visuals;
     let window = (v.window_fill, v.window_stroke);
-    v.window_shadow = carriers.carry(&src.carriers, Part::Window, v.window_shadow, window);
-    let popup = src.carriers.popup_part();
+    let carried = (Part::Window, false);
+    v.window_shadow = carriers.carry(&src.carriers, carried, v.window_shadow, window);
+    let popup = (src.carriers.popup_part(), false);
     v.popup_shadow = carriers.carry(&src.carriers, popup, v.popup_shadow, window);
     let base = Arc::new(base);
     let source = &src.cells;
@@ -129,8 +130,8 @@ pub(crate) fn compile_from(
         {
             let v = &mut normal.visuals;
             let frame = (v.window_fill, v.window_stroke);
-            v.popup_shadow =
-                carriers.carry(&src.carriers, Part::ComboBoxList, v.popup_shadow, frame);
+            let list = (Part::ComboBoxList, false);
+            v.popup_shadow = carriers.carry(&src.carriers, list, v.popup_shadow, frame);
         }
         let finished = |mut style: egui::Style| {
             finish(&mut style, input);
@@ -157,7 +158,7 @@ pub(crate) fn compile_from(
     for (slot, surface) in frames.iter_mut().zip(Surface::all()) {
         let mut frame =
             frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
-        let part = Part::of_surface(*surface);
+        let part = (Part::of_surface(*surface), Part::lines_drawn(*surface));
         frame.shadow = carriers.carry(
             &src.carriers,
             part,
