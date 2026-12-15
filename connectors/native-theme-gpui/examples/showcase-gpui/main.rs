@@ -61,6 +61,8 @@ mod app;
 mod chrome;
 mod demo;
 mod elements;
+#[cfg(feature = "widgets")]
+mod frames;
 mod host;
 mod info;
 mod inspector;

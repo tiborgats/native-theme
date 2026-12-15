@@ -37,6 +37,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
+    (
+        "frames.rs",
+        include_str!("../examples/showcase-gpui/frames.rs"),
+    ),
     ("host.rs", include_str!("../examples/showcase-gpui/host.rs")),
     (
         "info/buttons.rs",

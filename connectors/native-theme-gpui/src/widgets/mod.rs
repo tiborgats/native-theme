@@ -67,7 +67,6 @@ macro_rules! into_element {
 
 mod checkbox;
 mod frame;
-mod mark;
 mod progress;
 mod separator;
 mod slider;
@@ -76,18 +75,14 @@ mod switch;
 mod tab_bar;
 #[cfg(test)]
 mod tests;
-mod tooltip;
 
 pub use checkbox::{Checkbox, CheckboxLook, Radio, RadioGroup};
-pub use frame::{FrameLook, FrameParts, PartFrame, shadows_of, stroke_sides_of};
-pub use mark::Mark;
 pub use progress::{ProgressBar, ProgressBarLook};
 pub use separator::{Separator, SeparatorLook};
 pub use slider::{Slider, SliderLook, ThumbOutline};
 pub use spinner::{Spinner, SpinnerLook};
 pub use switch::{Switch, SwitchLabelFont, SwitchLabelHome, SwitchLook};
 pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook};
-pub use tooltip::Tooltip;
 
 into_element!(
     Checkbox,
@@ -98,8 +93,7 @@ into_element!(
     ProgressBar,
     Spinner,
     TabBar,
-    Separator,
-    Mark
+    Separator
 );
 
 use std::rc::Rc;
@@ -974,3 +968,15 @@ impl<'a> ThemeSource<'a> {
         LabelFont::of(&next(r), r.typography.line_height_multiplier, home).ok()
     }
 }
+
+// A part's box, its marks and the tooltip drawn by it (0.8.3 spec, the gpui
+// part, G1), declared here at the end: Widget Info's colour claims cite the
+// lines above by number.
+mod mark;
+mod tooltip;
+
+pub use frame::{FrameLook, FrameParts, PartFrame, shadows_of, stroke_sides_of};
+pub use mark::Mark;
+pub use tooltip::Tooltip;
+
+into_element!(Mark);

@@ -335,8 +335,7 @@ pub(crate) fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<Optio
 /// model's `blur` twice it, as CSS's, so half of it goes in. gpui grows the
 /// box by the spread but not its corners: a layer with a spread and round
 /// corners is rounded by the spread too much (0.8.3 spec, the gpui part,
-/// G1); a part frame (`widgets::PartFrame`) paints them as the theme states
-/// them.
+/// G1).
 #[must_use]
 pub(crate) fn shadows_of(part: &PartStyle) -> Option<Vec<gpui::BoxShadow>> {
     if !part.stated.contains(PartStated::SHADOWS) {

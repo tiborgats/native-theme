@@ -210,5 +210,25 @@ impl Showcase {
                 cx,
                 &MENU_ROWS.map(|(id, icon, label)| (id, self.sample_icon(icon), label)),
             ))
+            .map(|page| self.part_frames_section(page, cx))
+    }
+
+    /// The part frames and marks `widgets` draws (G1), under their heading.
+    #[cfg(feature = "widgets")]
+    fn part_frames_section<E: ParentElement>(&self, page: E, cx: &mut Context<Self>) -> E {
+        let ui = &self.info_ui;
+        page.child(demo::heading(
+            ui,
+            cx,
+            "overlays-heading-part-frames",
+            "Part frames and marks (widgets::PartFrame, widgets::Mark)",
+        ))
+        .child(crate::frames::part_frames(ui, cx))
+    }
+
+    /// Without `widgets` there is no part frame to show.
+    #[cfg(not(feature = "widgets"))]
+    fn part_frames_section<E: ParentElement>(&self, page: E, _: &mut Context<Self>) -> E {
+        page
     }
 }
