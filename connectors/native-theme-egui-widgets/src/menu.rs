@@ -332,10 +332,14 @@ pub fn separator(ui: &mut egui::Ui) -> egui::Response {
         return ui.separator();
     };
     let height = line.top + line.width + line.bottom;
-    let (rect, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), height),
-        egui::Sense::hover(),
-    );
+    // as egui's `Separator`: no width of its own in a sizing pass, so that a menu is as wide as
+    // its items, and the room's whole width after it
+    let width = if ui.is_sizing_pass() {
+        0.0
+    } else {
+        ui.available_size_before_wrap().x
+    };
+    let (rect, response) = ui.allocate_at_least(egui::vec2(width, height), egui::Sense::hover());
     line.paint(
         ui,
         rect.left() + line.left,
@@ -431,6 +435,25 @@ pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
         let _ = ui.separator();
     }
     response
+}
+
+/// An item's line box above a text scale of 1, by the rule every stated row height takes (the
+/// ledger's M9-150; the expander's `line`): `menu.item_label(NONE)`'s own `line_height` where
+/// the theme states one, else its size times `typography.line_height_multiplier`, each of which
+/// holds the text scale already, rounded up. `None` at a text scale of 1 or less, where the
+/// stated height is the item's, and where the theme states neither.
+fn line(r: &ResolvedTheme) -> Option<f32> {
+    if r.context.text_scale <= 1.0 {
+        return None;
+    }
+    let label = r.menu.item_label(WidgetState::NONE);
+    if label.stated.contains(TextStated::LINE_HEIGHT) {
+        return Some(label.line_height.ceil());
+    }
+    label
+        .stated
+        .contains(TextStated::SIZE_PX)
+        .then(|| (label.size_px * r.typography.line_height_multiplier).ceil())
 }
 
 /// The state a row is drawn in: `DISABLED` where not `enabled`; else `HOVER` under the pointer
@@ -667,10 +690,14 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     if let Some(radius) = reads::corners(&part, "menu.item.corners", &mut unmapped) {
         frame = frame.corner_radius(to_corner_radius(egui::CornerRadius::ZERO, radius));
     }
+    // a stated height grown above a text scale of 1 to hold the scaled line box and the frame's
+    // margins round it, as every stated row height (the ledger's M9-150)
     let [_, height] = rest.min_size;
-    let height = height
-        .and_then(scope::length)
-        .unwrap_or(ui.spacing().interact_size.y);
+    let height = match (height.and_then(scope::length), line(r)) {
+        (Some(stated), Some(line)) => stated.max(line + frame.total_margin().sum().y),
+        (Some(stated), None) => stated,
+        (None, _) => ui.spacing().interact_size.y,
+    };
 
     // the contents: indicator, icon, text, shortcut and arrow
     let indicator = check.map(|check| Indicator {
@@ -699,7 +726,6 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         contents.push_right(picture);
     }
     contents.extend_right(atoms);
-    let label_text = contents.text().map(|t| t.to_string()).unwrap_or_default();
     let trailing = shortcut.is_some() || arrow;
     if trailing {
         contents.push_right(egui::Atom::grow());
@@ -711,6 +737,8 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             None => text.weak(),
         });
     }
+    // the label and the shortcut, as egui's `Button::shortcut_text` reports them
+    let label_text = contents.text().map(|t| t.to_string()).unwrap_or_default();
     if arrow {
         let icon = menu.submenu_arrow(q);
         let side = icon_size(&icon).unwrap_or(ui.spacing().icon_width);

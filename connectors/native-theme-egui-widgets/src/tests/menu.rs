@@ -276,6 +276,31 @@ fn opened(
     bar(ctx, at(tick()), content)
 }
 
+/// A separator takes no width of its own in the menu's sizing pass, as egui's `Separator`: a
+/// menu holding one is as wide as its items.
+#[test]
+fn a_separator_leaves_the_menu_as_wide_as_its_items() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let width = |separated: bool| {
+        let ctx = installed(&theme);
+        let item = Cell::new(egui::Rect::NOTHING);
+        let mut content = |ui: &mut egui::Ui| {
+            item.set(ui.add(Item::new("Open")).rect);
+            if separated {
+                let _ = menu::separator(ui);
+            }
+        };
+        let _ = opened(&ctx, &Cell::new(0.0), &mut content);
+        item.get().width()
+    };
+    let (plain, separated) = (width(false), width(true));
+    assert!(plain > 0.0 && plain < 200.0, "the item is {plain} wide");
+    assert!(
+        (separated - plain).abs() < 0.01,
+        "{separated} wide, want {plain}"
+    );
+}
+
 /// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
 #[test]
 fn a_title_is_open_in_the_pass_its_menu_shows() {
