@@ -137,7 +137,8 @@
       "line_height": 25.0,
       "defined_size": {
         "pt": 13.5
-      }
+      },
+      "centre_baseline": 6.984375
     },
     "title2": null,
     "title3": null,
@@ -148,7 +149,8 @@
       "line_height": 22.0,
       "defined_size": {
         "pt": 12.0
-      }
+      },
+      "centre_baseline": 6.203125
     },
     "body": {
       "family": "Noto Sans",
@@ -159,7 +161,8 @@
       "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 5.046875
     },
     "callout": null,
     "subheadline": null,
@@ -169,7 +172,8 @@
       "line_height": 15.0,
       "defined_size": {
         "pt": 8.0
-      }
+      },
+      "centre_baseline": 4.265625
     },
     "monospace": {
       "family": "Hack",
@@ -180,7 +184,8 @@
       "line_height": 16.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 4.5
     },
     "line_height_multiplier": 1.36,
     "fallbacks": [],
@@ -397,7 +402,8 @@
       "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 5.046875
     },
     "caption_button": {
       "base": {}
@@ -698,7 +704,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -839,6 +846,7 @@
           "none",
           28.0
         ],
+        "focus": "none",
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
@@ -906,7 +914,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -1002,6 +1011,7 @@
           "bottom": 5.0,
           "left": 5.0
         },
+        "focus": "none",
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,
@@ -1069,7 +1079,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -1347,7 +1358,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -1359,6 +1371,20 @@
           }
         }
       ]
+    },
+    "container": {
+      "base": {
+        "padding": {
+          "top": 2.0,
+          "right": 0.0,
+          "bottom": 2.0,
+          "left": 2.0
+        },
+        "min_size": [
+          20.0,
+          20.0
+        ]
+      }
     }
   },
   "radio": {
@@ -1548,7 +1574,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -1560,6 +1587,20 @@
           }
         }
       ]
+    },
+    "container": {
+      "base": {
+        "padding": {
+          "top": 2.0,
+          "right": 0.0,
+          "bottom": 2.0,
+          "left": 2.0
+        },
+        "min_size": [
+          20.0,
+          20.0
+        ]
+      }
     }
   },
   "switch": {
@@ -1763,7 +1804,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -2366,7 +2408,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -2444,7 +2487,8 @@
       "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 5.046875
     },
     "section": {
       "padding": {
@@ -2461,6 +2505,11 @@
       20.0
     ],
     "label_inset": 16.0,
+    "exit_transition": {
+      "duration_ms": 600,
+      "delay_ms": 0,
+      "timing": "quart_out"
+    },
     "panel": {
       "base": {
         "fill": "#2d3136",
@@ -2506,7 +2555,7 @@
         "padding": {
           "top": 4.0,
           "right": 27.0,
-          "bottom": 4.0,
+          "bottom": 5.0,
           "left": 14.0
         },
         "margin": {
@@ -2562,7 +2611,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -2601,7 +2651,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -3067,7 +3118,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -3181,7 +3233,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       }
     },
     "header_separator": {
@@ -3436,7 +3489,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -3615,7 +3669,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -3691,7 +3746,8 @@
       "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 5.046875
     },
     "separator": {}
   },
@@ -3715,6 +3771,11 @@
       },
       "row_inset": 3.0,
       "radius": 2.0
+    },
+    "list_exit_transition": {
+      "duration_ms": 600,
+      "delay_ms": 0,
+      "timing": "quart_out"
     },
     "field": {
       "exclusive": [
@@ -3835,7 +3896,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -3963,7 +4025,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -4287,7 +4350,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -4394,7 +4458,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -4472,6 +4537,11 @@
   },
   "popover": {
     "origin": "native",
+    "exit_transition": {
+      "duration_ms": 200,
+      "delay_ms": 0,
+      "timing": "quad_in_out"
+    },
     "panel": {
       "fill": "#31363b",
       "stroke": {
@@ -4511,7 +4581,8 @@
       "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 5.046875
     }
   },
   "dialog": {
@@ -4525,6 +4596,13 @@
       "delay_ms": 0,
       "timing": "quad_in_out"
     },
+    "exit_transition": {
+      "duration_ms": 200,
+      "delay_ms": 0,
+      "timing": "quad_in_out"
+    },
+    "window_margin": 8.0,
+    "width_from_content": true,
     "placement": "centered",
     "button_icons": true,
     "header_padding": {
@@ -4577,7 +4655,8 @@
       "line_height": 25.0,
       "defined_size": {
         "pt": 13.5
-      }
+      },
+      "centre_baseline": 6.984375
     },
     "body": {
       "family": "Noto Sans",
@@ -4588,7 +4667,8 @@
       "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 5.046875
     },
     "icon": {
       "size": 64.0
@@ -4597,6 +4677,11 @@
   "tooltip": {
     "origin": "native",
     "glides": false,
+    "exit_transition": {
+      "duration_ms": 600,
+      "delay_ms": 0,
+      "timing": "quart_out"
+    },
     "panel": {
       "fill": "#292c30",
       "stroke": {
@@ -4647,7 +4732,8 @@
       "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
-      }
+      },
+      "centre_baseline": 5.046875
     }
   },
   "spinner": {
@@ -4665,7 +4751,19 @@
       48.0,
       64.0
     ],
-    "period_ms": 2000
+    "period_ms": 2000,
+    "fade": {
+      "duration_ms": 100,
+      "delay_ms": 0,
+      "timing": {
+        "cubic_bezier": [
+          0.33333334,
+          1.0,
+          0.6666667,
+          1.0
+        ]
+      }
+    }
   },
   "splitter": {
     "origin": "native",
@@ -4740,7 +4838,8 @@
         },
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -4819,7 +4918,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       }
     }
   },
@@ -4889,7 +4989,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       }
     },
     "icon": {
@@ -4964,7 +5065,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -5056,7 +5158,8 @@
         "line_height": 15.0,
         "defined_size": {
           "pt": 8.0
-        }
+        },
+        "centre_baseline": 4.265625
       },
       "rules": [
         {
@@ -5212,7 +5315,8 @@
         "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
-        }
+        },
+        "centre_baseline": 5.046875
       },
       "rules": [
         {
@@ -5224,6 +5328,30 @@
           }
         }
       ]
+    }
+  },
+  "calendar": {
+    "origin": "native",
+    "holiday": "#800000",
+    "title": {
+      "family": "Noto Sans",
+      "color": "#fcfcfc",
+      "size_px": 15.0,
+      "weight": 400,
+      "style": "normal",
+      "line_height": 21.0,
+      "defined_size": {
+        "pt": 11.0
+      },
+      "centre_baseline": 5.8203125
+    },
+    "cell_min_height": 24.0,
+    "cell_extra_width": 2.0,
+    "highlight_margin": {
+      "top": 1.0,
+      "right": 2.0,
+      "bottom": 1.0,
+      "left": 2.0
     }
   },
   "custom_colors": {},

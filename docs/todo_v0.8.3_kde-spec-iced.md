@@ -578,8 +578,9 @@ of K28. *Waits for:* `segment_gap` and C12's values; I4. **M**
 *Ends:* backlog 2229 (iced's part); limits L118.
 
 ```rust
-pub struct Dialog<'a, M, R>;   // new(r, base, content), title(), footer(), on_dismiss(), open(bool)
-pub struct Tooltip<'a, M, R>;  // new(r, content, tip, tooltip::Position)
+pub struct Dialog<'a, M, R>;   // new(r, base, content), title(impl Into<String>), footer(), on_dismiss(), open(bool)
+pub struct Tooltip<'a, M, R>;  // new(r, content, tip: impl Into<String>, tooltip::Position), gap()
+pub struct Popover<'a, M, R>;  // new(r, content), open(bool); widgets::popover(r, content) stays, always open
 ```
 
 - `Dialog` lays its content over `base`: the scrim (`colors.scrim`, K63), the panel by I1 (K135), and its place by
@@ -589,25 +590,65 @@ pub struct Tooltip<'a, M, R>;  // new(r, content, tip, tooltip::Position)
   footer the content's lower padding is not applied. Where the theme does not state both the header's and the footer's, one
   `panel.padding` goes round the whole dialog, as today. While the content scrolls,
   `dialog.area_line` is drawn under the header and above the footer.
+- **Size** (K189): the panel is as wide as the widest of header, content and footer with their paddings where
+  `dialog.width_from_content` is `Some(true)`, and as high as they need, within `panel.min_size` and `max_size` where
+  stated, never nearer the bounds' edge than `dialog.window_margin` (8); the content scrolls where it does not fit
+  (I7's area). Margin unstated: the panel just fits the bounds. The title is one line, cut with the ellipsis (K136).
+  Under `Rtl` the footer's row stands at the left end, its order running from the right, and the close button at the
+  title's left (not measured).
 - Entrance `FadeRise`: `dialog.entrance_distance` upwards (`Renderer::with_translation`) over `dialog.entrance_transition`.
+  `ScaleFade` with a stated transition is drawn as `Fade`: the model states no scale to start from (README *Limits*;
+  no `Unmapped`).
+- **Leaving** (K62, K189): `open(false)` runs `dialog.exit_transition`: opacity `1 - curve(t)`, the panel
+  `(1 - opacity) * entrance_distance` below its place for `FadeRise` (opacity alone for `Fade` and `ScaleFade`); the
+  entrance is the same formula with `opacity = curve(t)`. While it leaves, `base` gets no mouse, touch or key event and
+  no `focusable` operation, and the dialog's content is drawn and answers as it is; when it is gone the widget lays out
+  and draws `base` alone. Unstated, 0 ms or less motion: gone in the frame `open` turns false. The scrim's alpha is
+  `colors.scrim`'s times the dialog's opacity, entering and leaving.
+- **Dismissing** (K189): where `on_dismiss` is set, Escape (not captured by the content) and a pointer **release**
+  outside the panel whose press was outside it too send it (`closePolicy: CloseOnEscape | CloseOnReleaseOutside`).
+  Without `on_dismiss`, neither.
 - **The tooltip is ours,** because iced's cannot do two things: its overlay has only `layout` and `draw`, so nothing inside it gets an event or
   can ask for a frame to fade by; and it has one fixed `delay`. Ours is the same wrapper with an overlay whose `update` runs the clock:
   - It shows after `timings.tooltip_show_ms`. Where less than `timings.tooltip_reshow_ms` has passed since a tooltip was last shown
     (K82, K98: 2000 ms), it shows after `timings.tooltip_reshow_delay_ms` (20 ms). That moment is one cell for the process, as two
     tooltips share no tree; a click, a key or the wheel empties it.
   - It goes `timings.tooltip_linger_ms` after the pointer has left (K98: 300 ms; at once where unstated), at once at a press,
-    and after `timings.tooltip_hide_ms` where stated.
-  - Its box is `tooltip.panel` by I1, with the label's font and colour. `styles::tooltip` stays for iced's.
+    and after `timings.tooltip_hide_ms` where stated, plus `tooltip_hide_per_char`'s `ms` for every UTF-16 unit of the tip
+    beyond `after_chars` (K82).
+  - The tip is text, not an element, so its length is known. Its box is `tooltip.panel` by I1; the text is laid in
+    `tooltip.text`'s font, size, colour and stated line, wrapped at `tooltip.panel`'s greatest width. No field states a
+    gap: `gap()` has iced's default 0. `styles::tooltip` stays for iced's.
   - `tooltip.glides` needs nothing: each control shows its own, so it jumps (K97).
 - Popover, tooltip and I8's list appear by `transition` of their panels. The box `popover` starts when its state is made.
 - **The fade** is I21's `Fade` from nothing to the panel's look. `iced_core::Renderer` has no opacity for a group. Shadow, fill, line and every
   text or icon that takes its colour from us fade; a colour the application sets itself is there at once. O7 decides whether that
   will do.
+- **Vanishing** (shared §2.5; K59, K60): `Appear`, the wrapper that runs the fade above, gets a second direction,
+  `leave(now)`, a fade from the opacity shown to 0 over the widget's exit transition, and `is_gone(now)`; `Curve::of` and `Curve::at` gain `Timing::QuartOut`
+  (`1 - (1 - t)^4`). Unstated, 0 ms or less motion: gone at once.
+  - *Tooltip:* hidden by leaving, by its time, or by a press, a key or the wheel, its overlay stays for
+    `tooltip.exit_transition` at the falling opacity, taking no input. A tip shown for another control inside the
+    reshow window does not fade: the old one is dropped in that frame (K97).
+  - *I8's list:* on closing, `overlay()` still returns it until it is gone, at the falling opacity over
+    `combo_box.list_exit_transition`; it takes no event and gives no `mouse_interaction`.
+  - *Popover:* with `open(false)` it draws at the falling opacity over `popover.exit_transition`, takes no input, and lays
+    out as nothing once gone. An application that just stops adding the element removes it at once (README).
+  - *I9's menu* is iced_aw's, and nothing of ours holds it after it closes: where iced_aw removes it in the frame it closes,
+    README *Limits* says so, `[toolkit]`, with what was tried.
 - `dialog.button_icons`: the application builds its buttons, so the showcase reads the field and gives I4's `icon`.
 
-*Tests:* place and alpha of the panel at given times; durations of 0 show it at once; a dialog stays inside a small window; its three
-paddings; a tooltip after its delay, a second one inside the window after the short delay and outside it after the long one.
-*Waits for:* §2.5, §2.6; I1, I2, I4, I21. **L**
+*Tests:* place and alpha of the panel at given times; durations of 0 show it at once; a dialog stays inside a small window (200 x
+120, content 400 x 300: under kde-breeze the panel's bounds are the window's shrunk by 8, under a theme without the margin the
+window's); its three paddings; a tooltip after its delay, a second one inside the window after the short delay and outside it
+after the long one; a tip of 150 UTF-16 units under kde-breeze goes at 12,000 ms, one of 100 at 10,000. Leaving, kde-breeze: the
+list at +300 ms at alpha 0.0625 of its settled one, no overlay at +600 ms, a press on a row at +100 ms sends nothing; the tooltip
+fades out and one moved to a neighbour does not; the popover at alpha 0.5 at +100 ms of 200; the dialog at +100 ms of 200 18 px
+low at alpha 0.5 with the scrim at half its alpha, a press on a `base` button not delivered then and delivered at +200 ms; exits
+of 0 ms and under less motion at once. Escape and a release outside dismiss, a press inside released outside does not; the
+footer and the close button mirror under `Rtl`; a patched `ScaleFade` fades as `Fade` with the panel's settled bounds.
+*Waits for:* §2.5, §2.6; I1, I2, I4, I21; the core's `exit_transition`, `Timing::QuartOut`, `window_margin`,
+`width_from_content`, `tooltip_hide_per_char`. **L**
 
 ## I16 — Spinner and progress bar
 
@@ -618,7 +659,15 @@ paddings; a tooltip after its delay, a second one inside the window after the sh
   and so where the theme's icons have no such role. `Spinner::view` stays, and stands still when told to. A period of the
   theme replaces the loader's own, which is one second. Where `states()` (§2.1) says that the arc's stroke or least size is not
   stated, the arc takes the default, as iced has no spinner.
-- `widgets::ProgressBar`: `new(r, value: Option<f32>)`, `None` while the end is unknown. Groove and fill by I1, so the translucent
+- **Its fade** (K68, `spinner.fade`): `Spinner::view`'s element is wrapped in I15's `Appear` on `spinner.fade`, its opacity
+  from 0 from the first `RedrawRequested` after its state is made (the svg's and the frame image's `opacity`, the arc's
+  colour alpha). The new `Spinner::running(bool)`: `false` takes the opacity back to 0 over the same fade and keeps the room
+  (BusyIndicator.qml: the control keeps its size, its content hides); an application that just stops adding it removes it at
+  once. Unstated, 0 ms or less motion: at once.
+- `widgets::ProgressBar`: `new(r, value: Option<f32>)`, the value a fraction of `0.0..=1.0` (clamped; NaN: no fill), `None`
+  while the end is unknown, and `width(impl Into<Length>)` (default `Fill`). No range, no girth (the height is the track's)
+  and no vertical bar: no fact row states one, and an application's vertical bar stays iced's own, styled by the lane's
+  catalog style as today (README *Limits*). Groove and fill by I1, so the translucent
   outline is right on both renderers. The unknown bar is striped by `progress_bar.indeterminate_stripes`: pieces of the stated width
   in the fill's colour and the second one, moved by two widths per `indeterminate_period_ms`, the outer ones rounded with the bar.
   A known value jumps where the fill's `transition` is 0.
@@ -627,7 +676,8 @@ paddings; a tooltip after its delay, a second one inside the window after the sh
 
 *Decided:* a bar of ours, since iced's takes one quad for groove and outline and has no unknown state.
 *Tests:* stripes at three times; a still bar and a still icon under `None`; the icon's turn and its place in the room; the arc where
-the theme has no icon. *Waits for:* §2.2, §2.6, I1, I17. **M**
+the theme has no icon; under kde-breeze the spinner's opacity at +50 ms of its 100 ms fade the curve's value at 0.5 (0.875);
+stopped, it fades out and keeps its room. *Waits for:* §2.2, §2.6, I1, I17; the core's `spinner.fade` for the fade alone. **M**
 
 ## I17 — Icons in the user's colours
 
@@ -642,9 +692,29 @@ sides. *Waits for:* §3.4 (N7). **S**
 *Ends:* backlog 3815, 5858 (iced's parts); limits L176 (motion), L218.
 
 I21's `Fade` in the widgets that stand by then: I4 and I14, I5, I7, I8's field, I13 (the mark drawn along its line K52, the dot growing K53,
-the switch's handle K54). Rows of menus and lists, titles and tabs' choice have 0 ms (K51, K57).
-*Tests:* a button's colour half-way; the mark at a third of its line; under `None` and `Reduced` one frame (K109). *Waits for:* §2.5, I21 and
-the widgets. **M**
+the switch's handle K54). Rows of menus and lists, titles and tabs' choice have 0 ms (K51, K57). Each keeps one `Fade` of its look,
+run as shared §2.5's "A change of state" says, as `Fade::go` already does.
+
+- **The check box and the radio button** draw a stated indicator transition as shared §2.5's "How a stated indicator transition
+  is drawn" says. From unchecked the mark is drawn along over the fraction `min(1, c * w)` of its length at opacity `c`, `c`
+  the check's progress and `w` the mark's stroke width in logical pixels (2.002 under KDE: qpen.cpp counts a dash in pen
+  widths; K178), as `stroke-dasharray` `L * min(1, c * w), L`; the rest of that paragraph (partial and checked at once, the
+  mark gone at once on unchecking, the dot radius `3 * c` at opacity `c`; K178, K179) as written there. The hover line
+  (K186) is a `Fade<f32>` `h` on the indicator's transition that goes to 1 when the pointer enters and is set to 0 when
+  it leaves: while the check does not move, the line is `blend(state's line without HOVER, with HOVER, h)`; while it
+  moves with the pointer on the control, `blend(unchecked line, hovered line, if h < 1 { h } else { c })`, off the
+  control the unchecked line.
+- **The switch** (K190): the thumb slides by `switch.thumb`'s transition and nothing else fades. The track is drawn in the
+  unchecked look, and over it the checked look's fill from the track's leading end to the thumb's far edge, so the on colour
+  grows with the thumb by itself; the track's and the thumb's lines are the target state's in the first frame, and the
+  thumb's fill does not change. Under `Rtl` mirrored (not measured).
+
+*Tests:* a button's colour half-way; the mark whole at half the time (at +25 ms the first half of the polyline at a quarter of
+the settled alpha and none beyond, at +50 ms the whole mark at half the alpha, at +100 ms the settled frame); a click on an
+unchecked box under the pointer: at +30 ms the line `blend(#c6c8c9, #3daee9, 0.3)`, at +100 ms #3daee9, and unchecking at +70 ms
+`blend(.., 0.3)`; the hover line fades in and leaves at once; unchecking with the pointer off the box drops the mark and the line
+at once; at +45 ms of the switch's 90 the thumb half-way and the checked fill ending at its far edge, the track's line the
+target's in the first frame; under `None` and `Reduced` one frame (K109). *Waits for:* §2.5, I21 and the widgets. **M**
 
 ## I19 — Group box, badge; pickers, slide bar
 
@@ -661,14 +731,25 @@ a breadcrumb the README names the parts, which an application hands to `part_box
   the line's inner edge, then the content in the container's padding, its top `title_padding.bottom` below the title in place of
   `padding.top`; without a title the padding on all four sides (shared §2.7). iced_aw's
   `LabeledFrame` puts the title into the line, which KDE does not do; it gets `styles::aw::labeled_frame` with the container's line
-  and corners, and the README names ours.
+  and corners, and `widgets::labeled_frame(r, frame: LabeledFrame) -> Mapped<LabeledFrame>` sets its `.stroke_width` from
+  `group_box.container(NONE)`'s stroke where stated and that style, as `slide_bar` does (with nothing stated it changes
+  nothing). The README names ours.
 - **Badge** (K123): iced_aw's `Badge` gets `styles::aw::badge` from `badge.container` and `.label` asked with the kind: its `Style`
   has background, radius, line and text colour; its padding is the application's call.
 - **Where a preset leaves the parts unstated** `styles::aw::*` give iced_aw's own look, and `group_box` returns
   iced_aw's `LabeledFrame` itself, so it needs that feature.
-- **Pickers** (K133) are put together from the parts the model has: `styles::aw::date_picker` has `popover.panel`'s fill, line and corners,
-  the chosen and the hovered day as a list's row has them, and the days of other months in the disabled text's colour.
-  `styles::aw::color_picker` has the same panel, its bars in `input.field`'s line. `styles::aw::time_picker` has the panel, and its
+- **Pickers** (K133, K187) are put together from the parts the model has: `styles::aw::date_picker` has `menu.panel`'s fill, line
+  and corners (KDE's date field opens `KDatePickerPopup`, a `QMenu`), the days in `list.item_label(NONE)`'s colour, the chosen
+  and the hovered day `list.highlight(SELECTED)` and `(HOVER)`'s fills with `list.item_label` of the same state, asked without
+  `UNFOCUSED_VIEW`, and the days of other months in `list.item_label(DISABLED)`'s colour (measured #aaabac / #606263, the
+  Disabled group's Text, not `colors.disabled_text`). What iced_aw's picker cannot take, as its `Style` has seven
+  fields (`background`, `border_radius`, `border_width`, `border_color`, `text_color`, `text_attenuated_color`,
+  `day_background`; iced_aw 0.14.1) and its overlay lays the grid itself, is README *Limits* and one `limits.md` row, `[toolkit]`, each named: the holiday
+  colour of Sundays and free days' names, the bold weekday names on the window's fill with their line, today bold in the
+  visited link's colour, the cell's size and the highlight's inset, the month's and year's text, KDE's four arrow icons,
+  the today button, the date field, the week box, the month menu and the year field.
+  `styles::aw::color_picker` has `popover.panel`'s fill, line and corners, its bars in `input.field`'s line.
+  `styles::aw::time_picker` has the panel, and its
   hand and numbers in `colors.selection` and the text's colour. KDE has no clock face: its time picker is two fields for
   numbers, and the README says that an application builds that from `NumberInput`. iced_aw draws the buttons inside the pickers itself,
   in iced's palette (O8).
@@ -677,7 +758,8 @@ a breadcrumb the README names the parts, which an application hands to `part_box
 - The features of iced_aw's five widgets go into `Cargo.toml`, and each control gets a sample.
 
 *Tests:* the group box's quads and its title at the three places, with `title_padding`; the badge's style for every kind; every function with
-the parts unstated. *Waits for:* §2.7 (N10); I1, I4, I13. **M**
+the parts unstated; the date picker's days as list rows, the attenuated colour #aaabac in light, the panel from `menu.panel`.
+*Waits for:* §2.7 (N10); I1, I4, I13. **M**
 
 ## I20 — Trials for `[toolkit]`
 
@@ -690,8 +772,16 @@ settles is the plan's D1 (shared part, §6).
   cosmic-text renders one coverage per pixel and always hints. So neither hinting nor LCD text can be told. O11.
 - **A 1 px ring's antialiasing** (698): the renderer's own. O9's picture shows it.
 - **The title bar's colour** (L119): O12.
+- **Where a centred text's baseline falls** (K188, shared §3.1; part of O9's trial). For the kde-breeze body at 7, 9, 10 and
+  13.5 pt, a one-line text at its stated line as `LineHeight::Absolute`, centred (`Vertical::Center`) in boxes 30, 32 and 34
+  high, both renderers, scale 1: the ink's baseline row (the last ink row of "H") against
+  `floor(H / 2 + centre_baseline + 0.5)` below the box's top (10 pt in 32: row 21; 9 pt in 34: 22; 7 pt in 30: 18; 13.5 pt in a tab of 32: 23). A text our
+  widgets lay themselves (`fill_text` or a paragraph at a place we choose: button, tab, segment, header and row labels) is
+  moved by whole pixels onto that row, button and tab labels first, each with a test; for a text iced's own widgets place the
+  report gives the difference per size, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scales 1.25 and 2 are
+  recorded, not asserted (K188 was measured at scale 1).
 
-*Waits for:* I13. **M**
+*Waits for:* I13; the core's `TextStyle::centre_baseline` for the baseline alone. **M**
 
 ## I21 — `Fade`
 
@@ -716,10 +806,14 @@ A spring is libadwaita's `oscillate` (`adw-spring-animation.c`) from 0 to 1 at t
 | `menu.check_style`, `check_column`, `section_label`, the separator's margins | by our menu's rows | I9 |
 | `menu.submenu_offset` | iced_aw's `Menu::offset`; the height follows the row by itself | I9 |
 | `Timing::QuadInOut` | one more curve | I21 |
+| `Timing::QuartOut` | one more curve | I15 |
 | `transition` on `menu.panel` | not on iced_aw's panel (O6); on our drop-down's list yes | I15 |
 | `transition` on `tooltip.panel`, `popover.panel` | box, line, shadow and our text colours fade | I15 |
 | `timings.tooltip_reshow_delay_ms` | by our `Tooltip` | I15 |
-| `dialog.entrance_distance`, `entrance_transition`, `placement`, `header_padding`, `footer_padding`, `area_line`, `close_button` | our `Dialog` | I15 |
+| `dialog.entrance_distance`, `entrance_transition`, `placement`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `window_margin`, `width_from_content`, `exit_transition` | our `Dialog` | I15 |
+| `exit_transition` of `menu`, `tooltip`, `popover`, `combo_box.list_exit_transition` | our `Tooltip`, `Popover` and list leave at a falling opacity; iced_aw's menu, which nothing of ours holds after it closes, by README *Limits* where iced_aw removes it in the frame it closes | I15 |
+| `timings.tooltip_hide_per_char` | by our `Tooltip` | I15 |
+| `spinner.fade`, `Spinner::running` | the spinner's opacity | I16 |
 | `dialog.button_icons` | read by whoever builds the buttons; `Button::icon` | I4, I15 |
 | `toolbar.button_takes_focus` | the button reports no `Focusable` | I4 |
 | `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` | defaults of our `Table` | I11 |
@@ -731,6 +825,8 @@ A spring is libadwaita's `oscillate` (`adw-spring-animation.c`) from 0 to 1 at t
 | `layout.overscroll`, `layout.scroll_edge_fade`, `tooltip.glides` | nothing to do: iced overshoots, fades and glides nowhere | I7, I15 |
 | `colors.spelling_error` | no reader: no widget of iced marks words | I6 |
 | `group_box`, `badge` (§2.7) | a widget of ours; iced_aw's badge and frame by a style | I19 |
+| `calendar` (§2.7) | nothing iced_aw's date picker can take; README *Limits* | I19 |
+| `TextStyle::centre_baseline` | the labels our widgets lay | I20 |
 | `message`, `tag`, `breadcrumb` (§2.7) | neither iced nor iced_aw has them; the README names the parts | I19 |
 | window states of `window.frame` (K105 to K107) | nothing to do: the system draws the window's frame, and the connector reads only its fill | - |
 

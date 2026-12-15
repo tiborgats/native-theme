@@ -853,6 +853,26 @@ fn a_face_s_line_metrics_where_qt_does_not_take_the_tables() {
     assert_eq!(qt_line_metrics(Some(&head), None, None, false), None);
 }
 
+/// A face has embedded bitmaps where its `EBLC`, `CBLC` or `bdat` table has
+/// bytes; a table of no bytes is absent, as Qt's `isEmpty()` test takes it
+/// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1).
+#[test]
+fn an_empty_bitmap_table_is_no_embedded_bitmap() {
+    let bytes: &[u8] = &[0, 2, 0, 0];
+    let empty: &[u8] = &[];
+    for tag in [b"EBLC", b"CBLC", b"bdat"] {
+        assert!(
+            has_embedded_bitmaps(|t| (t == tag).then_some(bytes)),
+            "{tag:?}"
+        );
+        assert!(
+            !has_embedded_bitmaps(|t| (t == tag).then_some(empty)),
+            "{tag:?}"
+        );
+    }
+    assert!(!has_embedded_bitmaps(|t| (t == b"head").then_some(bytes)));
+}
+
 /// S §3.3: each font the reader reads gets the line metrics of the face found
 /// for its family, weight and style; a font whose face is not found gets none.
 #[test]
