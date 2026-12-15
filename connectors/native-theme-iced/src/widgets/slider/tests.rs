@@ -417,7 +417,7 @@ enum Seen {
 /// 190, the end ones under the handle's centre at each end, 10 inside, and
 /// the handle 18 across, 1 inside its space of 20. Vertical: the same
 /// transposed, the passed marks the lower ones.
-fn breeze_s_measured_rows(orientation: Orientation) -> TestResult {
+fn breeze_s_measured_rows(orientation: Orientation, beside: bool) -> TestResult {
     let r = kde();
     let vertical = orientation == Orientation::Vertical;
     let passed = over(Color::WHITE, fill(&r.slider.tick(WidgetState::CHECKED))?);
@@ -496,10 +496,20 @@ fn breeze_s_measured_rows(orientation: Orientation) -> TestResult {
         };
         let rows = 0..across as u32;
         // The rows the groove covers whole, in its middle row's colour
-        // within 4 steps; its centred line (`slider.track`'s stroke) also
-        // covers half of the row on either side. Read past the handle,
-        // between two marks: the groove there is not filled.
+        // within 4 steps, its line inside them, so the row on either side
+        // is the window's. Read past the handle, between two marks: the
+        // groove there is not filled.
         let past = if vertical { 64 } else { 136 };
+        for outside in [groove[0] - 1, groove[1] + 1]
+            .into_iter()
+            .filter(|_| beside)
+        {
+            assert!(
+                near(pixel_at(past, outside), Color::WHITE, 0.0),
+                "the row {outside} beside the groove: {:?}, {side:?} {orientation:?}",
+                pixel_at(past, outside)
+            );
+        }
         let middle = pixel_at(past, (groove[0] + groove[1]) / 2).ok_or("no groove pixel")?;
         let middle = Color::from_rgb8(middle[0], middle[1], middle[2]);
         let grooved: Vec<u32> = rows
@@ -577,12 +587,24 @@ fn breeze_s_measured_rows(orientation: Orientation) -> TestResult {
 
 #[test]
 fn breeze_s_measured_rows_horizontal() -> TestResult {
-    breeze_s_measured_rows(Orientation::Horizontal)
+    breeze_s_measured_rows(Orientation::Horizontal, false)
 }
 
 #[test]
 fn breeze_s_measured_rows_vertical() -> TestResult {
-    breeze_s_measured_rows(Orientation::Vertical)
+    breeze_s_measured_rows(Orientation::Vertical, false)
+}
+
+#[test]
+#[ignore = "waits for the core's groove line alignment"]
+fn breeze_s_measured_rows_beside_the_groove_horizontal() -> TestResult {
+    breeze_s_measured_rows(Orientation::Horizontal, true)
+}
+
+#[test]
+#[ignore = "waits for the core's groove line alignment"]
+fn breeze_s_measured_rows_beside_the_groove_vertical() -> TestResult {
+    breeze_s_measured_rows(Orientation::Vertical, true)
 }
 
 /// The focused slider moves by the step on the arrows, by `shift_step` on
@@ -756,6 +778,69 @@ fn a_disabled_slider_fades_over_its_backdrop() -> TestResult {
             "{given:?}: {centre:?}"
         );
     }
+    Ok(())
+}
+
+/// Marks above the groove alone take `slider.tick_length_above_only`: the
+/// slider as large as with marks below, the groove nearer the marks by the
+/// length it takes off `slider.tick_length`, the marks of the stated length
+/// from the slider's edge. kde-breeze patched to 7: 2 nearer, marks on rows
+/// 0 to 6. A preset that leaves it unstated shifts nothing: the groove's
+/// centre as far from the far edge as without marks.
+#[test]
+fn marks_above_alone_take_their_stated_length() -> TestResult {
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().tick_length_above_only(7.0)));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(r.slider.tick_length, 9.0);
+    let seen = Rc::new(Cell::new(5.0));
+    let ours = slider(&r, 5.0, &seen)?.ticks([0.0, 5.0, 10.0], TickSide::Above);
+    let mut window = Window::new(framed(ours), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    assert_eq!(b.height, 23.0);
+    let alone = slider(&r, 5.0, &seen)?.ticks([0.0, 5.0, 10.0], TickSide::Above);
+    let geometry = alone.geometry(b).ok_or("no geometry")?;
+    assert_eq!(geometry.centre, 13.0 - 2.0);
+    redraw(&mut window, mouse::Cursor::Unavailable);
+    let shot = window.shot(1.0);
+    let passed = over(Color::WHITE, fill(&r.slider.tick(WidgetState::CHECKED))?);
+    let marked: Vec<u32> = (0..23)
+        .filter(|&over| {
+            near(
+                window.pixel(&shot, 1.0, b.x as u32 + 10, b.y as u32 + over),
+                passed,
+                2.0,
+            )
+        })
+        .collect();
+    assert_eq!(marked, (0..=6).collect::<Vec<_>>());
+
+    let mut unstated = 0;
+    for preset in Preset::ALL {
+        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        if r.slider.tick_length_above_only.is_some() || r.slider.tick_length <= 0.0 {
+            continue;
+        }
+        unstated += 1;
+        let bounds = Rectangle::new(Point::ORIGIN, Size::new(220.0, 60.0));
+        let geometry = |side: Option<TickSide>| -> Result<Geometry, Box<dyn std::error::Error>> {
+            let mut ours = slider(&r, 5.0, &seen)?;
+            if let Some(side) = side {
+                ours = ours.ticks([5.0], side);
+            }
+            Ok(ours.geometry(bounds).ok_or("no geometry")?)
+        };
+        let plain = geometry(None)?;
+        let above = geometry(Some(TickSide::Above))?;
+        assert_eq!(
+            above.across - above.centre,
+            plain.centre,
+            "{preset:?}: no shift"
+        );
+    }
+    assert!(unstated > 0, "a preset leaves the length unstated");
     Ok(())
 }
 

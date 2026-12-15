@@ -9,7 +9,7 @@ use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scr
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector,
-    Widget, mouse, overlay, text, touch, window,
+    Widget, keyboard, mouse, overlay, text, touch, window,
 };
 use iced_widget::scrollable::{self, Scrollable, Scrollbar, Viewport};
 use native_theme::{
@@ -171,8 +171,14 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
         let thumb = |flags: WidgetState, home: &'static str| {
             Look::of(&s.thumb(q(view | flags)), home, None)
         };
+        let track_look = Look::of(&track, "scrollbar.track(NONE)", None)?;
+        let inside = if track_look.draws_line() {
+            line_inside(&track, vertical)
+        } else {
+            [0.0; 2]
+        };
         Ok(BarLook {
-            track: Look::of(&track, "scrollbar.track(NONE)", None)?,
+            track: track_look,
             thumbs: [
                 thumb(POINTER[0], rest)?,
                 thumb(POINTER[1], groove)?,
@@ -181,7 +187,7 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
             ],
             groove: across(track.min_size).unwrap_or(ICED_SCROLLBAR_WIDTH),
             thumb: across(s.thumb(q(view)).min_size).unwrap_or(ICED_SCROLLER_WIDTH),
-            inside: line_inside(&track, vertical),
+            inside,
         })
     };
     if !(s.min_thumb_length.is_finite() && s.min_thumb_length >= 0.0) {
@@ -209,10 +215,12 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
 /// fill. Where `scrollbar.overlay_mode` is set the bars float over the
 /// content while the pointer is over the area or a handle is held. A press
 /// on the handle holds it where it was pressed; a press on the groove moves
-/// the handle's middle there and holds it. Where `layout.scroll_chaining`
+/// the handle's middle there and holds it; the wheel over a bar scrolls
+/// the area as over its content. Where `layout.scroll_chaining`
 /// is `Some(true)`, a notch of the wheel that moves nothing in the area
 /// goes on to the area round it at once; `Some(false)` keeps every notch
-/// over the area; unstated, iced's own way.
+/// over the area that scrolls the way the wheel moves; unstated, iced's
+/// own way.
 ///
 /// # Errors
 ///
@@ -372,6 +380,8 @@ struct State {
     /// and whether it is over the area, at the last frame; what the bars
     /// are drawn in.
     pointer: Option<([usize; 2], bool)>,
+    /// Whether Shift is held, which turns the wheel's axes.
+    shift: bool,
 }
 
 /// The tree's state as `T`, and its one child's tree.
@@ -386,11 +396,20 @@ fn parts<T: 'static>(tree: &mut Tree) -> Option<(&mut T, &mut Tree)> {
     Some((state, children.first_mut()?))
 }
 
+/// How [`Reach`] moves a `Scrollable`.
+#[derive(Clone, Copy, Debug)]
+enum Move {
+    /// To an offset, on the axes it gives.
+    To(AbsoluteOffset<Option<f32>>),
+    /// By an offset, held to the content as iced holds a wheel's.
+    By(AbsoluteOffset),
+}
+
 /// Reads a `Scrollable`'s report and moves it: the first scrollable it
-/// meets records its translation and, where `to` holds an offset, is
-/// scrolled there; it goes no deeper.
+/// meets records its translation and, where `to` holds a move, is moved;
+/// it goes no deeper.
 struct Reach {
-    to: Option<AbsoluteOffset<Option<f32>>>,
+    to: Option<Move>,
     seen: Option<Vector>,
 }
 
@@ -400,17 +419,46 @@ impl Operation for Reach {
     fn scrollable(
         &mut self,
         _id: Option<&widget::Id>,
-        _bounds: Rectangle,
-        _content_bounds: Rectangle,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
         translation: Vector,
         state: &mut dyn Scrolled,
     ) {
         if self.seen.is_none() {
-            if let Some(to) = self.to.take() {
-                state.scroll_to(to);
+            match self.to.take() {
+                Some(Move::To(to)) => state.scroll_to(to),
+                Some(Move::By(by)) => state.scroll_by(by, bounds, content_bounds),
+                None => {}
             }
             self.seen = Some(translation);
         }
+    }
+}
+
+/// iced's line of a wheel's notch, in pixels: what its `Scrollable` moves
+/// by for one line (iced_widget 0.14.2 `src/scrollable.rs`, `update`).
+const ICED_WHEEL_LINE: f32 = 60.0;
+
+/// The offset iced's `Scrollable` moves by for the wheel's `delta`: a
+/// line [`ICED_WHEEL_LINE`] pixels, pixels as given; with Shift held the
+/// axes swapped (on macOS a line's axes swapped back, as the system swaps
+/// them already).
+fn wheel_offset(delta: mouse::ScrollDelta, shift: bool) -> AbsoluteOffset {
+    let movement = match delta {
+        mouse::ScrollDelta::Lines { x, y } => {
+            let (x, y) = if cfg!(target_os = "macos") && shift {
+                (y, x)
+            } else {
+                (x, y)
+            };
+            let (x, y) = if shift { (y, x) } else { (x, y) };
+            Vector::new(x, y) * -ICED_WHEEL_LINE
+        }
+        mouse::ScrollDelta::Pixels { x, y } => -Vector::new(x, y),
+    };
+    AbsoluteOffset {
+        x: movement.x,
+        y: movement.y,
     }
 }
 
@@ -419,13 +467,13 @@ where
     Renderer: text::Renderer,
 {
     /// The translation the `Scrollable` of `tree` laid out at `layout`
-    /// reports, after moving it to `to` where given.
+    /// reports, after moving it by `to` where given.
     fn reach(
         &mut self,
         tree: &mut Tree,
         layout: Layout<'_>,
         renderer: &Renderer,
-        to: Option<AbsoluteOffset<Option<f32>>>,
+        to: Option<Move>,
     ) -> Option<Vector> {
         let moved = to.is_some();
         let mut reach = Reach { to, seen: None };
@@ -583,7 +631,7 @@ where
                 y: None,
             }
         };
-        self.reach(tree, layout, renderer, Some(to))
+        self.reach(tree, layout, renderer, Some(Move::To(to)))
     }
 }
 
@@ -811,14 +859,44 @@ where
                 shell.request_redraw();
                 ours = true;
             }
+            // iced's `Scrollable` lies beside the bars and takes no wheel
+            // over them; a scroll bar scrolls on the wheel, as Qt's.
+            Event::Mouse(mouse::Event::WheelScrolled { delta })
+                if shown
+                    && cursor.position().is_some_and(|point| {
+                        [bars.vertical, bars.horizontal]
+                            .into_iter()
+                            .flatten()
+                            .any(|bar| bar.groove.contains(point))
+                    }) =>
+            {
+                let by = wheel_offset(*delta, state.shift);
+                if let Some(offset) = self.reach(child, inner, renderer, Some(Move::By(by))) {
+                    state.offset = offset;
+                }
+                shell.request_redraw();
+                ours = true;
+            }
+            Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
+                state.shift = modifiers.shift();
+            }
             _ => {}
         }
         if ours {
             shell.capture_event();
         } else {
-            let wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }))
-                && cursor.is_over(area);
-            match self.look.chaining.filter(|_| wheel) {
+            let wheel = match event {
+                Event::Mouse(mouse::Event::WheelScrolled { delta }) if cursor.is_over(area) => {
+                    Some(wheel_offset(*delta, state.shift))
+                }
+                _ => None,
+            };
+            // Whether the area scrolls the way the wheel moves.
+            let along = wheel.is_some_and(|by| {
+                (by.y != 0.0 && bars.vertical.is_some())
+                    || (by.x != 0.0 && bars.horizontal.is_some())
+            });
+            match self.look.chaining.filter(|_| wheel.is_some()) {
                 Some(true) => {
                     // A notch that moves nothing asks for no frame and sends
                     // no message: it goes on to the area round this one,
@@ -862,7 +940,7 @@ where
                         shell,
                         viewport,
                     );
-                    if chaining == Some(false) {
+                    if chaining == Some(false) && along {
                         shell.capture_event();
                     }
                 }

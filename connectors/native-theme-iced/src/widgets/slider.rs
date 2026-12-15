@@ -26,13 +26,6 @@ use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
 /// `slider.tick`: a 1 px line (spec I5, U51).
 const MARK_LINE: f32 = 1.0;
 
-/// How far the handle's space and the groove lie toward marks that stand
-/// above (left of) the groove alone, the widget's edge cutting the marks by
-/// as much: S §3.1, which leaves this shift to the connector as no field
-/// names the marks' side; kde-more.md K130's measured row (in 23 rows the
-/// groove at 9 to 14, the marks at 0 to 7, row 22 empty).
-const ABOVE_ALONE_SHIFT: f32 = 1.0;
-
 /// Which side of the groove a [`Slider`]'s tick marks stand on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -109,6 +102,10 @@ pub(crate) struct SliderLook {
     groove: f32,
     /// A mark's length, across the slider.
     tick_length: f32,
+    /// A mark's length where the marks stand above (left of) the groove
+    /// alone: `slider.tick_length_above_only`, `tick_length` where
+    /// unstated.
+    tick_length_above_only: f32,
     /// A mark's thickness, along the slider.
     tick_thickness: f32,
     /// The space between a mark and the groove, and beyond the mark.
@@ -133,7 +130,9 @@ pub(crate) struct SliderLook {
 /// least size, iced's own handle's where unstated, and its space, that size
 /// with `slider.thumb`'s margin on both sides; the groove's least size
 /// across the slider (its height horizontal, its width vertical), iced's
-/// own rail's where unstated; a mark `slider.tick_length` long and as thick
+/// own rail's where unstated; a mark `slider.tick_length` long
+/// (`slider.tick_length_above_only` where the marks stand above or left of
+/// the groove alone, where stated) and as thick
 /// as `slider.tick`'s least size along the slider, 1 px where unstated;
 /// the mark's margin toward the groove and away from it (`top` and
 /// `bottom` horizontal, `left` and `right` vertical, as the theme writes it
@@ -229,6 +228,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         space,
         groove: groove.unwrap_or(iced.rail.width),
         tick_length: s.tick_length,
+        tick_length_above_only: s.tick_length_above_only.unwrap_or(s.tick_length),
         tick_thickness: thickness.unwrap_or(MARK_LINE),
         tick_margin,
         rings: (
@@ -458,8 +458,11 @@ where
     /// The slider's geometry in `bounds`: across it, the handle's space,
     /// the groove and, on each side that has them, the marks with their
     /// margins; where marks stand above (left of) the groove alone and
-    /// reach beyond the handle's space, the groove's centre
-    /// [`ABOVE_ALONE_SHIFT`] nearer them.
+    /// reach beyond the handle's space, the slider as large as with marks
+    /// `slider.tick_length` long and the groove's centre nearer them by
+    /// what `slider.tick_length_above_only` takes off that length (S §3.1;
+    /// kde-more.md K130: in 23 rows the groove at 9 to 14, the marks at 0
+    /// to 7, row 22 empty).
     fn geometry(&self, bounds: Rectangle) -> Option<Geometry> {
         let look = self.look()?;
         let side = self.ticks.1;
@@ -477,7 +480,9 @@ where
         };
         let before = extent(side.above());
         let shift = if side == TickSide::Above {
-            ABOVE_ALONE_SHIFT.min(before - half)
+            (look.tick_length - look.tick_length_above_only)
+                .max(0.0)
+                .min(before - half)
         } else {
             0.0
         };
@@ -816,10 +821,10 @@ where
                 centre - look.tick_thickness / 2.0
             }
         };
-        // A mark the slider's edge cuts is drawn as far as the edge.
-        let mark = |at: f32, over: f32| {
+        // A mark the slider's edge would cut is drawn as far as the edge.
+        let mark = |at: f32, over: f32, long: f32| {
             let from = over.max(0.0);
-            let length = (over + look.tick_length).min(geometry.across) - from;
+            let length = (over + long).min(geometry.across) - from;
             let mut bounds = geometry.rect(
                 (at - look.tick_thickness / 2.0, look.tick_thickness),
                 (from, length),
@@ -833,9 +838,14 @@ where
             (length > 0.0).then_some(bounds)
         };
         let toward = look.groove / 2.0 + look.tick_margin[0];
+        let above = if *side == TickSide::Above {
+            look.tick_length_above_only
+        } else {
+            look.tick_length
+        };
         let sides = [
-            (side.above(), geometry.centre - toward - look.tick_length),
-            (side.below(), geometry.centre + toward),
+            (side.above(), geometry.centre - toward - above, above),
+            (side.below(), geometry.centre + toward, look.tick_length),
         ];
         for value_at in values {
             let (Some(at), Some(color)) = (
@@ -848,8 +858,8 @@ where
             ) else {
                 continue;
             };
-            for (shown, over) in sides {
-                if let Some(bounds) = mark(at, over).filter(|_| shown) {
+            for (shown, over, long) in sides {
+                if let Some(bounds) = mark(at, over, long).filter(|_| shown) {
                     renderer.fill_quad(
                         Quad {
                             bounds,

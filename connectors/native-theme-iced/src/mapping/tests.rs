@@ -1136,14 +1136,9 @@ fn the_extended_palettes_overrides_take_effect() -> TestResult {
     Ok(())
 }
 
-/// The accessors give concrete values on every preset: a positive corner
-/// radius and a large one no smaller, a positive groove width, a visible
-/// border, focus ring, selection, info text and warning text colour, a link
-/// and an info colour that are not black, a disabled opacity in (0, 1],
-/// positive small and toolbar icon sizes where stated (each stated by some
-/// preset), a positive caption
-/// size, named families, positive sizes, CSS weights and a line height
-/// multiplier between 0 and 5.
+/// The text on a warning fill is the one iced pairs with it where the
+/// theme states no `colors.warning.foreground`, and the stated one where it
+/// does.
 #[test]
 fn warning_text_is_iceds_pair_where_unstated() -> TestResult {
     use native_theme::{ColorPatch, StatusPatch};
@@ -1167,6 +1162,14 @@ fn warning_text_is_iceds_pair_where_unstated() -> TestResult {
     Ok(())
 }
 
+/// The accessors give concrete values on every preset: a positive corner
+/// radius and a large one no smaller, a positive groove width, a visible
+/// border, focus ring, selection, info text and warning text colour, a link
+/// and an info colour that are not black, a disabled opacity in (0, 1],
+/// positive small and toolbar icon sizes where stated (each stated by some
+/// preset), a positive caption
+/// size, named families, positive sizes, CSS weights and a line height
+/// multiplier between 0 and 5.
 #[test]
 fn the_accessors_give_concrete_values() -> TestResult {
     let lit = |c: iced_core::Color| c.r > 0.0 || c.g > 0.0 || c.b > 0.0;

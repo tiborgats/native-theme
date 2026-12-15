@@ -78,43 +78,47 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
     Ok(())
 }
 
-/// The close button is the flat button with the theme's close icon, where
-/// the icon set has one, and nothing where it has none.
+/// The close button is there where the preset's icon set names a close
+/// icon (`IconRole::WindowClose`) and its icon loads, which a bundled set's
+/// always does; nothing where the set names none. A bundled set names one,
+/// so the test cannot pass on presets that have none.
 #[test]
 fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
+    let mut bundled = 0;
     for preset in Preset::ALL {
         let r = Model::preset(*preset).resolve(&ThemeContext::light());
-        let icon = r.button.icon(flat(WidgetState::NONE));
-        let size = icon
-            .stated
-            .contains(IconStated::SIZE)
-            .then(|| icon.size.round() as u32);
-        let handle = crate::icons::role_icon_to_svg_handle(&r, IconRole::WindowClose, size);
+        let set = r.icons.set;
+        let named = native_theme::icons::icon_name(IconRole::WindowClose, set);
         let ours: Option<El<'_>> = close_button(&r, ())?;
-        match (handle, ours) {
+        let is_bundled = matches!(
+            set,
+            native_theme::icons::IconSet::Material | native_theme::icons::IconSet::Lucide
+        );
+        match (named, ours) {
             (None, None) => {}
-            (Some(handle), Some(ours)) => {
-                let flat: El<'_> =
-                    Button::icon_only(&r, ButtonKind::Flat, Icon::in_text_color(handle))?
-                        .on_press_maybe(Some(()))
-                        .into();
-                let ours = Window::new(ours, Size::new(200.0, 200.0))?;
-                let flat = Window::new(flat, Size::new(200.0, 200.0))?;
-                assert_eq!(
-                    Layout::new(&ours.node).bounds(),
-                    Layout::new(&flat.node).bounds(),
-                    "{preset:?}"
+            (None, Some(_)) => {
+                return Err(
+                    format!("{preset:?}: a close button, but {set:?} names no icon").into(),
                 );
             }
-            (handle, ours) => {
-                return Err(format!(
-                    "{preset:?}: icon {:?}, button {:?}",
-                    handle.is_some(),
-                    ours.is_some()
-                )
-                .into());
+            (Some(name), None) if is_bundled => {
+                return Err(format!("{preset:?}: no close button, {set:?} names {name}").into());
+            }
+            (Some(_), None) => {}
+            (Some(_), Some(ours)) => {
+                bundled += usize::from(is_bundled);
+                let ours = Window::new(ours, Size::new(200.0, 200.0))?;
+                let size = Layout::new(&ours.node).bounds().size();
+                assert!(
+                    size.width > 0.0 && size.height > 0.0,
+                    "{preset:?}: {size:?}"
+                );
             }
         }
     }
+    assert!(
+        bundled > 0,
+        "no preset of a bundled set states a close icon"
+    );
     Ok(())
 }

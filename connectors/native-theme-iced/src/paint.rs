@@ -132,6 +132,12 @@ impl Look {
         self.fill
     }
 
+    /// Whether a line is drawn: none where the part states none, one of no
+    /// width, or one [`Look::of`] draws as none.
+    pub(crate) fn draws_line(&self) -> bool {
+        self.line.is_some()
+    }
+
     /// The top left corner's radius.
     pub(crate) fn radius(&self) -> f32 {
         let [top_left, ..] = self.radii;

@@ -416,6 +416,95 @@ fn the_notch_after_the_inner_end_moves_the_outer() -> TestResult {
     Ok(())
 }
 
+/// The wheel over the inner area's bar scrolls the inner area by iced's
+/// line, as over its content, and the outer area stays: a scroll bar
+/// scrolls on the wheel, as Qt's.
+#[test]
+fn the_wheel_over_a_bar_scrolls_its_area() -> TestResult {
+    let r = kde();
+    let groove = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?.bars[0].groove;
+    assert!(groove > 0.0);
+    let mut window = Window::new(nested(&r)?, WINDOW)?;
+    let on_bar = at(150.0 - groove / 2.0, 150.0);
+    let _ = redraw(&mut window, on_bar);
+    let _ = window.event(
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Lines { x: 0.0, y: -1.0 },
+        }),
+        on_bar,
+    );
+    assert_eq!(offset(&mut window, "inner"), Some(Vector::new(0.0, 60.0)));
+    assert_eq!(offset(&mut window, "outer"), Some(Vector::ZERO));
+    Ok(())
+}
+
+/// With `layout.scroll_chaining` `Some(false)` an inner area keeps only a
+/// wheel that moves the way it scrolls: a sideways notch over an area that
+/// scrolls up and down goes on to the outer one, which scrolls sideways.
+#[test]
+fn no_chaining_keeps_only_the_wheel_along_the_area() -> TestResult {
+    let mut r = kde();
+    r.layout.scroll_chaining = Some(false);
+    let inner = scroll(
+        &r,
+        WidgetState::UNFOCUSED_VIEW,
+        Scroll::Vertical,
+        Space::new().width(100.0).height(300.0),
+    )?
+    .width(150.0)
+    .height(100.0)
+    .id("inner");
+    let row = iced_widget::row![inner, Space::new().width(700.0).height(100.0)];
+    let outer: El<'static> = scroll(&r, WidgetState::UNFOCUSED_VIEW, Scroll::Horizontal, row)?
+        .width(200.0)
+        .height(200.0)
+        .id("outer")
+        .into();
+    let mut window = Window::new(outer, WINDOW)?;
+    let over_inner = at(50.0, 50.0);
+    let _ = redraw(&mut window, over_inner);
+    let _ = window.event(
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: -30.0, y: 0.0 },
+        }),
+        over_inner,
+    );
+    assert_eq!(offset(&mut window, "inner"), Some(Vector::ZERO));
+    assert_eq!(offset(&mut window, "outer"), Some(Vector::new(30.0, 0.0)));
+    Ok(())
+}
+
+/// The handle keeps off the groove's line only where the line is drawn:
+/// a line on the vertical groove's left side moves the handle 1 px right,
+/// and none where the groove's corners are rounded, on which the painter
+/// draws a line of one side as none.
+#[test]
+fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
+    let left = native_theme::StrokeSide {
+        width: 1.0,
+        paint: Paint::Solid(native_theme::Color::new(0.2, 0.3, 0.9, 1.0)),
+    };
+    let none = || native_theme::StrokeSide {
+        width: 0.0,
+        paint: Paint::None,
+    };
+    let line = Stroke::sides(none(), none(), none(), left, StrokeAlign::Inside);
+    for (corners, inside) in [(None, [1.0, 0.0]), (Some(4.0), [0.0, 0.0])] {
+        let mut part = native_theme::PartPatch::new().stroke(line.clone());
+        if let Some(radius) = corners {
+            part = part.corners(native_theme::Corners::uniform(radius));
+        }
+        let patch = ThemePatch::new().scrollbar(native_theme::ScrollbarRule::new().track(part));
+        let r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let look = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?;
+        assert_eq!(look.bars[0].inside, inside, "corners {corners:?}");
+        assert_eq!(look.bars[0].track.draws_line(), corners.is_none());
+    }
+    Ok(())
+}
+
 /// A touch pad's steps of 0.3 px in the middle of the inner area move it,
 /// below a whole pixel of its rounded translation, and never the outer
 /// one.
