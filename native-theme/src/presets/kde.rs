@@ -428,9 +428,13 @@ struct SchemeColors {
     switch_disabled_frame: Color,
     switch_disabled_on_frame: Color,
     card_border: Color,
+    /// The card's second shadow: the card's own fill at 0.6, darker by 1.1.
+    card_shade: Color,
     /// Breeze's arrow on the window, the expander's and the submenu's: the
     /// preset's colour, which 0.7.2's KDE reader does not replace.
     arrow: Color,
+    /// That arrow from the Disabled group.
+    arrow_disabled: Color,
     /// `kdeglobals` `[KDE] frameContrast`: the system's where it states it,
     /// else KColorScheme's default ([`FRAME_CONTRAST_DEFAULT`]).
     frame_contrast: f64,
@@ -850,16 +854,18 @@ const LIGHT: SchemeColors = SchemeColors {
     // (breezestyle.cpp `drawComboBoxComplexControl`, breezehelper.cpp `arrowColor`, `arrowShade`
     // at breeze v6.8.4; computed from 8-bit colours)
     combo_arrow: srgb8(0x4446_49ff),
-    // `combo_box.chevron` DISABLED: kde-more.md K44: the Disabled group's mix, computed from
-    // 8-bit colours, "may be one step off"
-    combo_arrow_disabled: srgb8(0xb3b4_b5ff),
+    // `combo_box.chevron` DISABLED: kde-more.md K44: the Disabled group's mix(ButtonText, Button,
+    // 0.15), computed in Qt's 16 bits (`kde_effects`, `kde_disabled_mix`): #b3b4b4, one step
+    // below the row's 8-bit #b3b4b5, which it says "may be one step off" (breezehelper.cpp
+    // `arrowColor`; BreezeLight.colors `[ColorEffects:Disabled]` at breeze v6.8.4)
+    combo_arrow_disabled: srgb8(0xb3b4_b4ff),
     // `segmented_control.segment` PRESSED and SELECTED: kde-more.md K21: the Window set's
     // BackgroundAlternate 227,229,231 (`highlightBackground`, SegmentedButton.qml at
     // kirigami-addons v1.16.2; BreezeLight.colors `[Colors:Window]`)
     window_alternate: srgb8(0xe3e5_e7ff),
     // `segmented_control.segment`, `label` DISABLED: kde-more.md K32: every colour from the
-    // Disabled group, the text its ForegroundInactive; computed from the `kde_effects` vectors on
-    // `v0.8.0-rc1`, the line by `linearInterpolation`'s formula (DefaultContentItem.qml at
+    // Disabled group, the text its ForegroundInactive; computed in Qt's 16 bits (`kde_effects`),
+    // the line by `kirigami_lerp` on the 16-bit results (DefaultContentItem.qml at
     // kirigami-addons v1.16.2; plasmadesktoptheme.cpp `syncColors` at kirigami v6.33.0)
     segment_disabled: srgb8(0xe3e5_e7ff),
     segment_disabled_selected: srgb8(0xd8da_ddff),
@@ -994,12 +1000,21 @@ const LIGHT: SchemeColors = SchemeColors {
     // textColor, frameContrast 0.2) of the View set (DefaultCardBackground.qml:70, :86-89;
     // colorutils.cpp:61-80), #ced1d4
     card_border: srgb8(0xced1_d4ff),
+    // `card.container` second shadow: kde-more.md K14: `Qt.darker(Qt.rgba(…backgroundColor…, 0.6),
+    // 1.1)` of the View set's #ffffff, computed #e8e8e8 at 0.6 (DefaultCardBackground.qml, the
+    // inner rectangle, at kirigami v6.33.0)
+    card_shade: srgb8(0xe8e8_e899),
     // `expander.arrow_color`: kde.md D9, U23: arrowColor() of WindowText, mix(WindowText, Window,
     // arrowShade 0.15); the primitive is the group box's (breezestyle.cpp:4466; breezehelper.cpp:38,
     // :212 at breeze v6.8.2; kcollapsiblegroupbox.cpp:175 at kwidgetsaddons v6.31.0)
     // `menu.submenu_arrow`: kde-more.md K43: the same arrowColor() (breezestyle.cpp
     // `drawMenuItemControl` at breeze v6.8.4)
     arrow: srgb8(0x4244_47ff),
+    // `menu.submenu_arrow` DISABLED: kde-more.md K43: arrowColor() from the Disabled group,
+    // mix(Disabled WindowText, Disabled Window, 0.15), computed in Qt's 16 bits (`kde_effects`,
+    // `kde_disabled_mix`; breezehelper.cpp `arrowColor`, `arrowShade`; BreezeLight.colors
+    // `[ColorEffects:Disabled]` at breeze v6.8.4)
+    arrow_disabled: srgb8(0xaaac_adff),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -1354,7 +1369,7 @@ const DARK: SchemeColors = SchemeColors {
     // at breeze v6.8.2)
     // `switch.track` off and `switch.thumb` stroke, HOVER and FOCUS_VISIBLE: kde.md D39:
     // Kirigami's hoverColor, [Colors:Button] DecorationHover, equal to the View set's in Breeze
-    // (SwitchIndicator.qml:30, :50, :78 at qqc2-desktop-style v6.31.0; BreezeLight.colors:33)
+    // (SwitchIndicator.qml:30, :50, :78 at qqc2-desktop-style v6.31.0; BreezeDark.colors:34)
     // `menu.bar_hover_background`: platform-facts.md (§2.6): bar_hover_background,
     // bar_open_background, bar_hover_text_color, drawMenuBarItemControl fills a hovered title
     // with hoverColor, [Colors:View] DecorationHover 61,174,233 (BreezeDark.colors:118), an open
@@ -1402,14 +1417,14 @@ const DARK: SchemeColors = SchemeColors {
     // `combo_box.chevron`: kde-more.md K44: ButtonText mixed 15 % towards Button (computed from
     // 8-bit colours)
     combo_arrow: srgb8(0xdcdd_ddff),
-    // `combo_box.chevron` DISABLED: kde-more.md K44: the Disabled group's mix, computed from
-    // 8-bit colours, "may be one step off"
+    // `combo_box.chevron` DISABLED: kde-more.md K44: the Disabled group's mix, computed in Qt's
+    // 16 bits as in the light scheme: the row's #636568
     combo_arrow_disabled: srgb8(0x6365_68ff),
     // `segmented_control.segment` PRESSED and SELECTED: kde-more.md K21: the Window set's
     // BackgroundAlternate 41,44,48 (BreezeDark.colors `[Colors:Window]`)
     window_alternate: srgb8(0x292c_30ff),
-    // `segmented_control.segment`, `label` DISABLED: kde-more.md K32, as in the light scheme; the
-    // line "may be one step off" (16-bit inputs in Qt)
+    // `segmented_control.segment`, `label` DISABLED: kde-more.md K32, computed in Qt's 16 bits as
+    // in the light scheme: the row's values, the line too
     segment_disabled: srgb8(0x1f21_24ff),
     segment_disabled_selected: srgb8(0x272a_2eff),
     segment_disabled_frame: srgb8(0x2c2f_33ff),
@@ -1533,9 +1548,15 @@ const DARK: SchemeColors = SchemeColors {
     // textColor, frameContrast 0.2) of the View set (DefaultCardBackground.qml:70, :86-89;
     // colorutils.cpp:61-80), #3c4146
     card_border: srgb8(0x3c41_46ff),
+    // `card.container` second shadow: kde-more.md K14: as in the light scheme, of the View set's
+    // #141618, computed #121416 at 0.6
+    card_shade: srgb8(0x1214_1699),
     // `expander.arrow_color`, `menu.submenu_arrow`: kde.md D9, U23; kde-more.md K43: as in the
     // light scheme, mix(WindowText, Window, 0.15)
     arrow: srgb8(0xdbdb_dcff),
+    // `menu.submenu_arrow` DISABLED: kde-more.md K43: as in the light scheme, computed in Qt's
+    // 16 bits
+    arrow_disabled: srgb8(0x5d5f_61ff),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -1820,12 +1841,24 @@ const fn black_layer(
     spread: f32,
     alpha: f32,
 ) -> ShadowLayer {
+    layer(
+        offset_x,
+        offset_y,
+        blur,
+        spread,
+        Color::new(0.0, 0.0, 0.0, alpha),
+    )
+}
+
+/// One layer of `color`, `offset_x` across and `offset_y` down, `blur`
+/// wide, grown by `spread`.
+const fn layer(offset_x: f32, offset_y: f32, blur: f32, spread: f32, color: Color) -> ShadowLayer {
     ShadowLayer {
         offset_x,
         offset_y,
         blur,
         spread,
-        color: Color::new(0.0, 0.0, 0.0, alpha),
+        color,
         inset: false,
     }
 }
@@ -2086,12 +2119,6 @@ const GROOVE_RADIUS: f32 = 3.0;
 // measured)
 const GROOVE_LINE_WIDTH: f32 = 1.0;
 
-/// The opacity of the accent in the line round a filled groove.
-// `slider.active_track`, `progress_bar.fill` stroke: kde.md B2, B3: #3daee933, the accent at 0.2
-// (breezestyle.cpp:6291, breezehelper.cpp:1094 at breeze v6.8.2; measured: edge rows #84bcd9 /
-// #457c99)
-const GROOVE_FILL_LINE_ALPHA: f32 = 0.2;
-
 /// The diameter of a slider's handle.
 // `slider.thumb_diameter`: kde.md U50: `Slider_ControlThickness` 20 is the cell, the handle is
 // drawn 1 inside it (breezehelper.cpp:1176; breezemetrics.h:126 at breeze v6.8.2; measured
@@ -2099,14 +2126,22 @@ const GROOVE_FILL_LINE_ALPHA: f32 = 0.2;
 const SLIDER_THUMB_DIAMETER: f32 = 18.0;
 
 /// The length of a slider's tick marks.
-// `slider.tick_mark_length`: kde.md U51: a 1 px line between two points 8 apart
-// (breezemetrics.h:123, breezestyle.cpp:8013-8016 at breeze v6.8.2)
-const SLIDER_TICK_LENGTH: f32 = 8.0;
+// `slider.tick_length`: kde-more.md K130 (settled 2026-12-15), S §3.1: the painted length 9, a
+// 1 px line between two points 8 apart (`Slider_TickLength` 8) with both ends painted
+// (breezemetrics.h, breezestyle.cpp `drawSliderComplexControl` at breeze v6.8.4; measured,
+// `widgets_*.png`: mark rows 400 to 408)
+const SLIDER_TICK_LENGTH: f32 = 9.0;
 
-/// The space between a tick mark and the groove.
-// `slider.tick` margin: kde-more.md K130: `Slider_TickMarginWidth` 2 from the groove's last row
-// (breezestyle.cpp `drawSliderComplexControl`, breezemetrics.h at breeze v6.8.4)
-const SLIDER_TICK_MARGIN: f32 = 2.0;
+/// The space between a tick mark and the groove, on the side facing it.
+// `slider.tick` margin: kde-more.md K130 (settled 2026-12-15), S §3.1: one free row between the
+// groove's last row and the mark (`Slider_TickMarginWidth` 2 from that row; breezemetrics.h,
+// breezestyle.cpp `drawSliderComplexControl` at breeze v6.8.4; measured, `widgets_*.png`)
+const SLIDER_TICK_MARGIN_TOWARD: f32 = 1.0;
+
+/// The space beyond a tick mark, on the side away from the groove.
+// `slider.tick` margin: kde-more.md K130 (settled 2026-12-15), S §3.1: the mark ends on the
+// slider's last row (measured, `widgets_*.png`)
+const SLIDER_TICK_MARGIN_AWAY: f32 = 0.0;
 
 /// The width of a slider handle's outline.
 // `slider.thumb_border_line_width`: kde.md U52: 1.001 (breezehelper.cpp:1185 at breeze v6.8.2;
@@ -2238,6 +2273,11 @@ const MENU_PANEL_RADIUS: f32 = 5.0;
 // `menu.submenu_arrow` size: kde-more.md K43: the right arrow, 10, in a column of 20
 // (breezestyle.cpp `drawMenuItemControl` at breeze v6.8.4)
 const MENU_SUBMENU_ARROW_SIZE: f32 = 10.0;
+
+/// The pen of every Breeze arrow.
+// `menu.submenu_arrow`, `combo_box.chevron`, `expander.arrow` stroke width: kde-more.md K42: pen 1
+// (1.001), square ends, mitred corner (breezehelper.cpp `renderArrow` at breeze v6.8.4)
+const ARROW_STROKE_WIDTH: f32 = 1.0;
 
 /// A menu-bar title's padding left and right.
 // `menu.bar_padding_horizontal`: platform-facts.md (§2.6): bar_padding_horizontal,
@@ -2466,6 +2506,12 @@ const DIALOG_BORDER_WIDTH: f32 = 1.0;
 // rows 1..30 of 32)
 const COMBO_BOX_MIN_HEIGHT: f32 = 30.0;
 
+/// A combo box's least width: none.
+// `combo_box.field` least width: kde.md U79: NO SOURCE for a fixed least width (the text + 2 x 6 +
+// 20 + 2 + 4: breezestyle.cpp:3367-3371 at breeze v6.8.2; qcombobox.cpp:594-606 at qtbase
+// v6.11.0), stated as none (S §2, C5)
+const COMBO_BOX_MIN_WIDTH: f32 = 0.0;
+
 /// The size of a combo box's arrow.
 // `combo_box.arrow_icon_size`: platform-facts.md (§2.24): renderArrow draws min(w, h, ArrowSize =
 // 10) in the 20px arrow column
@@ -2499,6 +2545,12 @@ const COMBO_BOX_PADDING_LEFT: f32 = 5.0;
 // v1.16.2)
 const SEGMENT_PADDING: f32 = 5.0;
 
+/// A segment's least height: none.
+// `segmented_control.segment` least height: kde-more.md K28: "No fixed least height", the content
+// + 12 as tall as the row gives (`Layout.fillHeight` in SegmentedButton.qml at kirigami-addons
+// v1.16.2), stated as none (S §2, C5)
+const SEGMENT_MIN_HEIGHT: f32 = 0.0;
+
 /// The radius of a segment's outer corners.
 // `segmented_control.segment` corners: kde-more.md K26: `mediumSpacing` 6 on the outer corners of
 // the first and the last segment, 0 elsewhere, mirrored from right to left (SegmentedButton.qml
@@ -2524,11 +2576,6 @@ const CARD_CORNER_RADIUS: f32 = 5.0;
 // `card.border.line_width`: platform-facts.md §2.26 border.line_width: borderWidth: 1
 // (DefaultCardBackground.qml:65)
 const CARD_BORDER_WIDTH: f32 = 1.0;
-
-/// Whether a card casts a shadow.
-// `card.border.shadow_enabled`: platform-facts.md §2.26 border.shadow_enabled: a gridUnit shadow
-// in rgba(0, 0, 0, 0.05), 2 down (DefaultCardBackground.qml:90-94)
-const CARD_SHADOW_ENABLED: bool = true;
 
 /// A card's padding left and right.
 // `card.border.padding.left`: platform-facts.md (§2.26): 7 inside the border line on all four
@@ -5001,7 +5048,7 @@ fn groove_line(color: Color) -> PartProp {
 /// with a centred line of WindowText at 0.2 (kde.md B1: breezestyle.cpp:8069,
 /// :8091, breezehelper.cpp:1086-1095 at breeze v6.8.2), filled up to the
 /// value in the progress bar's fill with a centred line of the accent at
-/// 0.2 (B2: breezestyle.cpp:8093); disabled, one groove in its disabled
+/// `frameContrast` (B2: breezestyle.cpp:8093); disabled, one groove in its disabled
 /// colour and no value part (D2, D3: breezestyle.cpp:8069-8072), its line
 /// from the Disabled group's WindowText (D36's `disabled_text`) at 0.2; an
 /// 18 px round handle of Button's background in the plain button frame,
@@ -5013,8 +5060,10 @@ fn groove_line(color: Color) -> PartProp {
 /// breezestyle.cpp:8122, breezehelper.cpp:250) (0.7.2:
 /// `slider.disabled_opacity` is `defaults.disabled_opacity` where
 /// unstated). A tick mark is separatorColor, a passed one Highlight, all
-/// of them the Disabled group's separator colour on a disabled slider, 2 px
-/// from the groove (kde-more.md K129, K130).
+/// of them the Disabled group's separator colour on a disabled slider, 9 px
+/// long with one free row below the groove (kde-more.md K129, K130): written
+/// for marks below or right of the groove, a connector mirrors it for marks on
+/// the other side (S §3.1).
 fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget {
     let frame_contrast = c.frame_contrast as f32;
     let disabled_groove = [
@@ -5028,20 +5077,24 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
                 groove_line(c.list_header_separator),
                 PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             ])
-            .rule(
-                RuleSelector::on(WidgetState::DISABLED),
-                disabled_groove.clone(),
-            ),
+            .rule(RuleSelector::on(WidgetState::DISABLED), disabled_groove),
         SLIDER_TRACK_HEIGHT,
     )
     .build();
     let active_track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.progress_fill),
-            groove_line(translucent(c.selection_background, GROOVE_FILL_LINE_ALPHA)),
+            // kde.md B2: Highlight at `frameContrast` (breezestyle.cpp:8093, breezehelper.cpp:1094
+            // at breeze v6.8.2; measured M1, 2026-11-20)
+            groove_line(translucent(c.selection_background, frame_contrast)),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
         ])
-        .rule(RuleSelector::on(WidgetState::DISABLED), disabled_groove)
+        // kde.md D2: a disabled slider has no value part (breezestyle.cpp:8069-8072 at breeze
+        // v6.8.2)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
+        )
         .build();
     let handle_outline =
         |color| PartProp::Stroke(Stroke::uniform(SLIDER_THUMB_BORDER_WIDTH, color));
@@ -5088,11 +5141,21 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
         .base([fill(c.window_border)])
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
-            [PartProp::Margin(Edges::symmetric(SLIDER_TICK_MARGIN, 0.0))],
+            [PartProp::Margin(Edges::new(
+                SLIDER_TICK_MARGIN_TOWARD,
+                0.0,
+                SLIDER_TICK_MARGIN_AWAY,
+                0.0,
+            ))],
         )
         .rule(
             RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
-            [PartProp::Margin(Edges::symmetric(0.0, SLIDER_TICK_MARGIN))],
+            [PartProp::Margin(Edges::new(
+                0.0,
+                SLIDER_TICK_MARGIN_AWAY,
+                0.0,
+                SLIDER_TICK_MARGIN_TOWARD,
+            ))],
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
@@ -5153,7 +5216,9 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
     let progress = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.progress_fill),
-            groove_line(translucent(c.selection_background, GROOVE_FILL_LINE_ALPHA)),
+            // kde.md B3: Highlight at `frameContrast` (breezestyle.cpp:6291,
+            // breezehelper.cpp:1211-1217 at breeze v6.8.2; measured: edge rows #84bcd9 / #457c99)
+            groove_line(translucent(c.selection_background, c.frame_contrast as f32)),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             PartProp::Transition(Some(NO_TRANSITION)),
         ])
@@ -5226,8 +5291,9 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
 /// DecorationFocus (spec §8, *Text on a fill*), the disabled window text
 /// when disabled; the shortcut in the menu font and the label's colour of each
 /// state at [`MENU_SHORTCUT_ALPHA`]; 16 px icons; the submenu's arrow in
-/// Breeze's arrow colour, HighlightedText on a pressed item (kde-more.md
-/// K43); separators in `separatorColor()` with Breeze's room round them
+/// Breeze's arrow colour, HighlightedText on a pressed item, the Disabled
+/// group's arrow colour on a disabled one (kde-more.md K43), Breeze's 1 px pen
+/// (K42); separators in `separatorColor()` with Breeze's room round them
 /// ([`MENU_SEPARATOR_MARGIN`]). Items change at once (kde-more.md K51). The
 /// item's padding is on the physical sides of `direction`.
 fn menu(
@@ -5326,10 +5392,15 @@ fn menu(
         .base([
             IconProp::Size(MENU_SUBMENU_ARROW_SIZE),
             IconProp::Color(c.arrow),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
         ])
         .rule(
             RuleSelector::on(WidgetState::PRESSED),
             [IconProp::Color(roles.accent.foreground)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.arrow_disabled)],
         )
         .build();
     MenuWidget::new(
@@ -5694,6 +5765,9 @@ fn sidebar(
     // Breeze draws with no pressed look (breezestyle.cpp:4817-4820 at breeze f0b1d75); the press
     // selects the item.
     let item = RuleBuilder::new(PartStyle::default())
+        // kde-more.md K51: a row's highlight changes at once (breezestyle.cpp
+        // `drawPanelItemViewItemPrimitive` at breeze v6.8.4 uses no animation engine)
+        .base([PartProp::Transition(Some(NO_TRANSITION))])
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -5941,8 +6015,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
 /// UI font (0.7.2: `dialog.body_font` is `defaults.font` where unstated);
 /// KStyle's message box icon size; the buttons' gap and order and
 /// Kirigami's entrance, none under `motion` collapsed (spec §6, resolution
-/// step 2). No shadow: K12's is fitted to a CSS blur only roughly and the
-/// fit is not among the sources.
+/// step 2). It states no shadow: unstated, the toolkit's own.
 fn dialog(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -6024,7 +6097,7 @@ fn combo_box(
                 ),
                 direction,
             )),
-            PartProp::MinSize([None, Some(COMBO_BOX_MIN_HEIGHT)]),
+            PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(COMBO_BOX_MIN_HEIGHT)]),
             fade(CONTROL_TRANSITION, motion),
         ])
         // `hover_background`: platform-facts.md (§2.24), a non-editable combo box is a button
@@ -6081,6 +6154,7 @@ fn combo_box(
         .base([
             IconProp::Size(COMBO_BOX_ARROW_SIZE),
             IconProp::Color(c.combo_arrow),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
         ])
         .rule(
             RuleSelector::on(WidgetState::FOCUSED).except(WidgetState::HOVER),
@@ -6110,7 +6184,8 @@ fn combo_box(
 /// and the last rounded by [`SEGMENT_CORNER_RADIUS`] on the physical sides
 /// of `direction` (K26), [`SEGMENT_PADDING`] (K27) and no least height
 /// (K28), on its faint line ([`SEGMENT_SHADOW`], none while pressed or
-/// disabled, K31), changing in [`SEGMENT_TRANSITION`] (K34); hovered,
+/// disabled, K31), changing in [`SEGMENT_TRANSITION`] towards a highlighted
+/// look and at once back from it (K34); hovered,
 /// pressed, selected or with the keyboard focus, the line in DecorationFocus
 /// (K24, K33: no ring outside), pressed or selected filled in the Window
 /// set's BackgroundAlternate (K21), the hover changing no fill (K22);
@@ -6170,9 +6245,12 @@ fn segmented_control(
             line(c.popover_border),
             PartProp::Corners(Corners::uniform(r)),
             PartProp::Padding(Edges::all(SEGMENT_PADDING)),
+            PartProp::MinSize([None, Some(SEGMENT_MIN_HEIGHT)]),
             shadows(&SEGMENT_SHADOW),
             PartProp::Focus(None),
-            fade(SEGMENT_TRANSITION, motion),
+            // kde-more.md K34: each `Behavior` is on only while the segment is highlighted, so the
+            // way back is at once
+            fade(NO_TRANSITION, motion),
         ])
         .rule(
             RuleSelector::on(WidgetState::NONE).position(GroupPosition::First),
@@ -6186,7 +6264,10 @@ fn segmented_control(
             RuleSelector::on(WidgetState::NONE).position(GroupPosition::Last),
             [side_corners(!first_is_left)],
         )
-        .rules(highlighted, [line(c.accent)])
+        .rules(
+            highlighted,
+            [line(c.accent), fade(SEGMENT_TRANSITION, motion)],
+        )
         .rules(
             [
                 RuleSelector::on(WidgetState::PRESSED),
@@ -6237,8 +6318,8 @@ fn segmented_control(
 /// The card: Kirigami's card in the card's background where a palette
 /// states it, else the view's (0.7.2: `card.background_color` is
 /// `defaults.surface_color` where unstated) with its own line, radius and
-/// padding; its shadow, which 0.7.2 states as `shadow_enabled` without its
-/// geometry, is left to the connector (spec §5, notes to the table).
+/// padding, and its shadow: the card's fill darker, one row below it
+/// (kde-more.md K14).
 fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base(roles.card.background.or(roles.view.background).map(fill))
@@ -6250,7 +6331,10 @@ fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
                 CARD_PADDING_HORIZONTAL,
             )),
         ])
-        .base((!CARD_SHADOW_ENABLED).then_some(PartProp::Shadows(None)))
+        // kde-more.md K14: the card's fill darker by 1.1 at 0.6, a rectangle of the card's size
+        // and radius 1 px lower, behind the card (DefaultCardBackground.qml, the inner rectangle,
+        // at kirigami v6.33.0)
+        .base([shadows(&[layer(0.0, 1.0, 0.0, 0.0, c.card_shade)])])
         .build();
     CardWidget::new(WidgetOrigin::Native, container)
 }
@@ -6302,6 +6386,7 @@ fn expander(
         .base([
             IconProp::Size(EXPANDER_ARROW_SIZE),
             IconProp::Color(c.arrow),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
         ])
         // kde.md D9: under the pointer `hoverColor` (breezestyle.cpp:4420-4421 at breeze v6.8.2).
         .rule(

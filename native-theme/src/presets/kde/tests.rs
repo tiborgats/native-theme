@@ -1,7 +1,9 @@
 use super::*;
 
+use crate::platform::kde_effects::{KdeGroup, kde_disabled_mix, kde_effects};
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, Contrast, ListQuery, MotionPreference, StyleQuery};
+use crate::reader::{KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeStateEffects};
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
 use crate::style::PartStated;
 
@@ -2042,6 +2044,8 @@ const KEPT: &[Field] = &[
     ("sidebar_hover", |c| c.sidebar_hover),
     ("sidebar_hover_frame", |c| c.sidebar_hover_frame),
     ("arrow", |c| c.arrow),
+    ("arrow_disabled", |c| c.arrow_disabled),
+    ("card_shade", |c| c.card_shade),
 ];
 
 /// The names of the [`KEPT`] colours of `got` that differ from `want`'s.
@@ -2552,5 +2556,250 @@ fn the_menu_shortcut_is_the_item_label_at_0_7() {
             .filter(|(_, rules)| !rules.is_empty())
             .collect();
         assert!(dead.is_empty(), "{index} {dead:?}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// N3's review (kde-more.md K28, K32, K34, K42 to K44, K51, K130; kde.md B2, B3, D2, U79)
+// ---------------------------------------------------------------------------
+
+/// Breeze's `[ColorEffects:Disabled]`, the same in both schemes: ContrastEffect Fade 0.65,
+/// IntensityEffect Darken 0.1, no ColorEffect (BreezeLight.colors, BreezeDark.colors at breeze
+/// v6.8.4).
+fn breeze_disabled_effects() -> KdeStateEffects {
+    KdeStateEffects::new(
+        true,
+        KdeIntensityEffect::Darken,
+        0.1,
+        KdeColorEffect::None,
+        0.0,
+        Color::from_srgb8(56, 56, 56, u8::MAX),
+        KdeContrastEffect::Fade,
+        0.65,
+    )
+}
+
+/// `arrowShade`: Breeze's arrow is its text mixed 15 % towards its background
+/// (breezehelper.cpp `arrowColor` at breeze v6.8.4; kde-more.md K43, K44).
+const ARROW_SHADE: f64 = 0.15;
+
+/// The Disabled group's colour of a role of `kind` of the Window set of `c`, held in 8 bits.
+fn window_disabled(c: &SchemeColors, own: Color, kind: KdeRoleKind) -> Color {
+    eight_bit(kde_effects(
+        rgba(own),
+        rgba(c.window_background),
+        KdeGroup::Disabled,
+        kind,
+        &breeze_disabled_effects(),
+    ))
+}
+
+/// The colours kept in Qt's 16 bits through the Disabled group's effects, each named, from its
+/// function on the scheme's own colours, then the preset's constant (kde-more.md K32, K43, K44).
+/// The Window set's DecorationFocus is the View set's, `accent`, in both Breeze schemes.
+fn sixteen_bit_colours(c: &SchemeColors) -> Vec<(&'static str, Color, Color)> {
+    let effects = breeze_disabled_effects();
+    let window = |own, kind| {
+        kde_effects(
+            rgba(own),
+            rgba(c.window_background),
+            KdeGroup::Disabled,
+            kind,
+            &effects,
+        )
+    };
+    let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
+    let disabled_line = kirigami_lerp(
+        window(c.window_background, background),
+        window(c.window_foreground, foreground),
+        c.frame_contrast,
+    )
+    .map_or(Color::TRANSPARENT, eight_bit);
+    vec![
+        (
+            "combo_arrow",
+            mix(c.button_foreground, c.button_background, ARROW_SHADE),
+            c.combo_arrow,
+        ),
+        (
+            "combo_arrow_disabled",
+            eight_bit(kde_disabled_mix(
+                rgba(c.button_foreground),
+                rgba(c.button_background),
+                &effects,
+                ARROW_SHADE,
+            )),
+            c.combo_arrow_disabled,
+        ),
+        (
+            "segment_disabled",
+            window_disabled(c, c.window_background, background),
+            c.segment_disabled,
+        ),
+        (
+            "segment_disabled_selected",
+            window_disabled(c, c.window_alternate, background),
+            c.segment_disabled_selected,
+        ),
+        (
+            "segment_disabled_frame",
+            disabled_line,
+            c.segment_disabled_frame,
+        ),
+        (
+            "segment_disabled_selected_frame",
+            window_disabled(c, c.accent, KdeRoleKind::Decoration),
+            c.segment_disabled_selected_frame,
+        ),
+        (
+            "segment_disabled_foreground",
+            window_disabled(c, c.window_foreground_muted, foreground),
+            c.segment_disabled_foreground,
+        ),
+        (
+            "arrow_disabled",
+            eight_bit(kde_disabled_mix(
+                rgba(c.window_foreground),
+                rgba(c.window_background),
+                &effects,
+                ARROW_SHADE,
+            )),
+            c.arrow_disabled,
+        ),
+    ]
+}
+
+/// The Disabled group's colours are computed in Qt's 16 bits, each constant equal to its
+/// function on Breeze's own colours in both schemes (kde-more.md K32, K43, K44), and a disabled
+/// submenu's arrow takes its own.
+#[test]
+fn the_disabled_colours_are_kept_in_qt_s_16_bits() {
+    for (scheme, c) in [(Scheme::Light, LIGHT), (Scheme::Dark, DARK)] {
+        let differences: Vec<String> = sixteen_bit_colours(&c)
+            .into_iter()
+            .filter(|(_, got, want)| got != want)
+            .map(|(name, got, want)| format!("{name} {got} {want}"))
+            .collect();
+        assert!(differences.is_empty(), "{scheme:?} {differences:?}");
+    }
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        assert_eq!(
+            theme.menu.submenu_arrow(WidgetState::DISABLED).color,
+            c.arrow_disabled
+        );
+    }
+}
+
+/// A slider's mark leaves one free row towards the groove and none beyond it, 9 px long
+/// (kde-more.md K130, settled; S §3.1), written for marks below or right of the groove.
+#[test]
+fn a_slider_tick_s_margin_faces_the_groove() {
+    for theme in both_schemes() {
+        let tick = |orientation| {
+            theme
+                .slider
+                .tick(StyleQuery::new(WidgetState::NONE).orientation(orientation))
+                .margin
+        };
+        assert_eq!(
+            tick(Orientation::Horizontal),
+            Edges::new(1.0, 0.0, 0.0, 0.0)
+        );
+        assert_eq!(tick(Orientation::Vertical), Edges::new(0.0, 0.0, 0.0, 1.0));
+        assert_eq!(theme.slider.tick_length, 9.0);
+    }
+}
+
+/// The least sizes KDE gives no number for are stated as none (kde.md U79, kde-more.md K28).
+#[test]
+fn the_least_sizes_kde_does_not_state_are_zero() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.combo_box.field(WidgetState::NONE).min_size[0],
+            Some(0.0)
+        );
+        assert_eq!(
+            theme.segmented_control.segment(WidgetState::NONE).min_size[1],
+            Some(0.0)
+        );
+    }
+}
+
+/// A card casts its fill's shade one row down: #e8e8e8 / #121416 at 0.6 (kde-more.md K14).
+#[test]
+fn a_card_casts_its_fill_s_shade_one_row_down() {
+    for (theme, shade) in both_schemes().iter().zip([0xe8e8_e899, 0x1214_1699]) {
+        let layers = theme.card.container(WidgetState::NONE).shadows;
+        let want = [ShadowLayer {
+            offset_x: 0.0,
+            offset_y: 1.0,
+            blur: 0.0,
+            spread: 0.0,
+            color: srgb8(shade),
+            inset: false,
+        }];
+        assert_eq!(layers.as_deref(), Some(&want[..]));
+    }
+}
+
+/// Every Breeze arrow is drawn with a 1 px pen (kde-more.md K42).
+#[test]
+fn every_arrow_has_breeze_s_one_pixel_pen() {
+    for theme in both_schemes() {
+        let none = WidgetState::NONE;
+        assert_eq!(theme.menu.submenu_arrow(none).stroke_width, Some(1.0));
+        assert_eq!(theme.combo_box.chevron(none).stroke_width, Some(1.0));
+        assert_eq!(theme.expander.arrow(none).stroke_width, Some(1.0));
+    }
+}
+
+/// A disabled slider draws no value part (kde.md D2).
+#[test]
+fn a_disabled_slider_has_no_value_part() {
+    for theme in both_schemes() {
+        let part = theme.slider.active_track(WidgetState::DISABLED);
+        assert_eq!(part.fill, Paint::None);
+        assert_eq!(part.stroke, Stroke::None);
+    }
+}
+
+/// The line round a filled groove is Highlight at the system's `frameContrast` (kde.md B2, B3).
+#[test]
+fn the_filled_groove_s_line_follows_frame_contrast() {
+    let theme = light_with(system_with(|os| os.kde_frame_contrast = Some(0.4)));
+    for part in [
+        theme.slider.active_track(WidgetState::NONE),
+        theme.progress_bar.fill(WidgetState::NONE),
+    ] {
+        let alpha = outline_color(&part.stroke).map(|color| color.to_srgb8()[3]);
+        assert_eq!(alpha, Some(102));
+    }
+}
+
+/// A segment fades towards a highlighted look and changes back at once (kde-more.md K34).
+#[test]
+fn a_segment_fades_only_towards_highlighted() {
+    for theme in both_schemes() {
+        let transition = |state| theme.segmented_control.segment(state).transition;
+        assert_eq!(transition(WidgetState::NONE), Some(NO_TRANSITION));
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+            WidgetState::FOCUS_VISIBLE,
+        ] {
+            assert_eq!(transition(state), Some(SEGMENT_TRANSITION), "{state:?}");
+        }
+    }
+}
+
+/// A sidebar's row changes at once, as a list row (kde-more.md K51).
+#[test]
+fn sidebar_rows_change_at_once() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.sidebar.item(WidgetState::HOVER).transition,
+            Some(NO_TRANSITION)
+        );
     }
 }
