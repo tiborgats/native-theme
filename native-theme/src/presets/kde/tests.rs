@@ -625,17 +625,18 @@ fn a_check_box_and_a_radio_button_are_qt_s_height() -> TestResult {
             assert_eq!(container.padding, Edges::new(2.0, 0.0, 2.0, 2.0));
             assert_eq!(container.min_size, [Some(20.0); 2]);
             let pad = container.padding;
-            let side = indicator.min_size[1].ok_or("an indicator states no size")?;
+            let side = indicator.min_size[1].ok_or("an indicator states no height")?;
+            let width = indicator.min_size[0].ok_or("an indicator states no width")?;
             let least = container.min_size[1].ok_or("a container states no least height")?;
             let height = (side.max(label.line_height) + pad.top + pad.bottom).max(least);
             let room = height - pad.top - pad.bottom - side;
             // The width round a label of width 9, Qt's width less the text's (`QCheckBox`).
-            assert_eq!(pad.left + side + gap + 9.0 + pad.right, 9.0 + 24.0);
+            assert_eq!(pad.left + width + gap + 9.0 + pad.right, 9.0 + 24.0);
             // Without a label: the box and the padding, at least 20 x 20.
             let least_width = container.min_size[0].ok_or("a container states no least width")?;
             assert_eq!(
                 (
-                    (pad.left + side + pad.right).max(least_width),
+                    (pad.left + width + pad.right).max(least_width),
                     (side + pad.top + pad.bottom).max(least)
                 ),
                 (20.0, 20.0)
@@ -674,6 +675,242 @@ fn a_menu_section_follows_the_font_height() -> TestResult {
         heights.push((line + section.padding.top + section.padding.bottom).max(section.min_height));
     }
     assert_eq!(heights, [28.0, 28.0, 28.0, 28.0, 30.0, 32.0, 34.0, 28.0]);
+    Ok(())
+}
+
+/// kde-more.md K188 (design run 6, `kde-measure/design-run-6/out_baseline_check.txt`, 50 of
+/// 50): every text style states its face's baseline offset, half the ascent less half the descent
+/// in Qt's 1/64 px, the readings' `m` to their four decimals, and `floor(H / 2 + centre_baseline +
+/// 0.5)` is the row Qt drew the baseline on in a box H high: a label, a push button, a check box,
+/// a radio button and a tab's text, at the ten fonts of design run 5. Noto Sans 13 px is exactly
+/// 5.046875 and Hack 13 px 4.5 (C5).
+#[test]
+fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
+    type Font = (&'static str, f32, f32, [(f32, f32); 5]);
+    const MEASURED: [Font; 10] = [
+        (
+            FONT_FAMILY,
+            12.0,
+            4.6484,
+            [
+                (17.0, 13.0),
+                (34.0, 22.0),
+                (21.0, 15.0),
+                (21.0, 15.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            5.0469,
+            [
+                (18.0, 14.0),
+                (34.0, 22.0),
+                (22.0, 16.0),
+                (22.0, 16.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            5.4297,
+            [
+                (20.0, 15.0),
+                (36.0, 23.0),
+                (24.0, 17.0),
+                (24.0, 17.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            5.8203,
+            [
+                (21.0, 16.0),
+                (38.0, 25.0),
+                (25.0, 18.0),
+                (25.0, 18.0),
+                (30.0, 21.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            6.2031,
+            [
+                (22.0, 17.0),
+                (38.0, 25.0),
+                (26.0, 19.0),
+                (26.0, 19.0),
+                (30.0, 21.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            6.9844,
+            [
+                (25.0, 19.0),
+                (42.0, 28.0),
+                (29.0, 21.0),
+                (29.0, 21.0),
+                (32.0, 23.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            7.3672,
+            [
+                (26.0, 20.0),
+                (42.0, 28.0),
+                (30.0, 22.0),
+                (30.0, 22.0),
+                (34.0, 24.0),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            4.5,
+            [
+                (16.0, 13.0),
+                (32.0, 21.0),
+                (20.0, 15.0),
+                (20.0, 15.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            9.0,
+            3.4922,
+            [
+                (13.0, 10.0),
+                (30.0, 18.0),
+                (20.0, 13.0),
+                (20.0, 13.0),
+                (30.0, 18.0),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            12.0,
+            4.1484,
+            [
+                (14.0, 11.0),
+                (30.0, 19.0),
+                (20.0, 14.0),
+                (20.0, 14.0),
+                (30.0, 19.0),
+            ],
+        ),
+    ];
+    let rest = WidgetState::NONE;
+    for (family, px, measured, boxes) in MEASURED {
+        let font = OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Px(px)),
+            None,
+            None,
+            None,
+        );
+        let font = if family == MONO_FAMILY {
+            font.with_line_metrics(MONO_FACE)
+        } else {
+            font
+        };
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(font),
+            ..SystemOverrides::default()
+        });
+        let offset = theme
+            .typography
+            .body
+            .centre_baseline
+            .ok_or("the body states no baseline offset")?;
+        assert!(
+            (offset - measured).abs() < 0.00005,
+            "{family} {px}: {offset}"
+        );
+        for text in [
+            theme.button.label(ButtonQuery::new(rest)),
+            theme.checkbox.label(rest),
+            theme.radio.label(rest),
+            theme.tab.label(rest),
+            theme.list.item_label(ListQuery::default()),
+            theme.input.text(rest),
+        ] {
+            assert_eq!(text.centre_baseline, Some(offset), "{family} {px}");
+        }
+        for (height, baseline) in boxes {
+            assert_eq!(
+                (height / 2.0 + offset + 0.5).floor(),
+                baseline,
+                "{family} {px} in {height}"
+            );
+        }
+    }
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(theme.typography.body.centre_baseline, Some(5.046875));
+    assert_eq!(theme.typography.monospace.centre_baseline, Some(4.5));
+    Ok(())
+}
+
+/// kde-more.md K188: every text style of the typography and every widget text part that states a
+/// line states the baseline offset of its face, in both schemes and at text scale 2; a prop of the
+/// face or the size clears it, a colour keeps it.
+#[cfg(feature = "serde")]
+#[test]
+fn every_text_part_with_a_line_states_its_baseline_offset() -> TestResult {
+    fn walk(value: &serde_json::Value, path: &str, found: &mut usize) -> Result<(), String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.contains_key("line_height") && map.contains_key("size_px") {
+                    map.get("centre_baseline")
+                        .and_then(serde_json::Value::as_f64)
+                        .filter(|offset| *offset > 0.0)
+                        .ok_or_else(|| format!("{path}: no baseline offset"))?;
+                    *found += 1;
+                }
+                map.iter()
+                    .try_for_each(|(key, v)| walk(v, &format!("{path}.{key}"), found))
+            }
+            serde_json::Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .try_for_each(|(i, v)| walk(v, &format!("{path}[{i}]"), found)),
+            _ => Ok(()),
+        }
+    }
+    let scaled =
+        Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_text_scale(2.0));
+    for theme in both_schemes().iter().chain([&scaled]) {
+        let mut found = 0;
+        walk(&serde_json::to_value(theme)?, "", &mut found)?;
+        assert!(found > 20, "only {found} text styles");
+    }
+    let label = both_schemes()[0]
+        .button
+        .label(ButtonQuery::new(WidgetState::NONE));
+    let offset = label.centre_baseline;
+    assert!(offset.is_some());
+    for (prop, kept) in [
+        (TextProp::Color(Color::new(0.0, 1.0, 0.0, 1.0)), true),
+        (TextProp::LineHeight(30.0), true),
+        (TextProp::Family(Arc::from("Inter")), false),
+        (TextProp::SizePx(20.0), false),
+        (TextProp::Weight(700), false),
+        (TextProp::Style(FontStyle::Italic), false),
+        (TextProp::Width(crate::style::FontWidth::new(3)), false),
+    ] {
+        let mut text = label.clone();
+        text.apply(&prop);
+        assert_eq!(text.centre_baseline, offset.filter(|_| kept), "{prop:?}");
+    }
     Ok(())
 }
 
@@ -6366,6 +6603,136 @@ fn a_background_window_takes_the_inactive_effects() {
         inactive.colors.tooltip.background,
         Some(laid.tooltip_background)
     );
+}
+
+/// kde-more.md K59, K60, K62, K189: a menu, a tool tip and a combo box's list leave in KWin's 600
+/// ms ease-out quart, the popover in Qt Quick's 200 ms ease-in-out quad and the dialog its
+/// entrance backwards in Kirigami's; K68: the spinner fades in 100 ms ease-out cubic. Each scaled
+/// by the animation speed and 0 without motion, as the entrances.
+#[test]
+fn panels_leave_and_the_spinner_fades_in_kde_s_times() {
+    let curve = |duration_ms: u32, timing| {
+        Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing,
+        })
+    };
+    let out_cubic = Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0);
+    for (motion, scale, factor) in [
+        (MotionPreference::Full, None, 1.0),
+        (MotionPreference::Full, Some(0.5), 0.5),
+        (MotionPreference::None, None, 0.0),
+    ] {
+        let theme = under_motion(motion, scale);
+        let ms = |base: f32| (base * factor) as u32;
+        let quart = curve(ms(600.0), Timing::QuartOut);
+        assert_eq!(theme.menu.exit_transition, quart, "{motion:?}");
+        assert_eq!(theme.tooltip.exit_transition, quart, "{motion:?}");
+        assert_eq!(theme.combo_box.list_exit_transition, quart, "{motion:?}");
+        let quad = curve(ms(200.0), Timing::QuadInOut);
+        assert_eq!(theme.popover.exit_transition, quad, "{motion:?}");
+        assert_eq!(theme.dialog.exit_transition, quad, "{motion:?}");
+        assert_eq!(
+            theme.dialog.exit_transition,
+            theme.dialog.entrance_transition
+        );
+        assert_eq!(
+            theme.spinner.fade,
+            curve(ms(100.0), out_cubic),
+            "{motion:?}"
+        );
+        // The turn does not follow the speed (K68).
+        assert_eq!(theme.spinner.period_ms, Some(SPINNER_PERIOD_MS));
+    }
+}
+
+/// kde-more.md K136, K189: Kirigami's dialog is as wide as its widest area and stays 8 from the
+/// window's edges (`absoluteMaximumWidth`, `absoluteMaximumHeight`).
+#[test]
+fn the_dialog_follows_its_content_and_keeps_8_from_the_window_s_edge() {
+    for theme in both_schemes() {
+        assert_eq!(theme.dialog.window_margin, Some(8.0));
+        assert_eq!(theme.dialog.width_from_content, Some(true));
+    }
+}
+
+/// kde-more.md K133, K187 (measured, `kde-measure/design-run-6/` m2): `KDatePicker`'s month view:
+/// the days of rest #800000 in both schemes, none under high contrast; the month and the year 11
+/// pt at the default 10 pt, 15 px, laid at their text line 21 in the window's text; rows of 24,
+/// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top and
+/// bottom and 2 inside its sides. A UI font of 13.5 pt gives a title of 15 pt (the whole points
+/// + 1) and rows of round(ascent + descent + 6).
+#[test]
+fn the_calendar_is_kdatepicker_s() -> TestResult {
+    let dark_red = Color::new(128.0 / 255.0, 0.0, 0.0, 1.0);
+    for theme in both_schemes() {
+        let calendar = &theme.calendar;
+        assert!(calendar.is_native());
+        assert_eq!(calendar.holiday, Some(dark_red));
+        assert_eq!(calendar.title.size_px, 15.0);
+        assert_eq!(calendar.title.defined_size, Some(FontSize::Pt(11.0)));
+        assert_eq!(calendar.title.line_height, 21.0);
+        assert_eq!(calendar.title.weight, theme.typography.body.weight);
+        assert_eq!(
+            Some(calendar.title.color),
+            theme.colors.window.foreground,
+            "the window's text"
+        );
+        assert_eq!(
+            calendar.title.centre_baseline,
+            Some(centre_baseline_px(FONT_FACE, 15.0))
+        );
+        assert_eq!(calendar.cell_min_height, Some(24.0));
+        assert_eq!(calendar.cell_extra_width, Some(2.0));
+        assert_eq!(
+            calendar.highlight_margin,
+            Some(Edges::new(1.0, 2.0, 1.0, 2.0))
+        );
+    }
+    for contrast in [Contrast::Increased, Contrast::High] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_contrast(contrast));
+        assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
+    }
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Pt(13.5)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    let calendar = &theme.calendar;
+    assert_eq!(calendar.title.defined_size, Some(FontSize::Pt(15.0)));
+    assert_eq!(calendar.title.size_px, 20.0);
+    // 18 px: ascent 19.234375, descent 5.265625 (K173's rule), + 6 = 30.5, rounded half up.
+    assert_eq!(calendar.cell_min_height, Some(31.0));
+    Ok(())
+}
+
+/// The review of the heights batch (kde-more.md K162): a focused single-line field, a text area
+/// and a spin box's field draw no ring; their focus is their line in DecorationFocus.
+#[test]
+fn a_focused_field_draws_no_ring_only_its_line() {
+    for theme in both_schemes() {
+        for (name, field) in [("input", &theme.input), ("text_area", &theme.text_area)] {
+            for state in [WidgetState::NONE, WidgetState::FOCUSED] {
+                let part = field.field(state);
+                assert!(part.stated.contains(PartStated::FOCUS), "{name} {state:?}");
+                assert_eq!(part.focus, None, "{name} {state:?}");
+            }
+            assert_ne!(
+                field.field(WidgetState::FOCUSED).stroke,
+                field.field(WidgetState::NONE).stroke,
+                "{name}"
+            );
+        }
+        // The spin box's field is `input`'s, with its step column.
+        assert!(theme.input.step_column.is_some());
+    }
 }
 
 /// A 1 px line in `color` on a part's bottom edge alone, inside it.

@@ -40,7 +40,9 @@ use super::style::{
     TextDecoration, TextStated, TextStyle,
 };
 use super::typography::Typography;
-use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
+use super::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ColorSwatch, ComboBoxWidget, DialogWidget,
     ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget,
@@ -1178,6 +1180,7 @@ widget_patch! {
             section: MenuSection => section,
             arrow_column: [f32; 2] => sizes,
             label_inset: f32 => size,
+            exit_transition: Transition => transition,
         }
     }
 }
@@ -1269,6 +1272,7 @@ widget_patch! {
             row_padding: Edges => padding,
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
+            list_exit_transition: Transition => transition,
         }
     }
 }
@@ -1363,6 +1367,19 @@ widget_patch! {
 }
 
 widget_patch! {
+    static calendar: CalendarWidget, CalendarPatch {
+        parts { title: TextPatch }
+        set {}
+        opt {
+            holiday: Color => color,
+            cell_min_height: f32 => size,
+            cell_extra_width: f32 => size,
+            highlight_margin: Edges => padding,
+        }
+    }
+}
+
+widget_patch! {
     static status_bar: StatusBarWidget, StatusBarPatch {
         parts { bar: PartPatch, label: TextPatch, separator: PartPatch }
         set {}
@@ -1374,7 +1391,7 @@ widget_patch! {
     static popover: PopoverWidget, PopoverPatch {
         parts { panel: PartPatch, arrow: PartPatch, text: TextPatch }
         set {}
-        opt {}
+        opt { exit_transition: Transition => transition }
     }
 }
 
@@ -1387,6 +1404,9 @@ widget_patch! {
             entrance: DialogEntranceStyle => none,
             entrance_distance: f32 => size,
             entrance_transition: Transition => transition,
+            exit_transition: Transition => transition,
+            window_margin: f32 => size,
+            width_from_content: bool => none,
             placement: DialogPlacement => none,
             button_icons: bool => none,
             header_padding: Edges => padding,
@@ -1401,7 +1421,7 @@ widget_patch! {
     static tooltip: TooltipWidget, TooltipPatch {
         parts { panel: PartPatch, text: TextPatch }
         set {}
-        opt { glides: bool => none }
+        opt { glides: bool => none, exit_transition: Transition => transition }
     }
 }
 
@@ -1419,6 +1439,7 @@ widget_patch! {
             kind: SpinnerKind => none,
             room: f32 => size,
             icon_sizes: Arc<[f32]> => ascending_sizes,
+            fade: Transition => transition,
         }
     }
 }
@@ -1567,6 +1588,8 @@ sparse! {
         badge: all BadgePatch,
         /// `breadcrumb`.
         breadcrumb: all BreadcrumbPatch,
+        /// `calendar`.
+        calendar: all CalendarPatch,
     }
 }
 
@@ -1578,7 +1601,7 @@ macro_rules! for_each_widget {
             button input text_area checkbox radio switch slider progress_bar scrollbar tab menu
             menu_bar list sidebar toolbar status_bar combo_box segmented_control expander card
             popover dialog tooltip spinner splitter separator link group_box message tag badge
-            breadcrumb
+            breadcrumb calendar
         )
     };
 }
@@ -1835,7 +1858,8 @@ impl Finite for Transition {
             | Timing::Steps(_)
             | Timing::SineInOut
             | Timing::ExpoOut
-            | Timing::QuadInOut => true,
+            | Timing::QuadInOut
+            | Timing::QuartOut => true,
         }
     }
 }
@@ -2148,6 +2172,9 @@ impl Rescale {
             (&mut typography.monospace, &self.mono),
         ] {
             if let Some((_, new)) = family {
+                if *new != slot.family {
+                    slot.centre_baseline = None;
+                }
                 slot.family = new.clone();
                 slot.stated |= TextStated::FAMILY;
             }
@@ -2200,6 +2227,8 @@ impl Rescale {
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
         self.optional_padding(&mut theme.combo_box.row_padding);
+        self.optional_gap(&mut theme.dialog.window_margin);
+        self.optional_padding(&mut theme.calendar.highlight_margin);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
         }
@@ -2271,6 +2300,9 @@ impl Rescaled for TextStyle {
             return;
         }
         if let Some(new) = rescale.family(&self.family) {
+            if *new != self.family {
+                self.centre_baseline = None;
+            }
             self.family = new.clone();
         }
     }

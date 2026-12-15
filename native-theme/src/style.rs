@@ -353,6 +353,17 @@ pub struct TextStyle {
     pub letter_spacing: f32, // logical px
     /// The optical size axis value.
     pub optical_size: Option<f32>,
+    /// How far below the centre of a box the baseline of this style's text
+    /// lies before rounding, when the text is centred in the box, in logical
+    /// pixels: half the face's ascent less half its descent, as the
+    /// platform's text layout takes them. `None` where no source states it
+    /// (the toolkit centres the text its own way). It belongs to the face and
+    /// the size, as `defined_size` does: no [`TextStated`] bit and no
+    /// [`TextProp`] of its own; a prop of family, size, weight, style or
+    /// width clears it.
+    ///
+    /// [`TextProp`]: crate::TextProp
+    pub centre_baseline: Option<f32>,
     /// The decoration line.
     pub decoration: TextDecoration,
     /// How the text blends with what lies below.
@@ -378,6 +389,7 @@ impl Default for TextStyle {
             line_height: 0.0,
             letter_spacing: 0.0,
             optical_size: None,
+            centre_baseline: None,
             decoration: TextDecoration::default(),
             blend_mode: BlendMode::Normal,
             stated: TextStated::default(),
@@ -418,6 +430,15 @@ impl TextStated {
 }
 
 bit_set!(TextStated, u16);
+
+/// The properties of a text's face and size, which
+/// [`TextStyle::centre_baseline`] belongs to: a prop of any of them clears
+/// it.
+pub(crate) const FACE_PROPS: TextStated = TextStated::FAMILY
+    .union(TextStated::SIZE_PX)
+    .union(TextStated::WEIGHT)
+    .union(TextStated::STYLE)
+    .union(TextStated::WIDTH);
 
 /// A line drawn with text.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

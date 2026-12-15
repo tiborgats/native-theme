@@ -4,6 +4,7 @@ use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
 use crate::geometry::Edges;
+use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -65,6 +66,9 @@ pub struct ComboBoxWidget {
     /// source states it (the box fills the label's room and the row's
     /// content room, square).
     pub swatch: Option<ColorSwatch>,
+    /// How the open list vanishes: its opacity from 1 to 0 over this
+    /// transition; `None` where no source states it (it is gone at once).
+    pub list_exit_transition: Option<Transition>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -112,6 +116,7 @@ impl ComboBoxWidget {
             row_padding: None,
             max_rows: None,
             swatch: None,
+            list_exit_transition: None,
             field,
             label,
             list: unstated_part(),

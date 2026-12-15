@@ -137,6 +137,7 @@ fn resolved_theme_serializes() -> TestResult {
         "tag",
         "badge",
         "breadcrumb",
+        "calendar",
         "custom_colors",
         "custom_metrics",
     ];

@@ -26,7 +26,9 @@ use super::roles::{
 use super::rules::{RuleBuilder, RuleSet};
 use super::style::{FocusIndicator, FocusKind, IconStyle, PartStyle, TextStyle};
 use super::typography::{TextRendering, Typography};
-use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
+use super::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use super::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
     TooltipWidget, WidgetOrigin,
@@ -866,6 +868,7 @@ impl Theme {
             system,
             palette,
             accent,
+            requested_contrast: requested,
         };
         (effective, inputs)
     }
@@ -983,8 +986,8 @@ fn nearest_below(requested: Contrast, has: impl Fn(Contrast) -> bool) -> Contras
 }
 
 /// What a platform builder resolves from besides the context: the system's
-/// settings, the active palette and an explicit accent (spec §6, resolution
-/// step 2).
+/// settings, the active palette, an explicit accent (spec §6, resolution
+/// step 2) and the contrast the context asked for.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ResolveInputs<'a> {
     /// The system's settings, where read.
@@ -993,6 +996,11 @@ pub(crate) struct ResolveInputs<'a> {
     pub(crate) palette: Option<&'a Palette>,
     /// An explicit accent.
     pub(crate) accent: Option<Color>,
+    /// The contrast the context asked for, before the effective level is
+    /// chosen: the accessibility preference
+    /// ([`AccessibilityPreferences::high_contrast`](crate::AccessibilityPreferences::high_contrast)
+    /// where it is not `Normal`).
+    pub(crate) requested_contrast: Contrast,
 }
 
 /// The theme of `preset` for `context` that states nothing: every `Option`
@@ -1208,6 +1216,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
         tag: TagWidget::unstated(native),
         badge: BadgeWidget::unstated(native),
         breadcrumb: BreadcrumbWidget::unstated(native),
+        calendar: CalendarWidget::unstated(native),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),
     }

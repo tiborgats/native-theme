@@ -594,6 +594,7 @@ impl Within {
                 "decoration",
                 "blend_mode",
                 "defined_size",
+                "centre_baseline",
             ],
             Self::Icon => &[
                 "size",
@@ -640,7 +641,7 @@ const OMITTING: [Within; 5] = [
 
 /// The static parts, each a widget's style that holds in every state, by
 /// the serialised theme's names.
-const STATIC_PARTS: [(&str, &str, Within); 20] = [
+const STATIC_PARTS: [(&str, &str, Within); 21] = [
     ("tooltip", "panel", Within::Part),
     ("tooltip", "text", Within::Text),
     ("popover", "panel", Within::Part),
@@ -654,6 +655,7 @@ const STATIC_PARTS: [(&str, &str, Within); 20] = [
     ("status_bar", "label", Within::Text),
     ("status_bar", "separator", Within::Part),
     ("menu", "section_label", Within::Text),
+    ("calendar", "title", Within::Text),
     ("typography", "display", Within::Text),
     ("typography", "headline", Within::Text),
     ("typography", "body", Within::Text),

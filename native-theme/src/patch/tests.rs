@@ -468,10 +468,20 @@ fn font_family_replaces_the_ui_family_wherever_it_stands() -> Result<(), String>
     let hovered = theme.button.label(ButtonQuery::new(WidgetState::HOVER));
     assert_eq!(&*hovered.family, "Patch Sans");
     assert_eq!(theme.typography.monospace, base.typography.monospace);
-    // Everything but the family stays.
+    // Everything but the family stays, and the baseline offset, which belongs to the old face.
+    assert!(base.typography.body.centre_baseline.is_some());
+    assert_eq!(theme.typography.body.centre_baseline, None);
     let mut expected = base.button.label(ButtonQuery::default());
     expected.family = Arc::from("Patch Sans");
+    expected.centre_baseline = None;
     assert_eq!(label, expected);
+    // The same family again keeps it.
+    let same = patched([ThemePatch::new().font_family(ui.clone())]);
+    assert_eq!(same.typography.body, base.typography.body);
+    assert_eq!(
+        same.button.label(ButtonQuery::default()),
+        base.button.label(ButtonQuery::default())
+    );
     Ok(())
 }
 
@@ -1085,6 +1095,116 @@ fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
     assert_eq!(theme.group_box.title_padding, Some(scaled_edges(padding)));
     assert_eq!(theme.message.icon_text_gap, Some(gap * SCALE));
     assert_eq!(theme.breadcrumb.arrow_room, Some(room));
+}
+
+/// Design run 6's metrics (C2, C3, C4, C6), set by a patch over a preset that states none of them
+/// (`adwaita`); a calendar's negative size or margin and a transition's curve that is not finite
+/// are refused.
+#[test]
+fn a_patch_states_the_exits_the_dialog_s_size_the_calendar_and_the_spinner_s_fade()
+-> Result<(), String> {
+    let quart = Transition {
+        duration_ms: 300,
+        delay_ms: 0,
+        timing: Timing::QuartOut,
+    };
+    let theme = Theme::preset(Preset::Adwaita)
+        .with_patch(
+            ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .menu(MenuPatch::new().exit_transition(quart))
+                    .tooltip(TooltipPatch::new().exit_transition(quart))
+                    .popover(PopoverPatch::new().exit_transition(quart))
+                    .combo_box(ComboBoxPatch::new().list_exit_transition(quart))
+                    .dialog(
+                        DialogPatch::new()
+                            .exit_transition(quart)
+                            .window_margin(12.0)
+                            .width_from_content(false),
+                    )
+                    .spinner(SpinnerPatch::new().fade(quart))
+                    .calendar(
+                        CalendarPatch::new()
+                            .holiday(RED)
+                            .title(TextPatch::new().color(BLUE).size_px(20.0))
+                            .cell_min_height(30.0)
+                            .cell_extra_width(4.0)
+                            .highlight_margin(Edges::new(1.0, 3.0, 1.0, 3.0)),
+                    ),
+            ),
+        )
+        .resolve_current();
+    assert_eq!(theme.menu.exit_transition, Some(quart));
+    assert_eq!(theme.tooltip.exit_transition, Some(quart));
+    assert_eq!(theme.popover.exit_transition, Some(quart));
+    assert_eq!(theme.combo_box.list_exit_transition, Some(quart));
+    assert_eq!(theme.dialog.exit_transition, Some(quart));
+    assert_eq!(theme.dialog.window_margin, Some(12.0));
+    assert_eq!(theme.dialog.width_from_content, Some(false));
+    assert_eq!(theme.spinner.fade, Some(quart));
+    let calendar = &theme.calendar;
+    assert_eq!(calendar.holiday, Some(RED));
+    assert_eq!((calendar.title.color, calendar.title.size_px), (BLUE, 20.0));
+    assert_eq!(calendar.cell_min_height, Some(30.0));
+    assert_eq!(calendar.cell_extra_width, Some(4.0));
+    assert_eq!(
+        calendar.highlight_margin,
+        Some(Edges::new(1.0, 3.0, 1.0, 3.0))
+    );
+
+    let calendar = |patch: CalendarPatch| {
+        ThemePatch::new().widget_rules(WidgetPatchMap::new().calendar(patch))
+    };
+    assert_rejected(
+        &calendar(CalendarPatch::new().cell_min_height(-1.0)),
+        "widgets.calendar.cell_min_height",
+        "negative",
+    )?;
+    assert_rejected(
+        &calendar(CalendarPatch::new().highlight_margin(Edges::new(1.0, -2.0, 1.0, 2.0))),
+        "widgets.calendar.highlight_margin.right",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(SpinnerPatch::new().fade(
+            Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: Timing::CubicBezier(f32::NAN, 1.0, 0.5, 1.0),
+            },
+        ))),
+        "widgets.spinner.fade.timing",
+        "not a finite number",
+    )
+}
+
+/// KDE spec §2: `spacing_scale` scales the dialog's `window_margin`, as the layout's window margin,
+/// and the calendar's `highlight_margin`, a padding inside the cell; not the cell's least height
+/// or its extra width, the control's own sizes, nor a transition.
+#[test]
+fn spacing_scale_scales_the_dialog_s_and_the_highlight_s_margin_and_not_the_cell() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(margin), Some(highlight)) =
+        (base.dialog.window_margin, base.calendar.highlight_margin)
+    else {
+        panic!("kde-breeze states the dialog's window margin and the calendar's highlight margin");
+    };
+    assert_eq!(theme.dialog.window_margin, Some(margin * SCALE));
+    assert_eq!(
+        theme.calendar.highlight_margin,
+        Some(scaled_edges(highlight))
+    );
+    assert_eq!(
+        theme.calendar.cell_min_height,
+        base.calendar.cell_min_height
+    );
+    assert_eq!(
+        theme.calendar.cell_extra_width,
+        base.calendar.cell_extra_width
+    );
+    assert_eq!(theme.dialog.exit_transition, base.dialog.exit_transition);
+    assert_eq!(theme.spinner.fade, base.spinner.fade);
 }
 
 /// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as

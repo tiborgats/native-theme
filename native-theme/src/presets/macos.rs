@@ -239,7 +239,9 @@ use crate::style::{
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{TextRendering, Typography};
-use crate::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
+use crate::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
@@ -3049,6 +3051,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: BadgeWidget::unstated(WidgetOrigin::Native),
         breadcrumb: BreadcrumbWidget::unstated(WidgetOrigin::Native),
+        calendar: CalendarWidget::unstated(WidgetOrigin::Native),
         colors,
         typography,
         layout,
