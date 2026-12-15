@@ -14876,7 +14876,7 @@ fn preferences(state: &State) -> Element<'_, Message> {
             state,
             "Text scale",
             "text_scaling_factor: every text size the showcase sets is multiplied by it",
-            scale.into(),
+            scale,
         ),
         preference(
             state,
@@ -32947,7 +32947,7 @@ mod tests {
     ///   only where the bar floats over the rows (adwaita, macos-tahoe):
     ///   kde-breeze's bar takes its groove beside them. Where the 0.8.0
     ///   home `list.highlight(SELECTED)` states a margin and corners
-    ///   (kde-breeze's 1 / 2 px and 5 px, kde.md B11, adwaita patched with 3 / 4 / 5 /
+    ///   (kde-breeze's 1 px and 5 px, K150 and kde.md B11, adwaita patched with 3 / 4 / 5 /
     ///   6 px and 7 px), every fill is the whole row inset by the margin and
     ///   rounded by the corners, which the view's clip cuts.
     #[test]
@@ -32978,15 +32978,15 @@ mod tests {
         let (mut off_grid, mut half_line) = (false, false);
         let mut faults = Vec::new();
         // The selected row's highlight as each case states it, margin
-        // (top, right, bottom, left) and corners: kde-breeze's 1 and 2 px
-        // (issue #4's L4) and 5 px (kde.md B11), adwaita patched with a margin and
+        // (top, right, bottom, left) and corners: kde-breeze's 1 px on every
+        // side (K150) and 5 px (kde.md B11), adwaita patched with a margin and
         // corners of the test's own, the others none.
         const PATCHED: &str = "[[widgets.list.rules]]\nstates = [\"selected\"]\n\
              highlight.margin = { top = 3.0, right = 4.0, bottom = 5.0, left = 6.0 }\n\
              highlight.corners = 7.0\n";
         for (preset, patch, want_margin, want_corners) in [
             ("adwaita", None, None, None),
-            ("kde-breeze", None, Some([1.0, 2.0, 1.0, 2.0]), Some(5.0)),
+            ("kde-breeze", None, Some([1.0, 1.0, 1.0, 1.0]), Some(5.0)),
             ("macos-tahoe", None, None, None),
             (
                 "adwaita",
@@ -49054,11 +49054,12 @@ mod tests {
 
     /// The user's text-scaling factor reaches every text alike: at 1 and at
     /// 1.5, the Buttons page's label and description, which the installed
-    /// 0.8.0 theme sets (`button.label(NONE)`, a widget's text part stating
-    /// no line height, and `typography.body`, a slot), are set at the size
-    /// spec §6's rule gives at that scale ([`scaled_by_rule`]: kde-breeze's
-    /// 10 pt at 96 dpi, 13.33 px, is 13 px at 1 and 20 at 1.5) and drawn in
-    /// the line box it gives, taller at 1.5 than at 1; to f32's rounding.
+    /// 0.8.0 theme sets (`button.label(NONE)`, a widget's text part, and
+    /// `typography.body`, a slot), are set at the size spec §6's rule gives
+    /// at that scale ([`scaled_by_rule`]: kde-breeze's 10 pt at 96 dpi,
+    /// 13.33 px, is 13 px at 1 and 20 at 1.5) and drawn in the line height
+    /// each states (kde-breeze's Qt text line in whole pixels, K173), taller
+    /// at 1.5 than at 1; to f32's rounding.
     #[test]
     fn text_scales_by_the_text_scaling_factor() -> Result<(), String> {
         let description = "Interactive button styles from the resolved theme";
@@ -49070,17 +49071,18 @@ mod tests {
             let next = state.shown();
             let typography = &next.typography;
             let label_style = next.button.label(WidgetState::NONE);
-            if label_style.stated.contains(TextStated::LINE_HEIGHT)
+            if !label_style.stated.contains(TextStated::LINE_HEIGHT)
                 || !typography.body.stated.contains(TextStated::LINE_HEIGHT)
             {
                 return Err(format!(
-                    "at {factor}: the label states a line height or the body none: {label_style:?}, \
+                    "at {factor}: the label or the body states no line height: {label_style:?}, \
                      {:?}",
                     typography.body
                 ));
             }
-            let (label_size, label_line) = scaled_by_rule(typography, &label_style, factor)?;
-            let (body_size, body_line) = scaled_by_rule(typography, &typography.body, factor)?;
+            let (label_size, _) = scaled_by_rule(typography, &label_style, factor)?;
+            let (body_size, _) = scaled_by_rule(typography, &typography.body, factor)?;
+            let (label_line, body_line) = (label_style.line_height, typography.body.line_height);
             let sizes = (label_style.size_px, typography.body.size_px);
             if !near(sizes.0, label_size) || !near(sizes.1, body_size) {
                 return Err(format!(
