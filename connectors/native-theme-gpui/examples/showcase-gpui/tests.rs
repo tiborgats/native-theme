@@ -24673,7 +24673,7 @@ fn look_findings(
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:499); a ring of the part's own (0.8.0 spec
+/// (native-theme-gpui/widgets/mod.rs:500); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -24704,7 +24704,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:499",
+                "native-theme-gpui/widgets/mod.rs:500",
             )
         });
     let mut wrong = Vec::new();
