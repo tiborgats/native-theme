@@ -249,8 +249,10 @@ where
 /// Where the theme states no arrow, or the chevron no size or stroke width,
 /// or the arrow is a shape this version cannot draw, iced_aw's letters stay,
 /// in the field's text colour where the theme states it, else in iced_aw's
-/// own style. iced_aw keeps `ignore_buttons` private: give this an input
-/// whose buttons show.
+/// own style. Do not call `ignore_buttons(true)` on an input drawn with
+/// this: iced_aw 0.14.1's setter is public but the field private, so the
+/// arrows are painted at the step buttons' places whether they show or
+/// not.
 ///
 /// Requires the `iced_aw` feature and a renderer that draws svgs (iced's
 /// `svg` feature).

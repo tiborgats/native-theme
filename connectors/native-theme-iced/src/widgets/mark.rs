@@ -75,7 +75,8 @@ fn length(v: f32) -> bool {
 /// tree from a whole size); a line a `polyline` with no fill, its ends
 /// round where `round_ends` and else square, its corners mitred; a box a
 /// filled `rect` with the shape's corner radius. A line of fewer than two
-/// finite points and a box not finite or of no area are left out.
+/// finite points and a box not finite, of no area or with a corner radius
+/// not finite are left out.
 pub(crate) fn svg_of(
     shape: &MarkShape,
     size: f32,
@@ -117,15 +118,13 @@ pub(crate) fn svg_of(
                 );
             }
         }
+        // A box whose corners are not finite is left out, as one of no
+        // area: no corner stands in for the stated one.
         MarkShape::Boxes {
             boxes,
             corner_radius,
-        } => {
-            let radius = if corner_radius.is_finite() {
-                corner_radius.max(0.0) * size
-            } else {
-                0.0
-            };
+        } if corner_radius.is_finite() => {
+            let radius = corner_radius.max(0.0) * size;
             for &b in boxes.iter() {
                 let [_, _, width, height] = b;
                 if !b.iter().all(|v| v.is_finite()) || !(length(width) && length(height)) {
@@ -139,6 +138,7 @@ pub(crate) fn svg_of(
                 );
             }
         }
+        MarkShape::Boxes { .. } => {}
         _ => return Err(Unwritten::Shape),
     }
     out.push_str("</svg>");

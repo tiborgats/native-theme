@@ -763,9 +763,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `kde-breeze`), a mixed `widgets::Checkbox` draws its box alone, in the
   mixed state's fill and line. iced's button tells its content no status,
   so `expander_arrow` takes the hovered state from the application.
-  `iced_aw`'s `NumberInput` keeps `ignore_buttons` private:
-  `number_arrows` paints its arrows at the step buttons' places whether
-  they show or not;
+  `iced_aw` 0.14.1's `NumberInput` has a public `ignore_buttons` setter
+  but keeps the field private, so `number_arrows` paints its arrows at the
+  step buttons' places whether they show or not: do not call
+  `ignore_buttons(true)` on a number input drawn with `number_arrows`;
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
   `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
   never stop, so the theme's `caret` reaches only `widgets::TextField` and

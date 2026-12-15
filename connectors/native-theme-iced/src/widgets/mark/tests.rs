@@ -125,6 +125,19 @@ fn a_mark_without_its_values_is_not_written() {
     assert!(svg.is_ok_and(|svg| !svg.contains("polyline")));
     let svg = svg_of(&two, 10.0, Some(1.0), Turn::Down);
     assert!(svg.is_ok_and(|svg| svg.contains("stroke-linecap=\"round\"")));
+    let boxes = |corner_radius: f32| MarkShape::Boxes {
+        boxes: Arc::from([[0.1, 0.1, 0.2, 0.2]]),
+        corner_radius,
+    };
+    let svg = svg_of(&boxes(0.05), 10.0, None, Turn::Down);
+    assert!(svg.is_ok_and(|svg| svg.contains("<rect")));
+    for radius in [f32::NAN, f32::INFINITY] {
+        let svg = svg_of(&boxes(radius), 10.0, None, Turn::Down);
+        assert!(
+            svg.as_ref().is_ok_and(|svg| !svg.contains("<rect")),
+            "{radius}: {svg:?}"
+        );
+    }
 }
 
 /// `mark` names its home where the style states no size, and `marks`
