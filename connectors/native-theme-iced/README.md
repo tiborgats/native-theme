@@ -680,7 +680,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
   `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
   never stop, so the theme's `caret` reaches only `widgets::TextField` and
-  `widgets::TextArea`. `focus_ring` supports `Ring` indicators only
+  `widgets::TextArea`. In an empty `widgets::TextField` aligned to the
+  centre or the right, the caret stands where the placeholder puts it, as
+  iced draws its own, while an input method's preedit stands where iced
+  reports it, aligned by the empty value (iced_widget 0.14.2
+  `src/text_input.rs`, `input_method`), and iced's preedit state is private,
+  so the two can stand apart. `focus_ring` supports `Ring` indicators only
   (`Fill`/`Underline` return `Unmapped`), and draws a ring one width and
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
