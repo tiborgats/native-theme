@@ -244,8 +244,8 @@ pub(crate) fn input_from(
 pub(crate) fn text_area_from(f: &FieldFrame, font: &Font<'_>, line_height: f32) -> StyleRefinement {
     let [top, right, bottom, left] = f.padding;
     let (across, down) = (
-        f32::from(Size::Medium.input_px()),
-        f32::from(Size::Medium.input_py()),
+        f32::from(Size::XSmall.input_px()),
+        f32::from(Size::XSmall.input_py()),
     );
     let rest = |stated: Option<f32>, editor: f32| stated.map(|v| (v - editor).max(0.0));
     let root = [
@@ -3332,8 +3332,8 @@ mod tests {
     }
 
     /// The multi-line field's root pads by the rest of each stated side past
-    /// the editor padding upstream gives a Textarea (`Size::Medium`: 10
-    /// across, 8 down), nothing below it, and leaves an unstated side unset.
+    /// the editor padding upstream gives a Textarea at `Size::XSmall` (4
+    /// across, 0 down), nothing below it, and leaves an unstated side unset.
     #[test]
     fn the_text_area_pads_the_root_by_the_rest_of_each_side() -> Mapped<()> {
         let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
@@ -3342,16 +3342,16 @@ mod tests {
         let out = text_area_from(
             &FieldFrame {
                 min_height: None,
-                padding: [Some(5.0), None, Some(9.0), Some(12.0)],
+                padding: [Some(5.0), None, Some(9.0), Some(3.0)],
                 radius: crate::radius(&field, "text_area.field(NONE).corners")?,
                 border_width: crate::stroke_width_of(&field),
             },
             &crate::uncoloured_font(&text, "input.text(NONE)")?,
             r.typography.line_height_multiplier,
         );
-        assert_eq!(out.padding.top, def(0.0), "5 down, below the editor's 8");
-        assert_eq!(out.padding.bottom, def(1.0), "9 down: 9 − 8");
-        assert_eq!(out.padding.left, def(2.0), "12 across: 12 − 10");
+        assert_eq!(out.padding.top, def(5.0), "5 down: 5 − 0");
+        assert_eq!(out.padding.bottom, def(9.0), "9 down: 9 − 0");
+        assert_eq!(out.padding.left, def(0.0), "3 across, below the editor's 4");
         assert_eq!(out.padding.right, None, "an unstated side is upstream's");
         Ok(())
     }

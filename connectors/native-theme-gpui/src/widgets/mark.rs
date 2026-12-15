@@ -28,7 +28,8 @@ pub struct Mark {
     shape: MarkShape,
     size: Pixels,
     stroke: Pixels,
-    colour: Hsla,
+    /// `None`: the text colour of where it stands.
+    colour: Option<Hsla>,
     to: Placement,
     share: f32,
 }
@@ -41,7 +42,22 @@ impl Mark {
             shape: shape.clone(),
             size,
             stroke,
-            colour,
+            colour: Some(colour),
+            to: Placement::Bottom,
+            share: 1.0,
+        }
+    }
+
+    /// As [`Mark::new`], painted in the text colour of where it stands
+    /// (`Window::text_style` as it is when the mark is painted): a mark in a
+    /// control whose colour the control's own style picks, as a step
+    /// button's at its bound.
+    pub fn in_text_colour(shape: &MarkShape, size: Pixels, stroke: Pixels) -> Self {
+        Self {
+            shape: shape.clone(),
+            size,
+            stroke,
+            colour: None,
             to: Placement::Bottom,
             share: 1.0,
         }
@@ -126,6 +142,7 @@ impl RenderOnce for Mark {
             canvas(
                 |_, _, _| {},
                 move |bounds: Bounds<Pixels>, (), window, _| {
+                    let colour = colour.unwrap_or_else(|| window.text_style().color);
                     paint(&shape, bounds, (size, stroke), colour, to, share, window);
                 },
             )

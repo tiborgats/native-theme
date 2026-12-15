@@ -31,6 +31,7 @@ mod scroll_bars;
 mod segmented;
 mod sliders;
 mod splitter;
+mod text_fields;
 mod toggles;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a

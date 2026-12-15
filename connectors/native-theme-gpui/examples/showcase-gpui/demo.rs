@@ -5186,8 +5186,13 @@ fn surfaced_textarea(
     height: Option<Pixels>,
     mut textarea_info: WidgetInfo,
 ) -> Stateful<Div> {
+    // `geometry::text_area` counts from the editor padding of a Textarea
+    // sized XSmall, as `widgets::TextField::area` sizes it.
+    let refined = resolved(cx).is_some_and(|r| native_theme_gpui::geometry::text_area(r).is_ok());
     let mut textarea = native_info(
-        Textarea::new(state).w(width),
+        Textarea::new(state)
+            .when(refined, |area| area.with_size(Size::XSmall))
+            .w(width),
         cx,
         native_theme_gpui::geometry::text_area,
         "text_area",

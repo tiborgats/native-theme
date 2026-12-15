@@ -93,7 +93,6 @@ pub(super) fn scene_underlines(window: &gpui::Window) -> Vec<gpui::Underline> {
 /// glyph empty raster bounds, so nothing is painted for it
 /// (src/platform.rs, `NoopTextSystem::glyph_raster_bounds`).
 #[cfg(feature = "gpui-fast")]
-#[allow(dead_code, reason = "the widget tests read no glyph")]
 pub(super) fn scene_glyphs(
     window: &gpui::Window,
 ) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, gpui::Hsla)> {

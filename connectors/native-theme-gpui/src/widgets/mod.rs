@@ -555,6 +555,22 @@ impl RingHomes {
         corners: "tab.tab(FOCUSED).focus.corners",
         offset: "tab.tab(FOCUSED).focus.offset",
     };
+    /// The text field's own, `input.field`.
+    pub const INPUT: Self = Self {
+        kind: "input.field(FOCUSED).focus.kind",
+        stroke: "input.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "input.field(FOCUSED).focus.inner_stroke.color",
+        corners: "input.field(FOCUSED).focus.corners",
+        offset: "input.field(FOCUSED).focus.offset",
+    };
+    /// The text area's own, `text_area.field`.
+    pub const TEXT_AREA: Self = Self {
+        kind: "text_area.field(FOCUSED).focus.kind",
+        stroke: "text_area.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke.color",
+        corners: "text_area.field(FOCUSED).focus.corners",
+        offset: "text_area.field(FOCUSED).focus.offset",
+    };
 }
 
 /// The focus indicator a theme-drawn control draws round its part, `part`
@@ -1026,3 +1042,10 @@ pub use expander::{
 };
 
 into_element!(Expander);
+
+// The text fields (0.8.3 spec, the gpui part, G4).
+mod text_field;
+
+pub use text_field::TextField;
+
+into_element!(TextField);

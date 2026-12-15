@@ -228,11 +228,13 @@ builders! {
     /// by its `Size`'s `input_px` and `input_py`, from render, where no caller
     /// reaches it (`input/input.rs:741-761`), and pads no multi-line root
     /// (`:936-938`). A `Textarea` renders its `Input` at its own `Size`
-    /// (`input/textarea.rs:172-177, 205`), `Size::Medium` unless the caller
-    /// sizes it (`:74`), whose editor padding is 10 across and 8 down
-    /// (`sizing.rs:147-166`); this refinement assumes that default, so a
-    /// textarea sized otherwise keeps its own size's editor padding under the
-    /// root's. This refinement pads the root by the rest of each stated side,
+    /// (`input/textarea.rs:172-177, 205`). The caller sizes the `Textarea`
+    /// `Size::XSmall`, whose editor padding is 4 across and 0 down
+    /// (`sizing.rs`, `Size::input_px`, `input_py`), as
+    /// [`crate::widgets::TextField::area`] does; a textarea sized otherwise
+    /// keeps its own size's editor padding under the root's (`Size::Medium`,
+    /// upstream's default: 10 across and 8 down). This refinement pads the
+    /// root by the rest of each stated side,
     /// so a side at least the editor's sits the stated distance inside the
     /// border; a stated side below it stays the editor's, the one part of the
     /// platform's padding no seam reaches; an unstated side is upstream's own.
