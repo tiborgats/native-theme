@@ -92,8 +92,8 @@ pub struct TiledFrame {
     /// Whether the frame keeps its outer shadows; `false`: its inset
     /// shadows alone.
     pub keeps_shadows: bool,
-    /// Whether all four corners square; `false`: only the corners that
-    /// touch a tiled edge.
+    /// Whether all four corners square, the title bar's too; `false`: only
+    /// the frame's corners that touch a tiled edge.
     pub squares_every_corner: bool,
 }
 
@@ -144,7 +144,8 @@ type CaptionIconRules = RuleSet<IconStyle, IconProp, Option<CaptionButtonKind>>;
 /// It holds the frame and title bar resolved for a normal window and for a
 /// maximized or full-screen one; where `state.tiled` has an edge,
 /// `frame(state)` squares the corners [`tiled`](Self::tiled) names and drops
-/// the outer shadows by value unless it keeps them, so every query
+/// the outer shadows by value unless it keeps them, and `title_bar(state)`
+/// squares its corners where `tiled` squares every corner, so every query
 /// allocates nothing.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -252,10 +253,19 @@ impl WindowChrome {
         style
     }
 
-    /// The title bar's style in `state`.
+    /// The title bar's style in `state`. Where any edge is tiled and
+    /// [`tiled`](Self::tiled) squares every corner, its corners are square,
+    /// as the frame's are.
     #[must_use]
     pub fn title_bar(&self, state: WindowState) -> PartStyle {
-        self.title_bar_of(state).clone()
+        let mut style = self.title_bar_of(state).clone();
+        if !state.tiled.is_empty() && self.tiled.is_some_and(|t| t.squares_every_corner) {
+            style.corners = Corners {
+                radius: CornerRadius::None,
+                ..style.corners
+            };
+        }
+        style
     }
 
     /// The title bar's height in `state`, `title_bar(state).min_size[1]`;
@@ -527,6 +537,32 @@ mod tests {
         assert_eq!(
             chrome.frame(WindowState::default()).corners,
             Corners::uniform(8.0)
+        );
+    }
+
+    #[test]
+    fn a_tiled_title_bar_squares_every_corner_where_the_chrome_says_so() {
+        let mut chrome = chrome();
+        chrome.title_bar.corners = Corners::uniform(6.0);
+        let tiled = WindowState {
+            tiled: EdgeFlags::LEFT,
+            ..WindowState::default()
+        };
+        for stated in [None, Some(TiledFrame::new(true, false))] {
+            chrome.tiled = stated;
+            assert_eq!(
+                chrome.title_bar(tiled).corners,
+                Corners::uniform(6.0),
+                "{stated:?}"
+            );
+        }
+        chrome.tiled = Some(TiledFrame::new(true, true));
+        let bar = chrome.title_bar(tiled);
+        assert_eq!(bar.corners.radius, CornerRadius::None);
+        assert_eq!(bar.min_size, [None, Some(30.0)]);
+        assert_eq!(
+            chrome.title_bar(WindowState::default()).corners,
+            Corners::uniform(6.0)
         );
     }
 
