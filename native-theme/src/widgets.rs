@@ -14,7 +14,7 @@ use std::sync::Arc;
 use super::color::Color;
 use super::geometry::ShadowLayer;
 use super::icons::IconThemeSpec;
-use super::layout::LayoutMetrics;
+use super::layout::{LayoutMetrics, TitleAlign};
 use super::marks::Marks;
 use super::motion::{CaretSpec, MotionTokens, UiTimings};
 use super::preset::Preset;
@@ -80,7 +80,7 @@ mod toolbar;
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use card::{CardParts, CardWidget};
-pub use combo_box::{ComboBoxParts, ComboBoxWidget};
+pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
 pub use dialog::DialogWidget;
 pub use expander::{ExpanderParts, ExpanderWidget};
 pub use group_box::{GroupBoxParts, GroupBoxWidget};
@@ -505,6 +505,11 @@ pub struct ListWidget {
     /// which stands flush with the header's trailing padding, in logical
     /// pixels; `None` where no source states it.
     pub sort_arrow_gap: Option<f32>,
+    /// How a table's column header aligns its title in its section, between
+    /// the header's side paddings and, in a sorted column, before the sort
+    /// arrow's room; `None` where no source states it (the toolkit's own).
+    /// The model has no tree: a tree's header is not stated by this field.
+    pub header_align: Option<TitleAlign>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -565,6 +570,7 @@ impl ListWidget {
             icon_size: None,
             icon_room: None,
             sort_arrow_gap: None,
+            header_align: None,
             container,
             row,
             highlight,

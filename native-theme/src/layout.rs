@@ -72,7 +72,8 @@ pub enum DialogPlacement {
     Centered,
 }
 
-/// Where a group box's title stands along its top edge.
+/// Where a title stands along its edge: a group box's along its top edge, a
+/// table header's in its section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(

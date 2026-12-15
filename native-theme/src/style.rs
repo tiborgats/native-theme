@@ -76,6 +76,13 @@ pub enum FocusKind {
     /// A fill of the part.
     Fill,
     /// A line under the part.
+    ///
+    /// On `tab.tab` the line lies under the selected tab's label. The label's
+    /// box is the label's advance by its line height, centred in the label's
+    /// room (the tab inside its padding), each edge moved outward to a whole
+    /// logical pixel. The line is `stroke.width` high, its upper edge
+    /// `offset` below the box's lower edge, and runs from the box's left edge
+    /// to `stroke.width` past its right edge, in both directions of writing.
     Underline,
 }
 

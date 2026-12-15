@@ -2302,6 +2302,17 @@
           80.0,
           30.0
         ],
+        "focus": {
+          "kind": "underline",
+          "stroke": {
+            "width": 1.0,
+            "color": "#f67400"
+          },
+          "inner_stroke": "none",
+          "offset": 2.0,
+          "corners": null,
+          "trigger": "keyboard_only"
+        },
         "transition": {
           "duration_ms": 0,
           "delay_ms": 0,
@@ -2738,6 +2749,7 @@
     "icon_size": 16.0,
     "icon_room": 2.0,
     "sort_arrow_gap": 4.0,
+    "header_align": "center",
     "container": {
       "exclusive": [
         [
@@ -3181,8 +3193,11 @@
   },
   "sidebar": {
     "origin": "native",
-    "item_gap": null,
+    "item_gap": 0.0,
     "width": 300.0,
+    "icon_inset": 4.0,
+    "icon_text_gap": 7.0,
+    "icon_room": 2.0,
     "container": {
       "base": {
         "fill": "#232629",
@@ -3193,7 +3208,7 @@
           },
           "right": {
             "width": 1.0,
-            "paint": "#6d3b0e"
+            "paint": "#575b5f"
           },
           "bottom": {
             "width": 0.0,
@@ -3205,62 +3220,23 @@
           }
         },
         "focus": "none"
-      },
-      "rules": [
-        {
-          "states": [
-            "focused"
-          ],
-          "container": {
-            "stroke": {
-              "top": {
-                "width": 0.0,
-                "paint": "none"
-              },
-              "right": {
-                "width": 1.0,
-                "paint": "#f67400"
-              },
-              "bottom": {
-                "width": 0.0,
-                "paint": "none"
-              },
-              "left": {
-                "width": 0.0,
-                "paint": "none"
-              }
-            }
-          }
-        },
-        {
-          "states": [
-            "focus_within"
-          ],
-          "container": {
-            "stroke": {
-              "top": {
-                "width": 0.0,
-                "paint": "none"
-              },
-              "right": {
-                "width": 1.0,
-                "paint": "#f67400"
-              },
-              "bottom": {
-                "width": 0.0,
-                "paint": "none"
-              },
-              "left": {
-                "width": 0.0,
-                "paint": "none"
-              }
-            }
-          }
-        }
-      ]
+      }
     },
     "item": {
       "base": {
+        "corners": 5.0,
+        "padding": {
+          "top": 2.0,
+          "right": 5.0,
+          "bottom": 2.0,
+          "left": 5.0
+        },
+        "margin": {
+          "top": 1.0,
+          "right": 1.0,
+          "bottom": 1.0,
+          "left": 1.0
+        },
         "transition": {
           "duration_ms": 0,
           "delay_ms": 0,
@@ -3273,7 +3249,8 @@
             "hover"
           ],
           "item": {
-            "fill": "#f674004d"
+            "fill": "#f674004d",
+            "corners": 5.0
           }
         },
         {
@@ -3281,7 +3258,8 @@
             "pressed"
           ],
           "item": {
-            "fill": "#f674004d"
+            "fill": "#f674004d",
+            "corners": 5.0
           }
         },
         {
@@ -3314,10 +3292,132 @@
         },
         {
           "states": [
+            "hover",
+            "unfocused_view"
+          ],
+          "item": {
+            "fill": "#6d3b0e4d",
+            "corners": 5.0
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "unfocused_view"
+          ],
+          "item": {
+            "fill": "#6d3b0e4d",
+            "corners": 5.0
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "unfocused_view"
+          ],
+          "not_states": [
             "selected"
           ],
           "item": {
-            "fill": "#f67400"
+            "stroke": {
+              "width": 1.0,
+              "color": "#6d3b0ecc"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "unfocused_view"
+          ],
+          "not_states": [
+            "selected"
+          ],
+          "item": {
+            "stroke": {
+              "width": 1.0,
+              "color": "#6d3b0ecc"
+            }
+          }
+        },
+        {
+          "states": [
+            "selected"
+          ],
+          "item": {
+            "fill": "#f67400",
+            "stroke": {
+              "width": 1.0,
+              "color": "#f67400"
+            },
+            "corners": 5.0
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "selected"
+          ],
+          "item": {
+            "fill": "#ff8010",
+            "stroke": {
+              "width": 1.0,
+              "color": "#ff8010"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "selected"
+          ],
+          "item": {
+            "fill": "#ff8010",
+            "stroke": {
+              "width": 1.0,
+              "color": "#ff8010"
+            }
+          }
+        },
+        {
+          "states": [
+            "unfocused_view",
+            "selected"
+          ],
+          "item": {
+            "fill": "#6d3b0e",
+            "stroke": {
+              "width": 1.0,
+              "color": "#6d3b0e"
+            }
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "unfocused_view",
+            "selected"
+          ],
+          "item": {
+            "fill": "#78410f",
+            "stroke": {
+              "width": 1.0,
+              "color": "#78410f"
+            }
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "unfocused_view",
+            "selected"
+          ],
+          "item": {
+            "fill": "#78410f",
+            "stroke": {
+              "width": 1.0,
+              "color": "#78410f"
+            }
           }
         }
       ]
@@ -3357,11 +3457,22 @@
           "item_label": {
             "color": "#fcfcfc"
           }
+        },
+        {
+          "states": [
+            "unfocused_view",
+            "selected"
+          ],
+          "item_label": {
+            "color": "#eff0f1"
+          }
         }
       ]
     },
     "item_icon": {
-      "base": {}
+      "base": {
+        "size": 16.0
+      }
     },
     "section_header": {
       "base": {}
@@ -3588,6 +3699,16 @@
       "left": 3.0
     },
     "max_rows": 10,
+    "swatch": {
+      "field_inset": {
+        "top": 0.0,
+        "right": -1.0,
+        "bottom": 0.0,
+        "left": 0.0
+      },
+      "row_inset": 3.0,
+      "radius": 2.0
+    },
     "field": {
       "exclusive": [
         [

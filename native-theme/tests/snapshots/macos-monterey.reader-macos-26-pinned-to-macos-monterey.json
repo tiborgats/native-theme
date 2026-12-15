@@ -1621,6 +1621,7 @@
     "icon_size": null,
     "icon_room": null,
     "sort_arrow_gap": null,
+    "header_align": null,
     "container": {
       "base": {
         "fill": "#ffffff",
@@ -1762,6 +1763,9 @@
     "origin": "native",
     "item_gap": null,
     "width": null,
+    "icon_inset": null,
+    "icon_text_gap": null,
+    "icon_room": null,
     "container": {
       "base": {
         "fill": "#f6f6f6",
@@ -2073,6 +2077,7 @@
     "disabled_opacity": 1.0,
     "row_padding": null,
     "max_rows": null,
+    "swatch": null,
     "field": {
       "base": {
         "fill": "#ffffff",
