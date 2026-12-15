@@ -3909,6 +3909,75 @@ fn an_explicit_accent_is_laid_into_the_scheme_s_own_file() {
     );
 }
 
+/// An accent the scheme's file took is laid once, over the file's untinted View set
+/// (colorsapplicator.h `accentBackground` over the file's View BackgroundNormal, kde-more.md K156):
+/// with `TintFactor` 0.5, #e06030 at 0.7 over #faf0e6 is the selection, #e78b66 in the kernel's
+/// 8 bits (231.8, 139.2, 102.6), not the accent laid again over the tinted View set.
+#[test]
+fn a_tinted_file_s_accent_is_laid_once_over_the_untinted_view() {
+    let accent = hex(0xe06030);
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(SystemOverrides {
+            color_schemes: vec![((Scheme::Light, Contrast::Normal), unlike_breeze())],
+            kde_scheme_files: vec![(
+                Scheme::Light,
+                KdeSchemeFile::new(unlike_breeze(), Some(0.5), false),
+            )],
+            scheme: Some(Scheme::Light),
+            ..SystemOverrides::default()
+        })
+        .with_accent(accent)
+        .resolve(&ThemeContext::light());
+    let mut untinted = LIGHT;
+    lay_system_over(&mut untinted, &unlike_breeze());
+    lay_accent_over(&mut untinted, accent);
+    assert_eq!(untinted.selection_background, hex(0xe78b66));
+    assert_eq!(theme.colors.selection.background, hex(0xe78b66));
+}
+
+/// S §3.2 under an explicit accent: a background window takes the Inactive effects over the
+/// colours the accent wrote, as KColorScheme builds the Inactive group from what Plasma wrote
+/// into kdeglobals, so the effects are not undone by the accent.
+#[test]
+fn a_background_window_takes_the_effects_over_the_explicit_accent() {
+    let accent = hex(0xe06030);
+    let effects = KdeStateEffects::new(
+        true,
+        KdeIntensityEffect::Shade,
+        0.1,
+        KdeColorEffect::Desaturate,
+        0.5,
+        hex(0x707070),
+        KdeContrastEffect::Fade,
+        0.2,
+    );
+    let mut os = unlike_breeze();
+    os.kde_effects = os
+        .kde_effects
+        .map(|e| KdeColorEffects::new(Some(effects), e.disabled, e.change_selection_color));
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(SystemOverrides {
+            color_schemes: vec![((Scheme::Light, Contrast::Normal), os.clone())],
+            scheme: Some(Scheme::Light),
+            ..SystemOverrides::default()
+        })
+        .with_accent(accent)
+        .resolve(&ThemeContext::light().with_window_active(false));
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &os);
+    lay_accent_over(&mut c, accent);
+    let selection = c.selection_background;
+    let effected = eight_bit(kde_effects(
+        rgba(selection),
+        rgba(selection),
+        KdeGroup::Inactive,
+        KdeRoleKind::Background,
+        &effects,
+    ));
+    assert_ne!(effected, selection);
+    assert_eq!(theme.colors.selection.background, effected);
+}
+
 /// kde-more.md K158: where KWin takes the title bars from `[WM]`, Plasma writes there, with the
 /// file's `TintFactor`, the Window set's background tinted by it, the same colour the tint gives
 /// the Window set; with an accent-coloured title bar, the accent over the Window set's background,

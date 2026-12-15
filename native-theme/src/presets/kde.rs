@@ -4692,6 +4692,22 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         .or_else(|| system.and_then(|s| s.colors_for(ctx.scheme, ctx.contrast)));
     if let Some(os) = os {
         lay_system_over(&mut scheme_colors, os);
+    }
+    if let Some(system) = system {
+        scheme_colors.tools_area_drawn = tools_area_drawn(system);
+    }
+    let palette = inputs.palette;
+    // An accent the scheme's file took is laid in already, over the file's untinted View set
+    // (colorsapplicator.h `accentBackground`, kde-more.md K156); laid again it would be laid over
+    // the tinted one. Layer 3 lies under a background window's effects, as KColorScheme builds
+    // the Inactive group from the colours Plasma wrote (kcolorscheme.cpp `initFromConfig` at
+    // kcolorscheme v6.33.0).
+    lay_layer_3_over(
+        &mut scheme_colors,
+        palette,
+        accent.filter(|_| under_accent.is_none()),
+    );
+    if let Some(os) = os {
         let inactive = os
             .kde_effects
             .and_then(|e| e.inactive)
@@ -4700,11 +4716,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             lay_inactive_effects_over(&mut scheme_colors, &effects, os.kde_title_bars_from_wm);
         }
     }
-    if let Some(system) = system {
-        scheme_colors.tools_area_drawn = tools_area_drawn(system);
-    }
-    let palette = inputs.palette;
-    lay_layer_3_over(&mut scheme_colors, palette, accent);
     let c = &scheme_colors;
     // Layer 3 restates the accent, the focus ring and the text selection.
     let below_layer_3 = palette.is_none() && accent.is_none();
