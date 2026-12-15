@@ -725,7 +725,7 @@ tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
 
 [widgets.input]
-step_column = [1.0, 16.0]
+step_column = [1.0, 16.0, 18.0]
 
 [[widgets.input.rules]]
 states = ["hover"]
@@ -869,7 +869,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Some(TooltipCharTime::new(50, 80))
     );
 
-    assert_eq!(resolved.input.step_column, Some([1.0, 16.0]));
+    assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
     assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
     assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
 
@@ -1131,8 +1131,12 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.menu.check_column[1]",
         ),
         (
-            "[widgets.input]\nstep_column = [-2.0, 20.0]",
+            "[widgets.input]\nstep_column = [-2.0, 20.0, 20.0]",
             "widgets.input.step_column[0]",
+        ),
+        (
+            "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
+            "widgets.input.step_column[2]",
         ),
         (
             "[widgets.spinner]\nicon_sizes = [16.0, 22.0, 22.0]",

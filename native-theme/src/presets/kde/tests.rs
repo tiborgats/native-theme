@@ -3308,7 +3308,8 @@ fn an_editable_combo_box_s_arrow_is_breeze_s() {
 /// kde-more.md K46, K161 (measured): a spin box's arrows are #444749 / #d9dada at rest and with
 /// the focus, #3daee9 with the pointer on one or pressed, the disabled #b5b6b7 / #555658 at the
 /// bound and in a disabled spin box, the pointer on it or not; 10 in size with Breeze's 1 px pen,
-/// in one column of 20 whose right edge is 2 from the field's. A text area has no step buttons.
+/// in one column 20 wide and 20 high whose right edge is 2 from the field's. A text area has no
+/// step buttons.
 #[test]
 fn a_spin_box_s_arrows_are_breeze_s() {
     for (theme, rest, disabled) in both_schemes()
@@ -3334,7 +3335,7 @@ fn a_spin_box_s_arrows_are_breeze_s() {
         ] {
             assert_eq!(arrow(state).color, hex(disabled), "{state:?}");
         }
-        assert_eq!(theme.input.step_column, Some([2.0, 20.0]));
+        assert_eq!(theme.input.step_column, Some([2.0, 20.0, 20.0]));
         assert_eq!(theme.text_area.step_column, None);
         assert!(
             theme

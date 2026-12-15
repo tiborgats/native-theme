@@ -1078,7 +1078,7 @@ widget_patch! {
             step_arrow: IconPatch,
         }
         set {}
-        opt { disabled_opacity: f32 => unit, step_column: [f32; 2] => sizes }
+        opt { disabled_opacity: f32 => unit, step_column: [f32; 3] => sizes }
     }
 }
 
@@ -2955,8 +2955,8 @@ pub(crate) mod check {
             .try_for_each(|(index, number)| check(&format!("{path}[{index}]"), number))
     }
 
-    /// A pair of sizes.
-    pub(super) fn sizes(path: &str, value: &[f32; 2]) -> Result<(), Error> {
+    /// A fixed number of sizes.
+    pub(super) fn sizes<const N: usize>(path: &str, value: &[f32; N]) -> Result<(), Error> {
         each(path, value, size)
     }
 

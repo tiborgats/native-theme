@@ -809,6 +809,7 @@
     "disabled_opacity": 1.0,
     "step_column": [
       2.0,
+      20.0,
       20.0
     ],
     "field": {
