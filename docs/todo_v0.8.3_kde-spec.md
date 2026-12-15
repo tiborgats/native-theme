@@ -152,7 +152,9 @@ edge, and the room added before the icon or text of every item; KDE `[6, 19]` (K
 ### 2.5 Motion
 
 Most fields exist (`MotionTokens`, `PartStyle::transition`, `UiTimings`, `DialogWidget::entrance`) and no
-preset fills them. `kde-breeze` states:
+preset fills them. A `Timing::Spring` is read in real time and ends at `duration_ms`, as its doc states; no connector
+computes a settling time (decided 2026-12-15: the theme states as `duration_ms` the time its platform ends the spring,
+libadwaita's `estimated-duration`; no epsilon of our own, every theme bounded, one rule in the three connectors). `kde-breeze` states:
 
 | field | value | row |
 |---|---|---|
