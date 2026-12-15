@@ -163,6 +163,66 @@ fn field_glyphs_take_the_themes_colours(base: &mut TestAppContext) {
     }
 }
 
+/// *Open* 12's trial: a masked field draws no decoration (gpui-base), so
+/// its whole text takes `colors.text_selection.foreground` while all of it
+/// is selected, under kde-breeze light (in dark the two colours are one);
+/// with a part of it selected every bullet keeps `input.text`'s colour.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_password_all_selected_takes_the_selected_colour(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let cx = &mut app;
+    let ctx = ThemeContext::light();
+    let r = preset_resolved(Preset::KdeBreeze, &ctx);
+    let text = stated(&r.input.text(WidgetState::NONE), "input.text(NONE).color");
+    let selected = crate::hsla(r.colors.text_selection.foreground);
+    assert!(
+        !same(text, selected),
+        "the text's colour is the selected text's, so the trial proves nothing"
+    );
+    let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ctx)),
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("password-state", cx, |window, cx| {
+                InputState::new(window, cx)
+                    .masked(true)
+                    .default_value("secret")
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            div()
+                .debug_selector(|| FIELD.into())
+                .child(TextField::input(&state, Input::new(&state)))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let state = held.borrow().clone();
+    let Some(state) = state else {
+        panic!("the field was not built");
+    };
+    all_in(cx, text, "at rest");
+    cx.update(|window, cx| {
+        state.update(cx, |s, cx| {
+            s.focus(window, cx);
+            s.select_all(window, cx);
+        })
+    });
+    redraw(cx);
+    redraw(cx);
+    all_in(cx, selected, "all selected");
+    cx.update(|_, cx| state.update(cx, |s, cx| s.set_selected_range(1..3, cx)));
+    redraw(cx);
+    redraw(cx);
+    all_in(cx, text, "a part selected");
+}
+
 /// The ring round a focused field: where the theme gives the focused field
 /// a ring (`input.field(FOCUSED)`'s own, else the global one), drawn for a
 /// focus that followed a key, and for one that followed a click unless its
@@ -366,10 +426,11 @@ fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
     }
 }
 
-/// A number field 84 wide and 32 high under kde-breeze: `input.step_column`
-/// places one column of the two step buttons (K161: 20 wide, each 10 high,
-/// up above down, its right edge 2 from the field's outer edge), centred
-/// down the field.
+/// A number field 84 wide under kde-breeze, in a box 32 high:
+/// `input.step_column` places one column of the two step buttons (K161: 20
+/// wide, each 10 high, up above down, its right edge 2 from the field's
+/// outer edge), centred down the field, which `geometry::input` makes
+/// `input.field(NONE).min_size[1]` high.
 #[gpui::test]
 fn the_step_column_stands_where_input_step_column_places_it(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -397,7 +458,13 @@ fn the_step_column_stands_where_input_step_column_places_it(cx: &mut TestAppCont
         }),
     );
     redraw(cx);
-    let field = bounds(cx, FIELD);
+    let outer = bounds(cx, FIELD);
+    let height = r.input.field(WidgetState::NONE).min_size[1].map(px);
+    assert!(height.is_some(), "kde-breeze states the field's height");
+    let field = gpui::Bounds::new(
+        outer.origin,
+        gpui::size(outer.size.width, height.unwrap_or_default()),
+    );
     let (up, down) = (bounds(cx, "native-step-up"), bounds(cx, "native-step-down"));
     for (b, what) in [(up, "up"), (down, "down")] {
         assert_eq!(b.size.width, px(20.), "{what}: 20 wide: {b:?}");
@@ -414,6 +481,64 @@ fn the_step_column_stands_where_input_step_column_places_it(cx: &mut TestAppCont
         field.bottom() - down.bottom(),
         "centred down the field: {up:?} {down:?} in {field:?}"
     );
+}
+
+/// M9-177 under the connector's number field: no step glyph overflows its
+/// step. Under macos-tahoe, which states no `marks.arrow` and whose field
+/// leaves each step shorter than `icons.sizes.small`, component's chevrons
+/// are a step tall, each inside its step and inside the field.
+#[gpui::test]
+fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    let field = r.input.field(WidgetState::NONE);
+    let step = field.min_size[1]
+        .zip(crate::stroke_width_of(&field))
+        .map(|(height, line)| (height - line - line) / 2.0);
+    assert!(
+        r.marks.arrow.is_none()
+            && r.input.step_column.is_none()
+            && step
+                .zip(r.icons.sizes.small)
+                .is_some_and(|(step, small)| step < small),
+        "macos-tahoe now states an arrow mark or a step column, or a step as tall as a small icon, so this test no longer runs the capped case"
+    );
+    let cx = window_with(
+        cx,
+        Some((Preset::MacosTahoe, ThemeContext::light())),
+        Box::new(|window, cx| {
+            let state = window.use_keyed_state("number-state", cx, |window, cx| {
+                InputState::new(window, cx).default_value("5")
+            });
+            div()
+                .debug_selector(|| FIELD.into())
+                .w(px(120.))
+                .child(TextField::number(&state))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let field = bounds(cx, FIELD);
+    for (button, glyph) in [
+        ("native-step-up", "native-step-up-glyph"),
+        ("native-step-down", "native-step-down-glyph"),
+    ] {
+        let (button, glyph) = (bounds(cx, button), bounds(cx, glyph));
+        let inside = |inner: gpui::Bounds<gpui::Pixels>, outer: gpui::Bounds<gpui::Pixels>| {
+            inner.left() >= outer.left()
+                && inner.right() <= outer.right()
+                && inner.top() >= outer.top()
+                && inner.bottom() <= outer.bottom()
+        };
+        assert!(
+            inside(glyph, button) && inside(glyph, field),
+            "{glyph:?} is not inside its step {button:?} and the field {field:?}"
+        );
+        assert_eq!(
+            Some(glyph.size.height.as_f32()),
+            step,
+            "the glyph is not a step tall: {glyph:?}"
+        );
+    }
 }
 
 /// A spell checker that finds the first word misspelled.

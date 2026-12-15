@@ -12,144 +12,242 @@ use native_theme_gpui::widgets::{
 };
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{RingHomes, ring_stroke_color_of};
-use native_theme_gpui::{fill_of, padding_of, state_fill_of, text_color_of};
+use native_theme_gpui::{fill_of, state_fill_of, text_color_of};
 
 #[cfg(feature = "widgets")]
-use super::{LINE_AT_THE_MULTIPLIER, drawn_font, percent_text, stated};
+use super::{
+    LINE_AT_THE_MULTIPLIER, drawn_font, icon_color_of, percent_text, state_icon_color_of, stated,
+};
 use super::{
     WidgetInfo, chrome::input_background, claim, edge_claim, px_text, state_stroke_color_of,
     stated_claim, stroke_color_of, stroke_width_of,
 };
-use crate::demo::{InputField, NUMBER_STEP_ACTIVE, NUMBER_STEP_HOVER, WaveformKind};
-use crate::support::SampleIcon;
+use crate::demo::{InputField, WaveformKind};
 #[cfg(feature = "widgets")]
 use crate::support::drawn_state_fill;
 
-/// A refined, enabled field's surface, which the showcase draws under the
-/// field (`demo::text_field`), its line `width` wide: `r`'s
-/// `input.field(NONE).fill` framed by that part's stroke, and under the
-/// pointer by `input.field(HOVER).stroke.color` where a rule states it.
-pub fn input_surface(info: WidgetInfo, r: &NtTheme, width: f32) -> WidgetInfo {
-    let info = info
+/// What `widgets::TextField` draws a single-line field with under `r`,
+/// `disabled` or not (`demo::text_field`, `demo::number_input`): its frame,
+/// `input.field` at rest, hovered, focused or disabled, its letters and its
+/// ring. The field's own fill, line and focus line are not drawn.
+#[cfg(feature = "widgets")]
+pub fn framed_field(info: WidgetInfo, r: &NtTheme, disabled: bool) -> WidgetInfo {
+    let width = stroke_width_of(&r.input.field(WidgetState::NONE));
+    let info = if disabled {
+        // The whole field faded by input.disabled_opacity where stated, the
+        // frame by its own opacity too (widgets/text_field.rs, faded_part).
+        let fade = r.input.disabled_opacity;
+        let whole = move |colour: Hsla| match fade {
+            Some(fade) => colour.opacity(fade),
+            None => colour,
+        };
+        let own = r.input.field(WidgetState::DISABLED).opacity;
+        let frame = move |colour: Hsla| whole(colour.opacity(own));
+        let info = info
+            .colors(stated_claim(
+                "fill",
+                "input.field(DISABLED).fill",
+                fill_of(
+                    &r.input.field(WidgetState::DISABLED),
+                    "input.field(DISABLED).fill",
+                )
+                .map(|fill| fill.map(frame)),
+                "showcase",
+            ))
+            .colors(edge_claim(
+                "edge",
+                "input.field(DISABLED).stroke.color",
+                stroke_color_of(&r.input.field(WidgetState::DISABLED)).map(frame),
+                stroke_width_of(&r.input.field(WidgetState::DISABLED)),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "text",
+                "input.text(DISABLED).color",
+                text_color_of(&r.input.text(WidgetState::DISABLED)).map(whole),
+                "showcase",
+            ))
+            .colors(stated_claim(
+                "placeholder",
+                "input.placeholder(DISABLED).color",
+                text_color_of(&r.input.placeholder(WidgetState::DISABLED)).map(whole),
+                "showcase",
+            ));
+        let fade = match fade {
+            Some(fade) => format!("input.disabled_opacity, {}", percent_text(fade)),
+            None => "nothing more: the theme states no input.disabled_opacity".to_string(),
+        };
+        info.config("disabled", format!("input.field(DISABLED)'s look at its own opacity, the whole field faded by {fade}, each colour on its own: gpui has no group opacity, so the text is faded over the faded fill, not the field as one (native-theme-gpui/widgets/text_field.rs, faded_part, Letters::of); the editor halves the alpha of a disabled field's text and placeholder (gpui-base/input/base/element.rs, TextElement::prepaint), so the field hands them at twice their alpha and that is drawn (native-theme-gpui/widgets/text_field.rs, doubled); a prefix or suffix takes that doubled colour too, opaque where the alpha is half or more"))
+    } else {
+        info.colors(stated_claim(
+            "fill",
+            "input.field(NONE).fill",
+            fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill"),
+            "showcase",
+        ))
         .colors(edge_claim(
             "edge",
             "input.field(NONE).stroke.color",
             stroke_color_of(&r.input.field(WidgetState::NONE)),
-            Some(width),
+            width,
             "showcase",
         ))
         .colors(edge_claim(
             "hovered edge",
             "input.field(HOVER).stroke.color",
             state_stroke_color_of(&r.input.field(WidgetState::HOVER)),
-            Some(width),
+            width,
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "focused edge",
+            "input.field(FOCUSED).stroke.color",
+            state_stroke_color_of(&r.input.field(WidgetState::FOCUSED)),
+            width,
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "input.text(NONE).color",
+            text_color_of(&r.input.text(WidgetState::NONE)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "placeholder",
+            "input.placeholder(NONE).color",
+            text_color_of(&r.input.placeholder(WidgetState::NONE)),
+            "showcase",
+        ))
+    };
+    let info = info
+        .color(claim(
+            "selected text",
+            "colors.text_selection.foreground",
+            stated(r.colors.text_selection.foreground),
+            "showcase",
+        ))
+        .color(claim(
+            "caret",
+            "colors.caret",
+            stated(r.colors.caret),
             "showcase",
         ));
-    let info = match super::state_stroke_unmapped(
-        &r.input.field(WidgetState::HOVER),
-        "input.field(HOVER).stroke",
-        "hover",
-        "the field keeps its edge at rest under the pointer (demo::FieldSurface)",
-    ) {
-        Some(text) => info.config("hovered edge", text),
-        None => info,
-    };
-    let unstroked = matches!(
-        r.input.field(WidgetState::NONE).stroke.prevailing(),
-        Stroke::None
+    let info = no_edge(
+        framed(info, "input.field"),
+        &r.input.field(WidgetState::NONE),
+        "input.field",
     );
-    let info = super::own_ring_not_drawn(
-        info,
-        &r.input.field(WidgetState::FOCUSED),
-        "input.field(FOCUSED).focus",
-        false,
-    );
-    surface(info, width, unstroked, "input")
+    if disabled {
+        info
+    } else {
+        focus_ring(
+            info,
+            r,
+            RingControl::Field,
+            "field",
+            &r.input.field(WidgetState::FOCUSED),
+            "field",
+            RingHomes::INPUT,
+        )
+    }
 }
 
-/// A text area's surface, which the showcase draws under it
-/// (`demo::textarea`, `demo::rows_textarea`), its line `width` wide:
-/// [`input_surface`]'s, of the text area's own field,
-/// `text_area.field(NONE)` and `text_area.field(HOVER)`.
-pub fn text_area_surface(info: WidgetInfo, r: &NtTheme, width: f32) -> WidgetInfo {
+/// What `widgets::TextField::area` draws a text area with under `r`
+/// (`demo::textarea`, `demo::rows_textarea`): [`framed_field`]'s, of the
+/// text area's own parts, `text_area.field`, `text_area.text` and
+/// `text_area.placeholder`.
+#[cfg(feature = "widgets")]
+pub fn framed_area(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    let width = stroke_width_of(&r.text_area.field(WidgetState::NONE));
     let info = info
+        .colors(stated_claim(
+            "fill",
+            "text_area.field(NONE).fill",
+            fill_of(
+                &r.text_area.field(WidgetState::NONE),
+                "text_area.field(NONE).fill",
+            ),
+            "showcase",
+        ))
         .colors(edge_claim(
             "edge",
             "text_area.field(NONE).stroke.color",
             stroke_color_of(&r.text_area.field(WidgetState::NONE)),
-            Some(width),
+            width,
             "showcase",
         ))
         .colors(edge_claim(
             "hovered edge",
             "text_area.field(HOVER).stroke.color",
             state_stroke_color_of(&r.text_area.field(WidgetState::HOVER)),
-            Some(width),
+            width,
+            "showcase",
+        ))
+        .colors(edge_claim(
+            "focused edge",
+            "text_area.field(FOCUSED).stroke.color",
+            state_stroke_color_of(&r.text_area.field(WidgetState::FOCUSED)),
+            width,
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "text",
+            "text_area.text(NONE).color",
+            text_color_of(&r.text_area.text(WidgetState::NONE)),
+            "showcase",
+        ))
+        .color(claim(
+            "selected text",
+            "colors.text_selection.foreground",
+            stated(r.colors.text_selection.foreground),
+            "showcase",
+        ))
+        .color(claim(
+            "caret",
+            "colors.caret",
+            stated(r.colors.caret),
             "showcase",
         ));
-    let info = match super::state_stroke_unmapped(
-        &r.text_area.field(WidgetState::HOVER),
-        "text_area.field(HOVER).stroke",
-        "hover",
-        "the field keeps its edge at rest under the pointer (demo::FieldSurface)",
-    ) {
-        Some(text) => info.config("hovered edge", text),
-        None => info,
-    };
-    let unstroked = matches!(
-        r.text_area.field(WidgetState::NONE).stroke.prevailing(),
-        Stroke::None
+    let info = no_edge(
+        framed(info, "text_area.field"),
+        &r.text_area.field(WidgetState::NONE),
+        "text_area.field",
     );
-    surface(info, width, unstroked, "text_area")
+    focus_ring(
+        info,
+        r,
+        RingControl::Field,
+        "field",
+        &r.text_area.field(WidgetState::FOCUSED),
+        "field",
+        RingHomes::TEXT_AREA,
+    )
 }
 
-/// The surface line of a field of `widget` (`input` or `text_area`) over
-/// its surface, stroked `width` wide, `unstroked` where its stroke is
-/// stated as none. A 0 width draws no edge in either state, and the line
-/// then names none.
-fn surface(info: WidgetInfo, width: f32, unstroked: bool, widget: &str) -> WidgetInfo {
-    let why = if unstroked {
-        format!("{widget}.field(NONE).stroke is none")
-    } else {
-        format!("{widget}.field(NONE).stroke.width is 0")
-    };
-    let info = if width > 0.0 {
-        info
-    } else {
-        info.config("edge", format!("none: {why}"))
-    };
-    // The frame is named only where one is stroked.
-    let fill = if width > 0.0 {
-        format!(
-            "{widget}.field(NONE).fill framed by its stroke, and under the pointer by {widget}.field(HOVER).stroke.color, where a rule states it"
-        )
-    } else {
-        format!("{widget}.field(NONE).fill, unframed in every state ({why})")
-    };
-    info.config("surface", format!("{fill}, drawn by the showcase under the field, which it leaves without a fill or an edge of its own: Input is Styled only and its root's one state is focused (input/input.rs, Input::render), where its own border in ring still shows over the surface"))
+/// The "edge" line of a framed field whose part at rest, `rest`, of `home`,
+/// draws no line, its stroke stated as none or 0 wide; `info` itself where
+/// it draws one.
+#[cfg(feature = "widgets")]
+fn no_edge(info: WidgetInfo, rest: &native_theme::PartStyle, home: &str) -> WidgetInfo {
+    match stroke_width_of(rest) {
+        Some(width) if width <= 0.0 => {
+            if matches!(rest.stroke.prevailing(), Stroke::None) {
+                info.config("edge", format!("none: {home}(NONE).stroke is none"))
+            } else {
+                info.config("edge", format!("none: {home}(NONE).stroke.width is 0"))
+            }
+        }
+        _ => info,
+    }
 }
 
-/// `info` of a disabled field over its surface (`demo::faded_surface`),
-/// edged by `r`'s `input.field(NONE)` stroke and faded with it by `fade`,
-/// the opacity `geometry::input_fill` gives the surface.
-pub fn disabled_input_surface(info: WidgetInfo, r: &NtTheme, fade: Option<f32>) -> WidgetInfo {
-    let edge = edge_claim(
-        "edge, faded with the field by input.disabled_opacity",
-        "input.field(NONE).stroke.color",
-        stroke_color_of(&r.input.field(WidgetState::NONE)),
-        stroke_width_of(&r.input.field(WidgetState::NONE)),
-        "showcase",
-    );
-    let faded = edge.map(|c| match fade {
-        Some(fade) => super::ColorClaim {
-            value: c.value.opacity(fade),
-            ..c
-        },
-        None => c,
-    });
-    info.colors(faded)
-    .instance("disabled text", "input.text(DISABLED).color, which geometry::input_fill gives a disabled field's root in place of geometry::input's input.text(NONE).color, at half its alpha: the editor halves the alpha of a disabled field's text whatever its colour (gpui-base/input/base/element.rs, prepaint)")
-        .config("surface", "geometry::input_fill's fill inside input.field(NONE)'s stroke, none where it is none or 0 wide, drawn by the showcase under the field, which it leaves without a fill or an edge of its own, the whole faded by input.disabled_opacity: gpui fades each quad on its own (gpui/window.rs, paint_quad) and draws a quad's border over its own fill (gpui_renderer_wgpu shaders.wgsl, fs_quad), so a fill under the line would show through the faded line")
+/// The lines every field `widgets::TextField` frames shares, its part
+/// `home`.
+#[cfg(feature = "widgets")]
+fn framed(info: WidgetInfo, home: &str) -> WidgetInfo {
+    info.config("drawn by", "native_theme_gpui::widgets::TextField, a layer round gpui-component's field: the field is drawn without its own fill, line or focus line (bordered(false), focus_bordered(false)), and the layer's frame and ring go round it (native-theme-gpui/widgets/text_field.rs)")
+        .config("frame", format!("{home} at rest, focused or disabled, each with its hovered and pressed look, as the theme states it: fill, line and shadows (native-theme-gpui/widgets/frame.rs, PartFrame::answering)"))
+        .config("letters", "the editor's style set once more after the field's render: the placeholder in the part's placeholder colour, the caret in colors.caret, a misspelled word's wave in colors.spelling_error where stated; the selected text one decoration over the selection in colors.text_selection.foreground (native-theme-gpui/widgets/text_field.rs, Letters)")
 }
 
 /// What a field takes of the installed 0.8.0 theme, for its info.
@@ -160,43 +258,37 @@ pub struct FieldTaken {
     /// on a text area.
     pub builder: bool,
     /// It takes the theme's fill: `geometry::input_fill`'s on a refined
-    /// field, its surface's on a text area.
+    /// field, its frame's where it is framed.
     pub fill: bool,
-    /// The showcase draws its surface under it, leaving it without a fill
-    /// or an edge colour of its own (`demo::input_surface`,
-    /// `demo::faded_surface`).
-    pub surface: bool,
+    /// `widgets::TextField` draws it, its frame, letters and ring the
+    /// theme's ([`framed_field`], [`framed_area`]; `demo::framed`).
+    pub framed: bool,
 }
 
 /// A single-line `Input` taking the refinement `field` names, with what it
 /// takes of the installed 0.8.0 theme, `taken`: a `Refined` field
-/// `geometry::input` and `geometry::input_fill`, over the surface the
-/// showcase draws under it where both apply, a `HeightOnly` one
-/// `geometry::input_height`. Its geometry lines are recorded where
-/// `demo::text_field` applies the builders.
+/// `geometry::input`, framed by `widgets::TextField` where that applies
+/// ([`framed_field`] then says what it draws), else `geometry::input_fill`;
+/// a `HeightOnly` one `geometry::input_height`. Its geometry lines are
+/// recorded where `demo::text_field` applies the builders.
 pub fn input(t: &Theme, field: InputField, taken: FieldTaken) -> WidgetInfo {
     let info = WidgetInfo::new("Input");
     let info = match field {
+        InputField::Refined if taken.framed => return info,
         InputField::Refined => info,
         InputField::HeightOnly => info.variant("control height only"),
     };
     // geometry::input_fill gives a refined field the platform's fill, in
     // place of upstream's (input/input.rs:800, then :808); its geometry line
-    // names the fields. Where the showcase draws the field's surface, it
-    // leaves the field without a fill or an edge colour of its own
-    // (demo::text_field), and the surface's info claims the edge.
+    // names the fields.
     let styled = taken.builder;
     let filled = taken.fill;
-    let info = if taken.surface {
-        info
-    } else {
-        info.color(claim(
-            "border",
-            "input",
-            t.input,
-            "gpui-component/input/input.rs:950",
-        ))
-    };
+    let info = info.color(claim(
+        "border",
+        "input",
+        t.input,
+        "gpui-component/input/input.rs:950",
+    ));
     let info = if filled {
         info
     } else {
@@ -278,52 +370,53 @@ pub fn input(t: &Theme, field: InputField, taken: FieldTaken) -> WidgetInfo {
 }
 
 /// A `Textarea`, with what it takes of the installed 0.8.0 theme, `taken`:
-/// `geometry::text_area`, and the surface of its own field it is drawn over
-/// (`demo::text_area_surface`). Its geometry line is recorded where
-/// `demo::surfaced_textarea` applies the builder, and its surface's lines
-/// where it draws the surface.
+/// `geometry::text_area`, and the frame `widgets::TextField::area` draws
+/// round it where that applies ([`framed_area`] then says what it draws).
+/// Its geometry line is recorded where `demo::framed_textarea` applies the
+/// builder.
 pub fn textarea(t: &Theme, taken: FieldTaken) -> WidgetInfo {
     let info = WidgetInfo::new("Textarea");
     // geometry::text_area letters the field in input.text(NONE).color, over
     // the foreground Input sets on its root before refine_style (a Textarea
     // renders as an Input, input/textarea.rs:221;
-    // gpui-component/input/input.rs:957): its geometry line names it. A field
-    // over the showcase's surface has no fill or edge colour of its own, and
-    // the surface's info claims the edge.
-    let info = if taken.fill {
+    // gpui-component/input/input.rs:957): its geometry line names it. A
+    // framed field has no fill or edge colour of its own.
+    let info = if taken.framed {
         info
     } else {
-        info.color(input_background(t))
+        let info = info
+            .color(input_background(t))
+            .color(claim(
+                "border",
+                "input",
+                t.input,
+                "gpui-component/input/input.rs:950",
+            ))
+            .color(claim(
+                "focused border",
+                "ring",
+                t.ring,
+                "gpui-component/input/input.rs:929",
+            ));
+        if taken.builder {
+            info
+        } else {
+            info.color(claim(
+                "text",
+                "foreground",
+                t.foreground,
+                "gpui-component/input/input.rs:957",
+            ))
+        }
     };
-    let info = if taken.builder {
-        info
+    let padding = if taken.builder {
+        "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29): upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::XSmall's 4 across and 0 down here (input/textarea.rs, Textarea::with_size), and geometry::text_area pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's"
     } else {
-        info.color(claim(
-            "text",
-            "foreground",
-            t.foreground,
-            "gpui-component/input/input.rs:957",
-        ))
+        "upstream's own, Size::Medium's 10 across and 8 down on the editor (input/input.rs, Input::render; sizing.rs, input_px and input_py)"
     };
-    let info = if taken.surface {
-        info
-    } else {
-        info.color(claim(
-            "border",
-            "input",
-            t.input,
-            "gpui-component/input/input.rs:950",
-        ))
-    };
-    info.color(claim(
-            "focused border",
-            "ring",
-            t.ring,
-            "gpui-component/input/input.rs:929",
-        ))
-        .instance("row height", "typography.line_height_multiplier times the text size: geometry::text_area carries the platform's line height, which Input applies after its own 1.25rem (input/input.rs, Input::render: line_height then refine_style), and each row is the window's line height (gpui-base/input/base/element.rs, TextElement::request_layout)")
+    info.instance("row height", "text_area.text(NONE)'s stated line where the theme states one, else typography.line_height_multiplier times the text size: geometry::text_area carries it, which Input applies after its own 1.25rem (input/input.rs, Input::render: line_height then refine_style), and each row is the window's line height (gpui-base/input/base/element.rs, TextElement::request_layout)")
         .instance("height", "the showcase's own 90px, set after geometry::text_area, which sets none")
-        .instance("padding", "the sides text_area.field(NONE) states, the multi-line field's own padding (docs/platform-facts.md §2.29), where it reaches: upstream pads a Textarea's editor in render by its Size's input padding (input/input.rs, Input::render; sizing.rs, input_px and input_py), Size::Medium's 10 across and 8 down here; the Size is the one seam (input/textarea.rs, Textarea::with_size), and it moves every side together by a fixed step, so no stated side reaches the editor through it, and geometry::text_area pads the root by the rest of each stated side; a stated side below the editor's stays the editor's, and an unstated side is upstream's")
+        .instance("padding", padding)
         .instance("refinement", "geometry::text_area: input.text(NONE)'s font, and text_area.field(NONE)'s padding, corner radius and stroke width (a Textarea renders as an Input, input/textarea.rs, Textarea::into_input)")
 }
 
@@ -397,8 +490,8 @@ pub fn input_groups(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
 /// applies the builder. `unstated` is the home an installed 0.8.0 theme
 /// leaves without a value gpui can take, which the field the showcase draws
 /// in its place needs (`demo::number_input`); `None` where no 0.8.0 theme
-/// is installed.
-pub fn number_input(t: &Theme, unstated: Option<&str>) -> WidgetInfo {
+/// is installed. `bounded`: the field's state has a minimum it opens at.
+pub fn number_input(t: &Theme, unstated: Option<&str>, bounded: bool) -> WidgetInfo {
     let info = match unstated {
         Some(home) => WidgetInfo::new("NumberInput").config("drawn", format!("by gpui-component: the theme states no value gpui can take at {home}, which the field the showcase draws needs")),
         None => WidgetInfo::new("NumberInput"),
@@ -422,257 +515,86 @@ pub fn number_input(t: &Theme, unstated: Option<&str>) -> WidgetInfo {
         .instance("padding", "none from geometry::input: the showcase leaves out its padding sides, because the refinement lands on the frame round the buttons (input/number_input.rs, NumberInput::render) and the Input inside it keeps upstream's own padding")
         .not_themeable("step buttons", "hardcoded +/- icons; the Size enum sets their min width (input/number_input.rs, NumberInput::render: min_w_6 / min_w_8), not the field's height")
         .not_themeable("own icons", super::own_icons("Minus and Plus on its step buttons (input/number_input.rs, NumberInput)"))
-        .instance("bounds", NUMBER_BOUNDS)
+        .instance("bounds", if bounded { AT_ITS_MINIMUM } else { UNBOUNDED })
 }
 
-/// What a number field does at a bound, and that the showcase's two number
-/// samples state none.
-const NUMBER_BOUNDS: &str = "none: a field given a min or a max disables its step button at that bound (gpui-base/number_input.rs, is_number_step_at_bound), and the showcase's two number samples state no bounds";
+/// What a number field does at a bound, and that this sample states none.
+const UNBOUNDED: &str = "none: a field given a min or a max disables its step button at that bound (gpui-base/number_input.rs, is_number_step_at_bound), and this sample states none";
 
-/// The size of the Number input's step glyphs under a native theme
-/// (M9-177): `icons.sizes.small`, or where a step is shorter, the step's
-/// height, so no glyph overflows its step. The steps share the field's
-/// stated height inside its edge (`geometry::input`:
-/// `input.field(NONE).min_size[1]` and its stroke width).
-/// `demo::number_input` draws the glyphs at [`StepGlyph::side`] and
-/// [`native_number_input`] says so.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct StepGlyph {
-    /// `icons.sizes.small`.
-    pub(crate) small: f32,
-    /// A step's height: half `input.field(NONE).min_size[1]` inside the
-    /// frame's two edges.
-    pub(crate) step: f32,
-}
+/// A number field whose state's minimum, 0, is the value it opens at.
+const AT_ITS_MINIMUM: &str = "a minimum of 0, the value it opens at: gpui-base disables the decrement while the value is at it (gpui-base/number_input.rs, is_number_step_at_bound), and the button's own disabled style letters it";
 
-impl StepGlyph {
-    /// The glyphs' sizes under `r`, or the home `r` leaves without a value
-    /// they need.
-    pub(crate) fn of(r: &NtTheme) -> Result<Self, &'static str> {
-        let field = r.input.field(WidgetState::NONE);
-        let height = field.min_size[1].ok_or("input.field(NONE).min_size[1]")?;
-        let line = stroke_width_of(&field).ok_or("input.field(NONE).stroke.width")?;
-        Ok(Self {
-            small: r.icons.sizes.small.ok_or("icons.sizes.small")?,
-            step: (height - line - line).max(0.0) / 2.0,
-        })
-    }
-
-    /// The side each glyph is drawn at.
-    pub(crate) fn side(self) -> f32 {
-        self.small.min(self.step)
-    }
-
-    /// Whether the glyphs are at `icons.sizes.small`
-    /// (`geometry::icon_size_small`), a step being at least that tall.
-    pub(crate) fn at_icon_size_small(self) -> bool {
-        self.small <= self.step
-    }
-}
-
-/// The number field the showcase draws as `r`'s `input` states a text
-/// field (`demo::number_input` under a 0.8.0 theme): its own frame round
-/// gpui-base's NumberInput, `focused` or not, its line `width` wide and
-/// rounded by `radius`, its step buttons showing `up` and `down`, of the
-/// chosen icon theme, at `glyph`'s side; focused, where `r` states no
-/// focused edge, edged in `t`'s `ring`, as upstream's (`demo::number_edge`).
-/// Its geometry lines are recorded where `demo::number_input` applies the
-/// builders.
-#[allow(clippy::too_many_arguments)]
-pub fn native_number_input(
-    r: &NtTheme,
-    t: &Theme,
-    focused: bool,
-    up: &SampleIcon,
-    down: &SampleIcon,
-    glyph: StepGlyph,
-    width: f32,
-    radius: f32,
-) -> WidgetInfo {
-    let info = WidgetInfo::new("NumberInput")
-        .variant(if focused {
-            "drawn by the showcase, focused"
-        } else {
-            "drawn by the showcase"
-        })
+/// The number field `widgets::TextField::number` draws under `r`
+/// (`demo::number_input`): [`framed_field`]'s frame, letters and ring, and
+/// its step buttons lettered with `marks.arrow` in `input.step_arrow`'s
+/// colours. Its geometry line is recorded where `demo::number_input` draws
+/// it. `bounded`: the field's state has a minimum it opens at.
+#[cfg(feature = "widgets")]
+pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
+    let info = framed_field(WidgetInfo::new("NumberInput"), r, false)
         .colors(stated_claim(
-            "bg",
-            "input.field(NONE).fill",
-            fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill"),
-            "showcase",
-        ));
-    // The frame takes geometry::input's stroke width; a 0 width draws no
-    // edge in any state. Where the theme states no focused edge, the
-    // focused frame is edged in upstream's ring, as gpui-component's
-    // NumberInput edges its own: the toolkit changes the edge colour between
-    // rest and focus (0.8.0 spec §10, rule 0).
-    let drawn = Some(width);
-    let focus = state_stroke_color_of(&r.input.field(WidgetState::FOCUSED));
-    // A focused edge a rule states in a form gpui cannot draw is not
-    // mapped, and the frame keeps upstream's ring (demo::state_stroke_unmapped).
-    let focus_unmapped = crate::demo::state_stroke_unmapped(&r.input.field(WidgetState::FOCUSED));
-    let info = if width <= 0.0 {
-        if matches!(
-            r.input.field(WidgetState::NONE).stroke.prevailing(),
-            Stroke::None
-        ) {
-            info.config("edge", "none: input.field(NONE).stroke is none")
-        } else {
-            info.config("edge", "none: input.field(NONE).stroke.width is 0")
-        }
-    } else if focused {
-        info.colors(
-            edge_claim(
-                "edge, focused",
-                "input.field(FOCUSED).stroke.color",
-                state_stroke_color_of(&r.input.field(WidgetState::FOCUSED)),
-                drawn,
-                "showcase",
-            )
-            .or(edge_claim(
-                "edge, focused: no focused edge stated, so upstream's",
-                "ring",
-                (focus.is_none() && !focus_unmapped).then_some(t.ring),
-                drawn,
-                "gpui-component/input/number_input.rs:248",
-            ))
-            .or(edge_claim(
-                "edge, focused: the focused edge not mapped, so upstream's",
-                "ring",
-                focus_unmapped.then_some(t.ring),
-                drawn,
-                "gpui-component/input/number_input.rs:248",
-            )),
-        )
-        .config(
-            "hover",
-            "none while focused: the frame keeps its focused edge under the pointer",
-        )
-    } else {
-        info.colors(edge_claim(
-            "edge",
-            "input.field(NONE).stroke.color",
-            stroke_color_of(&r.input.field(WidgetState::NONE)),
-            drawn,
-            "showcase",
-        ))
-        .colors(edge_claim(
-            "hovered edge",
-            "input.field(HOVER).stroke.color",
-            state_stroke_color_of(&r.input.field(WidgetState::HOVER)),
-            drawn,
-            "showcase",
-        ))
-        .colors(
-            edge_claim(
-                "focused edge",
-                "input.field(FOCUSED).stroke.color",
-                state_stroke_color_of(&r.input.field(WidgetState::FOCUSED)),
-                drawn,
-                "showcase",
-            )
-            .or(edge_claim(
-                "focused edge, none stated: upstream's",
-                "ring",
-                (focus.is_none() && !focus_unmapped).then_some(t.ring),
-                drawn,
-                "gpui-component/input/number_input.rs:248",
-            ))
-            .or(edge_claim(
-                "focused edge, not mapped: upstream's",
-                "ring",
-                focus_unmapped.then_some(t.ring),
-                drawn,
-                "gpui-component/input/number_input.rs:248",
-            )),
-        )
-    };
-    let (focus_line, hover_line) = if width > 0.0 {
-        (
-            super::state_stroke_unmapped(
-                &r.input.field(WidgetState::FOCUSED),
-                "input.field(FOCUSED).stroke",
-                "focused",
-                "the focused frame is edged in upstream's ring, as gpui-component's NumberInput edges its own (input/number_input.rs, NumberInput::render)",
-            ),
-            super::state_stroke_unmapped(
-                &r.input.field(WidgetState::HOVER),
-                "input.field(HOVER).stroke",
-                "hover",
-                "the frame keeps its edge at rest under the pointer (demo::FieldSurface)",
-            )
-            .filter(|_| !focused),
-        )
-    } else {
-        (None, None)
-    };
-    let info = match focus_line {
-        Some(text) => info.config("focused edge", text),
-        None => info,
-    };
-    let info = match hover_line {
-        Some(text) => info.config("hovered edge", text),
-        None => info,
-    };
-    // The step buttons take upstream's colours, through the homes its
-    // tokens carry under a 0.8.0 theme: secondary_foreground is the button
-    // label's colour, and input the field's edge colour
-    // (input/number_input.rs, NumberInput::render). A step whose chevron the
-    // icon theme lacks shows none, and a raster chevron keeps its own
-    // colours (`up.note`, `down.note`).
-    let svg = |icon: &SampleIcon| icon.shown() && !icon.is_raster();
-    let info = if svg(up) || svg(down) {
-        info.colors(stated_claim(
             "step arrows",
-            "button.label(NONE).color",
-            text_color_of(&r.button.label(WidgetState::NONE)),
-            "showcase",
-        ))
-    } else {
-        info
-    };
-    let info = info
-        .colors(stated_claim(
-            "step button hovered, the edge colour at 40%",
-            "input.field(NONE).stroke.color",
-            stroke_color_of(&r.input.field(WidgetState::NONE))
-                .map(|edge| edge.opacity(NUMBER_STEP_HOVER)),
+            "input.step_arrow(NONE).color",
+            icon_color_of(&r.input.step_arrow(WidgetState::NONE)),
             "showcase",
         ))
         .colors(stated_claim(
-            "step button pressed, the edge colour at 60%",
-            "input.field(NONE).stroke.color",
-            stroke_color_of(&r.input.field(WidgetState::NONE))
-                .map(|edge| edge.opacity(NUMBER_STEP_ACTIVE)),
+            "step arrow hovered",
+            "input.step_arrow(HOVER).color",
+            state_icon_color_of(&r.input.step_arrow(WidgetState::HOVER)),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "step arrow at a bound",
+            "input.step_arrow(DISABLED).color",
+            state_icon_color_of(&r.input.step_arrow(WidgetState::DISABLED)),
             "showcase",
         ));
-    let side = |name: &str, v: Option<f32>| match v {
-        Some(v) => format!("{name} {}px", px_text(v)),
-        None => format!("{name} upstream's"),
+    let mark = match (&r.marks.arrow, step_arrow_size(r)) {
+        (Some(_), Some((size, stroke))) => format!(
+            "marks.arrow, {}px square, stroked {}px, input.step_arrow's size and stroke where stated, else combo_box.chevron's (native-theme-gpui/widgets/text_field.rs, Steps::of)",
+            px_text(size),
+            px_text(stroke)
+        ),
+        _ => "gpui-component's ChevronUp and ChevronDown through the application's icon resolver: the theme states no marks.arrow, or no size or stroke for it at input.step_arrow or combo_box.chevron (native-theme-gpui/widgets/text_field.rs, Steps::letter)".to_string(),
     };
-    let [top, right, bottom, left] = padding_of(&r.input.field(WidgetState::NONE));
-    let sides = [
-        side("top", top),
-        side("right", right),
-        side("bottom", bottom),
-        side("left", left),
-    ]
-    .join(", ");
-    info.config("why drawn", "upstream's NumberInput fills its frame with input_background and edges it with the input token, ring while focused, and no hover edge (input/number_input.rs, NumberInput::render), so input.field(NONE).fill and the hovered and focused field's stroke colours would have no receiver there: the showcase draws the frame round gpui-base's NumberInput, the spin button upstream composes")
-        .config("padding", format!("geometry::input's padding, the sides input.field(NONE) states, on the value inside the step buttons, {sides}: an unstated side keeps upstream's Size::Medium padding, which the refinement lands after (input/input.rs, Input::render: input_px and input_py, then refine_style); the frame round the buttons takes none"))
-        .config("frame", format!("geometry::input's height, radius {}px and edge width {}px, on the frame round the value and the buttons", px_text(radius), px_text(width)))
-        .instance("text", "input.text(NONE).color, which geometry::input refines the value with, over the foreground Input sets on its root before the caller's style (gpui-component/input/input.rs:957, text_color); the editor paints the field's text in the root's (gpui-base/input/base/element.rs, prepaint)")
-        .instance("focus ring", "none: the value is an Input without its appearance, which carries upstream's ring (input/input.rs, Input::render), and the frame marks focus by its edge alone")
-        .not_themeable("step buttons", "upstream's: transparent at rest, as wide as upstream's at the field's Size (input/number_input.rs, NumberInput::render: min_w_8), each half the field's height, stacked at its right end (gpui-base/number_input.rs, controls_right): the theme states no spin-box layout")
-        .instance("step glyphs", format!(
-            "{}px: the smaller of icons.sizes.small, {}px, and a step's height, half input.field(NONE).min_size[1] inside the frame's edge, {}px, so no glyph overflows its step (demo::number_input)",
-            px_text(glyph.side()),
-            px_text(glyph.small),
-            px_text(glyph.step)
-        ))
-        .instance("increment step", format!("ChevronUp: {}", up.note("the button shows no glyph")))
-        .instance("decrement step", format!("ChevronDown: {}", down.note("the button shows no glyph")))
-        .instance("bounds", NUMBER_BOUNDS)
+    let column = match r.input.step_column {
+        Some([from_edge, width, height]) => format!(
+            "input.step_column: {}px wide, {}px tall, {}px in from the trailing edge, the increment above the decrement",
+            px_text(width),
+            px_text(height),
+            px_text(from_edge)
+        ),
+        None => "gpui-component's own: each button min_w_8, stacked at the trailing end (gpui-base/number_input.rs, controls_right), the theme stating no input.step_column".to_string(),
+    };
+    info.config("step arrows", mark)
+        .config("step column", column)
+        .config("step arrow colours", "input.step_arrow at the button's state: at rest, under the pointer, pressed, and DISABLED at a bound, where gpui-base disables the button (gpui-base/number_input.rs, is_number_step_at_bound); the field's text colour where a state states none")
+        .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number)")
+        .instance("bounds", if bounded { AT_ITS_MINIMUM } else { UNBOUNDED })
+}
+
+/// The size and stroke `widgets::TextField::number` draws `marks.arrow` at:
+/// `input.step_arrow(NONE)`'s where stated, else `combo_box.chevron(NONE)`'s.
+#[cfg(feature = "widgets")]
+fn step_arrow_size(r: &NtTheme) -> Option<(f32, f32)> {
+    let size = |icon: &native_theme::IconStyle| {
+        icon.stated.contains(IconStated::SIZE).then_some(icon.size)
+    };
+    let stroke = |icon: &native_theme::IconStyle| {
+        icon.stated
+            .contains(IconStated::STROKE_WIDTH)
+            .then_some(icon.stroke_width)
+            .flatten()
+    };
+    let (arrow, chevron) = (
+        r.input.step_arrow(WidgetState::NONE),
+        r.combo_box.chevron(WidgetState::NONE),
+    );
+    Some((
+        size(&arrow).or(size(&chevron))?,
+        stroke(&arrow).or(stroke(&chevron))?,
+    ))
 }
 
 /// A two-state control's states, on and off, and what a click on it does
@@ -1561,6 +1483,7 @@ fn focus_ring(
                     ", for a focus that followed a key press only, {at}.trigger (native-theme-gpui/widgets/mod.rs, ThemeSource::ring)"
                 ),
                 (Some(_), _) => String::new(),
+                (None, RingControl::Field) => ", on any focus: the theme states no trigger, and gpui-component's own field shows its focused line on any focus (gpui-component/input/input.rs, Input::render; native-theme-gpui/widgets/mod.rs, OwnTrigger)".to_string(),
                 (None, RingControl::Slider) => ", on any focus: the theme states no trigger, and gpui-component's own slider rings its end thumb on any focus (gpui-component/slider.rs:240, is_focused; native-theme-gpui/widgets/mod.rs, OwnTrigger)".to_string(),
                 (None, control) => format!(
                     ", for a focus that followed a key press only: the theme states no trigger, and gpui-component's own {} rings a keyboard focus only (gpui-component/styled.rs, is_focus_visible; native-theme-gpui/widgets/mod.rs, OwnTrigger)",
@@ -1582,6 +1505,7 @@ enum RingControl {
     Radio,
     Switch,
     Slider,
+    Field,
 }
 
 #[cfg(feature = "widgets")]
@@ -1593,6 +1517,7 @@ impl RingControl {
             Self::Radio => "radio",
             Self::Switch => "switch",
             Self::Slider => "slider",
+            Self::Field => "field",
         }
     }
 }

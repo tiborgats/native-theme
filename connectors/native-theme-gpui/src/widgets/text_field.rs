@@ -7,8 +7,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Context, ElementId, Entity, HighlightStyle, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, RenderOnce, StatefulInteractiveElement as _, Styled as _,
-    Window, canvas, div, prelude::FluentBuilder as _, px,
+    IntoElement, ParentElement as _, Refineable as _, RenderOnce, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window, canvas, div, prelude::FluentBuilder as _,
+    px,
 };
 use gpui_base::Placement;
 use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
@@ -38,10 +39,14 @@ use super::{
 /// * **Selected text:** one decoration over the selection, in
 ///   `colors.text_selection.foreground`, beside the application's own
 ///   ([`TextField::decorations`]): the state holds one list. A masked field
-///   draws none (gpui-base).
-/// * **Disabled:** gpui-base halves the alpha of the text, the placeholder
-///   and every decoration of a disabled field; they are handed to it at
-///   twice the stated alpha, so exactly the stated one is drawn.
+///   draws none (gpui-base): its whole text takes that colour while all of
+///   it is selected; a part of it selected keeps the text's colour.
+/// * **Disabled:** the frame, the letters and the step arrows faded by the
+///   field's `disabled_opacity` where stated, each on its own: gpui has no
+///   group opacity, so the text is faded over the faded fill, not the field
+///   as one. gpui-base halves the alpha of the text, the placeholder and
+///   every decoration of a disabled field; they are handed to it at twice
+///   that alpha, so exactly it is drawn.
 /// * **Text area:** at `Size::XSmall`, which pads the editor by 4 across
 ///   and 0 down; `geometry::text_area` adds the rest outside.
 /// * **Number:** gpui-base's `NumberInput` with its step buttons in a column
@@ -50,7 +55,10 @@ use super::{
 ///   text colour where unstated), at `input.step_arrow`'s size and stroke
 ///   (`combo_box.chevron`'s where unstated); the column placed by
 ///   `input.step_column` where stated. Without `marks.arrow` or a stroke
-///   for it, component's chevrons.
+///   for it, component's chevrons at `icons.sizes.small`, or a step's
+///   height where the step is shorter. The value takes `geometry::input`'s
+///   refinement, as a single-line field's caller hands it: `number` takes
+///   no `Input` to refine.
 ///
 /// Without an installed theme, or where the field's part has a value the
 /// frame cannot draw, the field is component's own.
@@ -63,7 +71,7 @@ pub struct TextField {
 enum Field {
     Input(Entity<InputState>, Input),
     Area(Entity<TextareaState>, Textarea),
-    Number(Entity<InputState>),
+    Number(Entity<InputState>, Option<SharedString>),
 }
 
 impl TextField {
@@ -80,7 +88,18 @@ impl TextField {
     /// A number field over `state`, with the `min` and `max` of the state:
     /// a step button at its bound is drawn disabled.
     pub fn number(state: &Entity<InputState>) -> Self {
-        Self::of(Field::Number(state.clone()))
+        Self::of(Field::Number(state.clone(), None))
+    }
+
+    /// The name a screen reader gives a number field, which draws no text
+    /// of its own to be named by; a single-line field or a text area takes
+    /// its name from the `Input` or `Textarea` handed in.
+    #[must_use]
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        if let Field::Number(_, own) = &mut self.field {
+            *own = Some(label.into());
+        }
+        self
     }
 
     fn of(field: Field) -> Self {
@@ -114,6 +133,8 @@ trait FieldState: 'static + Sized {
     fn is_off(&self) -> bool;
     fn selection_focused(&self, window: &Window, cx: &App) -> bool;
     fn selected(&self) -> std::ops::Range<usize>;
+    /// Whether the field masks its text and the whole of it is selected.
+    fn masked_all_selected(&self) -> bool;
     fn restyle(&mut self, style: InputEditorStyle);
     fn decorate(&mut self, decorations: Vec<TextDecoration>, cx: &mut Context<Self>);
 }
@@ -127,6 +148,10 @@ impl FieldState for InputState {
     }
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
+    }
+    fn masked_all_selected(&self) -> bool {
+        let range = self.selected_range();
+        self.presentation().is_masked() && range.start == 0 && range.end == self.text().len()
     }
     fn restyle(&mut self, style: InputEditorStyle) {
         self.set_editor_style(style);
@@ -145,6 +170,10 @@ impl FieldState for TextareaState {
     }
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
+    }
+    fn masked_all_selected(&self) -> bool {
+        let range = self.selected_range();
+        self.presentation().is_masked() && range.start == 0 && range.end == self.text().len()
     }
     fn restyle(&mut self, style: InputEditorStyle) {
         self.set_editor_style(style);
@@ -186,6 +215,27 @@ impl Kind {
         }
     }
 
+    /// The opacity the whole disabled field is drawn at, where stated.
+    fn disabled_opacity(self, r: &ResolvedTheme) -> Option<f32> {
+        match self {
+            Self::Line => r.input.disabled_opacity,
+            Self::Area => r.text_area.disabled_opacity,
+        }
+    }
+
+    /// The part at `state`, a disabled one faded by
+    /// [`Kind::disabled_opacity`] where stated.
+    fn faded_part(self, r: &ResolvedTheme, state: WidgetState) -> PartStyle {
+        let mut part = self.part(r, state);
+        if let (true, Some(fade)) = (
+            state.contains(WidgetState::DISABLED),
+            self.disabled_opacity(r),
+        ) {
+            part.opacity *= fade;
+        }
+        part
+    }
+
     fn rings(self) -> RingHomes {
         match self {
             Self::Line => RingHomes::INPUT,
@@ -209,8 +259,9 @@ impl Kind {
 }
 
 /// The colours the layer letters a field at `state` with, a disabled
-/// field's [`doubled`]: the text's and the placeholder's, each `None` where
-/// the theme states none, the selected text's, the caret's and a misspelled
+/// field's faded by [`Kind::disabled_opacity`] where stated and
+/// [`doubled`]: the text's and the placeholder's, each `None` where the
+/// theme states none, the selected text's, the caret's and a misspelled
 /// word's wave's where stated.
 struct Letters {
     text: Option<Hsla>,
@@ -223,7 +274,14 @@ struct Letters {
 impl Letters {
     fn of(r: &ResolvedTheme, kind: Kind, state: WidgetState) -> Self {
         let off = state.contains(WidgetState::DISABLED);
-        let shown = |colour: Hsla| if off { doubled(colour) } else { colour };
+        let fade = kind.disabled_opacity(r).filter(|_| off);
+        let shown = |colour: Hsla| {
+            let colour = match fade {
+                Some(fade) => colour.opacity(fade),
+                None => colour,
+            };
+            if off { doubled(colour) } else { colour }
+        };
         Self {
             text: crate::text_color_of(&kind.text(r, state)).map(shown),
             placeholder: crate::text_color_of(&kind.placeholder(r, state)).map(shown),
@@ -274,16 +332,43 @@ struct Steps {
     pressed: Option<Hsla>,
     bound: Option<Hsla>,
     column: Option<[f32; 3]>,
+    /// The side component's chevron is drawn at where no mark is:
+    /// [`chevron_side`].
+    chevron: Option<f32>,
+}
+
+/// The side component's chevron is drawn at in a step button under `r`:
+/// `icons.sizes.small`, or where a step is shorter, the step's height, so
+/// no chevron overflows its step; a step half `input.step_column`'s height
+/// where stated, else half the field's stated height inside its line.
+/// `None` where `icons.sizes.small` is unstated: component's own size.
+fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
+    let small = r.icons.sizes.small?;
+    let field = r.input.field(WidgetState::NONE);
+    let step = match r.input.step_column {
+        Some([_, _, height]) => Some(height / 2.0),
+        None => field.min_size[1]
+            .zip(crate::stroke_width_of(&field))
+            .map(|(height, line)| (height - line - line).max(0.0) / 2.0),
+    };
+    Some(step.map_or(small, |step| small.min(step)))
 }
 
 impl Steps {
     fn of(r: &ResolvedTheme, state: WidgetState, text: Option<Hsla>) -> Self {
         let arrow = |extra: WidgetState| r.input.step_arrow(state | extra);
+        let fade = Kind::Line
+            .disabled_opacity(r)
+            .filter(|_| state.contains(WidgetState::DISABLED));
         let colour = |icon: &IconStyle| {
             icon.stated
                 .contains(IconStated::COLOR)
                 .then(|| crate::hsla(icon.color))
                 .or(text)
+                .map(|colour| match fade {
+                    Some(fade) => colour.opacity(fade),
+                    None => colour,
+                })
         };
         let rest = arrow(WidgetState::NONE);
         let chevron = r.combo_box.chevron(WidgetState::NONE);
@@ -316,6 +401,7 @@ impl Steps {
             pressed: colour(&arrow(WidgetState::PRESSED)),
             bound: colour(&arrow(WidgetState::DISABLED)),
             column: r.input.step_column,
+            chevron: chevron_side(r),
         }
     }
 
@@ -330,13 +416,20 @@ impl Steps {
                 Placement::Top => IconName::ChevronUp,
                 _ => IconName::ChevronDown,
             })
+            .when_some(self.chevron, |icon, side| {
+                icon.with_size(Size::Size(px(side)))
+            })
             .into_any_element(),
         };
         let (rest, hovered, pressed, bound) = (self.rest, self.hovered, self.pressed, self.bound);
-        let selector = match to {
-            Placement::Top => "native-step-up",
-            _ => "native-step-down",
+        let (selector, glyph_selector) = match to {
+            Placement::Top => ("native-step-up", "native-step-up-glyph"),
+            _ => ("native-step-down", "native-step-down-glyph"),
         };
+        let glyph = div()
+            .flex()
+            .debug_selector(move || glyph_selector.into())
+            .child(glyph);
         button
             .debug_selector(move || selector.into())
             .flex()
@@ -420,7 +513,7 @@ impl RenderOnce for TextField {
                     },
                 )
             }
-            Field::Number(state) => {
+            Field::Number(state, label) => {
                 let off = disabled || state.read(cx).is_off();
                 let steps = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
                     let at = if off {
@@ -433,6 +526,8 @@ impl RenderOnce for TextField {
                     let text = crate::text_color_of(&Kind::Line.text(r, at));
                     Rc::new(Steps::of(r, at, text))
                 });
+                let refinement = ThemeSource::of(cx)
+                    .and_then(|ThemeSource::Next(r)| crate::geometry::input(r).ok());
                 let field = state.clone();
                 layered(
                     &state,
@@ -448,10 +543,15 @@ impl RenderOnce for TextField {
                             .gap_0()
                             .rounded_none()
                             .disabled(disabled)
+                            .when_some(refinement.as_ref(), |mut input, style| {
+                                input.style().refine(style);
+                                input
+                            })
                             .when_some(letters.and_then(|l| l.text), |input, colour| {
                                 input.text_color(colour)
                             });
                         let spin = gpui_base::NumberInput::new(&field)
+                            .when_some(label, |spin, label| spin.accessibility_label(label))
                             .size_full()
                             .disabled(disabled)
                             .controls_right()
@@ -489,6 +589,9 @@ fn layered<S: FieldState>(
     let read = state.read(cx);
     let off = disabled || read.is_off();
     let focused = !off && read.selection_focused(window, cx);
+    // A masked field draws no decoration (gpui-base): its whole text takes
+    // the selected text's colour while all of it is selected (*Open* 12).
+    let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
     let Some(theme) = ThemeSource::of(cx) else {
         return build(None);
@@ -501,7 +604,7 @@ fn layered<S: FieldState>(
     };
     let Ok(frame) = PartFrame::answering(
         (id.clone(), "field"),
-        &FrameParts::of(at, |s| kind.part(r, s)),
+        &FrameParts::of(at, |s| kind.faded_part(r, s)),
         kind.home(),
     ) else {
         return build(None);
@@ -514,7 +617,10 @@ fn layered<S: FieldState>(
             kind.rings(),
         )
     });
-    let letters = Letters::of(r, kind, at);
+    let mut letters = Letters::of(r, kind, at);
+    if masked_all {
+        letters.text = Some(letters.selected);
+    }
     let style = letters.style(cx);
     let selected = letters.selected;
     let field = build(Some(&letters));

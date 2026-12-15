@@ -8626,9 +8626,11 @@ fn a_refined_input_is_filled_with_the_platforms_fill(cx: &mut TestAppContext) {
             "in {item} mode the Input's info still shows upstream's fill: {info:?}"
         );
         assert!(
-            info.as_ref()
-                .is_some_and(|i| i.to_text().contains("geometry::input_fill")),
-            "in {item} mode the Input's info names no geometry::input_fill: {info:?}"
+            info.as_ref().is_some_and(|i| i
+                .colors
+                .iter()
+                .any(|c| c.field == "input.field(NONE).fill" && Some(c.value) == fill)),
+            "in {item} mode the Input's info claims no input.field(NONE).fill: {info:?}"
         );
 
         show(&mut cx, &showcase, Page::Basic);
@@ -8815,7 +8817,7 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
         let taken = crate::info::inputs::FieldTaken {
             builder: styled,
             fill: false,
-            surface: false,
+            framed: false,
         };
         crate::info::inputs::input(&theme, crate::demo::InputField::HeightOnly, taken)
             .instance
@@ -11982,61 +11984,6 @@ fn a_page_sample_icon_the_set_lacks_is_absent(cx: &mut TestAppContext) {
     );
 }
 
-/// The chevrons the Basic page builds itself -- the number field's steps --
-/// are the chosen icon theme's, as the page samples' are (M9-002): with
-/// Material chosen, the number field's info names Material's ChevronUp and
-/// ChevronDown for its steps; with those icons taken out of Material's
-/// loaded gallery, it says none, never gpui-component's own. The theme-drawn
-/// expander's arrow is the connector's (`widgets::Expander`): its mark where
-/// the theme states one, else gpui-component's chevron.
-#[cfg(feature = "material-icons")] // the bundled Material set it chooses
-#[gpui::test]
-fn the_basic_pages_own_chevrons_come_from_the_chosen_set(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    without_motion(&mut cx);
-    use_preset(&mut cx, &showcase, "kde-breeze");
-    choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
-    show(&mut cx, &showcase, Page::Basic);
-    let cases = [
-        ("basic-number", (IconName::ChevronUp, "ChevronUp")),
-        ("basic-number", (IconName::ChevronDown, "ChevronDown")),
-    ];
-    let mut names = Vec::new();
-    for (selector, (name, label)) in cases.clone() {
-        let drawn = read(&mut cx, &showcase, |this, _| this.chrome_icon(&name));
-        assert!(
-            matches!(drawn, ChromeIcon::Loaded(..)),
-            "Material has no {label} in its gallery, so this proves nothing: {drawn:?}"
-        );
-        let ChromeIcon::Loaded(n, _) = drawn else {
-            continue;
-        };
-        names.push(n);
-        let info = settle_on(&mut cx, &showcase, selector);
-        let start = icon_note_start(&drawn, "material");
-        assert!(
-            info.as_ref().is_some_and(|info| info_says(info, &start)),
-            "with Material chosen, {selector} does not say its {label} is {start:?}: {info:?}"
-        );
-    }
-
-    remove_icons(&mut cx, &showcase, &names);
-    show(&mut cx, &showcase, Page::Basic);
-    for (selector, (name, label)) in cases {
-        let drawn = read(&mut cx, &showcase, |this, _| this.chrome_icon(&name));
-        assert!(
-            matches!(drawn, ChromeIcon::Missing(_)),
-            "{label} was taken out of the gallery, and it is still {drawn:?}"
-        );
-        let info = settle_on(&mut cx, &showcase, selector);
-        let start = icon_note_start(&drawn, "material");
-        assert!(
-            info.as_ref().is_some_and(|info| info_says(info, &start)),
-            "{selector} does not say it has no {label}, {start:?}: {info:?}"
-        );
-    }
-}
-
 /// The Overlays page's dialogs show the chosen icon theme's icon, or none:
 /// the Dialog's CircleX beside its description and the AlertDialog's
 /// TriangleAlert, each reported by the dialog's info, with Material chosen
@@ -12376,7 +12323,13 @@ fn the_spelling_input_underlines_its_two_misspellings(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Inputs);
     let field = bounds_of(&mut cx, crate::INPUTS_SPELLING_INPUT);
+    // `colors.spelling_error` where the installed theme states it
+    // (`widgets::TextField`), else upstream's error red.
+    let stated = theme(&mut cx, &showcase)
+        .and_then(|r| r.colors.spelling_error)
+        .map(crate::info::stated);
     let red = read(&mut cx, &showcase, |_, cx| Theme::global(cx).red);
+    let red = stated.unwrap_or(red);
     let scale = cx.update(|window, _| window.scale_factor());
     let state = read(&mut cx, &showcase, |this, _| {
         this.spelling_input_state.clone()
@@ -12509,7 +12462,7 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
             buttons::dropdown_button(&t, ButtonKind::Primary),
         ),
         ("Clipboard", buttons::clipboard(&t, "value", None)),
-        ("NumberInput", inputs::number_input(&t, None)),
+        ("NumberInput", inputs::number_input(&t, None, false)),
         ("Checkbox", inputs::checkbox(&t, "label", true, false)),
         ("Rating", inputs::rating(&t, 3, false)),
         ("Select", inputs::select(&t, None)),
@@ -13958,6 +13911,8 @@ fn a_hovered_field_takes_the_hover_border(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of};
     use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    // The frame changes its look at once, not over the theme's transition.
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Basic);
     let r = theme(&mut cx, &showcase);
@@ -15540,10 +15495,10 @@ fn install_next(cx: &mut VisualTestContext, r: &native_theme::ResolvedTheme) {
     draw(cx);
 }
 
-/// The Basic page's text area lists the routes its surface takes (M9-005):
+/// The Basic page's text area lists the routes its frame takes (M9-005):
 /// its edge `text_area.field(NONE).stroke.color`, its hovered edge
 /// `text_area.field(HOVER).stroke.color` and its fill
-/// `text_area.field(NONE).fill` are drawn by `demo::input_surface`, not left
+/// `text_area.field(NONE).fill` are drawn by `widgets::TextField`, not left
 /// to upstream's `input` token or the field's own fill.
 #[test]
 fn the_text_areas_routes_name_its_surface() {
@@ -15556,7 +15511,7 @@ fn the_text_areas_routes_name_its_surface() {
         let how = crate::info::leaves::how(field, home);
         assert!(
             how.is_some_and(
-                |line| line.contains("demo::input_surface") && !line.contains("not applied")
+                |line| line.contains("widgets::TextField") && !line.contains("not applied")
             ),
             "{field}'s route for {home} does not name the surface that draws it: {how:?}"
         );
@@ -15573,6 +15528,8 @@ fn the_inputs_pages_textarea_takes_the_hover_edge(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
     use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    // The frame changes its look at once, not over the theme's transition.
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
     use_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Inputs);
     let r = theme(&mut cx, &showcase);
@@ -15635,9 +15592,9 @@ fn an_unstroked_textarea_draws_no_edge(cx: &mut TestAppContext) {
     );
 }
 
-/// Both text areas' infos say what their surface draws (M9-004, M9-005,
+/// Both text areas' infos say what their frame draws (M9-004, M9-005,
 /// M9-054): the edge `text_area.field(NONE).stroke.color`, the hovered edge
-/// `text_area.field(HOVER).stroke.color`, and the surface line, with no
+/// `text_area.field(HOVER).stroke.color`, and the frame line, with no
 /// claim of upstream's `input` token, which the field's own edge no longer
 /// shows. Under adwaita, whose stroke is 0 wide, they claim neither edge
 /// and say so.
@@ -15677,8 +15634,8 @@ fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
         assert!(
             info.config
                 .iter()
-                .any(|n| n.what == "surface" && n.text.contains("text_area.field(NONE)")),
-            "{field}'s info carries no surface line naming text_area.field(NONE): {info:?}"
+                .any(|n| n.what == "frame" && n.text.contains("text_area.field")),
+            "{field}'s info carries no frame line naming text_area.field: {info:?}"
         );
         assert_eq!(
             claim_of(&info, "input"),
@@ -15703,11 +15660,6 @@ fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
                 .map(|n| n.text.as_str()),
             Some("none: text_area.field(NONE).stroke.width is 0"),
             "{field}'s info does not say it strokes no edge: {info:?}"
-        );
-        let surface = info.config.iter().find(|n| n.what == "surface");
-        assert!(
-            surface.is_some_and(|n| !n.text.contains("framed by")),
-            "{field}'s surface line names a frame adwaita does not stroke: {surface:?}"
         );
     }
 }
@@ -15940,18 +15892,18 @@ fn a_drop_downs_surface_takes_the_patched_fill(cx: &mut TestAppContext) {
 
 /// A field whose stroke the theme states as none (0.8.0 spec §10, rule 2: no
 /// stroke, 0 wide) keeps every builder that applies: `geometry::input`
-/// applies, the field takes `geometry::input_fill`, and it is drawn over
-/// its stated fill with no line, enabled or disabled; its info says the
-/// builder refines its text and that the stroke is none; a text area and a
-/// drop-down so stroked keep their surfaces too. No bundled preset states
-/// such a stroke, so it is laid over kde-breeze light's by a patch and
-/// installed: the connector's `input` token is then transparent, no line
-/// (0.8.0 spec §10, rule 2), and the field the showcase draws is filled with the
-/// stated fill.
+/// applies, and `widgets::TextField` frames it with its stated fill and no
+/// line; its info claims the letters the field takes and says that the
+/// stroke is none; a text area and a drop-down so stroked keep their
+/// frames too. No bundled preset states such a stroke, so it is laid over
+/// kde-breeze light's by a patch and installed: the connector's `input`
+/// token is then transparent, no line (0.8.0 spec §10, rule 2), and the
+/// field is filled with the stated fill.
+#[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
-    use crate::demo::{FieldGround, RefinedField, combo_look, text_area_surface_of};
-    use crate::info::inputs::{FieldTaken, input, input_surface};
+    use crate::demo::{FramedField, combo_look, framed};
+    use crate::info::inputs::{FieldTaken, framed_field, input};
     use native_theme::{ComboBoxRule, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     let none = || PartPatch::new().stroke(Stroke::None);
@@ -15976,49 +15928,37 @@ fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
         "the patch does not state the field's stroke as none"
     );
     let fill = drawn_fill(&rest);
-    let enabled = RefinedField::of(&r, false);
     assert!(
-        enabled.applied && enabled.fill.is_ok(),
-        "geometry::input or geometry::input_fill does not apply to a field stroked as none: {enabled:?}"
+        native_theme_gpui::geometry::input(&r).is_ok()
+            && framed(&r, FramedField::Line)
+            && framed(&r, FramedField::Area),
+        "geometry::input does not apply to a field stroked as none, or widgets::TextField does not frame it"
     );
-    match &enabled.ground {
-        Some(FieldGround::Surface(surface)) => {
-            assert_eq!(Some(surface.fill), fill, "{surface:?}");
-            assert_eq!(surface.line.width, 0.0, "{surface:?}");
-            assert_eq!(surface.line.colour, None, "{surface:?}");
-            assert_eq!(surface.hover, None, "{surface:?}");
-        }
-        ground => panic!("an enabled field stroked as none is drawn over no surface: {ground:?}"),
-    }
-    match &RefinedField::of(&r, true).ground {
-        Some(FieldGround::Faded(fill, line)) => {
-            assert!(fill.background.is_some(), "{fill:?}");
-            assert_eq!(line.width, 0.0, "{line:?}");
-            assert_eq!(line.colour, None, "{line:?}");
-        }
-        ground => panic!("a disabled field stroked as none is drawn over no surface: {ground:?}"),
-    }
     let taken = FieldTaken {
-        builder: enabled.applied,
-        fill: enabled.fill.is_ok(),
-        surface: enabled.ground.is_some(),
+        builder: true,
+        fill: true,
+        framed: true,
     };
-    let info = input_surface(
+    let info = framed_field(
         input(&theme, crate::demo::InputField::Refined, taken),
         &r,
-        0.0,
+        false,
     );
     assert!(
         info.colors
             .iter()
             .all(|c| c.field != "foreground" && c.field != "input"),
-        "the field's info claims upstream's text or edge, which the builder and the surface replace: {info:?}"
+        "the field's info claims upstream's text or edge, which the frame and the letters replace: {info:?}"
     );
     assert!(
-        info.instance
+        info.colors
             .iter()
-            .any(|n| n.what == "text" && n.text.starts_with("input.text(NONE).color")),
-        "the field's info does not say geometry::input letters it: {info:?}"
+            .any(|c| c.role == "text" && c.field == "input.text(NONE).color")
+            && info
+                .colors
+                .iter()
+                .any(|c| c.role == "fill" && Some(c.value) == fill),
+        "the field's info does not claim its letters or its fill: {info:?}"
     );
     assert!(
         info.config.iter().all(|n| n.what != "border-radius"),
@@ -16028,13 +15968,6 @@ fn a_field_stroked_as_none_keeps_its_fill_and_builder(cx: &mut TestAppContext) {
         note_of(&info.config, "edge"),
         Some("none: input.field(NONE).stroke is none"),
         "the field's info does not say its stroke is none: {info:?}"
-    );
-    let area = text_area_surface_of(&r);
-    assert!(
-        area.as_ref().is_some_and(|area| area.line.width == 0.0
-            && area.line.colour.is_none()
-            && Some(area.fill) == drawn_fill(&r.text_area.field(WidgetState::NONE))),
-        "a text area stroked as none is drawn over no surface: {area:?}"
     );
     assert!(
         combo_look(&r).is_ok(),
@@ -16089,25 +16022,6 @@ fn a_disabled_buttons_surface_line_says_whether_a_line_is_drawn() {
     }));
 }
 
-/// The number field's edge picks what the theme states: at rest the line's
-/// colour, none where the stroke is none; focused the focused edge a rule
-/// states, else upstream's `ring`.
-#[test]
-fn the_number_edge_is_upstreams_ring_where_no_focus_edge_is_stated() {
-    use crate::demo::number_edge;
-    let [rest, focus, ring] = [0.1, 0.4, 0.7].map(|h| gpui::hsla(h, 0.5, 0.5, 1.0));
-    assert_eq!(
-        number_edge(false, Some(focus), Some(rest), ring),
-        Some(rest)
-    );
-    assert_eq!(number_edge(false, Some(focus), None, ring), None);
-    assert_eq!(
-        number_edge(true, Some(focus), Some(rest), ring),
-        Some(focus)
-    );
-    assert_eq!(number_edge(true, None, Some(rest), ring), Some(ring));
-}
-
 /// kde-breeze light with a rule for `state` stating no stroke on the
 /// input's field and the combo box's (0.8.0 spec §10, rule 2), which no bundled
 /// preset does; and the input field's edge at rest, which the state's edge
@@ -16135,43 +16049,30 @@ fn stroked_as_none_in(
     (r, rest)
 }
 
-/// A hovered field whose `HOVER` rule states no stroke: the surface the
-/// showcase draws it over (`demo::FieldSurface::of`) is edged in
-/// transparent under the pointer, no edge, not in the edge at rest.
+/// A field whose `HOVER` or `FOCUSED` rule states no stroke is still framed
+/// by `widgets::TextField` (`demo::framed`), its info claiming no hovered
+/// or focused edge colour, where the field at rest keeps its edge: no line
+/// is drawn in that state, not the line at rest.
+#[cfg(feature = "widgets")]
 #[test]
-fn a_hovered_field_stroked_as_none_has_no_edge() {
+fn a_field_stroked_as_none_in_a_state_is_framed_without_that_edge() {
+    use crate::demo::{FramedField, framed};
+    use crate::info::inputs::framed_field;
     use native_theme::WidgetState;
-    let (r, rest) = stroked_as_none_in(WidgetState::HOVER);
-    let surface = crate::demo::FieldSurface::of(
-        &r.input.field(WidgetState::NONE),
-        &r.input.field(WidgetState::HOVER),
-    );
-    assert!(
-        surface
-            .as_ref()
-            .is_some_and(|surface| surface.line.colour == rest),
-        "{surface:?}"
-    );
-    let hover = surface.and_then(|surface| surface.hover);
-    assert!(hover.is_some_and(|edge| edge.is_transparent()), "{hover:?}");
-}
-
-/// A focused number field whose `FOCUSED` rule states no stroke: its frame
-/// (`demo::NumberFrame::of`) is edged in transparent while focused, no
-/// edge, not in upstream's `ring`.
-#[test]
-fn a_focused_number_field_stroked_as_none_has_no_edge() {
-    use crate::demo::{NumberFrame, number_edge};
-    use native_theme::WidgetState;
-    let (r, rest) = stroked_as_none_in(WidgetState::FOCUSED);
-    let focus = NumberFrame::of(&r).map(|frame| frame.focus);
-    assert!(
-        focus.is_ok_and(|focus| focus.is_some_and(|edge| edge.is_transparent())),
-        "{focus:?}"
-    );
-    let ring = gpui::hsla(0.6, 0.5, 0.5, 1.0);
-    let edge = number_edge(true, focus.ok().flatten(), rest, ring);
-    assert!(edge.is_some_and(|edge| edge.is_transparent()), "{edge:?}");
+    for (state, role) in [
+        (WidgetState::HOVER, "hovered edge"),
+        (WidgetState::FOCUSED, "focused edge"),
+    ] {
+        let (r, rest) = stroked_as_none_in(state);
+        assert!(framed(&r, FramedField::Line), "{state:?}");
+        let info = framed_field(crate::info::WidgetInfo::new("Input"), &r, false);
+        assert_eq!(claim_of(&info, "input.field(NONE).stroke.color"), rest);
+        let edge = info.colors.iter().find(|c| c.role == role);
+        assert!(
+            edge.is_none_or(|c| c.value.is_transparent()),
+            "{state:?}: {edge:?}"
+        );
+    }
 }
 
 /// A hovered drop-down whose `HOVER` rule states no stroke: its look
@@ -16231,14 +16132,15 @@ fn a_hovered_drop_down_stroked_as_none_draws_no_edge(cx: &mut TestAppContext) {
 }
 
 /// Under the macOS presets, which state no `input.field(FOCUSED)` edge, the
-/// focused number field the showcase draws is edged in upstream's `ring`,
-/// as gpui-component's own NumberInput edges its focused frame
-/// (input/number_input.rs:247-248), and its info claims it there.
+/// focused number field keeps its edge at rest, not upstream's `ring`: the
+/// frame draws the focused part as the theme resolves it, and the theme's
+/// focus ring marks the focus (`widgets::TextField`).
 #[gpui::test]
-fn a_focused_number_field_takes_upstreams_ring_under_macos(cx: &mut TestAppContext) {
-    use crate::info::{state_stroke_color_of, stroke_width_of};
+fn a_focused_number_field_keeps_its_edge_under_macos(cx: &mut TestAppContext) {
+    use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
     use native_theme::WidgetState;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
     for preset in ["macos-monterey", "macos-tahoe"] {
         use_light_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
@@ -16251,25 +16153,13 @@ fn a_focused_number_field_takes_upstreams_ring_under_macos(cx: &mut TestAppConte
                     .is_some_and(|width| width > 0.0),
             "{preset} now states a focused field edge, or strokes no field, so this test no longer runs the unstated case"
         );
-        let ring = cx.update(|_w, cx| Theme::global(cx).ring);
-        assert_ne!(
-            crate::info::stroke_color_of(&r.input.field(WidgetState::NONE)),
-            Some(ring),
-            "{preset}'s field edge is upstream's ring, so the test could not tell the focused edge from the one at rest"
-        );
         let field = "basic-number";
         click(&mut cx, field);
         draw(&mut cx);
         assert_eq!(
             painted_edge(&mut cx, field),
-            Some(ring),
-            "{preset}: the focused number field is not edged in upstream's ring"
-        );
-        let info = settle_on(&mut cx, &showcase, field);
-        assert_eq!(
-            info.as_ref().and_then(|info| claim_of(info, "ring")),
-            Some(ring),
-            "{preset}: the focused number field's info does not claim upstream's ring: {info:?}"
+            stroke_color_of(&r.input.field(WidgetState::FOCUSED)),
+            "{preset}: the focused number field is not edged as its focused part resolves"
         );
         click_at(&mut cx, point(px(4.), px(4.)));
     }
@@ -16308,7 +16198,7 @@ fn the_unstated_homes_fall_back_to_upstream_and_say_where(cx: &mut TestAppContex
         );
     }
     let home = "input.field(NONE)'s fill, stroke or corners";
-    let number = number_input(&theme, Some(home));
+    let number = number_input(&theme, Some(home), false);
     assert!(
         note_of(&number.config, "drawn").is_some_and(|text| text.contains(home))
             && claim_of(&number, "input") == Some(theme.input),
@@ -16364,11 +16254,6 @@ fn an_unstroked_inputs_info_claims_no_edge(cx: &mut TestAppContext) {
             .map(|n| n.text.as_str()),
         Some("none: input.field(NONE).stroke.width is 0"),
         "the field's info does not say it strokes no edge: {info:?}"
-    );
-    let surface = info.config.iter().find(|n| n.what == "surface");
-    assert!(
-        surface.is_some_and(|n| !n.text.contains("framed by")),
-        "the field's surface line names a frame adwaita does not stroke: {surface:?}"
     );
 }
 
@@ -17846,14 +17731,14 @@ fn a_menu_popup_rows_fallback_height_follows_the_control_height_rule() {
         );
     }
 }
-/// The number field a 0.8.0 theme draws -- the showcase's own frame round
-/// gpui-base's NumberInput -- reports what it paints (M9-001): under
+/// The number field a 0.8.0 theme draws -- `widgets::TextField::number`
+/// round gpui-base's NumberInput -- reports what it paints (M9-001): under
 /// kde-breeze light its fill is `input.field(NONE).fill`, the view colour
 /// and not the window's; its edge `input.field(NONE).stroke.color`, under
 /// the pointer `input.field(HOVER)`'s and focused `input.field(FOCUSED)`'s;
-/// its value padded by `geometry::input`; its steps ChevronUp and
-/// ChevronDown. The fill painted inside it is the fill claimed, and the edge
-/// painted round it once it is focused the focused edge claimed.
+/// its value padded by `geometry::input`; its steps lettered with
+/// `marks.arrow`. The fill painted inside it is the fill claimed, and the
+/// edge painted round it once it is focused the focused edge claimed.
 #[gpui::test]
 fn the_native_number_field_reports_what_it_draws(cx: &mut TestAppContext) {
     use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
@@ -17903,26 +17788,16 @@ fn the_native_number_field_reports_what_it_draws(cx: &mut TestAppContext) {
             "the number field's info does not claim its {role}, which its frame is edged with: {info:?}"
         );
     }
-    let padding = info
-        .config
-        .iter()
-        .chain(&info.instance)
-        .find(|n| n.what == "padding");
+    let value = note_of(&info.config, "value");
     assert!(
-        padding
-            .is_some_and(|n| n.text.contains("geometry::input") && !n.text.contains("none from")),
-        "the number field's info does not say its value takes geometry::input's padding: {padding:?}"
+        value.is_some_and(|text| text.contains("geometry::input")),
+        "the number field's info does not say its value takes geometry::input's padding: {value:?}"
     );
-    for (step, chevron) in [
-        ("increment step", "ChevronUp"),
-        ("decrement step", "ChevronDown"),
-    ] {
-        let note = note_of(&info.instance, step);
-        assert!(
-            note.is_some_and(|text| text.starts_with(chevron)),
-            "the number field's info does not name its {step}'s {chevron}: {note:?}"
-        );
-    }
+    let arrows = note_of(&info.config, "step arrows");
+    assert!(
+        arrows.is_some_and(|text| text.starts_with("marks.arrow")),
+        "the number field's info does not say its steps are lettered with marks.arrow: {arrows:?}"
+    );
     hover(&mut cx, point(px(4.), px(4.)));
     draw(&mut cx);
     assert_eq!(
@@ -17930,16 +17805,14 @@ fn the_native_number_field_reports_what_it_draws(cx: &mut TestAppContext) {
         fill,
         "the fill painted inside the number field is not the fill its info claims"
     );
-    // Focused: the info built in that frame claims the focused edge, which
-    // is the edge painted.
+    // Focused: the edge painted is the focused edge claimed.
+    cx.update(|_window, cx| cx.set_reduce_motion(true));
     click(&mut cx, field);
-    let focused = settle_on(&mut cx, &showcase, field);
-    assert!(focused.is_some(), "the focused number field shows no info");
-    let Some(focused) = focused else { return };
-    let edge = claim_of(&focused, FOCUSED);
+    draw(&mut cx);
+    let edge = claim_of(&info, FOCUSED);
     assert!(
-        edge.is_some() && claim_of(&focused, HOVERED).is_none(),
-        "the focused number field's info does not claim its focused edge alone: {focused:?}"
+        edge.is_some() && claim_of(&info, HOVERED).is_some(),
+        "the number field's info does not claim its focused and hovered edges: {info:?}"
     );
     assert_eq!(
         painted_edge(&mut cx, field),
@@ -23512,10 +23385,9 @@ fn the_page_rows_rule_routes_name_what_draws_it() {
 }
 
 /// The number field pads its value's Input left of the step buttons, which
-/// stack at its right (demo::number_input), and a disabled text field's edge
-/// is `input.field(NONE).stroke.color` itself, on the faded surface the
-/// showcase draws under it (demo::faded_surface), not upstream's `input`
-/// token.
+/// stack at its right (`widgets::TextField::number`), and a disabled text
+/// field's edge is the field's stroke colour itself, on the frame
+/// `widgets::TextField` draws, not upstream's `input` token.
 #[test]
 fn the_number_and_disabled_field_routes_name_what_draws_them() {
     for side in ["top", "right", "bottom", "left"] {
@@ -23532,7 +23404,7 @@ fn the_number_and_disabled_field_routes_name_what_draws_them() {
     )
     .unwrap_or_default();
     assert!(
-        how.contains("demo::faded_surface") && !how.contains("ThemeColor input"),
+        how.contains("widgets::TextField") && !how.contains("ThemeColor input"),
         "the disabled field's edge route: {how:?}"
     );
 }
@@ -27542,10 +27414,10 @@ fn a_checked_tool_button_paints_the_fill_it_claims(cx: &mut TestAppContext) {
 }
 
 /// A disabled refined field's edge swatch is the colour painted: the
-/// surface's `input.field(NONE).stroke.color` faded with the field by the
-/// opacity `geometry::input_fill` gives it (`input.disabled_opacity`) --
-/// under the first preset of the 0.8.0 model whose light field is stroked
-/// and faded, chosen at test time.
+/// frame's `input.field(DISABLED).stroke.color` at the part's opacity,
+/// faded with the field by `input.disabled_opacity` -- under the first
+/// preset of the 0.8.0 model whose light field is stroked and faded, chosen
+/// at test time.
 #[gpui::test]
 fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
     let preset = every_next_variant()
@@ -27557,10 +27429,10 @@ fn a_disabled_fields_edge_swatch_is_its_faded_edge(cx: &mut TestAppContext) {
                 && r.input.disabled_opacity.is_some_and(|fade| fade < 1.0)
         })
         .and_then(|(name, r, _)| {
-            let faded =
-                crate::info::stroke_color_of(&r.input.field(native_theme::WidgetState::NONE))
-                    .zip(r.input.disabled_opacity)
-                    .map(|(edge, fade)| edge.opacity(fade));
+            let part = r.input.field(native_theme::WidgetState::DISABLED);
+            let faded = crate::info::stroke_color_of(&part)
+                .zip(r.input.disabled_opacity)
+                .map(|(edge, fade)| edge.opacity(part.opacity).opacity(fade));
             Some((name.strip_suffix(" Light")?.to_string(), faded))
         });
     assert!(
@@ -29801,95 +29673,6 @@ fn the_page_row_rule_lies_under_the_tab_strip_at_scale_one(cx: &mut TestAppConte
     );
 }
 
-/// M9x CI item 12, the controller's ruling (M9-177): no step glyph of the
-/// Number input overflows its step. Under macos-tahoe, whose 24 px field
-/// holds two steps narrower than `icons.sizes.small` 16, with the
-/// set's ChevronUp and ChevronDown given as pixels (the Expander closed, so
-/// its arrows show ChevronRight alone), each step's image lies inside its
-/// step and inside the field.
-#[cfg(feature = "material-icons")]
-#[gpui::test]
-fn the_number_inputs_step_glyphs_fit_their_steps(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_preset(&mut cx, &showcase, "macos-tahoe");
-    choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
-    cx.update(|_window, cx| {
-        showcase.update(cx, |this, cx| {
-            this.basic_expanded = [false, false];
-            cx.notify();
-        })
-    });
-    rasterize_icons(&mut cx, &showcase, &["ChevronUp", "ChevronDown"], &[]);
-    let field = bounds_of(&mut cx, "basic-number");
-    let mut faults = Vec::new();
-    for (step, image) in [
-        ("basic-number-step-Increment", "raster-ChevronUp"),
-        ("basic-number-step-Decrement", "raster-ChevronDown"),
-    ] {
-        let (Some(step_box), Some(glyph)) = (cx.debug_bounds(step), cx.debug_bounds(image)) else {
-            faults.push(format!("{step} or {image} is not laid out"));
-            continue;
-        };
-        if !within(glyph, step_box) || !within(glyph, field) {
-            faults.push(format!(
-                "{image} at {glyph:?} is not inside its step {step_box:?} and the field {field:?}"
-            ));
-        }
-    }
-    assert!(faults.is_empty(), "{faults:#?}");
-}
-
-/// The Number input's info names the size its step glyphs are drawn at and
-/// no other (round 2-3 review, item 15(5)): under macos-tahoe, whose 24 px
-/// field leaves each step 11.5 px, the glyphs are a step tall, and no
-/// `geometry::icon_size_small` line claims `icons.sizes.small`'s 16;
-/// under material-3, whose 56 px field leaves 27, they are at
-/// `geometry::icon_size_small`, which the info names (with `material-icons`,
-/// without which material-3's set draws no step glyph).
-#[gpui::test]
-fn the_number_inputs_info_names_its_step_glyphs_size(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    let mut faults = Vec::new();
-    for (preset, capped) in [
-        ("macos-tahoe", true),
-        #[cfg(feature = "material-icons")]
-        ("material-3", false),
-    ] {
-        use_preset(&mut cx, &showcase, preset);
-        show(&mut cx, &showcase, Page::Basic);
-        let Some(info) = settle_on(&mut cx, &showcase, "basic-number") else {
-            faults.push(format!("{preset}: the Number input shows no info"));
-            continue;
-        };
-        let sized = info
-            .config
-            .iter()
-            .any(|n| n.what == "geometry" && n.text.starts_with("geometry::icon_size_small:"));
-        let glyphs = info
-            .instance
-            .iter()
-            .find(|n| n.what == "step glyphs")
-            .map(|n| n.text.clone());
-        let Some(glyphs) = glyphs else {
-            faults.push(format!("{preset}: no step glyphs line: {info:?}"));
-            continue;
-        };
-        if sized == capped {
-            faults.push(format!(
-                "{preset}: the geometry::icon_size_small line is {}, the step glyphs {glyphs:?}",
-                if sized { "there" } else { "missing" }
-            ));
-        }
-        let shown = if capped { "11.5px:" } else { "16px:" };
-        if !glyphs.starts_with(shown) {
-            faults.push(format!(
-                "{preset}: the step glyphs line {glyphs:?} is not {shown}"
-            ));
-        }
-    }
-    assert!(faults.is_empty(), "{faults:#?}");
-}
-
 /// Part A's review, item 13(a): the icon-theme Select's info says what a set
 /// of pixels shows since M9-163: the pixels drawn as images where a widget
 /// takes any element, and no icon only in the widgets that take an `Icon`
@@ -29913,35 +29696,6 @@ fn the_icon_theme_select_says_what_a_raster_set_shows(cx: &mut TestAppContext) {
     assert!(
         info_says(&info, "demo::native_tab_bar"),
         "the menu caret's citation is not where the showcase lays it in"
-    );
-}
-
-/// A set that gives its chevrons as pixels draws them as the Number input's
-/// steppers (M9-163): the increment step holds the set's ChevronUp image;
-/// its info says they are the set's pixels. The Expander's arrows are the
-/// connector's own (`widgets::Expander`), not the set's.
-#[cfg(feature = "material-icons")] // the bundled set the pixels stand in for
-#[gpui::test]
-fn a_raster_sets_chevrons_are_the_steppers(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_preset(&mut cx, &showcase, "macos-tahoe");
-    choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
-    rasterize_icons(&mut cx, &showcase, &["ChevronUp"], &[]);
-    let number = bounds_of(&mut cx, "basic-number");
-    let up = raster_bounds(&mut cx, "raster-ChevronUp");
-    assert!(
-        // Its centre: an `icons.sizes.small` glyph is taller than a
-        // step, half the field (`demo::number_input`), as an SVG one is.
-        up.is_some_and(|up| number.contains(&up.center())),
-        "the Number input at {number:?} holds no ChevronUp image: {up:?}"
-    );
-    let info = settle_on(&mut cx, &showcase, "basic-number");
-    assert!(
-        info.as_ref().is_some_and(|info| info_says(
-            info,
-            "material gives it as pixels, or as an SVG in several colours"
-        )),
-        "the Number input's info does not say its chevrons are the set's pixels: {info:?}"
     );
 }
 
@@ -31641,36 +31395,26 @@ fn a_menu_row_stroke_gpui_cannot_draw_for_a_state_is_reported_unmapped() -> Resu
     Ok(())
 }
 
-/// A hovered field's, drop-down trigger's and table row's stroke a rule
-/// states for the hover state in a form gpui cannot draw (`Stroke::Complex`,
-/// a stroke per side not reduced) is reported unmapped at its home, not left
-/// unsaid (`info::state_stroke_unmapped`, `demo::state_stroke_unmapped`):
+/// A hovered drop-down trigger's and table row's stroke a rule states for
+/// the hover state in a form gpui cannot draw (`Stroke::Complex`, a stroke
+/// per side not reduced) is reported unmapped at its home, not left unsaid
+/// (`info::state_stroke_unmapped`, `demo::state_stroke_unmapped`):
 /// kde-breeze light as stated says it of none; patched to stroke
-/// `input.field(HOVER)`, `text_area.field(HOVER)`, `combo_box.field(HOVER)`
-/// and `list.highlight(HOVER)` per side by a rule for the hover state, the
-/// input's and the text area's surface, the drop-down's fill and a table
-/// row's info each say "not mapped" with the home.
+/// `combo_box.field(HOVER)` and `list.highlight(HOVER)` per side by a rule
+/// for the hover state, the drop-down's fill and a table row's info each
+/// say "not mapped" with the home. A text field's frame draws a line per
+/// side (`widgets::PartFrame`).
 #[test]
 fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<(), String> {
     use crate::info::{WidgetInfo, data, inputs};
     use native_theme::{
-        ComboBoxRule, InputRule, ListRule, PartPatch, Preset, Stroke, StrokeAlign, StrokeSide,
+        ComboBoxRule, ListRule, PartPatch, Preset, Stroke, StrokeAlign, StrokeSide,
         Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
     };
     let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let t = native_theme_gpui::to_theme(&r).map_err(|u| u.home().to_string())?;
     let notes = |r: &native_theme::ResolvedTheme| {
         [
-            note_of(
-                &inputs::input_surface(WidgetInfo::new("Input"), r, 1.).config,
-                "hovered edge",
-            )
-            .map(str::to_string),
-            note_of(
-                &inputs::text_area_surface(WidgetInfo::new("TextArea"), r, 1.).config,
-                "hovered edge",
-            )
-            .map(str::to_string),
             note_of(
                 &inputs::combo_fill(WidgetInfo::new("Select"), &t, Some(r), false).config,
                 "hovered edge",
@@ -31701,16 +31445,6 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
     let per_side = PartPatch::new().stroke(sides);
     r.apply_patch(
         &ThemePatch::new()
-            .input(
-                InputRule::new()
-                    .states(WidgetState::HOVER)
-                    .field(per_side.clone()),
-            )
-            .text_area(
-                InputRule::new()
-                    .states(WidgetState::HOVER)
-                    .field(per_side.clone()),
-            )
             .combo_box(
                 ComboBoxRule::new()
                     .states(WidgetState::HOVER)
@@ -31724,8 +31458,6 @@ fn a_hover_stroke_gpui_cannot_draw_is_reported_unmapped_at_its_home() -> Result<
     );
     let patched = notes(&r);
     for (note, home) in patched.iter().zip([
-        "input.field(HOVER).stroke",
-        "text_area.field(HOVER).stroke",
         "combo_box.field(HOVER).stroke",
         "list.highlight(HOVER).stroke",
     ]) {

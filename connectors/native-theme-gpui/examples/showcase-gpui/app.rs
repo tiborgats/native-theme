@@ -714,6 +714,11 @@ pub(crate) fn widget_icons_report(cx: &App) -> Option<WidgetIconsReport> {
 /// page's `BASIC_PROGRESS` is.
 const BASIC_SLIDER: f32 = 40.0;
 
+/// The Inputs page's number field's minimum, the value it opens at: its
+/// decrement opens disabled at the bound (gpui-base's `NumberInput`,
+/// `is_number_step_at_bound`).
+const NUMBER_INPUT_MIN: f64 = 0.0;
+
 /// The Basic page's number field: the value it opens at and its step, the
 /// iced and egui showcases' too.
 const BASIC_NUMBER: i64 = 42;
@@ -1591,7 +1596,9 @@ impl Showcase {
         });
 
         let number_input_state = cx.new(|cx| {
-            let mut state = InputState::new(window, cx);
+            let mut state = InputState::new(window, cx)
+                .min(NUMBER_INPUT_MIN)
+                .default_value(NUMBER_INPUT_MIN.to_string());
             state.set_placeholder("0", window, cx);
             state
         });
@@ -1609,7 +1616,7 @@ impl Showcase {
                     let new_value = if *action == StepAction::Increment {
                         num + 1.0
                     } else {
-                        num - 1.0
+                        (num - 1.0).max(NUMBER_INPUT_MIN)
                     };
                     input.set_value(SharedString::from(new_value.to_string()), window, cx);
                 });

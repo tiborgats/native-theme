@@ -779,7 +779,7 @@ impl RenderOnce for Slider {
             None => {
                 let room = ThemeSource::of(cx)
                     .and_then(|ThemeSource::Next(r)| thumb_room(r, vertical))
-                    .map_or(px(0.), |room| room / 2.);
+                    .map_or(px(0.), |room| px(room.as_f32() / 2.));
                 (room, room)
             }
         };

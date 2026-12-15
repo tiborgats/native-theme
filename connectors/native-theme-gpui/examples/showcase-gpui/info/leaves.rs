@@ -1797,22 +1797,22 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.number_input",
         &["input.field(NONE).fill"],
-        "gpui: the frame's fill (demo::number_input)",
+        "gpui: the frame's fill (native_theme_gpui::widgets::TextField::number)",
     ),
     (
         "",
         &["input.field(NONE).fill", "text_area.field(NONE).fill"],
-        "gpui: the field's fill (demo::input_surface, native_theme_gpui::geometry::input_fill)",
+        "gpui: the field's fill (native_theme_gpui::widgets::TextField; without the widgets feature native_theme_gpui::geometry::input_fill)",
     ),
     (
         "basic.number_input",
         &["input.field(NONE).stroke.color"],
-        "gpui: the frame's edge (demo::number_input)",
+        "gpui: the frame's edge (native_theme_gpui::widgets::TextField::number)",
     ),
     (
         "",
         &["input.field(NONE).stroke.color"],
-        "gpui: the surface's edge (demo::input_surface); a disabled field's, the line of its faded surface (demo::faded_surface)",
+        "gpui: the frame's edge (native_theme_gpui::widgets::TextField)",
     ),
     (
         "",
@@ -1827,22 +1827,22 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.number_input",
         &["input.field(NONE).padding.top"],
-        "gpui: pads the value's Input left of the step buttons (demo::number_input)",
+        "gpui: native_theme_gpui::geometry::input pads the value's Input left of the step buttons (native_theme_gpui::widgets::TextField::number)",
     ),
     (
         "basic.number_input",
         &["input.field(NONE).padding.right"],
-        "gpui: pads the value's Input left of the step buttons (demo::number_input)",
+        "gpui: native_theme_gpui::geometry::input pads the value's Input left of the step buttons (native_theme_gpui::widgets::TextField::number)",
     ),
     (
         "basic.number_input",
         &["input.field(NONE).padding.bottom"],
-        "gpui: pads the value's Input left of the step buttons (demo::number_input)",
+        "gpui: native_theme_gpui::geometry::input pads the value's Input left of the step buttons (native_theme_gpui::widgets::TextField::number)",
     ),
     (
         "basic.number_input",
         &["input.field(NONE).padding.left"],
-        "gpui: pads the value's Input left of the step buttons (demo::number_input)",
+        "gpui: native_theme_gpui::geometry::input pads the value's Input left of the step buttons (native_theme_gpui::widgets::TextField::number)",
     ),
     (
         "",
@@ -1927,7 +1927,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.number_input",
         &["input.field(HOVER).stroke.color"],
-        "gpui: the frame's edge under the pointer (demo::number_input)",
+        "gpui: the frame's edge under the pointer (native_theme_gpui::widgets::TextField::number)",
     ),
     (
         "",
@@ -1935,7 +1935,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "input.field(HOVER).stroke.color",
             "text_area.field(HOVER).stroke.color",
         ],
-        "gpui: the surface's edge under the pointer (demo::input_surface)",
+        "gpui: the frame's edge under the pointer (native_theme_gpui::widgets::TextField)",
     ),
     (
         "",
@@ -3281,7 +3281,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["text_area.field(NONE).stroke.color"],
-        "gpui: the surface's edge (demo::input_surface)",
+        "gpui: the frame's edge (native_theme_gpui::widgets::TextField::area)",
     ),
     (
         "",

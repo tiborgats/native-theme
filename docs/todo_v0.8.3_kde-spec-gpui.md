@@ -998,7 +998,9 @@ already.
     in its own `request_layout`.
 12. **G4, a password's selected letters.** base draws no decoration in a masked field, so the bullets keep the text's
     colour. *Trial:* the whole field's text colour switched while all of it is selected; a part of it selected stays
-    wrong, and is `[toolkit]` if nothing else is found.
+    wrong, and is `[toolkit]` if nothing else is found. *Answered by G4:* the switch holds on GPUI Fast's painted glyphs
+    under kde-breeze light (`a_password_all_selected_takes_the_selected_colour`); a part selected keeps the text's
+    colour, `[toolkit]`.
 13. **G7's selected cell while a sheet is open, and under a bar that floats.** With a sheet its text is not deferred
     and lies under component's opaque fill, so it cannot be read beside the sheet, nor in a table inside one. Over a
     floating bar it is drawn although the bar should cover it. *Trial:* the whole table painted in one

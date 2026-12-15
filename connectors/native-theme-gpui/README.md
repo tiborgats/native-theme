@@ -368,6 +368,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
 | `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking |
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
+| `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color` |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -799,6 +800,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`geometry::toolbar_button_icon_color`, `ghost_button_icon_color`), and
   keeps it under the pointer and pressed; an untinted one takes the button's
   text colour, so under the pointer it follows the hovered label.
+- **Text fields:** `widgets::TextField` fades a disabled field's frame,
+  letters and step arrows by `disabled_opacity` each on its own, as gpui has
+  no group opacity: the text is faded over the faded fill, not the field as
+  one. gpui-base halves the alpha of a disabled field's text and placeholder,
+  so they are handed to it at twice their alpha; a prefix or suffix takes that
+  doubled colour too, opaque where the alpha is half or more. A masked
+  (password) field draws no decoration: its whole text takes the selected
+  text's colour while all of it is selected, and keeps the text's colour with
+  a part of it selected. The number field's step column is not mirrored right
+  to left (gpui-base places it with private API).
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
