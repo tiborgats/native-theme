@@ -947,13 +947,15 @@ mod tests {
     #[test]
     fn the_style_name_is_fontconfig_s_first() {
         let mac = record(1, 0, 0, 2, "Mac Regular");
-        let french = record(3, 1, 0x040C, 2, "Normal");
+        // German's language id sorts before English's, so only the English-first rule puts
+        // "Regular" before it.
+        let german = record(3, 1, 0x0407, 2, "Standard");
         let english = record(3, 1, 0x0409, 2, "Regular");
         let typographic = record(3, 1, 0x0409, 17, "Light");
         let wws = record(3, 1, 0x0409, 22, "Light Narrow");
         let instance = record(3, 1, 0x0409, 256, " Bold \r\n");
         assert_eq!(
-            fc_style_name(&[mac.clone(), french.clone(), english.clone()], None).as_deref(),
+            fc_style_name(&[mac.clone(), german.clone(), english.clone()], None).as_deref(),
             Some("Regular")
         );
         assert_eq!(
@@ -975,11 +977,11 @@ mod tests {
         assert_eq!(fc_style_name(&[mac], Some(256)), None);
         let undecoded = NameRecord {
             text: None,
-            ..french.clone()
+            ..german.clone()
         };
         assert_eq!(
-            fc_style_name(&[undecoded, french], None).as_deref(),
-            Some("Normal")
+            fc_style_name(&[undecoded, german], None).as_deref(),
+            Some("Standard")
         );
     }
 
