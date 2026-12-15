@@ -17,10 +17,16 @@ use crate::support::{ChromeIcon, drawn_state_fill};
 /// The window's `TitleBar` (showcase-app spec §2.1; unstated-sizes spec §3.4; showcase-layout S8),
 /// reading `label`: the window's title bar where the window was granted client-side decorations.
 /// Its geometry line is recorded by `native_info` where `demo::title_bar`
-/// applies the builder.
-pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
+/// applies the builder. `native` and `inactive` as `title_bar_colours`'.
+pub fn title_bar(
+    t: &Theme,
+    label: &str,
+    native: Option<&NtTheme>,
+    inactive: Option<&NtTheme>,
+) -> WidgetInfo {
+    let refined = inactive.is_some();
     // macOS draws no window controls of upstream's (title_bar.rs:367-369).
-    let info = title_bar_colours(t, cfg!(not(target_os = "macos")), inactive);
+    let info = title_bar_colours(t, cfg!(not(target_os = "macos")), native, inactive);
     let info = if cfg!(target_os = "macos") {
         info
     } else {
@@ -29,7 +35,7 @@ pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
             super::own_icons("the window controls' WindowMinimize, WindowMaximize or WindowRestore, and WindowClose (title_bar.rs, ControlIcon)"),
         )
     };
-    title_bar_notes(info, inactive)
+    title_bar_notes(info, refined)
     .instance(
         "window",
         "the window asked the window manager to draw its frame, and was granted client-side decorations instead -- a Wayland compositor that offers none, as GNOME's Mutter, leaves the frame to the application -- so this bar is the window's title bar, and Root draws the rest of the frame (window_border.rs, WindowBorder)",
@@ -61,11 +67,11 @@ pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
 /// The Layout page's `TitleBar` sample (showcase-layout S8), reading `label`, shown
 /// while the window manager draws the window's frame. Its geometry line is
 /// recorded by `native_info` where `demo::title_bar_sample` applies the
-/// builder.
-pub fn title_bar_sample(t: &Theme, label: &str) -> WidgetInfo {
+/// builder. `native` as `title_bar_colours`'.
+pub fn title_bar_sample(t: &Theme, label: &str, native: Option<&NtTheme>) -> WidgetInfo {
     // Upstream draws its controls on Windows in any window, on Linux only in
     // a client-decorated one, and on macOS never (title_bar.rs:367-383).
-    let info = title_bar_colours(t, cfg!(target_os = "windows"), false);
+    let info = title_bar_colours(t, cfg!(target_os = "windows"), native, None);
     let info = if cfg!(target_os = "windows") {
         info.not_themeable(
             "own icons",
@@ -134,10 +140,34 @@ pub fn menu_row_window(os: &str) -> String {
 }
 
 /// What a `TitleBar` paints: its fill and border, and with `controls` drawn,
-/// its window controls' colours. `inactive` is whether
-/// `native_theme_gpui::geometry::title_bar_inactive` refined it, whose geometry line then names
-/// the fill.
-fn title_bar_colours(t: &Theme, controls: bool, inactive: bool) -> WidgetInfo {
+/// its window controls' colours. `inactive` is the theme resolved for an
+/// inactive window where `native_theme_gpui::geometry::title_bar_inactive`
+/// refined the bar with it, whose geometry line then names the fill.
+///
+/// The controls draw their icons at rest in the bar's text colour, which
+/// they inherit (gpui-component/title_bar.rs, `RenderOnce for TitleBar`):
+/// upstream's `foreground`, claimed, where nothing refines the bar's text;
+/// where `native_theme_gpui::geometry::title_bar` refines it under the
+/// installed 0.8.0 theme `native`, `window.title(normal)`'s colour, and the
+/// inactive theme's where that refined it in turn, which a config line
+/// names: the colour gate reads no window query's home.
+fn title_bar_colours(
+    t: &Theme,
+    controls: bool,
+    native: Option<&NtTheme>,
+    inactive: Option<&NtTheme>,
+) -> WidgetInfo {
+    let title_refined = native.is_some_and(|r| native_theme_gpui::geometry::title_bar(r).is_ok());
+    let at_rest = match (inactive.is_some(), title_refined) {
+        (true, _) => Some(
+            "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
+        ),
+        (false, true) => Some(
+            "at rest in the bar's text colour, which they inherit: window.title(normal)'s colour, which native_theme_gpui::geometry::title_bar gives the bar in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
+        ),
+        (false, false) => None,
+    };
+    let inactive = inactive.is_some();
     let info = WidgetInfo::new("TitleBar");
     let info = if inactive {
         info
@@ -158,13 +188,16 @@ fn title_bar_colours(t: &Theme, controls: bool, inactive: bool) -> WidgetInfo {
     if !controls {
         return info;
     }
+    let info = match at_rest {
+        Some(text) => info.config("window control icons", text),
+        None => info.color(claim(
+            "window control icon at rest, the bar's text colour",
+            "foreground",
+            t.foreground,
+            "gpui-component/title_bar.rs:524",
+        )),
+    };
     info.color(claim(
-        "window control text",
-        "foreground",
-        t.foreground,
-        "gpui-component/title_bar.rs:524",
-    ))
-    .color(claim(
         "control hover",
         "secondary_hover",
         t.secondary_hover,
@@ -1960,7 +1993,11 @@ pub(super) fn dialog_surface(
     ))
     .not_themeable(
         "width",
-        "upstream's 448px default, the showcase setting none of its own (dialog/dialog.rs, DialogProps); where a native theme is installed geometry::dialog holds it at least dialog.panel.min_size[0] and geometry::dialog_max_width caps it at dialog.panel.max_size[0]",
+        "upstream's 448px default, the showcase setting none of its own (dialog/dialog.rs, DialogProps); where a native theme is installed geometry::dialog holds it at least dialog.panel.min_size[0] and geometry::dialog_max_width caps it at dialog.panel.max_size[0]. Where max_w caps it below the width asked for, the Dialog is centred on the capped width (dialog/dialog.rs, Dialog::render)",
+    )
+    .not_themeable(
+        "backdrop motion",
+        "the backdrop is painted with the Dialog's own layer, so it fades in and out with the Dialog wherever the Dialog fades (dialog/dialog.rs, Dialog::render, paint_overlay)",
     )
     .not_themeable(
         "placement",
@@ -2270,7 +2307,7 @@ pub(super) fn settings(t: &Theme, variant: &'static str) -> WidgetInfo {
         )
         .instance(
             "keyboard",
-            "the sidebar's search box is a Tab stop, and after it the rows of each section are one, a SidebarMenu per section (gpui-component/setting/settings.rs, Settings); Up, Down, Home and End move the focused row, and Enter and Space choose it (gpui-component/sidebar/menu.rs, navigate_menu)",
+            "the sidebar's search box is one Tab stop and the rows of all its sections one more, a SidebarMenu per section sharing it (gpui-component/setting/settings.rs, Settings; gpui-component/sidebar/menu.rs, SidebarKeyboard); Up, Down, Home and End move the focused row across the sections, and Enter and Space choose it (gpui-component/sidebar/menu.rs, navigate_menu)",
         )
         .not_themeable(
             "focused row",

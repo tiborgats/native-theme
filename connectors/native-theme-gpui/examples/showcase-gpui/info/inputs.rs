@@ -840,7 +840,7 @@ pub fn radio_column(t: &Theme, labels: &[&'static str], selected: Option<usize>)
     let mut info = radio_group(t, labels, selected).variant("vertical");
     info.instance
         .retain(|note| note.what != "radios" && note.what != "keyboard");
-    info.instance("radios", format!("{}, each built with Radio::new and reporting through this column: a RadioGroup lays its Radios out gap_3 apart in a child of its own, which its style does not reach (radio.rs, RadioGroup), so the showcase lays them out widget_gap apart itself", labels.join(", ")))
+    info.instance("radios", format!("{}, each built with Radio::new and reporting through this column, which the showcase lays out widget_gap apart itself; a RadioGroup lays its Radios on the group element, gap_3 apart, and its style reaches that gap (gpui-component/radio.rs, RenderOnce for RadioGroup)", labels.join(", ")))
 }
 
 /// A `Switch` reading `label`, `checked` or not, `disabled` or not, its
@@ -2658,6 +2658,7 @@ pub fn select(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             t.muted_foreground,
             "gpui-component/select.rs:473",
         ))
+        .instance("open", "opens scrolled to its chosen row: on each opening the open list puts the chosen item in view before it lays itself out (gpui-component/select.rs, SelectState::set_open and SelectState::render; list/list.rs, ListState::scroll_to_selected_item)")
         .not_themeable("carried colour", "the one difference from a Combobox, such as the theme settings' preset switch: Select's selected-title child sets its own colour, so a carried colour yields to the disabled colour instead of beating it, and the connector carries it (native-theme-gpui/mapping/geometry.rs, combobox)")
         .not_themeable("caret", "its colour is themed -- upstream paints it with muted_foreground (select.rs, Caret) -- and its size is not: Caret maps Size::Size into the same arm as Medium (gpui-component/select.rs, Caret::render), so combo_box.chevron(NONE).size has no route at all, not even through the Size::Size escape hatch a DataTable row accepts. Tier U for the size")
         .not_themeable("own icons", super::own_icons("the caret's ChevronDown (select.rs, Caret), and in its open list Check beside the chosen row (searchable_list/item.rs, SearchableListItemElement) and Inbox while the list is empty (gpui-component/select.rs, SelectState::new)"))

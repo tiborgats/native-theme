@@ -55,11 +55,11 @@
 //! earlier and applies its state colours after the refinement or on a child,
 //! or because upstream sets no colour on that element at all, so there is
 //! nothing to displace. [`status_bar`] and [`dialog_description`] displace
-//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; six
+//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; seven
 //! displace `foreground`: [`input`], [`text_area`], [`list_item`], [`radio`],
-//! [`select`] and [`accordion_title`]; and [`title_bar`], [`dialog_title`]
-//! and [`toolbar`] displace nothing (`title_bar.rs:493-525` paints the fill
-//! and the border, then refines; `dialog/title.rs:39-46` and
+//! [`select`], [`accordion_title`] and [`title_bar`], whose bar upstream labels with it before it
+//! refines, its window controls inheriting it (`title_bar.rs:522-525`); [`dialog_title`]
+//! and [`toolbar`] displace nothing (`dialog/title.rs:39-46` and
 //! `toolbar.rs:243-257` set no colour). They carry it so a source that
 //! states a colour of its own is honoured rather than silently overridden.
 //!
@@ -643,9 +643,9 @@ builders! {
     /// title font, `window.title(normal)`, its colour included; the height
     /// has no theme field.
     ///
-    /// Upstream sets no text colour on the bar (`:493-525` paints the fill
-    /// and the border, then refines), so the route is open and the carried
-    /// colour displaces nothing. It is worth carrying: a colour scheme is
+    /// Upstream labels the bar with `foreground` before it refines (`:522-525`), so the
+    /// carried colour displaces it, and the window controls, which inherit the bar's text
+    /// colour, draw their icons at rest in it too. It is worth carrying: a colour scheme is
     /// free to contrast the title with the window's own text.
     title_bar -> StyleRefinement;
     /// A toolbar row (docs/platform-facts.md §2.13), the application's own or

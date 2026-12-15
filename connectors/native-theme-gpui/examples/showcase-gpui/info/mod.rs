@@ -432,7 +432,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "title_bar",
-        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height -- upstream sets no text colour on the bar, so the colour displaces nothing (title_bar.rs, RenderOnce for TitleBar). The window controls set foreground on their own elements, out of its reach (title_bar.rs, RenderOnce for ControlIcon)",
+        "window.title(normal)'s family, size, weight and style, and its colour, and typography.line_height_multiplier as the line height -- the colour displaces the foreground upstream sets on the bar before it refines, and the window controls inherit it, drawing their icons at rest in it; hovered and pressed, they set their own (title_bar.rs, RenderOnce for TitleBar and RenderOnce for WindowControl)",
     ),
     (
         "title_bar_inactive",

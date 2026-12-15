@@ -358,6 +358,7 @@ pub(crate) fn title_bar(
     active: bool,
 ) -> Stateful<Div> {
     let label: SharedString = label.into();
+    let inactive_theme = inactive(cx);
     // After `native_theme_gpui::geometry::title_bar`: the inactive window's fill and
     // text, over upstream's gradient (title_bar.rs:518-525), from the theme
     // resolved for an inactive window; upstream's where it leaves one
@@ -365,12 +366,17 @@ pub(crate) fn title_bar(
     let inactive = (!active)
         .then(|| {
             resolved(cx)
-                .zip(inactive(cx))
+                .zip(inactive_theme)
                 .map(|(r, inactive)| native_theme_gpui::geometry::title_bar_inactive(r, inactive))
         })
         .flatten();
     let applied = inactive.as_ref().and_then(|built| built.as_ref().ok());
-    let mut bar_info = info::title_bar(cx.theme(), &label, applied.is_some());
+    let mut bar_info = info::title_bar(
+        cx.theme(),
+        &label,
+        resolved(cx),
+        inactive_theme.filter(|_| applied.is_some()),
+    );
     let bar = native_info(
         TitleBar::new(),
         cx,
@@ -1337,7 +1343,7 @@ pub(crate) fn title_bar_sample(
     label: impl Into<SharedString>,
 ) -> Div {
     let label: SharedString = label.into();
-    let mut bar_info = info::title_bar_sample(cx.theme(), &label);
+    let mut bar_info = info::title_bar_sample(cx.theme(), &label, resolved(cx));
     let bar = native_info(
         TitleBar::new(),
         cx,
@@ -6075,10 +6081,10 @@ pub(crate) fn radio_group(
 /// `geometry::radio`, the one at `selected` selected; a click hands
 /// `on_click` the index of the Radio clicked.
 ///
-/// Built Radio by Radio, not as a `RadioGroup`: a group lays its Radios out
-/// in a child of its own, `gap_3` apart (radio.rs, `RenderOnce for
-/// RadioGroup`), which the group's style does not reach, and the page sets
-/// its rows `layout.widget_gap` apart. The column reports as the group does.
+/// Built Radio by Radio, `layout.widget_gap` apart as the page sets its
+/// rows, not as a `RadioGroup`, which lays its Radios on the group element
+/// itself, `gap_3` apart, its style reaching that gap (radio.rs,
+/// `RenderOnce for RadioGroup`). The column reports as the group does.
 pub(crate) fn radio_column(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -8452,6 +8458,12 @@ pub(crate) fn built_tooltip_button(
         })
         .when_some(delay, |button, delay| button.tooltip_show_delay(delay))
 }
+
+/// A notification's first line: the line height of its title and message,
+/// and the height of the box its icon is centred in, 1.25 rem at the
+/// theme's font size, upstream's, which it keeps private
+/// (notification.rs, `first_line_height`).
+pub(crate) const NOTIFICATION_FIRST_LINE: Rems = rems(1.25);
 
 /// A Default Button reading `label`, refined by `geometry::button`, whose
 /// click pushes a `Notification` of `severity` reading `message`, titled

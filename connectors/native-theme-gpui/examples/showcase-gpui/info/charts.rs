@@ -73,9 +73,9 @@ fn hover(info: WidgetInfo, t: &Theme, guide: Guide) -> WidgetInfo {
         .not_themeable("draw-in", "on first paint the data draws in over 1000ms on easeOutQuart (theme/mod.rs, PLOT_APPEAR and plot_appear_easing), and the tooltip waits for it; skipped under reduced motion, which this connector forwards from the platform (gpui-base/plot/appear.rs and motion/presence.rs); the page replays it on every visit");
     match guide {
         Guide::Dashed => info.color(claim(
-            "guide line, dashed: border mixed 80% toward foreground",
+            "guide line, dashed: border moved 20 % toward foreground in hue (the shorter way round the circle), saturation, lightness and alpha",
             "border",
-            t.border.mix(t.foreground, 0.8),
+            t.border.mix(t.foreground, 0.2),
             "gpui-component/plot/tooltip.rs:127",
         )),
         Guide::Band => info.color(claim(

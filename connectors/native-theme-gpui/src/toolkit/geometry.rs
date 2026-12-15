@@ -2409,10 +2409,10 @@ mod tests {
     /// `dialog_title`, `accordion_title`, `toolbar` -- get no such check: the
     /// colour is carried because nothing stands in its way -- upstream labels
     /// the first three with `foreground` one refinement earlier and mutes the
-    /// disabled state on a child afterwards, an open accordion title with
-    /// `foreground` and no disabled colour at all, and it labels the title
-    /// bar, a dialog's title and a toolbar with nothing at all
-    /// (`title_bar.rs:493-525`, `dialog/title.rs:39-46`,
+    /// disabled state on a child afterwards, an open accordion title and the
+    /// title bar with `foreground` and no disabled colour at all, and a
+    /// dialog's title and a toolbar with nothing at all
+    /// (`title_bar.rs:522-525`, `dialog/title.rs:39-46`,
     /// `toolbar.rs:243-257`) -- so where a theme states a colour of its own
     /// for one of them, the element is painted with it instead of silently
     /// keeping the window's.
@@ -2477,9 +2477,9 @@ mod tests {
                 )?,
                 "{at}: select text"
             );
-            // Upstream sets no colour on the bar at all
-            // (`title_bar.rs:493-525`), so the route is open and nothing
-            // is displaced.
+            // Upstream labels the bar with `foreground` before it refines
+            // (`title_bar.rs:522-525`), so the route is open and the carried
+            // colour displaces it.
             assert_eq!(
                 crate::geometry::title_bar(&r)?.text.color,
                 ink(&r.window.title(normal), "window.title(normal).color")?,

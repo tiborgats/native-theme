@@ -1708,7 +1708,7 @@ fn the_server_side_texts_name_the_platforms_frame_drawer() {
     let os = std::env::consts::OS;
     assert_eq!(
         instance(
-            &crate::info::chrome::title_bar_sample(&t, "title"),
+            &crate::info::chrome::title_bar_sample(&t, "title", None),
             "sample"
         ),
         Some(sample_window(os)),
@@ -12385,6 +12385,169 @@ fn a_tags_painted_fill_is_its_bg_claim(cx: &mut TestAppContext) {
     assert_eq!(
         painted, claimed,
         "the fill painted inside the Primary Tag is not its bg claim"
+    );
+}
+
+/// A view holding one Select, 200px wide, tagged `one-select`.
+struct OneSelect(
+    Entity<
+        gpui_component::select::SelectState<
+            gpui_component::select::SearchableVec<gpui::SharedString>,
+        >,
+    >,
+);
+
+impl gpui::Render for OneSelect {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        gpui::div().size_full().child(
+            gpui::div()
+                .debug_selector(|| "one-select".into())
+                .w(px(200.))
+                .child(gpui_component::select::Select::new(&self.0)),
+        )
+    }
+}
+
+/// A Select opens scrolled to its chosen row, as its Widget Info states
+/// (gpui-component/select.rs, `SelectState::set_open` and
+/// `SelectState::render`): of sixty rows, the 51st chosen, the open list
+/// shows that row, which a list scrolled to its top would not even lay out.
+/// The rows are list items the test support observes (list/list.rs,
+/// `ListState::render_list_item`), the chosen one selected.
+#[gpui::test]
+fn a_select_opens_scrolled_to_its_chosen_row(cx: &mut TestAppContext) {
+    const CHOSEN: usize = 50;
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let opening = cx.update(|cx| {
+        gpui_kit::open_window(
+            crate::window_options(Bounds {
+                origin: Point::default(),
+                size: WINDOW_SIZE,
+            }),
+            cx,
+            |window, cx| {
+                let rows = (0..60)
+                    .map(|ix| gpui::SharedString::from(format!("Row {ix}")))
+                    .collect::<Vec<_>>();
+                let state = cx.new(|cx| {
+                    gpui_component::select::SelectState::new(
+                        gpui_component::select::SearchableVec::new(rows),
+                        Some(gpui_component::IndexPath::new(CHOSEN)),
+                        window,
+                        cx,
+                    )
+                });
+                cx.new(|_| OneSelect(state))
+            },
+        )
+    });
+    let handle = cx.foreground_executor().block_test(opening);
+    assert!(handle.is_ok(), "the window did not open");
+    let Ok((window, _)) = handle else {
+        return;
+    };
+    let mut cx = VisualTestContext::from_window(window, cx);
+    cx.run_until_parked();
+    draw(&mut cx);
+    click(&mut cx, "one-select");
+    cx.run_until_parked();
+    draw(&mut cx);
+    let rows = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::ListItem)
+            .into_iter()
+            .map(|row| {
+                (
+                    row.label().map(str::to_owned),
+                    row.selected(),
+                    row.visible(),
+                )
+            })
+            .collect::<Vec<_>>()
+    });
+    let chosen = format!("Row {CHOSEN}");
+    assert!(
+        rows.iter().any(|(label, selected, visible)| {
+            label.as_deref() == Some(chosen.as_str()) && *selected == Some(true) && *visible
+        }),
+        "the open list does not show its chosen row, {chosen}: {rows:?}"
+    );
+    assert!(
+        !rows
+            .iter()
+            .any(|(label, _, visible)| label.as_deref() == Some("Row 0") && *visible),
+        "the open list shows its first row too, so it may not have scrolled: {rows:?}"
+    );
+}
+
+/// A view holding one notification, laid out 320px wide.
+#[cfg(feature = "gpui-fast")]
+struct OneNotification(Entity<gpui_component::notification::Notification>);
+
+#[cfg(feature = "gpui-fast")]
+impl gpui::Render for OneNotification {
+    fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+        gpui::div().w(px(320.)).child(self.0.clone())
+    }
+}
+
+/// The notification's icon place, as its Widget Info states it: the icon
+/// stands in the text's flow before the title, in a box one first line tall
+/// (`demo::NOTIFICATION_FIRST_LINE`), so it is centred on the first line --
+/// below the notification's 1px border and its `py_3p5` padding, 0.875 rem
+/// (gpui-component/notification.rs, `Render for Notification`), half a
+/// first line down. gpui-component 0.13.0 placed it absolutely, 18px from
+/// the top. The icon is an SVG of the test's own, served as data, since the
+/// test app's asset source serves no `IconName`; it is painted as a
+/// monochrome sprite, which GPUI Fast alone lets a test read; the
+/// notification's frame is its fill, a quad in `popover`.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_notifications_icon_is_centred_on_its_first_line(cx: &mut TestAppContext) {
+    const SQUARE: &[u8] =
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16"/></svg>"#;
+    // The notification fades in, and the test platform's clock stands still.
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        cx.set_reduce_motion(true);
+    });
+    let (_, cx) = cx.add_window_view(|_, cx| {
+        OneNotification(cx.new(|_| {
+            gpui_component::notification::Notification::new()
+                .icon(gpui_component::Icon::default().data(SQUARE))
+                .title("Title")
+                .message("Message")
+        }))
+    });
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    let (frame, icons, rem, scale) = cx.update(|window, cx| {
+        let t = Theme::global(cx);
+        let frame = scene_quads(window)
+            .into_iter()
+            .find(|q| q.background.as_solid() == Some(t.popover));
+        (
+            frame.map(|q| q.bounds),
+            scene_glyphs(window),
+            f32::from(window.rem_size()),
+            window.scale_factor(),
+        )
+    });
+    assert!(frame.is_some(), "no notification filled with popover");
+    let Some(frame) = frame else {
+        return;
+    };
+    assert_eq!(icons.len(), 1, "one sprite, the icon: {icons:?}");
+    let Some((icon, _)) = icons.first() else {
+        return;
+    };
+    let first_line = crate::demo::NOTIFICATION_FIRST_LINE.0 * rem;
+    let want = frame.top().0 + (1. + 0.875 * rem + first_line / 2.) * scale;
+    let centre = icon.top().0 + icon.size.height.0 / 2.;
+    assert!(
+        (centre - want).abs() <= 1.,
+        "the icon's centre is {centre} device px down, the first line's {want}: {icon:?} in {frame:?}"
     );
 }
 

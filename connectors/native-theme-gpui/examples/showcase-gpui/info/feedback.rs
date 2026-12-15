@@ -1059,6 +1059,7 @@ pub fn notification(t: &Theme, severity: Severity, label: &str, message: &str) -
             "gpui-component/notification.rs:437",
         ))
         .color(icon)
+        .not_themeable("icon place", format!("in the text's flow before the title, in a box one first line tall, {}, the title's line height, so centred on the first line (gpui-component/notification.rs, first_line_height and Render for Notification)", super::rems_text(crate::demo::NOTIFICATION_FIRST_LINE, t)))
         .config("border-radius", format!("radius_lg: {}px", t.radius_lg.as_f32()))
         .not_themeable("animation", "module consts, 400ms in and 200ms out, not the theme's motion tokens (notification.rs, Notification)")
         .not_themeable("autohide", "after 5s, a literal, unless Notification::autohide(false) or an action keeps it open (notification.rs, ToastOptions)")
