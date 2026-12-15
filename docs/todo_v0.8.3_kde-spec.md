@@ -172,14 +172,59 @@ libadwaita's `estimated-duration`; no epsilon of our own, every theme bounded, o
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
 | `dialog.entrance`, with the new `entrance_distance: Option<f32>` and `entrance_transition: Option<Transition>` | `FadeRise`, 36 px, 200 ms | K62 |
+| the new `exit_transition: Option<Transition>` of `menu`, `tooltip` and `popover`, and `combo_box.list_exit_transition`: how the panel vanishes, its opacity from 1 to 0 | 600 ms, ease-out quart, KWin's, for the menu, the tooltip and the list; 200 ms, ease-in-out quad, for the popover | K59, K60 |
+| the new `dialog.exit_transition: Option<Transition>`: how the dialog leaves, its entrance run backwards | 200 ms, ease-in-out quad | K62, K189 |
+| the new `spinner.fade: Option<Transition>`: how the spinner appears when it starts and vanishes when it stops, its opacity | 100 ms, ease-out cubic | K68 |
 | `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and counted from the moment the last one was shown, the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it, and the new `tooltip_linger_ms: Option<u32>` the 300 ms it stays after the pointer has left | K82, K83, K98 |
 
-`emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
-it one (K58). `Timing` gets `QuadInOut`; ease-out and ease-in cubic are exact Bézier curves.
+**A change of state.** A change of look runs from the look shown at that moment to the new state's look, over the new
+(target) state's `transition`: the part queried with the new state gives it. Its `delay_ms` is waited first. Several
+flags changing at once are one change to one target.
 
-The user's `AnimationDurationFactor`, which the reader reads already, multiplies every duration Breeze
-and Kirigami multiply by it, not the spinner's and the striped bar's (K56, K68), when the theme is
-resolved. A factor of 0 is `MotionPreference::None`, which sets every stated transition to 0 already.
+- A change back to the look it left, while it runs, runs back from where it is at the speed it came (K49; Qt's
+  `setDirection` on a running animation). Any other change while it runs starts from the look shown.
+- 0 ms, unstated, or less motion than `Full`: at once.
+- A `Timing` the connector does not know, or one whose parameters draw no curve (a Bézier `x1` or `x2` outside 0..1, a
+  spring without positive mass and stiffness or with negative damping, 0 steps, a number that is not finite): no
+  curve is made up. The connector reports it at the transition's home as it reports every value it cannot map; one
+  that reports by notes changes the look at once.
+- Breeze's own engines keep one opacity per flag and show one of them by precedence (`breezewidgetstateengine.h`
+  `frameAnimationMode`, `buttonAnimationMode`); the model has one transition per part and state, so this precedence
+  is not drawn. It differs from the rule above only while two flags change within the same 100 ms (limits.md).
+
+**How a stated indicator transition is drawn.** No field of its own; where the indicator states no transition,
+everything below is at once.
+
+- **The check mark.** From partially checked to checked, and from checked to partially checked, the end state at once,
+  whole, the fill unchanged: Breeze animates nothing between two states that are not off (K178). From unchecked to
+  checked the mark is drawn along and fades in at once: at the progress `c` it is drawn over the fraction
+  `min(1, c * w)` of its length, `w` the check pen's width in logical pixels (`marks.check`'s stroke, 2.002 under KDE;
+  Qt counts a dash pattern in units of the pen's width, qpen.cpp), so it is whole from `c` = 0.4995, at opacity `c`
+  (K178). From unchecked to partially checked the squares appear only at the end (K178).
+- **Removal.** From checked or partially checked to unchecked the mark is gone at once while the fill fades out over
+  the transition; the frame's line turns to the unchecked line at once on unchecking, and to the checked line only at
+  the end on checking (K178). A radio button's dot shrinks and fades together, radius `3 * c` at opacity `c`, both
+  ways (K179).
+- **The hover line** (K186). The pointer enters: the line fades from the resting line to the hovered line over the
+  transition. The pointer leaves: the resting line in the first frame, no fade. A check change with the pointer on the
+  control (every click): while the check fade runs, the hover line is drawn at opacity `c` over the unchecked line;
+  checking, the unchecked line in the first frame, then `mix(unchecked line, hovered line, c)`, the hovered line at the
+  end; unchecking, `mix(unchecked line, hovered line, c)` with `c` falling, then the hovered line whole in the next
+  frame. The radio button the same. A hover fade still running when the check fade starts keeps its own opacity until
+  it ends.
+
+**The switch** (K190). `switch.thumb`'s `transition` moves the thumb, nothing else. The track's checked fill reaches
+from the track's leading end to the thumb's far edge, so while the thumb slides the checked fill ends at the thumb's
+far edge and the unchecked fill lies beyond it; it has no transition of its own (`switch.track` 0 ms stays). The
+track's line and the thumb's line change at once. The thumb's fill does not change with the check state or the
+pointer, so K54's 100 ms of the handle's colour needs no field. Right to left mirrored (not measured).
+
+`emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
+it one (K58). `Timing` gets `QuadInOut` and `QuartOut`; ease-out and ease-in cubic are exact Bézier curves.
+
+The user's `AnimationDurationFactor`, which the reader reads already, multiplies every duration Breeze,
+Kirigami and KWin multiply by it, the panels' exits and the spinner's fade too, not the spinner's turn and the striped
+bar's (K56, K59, K68), when the theme is resolved. A factor of 0 is `MotionPreference::None`, which sets every stated transition to 0 already.
 `MotionPreference::Reduced` stays as it is in the core, since KDE has no such setting, and each connector keeps its
 own rule for both: whatever the theme states, it animates nothing for a user who asked for less motion. Under `None` the spinner stands still
 (K68). The striped bar does so too, although Breeze's would go on (K56): `None` can also be an application's
@@ -228,6 +273,10 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | where both are stated, `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text, and above a footer its lower side is not applied (K136: "0 below where there are buttons"). Where either is unstated, one `panel.padding` goes round the whole dialog, as today |
 | `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
 | `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed. `Some(false)`: none; unstated: what the toolkit's own dialog does |
+| `DialogWidget::window_margin` | `Option<f32>`: the least distance between the panel and the window's edge; the content scrolls where it does not fit | 8 (K136, K189: `absoluteMaximumWidth`, `absoluteMaximumHeight`) | unstated: no margin of ours, the panel just fits the window |
+| `DialogWidget::width_from_content` | `Option<bool>`: the panel as wide as the widest of its header, content and footer with their paddings, and as high as they need; `panel.min_size` and `max_size` bound it where stated | `Some(true)` (K189: `implicitWidth`) | unstated: the toolkit's own width. The application may set a width |
+| `DialogWidget::exit_transition` | `Option<Transition>`: the entrance run backwards; the scrim fades with it; the dialog gives up its focus when it starts to leave, and the window under it gets the pointer and the focus back only when it is gone | 200 ms, ease-in-out quad (K62, K189) | unstated: gone at once |
+| `TextStyle::centre_baseline` | `Option<f32>`: how far below the centre of a box the baseline of the style's text lies before rounding, when the text is centred in the box: half the face's ascent less half its descent. It belongs to the face and the size, as `defined_size` does: no `TextStated` bit and no `TextProp` of its own; a prop of family, size, weight, style or width clears it | on every style the preset gives a line height: 5.046875 for Noto Sans at 13 px, 4.5 for Hack at 13 px (K188; §3.1) | unstated: the toolkit centres the text its own way |
 | `Typography::composition_underline` | `Option<TextDecoration>` | an underline with no colour and no thickness of its own: the text's colour, the font's thickness (K92 to K94) | limits L97 |
 | `TooltipWidget::glides` | `Option<bool>` | `Some(false)`: it jumps to the next control (K97) | backlog 2540 |
 | `ColorRoles::spelling_error` | `Option<Color>` | #ff0000, Qt Widgets' (K96); the mark is a wave (K95) | backlog 2502 |
@@ -261,7 +310,9 @@ holds; a tree's header, whose title stands at the left, 7 in, where a table's is
 the model has no tree; the page list's `List` face, a 32 px icon above a centred label in rows of 60 (K167), a layout no
 field holds; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
-where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. K16, K77 to K79 and K126's fade go to the backlog as wishes.
+where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. The corners 5 of a badge of several lines (K123), as the toolkits' badges lay one line; the centred
+`OverlaySheet`'s 0.5 scrim (K63) and its 54 px (K65), as the toolkits' sheet is an edge panel and takes `colors.scrim`.
+K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
 
@@ -276,11 +327,12 @@ draws none, and its README names the parts an application reads for its own.
 | `tag` | `container`, `label`, with states | K122; pressed wins over checked, and checked over hovered (`DefaultChipBackground.qml`) |
 | `badge` | `container`, `label`, with a `StatusKind` | K123 |
 | `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126; the bar at least 100 wide and 32 high (`KUrlNavigator`: its height is fixed at its editable path box's size hint, Breeze's 20 + 2 x 6) |
+| `calendar` | a date picker's month view: `holiday: Option<Color>`, the colour of the Sundays of the shown month and of the free weekdays' names; `title` (text), the month and the year; `cell_min_height: Option<f32>`, a row's least height, the weekday names' row too; `cell_extra_width: Option<f32>`, what a cell is wider than the widest weekday name; `highlight_margin: Option<Edges>`, the highlight's distance from the cell's edges in place of `list.highlight`'s margin. The rest comes from the parts the model has: the popup `menu.panel`'s; the weekday names bold in the window's text on the window's fill; the days `list.item_label`, other months' `list.item_label(DISABLED)`; today bold in `link.label(VISITED)`; the chosen and the hovered day `list.highlight(SELECTED)` and `(HOVER)`, asked without `UNFOCUSED_VIEW`; Sundays win over today's colour and over the chosen day's text | K133, K187: `holiday` #800000 in both schemes, none under high contrast; `title` the body font one point larger (11 pt at 10 pt), the window's text, normal weight; rows `round(ascent + descent + 6)` of the body's face, 24 at the default font; cells 2 wider; the highlight 1 inside the cell's top and bottom and 2 inside its sides |
 
 They are built as the other widgets are, with an origin, patches and theme file keys. A preset that does not fill one
 yet leaves every part unstated, and the connector then draws what it draws today; its `origin` is `Native` there, as for every widget a preset has not built, and says nothing about the platform until the preset fills it (backlog 4148). From a freedesktop icon theme the four message roles load `emblem-information`, `emblem-warning`, `emblem-error` and `emblem-success`, then the dialog role's name of that kind; in every other icon set they are the dialog role's icon of that kind until that set's platform is read (backlog 4148). A label for a key (`Kbd`) has no
-KDE counterpart (K124): the toolkit's stays. Date, time and colour pickers get no widget: they are made of parts the
-model has, put together as K133 says.
+KDE counterpart (K124): the toolkit's stays. A date picker's month view is put together from `calendar` and the parts
+the model has, as K133 and K187 say; time and colour pickers get no widget.
 
 ## 3. The core lane: preset, reader, detection
 
@@ -341,7 +393,8 @@ display scale, so the preset states the unhinted line (limits). `line_height_mul
 no style gives. kde.md D37's 17.68 and 14.96 are `QFontMetricsF`'s unrounded sum, which Qt lays no line at.
 
 **Heights that are not the text line plus the padding.** A widget's text part states the height its widget gives
-one line of that text; for four it is not the text line (measured at ten fonts, `kde-measure/design-run-5/`). A push
+one line of that text; for three it is not the text line, a push button's label, a tab's label and a menu section's
+label, and a menu item differs by its padding (measured at ten fonts, `kde-measure/design-run-5/`). A push
 button's label states the text line rounded up to an even number: Breeze measures the text centred on an empty
 rectangle and Qt returns the whole pixels round it (`pushButtonSizeFromContents`, `QFontMetrics::size` with
 `Qt::AlignCenter`), so its frame is 32, 32, 34, 36, 36, 40 and 40 high at 9, 10, 10.5, 11, 12, 13.5 and 14 pt; a label
@@ -354,6 +407,13 @@ least 29. A check box and a radio button stand in `container`'s padding (§2.6):
 label's line plus 2 above and 2 below (22 at the default font), the box 2 from the leading edge, nothing after the
 label, 20 x 20 without one. Where a piece cannot be centred on whole pixels Breeze divides in whole numbers: in a menu
 item the odd pixel goes above the piece, in a check box below the box.
+
+**A centred text.** Qt centres a text's unrounded height in its box and rounds the baseline: it lies
+`floor(H / 2 + centre_baseline + 0.5)` below the top of a box H high, `centre_baseline` half the face's ascent less
+half its descent (K188; measured on the button, the tab, the check box, the radio and the label at ten fonts). So
+the spare pixel of a button's or a tab's text follows the face, not the box's parity: above the text in a button
+at Noto Sans 9 pt (9 and 8) and in a tab at 9, 11 and 13.5 pt (7 and 6, 5 and 4, 4 and 3), below it in a button at
+7 pt (8 and 9). A connector puts the baseline there; the line boxes of run 5 give the sizes, this gives the place.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
