@@ -485,6 +485,43 @@ fn a_press_and_a_drag_move_the_value_on_the_step() -> TestResult {
     Ok(())
 }
 
+/// A press on a widget before the slider that captures the press, iced's
+/// own button above it, still takes the focus from it, so a later key
+/// moves nothing.
+#[test]
+fn a_press_captured_before_the_slider_takes_its_focus() -> TestResult {
+    let r = kde();
+    let seen = Rc::new(Cell::new(5.0));
+    let above = iced_widget::button(iced_widget::text("Above").size(14.0)).on_press(());
+    let column = iced_widget::column![above, Element::from(slider(&r, 5.0, &seen)?)];
+    let mut window = Window::new(column.into(), WIDE)?;
+    let children: Vec<Rectangle> = Layout::new(&window.node)
+        .children()
+        .map(|child| child.bounds())
+        .collect();
+    let [a, b] = children.as_slice() else {
+        return Err("two children".into());
+    };
+    let (a, b) = (*a, *b);
+    let press = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press(), mouse::Cursor::Available(b.center()));
+    let _ = window.event(
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        mouse::Cursor::Available(b.center()),
+    );
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let value = seen.get();
+    let captured = window.event(press(), mouse::Cursor::Available(a.center()));
+    assert!(captured.captured, "iced's button captures its press");
+    assert_eq!(window.focused(), None);
+    let _ = window.event(
+        key_event(key::Named::End, false),
+        mouse::Cursor::Unavailable,
+    );
+    assert_eq!(seen.get(), value);
+    Ok(())
+}
+
 /// A disabled slider answers no press, drag or key, is no Tab stop, and
 /// drops a focus it held when it was disabled.
 #[test]

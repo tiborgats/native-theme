@@ -247,6 +247,46 @@ fn a_press_focuses_and_shows_no_keyboard_only_ring() -> TestResult {
     Ok(())
 }
 
+/// A press on a widget before the button that captures the press, iced's
+/// own button above it, still takes the focus from it, so a later Enter
+/// presses nothing.
+#[test]
+fn a_press_captured_before_the_button_takes_its_focus() -> TestResult {
+    let r = kde();
+    let above = iced_widget::button(iced_widget::text("Above").size(14.0)).on_press(());
+    let column = iced_widget::column![above, Element::from(labelled(&r, ButtonKind::Plain, true)?)];
+    let mut window = Window::new(column.into(), SIZE)?;
+    let children: Vec<Rectangle> = Layout::new(&window.node)
+        .children()
+        .map(|child| child.bounds())
+        .collect();
+    let [a, b] = children.as_slice() else {
+        return Err("two children".into());
+    };
+    let (a, b) = (*a, *b);
+    let press = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press(), mouse::Cursor::Available(b.center()));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let captured = window.event(press(), mouse::Cursor::Available(a.center()));
+    assert!(captured.captured, "iced's button captures its press");
+    assert_eq!(window.focused(), None);
+    let enter = Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(key::Named::Enter),
+        modified_key: keyboard::Key::Named(key::Named::Enter),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat: false,
+    });
+    let _ = window.event(
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        mouse::Cursor::Available(a.center()),
+    );
+    assert_eq!(window.event(enter, mouse::Cursor::Unavailable).published, 0);
+    Ok(())
+}
+
 const SQUARE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#ff0000"/></svg>"##;
 
 /// `r`'s `kind` button with an empty label and `icon`, a message set.

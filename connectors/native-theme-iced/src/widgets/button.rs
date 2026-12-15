@@ -869,6 +869,15 @@ where
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
+        // A press elsewhere takes the focus even where a widget before this
+        // one captured it, as iced's text input lets it go: iced's `Column`
+        // hands every child each event.
+        if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+        | Event::Touch(touch::Event::FingerPressed { .. }) = event
+            && !cursor.is_over(bounds)
+        {
+            state.focus.unfocus();
+        }
         if !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -881,8 +890,6 @@ where
                             state.pressed = true;
                             shell.capture_event();
                         }
-                    } else {
-                        state.focus.unfocus();
                     }
                 }
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
