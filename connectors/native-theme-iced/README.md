@@ -523,10 +523,11 @@ let _icon: Option<Element<'_, Message>> =
 resolved theme. They hand the theme's colours for the classes of a
 freedesktop icon's `current-color-scheme` style sheet (`ColorScheme-Text` and
 the others, `IconColors::from_theme`), with which KDE recolours Breeze's icons
-in the user's colour scheme, to the icon's load; until native-theme's loader
-takes them there, a style sheet keeps its stock colours, as it does in the
-functions above. Each colour is a different SVG, and iced's cache keys a
-handle by its bytes.
+in the user's colour scheme, to the icon's load
+(`native_theme::icons::load_custom_icon_with_scheme`), which writes them into the
+icon where its icon theme follows the colour scheme (`FollowsColorScheme`, as
+Breeze's does); the functions above keep a style sheet's stock colours. Each
+colour is a different SVG, and iced's cache keys a handle by its bytes.
 
 ### Animated spinners
 

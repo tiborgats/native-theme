@@ -41,7 +41,7 @@ use native_theme::ResolvedTheme;
 use native_theme::icons::IconSet;
 use native_theme::icons::{
     AnimatedIcon, IconColors, IconData, IconProvider, IconRole, RgbaData, colorize_monochrome_svg,
-    fill_current_color, load_custom_icon_in,
+    fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme,
 };
 
 /// Converted animation frames with timing metadata.
@@ -176,8 +176,8 @@ pub fn role_icon_to_svg_handle(
 /// The theme's colours for the classes of a freedesktop icon's
 /// `current-color-scheme` style sheet ([`IconColors::from_theme`]), with
 /// which KDE recolours Breeze's icons in the user's colour scheme, are
-/// handed to the one place the icon is loaded ([`ThemedLoad::load`]); they
-/// colour it once native-theme's loader takes them there.
+/// handed to the one place the icon is loaded ([`ThemedLoad::load`]), where
+/// they colour an icon of a theme that follows the colour scheme.
 #[must_use]
 pub fn themed_icon_to_svg_handle(
     r: &ResolvedTheme,
@@ -211,12 +211,17 @@ impl<'a> ThemedLoad<'a> {
         }
     }
 
-    /// `provider`'s icon, loaded as [`load_custom_icon_in`] loads it. It
-    /// takes `colours` when native-theme's variant of it that takes
-    /// [`IconColors`] lands; until then a style sheet keeps its stock
-    /// colours.
+    /// `provider`'s icon, loaded as [`load_custom_icon_with_scheme`] loads
+    /// it: a freedesktop icon's style sheet in `colours`.
     fn load(&self, provider: &(impl IconProvider + ?Sized)) -> Option<IconData> {
-        load_custom_icon_in(provider, self.set, self.icon_theme, self.color, self.size)
+        load_custom_icon_with_scheme(
+            provider,
+            self.set,
+            self.icon_theme,
+            Some(self.colours),
+            self.color,
+            self.size,
+        )
     }
 }
 
@@ -868,12 +873,12 @@ mod tests {
     }
 
     /// Under a red scheme, a Breeze icon's `ColorScheme-Text` is the
-    /// scheme's red, not Breeze's stock #232629, as KDE recolours it
-    /// (backlog 493). The theme is a fixture in a child process
-    /// ([`crate::icon_fixture`]).
+    /// scheme's red, not Breeze's stock #232629, as KDE recolours it in an
+    /// icon theme that follows the colour scheme (its `index.theme` sets
+    /// `FollowsColorScheme`, as Breeze's does) (backlog 493). The theme is
+    /// a fixture in a child process ([`crate::icon_fixture`]).
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
     #[test]
-    #[ignore = "waits for native-theme's `load_custom_icon_in` variant that takes `IconColors` (N7)"]
     fn a_fixture_icon_under_a_red_scheme_is_red() -> std::io::Result<()> {
         const NAME: &str = "icons::tests::a_fixture_icon_under_a_red_scheme_is_red";
         if crate::icon_fixture::in_child() {
@@ -890,6 +895,16 @@ mod tests {
                 icons,
                 "scheme",
                 &[("folder", SCHEMED_FOLDER)],
+            )?;
+            let index = icons.join("scheme").join("index.theme");
+            let text = std::fs::read_to_string(&index)?;
+            std::fs::write(
+                &index,
+                text.replacen(
+                    "[Icon Theme]\n",
+                    "[Icon Theme]\nFollowsColorScheme=true\n",
+                    1,
+                ),
             )
         })
     }
