@@ -9641,6 +9641,15 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             &["Focused"],
             &[],
         ),
+        // The connector's editable `TextField`s: iced's field in
+        // `styles::text_input`, and over it the caret and the selected text
+        // in their own colours.
+        _ if under("basic.text_inputs.placeholder") || under("basic.text_inputs.filled") => {
+            Drawing::enabled(&[
+                "styles::text_input.",
+                "crate::widgets::TextField, TextArea (",
+            ])
+        }
         _ if under("basic.text_inputs") || under("basic.number_input") => {
             Drawing::enabled(TEXT_INPUT)
         }
@@ -12366,13 +12375,22 @@ fn focus_ring_route(r: &native_theme::ResolvedTheme, part: RingPart, home: &str)
     Some(format!("native_theme_iced::focus_ring: {line}"))
 }
 
+/// Whether [`themed_text_field`] draws the connector's `TextField` on the
+/// installed 0.8.0 theme `r`, which it does wherever that maps the field.
+fn text_field_maps(r: &native_theme::ResolvedTheme) -> bool {
+    native_theme_iced::widgets::TextField::<Message, iced::Renderer>::new(r, "", "").is_ok()
+}
+
 /// The route of the home `home` of a Basic page's single-line field, a
-/// text input or the number input ([`single_line_field`]): the field's text, line box, padding, border and opacity as
-/// `native_theme_iced::styles::text_input` and the showcase's helpers draw them,
-/// naming what each reads. `None` for a home none of them reads: the
-/// focused field's ring ([`focus_ring_route`]) and the colours, whose
-/// routes are the export's ([`colour_home_route`]).
-fn input_home_route(home: &str) -> Option<String> {
+/// text input or the number input ([`single_line_field`]), of the list's
+/// id `id`, under `r`, the installed 0.8.0 theme: the field's text, line
+/// box, padding, border and opacity as `native_theme_iced::styles::text_input`
+/// and the showcase's helpers draw them, and the caret's blink where the
+/// field is [`themed_text_field`]'s, naming what each reads. `None` for a
+/// home none of them reads: the focused field's ring ([`focus_ring_route`])
+/// and the colours, whose routes are the export's ([`colour_home_route`]).
+fn input_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
+    let theme_field = id.starts_with("basic.text_inputs.");
     if let Some(side) = home.strip_prefix("input.field(NONE).padding.") {
         return Some(format!(
             "input_padding: TextInput::padding, input.field(NONE).padding.{side} plus its \
@@ -12407,6 +12425,14 @@ fn input_home_route(home: &str) -> Option<String> {
             "native_theme_iced::styles::text_input: the Disabled fill and border, and the value where \
              input.text(DISABLED).color is stated, faded by input.disabled_opacity; not faded \
              where it is unstated, as iced's own disabled field is not"
+        }
+        "caret.blink_on_ms" | "caret.blink_off_ms" | "caret.blink_timeout_ms"
+            if theme_field && text_field_maps(r) =>
+        {
+            "crate::widgets::TextField: the caret shown caret.blink_on_ms and hidden \
+             caret.blink_off_ms (iced's 500 each where unstated) from the last change of \
+             text, cursor or focus, steady where blink_off_ms is 0, shown for good once \
+             caret.blink_timeout_ms has passed"
         }
         "caret.blink_on_ms" | "caret.blink_off_ms" | "caret.blink_timeout_ms" => {
             "not reachable: iced blinks the caret 500ms shown and 500ms hidden, a private \
@@ -13780,7 +13806,7 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
     } else if under("chrome.menu") {
         menu_home_route(r, id, home)
     } else if single_line_field(id) {
-        input_home_route(home)
+        input_home_route(r, id, home)
     } else if button_element(id) {
         button_home_route(state, id, home)
     } else if page_element(id) {
@@ -40170,6 +40196,37 @@ mod tests {
                 "{preset}: {lines:?}"
             );
         }
+    }
+
+    /// I6 review 7: the Basic page's editable single-line fields, the
+    /// connector's `TextField`, name the rows it draws beside iced's field
+    /// as the text area does: the caret, its blink and the selected text.
+    #[test]
+    fn the_editable_fields_info_names_the_text_field_rows() -> Result<(), String> {
+        let state = loaded("kde-breeze", false);
+        let listed = |id: &str| elements::element(id).ok_or(format!("{id} is not listed"));
+        for id in [
+            "basic.text_inputs.placeholder",
+            "basic.text_inputs.filled",
+            "basic.text_area.field",
+        ] {
+            let drawn = drawing(listed(id)?, "colors.caret", Shown::opening(state.shown()))
+                .ok_or(format!("{id}: no drawing"))?;
+            for row in ["caret", "selected text", "background window's selection"] {
+                assert!(
+                    drawn.draws_row(&format!("crate::widgets::TextField, TextArea ({row})")),
+                    "{id}: {row}"
+                );
+            }
+        }
+        for id in ["basic.text_inputs.placeholder", "basic.text_inputs.focused"] {
+            let line = iced_route(&state, listed(id)?, "caret.blink_on_ms");
+            assert!(
+                line.starts_with("iced: crate::widgets::TextField: the caret shown"),
+                "{id}: {line}"
+            );
+        }
+        Ok(())
     }
 
     /// M9x CI item I3 (M9-171), I5: the Slider's Widget Info names nothing
