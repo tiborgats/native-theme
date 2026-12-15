@@ -122,6 +122,7 @@ pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<[Option<(
 pub struct Mark { /* … */ }
 impl Mark {
     pub fn new(shape: &MarkShape, size: Pixels, stroke: Pixels, colour: Hsla) -> Self;
+    pub fn in_text_colour(shape: &MarkShape, size: Pixels, stroke: Pixels) -> Self;   // painted in the text colour of where it stands
     pub fn pointing(self, to: Placement) -> Self;           // an arrow; as stated it points down (base's Placement)
 }
 /// `tooltip.panel` in a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; it has no timing.
@@ -285,6 +286,8 @@ impl TextField {
     pub fn input(state: &Entity<InputState>, input: Input) -> Self;
     pub fn area(state: &Entity<TextareaState>, area: Textarea) -> Self;
     pub fn number(state: &Entity<InputState>) -> Self;      // with `.min`, `.max` of the state
+    pub fn decorations(self, decorations: Vec<TextDecoration>) -> Self;
+    pub fn disabled(self, disabled: bool) -> Self;      // also read from the field's own state
 }
 ```
 
@@ -298,15 +301,20 @@ impl TextField {
   `input.placeholder` (3089), the caret `colors.caret`.
 - **Selected text:** `InputBaseState::set_decorations` (base `input/editor/decorations.rs`) takes a colour for a range
   of text. The layer observes the state and keeps one decoration over `selected_range()`, in
-  `colors.selection.foreground`. An application's own decorations go through `TextField::decorations`, since the state
+  `colors.text_selection.foreground`. An application's own decorations go through `TextField::decorations`, since the state
   holds one list.
 - **Disabled text:** base halves the text's alpha (`element.rs`, `TextElement::prepaint`). The layer hands it twice
   the stated alpha; `Hsla::opacity` multiplies without a limit, so exactly the stated one is left. No colour has to be
   solved for the ground, and none can fall out of range.
 - **Text area:** `with_size(Size::XSmall)` pads the editor by 4 and 0 (component `sizing.rs`); `text_area_from` counts
   from these and adds the rest outside: KDE's 5 is exact. GNOME's 0 would need less than 4 and is 0.8.4's.
-- **Number field:** base's `NumberInput` with `decrement_button` and `increment_button`, whose buttons we letter: G1's
-  `Mark` with `marks.arrow` (K46), at a bound in `button.icon(DISABLED)`.
+- **Number field:** base's `NumberInput` with `decrement_button` and `increment_button`, with `controls_right()`, the
+  two buttons in a column at the trailing end, up above down, as Breeze lays them (`spinBoxSubControlRect`) and as the
+  showcase does today. We letter them: G1's `Mark` with `marks.arrow` (K46), in `input.step_arrow`'s colour at the
+  button's state (hovered, pressed, and `DISABLED` at a bound; the field's text colour where it states none), at its
+  size and stroke (`combo_box.chevron`'s where unstated), through `Mark::in_text_colour`: base sets a button's
+  `disabled` after the decorator, and the button's own disabled style picks the colour. The column stands where
+  `input.step_column` places it; where it is unstated, component's `min_w_8` for each button.
 - **Misspelled word** (2502): base's 1 px wave has Qt's shape (K95). Its colour is
   `InputEditorStyle::diagnostics.error`, which the `canvas` sets to `colors.spelling_error` (K96), and to the error
   role's where the theme states none. In a code editor the same value marks a program's errors; there it stays the
