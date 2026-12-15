@@ -51,6 +51,16 @@ const SCALES: [f32; 3] = [1.0, 1.25, 2.0];
 /// S §4's bound: one step of 255.
 const BOUND: f64 = 1.0;
 
+/// The trial's probe beside a part's box: a colour no shadow of a case
+/// holds, so a pixel of it in the shadow's place shows the shadow drawn
+/// over its neighbour.
+const NEIGHBOUR: Color = Color::from_rgb8(255, 0, 0);
+
+/// The trial's probe ground and box: white, the ground the formula's
+/// pixels are composited on in `compare`, and the boxes the timing loop
+/// draws its shadows under.
+const PROBE_WHITE: Color = Color::WHITE;
+
 /// A part's box and shadows, in logical pixels.
 #[derive(Clone, Debug)]
 struct Case {
@@ -387,8 +397,8 @@ struct Found {
     neighbour_covered: usize,
 }
 
-/// Draws `drawn` for `case` at `scale` on `renderer` over white, then an
-/// opaque red neighbour 12 logical pixels wide, about 8 right of the box's
+/// Draws `drawn` for `case` at `scale` on `renderer` over [`PROBE_WHITE`],
+/// then a [`NEIGHBOUR`] 12 logical pixels wide, about 8 right of the box's
 /// right edge, within the shadow's reach, and compares the screenshot with
 /// the formula.
 fn compare(renderer: &mut iced::Renderer, case: &Case, drawn: &Drawn, scale: f64) -> Result<Found> {
@@ -416,9 +426,9 @@ fn compare(renderer: &mut iced::Renderer, case: &Case, drawn: &Drawn, scale: f64
             snap: true,
             ..Quad::default()
         },
-        Background::Color(Color::from_rgb8(255, 0, 0)),
+        Background::Color(NEIGHBOUR),
     );
-    let rgba = renderer.screenshot(size, scale as f32, Color::WHITE);
+    let rgba = renderer.screenshot(size, scale as f32, PROBE_WHITE);
     let shadow = shadow_in(case, at, scale)?;
     let mut found = Found::default();
     let n = [
@@ -433,7 +443,8 @@ fn compare(renderer: &mut iced::Renderer, case: &Case, drawn: &Drawn, scale: f64
                 return Err(format!("the screenshot has no pixel at {x}, {y}").into());
             };
             if x >= n[0] && x < n[2] && y >= n[1] && y < n[3] {
-                if got != [255, 0, 0] {
+                let [r, g, b, _] = NEIGHBOUR.into_rgba8();
+                if got != [r, g, b] {
                     found.neighbour_covered += 1;
                 }
                 continue;
@@ -446,7 +457,8 @@ fn compare(renderer: &mut iced::Renderer, case: &Case, drawn: &Drawn, scale: f64
                 }
                 Place::Edge => {}
                 Place::Outside => {
-                    let Some(want) = shadow.over([1.0; 3], x as i32, y as i32) else {
+                    let ground = [PROBE_WHITE.r, PROBE_WHITE.g, PROBE_WHITE.b].map(f64::from);
+                    let Some(want) = shadow.over(ground, x as i32, y as i32) else {
                         continue;
                     };
                     let off = got
@@ -519,7 +531,8 @@ fn median_ms(times: &mut [Duration]) -> f64 {
 /// The page O1 asks for: 20 cards (K13 and K14) of 300 x 150 in five rows of
 /// four, 40 apart, and a dialog (K12) in the middle, 400 x 250 and growing
 /// by 2 x 2 each frame. Each frame draws the shadows (none for the
-/// baseline), then each card's and the dialog's white box; a frame is
+/// baseline), then each card's and the dialog's [`PROBE_WHITE`] box, on
+/// kde-breeze's light window background; a frame is
 /// `reset`, the drawing and `screenshot`.
 fn run_frames() -> Result<()> {
     const FRAMES: usize = 40;
@@ -532,6 +545,14 @@ fn run_frames() -> Result<()> {
         .iter()
         .find(|c| c.name.starts_with("K12"))
         .ok_or("no dialog case")?;
+    // The page's ground: Breeze's light window.
+    let window = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light())
+        .colors
+        .window
+        .background
+        .ok_or("kde-breeze states no light window background")?;
+    let ground = Color::from_rgba(window.r, window.g, window.b, window.a);
     let (page_w, page_h) = (
         4.0 * 300.0 + 3.0 * 40.0 + 120.0,
         5.0 * 150.0 + 4.0 * 40.0 + 120.0,
@@ -553,7 +574,7 @@ fn run_frames() -> Result<()> {
                 snap: true,
                 ..Quad::default()
             },
-            Background::Color(Color::WHITE),
+            Background::Color(PROBE_WHITE),
         );
     };
     for backend in BACKENDS {
@@ -622,8 +643,7 @@ fn run_frames() -> Result<()> {
                         );
                     }
                     white(&mut renderer, dialog_at, this.width, this.height);
-                    let _ =
-                        renderer.screenshot(size, scale as f32, Color::from_rgb8(239, 240, 241));
+                    let _ = renderer.screenshot(size, scale as f32, ground);
                     frames.push(start.elapsed());
                 }
                 let frame_ms = median_ms(&mut frames);

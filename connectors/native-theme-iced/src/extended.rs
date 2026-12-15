@@ -65,7 +65,11 @@ pub(crate) fn apply_overrides(
     // the platform's colour. It need not be what comes out: `Pair::new` runs
     // `readable()` against the placeholder fill, and placeholder grey and
     // window text are close by construction -- the pair `readable()` rejects
-    // where their contrast falls below its threshold.
+    // where their contrast falls below its threshold. The fill is the slot
+    // iced reads as the placeholder (iced_widget 0.14.2 `text_input.rs`,
+    // `text_editor.rs` and `pick_list.rs`: `palette.secondary.base.color`);
+    // the label, on a fill the theme states no label on, is iced's own
+    // pairing (iced_core 0.14.0 `theme/palette.rs`, `Pair::new`, `readable`).
     extended.secondary.base = Pair::new(colors.placeholder, extended.background.base.text);
     // A hovered `button::secondary` keeps the base label and swaps only the
     // fill, so the fill must be one that label was chosen for.

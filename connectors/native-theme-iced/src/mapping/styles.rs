@@ -813,7 +813,10 @@ pub fn link(
 /// itself at rest and disabled, the stated hovered and pressed flat fills
 /// (`button.body(HOVER; variant=Flat).fill`, `(PRESSED; ..)`) over it, and
 /// iced's own `background.weak` and `background.strong` where a rule states
-/// neither (spec §10, rule 0).
+/// neither (spec §10, rule 0): the slots iced_widget 0.14.2 `button.rs`
+/// `background` reads hovered and pressed, under the palette the connector
+/// installs, where `background.weak.color` is the theme's surface
+/// ([`crate::apply_overrides`]).
 ///
 /// # Errors
 ///

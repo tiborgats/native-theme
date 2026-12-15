@@ -137,7 +137,10 @@ impl Line {
     /// over the fill, is the stroke composited over the fill, and a `Center`
     /// one is composited over the fill at half its alpha, the band's mean.
     /// An opaque or `Outside` stroke is as stated, and so is any stroke over
-    /// no fill (a transparent `fill`).
+    /// no fill (a transparent `fill`). The specification's own rule:
+    /// `docs/archive/v0.8.0-spec.md` §2, "Contract for connectors" ("on a
+    /// toolkit of the second kind, the stroke over the fill for `Inside`, and
+    /// the stroke over the fill at half its alpha for `Center`").
     pub(crate) fn over(self, fill: Color) -> Color {
         if self.color.a >= 1.0 {
             return self.color;
@@ -787,7 +790,9 @@ pub(crate) fn toolbar_button_from(
     // the toolbar's source gives no layer for a state, the fill and the
     // label are as [`in_state`] gives them against iced's own neutral class
     // (spec §10, rule 0), the toolbar button's fill at rest being the one
-    // the theme states, else none.
+    // the theme states, else none: transparent is iced's own neutral style,
+    // which this starts from (iced_widget 0.14.2 `button.rs`, `impl Default
+    // for Style`: `background: None`).
     let hovered = t.hover_background.map(Layer::as_given);
     let pressed = t.active_background.map(Layer::as_given);
     let rest = t.rest_background.unwrap_or(Color::TRANSPARENT);

@@ -5343,7 +5343,8 @@ fn drawn_state_fill(part: &PartStyle) -> Option<Color> {
 /// connector's styles take a stated stroke (`styles::Line::over`, which it
 /// does not export): an opaque or `Outside` stroke as stated, an `Inside`
 /// one composited over the fill, a `Center` one over the fill at half its
-/// alpha; a stated `Stroke::None` 0 wide, in iced's own border colour.
+/// alpha, the rule of `docs/archive/v0.8.0-spec.md` §2, "Contract for
+/// connectors"; a stated `Stroke::None` 0 wide, in iced's own border colour.
 /// A per-side stroke as `Stroke::prevailing` gives it. `None` where `part`
 /// states no stroke, or one iced cannot draw (per side and not reduced, or
 /// of an alignment it has no form for).

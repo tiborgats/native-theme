@@ -141,7 +141,9 @@ pub use native_theme::detect::LinuxDesktop;
 pub struct ReadmeDoctests;
 
 /// The iced theme of a palette and the extended palette's overrides: iced's
-/// extended palette generated from `pal`, with `colors` written over it and
+/// extended palette generated from `pal`, iced's own derivation from the
+/// stated base palette (iced_core 0.14.0 `theme/palette.rs`,
+/// `Extended::generate`), with `colors` written over it and
 /// `Extended::is_dark` set from `scheme`.
 pub(crate) fn theme_from(
     name: &str,
