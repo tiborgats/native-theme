@@ -1784,9 +1784,9 @@ mod tests {
 
     #[test]
     fn icon_role_provider_all_roles() {
-        // All 42 IconRole variants implement IconProvider -- iterate and call icon_name
+        // All 46 IconRole variants implement IconProvider -- iterate and call icon_name
         for role in IconRole::ALL {
-            // All 42 roles are mapped for Material
+            // All 46 roles are mapped for Material
             let _name = IconProvider::icon_name(role, IconSet::Material);
             // Just verifying it doesn't panic
         }
@@ -1849,25 +1849,25 @@ mod tests {
         }
     }
 
-    /// Exhaustive icon_name() coverage: Material, Lucide, and Freedesktop map ALL 42,
+    /// Exhaustive icon_name() coverage: Material, Lucide, and Freedesktop map ALL 46,
     /// Segoe maps at least 41, SF Symbols maps at least 40.
     #[test]
     fn icon_name_exhaustive_all_sets() {
-        // Material: all 42
+        // Material: all 46
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Material).is_some(),
                 "Material must map {role:?} to Some"
             );
         }
-        // Lucide: all 42
+        // Lucide: all 46
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Lucide).is_some(),
                 "Lucide must map {role:?} to Some"
             );
         }
-        // Freedesktop: all 42
+        // Freedesktop: all 46
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Freedesktop).is_some(),
