@@ -746,9 +746,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `horizontal_scroll_handle`, which draws them at the theme's width. With cell
   selection on (`cell_selectable`) it paints `table_active` *over* a selected
   cell, which hides the text where the theme's row selection is opaque (every
-  bundled preset but `windows-11`): write a translucent `table_active` with
-  `Theme::update`, at an alpha other than 0.2, after every call that replaces
-  it ([Apply user overrides](#apply-user-overrides)).
+  bundled preset but `windows-11`): wrap the table in `widgets::TableLayer`,
+  which paints it in one of gpui's layers, so every text of the table is
+  drawn above its fills while what is painted after the table (a bar laid
+  over it, a sheet) stays above the whole of it.
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width
