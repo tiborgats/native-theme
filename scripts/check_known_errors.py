@@ -253,6 +253,12 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
             if len(cells) != len(header):
                 raise InputError(f"{where}: {len(cells)} cells under a header of {len(header)}")
             key = clean(cells[0])
+            if not key:
+                # A row with an empty id continues the row above it (a later
+                # measurement of the same fact), so it is no row of its own.
+                if not rows:
+                    raise InputError(f"{where}: a row with no id and no row above it")
+                continue
             verdict = clean(cells[header.index("verdict")])
             add(
                 Row(f"{word} {key}", name, needs=bool(NEEDS.search(verdict)), release=release, preset=presets),
