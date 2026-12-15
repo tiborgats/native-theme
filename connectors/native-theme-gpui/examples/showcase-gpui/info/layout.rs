@@ -929,9 +929,12 @@ pub fn native_expander(
         info,
         &r.expander.header(WidgetState::FOCUSED),
         "expander.header(FOCUSED).focus",
-        "which gpui cannot hand to gpui-component: upstream's Accordion draws its own mark inside a focused header from the global ring alone and takes no part's ring (gpui-component/accordion.rs, AccordionItem::render; gpui-component/styled.rs, focus_ring_inside)",
+        "which the showcase's own header does not draw",
     )
-    .color(accordion_ring(t));
+    .not_themeable(
+        "focus look",
+        "none: the showcase's own header is no Tab stop and takes no focus, a click alone opening it (demo::native_expander: on_click, no focus handle), so it draws no focus look",
+    );
     let fill = stated_claim(
         "fill",
         "expander.container(NONE).fill",
