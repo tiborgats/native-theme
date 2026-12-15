@@ -244,15 +244,20 @@ Still true: egui's default `ButtonStyle` writes `selection.*` over every state o
 the state there, so the fill and the label are what is lost, and the checked tool button's own outline.
 
 *Built, prepared:* `button::Button` in the widgets crate, with `new(atoms)`, `kind(ButtonKind)`, `selected(bool)`,
-`enabled(bool)`, `small()` and `min_size(Vec2)`; `#[non_exhaustive] pub enum ButtonKind { Push, Default, Primary, Flat, Tool }`.
+`enabled(bool)`, `small()`, `min_size(Vec2)` and `image_tint_follows_icon_color(bool)`; `#[non_exhaustive] pub enum ButtonKind
+{ Push, Default, Primary, Flat, Tool }`.
 It reads `button.body`, `.label` and `.icon`, or `toolbar.button`, `.button_label` and `.button_icon`, at the state asked, with
-`CHECKED` where selected, and writes them into the scope's `widgets.*` and `selection`. `Button::selected` is still called, so a
+`CHECKED` where selected. A focus that followed a key asks `FOCUS_VISIBLE`, any other `FOCUSED`; the connector's new
+`focus_by_key(ctx, id)` gives the plugin's answer, the one the ring is drawn by. A disabled button opens the `Disabled` cell and
+is faded by egui, the crate's default. It writes them into the scope's `widgets.*` and `selection`. `Button::selected` is still called, so a
 screen reader hears the state. `toolbar_button_checked` stays for applications that use it. The helper that finds the look of a
 pass is built here; E3 and E19 use it.
 
 - A tool button takes `Button::sense(Sense::CLICK)` where `toolbar.button_takes_focus` is `Some(false)`. `Sense::CLICK`
   without `FOCUSABLE` is egui's own way to leave the Tab order.
-- An image in the button takes the state's icon colour as its tint, where the icon has one colour.
+- An image in the button takes the state's icon colour as its tint where the application says it has one colour
+  (`image_tint_follows_icon_color(true)`, off by default, as egui's own `image_tint_follows_text_color`) and the image has
+  no tint of its own.
 
 *Tests:* push and tool button, on and off, at rest, hovered, pressed, focused and disabled, against the preset; Tab skips a tool
 button under `kde-breeze` and stops on it where nothing is stated. *Waits for:* E9. **M**
@@ -388,7 +393,8 @@ window's back after a nested one. Where the two themes are equal, one compilatio
   `menu_bar_modifier`, and the widgets crate. They have a context and ask
   `pub fn resolved(&self, ctx: &egui::Context) -> Option<&ResolvedTheme>` on `ThemeAtlas`, or its like for styles.
   `ThemeAtlas::role_modifier`, `menu_bar_modifier`, `surface_frame` and `resolved_for` receive only an `egui::Theme` and keep meaning
-  the active window.
+  the active window. The focus ring and an icon's load colour stay the active pair's: no ring is drawn in a window without the
+  focus, and KDE colours icons from the application's palette. The showcase asks `resolved` in place of its own rule.
 - **Maximized, tiled and full-screen windows** (K105 to K107) ask nothing of this connector. The frame of an application's window is
   KWin's, and egui's own `Window` inside it is never maximized. An application that draws its window's frame itself reads
   `window.frame` with its state from the theme.
