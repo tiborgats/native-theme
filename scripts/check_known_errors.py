@@ -702,10 +702,10 @@ def exception_notes(inputs: Inputs) -> list[str]:
 # ── Running ────────────────────────────────────────────────────────────────
 
 
-def preset_citations(repo_root: Path):
+def preset_citations(scripts: Path):
     """scripts/check_preset_citations.py's count of the values a builder cites
-    as `no platform source`."""
-    path = repo_root / "scripts" / "check_preset_citations.py"
+    as `no platform source` (`scripts`: this script's folder)."""
+    path = scripts / "check_preset_citations.py"
     spec = importlib.util.spec_from_file_location("check_preset_citations", path)
     if spec is None or spec.loader is None:
         raise InputError(f"{path}: cannot be loaded")
@@ -961,9 +961,8 @@ def main(argv: list[str]) -> int:
         else:
             print(__doc__, file=sys.stderr)
             return 2
-    root = Path.cwd()
     try:
-        return run(Repo(root), version, form_only, preset_citations(root))
+        return run(Repo(Path.cwd()), version, form_only, preset_citations(Path(__file__).resolve().parent))
     except (OSError, InputError, tomllib.TOMLDecodeError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2

@@ -1583,6 +1583,34 @@ run_check "data documents: preset citations self-test" \
     python3 scripts/check_preset_citations.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Section: known errors
+#
+# scripts/check_known_errors.py (docs/todo_v0.8.3_kde-spec.md §5, items 3 and
+# 4). The full run checks the release of Cargo.toml's version: it fails while
+# an `[error]` or a `[measure]` of that version or an earlier one is open in
+# docs/todo.md, a fact row of the version's presets has no entry in
+# docs/value-findings.toml, an entry gone since the last release has no line
+# in docs/archive/todo_closed.md, or the CHANGELOG's count of values without a
+# platform source is not the counted one. It reads the last release's tag from
+# git. --commit and --quick check only the form of docs/todo.md's classes and
+# of docs/value-findings.toml and print the numbers (whole, every run would be
+# red while the work goes on), as CI does. The self-test in every mode.
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "Known errors"
+if [[ $COMMIT_MODE ]]; then
+    run_check "known errors: the form of the classes and the findings" \
+        python3 -I scripts/check_known_errors.py --form
+    while IFS= read -r known_errors_line; do
+        print_info "$known_errors_line"
+    done < <(python3 -I scripts/check_known_errors.py --form 2>&1 | grep -v '^form: ')
+else
+    run_check "known errors: none open for this release" \
+        python3 -I scripts/check_known_errors.py
+fi
+run_check "known errors: self-test" \
+    python3 -I scripts/check_known_errors.py --self-test
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Section: docs
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Docs"
