@@ -670,24 +670,46 @@ fn a_mark_of_round_lines_has_a_disc_on_each_point(cx: &mut TestAppContext) {
     }
 }
 
-#[test]
-fn an_arrow_to_one_side_points_to_the_other_from_right_to_left() {
-    let way = |to| {
-        Mark::new(
-            &MarkShape::Boxes {
-                boxes: Arc::from([]),
-                corner_radius: 0.0,
-            },
-            px(1.),
-            px(1.),
-            crate::hsla(RED),
-        )
-        .pointing(to)
+/// From right to left an arrow to one side is painted pointing to the
+/// other, and one up or down as it is: the box of
+/// [`a_mark_of_boxes_is_turned_to_each_side`] where it lies pointing the
+/// other way, read from the painted scene at scale 1 and 2.
+#[gpui::test]
+fn an_arrow_to_one_side_points_to_the_other_from_right_to_left(cx: &mut TestAppContext) {
+    cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let shape = MarkShape::Boxes {
+        boxes: Arc::from([[0.0, 0.0, 0.5, 0.25]]),
+        corner_radius: 0.0,
     };
-    use gpui_base::Placement::{Bottom, Left, Right, Top};
-    for (to, rtl) in [(Left, Right), (Right, Left), (Top, Top), (Bottom, Bottom)] {
-        assert_eq!(way(to).way(true), rtl);
-        assert_eq!(way(to).way(false), to);
+    // The box as it lies pointing right (left right to left), left, up and
+    // down.
+    let ways = [
+        (gpui_base::Placement::Left, [0.0, 0.0, 4.0, 8.0]),
+        (gpui_base::Placement::Right, [12.0, 0.0, 4.0, 8.0]),
+        (gpui_base::Placement::Top, [8.0, 12.0, 8.0, 4.0]),
+        (gpui_base::Placement::Bottom, [0.0, 0.0, 8.0, 4.0]),
+    ];
+    for (to, [l, t, w, h]) in ways {
+        let mark = Mark::new(&shape, px(16.), px(1.), crate::hsla(RED)).pointing(to);
+        let cx = mark_window(cx, mark);
+        for scale in [1.0, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let origin = bounds(cx, "mark").origin;
+            let want = Bounds::new(
+                point(origin.x + px(l), origin.y + px(t)),
+                gpui::size(px(w), px(h)),
+            )
+            .scale(scale);
+            let painted = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.background.as_solid() == Some(crate::hsla(RED)))
+                    .map(|q| q.bounds)
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(painted, vec![want], "{to:?} at scale {scale}");
+        }
     }
 }
 

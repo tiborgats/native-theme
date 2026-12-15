@@ -15,7 +15,7 @@ use native_theme_gpui::{fill_of, stroke_color_of, stroke_width_of};
 use crate::info::{
     InfoExt as _, InfoRegistry, WidgetInfo, edge_claim, icon_color_of, stated_claim,
 };
-use crate::support::resolved;
+use crate::support::{metric, resolved, with_gap};
 
 /// A part the section frames: its home in the model, and where its fill,
 /// its line's colour and its shadows stand.
@@ -86,27 +86,75 @@ pub(crate) fn part_frames(ui: &Entity<InfoRegistry>, cx: &App) -> Div {
                 ),
         );
     };
-    let frames = FRAMED.iter().map(|framed| frame(ui, r, framed));
+    let gap = metric(cx, native_theme_gpui::geometry::widget_gap);
+    let frames = FRAMED.iter().map(|framed| frame(ui, r, framed, gap));
     let marks = marks(r).into_iter().map(|(id, name, mark, info)| {
         div()
-            .p(px(8.))
             .child(match mark {
                 Some(mark) => mark.into_any_element(),
                 None => div().child(name).into_any_element(),
             })
-            .info(ui, id, info)
+            .info(ui, id, info.config("gap", gap_text(gap)))
     });
-    div()
-        .flex()
-        .flex_col()
-        .gap(px(24.))
-        .child(h_flex().gap(px(32.)).p(px(16.)).children(frames))
-        .child(h_flex().gap(px(16.)).children(marks))
+    with_gap(div().flex().flex_col(), gap)
+        .child(with_gap(h_flex(), gap).children(frames))
+        .child(with_gap(h_flex(), gap).children(marks))
 }
 
-/// `framed`'s part in a frame 140 by 64 with its home in it, or, where the
-/// frame cannot draw it, the home and the read that failed.
-fn frame(ui: &Entity<InfoRegistry>, r: &ResolvedTheme, framed: &Framed) -> impl IntoElement {
+/// The gap between the frames and between the marks, as their infos name
+/// it.
+fn gap_text(gap: Option<gpui::Pixels>) -> String {
+    match gap {
+        Some(gap) => format!("layout.widget_gap: {gap} apart"),
+        None => "layout.widget_gap: unstated, none".to_string(),
+    }
+}
+
+/// What [`sized`] reads of the part at `home`, as its info names it.
+fn size_text(home: &str, part: &PartStyle) -> String {
+    let px_or_none = |v: Option<f32>| match v {
+        Some(v) => format!("{v} px"),
+        None => "unstated, none".to_string(),
+    };
+    let [top, right, bottom, left] = native_theme_gpui::padding_of(part).map(px_or_none);
+    let [width, height] = if part.stated.contains(PartStated::MIN_SIZE) {
+        part.min_size
+    } else {
+        [None; 2]
+    }
+    .map(px_or_none);
+    format!(
+        "{home}.padding: top {top}, right {right}, bottom {bottom}, left {left}; {home}.min_size: width {width}, height {height}; the frame as large as its home's name within them"
+    )
+}
+
+/// `element` padded by `part`'s padding and at least its minimum size, each
+/// where the theme states it.
+fn sized<E: Styled + FluentBuilder>(element: E, part: &PartStyle) -> E {
+    let [top, right, bottom, left] = native_theme_gpui::padding_of(part);
+    let [width, height] = if part.stated.contains(PartStated::MIN_SIZE) {
+        part.min_size
+    } else {
+        [None; 2]
+    };
+    element
+        .when_some(top, |e, v| e.pt(px(v)))
+        .when_some(right, |e, v| e.pr(px(v)))
+        .when_some(bottom, |e, v| e.pb(px(v)))
+        .when_some(left, |e, v| e.pl(px(v)))
+        .when_some(width, |e, v| e.min_w(px(v)))
+        .when_some(height, |e, v| e.min_h(px(v)))
+}
+
+/// `framed`'s part in a frame round its home's name, padded and at least as
+/// large as the part states, `gap` from the next; or, where the frame
+/// cannot draw it, the home and the read that failed.
+fn frame(
+    ui: &Entity<InfoRegistry>,
+    r: &ResolvedTheme,
+    framed: &Framed,
+    gap: Option<gpui::Pixels>,
+) -> impl IntoElement {
     let part = part_of(r, framed);
     let made = if framed.home == "button.body" {
         let parts = FrameParts::of(WidgetState::NONE, |state| r.button.body(state));
@@ -114,21 +162,16 @@ fn frame(ui: &Entity<InfoRegistry>, r: &ResolvedTheme, framed: &Framed) -> impl 
     } else {
         PartFrame::new(&part, framed.home)
     };
-    let info = frame_info(framed, &part, made.as_ref().err().map(|u| u.to_string()));
+    let info = frame_info(framed, &part, made.as_ref().err().map(|u| u.to_string()))
+        .config("gap", gap_text(gap))
+        .config("size", size_text(framed.home, &part));
     let info = match made {
         Ok(_) => colour_claims(info, r, framed.home),
         Err(_) => info,
     };
     let element = match made {
-        Ok(frame) => frame
-            .w(px(140.))
-            .h(px(64.))
-            .p(px(8.))
-            .child(framed.home)
-            .into_any_element(),
+        Ok(frame) => sized(frame, &part).child(framed.home).into_any_element(),
         Err(unmapped) => div()
-            .w(px(140.))
-            .h(px(64.))
             .child(format!("{}: {unmapped}", framed.home))
             .into_any_element(),
     };

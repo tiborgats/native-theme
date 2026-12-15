@@ -143,15 +143,16 @@ shadow fades with the panel, and as it is cut out under the box it never shows t
 The frame reads `shadows`, `fill`, `stroke` with its `align`, `corners` and `opacity`, and paints from the back to the
 front:
 
-1. **Outer shadows**, through `Window::paint_drop_shadows`, which draws a later entry over an earlier one; the model's
-   list starts at the front, so `shadows_of` turns it round. Its blur radius is the Gaussian's sigma, so half of the
-   model's `blur` goes in. Two things it does not do are done here: it grows the box by the spread but not the corners
-   (`paint_drop_shadows`), so the box is grown and rounded before the call and the spread given as 0; and it paints
-   under the whole box. The box is cut out with `Window::with_content_mask`, four bands round it and, at a round
-   corner, one mask per pixel row outside the arc. An opaque fill needs no cut at the corners, as it covers them.
-   A layer with no blur (K8's 0.71 offset) is drawn the way the shadow test measures within 1/255, through
-   `paint_drop_shadows` or as a filled path (`paint_path`) of its shape; where neither is, it is a `[toolkit]` limit
-   (C13) with the test's numbers. K11 to K13 are tested at the shared part's fitted blurs (S §4: 4.2, 5.1, 10.7).
+1. **Outer shadows**, as a mesh of quads, one colour each, computed per device pixel (`frame/mesh.rs`):
+   `Window::paint_drop_shadows` missed the shadow test, by up to 4.58 steps at the corners and 26.17 for K8's layer
+   with no blur (Open 10), so it is not used. Each layer's box is the part's grown by its spread, its corners grown
+   as CSS §6.1.1, moved by its offset, blurred by a Gaussian of half its `blur`; the layers are laid from the back
+   to the front, the model's list turned round. A pixel inside the part gets nothing; one its edge crosses, which
+   the box covers by a share `c`, holds the shadow times `1 − c`, or `(1 − c) / (1 − c·f)` under a fill of alpha
+   `f` below 1, and the whole shadow under an opaque fill (iced's painter's rule). Only the pixels within the
+   window's content mask are computed; a mesh past 8 MiB (iced's budget) is not built, and a part whose shadow
+   numbers are not finite or whose mesh passes it round an empty box at scale 1 is `Unmapped`. K11 to K13 are
+   tested at the shared part's fitted blurs (S §4: 4.2, 5.1, 10.7).
 2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
    showcase's `faded_surface` does. So Windows' edge is right as well.
 3. **The lines**. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
@@ -934,7 +935,9 @@ already.
 10. **Shadows within 1/255.** gpui's shader is an approximation of a blurred round rectangle, not the Gaussian itself
     (`gpui_renderer_wgpu` `shaders.wgsl`, `prepare_blurred_rounded_rect`), and cuts at three sigma. *Trial:* the shadow test
     of G1, after its first step and before the rest of it. If it misses at the corners, several layers are fitted, and
-    only then a mesh.
+    only then a mesh. *Answered by G1:* gpui's shadow missed by up to 4.58 steps at the corners and 26.17 for a layer
+    with no blur moved by a fraction of a pixel (K8); a corner radius fitted to its shader by up to 1.75; the mesh is
+    within 0.71 at scale 1 and 2 on both engines, and at 1.25 off the device grid under a translucent fill.
 11. **G4's order of work.** That a `canvas` before the field runs after `Input::render` and before the shaping follows
     from gpui's phases; GPUI Fast keeps layouts between frames, and that part of it was not read. *Trial:* a red
     placeholder, two frames, both engines. If Fast skips the canvas, the layer becomes an element that sets the style

@@ -5407,6 +5407,14 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
     );
     assert_eq!(query_home("button.body(NONE; variant=Primary).fill"), None);
     assert_eq!(query_home("colors.window.background"), None);
+    // The window's part in a normal window, and that state on no other
+    // widget, nor joined with a bit.
+    assert_eq!(
+        query_home("window.title(normal).color"),
+        Some(("window", "title", vec!["normal"], "color"))
+    );
+    assert_eq!(query_home("button.body(normal).fill"), None);
+    assert_eq!(query_home("window.title(normal|HOVER).color"), None);
 
     let passes = [
         (
@@ -5439,6 +5447,11 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
             "popover.panel.stroke.color",
         ),
         ("fill_of(&r.dialog.panel)", "dialog.panel.fill"),
+        // The window's part in a normal window.
+        (
+            "text_color_of(&r.window.title(WindowState::default()))",
+            "window.title(normal).color",
+        ),
     ];
     for (value, field) in passes {
         assert_eq!(home_value_finding(value, field), None, "{field}: {value}");
@@ -5527,6 +5540,24 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
         (
             "text_color_of(&r.popover.panel.stroke)",
             "popover.panel.stroke.color",
+        ),
+        // The window's part in another window state, as a widget's state,
+        // another part, or the state on another widget.
+        (
+            "text_color_of(&r.window.title(maximized))",
+            "window.title(normal).color",
+        ),
+        (
+            "text_color_of(&r.window.title(WidgetState::NONE))",
+            "window.title(normal).color",
+        ),
+        (
+            "text_color_of(&r.window.frame(WindowState::default()))",
+            "window.title(normal).color",
+        ),
+        (
+            "fill_of(&r.button.body(WindowState::default()))",
+            "button.body(normal).fill",
         ),
     ];
     for (value, field) in fails {
