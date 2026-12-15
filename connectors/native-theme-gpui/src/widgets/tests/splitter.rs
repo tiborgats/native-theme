@@ -113,7 +113,7 @@ fn rest_hover_press_drag(cx: &mut VisualTestContext, axis: Axis) {
 
 #[gpui::test]
 fn a_groups_line_has_the_themes_width_and_colour(cx: &mut TestAppContext) {
-    let cx = group_window(cx, |id| crate::widgets::h_resizable(id));
+    let cx = group_window(cx, crate::widgets::h_resizable);
     let (line, _) = line(cx);
     assert_eq!(
         line.right(),
@@ -125,7 +125,7 @@ fn a_groups_line_has_the_themes_width_and_colour(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_vertical_groups_line_has_the_themes_height_and_colour(cx: &mut TestAppContext) {
-    let cx = group_window(cx, |id| crate::widgets::v_resizable(id));
+    let cx = group_window(cx, crate::widgets::v_resizable);
     rest_hover_press_drag(cx, Axis::Vertical);
 }
 

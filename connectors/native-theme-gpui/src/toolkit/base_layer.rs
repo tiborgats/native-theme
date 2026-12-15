@@ -101,7 +101,7 @@ pub(crate) const UPSTREAM_TRACK_WIDTH: f32 = 16.0;
 /// gpui-base's own thumb width, `THUMB_WIDTH` (gpui-base 1.0.0
 /// `src/scrollbar.rs:25`), which gpui-component's projection keeps on a
 /// desktop (gpui-component 1.0.0 `src/theme/mod.rs:449-458`).
-const UPSTREAM_THUMB_WIDTH: f32 = 6.0;
+pub(crate) const UPSTREAM_THUMB_WIDTH: f32 = 6.0;
 
 /// gpui-base's own thumb inset, `THUMB_INSET` (gpui-base 1.0.0
 /// `src/scrollbar.rs:27`), where the theme states neither width.

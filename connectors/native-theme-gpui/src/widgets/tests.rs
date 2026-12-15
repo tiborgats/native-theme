@@ -25,6 +25,7 @@ mod scene_read;
 use scene_read::scene_quads;
 
 mod part_frame;
+mod scroll_bars;
 mod splitter;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a

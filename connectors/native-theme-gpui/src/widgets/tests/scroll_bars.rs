@@ -1,0 +1,529 @@
+//! G6's tests (0.8.3 spec, the gpui part, G6, Tests): the scroll bar's
+//! handle, its track's line, its looks, its room, a press on its track, and
+//! the wheel at an inner area's end, read from the painted scene.
+
+use gpui::{Hsla, MouseButton, Point, Rgba, ScrollHandle};
+use native_theme::{
+    Color, Direction, Paint, PartPatch, ResolvedTheme, ScrollbarRule, ThemePatch, WidgetState,
+};
+
+use super::*;
+use crate::widgets::scroll_bar::handle_span;
+
+const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+const GREEN: Color = Color::new(0.0, 1.0, 0.0, 1.0);
+const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);
+const YELLOW: Color = Color::new(1.0, 1.0, 0.0, 1.0);
+const CYAN: Color = Color::new(0.0, 1.0, 1.0, 1.0);
+
+/// The area's side, and its content's height: four views.
+const SIDE: f32 = 200.0;
+const CONTENT: f32 = 800.0;
+
+/// Whether `a` and `b` are the same colour within a step of 255.
+fn same(a: Rgba, b: Color) -> bool {
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+        .iter()
+        .all(|(x, y)| (x - y).abs() <= 1.0 / 255.0)
+}
+
+/// A window under `preset` for `ctx`, `edit` applied, drawing a
+/// [`crate::widgets::scroll_area`] `SIDE` square over a content
+/// `content` high; its handle. Drawn three times: the bar reads the
+/// handle's last frame. With less motion: the looks change at once.
+fn area_window(
+    cx: &mut TestAppContext,
+    preset: Preset,
+    ctx: ThemeContext,
+    edit: impl FnOnce(&mut ResolvedTheme),
+    content: f32,
+    focused: bool,
+) -> (&mut VisualTestContext, ScrollHandle) {
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let handle = ScrollHandle::new();
+    let tracked = handle.clone();
+    let cx = window_with_resolved(
+        cx,
+        preset,
+        ctx,
+        edit,
+        Box::new(move |_, _| {
+            div()
+                .w(px(SIDE))
+                .h(px(SIDE))
+                .child(
+                    crate::widgets::scroll_area(
+                        "area",
+                        &tracked,
+                        div()
+                            .w_full()
+                            .h(px(content))
+                            .debug_selector(|| "content".into()),
+                    )
+                    .focused(focused)
+                    .mode(gpui_base::ScrollbarMode::Always),
+                )
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    (cx, handle)
+}
+
+/// The frames a change asks for drawn, as a running app draws them.
+fn settle(cx: &mut VisualTestContext) {
+    for _ in 0..2 {
+        cx.run_until_parked();
+        redraw(cx);
+    }
+}
+
+/// The colour of the last opaque quad painted over the element tagged
+/// `selector`'s box, its centre the box's: a fill under a line across the
+/// edge ends at the line's inner edge.
+fn fill_over(cx: &mut VisualTestContext, selector: &'static str) -> Option<Rgba> {
+    let b = bounds(cx, selector);
+    cx.update(|window, _| {
+        let d = b.scale(window.scale_factor());
+        let s = window.scale_factor();
+        let near = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| (a.0 - b.0).abs() <= 1.5 * s;
+        scene_quads(window)
+            .into_iter()
+            .rev()
+            .filter(|q| {
+                let c = q.bounds.center();
+                let e = d.center();
+                near(c.x, e.x)
+                    && near(c.y, e.y)
+                    && near(q.bounds.size.width, d.size.width)
+                    && near(q.bounds.size.height, d.size.height)
+                    && !q.background.is_transparent()
+            })
+            .find_map(|q| q.background.as_solid())
+            .map(Hsla::to_rgb)
+    })
+}
+
+/// The handle at its full share of the track (3266): no inset off its
+/// ends, at least `min_thumb_length`.
+#[test]
+fn the_handle_is_its_full_share() {
+    let track = px(SIDE);
+    let least = px(20.);
+    for (view, content, length) in [
+        (50., 200., 50.),
+        (100., 200., 100.),
+        (180., 200., 180.),
+        (10., 1000., 20.),
+    ] {
+        let (start, len) = handle_span(track, px(view), px(content), Pixels::ZERO, least);
+        assert_eq!(
+            (start, len),
+            (Pixels::ZERO, px(length)),
+            "{view} of {content}"
+        );
+    }
+    let (start, len) = handle_span(track, px(50.), px(200.), px(150.), least);
+    assert_eq!(
+        (start, len),
+        (px(150.), px(50.)),
+        "scrolled to its end, the handle ends at the track's"
+    );
+}
+
+/// Painted, on a 21 px track (kde-breeze) and a 12 px one (adwaita): the
+/// handle is the track's length times the view over the content.
+#[gpui::test]
+fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let groove = r
+            .scrollbar
+            .track(
+                native_theme::StyleQuery::new(WidgetState::NONE)
+                    .orientation(native_theme::Orientation::Vertical),
+            )
+            .min_size[0];
+        let (cx, _) = area_window(cx, preset, ThemeContext::light(), |_| {}, CONTENT, false);
+        let track = bounds(cx, "native-scroll-bar-vertical-track");
+        let thumb = bounds(cx, "native-scroll-bar-vertical-thumb");
+        assert_eq!(
+            Some(f32::from(track.size.width)),
+            groove,
+            "{preset:?}: the track's width"
+        );
+        assert_eq!(
+            track.size.height,
+            px(SIDE),
+            "{preset:?}: the track's length"
+        );
+        assert_eq!(
+            thumb.size.height,
+            px(SIDE * SIDE / CONTENT),
+            "{preset:?}: the handle's length"
+        );
+        assert_eq!(
+            thumb.top(),
+            track.top(),
+            "{preset:?}: the handle at the start"
+        );
+    }
+}
+
+/// Breeze's line on the track's inner edge: a vertical bar's left side,
+/// its right right to left, a horizontal bar's top.
+#[gpui::test]
+fn the_tracks_line_is_on_the_inner_edge(cx: &mut TestAppContext) {
+    let line = |cx: &mut VisualTestContext, selector: &'static str, vertical: bool| {
+        let track = bounds(cx, selector);
+        cx.update(|window, _| {
+            let s = window.scale_factor();
+            let d = track.scale(s);
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| !q.background.is_transparent())
+                .map(|q| q.bounds)
+                .find(|b| {
+                    if vertical {
+                        b.size.height == d.size.height
+                            && b.size.width < d.size.width
+                            && b.origin.y == d.origin.y
+                            && b.origin.x >= d.origin.x
+                            && b.origin.x + b.size.width <= d.origin.x + d.size.width
+                    } else {
+                        b.size.width == d.size.width
+                            && b.size.height < d.size.height
+                            && b.origin.x == d.origin.x
+                            && b.origin.y >= d.origin.y
+                            && b.origin.y + b.size.height <= d.origin.y + d.size.height
+                    }
+                })
+                .map(|b| (b, d))
+        })
+    };
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        CONTENT,
+        false,
+    );
+    let (side, track) = line(cx, "native-scroll-bar-vertical-track", true).expect("a line");
+    assert_eq!(
+        side.origin.x, track.origin.x,
+        "left to right, on the left side"
+    );
+    let track_bounds = bounds(cx, "native-scroll-bar-vertical-track");
+    assert_eq!(
+        track_bounds.right(),
+        px(SIDE),
+        "left to right, at the right"
+    );
+
+    cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    let rtl = ThemeContext::light().with_direction(Direction::Rtl);
+    let r = preset_resolved(Preset::KdeBreeze, &rtl);
+    cx.update(|_, cx| assert_eq!(crate::apply(&r, cx), Ok(())));
+    settle(cx);
+    let (side, track) = line(cx, "native-scroll-bar-vertical-track", true).expect("a line");
+    assert_eq!(
+        side.origin.x + side.size.width,
+        track.origin.x + track.size.width,
+        "right to left, on the right side"
+    );
+    let track_bounds = bounds(cx, "native-scroll-bar-vertical-track");
+    assert_eq!(
+        track_bounds.left(),
+        Pixels::ZERO,
+        "right to left, at the left"
+    );
+}
+
+/// The horizontal bar's line on its top.
+#[gpui::test]
+fn a_horizontal_tracks_line_is_on_its_top(cx: &mut TestAppContext) {
+    let handle = ScrollHandle::new();
+    let tracked = handle.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            div()
+                .w(px(SIDE))
+                .h(px(SIDE))
+                .child(
+                    crate::widgets::scroll_area("area", &tracked, div().h_full().w(px(CONTENT)))
+                        .axis(gpui_base::ScrollbarAxis::Horizontal),
+                )
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    let track = bounds(cx, "native-scroll-bar-horizontal-track");
+    assert_eq!(track.bottom(), px(SIDE), "below the content");
+    let top = cx.update(|window, _| {
+        let d = track.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            !q.background.is_transparent()
+                && q.bounds.origin == d.origin
+                && q.bounds.size.width == d.size.width
+                && q.bounds.size.height < d.size.height
+        })
+    });
+    assert!(top, "a line along the track's top");
+}
+
+/// `r`'s handle filled red where the view has the focus, green where it
+/// has not, blue with the pointer on the bar beside it, yellow under the
+/// pointer and cyan pressed.
+fn five_fills(r: &mut ResolvedTheme) {
+    let fill = |c| PartPatch::new().fill(Paint::Solid(c));
+    let rule = |states, c| ScrollbarRule::new().states(states).thumb(fill(c));
+    r.apply_patch(
+        &ThemePatch::new()
+            .scrollbar(ScrollbarRule::new().thumb(fill(RED)))
+            .scrollbar(rule(WidgetState::UNFOCUSED_VIEW, GREEN))
+            .scrollbar(rule(WidgetState::HOVER_WITHIN, BLUE))
+            .scrollbar(rule(WidgetState::HOVER, YELLOW))
+            .scrollbar(rule(WidgetState::PRESSED, CYAN)),
+    );
+}
+
+#[gpui::test]
+fn the_handle_of_a_focused_view_is_its_own(cx: &mut TestAppContext) {
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        five_fills,
+        CONTENT,
+        true,
+    );
+    let colour = fill_over(cx, "native-scroll-bar-vertical-thumb");
+    assert!(colour.is_some_and(|c| same(c, RED)), "focused: {colour:?}");
+}
+
+#[gpui::test]
+fn the_handle_answers_hover_within_pressed_and_focus(cx: &mut TestAppContext) {
+    let thumb = "native-scroll-bar-vertical-thumb";
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        five_fills,
+        CONTENT,
+        false,
+    );
+    let colour = fill_over(cx, thumb);
+    assert!(
+        colour.is_some_and(|c| same(c, GREEN)),
+        "unfocused: {colour:?}"
+    );
+
+    let track = bounds(cx, "native-scroll-bar-vertical-track");
+    let beside = point(track.center().x, track.bottom() - px(10.));
+    cx.simulate_mouse_move(beside, None, Modifiers::default());
+    settle(cx);
+    let colour = fill_over(cx, thumb);
+    assert!(
+        colour.is_some_and(|c| same(c, BLUE)),
+        "on the bar: {colour:?}"
+    );
+
+    let on = bounds(cx, thumb).center();
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    settle(cx);
+    let colour = fill_over(cx, thumb);
+    assert!(
+        colour.is_some_and(|c| same(c, YELLOW)),
+        "on the handle: {colour:?}"
+    );
+
+    cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let colour = fill_over(cx, thumb);
+    assert!(colour.is_some_and(|c| same(c, CYAN)), "pressed: {colour:?}");
+    cx.simulate_mouse_up(on, MouseButton::Left, Modifiers::default());
+}
+
+/// A press on the track moves the handle's middle to the press and holds
+/// it: a move then drags it, and it is drawn pressed until the release.
+#[gpui::test]
+fn a_press_on_the_track_then_a_move_drags_the_handle(cx: &mut TestAppContext) {
+    let (cx, handle) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        five_fills,
+        CONTENT,
+        false,
+    );
+    let track = bounds(cx, "native-scroll-bar-vertical-track");
+    let extent = CONTENT - SIDE;
+    let length = SIDE * SIDE / CONTENT;
+    let travel = SIDE - length;
+    let at = point(track.center().x, px(150.));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let expected = |middle: f32| extent * ((middle - length / 2.) / travel);
+    assert_eq!(handle.offset().y, px(-expected(150.)), "the jump");
+    let colour = fill_over(cx, "native-scroll-bar-vertical-thumb");
+    assert!(colour.is_some_and(|c| same(c, CYAN)), "held: {colour:?}");
+    let to = point(at.x, px(160.));
+    cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(handle.offset().y, px(-expected(160.)), "the drag");
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let colour = fill_over(cx, "native-scroll-bar-vertical-thumb");
+    assert!(
+        !colour.is_some_and(|c| same(c, CYAN)),
+        "released: {colour:?}"
+    );
+}
+
+/// No strip while nothing scrolls: the content keeps the area's width.
+#[gpui::test]
+fn no_strip_while_nothing_scrolls(cx: &mut TestAppContext) {
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        SIDE / 2.,
+        false,
+    );
+    assert!(
+        cx.debug_bounds("native-scroll-bar-vertical-track")
+            .is_none()
+    );
+    assert_eq!(bounds(cx, "content").size.width, px(SIDE));
+}
+
+/// Where the bar does not float, it stands beside the content, which is
+/// laid out narrower by the groove; where it floats, it lies over it.
+#[gpui::test]
+fn the_bar_stands_beside_or_over_the_content(cx: &mut TestAppContext) {
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        CONTENT,
+        false,
+    );
+    let track = bounds(cx, "native-scroll-bar-vertical-track");
+    assert_eq!(bounds(cx, "content").right(), track.left(), "beside");
+}
+
+#[gpui::test]
+fn a_floating_bar_lies_over_the_content(cx: &mut TestAppContext) {
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.scrollbar.overlay_mode = true,
+        CONTENT,
+        false,
+    );
+    let track = bounds(cx, "native-scroll-bar-vertical-track");
+    assert_eq!(bounds(cx, "content").right(), px(SIDE), "over");
+    assert_eq!(track.right(), px(SIDE), "over, at the right edge");
+}
+
+/// An inner area `INNER` high in an outer one `SIDE` high, under
+/// kde-breeze with `chaining`; both handles.
+fn nested_window(
+    cx: &mut TestAppContext,
+    chaining: Option<bool>,
+    inner_content: f32,
+) -> (&mut VisualTestContext, ScrollHandle, ScrollHandle) {
+    let outer = ScrollHandle::new();
+    let inner = ScrollHandle::new();
+    let (o, i) = (outer.clone(), inner.clone());
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        move |r| r.layout.scroll_chaining = chaining,
+        Box::new(move |_, _| {
+            let inner_area =
+                crate::widgets::scroll_area("inner", &i, div().w_full().h(px(inner_content)))
+                    .chain(&o)
+                    .h(px(INNER));
+            div()
+                .w(px(SIDE))
+                .h(px(SIDE))
+                .child(crate::widgets::scroll_area(
+                    "outer",
+                    &o,
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .child(inner_area)
+                        .child(div().w_full().h(px(CONTENT))),
+                ))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    (cx, outer, inner)
+}
+
+const INNER: f32 = 100.0;
+
+/// One notch of the wheel down over `at`, and a redraw.
+fn notch(cx: &mut VisualTestContext, at: Point<Pixels>, by: f32) {
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-by))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui::TouchPhase::Moved,
+        source: gpui::ScrollSource::Pointer,
+    });
+    cx.run_until_parked();
+    settle(cx);
+}
+
+/// The wheel at an inner area's end (4741): before it only the inner area
+/// moves; at it, unstated, base's chain moves the page; stated `false`,
+/// the page stays.
+#[gpui::test]
+fn the_wheel_at_an_inner_end_moves_the_page(cx: &mut TestAppContext) {
+    let (cx, outer, inner) = nested_window(cx, None, 2. * INNER);
+    let at = point(px(50.), px(INNER / 2.));
+    notch(cx, at, 30.);
+    assert_eq!(inner.offset().y, px(-30.), "the inner area moves");
+    assert_eq!(outer.offset().y, Pixels::ZERO, "the page stays");
+    notch(cx, at, 200.);
+    notch(cx, at, 30.);
+    assert_eq!(inner.offset().y, px(-INNER), "the inner area at its end");
+    assert!(outer.offset().y < Pixels::ZERO, "unstated: the page moves");
+}
+
+#[gpui::test]
+fn with_no_chaining_the_page_stays_at_an_inner_end(cx: &mut TestAppContext) {
+    let (cx, outer, inner) = nested_window(cx, Some(false), 2. * INNER);
+    let at = point(px(50.), px(INNER / 2.));
+    notch(cx, at, 200.);
+    notch(cx, at, 30.);
+    assert_eq!(inner.offset().y, px(-INNER), "the inner area at its end");
+    assert_eq!(
+        outer.offset().y,
+        Pixels::ZERO,
+        "stated false: the page stays"
+    );
+}
+
+/// Where the inner area has nothing to scroll, base passes the wheel on at
+/// once (Qt Widgets does, K127): the page moves.
+#[gpui::test]
+fn an_inner_area_with_nothing_to_scroll_passes_the_wheel_on(cx: &mut TestAppContext) {
+    let (cx, outer, _) = nested_window(cx, Some(true), INNER / 2.);
+    notch(cx, point(px(50.), px(INNER / 4.)), 30.);
+    assert_eq!(outer.offset().y, px(-30.), "the page moves at once");
+}
