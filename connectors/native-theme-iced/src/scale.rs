@@ -1,0 +1,315 @@
+//! The window's scale for the part painter (spec I1): iced 0.14 gives a
+//! widget none (no accessor on `Renderer`; `Limits`, `Layout` and `Shell`
+//! are logical; X11 sends no `Rescaled` at the start), so the application
+//! hands it in through [`window_scale`], which [`window_scale_changes`]
+//! tells it when to ask again.
+
+use std::cell::Cell;
+
+use iced_core::layout::{self, Layout};
+use iced_core::widget::{Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Element, Event, Length, Rectangle, Shell, Size, Theme, Vector, mouse, overlay,
+    renderer, window,
+};
+use iced_futures::Subscription;
+
+/// The scale drawn at where no [`window_scale`] states one: the spec's I1
+/// ("unwrapped, `None`, non-finite or not above 0: drawn as for scale 1").
+const UNSTATED: f32 = 1.0;
+
+thread_local! {
+    /// The scale of the window being drawn, as the innermost
+    /// [`window_scale`] drawing now states it.
+    static SCALE: Cell<Option<f32>> = const { Cell::new(None) };
+}
+
+/// The scale the part painter draws at: the innermost [`window_scale`]
+/// drawing now, where it states one that is finite and above 0; else
+/// [`UNSTATED`].
+pub(crate) fn current() -> f32 {
+    SCALE
+        .with(Cell::get)
+        .filter(|scale| scale.is_finite() && *scale > 0.0)
+        .unwrap_or(UNSTATED)
+}
+
+/// `draw` with the scale `scale` stated, the one stated before restored
+/// after it, also where `draw` unwinds.
+fn with_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
+    /// Restores the scale it holds when dropped.
+    struct Restore(Option<f32>);
+
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SCALE.with(|cell| cell.set(self.0));
+        }
+    }
+
+    let _restore = Restore(SCALE.with(|cell| cell.replace(scale)));
+    draw()
+}
+
+/// The windows whose scale may have changed, as an iced [`Subscription`]:
+/// each window when it opens and when its scale changes. On each, ask
+/// iced for the window's scale (`iced::window::scale_factor(id)`), multiply
+/// it by the application's own `scale_factor` where it sets one, keep it
+/// for that window, and hand it to [`window_scale`] in that window's
+/// `view`.
+///
+/// ```rust,ignore
+/// fn subscription(_state: &State) -> iced::Subscription<Message> {
+///     native_theme_iced::window_scale_changes().map(Message::ScaleChanged)
+/// }
+///
+/// // In update():
+/// Message::ScaleChanged(id) => {
+///     return iced::window::scale_factor(id).map(move |scale| Message::Scaled(id, scale));
+/// }
+/// Message::Scaled(id, scale) => {
+///     state.scales.insert(id, scale * state.scale_factor);
+/// }
+///
+/// // In view(id):
+/// native_theme_iced::window_scale(state.scales.get(&id).copied(), content)
+/// ```
+#[must_use = "the subscription tells nothing until `subscription()` returns it"]
+pub fn window_scale_changes() -> Subscription<window::Id> {
+    iced_futures::event::listen_with(|event, _status, id| match event {
+        Event::Window(window::Event::Opened { .. } | window::Event::Rescaled(_)) => Some(id),
+        _ => None,
+    })
+}
+
+/// `content`, whose parts the part painter draws at `scale`, the window's
+/// physical pixels per logical pixel ([`window_scale_changes`] says how to
+/// keep it). Shadows are computed on the physical pixels: unwrapped, or
+/// with a scale that is `None`, not finite or not above 0, they are drawn
+/// as for scale 1, exact on a window at scale 1 and in cells of whole
+/// logical pixels on another.
+///
+/// The wrapper is transparent: its tree, layout and events are
+/// `content`'s. It states the scale while it draws `content` and each of
+/// its overlays, nested ones too, and restores the one stated before after
+/// it.
+pub fn window_scale<'a, Message, Renderer>(
+    scale: Option<f32>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Element::new(WindowScale {
+        scale,
+        content: content.into(),
+    })
+}
+
+/// The widget [`window_scale`] returns.
+struct WindowScale<'a, Message, Renderer> {
+    scale: Option<f32>,
+    content: Element<'a, Message, Theme, Renderer>,
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer>
+    for WindowScale<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        self.content.as_widget().tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.content.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.content.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        self.content.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.content.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.content.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        with_scale(self.scale, || {
+            self.content
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        });
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.content
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        self.content.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let scale = self.scale;
+        self.content
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+            .map(|content| scaled(scale, content))
+    }
+}
+
+/// `content`, an overlay, drawn with `scale` stated.
+fn scaled<'a, Message, Renderer>(
+    scale: Option<f32>,
+    content: overlay::Element<'a, Message, Theme, Renderer>,
+) -> overlay::Element<'a, Message, Theme, Renderer>
+where
+    Renderer: iced_core::Renderer + 'a,
+    Message: 'a,
+{
+    overlay::Element::new(Box::new(ScaledOverlay { scale, content }))
+}
+
+/// An overlay of [`window_scale`]'s content.
+struct ScaledOverlay<'a, Message, Renderer> {
+    scale: Option<f32>,
+    content: overlay::Element<'a, Message, Theme, Renderer>,
+}
+
+impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
+    for ScaledOverlay<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        self.content.as_overlay_mut().layout(renderer, bounds)
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        with_scale(self.scale, || {
+            self.content
+                .as_overlay()
+                .draw(renderer, theme, style, layout, cursor);
+        });
+    }
+
+    fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
+        self.content
+            .as_overlay_mut()
+            .operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        self.content
+            .as_overlay_mut()
+            .update(event, layout, cursor, renderer, clipboard, shell);
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content
+            .as_overlay()
+            .mouse_interaction(layout, cursor, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let scale = self.scale;
+        self.content
+            .as_overlay_mut()
+            .overlay(layout, renderer)
+            .map(|content| scaled(scale, content))
+    }
+
+    fn index(&self) -> f32 {
+        self.content.as_overlay().index()
+    }
+}

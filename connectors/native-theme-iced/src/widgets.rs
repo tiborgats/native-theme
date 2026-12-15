@@ -12,6 +12,9 @@ use native_theme::{ResolvedTheme, WidgetState};
 
 use crate::{Mapped, fill_of};
 
+pub use crate::paint::part_box;
+pub use crate::scale::{window_scale, window_scale_changes};
+
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest:
 /// `splitter.handle(NONE).fill`, none where the theme leaves it unstated.
 pub(crate) fn pane_grid_lines_style(

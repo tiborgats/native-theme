@@ -11,7 +11,7 @@ use super::{Mapped, Unmapped, border_stroke, radius_of, stated, stroke_width_of,
 use crate::toolkit::styles::{Line, LineAlign, Outline, PartOutline};
 
 /// A stroke's alignment as the shared style functions take it.
-fn line_align(align: StrokeAlign, home: &'static str) -> Mapped<LineAlign> {
+pub(crate) fn line_align(align: StrokeAlign, home: &'static str) -> Mapped<LineAlign> {
     match align {
         StrokeAlign::Outside => Ok(LineAlign::Outside),
         StrokeAlign::Inside => Ok(LineAlign::Inside),

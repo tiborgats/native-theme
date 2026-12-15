@@ -264,7 +264,7 @@ fn rounds_to(got: u8, want: f64) -> bool {
 
 /// The pixels of `part`'s canvas the comparison reads: every pixel within
 /// the corners' reach, the rest every `stride`-th along both axes.
-fn sampled(part: &Shape, at: f64, scale: f64) -> Vec<(i32, i32)> {
+pub(crate) fn sampled(part: &Shape, at: f64, scale: f64) -> Vec<(i32, i32)> {
     let left = (part.left - at * scale).floor() as i32;
     let top = (part.top - at * scale).floor() as i32;
     let right = (part.right + at * scale).ceil() as i32;

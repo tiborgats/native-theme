@@ -1,0 +1,714 @@
+use iced::advanced::renderer::Headless;
+use iced::{Font, Pixels};
+use iced_core::Renderer as _;
+use iced_core::layout::Limits;
+use iced_core::{Widget, image};
+use native_theme::{Color as ModelColor, Corners, StrokeAlign, StrokeSide};
+
+use super::*;
+use crate::shadow::tests::{Case, kde_cases, margin, physical, reference_of, sampled};
+use crate::widgets::window_scale;
+
+type El = Element<'static, (), Theme, iced::Renderer>;
+
+/// The renderer the pixels are read from: `ICED_TEST_BACKEND`'s
+/// (`tiny-skia` or `wgpu`), tiny-skia where it names none.
+fn renderer() -> iced::Renderer {
+    let backend = std::env::var("ICED_TEST_BACKEND").unwrap_or_else(|_| "tiny-skia".to_owned());
+    renderer_of(&backend).unwrap_or_else(|| panic!("no {backend} renderer"))
+}
+
+fn renderer_of(backend: &str) -> Option<iced::Renderer> {
+    iced::futures::executor::block_on(<iced::Renderer as Headless>::new(
+        Font::DEFAULT,
+        Pixels(16.0),
+        Some(backend),
+    ))
+}
+
+/// The part of `case`: its corners and shadows, no fill and no stroke.
+fn part_of(case: &Case) -> PartStyle {
+    let mut part = PartStyle::default();
+    part.corners = Corners::uniform(case.radius as f32);
+    part.shadows = Some(
+        case.layers
+            .iter()
+            .map(|l| ShadowLayer {
+                offset_x: l.offset_x as f32,
+                offset_y: l.offset_y as f32,
+                blur: l.blur as f32,
+                spread: l.spread as f32,
+                color: ModelColor::new(
+                    l.color[0] as f32,
+                    l.color[1] as f32,
+                    l.color[2] as f32,
+                    l.color[3] as f32,
+                ),
+                inset: l.inset,
+            })
+            .collect(),
+    );
+    part.stated = PartStated::CORNERS | PartStated::SHADOWS;
+    part
+}
+
+/// `case`'s box as a [`part_box`] of its size, placed at its margin on a
+/// canvas of the margin all round.
+fn boxed(case: &Case) -> El {
+    let content = iced_widget::Space::new()
+        .width(case.width as f32)
+        .height(case.height as f32);
+    let part = part_box(&part_of(case), "test", None, content)
+        .unwrap_or_else(|e| panic!("{}: {e:?}", case.name));
+    iced_widget::container(part)
+        .padding(margin(case) as f32)
+        .into()
+}
+
+/// The logical size of `case`'s canvas.
+fn canvas(case: &Case) -> Size {
+    let at = margin(case);
+    Size::new(
+        (case.width + 2.0 * at) as f32,
+        (case.height + 2.0 * at) as f32,
+    )
+}
+
+/// `element` laid out on `size` and drawn on `renderer`, its overlay over
+/// it, read back at `scale` over white: red, green, blue, alpha by pixel.
+fn shot(renderer: &mut iced::Renderer, element: &mut El, size: Size, scale: f32) -> Vec<u8> {
+    shot_scrolled(renderer, element, size, scale, None)
+}
+
+/// [`shot`], the scrollable `scrolled.0` within `element` first scrolled
+/// down by `scrolled.1` logical pixels.
+fn shot_scrolled(
+    renderer: &mut iced::Renderer,
+    element: &mut El,
+    size: Size,
+    scale: f32,
+    scrolled: Option<(&'static str, f32)>,
+) -> Vec<u8> {
+    let mut tree = Tree::new(&*element);
+    let node = element
+        .as_widget_mut()
+        .layout(&mut tree, renderer, &Limits::new(Size::ZERO, size));
+    if let Some((id, y)) = scrolled {
+        use iced_core::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
+        let mut operation = scroll_to(
+            iced_core::widget::Id::new(id),
+            AbsoluteOffset {
+                x: None,
+                y: Some(y),
+            },
+        );
+        element
+            .as_widget_mut()
+            .operate(&mut tree, Layout::new(&node), renderer, &mut operation);
+    }
+    let viewport = Rectangle::with_size(size);
+    let style = renderer::Style {
+        text_color: Color::BLACK,
+    };
+    renderer.reset(viewport);
+    element.as_widget().draw(
+        &tree,
+        renderer,
+        &Theme::Light,
+        &style,
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &viewport,
+    );
+    if let Some(mut overlay) = element.as_widget_mut().overlay(
+        &mut tree,
+        Layout::new(&node),
+        renderer,
+        &viewport,
+        Vector::ZERO,
+    ) {
+        let node = overlay.as_overlay_mut().layout(renderer, size);
+        overlay.as_overlay().draw(
+            renderer,
+            &Theme::Light,
+            &style,
+            Layout::new(&node),
+            mouse::Cursor::Unavailable,
+        );
+    }
+    let physical = Size::new(
+        (size.width * scale).round() as u32,
+        (size.height * scale).round() as u32,
+    );
+    renderer.screenshot(physical, scale, Color::WHITE)
+}
+
+/// What a check of a screenshot against S §4 found.
+#[derive(Debug, Default)]
+struct Found {
+    /// The largest difference from the formula outside the box, in steps.
+    max: f64,
+    /// Pixels outside the box more than one step off.
+    over: usize,
+    /// Pixels inside the box that are not the background.
+    inside_touched: usize,
+}
+
+/// The screenshot `rgba` of `case` drawn at `scale`, against S §4: the
+/// formula's shadow over white within one step at each sampled pixel
+/// outside the box, the inside untouched.
+fn check(case: &Case, rgba: &[u8], scale: f64) -> Found {
+    let at = margin(case);
+    check_at(case, rgba, scale, (at, at), canvas(case))
+}
+
+/// [`check`] of `case`'s box at `at` logical on a canvas of `size`.
+fn check_at(case: &Case, rgba: &[u8], scale: f64, at: (f64, f64), size: Size) -> Found {
+    let (part, layers) = physical(case, at, (case.width, case.height), scale);
+    let shadow = reference_of(&part, &layers);
+    let width = (f64::from(size.width) * scale).round() as i32;
+    let height = (f64::from(size.height) * scale).round() as i32;
+    let mut found = Found::default();
+    for (x, y) in sampled(&part, margin(case), scale) {
+        if !(0..width).contains(&x) || !(0..height).contains(&y) {
+            continue;
+        }
+        let i = ((y * width + x) * 4) as usize;
+        let Some(got) = rgba.get(i..i + 3) else {
+            continue;
+        };
+        match shadow.place(x, y) {
+            reference::Place::Inside => {
+                if got != [255, 255, 255] {
+                    found.inside_touched += 1;
+                }
+            }
+            reference::Place::Edge => {}
+            reference::Place::Outside => {
+                let Some(want) = shadow.over([1.0; 3], x, y) else {
+                    continue;
+                };
+                let off = got
+                    .iter()
+                    .zip(want)
+                    .map(|(g, w)| (f64::from(*g) - w * 255.0).abs())
+                    .fold(0.0, f64::max);
+                found.max = found.max.max(off);
+                if off > 1.0 {
+                    found.over += 1;
+                }
+            }
+        }
+    }
+    found
+}
+
+use native_theme_test_fixtures::shadow as reference;
+
+/// Asserts `found` meets S §4.
+fn meets(found: &Found, what: &str) {
+    println!("{what}: largest difference {:.3} steps", found.max);
+    assert!(
+        found.over == 0 && found.inside_touched == 0,
+        "{what}: {found:?}"
+    );
+}
+
+/// S §4's cases through `window_scale(Some(s), ..)` at 1, 1.25 and 2:
+/// within one step outside the box, the inside untouched.
+#[test]
+fn shadows_meet_s4_at_each_scale() {
+    let mut renderer = renderer();
+    for case in kde_cases() {
+        for scale in [1.0_f32, 1.25, 2.0] {
+            let mut element = window_scale(Some(scale), boxed(&case));
+            let rgba = shot(&mut renderer, &mut element, canvas(&case), scale);
+            let found = check(&case, &rgba, f64::from(scale));
+            meets(&found, &format!("{} at {scale}", case.name));
+        }
+    }
+}
+
+/// With no scale, at 1, the shadows meet S §4; at 2 they are the scale-1
+/// picture with every pixel doubled.
+#[test]
+fn no_scale_draws_as_for_one() {
+    let mut renderer = renderer();
+    for case in kde_cases() {
+        let size = canvas(&case);
+        let mut element = window_scale(None, boxed(&case));
+        let one = shot(&mut renderer, &mut element, size, 1.0);
+        meets(
+            &check(&case, &one, 1.0),
+            &format!("{} unscaled at 1", case.name),
+        );
+        let two = shot(&mut renderer, &mut boxed(&case), size, 2.0);
+        let width = size.width as usize;
+        let mut differ = 0;
+        for (i, pixel) in two.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % (2 * width), i / (2 * width));
+            let j = ((y / 2) * width + x / 2) * 4;
+            if one.get(j..j + 4) != Some(pixel.as_slice()) {
+                differ += 1;
+            }
+        }
+        assert_eq!(
+            differ, 0,
+            "{}: pixels at 2 not those at 1 doubled",
+            case.name
+        );
+    }
+}
+
+/// A widget with `content` in place and `floating` in an overlay at its
+/// top left: a popup's part.
+struct Floating {
+    content: El,
+    floating: El,
+}
+
+impl Widget<(), Theme, iced::Renderer> for Floating {
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content), Tree::new(&self.floating)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(&[&self.content, &self.floating]);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &iced::Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some(tree) = tree.children.first_mut() else {
+            return layout::Node::new(Size::ZERO);
+        };
+        self.content.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        if let Some(tree) = tree.children.first() {
+            self.content
+                .as_widget()
+                .draw(tree, renderer, theme, style, layout, cursor, viewport);
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        _layout: Layout<'b>,
+        _renderer: &iced::Renderer,
+        _viewport: &Rectangle,
+        _translation: Vector,
+    ) -> Option<overlay::Element<'b, (), Theme, iced::Renderer>> {
+        let [_, tree] = tree.children.as_mut_slice() else {
+            return None;
+        };
+        Some(overlay::Element::new(Box::new(Popup {
+            element: &mut self.floating,
+            tree,
+        })))
+    }
+}
+
+/// [`Floating`]'s overlay.
+struct Popup<'b> {
+    element: &'b mut El,
+    tree: &'b mut Tree,
+}
+
+impl overlay::Overlay<(), Theme, iced::Renderer> for Popup<'_> {
+    fn layout(&mut self, renderer: &iced::Renderer, bounds: Size) -> layout::Node {
+        self.element
+            .as_widget_mut()
+            .layout(self.tree, renderer, &Limits::new(Size::ZERO, bounds))
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut iced::Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        self.element.as_widget().draw(
+            self.tree,
+            renderer,
+            theme,
+            style,
+            layout,
+            cursor,
+            &layout.bounds(),
+        );
+    }
+}
+
+/// A part drawn in an overlay of `window_scale(Some(2), ..)`'s content
+/// meets S §4 at 2.
+#[test]
+fn an_overlays_shadow_meets_s4_at_two() {
+    let mut renderer = renderer();
+    for case in kde_cases()
+        .iter()
+        .filter(|case| case.name.starts_with("K1 ") || case.name.starts_with("K11"))
+    {
+        let floating = Floating {
+            content: iced_widget::Space::new().into(),
+            floating: boxed(case),
+        };
+        let mut element = window_scale(Some(2.0), Element::new(floating));
+        let rgba = shot(&mut renderer, &mut element, canvas(case), 2.0);
+        meets(
+            &check(case, &rgba, 2.0),
+            &format!("{} in an overlay at 2", case.name),
+        );
+    }
+}
+
+/// Two trees, one at 1 and one at 2, drawn one after the other twice, each
+/// meet S §4, and no scale is left stated after either.
+#[test]
+fn two_trees_drawn_alternately_each_meet_s4() {
+    let mut renderer = renderer();
+    let cases = kde_cases();
+    let case = cases
+        .iter()
+        .find(|case| case.name.starts_with("K11"))
+        .unwrap_or_else(|| panic!("K11 is a case"));
+    for round in 0..2 {
+        for scale in [1.0_f32, 2.0] {
+            let mut element = window_scale(Some(scale), boxed(case));
+            let rgba = shot(&mut renderer, &mut element, canvas(case), scale);
+            meets(
+                &check(case, &rgba, f64::from(scale)),
+                &format!("round {round}, the tree at {scale}"),
+            );
+            assert_eq!(crate::scale::current(), 1.0);
+        }
+    }
+}
+
+/// What a [`Recorder`] was asked to fill, in order.
+#[derive(Default)]
+struct Recorder(Vec<(Quad, Background)>);
+
+impl iced_core::Renderer for Recorder {
+    fn start_layer(&mut self, _: Rectangle) {}
+
+    fn end_layer(&mut self) {}
+
+    fn start_transformation(&mut self, _: iced_core::Transformation) {}
+
+    fn end_transformation(&mut self) {}
+
+    fn fill_quad(&mut self, quad: Quad, background: impl Into<Background>) {
+        self.0.push((quad, background.into()));
+    }
+
+    fn reset(&mut self, _: Rectangle) {}
+
+    fn allocate_image(
+        &mut self,
+        _: &image::Handle,
+        _: impl FnOnce(Result<image::Allocation, image::Error>) + Send + 'static,
+    ) {
+    }
+}
+
+/// `element` laid out on `size` and drawn on a [`Recorder`]: the quads.
+fn recorded(mut element: Element<'_, (), Theme, Recorder>, size: Size) -> Vec<(Quad, Background)> {
+    let mut recorder = Recorder::default();
+    let mut tree = Tree::new(&element);
+    let node = element
+        .as_widget_mut()
+        .layout(&mut tree, &recorder, &Limits::new(Size::ZERO, size));
+    element.as_widget().draw(
+        &tree,
+        &mut recorder,
+        &Theme::Light,
+        &renderer::Style {
+            text_color: Color::BLACK,
+        },
+        Layout::new(&node),
+        mouse::Cursor::Unavailable,
+        &Rectangle::with_size(size),
+    );
+    recorder.0
+}
+
+/// A part box of `part` on a 100 × 40 box at (10, 10), drawn on a
+/// [`Recorder`].
+fn quads_of(part: &PartStyle, wrap: Option<f32>) -> Vec<(Quad, Background)> {
+    let content = iced_widget::Space::new().width(100.0).height(40.0);
+    let boxed = part_box(part, "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+    let padded = iced_widget::container(boxed).padding(10.0);
+    let element = match wrap {
+        Some(scale) => window_scale(Some(scale), padded),
+        None => padded.into(),
+    };
+    recorded(element, Size::new(120.0, 60.0))
+}
+
+/// After a tree wrapped at 2 is drawn, an unwrapped one is drawn at 1: its
+/// shadow's cells lie on whole logical pixels, those at 2 on halves.
+#[test]
+fn an_unwrapped_tree_after_a_wrapped_one_gets_one() {
+    let mut part = PartStyle::default();
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 3.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    }]));
+    part.stated = PartStated::SHADOWS;
+    let on_grid = |quads: &[(Quad, Background)], step: f32| {
+        quads.iter().all(|(quad, _)| {
+            let b = quad.bounds;
+            [b.x, b.y, b.width, b.height]
+                .iter()
+                .all(|v| (v / step).fract() == 0.0)
+        })
+    };
+    let wrapped = quads_of(&part, Some(2.0));
+    assert!(!on_grid(&wrapped, 1.0) && on_grid(&wrapped, 0.5));
+    let unwrapped = quads_of(&part, None);
+    assert!(!unwrapped.is_empty() && on_grid(&unwrapped, 1.0));
+}
+
+/// A stroke stated on one side alone draws one quad: that side's band.
+#[test]
+fn one_side_draws_one_quad() {
+    let line = ModelColor::new(0.2, 0.3, 0.4, 1.0);
+    let none = StrokeSide::default();
+    let mut part = PartStyle::default();
+    part.stroke = Stroke::sides(
+        none.clone(),
+        none.clone(),
+        StrokeSide {
+            width: 2.0,
+            paint: Paint::Solid(line),
+        },
+        none,
+        StrokeAlign::Inside,
+    );
+    part.stated = PartStated::STROKE;
+    let quads = quads_of(&part, None);
+    assert_eq!(quads.len(), 1, "{quads:?}");
+    let (quad, background) = &quads[0];
+    assert_eq!(
+        quad.bounds,
+        Rectangle::new(Point::new(10.0, 48.0), Size::new(100.0, 2.0))
+    );
+    assert_eq!(*background, Background::Color(to_color(line)));
+}
+
+/// A per-side stroke on a rounded corner it meets is not drawn by the
+/// painter: an error at the part's home.
+#[test]
+fn a_side_meeting_a_rounded_corner_is_unmapped() {
+    let mut part = PartStyle::default();
+    part.corners = Corners::uniform(4.0);
+    part.stroke = Stroke::sides(
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(ModelColor::new(0.0, 0.0, 0.0, 1.0)),
+        },
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    );
+    part.stated = PartStated::STROKE | PartStated::CORNERS;
+    assert_eq!(
+        Look::of(&part, "tab.tab", None).err(),
+        Some(Unmapped("tab.tab"))
+    );
+}
+
+/// A uniform opaque stroke on a fill is one quad with a border; a
+/// translucent one is a fill inset by the stroke's width and an outline
+/// over no fill, in the colour the stroke shows over the fill.
+#[test]
+fn a_translucent_outline_lies_on_no_fill() {
+    let fill = ModelColor::new(0.9, 0.9, 0.9, 1.0);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.corners = Corners::uniform(3.0);
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    part.stroke = Stroke::uniform(1.0, ModelColor::new(0.0, 0.0, 0.0, 1.0));
+    let opaque = quads_of(&part, None);
+    assert_eq!(opaque.len(), 1, "{opaque:?}");
+    let translucent = ModelColor::new(0.0, 0.0, 0.0, 0.25);
+    part.stroke = Stroke::uniform(1.0, translucent);
+    let quads = quads_of(&part, None);
+    let [(body, body_fill), (outline, outline_fill)] = quads.as_slice() else {
+        panic!("two quads: {quads:?}")
+    };
+    assert_eq!(
+        body.bounds,
+        Rectangle::new(Point::new(11.0, 11.0), Size::new(98.0, 38.0))
+    );
+    assert_eq!(body.border.radius, Radius::from(2.0));
+    assert_eq!(*body_fill, Background::Color(to_color(fill)));
+    assert_eq!(
+        outline.bounds,
+        Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0))
+    );
+    assert_eq!(*outline_fill, Background::Color(Color::TRANSPARENT));
+    assert_eq!(outline.border.width, 1.0);
+    let over = Line {
+        color: to_color(translucent),
+        align: LineAlign::Inside,
+        drawn: true,
+    }
+    .over(to_color(fill));
+    assert_eq!(outline.border.color, over);
+}
+
+/// The largest difference between the screenshots `a` and `b` of a
+/// 120 × 60 canvas at `scale` over the pixels off the rounded corners of
+/// the box from (10, 10) to (110, 50), whose radius is 4: there the two
+/// renderers anti-alias a curve each its own way (wgpu by a distance field,
+/// `solid_fs_main`; tiny-skia by the path's coverage) for every rounded
+/// quad, iced's own included.
+fn off_the_corners(a: &[u8], b: &[u8], scale: f32) -> u8 {
+    let width = (120.0 * scale).round() as usize;
+    let corner = |v: usize, from: f32, to: f32| {
+        let v = v as f32 / scale;
+        v < from + 5.0 || v >= to - 5.0
+    };
+    a.as_chunks::<4>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<4>().0)
+        .enumerate()
+        .filter(|(i, _)| !(corner(i % width, 10.0, 110.0) && corner(i / width, 10.0, 50.0)))
+        .flat_map(|(_, (a, b))| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)))
+        .max()
+        .unwrap_or_default()
+}
+
+/// A translucent outline over a translucent fill gives the same pixels on
+/// tiny-skia and on wgpu, off the rounded corners ([`off_the_corners`]);
+/// iced's own container, its fill under its border on tiny-skia and ended
+/// at the border on wgpu, does not. Needs a wgpu adapter: where none is
+/// found it says so and compares nothing.
+#[test]
+fn translucent_outline_same_on_both_renderers() {
+    let Some(mut wgpu) = renderer_of("wgpu") else {
+        println!("no wgpu adapter: nothing compared");
+        return;
+    };
+    let mut skia = renderer_of("tiny-skia").unwrap_or_else(|| panic!("no tiny-skia renderer"));
+    let fill = ModelColor::new(0.2, 0.4, 0.8, 0.5);
+    let line = ModelColor::new(0.0, 0.0, 0.0, 0.4);
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
+    part.corners = Corners::uniform(4.0);
+    part.stroke = Stroke::uniform(1.0, line);
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let content = || iced_widget::Space::new().width(100.0).height(40.0);
+    let painted = || -> El {
+        let boxed = part_box(&part, "test", None, content()).unwrap_or_else(|e| panic!("{e:?}"));
+        iced_widget::container(boxed).padding(10.0).into()
+    };
+    let iced_own = || -> El {
+        let style = move |_: &Theme| iced_widget::container::Style {
+            background: Some(Background::Color(to_color(fill))),
+            border: Border {
+                width: 1.0,
+                color: to_color(line),
+                radius: Radius::from(4.0),
+            },
+            ..iced_widget::container::Style::default()
+        };
+        let boxed = iced_widget::container(content()).style(style);
+        iced_widget::container(boxed).padding(10.0).into()
+    };
+    let size = Size::new(120.0, 60.0);
+    for scale in [1.0, 1.25, 2.0] {
+        let a = shot(&mut skia, &mut painted(), size, scale);
+        let b = shot(&mut wgpu, &mut painted(), size, scale);
+        let ours = off_the_corners(&a, &b, scale);
+        let a = shot(&mut skia, &mut iced_own(), size, scale);
+        let b = shot(&mut wgpu, &mut iced_own(), size, scale);
+        let theirs = off_the_corners(&a, &b, scale);
+        println!("at {scale}: the painter's differ by {ours}, iced's container's by {theirs}");
+        assert!(ours <= 1, "at {scale}: tiny-skia and wgpu differ by {ours}");
+        assert!(theirs > 1, "at {scale}: iced's container no longer differs");
+    }
+}
+
+/// Boxes off the physical grid at 1.25 (spec I1, "not tried yet, so tried
+/// here"): one at logical x = 13, which the painter computes at its
+/// fractional place, and one in a `scrollable` scrolled by 7, whose
+/// translation the painter does not see.
+#[test]
+fn boxes_off_the_physical_grid() {
+    let scale = 1.25_f32;
+    let mut renderer = renderer();
+    for case in kde_cases() {
+        let m = margin(&case);
+        let size = canvas(&case);
+        let content = iced_widget::Space::new()
+            .width(case.width as f32)
+            .height(case.height as f32);
+        let part =
+            part_box(&part_of(&case), "test", None, content).unwrap_or_else(|e| panic!("{e:?}"));
+        let padding = iced_core::Padding {
+            top: m as f32,
+            right: m as f32,
+            bottom: m as f32,
+            left: 13.0,
+        };
+        let mut element = window_scale(Some(scale), iced_widget::container(part).padding(padding));
+        let wide = Size::new((13.0 + case.width + m) as f32, size.height);
+        let rgba = shot(&mut renderer, &mut element, wide, scale);
+        let found = check_at(&case, &rgba, f64::from(scale), (13.0, m), wide);
+        meets(&found, &format!("{} at x = 13 at 1.25", case.name));
+
+        let column = iced_widget::column![iced_widget::Space::new().height(20.0), boxed(&case)];
+        let hidden = iced_widget::scrollable::Direction::Vertical(
+            iced_widget::scrollable::Scrollbar::hidden(),
+        );
+        // 7 short of its content, so it scrolls by 7 at most.
+        let tall = Size::new(size.width, size.height + 13.0);
+        let scrolled = iced_widget::scrollable(column)
+            .id("scrolled")
+            .direction(hidden)
+            .height(tall.height);
+        let mut element = window_scale(Some(scale), scrolled);
+        let rgba = shot_scrolled(
+            &mut renderer,
+            &mut element,
+            tall,
+            scale,
+            Some(("scrolled", 7.0)),
+        );
+        let found = check_at(&case, &rgba, f64::from(scale), (m, m + 13.0), tall);
+        println!(
+            "{} in a scrollable scrolled by 7 at 1.25: largest difference {:.3} steps, \
+             {} pixels over one step, {} inside touched",
+            case.name, found.max, found.over, found.inside_touched
+        );
+    }
+}

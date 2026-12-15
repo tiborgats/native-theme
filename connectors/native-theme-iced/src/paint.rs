@@ -1,0 +1,563 @@
+//! The part painter (spec I1): a part's shadows, fill, stroke and corners as
+//! the theme states them, drawn with plain quads, and [`part_box`], which
+//! draws them under its content.
+
+use std::sync::Arc;
+
+use iced_core::border::Radius;
+use iced_core::layout::{self, Layout};
+use iced_core::renderer::Quad;
+use iced_core::widget::{Operation, Tree, tree};
+use iced_core::{
+    Background, Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size,
+    Theme, Vector, mouse, overlay, renderer,
+};
+use native_theme::{Paint, PartStated, PartStyle, ShadowLayer, Stroke, TextStyle};
+
+use crate::mapping::borders::{corner_radii, line_align};
+use crate::shadow::{self, Cells, Shape};
+use crate::toolkit::styles::Line;
+use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
+
+/// What [`paint_part`] draws of a part, read from its style
+/// ([`Look::of`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Look {
+    /// The fill; `None` where the part states none.
+    fill: Option<Color>,
+    /// The corners' radii, top left, top right, bottom right, bottom left.
+    radii: [f32; 4],
+    /// The stroke; `None` where there is none to draw.
+    line: Option<Lines>,
+    /// The shadows, front to back.
+    shadows: Arc<[ShadowLayer]>,
+    /// The colour of the content's text; `None` where the part states none.
+    text: Option<Color>,
+}
+
+/// A part's stroke as the painter draws it.
+#[derive(Clone, Debug, PartialEq)]
+enum Lines {
+    /// One width and one colour all round.
+    Uniform {
+        width: f32,
+        color: Color,
+        align: LineAlign,
+    },
+    /// Each side its own: top, right, bottom, left; a side of no width or
+    /// no colour is not drawn.
+    Sides {
+        widths: [f32; 4],
+        colors: [Option<Color>; 4],
+        align: LineAlign,
+    },
+}
+
+impl Look {
+    /// The look of `part`, the part at `home`, whose content's text is
+    /// `text`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] at `home` where the part states a value the painter
+    /// cannot draw: a fill of gradients alone, a stroke whose side is
+    /// painted in layers, a per-side stroke meeting a rounded corner, a
+    /// radius of a kind iced has no form for, a shadow whose numbers are not
+    /// finite, a negative blur, or an opacity other than 1, which iced
+    /// cannot lay over a group of quads.
+    pub(crate) fn of(
+        part: &PartStyle,
+        home: &'static str,
+        text: Option<&TextStyle>,
+    ) -> Mapped<Self> {
+        if part.stated.contains(PartStated::OPACITY) && part.opacity != 1.0 {
+            return Err(Unmapped(home));
+        }
+        let radii = if part.stated.contains(PartStated::CORNERS) {
+            let r = corner_radii(&part.corners, home)?;
+            [r.top_left, r.top_right, r.bottom_right, r.bottom_left]
+        } else {
+            [0.0; 4]
+        };
+        let line = if part.stated.contains(PartStated::STROKE) {
+            lines(&part.stroke.prevailing(), radii, home)?
+        } else {
+            None
+        };
+        let shadows = match &part.shadows {
+            Some(layers) if part.stated.contains(PartStated::SHADOWS) => {
+                if !layers.iter().all(drawable) {
+                    return Err(Unmapped(home));
+                }
+                Arc::clone(layers)
+            }
+            _ => Arc::from([]),
+        };
+        Ok(Self {
+            fill: fill_of(part, home)?,
+            radii,
+            line,
+            shadows,
+            text: text.and_then(text_color_of),
+        })
+    }
+}
+
+/// Whether the painter draws `layer`: its numbers finite, its blur not
+/// negative and its colour's channels within 0 to 1.
+fn drawable(layer: &ShadowLayer) -> bool {
+    let c = layer.color;
+    [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
+        .iter()
+        .all(|v| v.is_finite())
+        && layer.blur >= 0.0
+        && [c.r, c.g, c.b, c.a]
+            .iter()
+            .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+}
+
+/// `stroke`, as [`Stroke::prevailing`] reduces it, as the painter draws it
+/// on corners of `radii`.
+fn lines(stroke: &Stroke, radii: [f32; 4], home: &'static str) -> Mapped<Option<Lines>> {
+    match stroke {
+        Stroke::None => Ok(None),
+        Stroke::Uniform {
+            width,
+            color,
+            align,
+        } => {
+            if !width.is_finite() || *width < 0.0 {
+                return Err(Unmapped(home));
+            }
+            if *width == 0.0 {
+                return Ok(None);
+            }
+            Ok(Some(Lines::Uniform {
+                width: *width,
+                color: to_color(*color),
+                align: line_align(*align, home)?,
+            }))
+        }
+        Stroke::Complex(sides) => {
+            let sides_in_order = [&sides.top, &sides.right, &sides.bottom, &sides.left];
+            let mut widths = [0.0_f32; 4];
+            let mut colors = [None; 4];
+            for ((width, color), side) in widths.iter_mut().zip(&mut colors).zip(sides_in_order) {
+                if !side.width.is_finite() || side.width < 0.0 {
+                    return Err(Unmapped(home));
+                }
+                if side.width == 0.0 {
+                    continue;
+                }
+                match side.paint {
+                    Paint::Solid(c) => *color = Some(to_color(c)),
+                    Paint::None => {}
+                    _ => return Err(Unmapped(home)),
+                }
+                *width = side.width;
+            }
+            // Each corner, top left clockwise, meets the side before it and
+            // the side after it: a drawn side ends square, so it meets no
+            // rounded corner.
+            let drawn = |i: usize| {
+                widths.get(i).is_some_and(|w| *w > 0.0)
+                    && colors.get(i).is_some_and(Option::is_some)
+            };
+            let meets = [(3, 0), (0, 1), (1, 2), (2, 3)];
+            for (radius, (before, after)) in radii.iter().zip(meets) {
+                if *radius > 0.0 && (drawn(before) || drawn(after)) {
+                    return Err(Unmapped(home));
+                }
+            }
+            Ok(Some(Lines::Sides {
+                widths,
+                colors,
+                align: line_align(sides.align, home)?,
+            }))
+        }
+    }
+}
+
+/// How far a stroke of `width` aligned `align` lies outside the part's
+/// edge.
+fn outward(width: f32, align: LineAlign) -> f32 {
+    match align {
+        LineAlign::Inside => 0.0,
+        LineAlign::Center => width / 2.0,
+        LineAlign::Outside => width,
+    }
+}
+
+/// `bounds` grown by `top`, `right`, `bottom` and `left` (shrunk where
+/// negative).
+fn grown(bounds: Rectangle, [top, right, bottom, left]: [f32; 4]) -> Rectangle {
+    Rectangle {
+        x: bounds.x - left,
+        y: bounds.y - top,
+        width: (bounds.width + left + right).max(0.0),
+        height: (bounds.height + top + bottom).max(0.0),
+    }
+}
+
+/// `radii` grown by `by` (shrunk where negative), a radius of 0 kept
+/// square and none below 0.
+fn radii_grown(radii: [f32; 4], by: f32) -> Radius {
+    let [top_left, top_right, bottom_right, bottom_left] =
+        radii.map(|r| if r > 0.0 { (r + by).max(0.0) } else { 0.0 });
+    Radius {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    }
+}
+
+/// A quad of `bounds` with `border`, not snapped, so it lies where the
+/// shadows were computed.
+fn quad(bounds: Rectangle, border: Border) -> Quad {
+    Quad {
+        bounds,
+        border,
+        snap: false,
+        ..Quad::default()
+    }
+}
+
+/// Draws `look` on `bounds` at the scale [`crate::scale::current`] gives:
+/// the outer shadows, the fill, the inner shadows, the stroke.
+pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    look: &Look,
+) {
+    // Each radius as iced draws it, held to half the shorter side, so the
+    // shadows' cut-out follows the drawn fill.
+    let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
+    let radii = look.radii.map(|r| r.min(half).max(0.0));
+    let scale = crate::scale::current();
+    let (inner, outer): (Vec<ShadowLayer>, Vec<ShadowLayer>) =
+        look.shadows.iter().partition(|layer| layer.inset);
+    shadows(renderer, bounds, radii, &outer, scale);
+    let fill = look.fill.filter(|fill| fill.a > 0.0);
+    let background = |fill: Option<Color>| Background::Color(fill.unwrap_or(Color::TRANSPARENT));
+    match &look.line {
+        Some(Lines::Uniform {
+            width,
+            color,
+            align,
+        }) => {
+            let out = outward(*width, *align);
+            let band = Border {
+                width: *width,
+                color: *color,
+                radius: radii_grown(radii, out),
+            };
+            let opaque = color.a >= 1.0 || fill.is_none();
+            if opaque && inner.is_empty() {
+                renderer.fill_quad(quad(grown(bounds, [out; 4]), band), background(fill));
+                return;
+            }
+            if let Some(fill) = fill {
+                // A translucent line lies on no fill: the fill ends at the
+                // band's inner edge and the line is drawn in the colour it
+                // shows over the fill ([`Line::over`]).
+                let inset = if opaque { 0.0 } else { width - out };
+                let body = grown(bounds, [-inset; 4]);
+                let border = Border {
+                    radius: radii_grown(radii, -inset),
+                    ..Border::default()
+                };
+                renderer.fill_quad(quad(body, border), fill);
+            }
+            shadows(renderer, bounds, radii, &inner, scale);
+            let color = match fill {
+                Some(fill) if !opaque => Line {
+                    color: *color,
+                    align: *align,
+                    drawn: true,
+                }
+                .over(fill),
+                _ => *color,
+            };
+            renderer.fill_quad(
+                quad(grown(bounds, [out; 4]), Border { color, ..band }),
+                Color::TRANSPARENT,
+            );
+        }
+        Some(Lines::Sides {
+            widths,
+            colors,
+            align,
+        }) => {
+            if let Some(fill) = fill {
+                let border = Border {
+                    radius: radii_grown(radii, 0.0),
+                    ..Border::default()
+                };
+                renderer.fill_quad(quad(bounds, border), fill);
+            }
+            shadows(renderer, bounds, radii, &inner, scale);
+            sides(renderer, bounds, *widths, *colors, *align);
+        }
+        None => {
+            if let Some(fill) = fill {
+                let border = Border {
+                    radius: radii_grown(radii, 0.0),
+                    ..Border::default()
+                };
+                renderer.fill_quad(quad(bounds, border), fill);
+            }
+            shadows(renderer, bounds, radii, &inner, scale);
+        }
+    }
+}
+
+/// One quad for each side of `widths` drawn in `colors`, top, right,
+/// bottom, left, aligned `align`: the top and bottom bands across the
+/// whole width, the left and right between them, so no two overlap.
+fn sides<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    widths: [f32; 4],
+    colors: [Option<Color>; 4],
+    align: LineAlign,
+) {
+    let outer = grown(bounds, widths.map(|w| outward(w, align)));
+    let [top, right, bottom, left] = widths;
+    let inner = grown(outer, [-top, -right, -bottom, -left]);
+    let bands = [
+        Rectangle {
+            x: outer.x,
+            y: outer.y,
+            width: outer.width,
+            height: top,
+        },
+        Rectangle {
+            x: inner.x + inner.width,
+            y: inner.y,
+            width: right,
+            height: inner.height,
+        },
+        Rectangle {
+            x: outer.x,
+            y: inner.y + inner.height,
+            width: outer.width,
+            height: bottom,
+        },
+        Rectangle {
+            x: outer.x,
+            y: inner.y,
+            width: left,
+            height: inner.height,
+        },
+    ];
+    for ((band, width), color) in bands.into_iter().zip(widths).zip(colors) {
+        if let Some(color) = color.filter(|_| width > 0.0) {
+            renderer.fill_quad(quad(band, Border::default()), color);
+        }
+    }
+}
+
+/// The shadows `layers` of the box `bounds` with corners `radii`, each
+/// rectangle of cells one quad on whole physical pixels at `scale`.
+fn shadows<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    layers: &[ShadowLayer],
+    scale: f32,
+) {
+    if layers.is_empty() {
+        return;
+    }
+    let s = f64::from(scale);
+    let physical = |v: f32| f64::from(v) * s;
+    let part = Shape {
+        left: physical(bounds.x),
+        top: physical(bounds.y),
+        right: (f64::from(bounds.x) + f64::from(bounds.width)) * s,
+        bottom: (f64::from(bounds.y) + f64::from(bounds.height)) * s,
+        radii: radii.map(physical),
+    };
+    let layers: Vec<shadow::Layer> = layers
+        .iter()
+        .map(|layer| shadow::Layer {
+            offset_x: physical(layer.offset_x),
+            offset_y: physical(layer.offset_y),
+            blur: physical(layer.blur),
+            spread: physical(layer.spread),
+            color: [layer.color.r, layer.color.g, layer.color.b, layer.color.a].map(f64::from),
+            inset: layer.inset,
+        })
+        .collect();
+    let logical = |v: i32| v as f32 / scale;
+    shadow::draw(&part, &layers, |cells: &Cells| {
+        let [r, g, b, a] = cells.rgba;
+        renderer.fill_quad(
+            Quad {
+                bounds: Rectangle::new(
+                    Point::new(logical(cells.x), logical(cells.y)),
+                    Size::new(logical(cells.width), logical(cells.height)),
+                ),
+                snap: true,
+                ..Quad::default()
+            },
+            Color::from_rgba8(r, g, b, f32::from(a) / 255.0),
+        );
+    });
+}
+
+/// `content` on `part`'s box: the part's shadows, fill, stroke and corners
+/// drawn under it, as the theme states them, and its text in the colour
+/// `text` states (iced's own where it states none). The box is
+/// `content`'s: pad `content` by the part's padding
+/// ([`crate::padding_of`]) to keep it off the stroke.
+///
+/// Shadows are drawn on the window's physical pixels, which the painter
+/// learns from [`crate::widgets::window_scale`]: wrap each window's `view`
+/// in it. A part whose theme states no shadows draws none, as iced's
+/// container.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the part states a value the painter cannot
+/// draw: a fill of gradients alone, a stroke whose side is painted in
+/// layers, a per-side stroke meeting a rounded corner, a radius of a kind
+/// iced has no form for, a shadow whose numbers are not finite or whose
+/// blur is negative, or an opacity other than 1.
+pub fn part_box<'a, Message, Renderer>(
+    part: &PartStyle,
+    home: &'static str,
+    text: Option<&TextStyle>,
+    content: impl Into<Element<'a, Message, Theme, Renderer>>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    Ok(Element::new(PartBox {
+        look: Look::of(part, home, text)?,
+        content: content.into(),
+    }))
+}
+
+/// The widget [`part_box`] returns.
+struct PartBox<'a, Message, Renderer> {
+    look: Look,
+    content: Element<'a, Message, Theme, Renderer>,
+}
+
+impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer>
+    for PartBox<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        self.content.as_widget().tag()
+    }
+
+    fn state(&self) -> tree::State {
+        self.content.as_widget().state()
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        self.content.as_widget().children()
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        self.content.as_widget().diff(tree);
+    }
+
+    fn size(&self) -> Size<Length> {
+        self.content.as_widget().size()
+    }
+
+    fn size_hint(&self) -> Size<Length> {
+        self.content.as_widget().size_hint()
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        self.content.as_widget_mut().layout(tree, renderer, limits)
+    }
+
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        paint_part(renderer, layout.bounds(), &self.look);
+        let style = renderer::Style {
+            text_color: self.look.text.unwrap_or(style.text_color),
+        };
+        self.content
+            .as_widget()
+            .draw(tree, renderer, theme, &style, layout, cursor, viewport);
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        self.content
+            .as_widget_mut()
+            .operate(tree, layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        self.content.as_widget_mut().update(
+            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
+        );
+    }
+
+    fn mouse_interaction(
+        &self,
+        tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.content
+            .as_widget()
+            .mouse_interaction(tree, layout, cursor, viewport, renderer)
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        self.content
+            .as_widget_mut()
+            .overlay(tree, layout, renderer, viewport, translation)
+    }
+}
+
+#[cfg(test)]
+mod tests;

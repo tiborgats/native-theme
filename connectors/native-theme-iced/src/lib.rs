@@ -84,7 +84,10 @@ mod font_database;
 pub mod icons;
 mod mapping;
 #[cfg(feature = "widgets")]
-#[cfg_attr(not(test), allow(dead_code))]
+mod paint;
+#[cfg(feature = "widgets")]
+mod scale;
+#[cfg(feature = "widgets")]
 mod shadow;
 #[cfg(feature = "spinner")]
 pub mod spinner;
@@ -102,6 +105,8 @@ pub use mapping::*;
 pub use spinner::Spinner;
 #[cfg(feature = "watch")]
 pub use watch::theme_changes;
+#[cfg(feature = "widgets")]
+pub use widgets::{window_scale, window_scale_changes};
 
 // The source crate, re-exported as the egui connector does, so an
 // application reaches the rest of native-theme's API
