@@ -32,6 +32,7 @@ pub struct ComboBoxWidget {
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
     pub(crate) item: PartRules,
+    pub(crate) item_label: TextRules,
     pub(crate) chevron: IconRules,
     pub(crate) edit_chevron: IconRules,
 }
@@ -48,6 +49,8 @@ pub struct ComboBoxParts {
     pub list: PartStyle,
     /// A row of the open list.
     pub item: PartStyle,
+    /// A row of the open list's text.
+    pub item_label: TextStyle,
     /// The chevron.
     pub chevron: IconStyle,
     /// The chevron of an editable combo box.
@@ -55,8 +58,8 @@ pub struct ComboBoxParts {
 }
 
 impl ComboBoxWidget {
-    /// A combo box of these rule sets and metrics; its list and the list's
-    /// rows state nothing.
+    /// A combo box of these rule sets and metrics; its list, the list's rows
+    /// and their text state nothing.
     pub(crate) fn new(
         origin: WidgetOrigin,
         field: PartRules,
@@ -75,6 +78,7 @@ impl ComboBoxWidget {
             label,
             list: unstated_part(),
             item: unstated_part(),
+            item_label: unstated_text(),
             chevron,
             edit_chevron: unstated_icon(),
         }
@@ -113,7 +117,10 @@ impl ComboBoxWidget {
 
     /// The open list's style for `query`: its fill, line, corners and
     /// shadows. Its padding counts from the line's inner edge; a negative
-    /// padding lets the rows reach over the line.
+    /// padding lets the rows reach over the line. Its margin is its room
+    /// round the field it opens from: the list is as wide as the field less
+    /// the side margins, so a negative one makes it wider, and its top margin
+    /// is its distance below the field.
     #[must_use]
     pub fn list(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.list.eval(&query.into())
@@ -129,6 +136,15 @@ impl ComboBoxWidget {
     #[must_use]
     pub fn item(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.item.eval(&query.into())
+    }
+
+    /// The text style for `query` of a row of the open list, queried as
+    /// [`item`](Self::item) is. Where it states nothing, as where no source
+    /// states it, a row's text looks as the list's own,
+    /// [`ListWidget::item_label`](crate::ListWidget::item_label).
+    #[must_use]
+    pub fn item_label(&self, query: impl Into<StyleQuery>) -> TextStyle {
+        self.item_label.eval(&query.into())
     }
 
     /// The chevron's style for `query`.
@@ -155,6 +171,7 @@ impl ComboBoxWidget {
             label: self.label.eval(&query),
             list: self.list.eval(&query),
             item: self.item.eval(&query),
+            item_label: self.item_label.eval(&query),
             chevron: self.chevron.eval(&query),
             edit_chevron: self.edit_chevron.eval(&query),
         }
@@ -168,6 +185,7 @@ impl ComboBoxWidget {
             ("combo_box.label", self.label.dead_rules()),
             ("combo_box.list", self.list.dead_rules()),
             ("combo_box.item", self.item.dead_rules()),
+            ("combo_box.item_label", self.item_label.dead_rules()),
             ("combo_box.chevron", self.chevron.dead_rules()),
             ("combo_box.edit_chevron", self.edit_chevron.dead_rules()),
         ]

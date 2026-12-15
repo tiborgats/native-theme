@@ -1211,6 +1211,7 @@ widget_patch! {
             icon_text_gap: f32 => size,
             icon_size: f32 => size,
             icon_room: f32 => size,
+            sort_arrow_gap: f32 => size,
         }
     }
 }
@@ -1250,6 +1251,7 @@ widget_patch! {
             label: TextPatch,
             list: PartPatch as signed,
             item: PartPatch,
+            item_label: TextPatch,
             chevron: IconPatch,
             edit_chevron: IconPatch,
         }
@@ -1267,7 +1269,11 @@ widget_patch! {
     ruled segmented_control: SegmentedControlWidget, SegmentedControlPatch, SegmentedControlRule<()> {
         parts { track: PartPatch, segment: PartPatch, label: TextPatch, separator: PartPatch }
         set { separator_width: f32 => size }
-        opt { disabled_opacity: f32 => unit, segment_gap: f32 => finite }
+        opt {
+            disabled_opacity: f32 => unit,
+            segment_gap: f32 => finite,
+            segment_at_least_square: bool => none,
+        }
     }
 }
 
@@ -2036,20 +2042,8 @@ impl Rescale {
         };
     }
 
-    fn edges(&self, edges: &mut Edges) {
-        let Some(k) = self.spacing else {
-            return;
-        };
-        *edges = Edges::new(
-            scaled(edges.top, k),
-            scaled(edges.right, k),
-            scaled(edges.bottom, k),
-            scaled(edges.left, k),
-        );
-    }
-
-    /// A padding: each side scaled but a negative one, which stands for a
-    /// line's width and lines are not scaled (KDE spec §2).
+    /// A padding or a margin: each side scaled but a negative one, which
+    /// stands for a line's width and lines are not scaled (KDE spec §2).
     fn padding(&self, edges: &mut Edges) {
         let Some(k) = self.spacing else {
             return;
@@ -2165,6 +2159,7 @@ impl Rescale {
         self.optional_gap(&mut theme.list.icon_inset);
         self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_room);
+        self.optional_gap(&mut theme.list.sort_arrow_gap);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
@@ -2214,14 +2209,14 @@ impl Rescaled for PartStyle {
     fn rescale(&mut self, rescale: &Rescale) {
         rescale.corners(&mut self.corners);
         rescale.padding(&mut self.padding);
-        rescale.edges(&mut self.margin);
+        rescale.padding(&mut self.margin);
     }
 
     fn rescale_prop(prop: &mut PartProp, rescale: &Rescale) {
         match prop {
             PartProp::Corners(corners) => rescale.corners(corners),
             PartProp::Padding(edges) | PartProp::PaddingSides(edges, _) => rescale.padding(edges),
-            PartProp::Margin(edges) | PartProp::MarginSides(edges, _) => rescale.edges(edges),
+            PartProp::Margin(edges) | PartProp::MarginSides(edges, _) => rescale.padding(edges),
             _ => {}
         }
     }

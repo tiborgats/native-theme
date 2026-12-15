@@ -2195,10 +2195,15 @@ const CHECK_MARK_STROKE_WIDTH: f32 = 2.0;
 // label starts at 24)
 const CHECKBOX_LABEL_GAP: f32 = 6.0;
 
-/// A row's highlight margin left and right (spec §5, `L4`: kde-breeze's
+/// A row's highlight margin left and right in a framed view, counted from
+/// the viewport inside the frame's blank pixel (spec §5, `L4`: kde-breeze's
 /// `list.border.padding` holds Breeze's highlight margins).
-// `list.border.padding.left`: platform-facts.md (§2.15): 2; 1
-const LIST_ROW_MARGIN_HORIZONTAL: f32 = 2.0;
+// `list.border.padding.left`: kde-more.md K150: Breeze's item margin 2, 1 less in a framed view,
+// 1 on every side; kde.md D42 (measured 2026-12-15, `kde-measure/lists-tables/`
+// `views_{light,dark}_x{1,2}.txt`): the viewport starts at the frame's second pixel, row 1 x 2
+// to 197, its highlight x 3 to 196 (breezehelper.cpp `Helper::itemViewItemMargins` at breeze
+// v6.8.4)
+const LIST_ROW_MARGIN_HORIZONTAL: f32 = 1.0;
 
 /// A row's highlight margin above and below.
 // `list.border.padding.top`: kde.md U37: 1 (breezemetrics.h:162-163 at breeze v6.8.2; measured
@@ -2233,10 +2238,10 @@ const LIST_TEXT_MARGIN: f32 = 3.0;
 /// 1 before the text of a text-only row.
 // `list.icon_inset`: kde-more.md K153: Breeze moves QCommonStyle's icon, 3 from the cell's side, on by
 // its item margin and `ItemView_ItemPaddingWidth`, less 1 in a framed view: 5 in a framed viewport,
-// where a text-only row's text starts at 6, so 1 before the row's padding of 7 (kde.md D42)
+// where a text-only row's text starts at 6, the row's padding (kde.md D42)
 // (breezestyle.cpp `Style::subElementRect`, `SE_ItemViewItemDecoration`, at breeze v6.8.4; measured
 // 2026-12-15, offscreen Breeze 6.8.4, `kde-measure/icon-rows/`: the icon at 5 framed, 7 unframed)
-const LIST_ICON_INSET: f32 = 6.0;
+const LIST_ICON_INSET: f32 = 5.0;
 
 /// The space between a row's leading icon and its text.
 // `list.icon_text_gap`: kde-more.md K154: QCommonStyle's text box starts after the icon's box, the
@@ -2254,6 +2259,21 @@ const LIST_ICON_TEXT_GAP: f32 = 7.0;
 // `QCommonStyle::sizeFromContents`, `CT_ItemViewItem`, at qtbase v6.12.1; breezestyle.cpp
 // `itemViewItemSizeFromContents` at breeze v6.8.4; computed, not measured)
 const LIST_ICON_ROOM: f32 = 2.0;
+
+/// The room between a framed view's line and its viewport: the frame's
+/// blank second pixel, on every side.
+// `list.container` padding: kde.md D42 (measured 2026-12-15, a framed `QListView`, `QTableView` and
+// `QTreeView`, `kde-measure/lists-tables/` `views_{light,dark}_x{1,2}.txt`): the line is the outer
+// pixel, the second is blank in Base, the viewport and a table's headers start at 2
+// (breezehelper.cpp `itemViewItemMargins`: "Breeze frame has one extra white pixel", breezestyle.cpp
+// `drawFramePrimitive` at breeze v6.8.4)
+const LIST_FRAME_PADDING: f32 = 1.0;
+
+/// The space between a sorted column header's title room and its arrow.
+// `list.sort_arrow_gap`: kde-more.md K163 (measured 2026-12-15): the title moves 7 left beside the
+// arrow of `PM_HeaderMarkSize` 10, (10 + 4) / 2, `Header_ItemSpacing` 4 (breezemetrics.h
+// `Header_ItemSpacing`, breezestyle.cpp `headerLabelRect` at breeze v6.8.4)
+const LIST_SORT_ARROW_GAP: f32 = 4.0;
 
 /// A table cell's content inset above and below: Breeze's item margins
 /// doubled, with no item padding.
@@ -2396,10 +2416,10 @@ const SLIDER_TRACK_HEIGHT: f32 = 6.0;
 const GROOVE_RADIUS: f32 = 3.0;
 
 /// The width of the line round a slider's and a progress bar's groove,
-/// centred on its edge.
+/// inside its edge.
 // `slider.track`, `slider.active_track`, `progress_bar.track`, `progress_bar.fill` stroke: kde.md
-// D17, B1, B2, B3: a 1 px pen, centred (breezehelper.cpp:1086-1095, :1211-1217 at breeze v6.8.2;
-// measured)
+// D17, B1, B2, B3: a 1 px pen on the rectangle inset by 0.5, so inside it (breezehelper.cpp
+// `Helper::renderSliderGroove`, `Helper::renderProgressBarGroove` at breeze v6.8.4; measured)
 const GROOVE_LINE_WIDTH: f32 = 1.0;
 
 /// The diameter of a slider's handle.
@@ -2975,6 +2995,16 @@ const COMBO_BOX_MIN_WIDTH: f32 = 0.0;
 // `eventFilterComboBoxContainer`, `polish` at breeze v6.8.4; qcombobox.cpp
 // `QComboBoxPrivateContainer` at qtbase v6.12.1)
 const COMBO_LIST_PADDING: f32 = -1.0;
+
+/// The margin of a combo box's open list at each side of the field: minus
+/// the 1 px between the widget's edge and the field's visible frame, so the
+/// list is as wide as the widget.
+// `combo_box.list` margin: the measurement of 2026-12-15 (`kde-measure/lists-tables/`
+// `combo_closed_light_x1.png`, `views_{light,dark}_x{1,2}.txt` section 6): column 0 of a 150 px
+// widget is the window's colour, the frame columns 1 to 148, the popup's x and width the widget's
+// (qcombobox.cpp `QComboBox::showPopup` at qtbase v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup`
+// at breeze v6.8.4)
+const COMBO_LIST_SIDE_MARGIN: f32 = -1.0;
 
 /// The padding of a row of a combo box's open list, from its outer edge to
 /// its text.
@@ -6194,22 +6224,25 @@ fn radio(
 /// The list or table view: the view's background in the default frame
 /// (`list.background_color`: platform-facts.md (§2.15), `[Colors:View]`
 /// BackgroundNormal, the source of the view role; 0.7.2: `list.border.color`
-/// is `defaults.border.color` where unstated); rows with the alternate row's
-/// fill and Breeze's content padding; over them the highlight with Breeze's
-/// margins and radius (a table's square), the hovered row's tint and outline,
+/// is `defaults.border.color` where unstated), the frame's blank pixel inside
+/// its line and no ring with the focus, the line in DecorationFocus instead
+/// (kde.md D42, kde-more.md K162); rows counted from the viewport, with the
+/// alternate row's fill and Breeze's content padding of a framed view; over
+/// them the highlight with Breeze's margins and radius (a table's square), the
+/// hovered row's tint and outline,
 /// in a view without the focus from the inactive selection colour, and the
 /// selection (0.7.2: `list.selection_background` and `selection_text_color`
 /// are the selection's where unstated), lighter under the pointer, in a view
 /// without the focus the inactive selection with its text; the view's
 /// text, which a hovered row keeps (`list.hover_text_color`: "←
 /// item_font.color"); headers in Button's colours with their line along
-/// the bottom edge and Breeze's margins round the label (kde.md B22). 0.7.2
+/// the bottom edge and Breeze's margins round the label (kde.md B22), a
+/// section over a selected cell pressed. 0.7.2
 /// states no row or header height ("sizes to content"). A table shows its
 /// grid, no list stripes its rows by default, and the sort arrow points up
-/// for an ascending sort (kde-more.md K75, K76, K47); a row's icon is
+/// for an ascending sort (kde-more.md K75, K76, K47), in the header's button
+/// mix, 4 after the title's room (K163); a row's icon is
 /// `icon_size`, the small icon size, and makes its row 2 higher (K153, K154).
-/// The sort arrow's own look is not stated: K47's colour was read, not
-/// measured.
 fn list(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -6228,6 +6261,33 @@ fn list(
         // (breezehelper.cpp:475-501 at breeze v6.8.2; measured: the pixels beside the frame are
         // the plain window); its corners `Frame_FrameRadius`, 5 (kde.md D13, U25).
         .base([corners(layout), PartProp::Shadows(None)])
+        .base([
+            PartProp::Padding(Edges::all(LIST_FRAME_PADDING)),
+            // `list.container` focus: kde-more.md K162 (measured 2026-12-15): a focused
+            // `QListView`, `QTableView` or `QTreeView` draws no ring, its line alone changes
+            PartProp::Focus(None),
+            // kde-more.md K50: the frame's line changes in 100 ms, linear, as a text field's
+            fade(CONTROL_TRANSITION, motion),
+        ])
+        // `list.container` hovered: `kde-measure/design-run-2/` m2 (measured, offscreen Breeze
+        // 6.8.4, Qt 6.12.1, a framed `QListView` and `QTableView` under the pointer without the
+        // focus, `WA_Hover`): the line #3daee9, at rest #c6c8c9 / #4c4e51; `drawFramePrimitive`
+        // takes it from `frameOutlineColor` with `mouseOver`, whose colour is the text field's
+        // hovered line, `[Colors:View]` DecorationHover (breezestyle.cpp `drawFramePrimitive`,
+        // breezehelper.cpp `frameOutlineColor` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [outline(layout, c.decoration_hover)],
+        )
+        // `list.container` focused: kde-more.md K162 (measured 2026-12-15): the line #3daee9 with
+        // the focus in all four views; `drawFramePrimitive` takes it from `frameOutlineColor` with
+        // `hasFocus`, the text field's function, whose focus colour is the View set's
+        // DecorationFocus (kde-more.md K166) (breezestyle.cpp `drawFramePrimitive`,
+        // breezehelper.cpp `frameOutlineColor` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::FOCUSED),
+            [outline(layout, c.accent)],
+        )
         .build();
     let alternate = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
         variant: None,
@@ -6406,8 +6466,25 @@ fn list(
             RuleSelector::on(WidgetState::PRESSED),
             [fill(c.list_header_pressed)],
         )
+        // `list.header` selected: the measurement of 2026-12-15 (`kde-measure/lists-tables/`
+        // `views_{light,dark}_x{1,2}.txt` section 3): a section whose column holds a selected cell
+        // is drawn pressed, #d6ecf8 / #2d4655: `QTableView` switches `highlightSections` on,
+        // `QHeaderView::paintSection` sets `State_On` and Breeze draws it sunken (qtableview.cpp,
+        // qheaderview.cpp at qtbase v6.12.1; breezestyle.cpp `drawHeaderSectionControl` at breeze
+        // v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            [fill(c.list_header_pressed)],
+        )
         .build();
     let header_label = RuleBuilder::new(label(&typography.body, Some(c.button_foreground))).build();
+    // `list.sort_arrow` colour: kde-more.md K163 (measured 2026-12-15): the strongest pixels
+    // #444649 / #dcdddd, K44's colour at rest, the same with the pointer on the section, K47's
+    // arrow in the header's button mix (breezestyle.cpp `drawIndicatorHeaderArrowPrimitive` at
+    // breeze v6.8.4)
+    let sort_arrow = RuleBuilder::new(IconStyle::default())
+        .base([IconProp::Color(c.combo_arrow)])
+        .build();
     let header_separator = RuleBuilder::new(PartStyle::default())
         .base([fill(c.list_header_separator)])
         .build();
@@ -6441,6 +6518,8 @@ fn list(
     // `PM_SmallIconSize` from the parent style, at breeze v6.8.4)
     list.icon_size = Some(icon_size);
     list.icon_room = Some(LIST_ICON_ROOM);
+    list.sort_arrow = sort_arrow;
+    list.sort_arrow_gap = Some(LIST_SORT_ARROW_GAP);
     list
 }
 
@@ -6921,20 +7000,24 @@ fn across(
         )
 }
 
-/// The line round a slider's or a progress bar's groove, centred on its
-/// edge, in `color`.
+/// The line round a slider's or a progress bar's groove, inside its edge,
+/// in `color`: `Helper::renderSliderGroove` and
+/// `Helper::renderProgressBarGroove` stroke a `PenWidth::Frame` pen on the
+/// groove's rectangle inset by half a pixel (breezehelper.cpp at breeze
+/// v6.8.4; kde-more.md K130: the groove at rows 7 to 12, nothing outside).
 fn groove_line(color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(
         GROOVE_LINE_WIDTH,
         color,
-        StrokeAlign::Center,
+        StrokeAlign::Inside,
     ))
 }
 
 /// The slider: a groove of an exact thickness, a pill in its own colour
-/// with a centred line of WindowText at 0.2 (kde.md B1: breezestyle.cpp:8069,
-/// :8091, breezehelper.cpp:1086-1095 at breeze v6.8.2), filled up to the
-/// value in the progress bar's fill with a centred line of the accent at
+/// with a line of WindowText at 0.2 inside its edge (kde.md B1:
+/// breezestyle.cpp:8069, :8091, breezehelper.cpp:1086-1095 at breeze v6.8.2;
+/// [`groove_line`]), filled up to the value in the progress bar's fill with a
+/// line of the accent inside its edge at
 /// `frameContrast` (B2: breezestyle.cpp:8093); disabled, one groove in its disabled
 /// colour and no value part (D2, D3: breezestyle.cpp:8069-8072), its line
 /// from the Disabled group's WindowText (D36's `disabled_text`) at 0.2; an
@@ -7084,22 +7167,25 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
 /// v6.8.2; measured), outlined in the window text at the frame contrast, a
 /// pill of the 6 px groove (D18: breezehelper.cpp:1211), no shadow and no
 /// padding, of an exact thickness and a least length; the fill in the
-/// accent over the window with a centred line of the accent at 0.2, a pill
+/// accent over the window with a line of the accent at 0.2, a pill
 /// too (B3: breezestyle.cpp:6291, breezehelper.cpp:1211-1217), which moves
-/// to a new value at once (kde-more.md K55). The outline is centred on the
-/// groove's fill, as Breeze draws the groove with one path of a translucent
-/// pen and a brush (`Helper::renderProgressBarGroove`, breezehelper.cpp:1215
-/// at breeze f0b1d75). Busy, Breeze's stripes move one pair in
+/// to a new value at once (kde-more.md K55). The outline lies inside the
+/// groove's edge, as Breeze draws the groove with one path of a translucent
+/// pen and a brush on the rectangle inset by half a pixel
+/// (`Helper::renderProgressBarGroove`, breezehelper.cpp at breeze v6.8.4).
+/// Busy, Breeze's stripes move one pair in
 /// [`PROGRESS_BUSY_PERIOD_MS`] (K56).
 fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.groove),
-            // `progress_bar.track` stroke alignment: breezehelper.cpp:1215 at breeze f0b1d75
+            // `progress_bar.track` stroke alignment: inside: `renderProgressBarGroove` strokes its
+            // pen on the rectangle inset by 0.5 (breezehelper.cpp `Helper::renderProgressBarGroove`
+            // at breeze v6.8.4)
             PartProp::Stroke(Stroke::uniform_aligned(
                 PROGRESS_BAR_BORDER_WIDTH,
                 c.list_header_separator,
-                StrokeAlign::Center,
+                StrokeAlign::Inside,
             )),
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             // `progress_bar.border.shadow_enabled`: platform-facts.md (§2.10): no shadow
@@ -7779,6 +7865,9 @@ fn sidebar(
         .base([
             fill(roles.sidebar.background.unwrap_or(c.view_background)),
             inner_edge(c.selection_unfocused_background),
+            // `sidebar.container` focus: kde-more.md K162 (measured 2026-12-15): a focused item
+            // view draws no ring, and KDE's side panels are item views (kde.md U21)
+            PartProp::Focus(None),
         ])
         .rules(
             [
@@ -8224,6 +8313,20 @@ fn combo_box(
             ],
         )
         .build();
+    // `combo_box.item_label`: kde-more.md K132: the text in the Text colour, unchanged in every
+    // state, the current row's too (breezestyle.cpp `ComboBoxItemDelegate`, qitemdelegate.cpp at
+    // qtbase v6.12.1; measured 2026-12-15, `views_{light,dark}_x{1,2}.txt` section 6: the current
+    // row's text #232629 on #bcdff1)
+    let item_label = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::SELECTED),
+            ],
+            [TextProp::Color(c.view_foreground)],
+        )
+        .build();
     // Hovered and pressed, the label as at rest: drawComboBoxLabelControl letters a framed combo
     // box in ButtonText whatever the state (breezestyle.cpp:5789-5795 at breeze f0b1d75).
     let label = RuleBuilder::new(label(&typography.body, Some(c.button_foreground)))
@@ -8284,6 +8387,17 @@ fn combo_box(
             shadows(&MENU_SHADOW),
             PartProp::Padding(Edges::all(COMBO_LIST_PADDING)),
             fade(POPUP_TRANSITION, motion),
+            // `combo_box.list` margin: the measurement of 2026-12-15 (`kde-measure/lists-tables/`
+            // `views_{light,dark}_x{1,2}.txt` section 6, `combo_closed_light_x1.png`): the popup's x
+            // and width are the widget's, its top the widget's row 31, where the visible frame is
+            // rows 1 to 30 and columns 1 to 148 of 150; so the list touches the frame's lower edge
+            // and reaches 1 past it at each side (qcombobox.cpp `QComboBox::showPopup` at qtbase
+            // v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup` at breeze v6.8.4). Above the box
+            // it was computed, not measured, so the bottom side is not stated.
+            PartProp::MarginSides(
+                Edges::new(0.0, COMBO_LIST_SIDE_MARGIN, 0.0, COMBO_LIST_SIDE_MARGIN),
+                EdgeFlags::TOP | EdgeFlags::RIGHT | EdgeFlags::LEFT,
+            ),
         ])
         .build();
     let item = RuleBuilder::new(PartStyle::default())
@@ -8319,6 +8433,7 @@ fn combo_box(
     );
     combo_box.list = list;
     combo_box.item = item;
+    combo_box.item_label = item_label;
     combo_box.edit_chevron = edit_chevron;
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
@@ -8331,8 +8446,8 @@ fn combo_box(
 /// set's background (K20) in its own 1 px line, Kirigami's interpolation
 /// of that set (K23, the popover's line), the outer corners of the first
 /// and the last rounded by [`SEGMENT_CORNER_RADIUS`] on the physical sides
-/// of `direction` (K26), [`SEGMENT_PADDING`] (K27) and no least height
-/// (K28), on its faint line ([`SEGMENT_SHADOW`], none while pressed or
+/// of `direction` (K26), [`SEGMENT_PADDING`] (K27), no least height and at
+/// least as wide as high (K28), on its faint line ([`SEGMENT_SHADOW`], none while pressed or
 /// disabled, K31), changing in [`SEGMENT_TRANSITION`] towards a highlighted
 /// look and at once back from it (K34); hovered,
 /// pressed, selected or with the keyboard focus, the line in DecorationFocus
@@ -8474,6 +8589,10 @@ fn segmented_control(
         Some(roles.disabled_opacity),
     );
     control.segment_gap = Some(SEGMENT_GAP);
+    // `segmented_control.segment_at_least_square`: kde-more.md K28: a segment's width is the content
+    // + 12, at least its height, which follows the font and the icon (`Layout.minimumWidth:
+    // height`, components/SegmentedButton.qml at kirigami-addons v1.16.2)
+    control.segment_at_least_square = Some(true);
     control
 }
 

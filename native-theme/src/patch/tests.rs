@@ -1071,6 +1071,29 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     assert_eq!(theme.list.icon_size, base.list.icon_size);
 }
 
+/// `spacing_scale` scales the gap before a sorted header's arrow, as the list's other gaps, and
+/// leaves the combo box list's negative margin as it is: it stands for a line's width, as a
+/// negative padding does (S §2).
+#[test]
+fn spacing_scale_scales_the_sort_arrow_gap_and_not_a_negative_margin() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(base.list.sort_arrow_gap, Some(4.0));
+    assert_eq!(theme.list.sort_arrow_gap, Some(4.0 * SCALE));
+    let query = StyleQuery::new(WidgetState::NONE);
+    let margin = base.combo_box.list(query).margin;
+    assert_eq!(margin, Edges::new(0.0, -1.0, 0.0, -1.0));
+    assert_eq!(theme.combo_box.list(query).margin, margin);
+    let padding = Edges::new(1.0, -1.0, 2.0, 3.0);
+    let stated =
+        ThemePatch::new().combo_box(ComboBoxRule::new().list(PartPatch::new().margin(padding)));
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(
+        theme.combo_box.list(query).margin,
+        Edges::new(SCALE, -1.0, 2.0 * SCALE, 3.0 * SCALE)
+    );
+}
+
 /// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
 /// slider's marks above only and the spinner's icon sizes (S §2).
 #[test]
