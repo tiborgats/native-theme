@@ -36,6 +36,9 @@ pub(crate) struct Look {
     /// The stroke's colour is the one iced is handed, already laid over the
     /// fill ([`Look::of_style`]), so it is not laid over it again.
     given: bool,
+    /// A translucent line's fill reaches the line's middle
+    /// ([`Look::filled_from_line_middle`]).
+    from_middle: bool,
 }
 
 /// A part's stroke as the painter draws it.
@@ -96,7 +99,19 @@ impl Look {
             shadows: shadows_of(part, home)?,
             text: text.and_then(text_color_of),
             given: false,
+            from_middle: false,
         })
+    }
+
+    /// The look filled under a translucent line from the line's middle on,
+    /// as Breeze fills a scroll bar's handle on the rectangle its pen
+    /// strokes, half a pen in (`strokedRect`): the line's outer half lies
+    /// over what is under the part, its inner half over the fill, and at a
+    /// scale where the middle falls inside a device pixel that pixel holds
+    /// the fill by its share (kde-more.md K172: #b8baba at scale 1, light).
+    pub(crate) fn filled_from_line_middle(mut self) -> Self {
+        self.from_middle = true;
+        self
     }
 
     /// The look of a style function's answer: its fill `background`, its
@@ -124,6 +139,7 @@ impl Look {
             shadows,
             text: None,
             given: true,
+            from_middle: false,
         }
     }
 
@@ -445,11 +461,20 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
                 renderer.fill_quad(quad(grown(bounds, [out; 4]), band), background(fill));
                 return;
             }
+            let middle = look.from_middle && !opaque;
             if let Some(fill) = fill {
                 // A translucent line lies on no fill: the fill ends at the
                 // band's inner edge and the line is drawn in the colour it
-                // shows over the fill ([`Line::over`]).
-                let inset = if opaque { 0.0 } else { width - out };
+                // shows over the fill ([`Line::over`]); filled from the
+                // line's middle, the fill ends there and the line is laid
+                // over what is drawn.
+                let inset = if middle {
+                    width / 2.0 - out
+                } else if opaque {
+                    0.0
+                } else {
+                    width - out
+                };
                 let body = grown(bounds, [-inset; 4]);
                 let border = Border {
                     radius: radii_grown(radii, -inset),
@@ -459,7 +484,7 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
             }
             shadows(renderer, bounds, &inner, under);
             let color = match fill {
-                Some(fill) if !opaque && !look.given => Line {
+                Some(fill) if !opaque && !look.given && !middle => Line {
                     color: *color,
                     align: *align,
                     drawn: true,

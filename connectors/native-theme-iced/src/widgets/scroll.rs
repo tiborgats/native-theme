@@ -169,7 +169,7 @@ pub(crate) fn scroll_look(r: &ResolvedTheme, view: WidgetState) -> Mapped<Scroll
         let track = s.track(q(WidgetState::NONE));
         let [rest, groove, handle, held] = homes;
         let thumb = |flags: WidgetState, home: &'static str| {
-            Look::of(&s.thumb(q(view | flags)), home, None)
+            Look::of(&s.thumb(q(view | flags)), home, None).map(Look::filled_from_line_middle)
         };
         let track_look = Look::of(&track, "scrollbar.track(NONE)", None)?;
         let inside = if track_look.draws_line() {

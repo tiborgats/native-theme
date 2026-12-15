@@ -314,6 +314,52 @@ fn the_handle_by_state() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K172 (measured): at rest, the view unfocused and the
+/// pointer away, the handle's line pixel at scale 1 over the window's
+/// colour is #b8baba in light and #5b5d60 in dark: the line's outer half
+/// over the groove, its inner half over the fill, as Breeze fills the
+/// handle on the rectangle its pen strokes. Each within 2 steps a channel.
+#[test]
+fn the_handles_line_pixel_is_breezes() -> TestResult {
+    for (ctx, want) in [
+        (ThemeContext::light(), [0xb8, 0xba, 0xba]),
+        (ThemeContext::dark(), [0x5b, 0x5d, 0x60]),
+    ] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let ground = r
+            .colors
+            .window
+            .background
+            .map(crate::to_color)
+            .ok_or("kde-breeze states no window colour")?;
+        let inner = area(
+            &r,
+            WidgetState::UNFOCUSED_VIEW,
+            Scroll::Vertical,
+            Size::new(100.0, 1000.0),
+        )?;
+        let framed: El<'static> = iced_widget::container(inner)
+            .style(move |_| iced_widget::container::Style {
+                background: Some(ground.into()),
+                ..iced_widget::container::Style::default()
+            })
+            .into();
+        let mut window = Window::new(framed, WINDOW)?;
+        let _ = redraw(&mut window, mouse::Cursor::Unavailable);
+        let shot = window.shot(1.0);
+        let window_rgb = [ground.r, ground.g, ground.b].map(|c| (c * 255.0).round() as u8);
+        let line = (181..200)
+            .filter_map(|x| window.pixel(&shot, 1.0, x, 20))
+            .find(|pixel| !same(Some(*pixel), Some(window_rgb)));
+        assert!(
+            same(line, Some(want)),
+            "{:?}: the handle's line pixel {line:02x?}",
+            ctx.scheme
+        );
+    }
+    Ok(())
+}
+
 /// With both bars the content's view ends where the strips begin: 179 by
 /// 179 of the 200 by 200 area, at its left from left to right and 21 in
 /// from right to left; the square between the bars is the groove's fill.
