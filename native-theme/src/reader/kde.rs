@@ -197,8 +197,13 @@ fn animation_duration_factor(ini: &Ini) -> Option<f32> {
 /// key that is missing, empty (the settings' "vendor default") or spelt
 /// otherwise states nothing. Antialiasing is `None` where `XftAntialias` is
 /// false, else greyscale where `XftSubPixel` is `none` and by subpixel where
-/// it names an order; with no subpixel key it is fontconfig's own default,
-/// which kdeglobals does not state. `None` where no field is stated.
+/// it names an order. A missing key stays unstated, as the two kinds of
+/// program get different values for it: an X11 program under XWayland gets
+/// what `plasma-setup-xwayland` fills in (plasma-workspace v6.8.4
+/// `startkde/plasma-setup-xwayland/main.cpp`, `main`: antialiasing on,
+/// `hintslight`, `rgb`), a native Wayland Qt program fontconfig's own
+/// settings, which Plasma's font settings write
+/// (`kcms/fonts/kxftconfig.cpp`). `None` where no field is stated.
 fn text_rendering(ini: &Ini) -> Option<TextRendering> {
     let subpixel_order = ini
         .get("General", "XftSubPixel")

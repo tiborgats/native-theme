@@ -354,17 +354,18 @@ impl IconColors {
     }
 
     /// `svg` with these colours written into its `current-color-scheme`
-    /// style sheet, the first `<style>` element with that `id` and a content,
-    /// which is the sheet KDE's icon loader rewrites (KIconThemes v6.33.0
-    /// `src/kiconloader.cpp`, `KIconLoaderPrivate::processSvg`): for each
-    /// class whose colour is `Some`, every `color` of a rule of that class
-    /// alone takes it, and a class the sheet has no such rule for gets one at
-    /// the sheet's end. Nothing else in the file changes. `None` where nothing
-    /// is written: no such sheet, no colour, or bytes that are not UTF-8.
+    /// style sheet ([`scheme_sheet`]), which is the sheet KDE's icon loader
+    /// rewrites (KIconThemes v6.33.0 `src/kiconloader.cpp`,
+    /// `KIconLoaderPrivate::processSvg`): for each class whose colour is
+    /// `Some`, every `color` of a rule of that class alone takes it, and a
+    /// class the sheet has no such rule for gets one at the sheet's end; an
+    /// empty `<style …/>` becomes a sheet of those rules. Nothing else in the
+    /// file changes. `None` where nothing is written: no such sheet, no
+    /// colour, or bytes that are not UTF-8.
     fn write_into(&self, svg: &[u8]) -> Option<Vec<u8>> {
         let text = std::str::from_utf8(svg).ok()?;
-        let (start, end) = scheme_sheet(text)?;
-        let mut sheet = text.get(start..end)?.to_owned();
+        let cut = scheme_sheet(text)?;
+        let mut sheet = cut.content.to_owned();
         let mut written = false;
         for (class, color) in self.classes() {
             let Some(color) = color else { continue };
@@ -377,8 +378,13 @@ impl IconColors {
         if !written {
             return None;
         }
+        let (open, close) = if cut.empty {
+            (">", "</style>")
+        } else {
+            ("", "")
+        };
         Some(
-            [text.get(..start)?, &sheet, text.get(end..)?]
+            [cut.before, open, &sheet, close, cut.after]
                 .concat()
                 .into_bytes(),
         )
@@ -401,10 +407,26 @@ fn in_scheme_colors(data: IconData, colors: Option<&IconColors>) -> IconData {
     }
 }
 
-/// Where the content of `svg`'s `current-color-scheme` style sheet starts
-/// and ends: the first `<style>` element with that `id` that is not empty
-/// (`<style …/>`) and is closed.
-fn scheme_sheet(svg: &str) -> Option<(usize, usize)> {
+/// An SVG cut round the content of its `current-color-scheme` style sheet.
+struct SheetCut<'s> {
+    /// The text before the content; of an empty element (`<style …/>`), the
+    /// text before its `/>`.
+    before: &'s str,
+    /// The sheet's content; empty for an empty element.
+    content: &'s str,
+    /// The text after the content; of an empty element, the text after its
+    /// `/>`.
+    after: &'s str,
+    /// Whether the element is empty, so a sheet written into it needs the
+    /// tag's `>` and a `</style>`.
+    empty: bool,
+}
+
+/// `svg` cut round its `current-color-scheme` style sheet: the first
+/// `<style>` element with that `id`, empty (`<style …/>`) or closed, as KDE's
+/// icon loader takes the first start element of that name and `id` (KIconThemes
+/// v6.33.0 `src/kiconloader.cpp`, `KIconLoaderPrivate::processSvg`).
+fn scheme_sheet(svg: &str) -> Option<SheetCut<'_>> {
     const OPEN: &str = "<style";
     let mut from = 0_usize;
     while let Some(at) = svg.get(from..)?.find(OPEN) {
@@ -412,15 +434,26 @@ fn scheme_sheet(svg: &str) -> Option<(usize, usize)> {
         let tag_end = name_end.saturating_add(svg.get(name_end..)?.find('>')?);
         from = tag_end;
         let attributes = svg.get(name_end..tag_end)?;
-        if !attributes.starts_with(|c: char| c.is_ascii_whitespace())
-            || attributes.ends_with('/')
-            || !has_scheme_id(attributes)
+        if !attributes.starts_with(|c: char| c.is_ascii_whitespace()) || !has_scheme_id(attributes)
         {
             continue;
         }
-        let start = tag_end.saturating_add(1);
-        let end = start.saturating_add(svg.get(start..)?.find("</style")?);
-        return Some((start, end));
+        let after_tag = tag_end.saturating_add(1);
+        if attributes.ends_with('/') {
+            return Some(SheetCut {
+                before: svg.get(..tag_end.saturating_sub(1))?,
+                content: "",
+                after: svg.get(after_tag..)?,
+                empty: true,
+            });
+        }
+        let end = after_tag.saturating_add(svg.get(after_tag..)?.find("</style")?);
+        return Some(SheetCut {
+            before: svg.get(..after_tag)?,
+            content: svg.get(after_tag..end)?,
+            after: svg.get(end..)?,
+            empty: false,
+        });
     }
     None
 }
@@ -452,12 +485,12 @@ fn is_name_byte(byte: u8) -> bool {
 }
 
 /// The value of a colour in a style sheet: `#rrggbb` of its 8-bit sRGB
-/// channels, `#rrggbbaa` where it is not opaque.
+/// channels, its alpha left out, as KDE's icon loader writes every class
+/// (KIconThemes v6.33.0 `src/kiconcolors.cpp`, `KIconColors::stylesheet`:
+/// `QColor::name()`).
 fn sheet_hex(color: Color) -> String {
-    match color.to_srgb8() {
-        [r, g, b, u8::MAX] => format!("#{r:02x}{g:02x}{b:02x}"),
-        [r, g, b, a] => format!("#{r:02x}{g:02x}{b:02x}{a:02x}"),
-    }
+    let [r, g, b, _] = color.to_srgb8();
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 /// `value` written as the `color` of every rule of `.class` alone in
@@ -654,10 +687,13 @@ impl<'a> FreedesktopLoader<'a> {
     /// icon loader colours Breeze's icons in the user's colour scheme. The
     /// loaded SVG's sheet takes each colour that is `Some`: every `color` of
     /// a rule of that class alone (`.ColorScheme-Text { color:#232629; }`)
-    /// becomes it, `#rrggbb` (`#rrggbbaa` where it is not opaque), and a class
-    /// the sheet has no rule for gets one at its end. Nothing else in the
-    /// file changes; an SVG without the sheet, or a raster, loads as it is.
-    /// [`Self::load_where`]'s `accept` sees the icon in these colours.
+    /// becomes it, `#rrggbb` (its alpha left out, as KDE writes it), and a
+    /// class the sheet has no rule for gets one at its end. Nothing else in
+    /// the file changes: the sheet's other rules stay, where KDE's own
+    /// loader replaces the whole sheet with its eight rules (KIconThemes
+    /// v6.33.0 `src/kiconcolors.cpp`, `KIconColors::stylesheet`). An SVG
+    /// without the sheet, or a raster, loads as it is. [`Self::load_where`]'s
+    /// `accept` sees the icon in these colours.
     ///
     /// The sheet is written whatever the icon theme's `FollowsColorScheme`
     /// says, and in the colours of an icon at rest: KDE's own loader writes
@@ -2092,7 +2128,8 @@ mod icon_colors_tests {
     }
 
     /// A class the sheet has no rule for gets one at its end; a colour that
-    /// is not opaque is written with its alpha.
+    /// is not opaque is written without its alpha, as KDE writes every class
+    /// (`QColor::name()`).
     #[test]
     fn a_class_without_a_rule_gets_one() {
         let svg = r#"<svg><style id='current-color-scheme'>.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Accent" fill="currentColor"/></svg>"#;
@@ -2104,15 +2141,15 @@ mod icon_colors_tests {
             written(&colors, svg),
             Some(svg.replacen(
                 "</style>",
-                ".ColorScheme-Accent { color:#3daee980; }</style>",
+                ".ColorScheme-Accent { color:#3daee9; }</style>",
                 1
             ))
         );
     }
 
     /// Nothing is written into an SVG without the sheet, a sheet of another
-    /// `id`, an empty `<style/>`, or bytes that are not UTF-8, nor with no
-    /// colour; only the first sheet is written.
+    /// `id`, or bytes that are not UTF-8, nor with no colour; only the first
+    /// sheet is written, an empty `<style …/>` too, which takes the rules.
     #[test]
     fn only_the_first_scheme_sheet_is_written() {
         let red = text_in(Color::from_srgb8(0xff, 0, 0, 0xff));
@@ -2120,7 +2157,6 @@ mod icon_colors_tests {
             r#"<svg><path fill="currentColor"/></svg>"#,
             r#"<svg><style>.ColorScheme-Text { color:#232629; }</style></svg>"#,
             r#"<svg><style id="other-scheme">.ColorScheme-Text { color:#232629; }</style></svg>"#,
-            r#"<svg><style id="current-color-scheme"/></svg>"#,
             r#"<svg><styles id="current-color-scheme">.ColorScheme-Text { color:#232629; }</styles></svg>"#,
         ] {
             assert_eq!(written(&red, svg), None, "{svg}");
@@ -2131,6 +2167,11 @@ mod icon_colors_tests {
         assert_eq!(
             written(&red, two),
             Some(two.replacen("#232629", "#ff0000", 1))
+        );
+        let empty_first = r#"<svg><style id="current-color-scheme" /><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style></svg>"#;
+        assert_eq!(
+            written(&red, empty_first),
+            Some(empty_first.replacen("/>", ">.ColorScheme-Text { color:#ff0000; }</style>", 1))
         );
     }
 
