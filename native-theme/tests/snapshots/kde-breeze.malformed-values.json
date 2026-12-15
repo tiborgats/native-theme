@@ -447,7 +447,7 @@
             "color": "#3daee94d"
           },
           "inner_stroke": "none",
-          "offset": -1.0,
+          "offset": 0.0,
           "corners": 5.0,
           "trigger": "keyboard_only"
         },
@@ -3378,6 +3378,17 @@
           0.0,
           30.0
         ],
+        "focus": {
+          "kind": "ring",
+          "stroke": {
+            "width": 2.0,
+            "color": "#3daee94d"
+          },
+          "inner_stroke": "none",
+          "offset": 0.0,
+          "corners": 5.0,
+          "trigger": "keyboard_only"
+        },
         "transition": {
           "duration_ms": 100,
           "delay_ms": 0,

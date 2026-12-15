@@ -1708,9 +1708,22 @@ const INDICATOR_FOCUS_OFFSET: f32 = 0.0;
 // 5, the outer edge 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4)
 const CHECKBOX_FOCUS_RADIUS: f32 = 5.0;
 
-/// The radius of the focus band's inner edge round a push button.
-// `button.body` focus corners: `drawFocusFrame` rounds the inner edge of a `QPushButton`'s band,
-// the widget's rectangle less 1 a side, by `innerRadius = Metrics::Frame_FrameRadius` 5, the outer
+/// The focus band's offset from a push button's and a combo box's visible
+/// box: none, the band lies outside it.
+// `button.body`, `combo_box.field` focus: kde-more.md K139 (the band `PM_FocusFrameHMargin` 2
+// wide): `drawFocusFrame` takes a `QPushButton`'s and a `QComboBox`'s rectangle less 1 a side for
+// the band's inner edge, and `renderButtonFrame` draws the box inside `shadowedRect`, the same
+// rectangle less `PenWidth::Shadow` 1.001 a side: -0.001 from the box, held as 0 as the pen is
+// held as 1 (breezestyle.cpp `Style::drawFocusFrame`, `drawComboBoxComplexControl`,
+// breezehelper.cpp `Helper::renderButtonFrame`, breezehelper.h `shadowedRect`, breezemetrics.h at
+// breeze v6.8.4)
+const BUTTON_FOCUS_OFFSET: f32 = 0.0;
+
+/// The radius of the focus band's inner edge round a push button and a
+/// combo box.
+// `button.body`, `combo_box.field` focus corners: kde-more.md K139 (`Frame_FrameRadius` inside):
+// `drawFocusFrame` rounds the inner edge of a `QPushButton`'s and a `QComboBox`'s band, the
+// widget's rectangle less 1 a side, by `innerRadius = Metrics::Frame_FrameRadius` 5, the outer
 // edge by 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4)
 const BUTTON_FOCUS_RADIUS: f32 = 5.0;
 
@@ -4417,7 +4430,7 @@ fn button(
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), None]),
             button_shadow(window_active),
             fade(CONTROL_TRANSITION, motion),
-            part_focus(roles, FOCUS_RING_OFFSET, BUTTON_FOCUS_RADIUS),
+            part_focus(roles, BUTTON_FOCUS_OFFSET, BUTTON_FOCUS_RADIUS),
         ])
         // `button.hover_background`: platform-facts.md (§2.3), "← background_color, no hover
         // fill: a non-flat button's fill is palette.button() unless it is down, checked or the
@@ -6612,6 +6625,7 @@ fn combo_box(
             )),
             PartProp::MinSize([Some(COMBO_BOX_MIN_WIDTH), Some(COMBO_BOX_MIN_HEIGHT)]),
             fade(CONTROL_TRANSITION, motion),
+            part_focus(roles, BUTTON_FOCUS_OFFSET, BUTTON_FOCUS_RADIUS),
         ])
         // `hover_background`: platform-facts.md (§2.24), a non-editable combo box is a button
         // frame whose hover turns only the pen Highlight (breezehelper.cpp:710-712 at breeze
