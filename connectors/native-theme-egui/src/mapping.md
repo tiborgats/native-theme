@@ -230,7 +230,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `window.title(normal).size_px` | `window.title_bar_font.size` | DERIVED | → T18(e) |  |
 | `window.title(normal).style` | `window.title_bar_font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `window.title(normal).weight` | `window.title_bar_font.weight` | DERIVED | → T18(c) |  |
-| `window.title_bar(normal).fill` | `window.title_bar_background`, `window.inactive_title_bar_background` | DIRECT | `visuals.widgets.open.weak_bg_fill` (of `window.title_bar_background`); \[window_title_bar\] `fill` (of `window.inactive_title_bar_background`) | one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill |
+| `window.title_bar(normal).fill` | `window.title_bar_background`, `window.inactive_title_bar_background` | DIRECT | `visuals.widgets.open.weak_bg_fill` (of `window.title_bar_background`); \[window_title_bar\] `fill` (of `window.inactive_title_bar_background`) | one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's |
 
 ### Buttons (button, link, switch, checkbox, radio, segmented control)
 

@@ -291,8 +291,7 @@ impl egui::Widget for Slider<'_> {
         let under = crate::fade::outer_fade(ui);
         let as_one = (!enabled && ui.is_enabled()) || under.is_some();
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
-            let theme = ui.ctx().theme();
-            let r = atlas.resolved_for(theme)?;
+            let r = atlas.resolved(ui.ctx())?;
             let (look, geometry) = (Look::of(r), Geometry::of(r, width)?);
             let ground = as_one.then(|| backdrop.or(look.background)).flatten();
             Some((geometry, look, ground))

@@ -186,7 +186,13 @@ pub(crate) struct AtlasInner {
     pub(crate) name: String,
     pub(crate) light: Box<ResolvedTheme>,
     pub(crate) dark: Box<ResolvedTheme>,
-    pub(crate) schemes: [SchemeStyles; 2],
+    /// The themes for a window that is not active, light then dark.
+    pub(crate) inactive: [Box<ResolvedTheme>; 2],
+    /// The active window's styles, light then dark.
+    pub(crate) schemes: [Arc<SchemeStyles>; 2],
+    /// The styles of a window that is not active, light then dark: the active window's own
+    /// `Arc` where its theme equals the active one but for its context (E9).
+    pub(crate) inactive_schemes: [Arc<SchemeStyles>; 2],
     pub(crate) accessibility: AccessibilityPreferences,
     pub(crate) layout: LayoutMetrics,
     pub(crate) os_mode: Option<Scheme>,
@@ -218,6 +224,24 @@ impl AtlasInner {
         match theme {
             egui::Theme::Light => &self.light,
             egui::Theme::Dark => &self.dark,
+        }
+    }
+
+    /// One scheme's styles for an active window, or for one that is not active.
+    pub(crate) fn scheme_in(&self, theme: egui::Theme, active: bool) -> &SchemeStyles {
+        match (theme, active) {
+            (_, true) => self.scheme(theme),
+            (egui::Theme::Light, false) => &self.inactive_schemes[0],
+            (egui::Theme::Dark, false) => &self.inactive_schemes[1],
+        }
+    }
+
+    /// The theme one scheme was built from, for an active window or for one that is not.
+    pub(crate) fn source_in(&self, theme: egui::Theme, active: bool) -> &ResolvedTheme {
+        match (theme, active) {
+            (_, true) => self.source(theme),
+            (egui::Theme::Light, false) => &self.inactive[0],
+            (egui::Theme::Dark, false) => &self.inactive[1],
         }
     }
 }
@@ -262,7 +286,7 @@ pub(crate) fn atlas_key() -> egui::Id {
 /// `Send + Sync + 'static`, so it can be built on a watcher thread and published into
 /// [`egui::Context::data_mut`] (`egui/src/context.rs:1033`). This is the one load-bearing
 /// auto-trait claim in the crate, so its ground is named: the atlas holds nothing but
-/// `Arc<egui::Style>`, `egui::Frame`, [`Note`], [`AccessibilityPreferences`], two
+/// `Arc<egui::Style>`, `egui::Frame`, [`Note`], [`AccessibilityPreferences`], four
 /// [`ResolvedTheme`]s, its [`LayoutMetrics`], its name (`String`), the
 /// OS [`Scheme`] (`Option`), the
 /// [`IconSet`] and the icon-theme name per `egui::Theme` (`Option<String>` each) it carries, the
@@ -279,13 +303,14 @@ pub(crate) fn atlas_key() -> egui::Id {
 /// derives from it (an `AtomicU32`, shared by every clone); and a [`ResolvedTheme`] is
 /// `Send + Sync` (the atlas's own test `the_atlas_is_send_and_sync` holds it at compile time).
 ///
-/// It carries, per `egui::Theme` (Light and Dark):
+/// It carries, per `egui::Theme` (Light and Dark), for an active window and for one that is
+/// not active (one set serving both where their themes are equal but for their context):
 /// * one base [`egui::Style`],
 /// * one [`egui::Style`] per ([`Role`], [`RoleVariant`]),
 /// * one [`egui::Frame`] per [`Surface`],
 /// * one focus ring, or none where the theme states no ring (spec §6.18),
 ///
-/// plus the two [`ResolvedTheme`]s it was built from. The styles reach widgets through
+/// plus the four [`ResolvedTheme`]s it was built from. The styles reach widgets through
 /// [`ThemeAtlas::install`] (the base styles), [`NativeThemeUiExt`](crate::NativeThemeUiExt) and
 /// [`ThemeAtlas::role_modifier`] (the role styles) and [`ThemeAtlas::surface_frame`] (the
 /// frames). No raw role or base `Arc<Style>` is handed out: installed raw, it would drop the
@@ -311,12 +336,28 @@ impl ThemeAtlas {
         &self.0.name
     }
 
-    /// The source [`ResolvedTheme`] for an `egui::Theme`: pass `ctx.theme()`
-    /// for the colour scheme egui is currently drawing. Always returns `Some`
-    /// for any atlas built with [`to_theme`](crate::to_theme) or [`Builder`].
+    /// The source [`ResolvedTheme`] for an `egui::Theme`, the one for an active window: pass
+    /// `ctx.theme()` for the colour scheme egui is currently drawing, or ask
+    /// [`ThemeAtlas::resolved`] for the theme of the window whose pass runs. Always returns
+    /// `Some` for any atlas built with [`to_theme`](crate::to_theme) or [`Builder`].
     #[must_use]
     pub fn resolved_for(&self, theme: egui::Theme) -> Option<&ResolvedTheme> {
         Some(self.0.source(theme))
+    }
+
+    /// The source [`ResolvedTheme`] the window whose pass runs is drawn in: of the colour
+    /// scheme egui draws (`ctx.theme()`), and for an active window or, where the window has
+    /// no keyboard focus (`RawInput::focused`), for one that is not active. The install plugin
+    /// sets the base styles of the same pair before egui builds the pass's root `Ui`. Outside
+    /// a pass it answers for the last pass's window, and before the first pass for an active
+    /// one. Always returns `Some` for any atlas built with [`to_theme`](crate::to_theme) or
+    /// [`Builder`].
+    #[must_use]
+    pub fn resolved(&self, ctx: &egui::Context) -> Option<&ResolvedTheme> {
+        Some(
+            self.0
+                .source_in(ctx.theme(), crate::plugin::window_active(ctx)),
+        )
     }
 
     /// The accessibility preferences derived from the light theme's
@@ -402,6 +443,9 @@ impl ThemeAtlas {
     /// (`egui/src/style.rs:194`, `:225-229`), so this costs nothing when there is none — and
     /// that every text size above [`ThemeAtlas::text_size_cap`], read when the closure runs, is
     /// lowered to it. Its closure captures the atlas handle, one `Arc`.
+    ///
+    /// The style is the active window's; the free [`crate::role_modifier`] gives the style of
+    /// the window whose pass runs.
     #[must_use]
     pub fn role_modifier(
         &self,
@@ -409,9 +453,20 @@ impl ThemeAtlas {
         role: Role,
         variant: RoleVariant,
     ) -> egui::style::StyleModifier {
+        self.role_modifier_in(theme, true, role, variant)
+    }
+
+    /// [`ThemeAtlas::role_modifier`] for an active window, or for one that is not active.
+    pub(crate) fn role_modifier_in(
+        &self,
+        theme: egui::Theme,
+        active: bool,
+        role: Role,
+        variant: RoleVariant,
+    ) -> egui::style::StyleModifier {
         let atlas = self.clone();
         egui::style::StyleModifier::new(move |style: &mut egui::Style| {
-            let cell = atlas.scheme(theme).cell(role, variant);
+            let cell = atlas.scheme_in(theme, active).cell(role, variant);
             let mut next = egui::Style::clone(cell);
             for (key, font) in missing_name_keys(style, cell) {
                 next.text_styles.insert(key.clone(), font.clone());
@@ -442,10 +497,22 @@ impl ThemeAtlas {
     /// (`egui-0.37.0/src/containers/menu.rs:430`); only a `SubMenuButton` draws its `open` look
     /// while its menu shows (`:543-549`). The open fill reaches a bar title where the application
     /// swaps `widgets.open` into the title's style while its menu is open, the same way.
+    ///
+    /// The style is the active window's; the free [`crate::menu_bar_modifier`] gives the style
+    /// of the window whose pass runs.
     #[must_use]
     pub fn menu_bar_modifier(&self, theme: egui::Theme) -> egui::style::StyleModifier {
-        let titles = self.scheme(theme).menu_bar;
-        let cell = self.role_modifier(theme, Role::Menu, RoleVariant::Normal);
+        self.menu_bar_modifier_in(theme, true)
+    }
+
+    /// [`ThemeAtlas::menu_bar_modifier`] for an active window, or for one that is not active.
+    pub(crate) fn menu_bar_modifier_in(
+        &self,
+        theme: egui::Theme,
+        active: bool,
+    ) -> egui::style::StyleModifier {
+        let titles = self.scheme_in(theme, active).menu_bar;
+        let cell = self.role_modifier_in(theme, active, Role::Menu, RoleVariant::Normal);
         egui::style::StyleModifier::new(move |style: &mut egui::Style| {
             cell.apply(style);
             crate::style::menu_bar_titles(&titles, style);
@@ -462,6 +529,9 @@ impl ThemeAtlas {
     ///
     /// This is the **only** way to theme container margins: five of egui's eight `Frame`
     /// presets hardcode their inner margin and read no `Style::spacing` (spec §3.2).
+    ///
+    /// The frame is the active window's; [`NativeThemeUiExt::native_frame`](crate::NativeThemeUiExt::native_frame)
+    /// gives the frame of the window whose pass runs.
     #[must_use = "this returns the frame recipe; hand it to a container's `.frame(..)`"]
     pub fn surface_frame(&self, theme: egui::Theme, surface: Surface) -> egui::Frame {
         self.scheme(theme).frame(surface)
@@ -540,6 +610,7 @@ impl ThemeAtlas {
     }
 
     /// Install into an [`egui::Context`]: the atlas's fonts, both colour schemes' base styles
+    /// for the window whose pass runs, active or not ([`ThemeAtlas::resolved`])
     /// (keeping the application's own `TextStyle::Name` keys, and, once a pass has run, each
     /// text size lowered to [`ThemeAtlas::text_size_cap`]), the atlas into `Context` data, the
     /// install plugin, the icon-cache flush and a repaint — spec §10.3 lists the steps, their order
@@ -667,18 +738,31 @@ impl ThemeAtlas {
     /// next `input_hook`: a `Window` or popup opened later in this pass builds its `Ui` from
     /// these styles (`egui/src/ui.rs:136`). M7-04; `plugin::cap_at_install` says why not
     /// before the first pass.
+    /// The pair set is the one of the window whose pass runs (E9, [`ThemeAtlas::resolved`]),
+    /// and each style set is recorded as the atlas's own (`plugin::set_base_style`).
     fn install_base_styles(&self, ctx: &egui::Context) {
+        let active = crate::plugin::window_active(ctx);
         for theme in [egui::Theme::Dark, egui::Theme::Light] {
-            let previous = ctx.style_of(theme);
-            ctx.set_style_of(theme, carry_name_keys(&previous, &self.scheme(theme).base));
+            crate::plugin::set_base_style(ctx, self, theme, active);
         }
         crate::plugin::cap_at_install(ctx, self);
     }
 
-    /// One scheme's compiled styles: the store every seam and every test module reads cells
-    /// through (`base`, `cell(role, variant)`, `frame(surface)`).
+    /// One scheme's compiled styles for an active window: the store every seam and every test
+    /// module reads cells through (`base`, `cell(role, variant)`, `frame(surface)`).
     pub(crate) fn scheme(&self, theme: egui::Theme) -> &SchemeStyles {
         self.0.scheme(theme)
+    }
+
+    /// One scheme's compiled styles for an active window, or for one that is not active (E9).
+    pub(crate) fn scheme_in(&self, theme: egui::Theme, active: bool) -> &SchemeStyles {
+        self.0.scheme_in(theme, active)
+    }
+
+    /// The compiled styles of the window whose pass runs, in the scheme egui draws
+    /// ([`ThemeAtlas::resolved`]'s pair).
+    pub(crate) fn styles(&self, ctx: &egui::Context) -> &SchemeStyles {
+        self.scheme_in(ctx.theme(), crate::plugin::window_active(ctx))
     }
 
     /// The `FontDefinitions` `Builder::build` made from the atlas's plan (spec §10.3 step 1), or
@@ -741,6 +825,15 @@ fn compile_scheme(
         sources,
         notes,
     )
+}
+
+/// Whether `inactive` equals `active` but for the context each was resolved for, which holds
+/// `window_active` (E9). A value that is not equal to itself, a NaN, makes them differ, and
+/// costs one compilation more.
+fn alike_but_context(active: &ResolvedTheme, inactive: &ResolvedTheme) -> bool {
+    let mut alike = inactive.clone();
+    alike.context = active.context.clone();
+    alike == *active
 }
 
 /// The Body row [`compile_scheme`] measures on `defs` for one scheme's sources.
@@ -829,7 +922,8 @@ impl<'a> Builder<'a> {
     }
 
     /// An application-owned adjustment applied **last** to every style the atlas holds —
-    /// both base styles and every role style, after all theme data — for settings that are
+    /// the base styles and every role style of both schemes, for an active window and for one
+    /// that is not active, after all theme data — for settings that are
     /// the application's, not the theme's (`Style::interaction`, `Style::debug` in a debug build, a
     /// `TextStyle::Name` key of its own, a `Spacing` value it wants fixed). It runs once per
     /// style at [`Builder::build`] and is not kept, so a `ThemeWatcher` rebuild keeps it only
@@ -907,15 +1001,33 @@ impl<'a> Builder<'a> {
             ))
         };
         let schemes = [
-            compiled(light, self.light_inactive)?,
-            compiled(dark, self.dark_inactive)?,
+            Arc::new(compiled(light, self.light_inactive)?),
+            Arc::new(compiled(dark, self.dark_inactive)?),
         ];
+        // A window that is not active is drawn from its own theme, its title bar too; where
+        // that theme equals the active one but for its context, the active styles serve it.
+        let light_inactive = if alike_but_context(light, self.light_inactive) {
+            Arc::clone(&schemes[0])
+        } else {
+            Arc::new(compiled(self.light_inactive, self.light_inactive)?)
+        };
+        let dark_inactive = if alike_but_context(dark, self.dark_inactive) {
+            Arc::clone(&schemes[1])
+        } else {
+            Arc::new(compiled(self.dark_inactive, self.dark_inactive)?)
+        };
+        let inactive_schemes = [light_inactive, dark_inactive];
         let icon_theme = |t: &ResolvedTheme| t.icons.theme.as_deref().map(str::to_owned);
         Ok(ThemeAtlas(Arc::new(AtlasInner {
             name: light.name.to_string(),
             light: Box::new(light.clone()),
             dark: Box::new(dark.clone()),
+            inactive: [
+                Box::new(self.light_inactive.clone()),
+                Box::new(self.dark_inactive.clone()),
+            ],
             schemes,
+            inactive_schemes,
             accessibility: crate::accessibility_of(light),
             layout: light.layout.clone(),
             os_mode: self.os_mode,

@@ -5358,3 +5358,332 @@ fn the_selected_tab_takes_its_stated_corners() -> TestResult {
     }
     Ok(())
 }
+
+/// E9: what the inactive themes of [`background_atlas`] state over kde-breeze: the selection,
+/// the tool bar's fill, the button's fill and the default button's.
+const BACKGROUND_PATCH: &str = r##"
+[colors.selection]
+background = "#123456"
+
+[[widgets.toolbar.rules]]
+bar.fill = "#234567"
+
+[[widgets.button.rules]]
+body.fill = "#345678"
+
+[[widgets.button.rules]]
+states = ["default"]
+body.fill = "#456789"
+"##;
+
+/// E9: kde-breeze for an active window, and for an inactive one kde-breeze with
+/// [`BACKGROUND_PATCH`], with the four themes it was built from.
+fn background_atlas() -> Result<(ThemeAtlas, [NtResolved; 4]), Box<dyn std::error::Error>> {
+    let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let [_, light_inactive, _, dark_inactive] =
+        schemes(&patched(Preset::KdeBreeze, BACKGROUND_PATCH)?);
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    Ok((atlas, [light, light_inactive, dark, dark_inactive]))
+}
+
+/// What a pass reads of the atlas in one `Ui`: the top panel's frame, the button cell's
+/// resting fill and the theme `resolved` gives.
+fn read_in(ui: &mut egui::Ui) -> (egui::Frame, egui::Color32, Option<NtResolved>) {
+    let frame = ui.native_frame(Surface::Panel(crate::PanelSide::Top));
+    let fill = ui
+        .native_scope(Role::Button, RoleVariant::Normal, |ui| {
+            ui.visuals().widgets.inactive.weak_bg_fill
+        })
+        .inner;
+    let resolved = ThemeAtlas::from_ctx(ui.ctx()).and_then(|a| a.resolved(ui.ctx()).cloned());
+    (frame, fill, resolved)
+}
+
+/// What [`read_in`] reads of one pair of the atlas.
+fn read_of(
+    atlas: &ThemeAtlas,
+    theme: egui::Theme,
+    active: bool,
+    resolved: &NtResolved,
+) -> (egui::Frame, egui::Color32, Option<NtResolved>) {
+    let styles = atlas.scheme_in(theme, active);
+    (
+        styles.frame(Surface::Panel(crate::PanelSide::Top)),
+        styles
+            .cell(Role::Button, RoleVariant::Normal)
+            .visuals
+            .widgets
+            .inactive
+            .weak_bg_fill,
+        Some(resolved.clone()),
+    )
+}
+
+/// E9: a pass of a window without the focus draws in the inactive pair: the base style egui
+/// builds the root `Ui` from, a surface's frame, a role's cell and `resolved`; the default
+/// button and the selection of `resolved` are the inactive theme's. A focused pass draws in
+/// the active pair again.
+#[test]
+fn the_unfocused_viewport_draws_the_inactive_pair() -> TestResult {
+    let (atlas, [light, light_inactive, ..]) = background_atlas()?;
+    let theme = egui::Theme::Light;
+    assert_ne!(
+        read_of(&atlas, theme, true, &light),
+        read_of(&atlas, theme, false, &light_inactive),
+        "the test proves nothing"
+    );
+    let ctx = bare_context();
+    ctx.set_theme(theme);
+    atlas.install(&ctx);
+    for focused in [false, true, false] {
+        let (resolved, want) = if focused {
+            (&light, &atlas.scheme_in(theme, true).base)
+        } else {
+            (&light_inactive, &atlas.scheme_in(theme, false).base)
+        };
+        let mut seen = None;
+        let _ = pass(&ctx, window_focus(focused), |ui| seen = Some(read_in(ui)));
+        assert_eq!(
+            seen.ok_or("the pass ran")?,
+            read_of(&atlas, theme, focused, resolved),
+            "focused {focused}"
+        );
+        assert!(Arc::ptr_eq(&ctx.style_of(theme), want), "focused {focused}");
+        let default = crate::default_button(resolved)?.ok_or("a default button")?;
+        let shown = atlas.resolved(&ctx).ok_or("an atlas")?;
+        assert_eq!(crate::default_button(shown)?, Some(default));
+        assert_eq!(
+            shown.colors.selection.background,
+            resolved.colors.selection.background
+        );
+    }
+    Ok(())
+}
+
+/// E9: an immediate viewport without the focus inside a focused root: what is read inside the
+/// child is the inactive pair's, and what the root reads after the child's pass the active
+/// pair's again.
+#[test]
+fn one_focused_one_unfocused_viewport_in_one_pass() -> TestResult {
+    let (atlas, [light, light_inactive, ..]) = background_atlas()?;
+    let theme = egui::Theme::Light;
+    let ctx = bare_context();
+    ctx.set_theme(theme);
+    ctx.set_embed_viewports(false);
+    egui::Context::set_immediate_viewport_renderer(|ctx, viewport| {
+        let mut input = egui::RawInput {
+            viewport_id: viewport.ids.this,
+            focused: false,
+            ..egui::RawInput::default()
+        };
+        input.viewports.insert(
+            viewport.ids.this,
+            egui::ViewportInfo {
+                parent: Some(viewport.ids.parent),
+                ..egui::ViewportInfo::default()
+            },
+        );
+        let mut show = viewport.viewport_ui_cb;
+        let _ = pass(ctx, input, |ui| show(ui));
+    });
+    atlas.install(&ctx);
+    let (mut child, mut child_style, mut after, mut after_style) = (None, None, None, None);
+    let _ = pass(&ctx, window_focus(true), |ui| {
+        ui.ctx().show_viewport_immediate(
+            egui::ViewportId::from_hash_of("background child"),
+            egui::ViewportBuilder::default(),
+            |ui, _| {
+                child = Some(read_in(ui));
+                child_style = Some(ui.ctx().style_of(theme));
+            },
+        );
+        after = Some(read_in(ui));
+        after_style = Some(ui.ctx().style_of(theme));
+    });
+    assert_eq!(
+        child.ok_or("the child's pass ran")?,
+        read_of(&atlas, theme, false, &light_inactive)
+    );
+    assert!(Arc::ptr_eq(
+        &child_style.ok_or("the child's pass ran")?,
+        &atlas.scheme_in(theme, false).base
+    ));
+    assert_eq!(
+        after.ok_or("the pass ran")?,
+        read_of(&atlas, theme, true, &light)
+    );
+    assert!(Arc::ptr_eq(
+        &after_style.ok_or("the pass ran")?,
+        &atlas.scheme_in(theme, true).base
+    ));
+    Ok(())
+}
+
+/// E9: an application's `TextStyle::Name` key, set before the install or after it, is in the
+/// style of every pass through a loss of the focus and its return, and resolves there and in
+/// a role's scope.
+#[test]
+fn a_name_key_resolves_across_a_focus_loss() -> TestResult {
+    let (atlas, _) = background_atlas()?;
+    let key = egui::TextStyle::Name("app-caption".into());
+    let font = egui::FontId::proportional(11.0);
+    let add = |ctx: &egui::Context| {
+        for theme in [egui::Theme::Dark, egui::Theme::Light] {
+            ctx.style_mut_of(theme, |style| {
+                style.text_styles.insert(key.clone(), font.clone());
+            });
+        }
+    };
+    for before_install in [true, false] {
+        let ctx = bare_context();
+        ctx.set_theme(egui::Theme::Light);
+        if before_install {
+            add(&ctx);
+            atlas.install(&ctx);
+        } else {
+            atlas.install(&ctx);
+            add(&ctx);
+        }
+        for focused in [true, false, true, false, true] {
+            let mut held = (false, false);
+            let _ = pass(&ctx, window_focus(focused), |ui| {
+                let root = ui.style().text_styles.contains_key(&key);
+                let scoped = ui
+                    .native_scope(Role::Button, RoleVariant::Normal, |ui| {
+                        ui.style().text_styles.contains_key(&key)
+                    })
+                    .inner;
+                if root && scoped {
+                    let _ = key.resolve(ui.style());
+                }
+                held = (root, scoped);
+            });
+            assert_eq!(held, (true, true), "before {before_install}, {focused}");
+            let style = ctx.style_of(egui::Theme::Light);
+            assert_eq!(
+                style.text_styles.get(&key),
+                Some(&font),
+                "before {before_install}, {focused}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// E9: a spacing the application changed after the install stays through a loss of the focus
+/// and its return: its style is never replaced.
+#[test]
+fn a_spacing_the_application_changed_survives_both_states() -> TestResult {
+    let (atlas, _) = background_atlas()?;
+    let theme = egui::Theme::Light;
+    let ctx = bare_context();
+    ctx.set_theme(theme);
+    atlas.install(&ctx);
+    let _ = pass(&ctx, window_focus(true), |_| {});
+    let spacing = egui::vec2(31.0, 17.0);
+    ctx.style_mut_of(theme, |style| style.spacing.item_spacing = spacing);
+    let mine = ctx.style_of(theme);
+    for focused in [false, true, false, true] {
+        let _ = pass(&ctx, window_focus(focused), |_| {});
+        let style = ctx.style_of(theme);
+        assert!(Arc::ptr_eq(&style, &mine), "focused {focused}");
+        assert_eq!(style.spacing.item_spacing, spacing, "focused {focused}");
+    }
+    Ok(())
+}
+
+/// E9: a text size above the cap is lowered in the inactive pair's style too, which a swap
+/// sets.
+#[test]
+fn a_size_above_the_cap_stays_lowered_after_a_swap() -> TestResult {
+    use native_theme::{ButtonRule, TextPatch};
+    let huge = NtTheme::preset(Preset::KdeBreeze).with_patch(
+        ThemePatch::new().button(ButtonRule::new().label(TextPatch::new().size_px(30000.0))),
+    );
+    let [mut light, _, mut dark, _] = schemes(&huge);
+    let [_, mut light_inactive, _, mut dark_inactive] = schemes(
+        &huge
+            .clone()
+            .with_patch(ThemePatch::from_toml(BACKGROUND_PATCH)?),
+    );
+    for t in [
+        &mut light,
+        &mut light_inactive,
+        &mut dark,
+        &mut dark_inactive,
+    ] {
+        t.typography.body.size_px = 30000.0;
+    }
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let theme = egui::Theme::Light;
+    let ctx = egui::Context::default();
+    ctx.set_theme(theme);
+    atlas.install(&ctx);
+    for focused in [true, false, true, false] {
+        let mut body = None;
+        let _ = pass(&ctx, window_focus(focused), |ui| {
+            body = ui
+                .style()
+                .text_styles
+                .get(&egui::TextStyle::Body)
+                .map(|f| f.size);
+        });
+        let cap = atlas.text_size_cap().ok_or("derived in the pass")?;
+        assert!(cap < 30000.0, "{cap}");
+        assert_eq!(body, Some(cap), "focused {focused}: the root Ui's");
+        let style = ctx.style_of(theme);
+        let size = style
+            .text_styles
+            .get(&egui::TextStyle::Body)
+            .ok_or("a Body size")?
+            .size;
+        assert_eq!(size, cap, "focused {focused}: the context's");
+    }
+    Ok(())
+}
+
+/// E9: no base style is set while the window's state stays: two passes in each state leave
+/// the context's style the same `Arc`.
+#[test]
+fn no_style_is_set_while_the_state_stays() -> TestResult {
+    let (atlas, _) = background_atlas()?;
+    let ctx = bare_context();
+    atlas.install(&ctx);
+    for focused in [false, true] {
+        let _ = pass(&ctx, window_focus(focused), |_| {});
+        let first = [egui::Theme::Dark, egui::Theme::Light].map(|t| ctx.style_of(t));
+        let _ = pass(&ctx, window_focus(focused), |_| {});
+        let second = [egui::Theme::Dark, egui::Theme::Light].map(|t| ctx.style_of(t));
+        for (a, b) in first.iter().zip(&second) {
+            assert!(Arc::ptr_eq(a, b), "focused {focused}");
+        }
+    }
+    Ok(())
+}
+
+/// E9: where a theme for an inactive window equals the active one but for its context, one
+/// compilation serves both; where they differ, each has its own.
+#[test]
+fn equal_themes_share_one_compilation() -> TestResult {
+    let [light, _, dark, _] = schemes(&NtTheme::preset(Preset::KdeBreeze));
+    let inactive = |r: &NtResolved| {
+        let mut r = r.clone();
+        r.context = r.context.clone().with_window_active(false);
+        r
+    };
+    let (light_inactive, dark_inactive) = (inactive(&light), inactive(&dark));
+    assert_ne!(light, light_inactive, "the contexts differ");
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).build()?;
+    let (patched, _) = background_atlas()?;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        assert!(std::ptr::eq(
+            atlas.scheme_in(theme, true),
+            atlas.scheme_in(theme, false)
+        ));
+        assert!(!std::ptr::eq(
+            patched.scheme_in(theme, true),
+            patched.scheme_in(theme, false)
+        ));
+    }
+    Ok(())
+}

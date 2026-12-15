@@ -117,11 +117,11 @@ impl Look {
     }
 }
 
-/// `ui`'s link look, from the installed atlas in the scheme egui is drawing; `None` without
-/// one.
+/// `ui`'s link look, from the installed atlas in the scheme egui is drawing, for the window
+/// whose pass runs; `None` without one.
 fn link_theme(ui: &egui::Ui) -> Option<Look> {
     let atlas = ThemeAtlas::from_ctx(ui.ctx())?;
-    atlas.resolved_for(ui.ctx().theme()).map(Look::of)
+    atlas.resolved(ui.ctx()).map(Look::of)
 }
 
 /// egui's `Link` in `link.*`'s colours. `ui` is read for the atlas and the scheme only.

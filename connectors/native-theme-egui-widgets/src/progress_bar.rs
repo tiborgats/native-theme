@@ -100,10 +100,9 @@ impl egui::Widget for ProgressBar {
             animate,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
-        let theme = ui.ctx().theme();
         let read = atlas
             .as_ref()
-            .and_then(|a| a.resolved_for(theme).map(Bar::of));
+            .and_then(|a| a.resolved(ui.ctx()).map(Bar::of));
         let min_width = read.and_then(|b| b.min_width);
         let still = atlas
             .as_ref()
@@ -120,7 +119,7 @@ impl egui::Widget for ProgressBar {
         // The track where its stroke is stated per side and not reduced to one outline.
         let sided = atlas
             .as_ref()
-            .and_then(|a| a.resolved_for(theme))
+            .and_then(|a| a.resolved(ui.ctx()))
             .map(|r| r.progress_bar.track(WidgetState::NONE))
             .filter(|track| {
                 reads::stroke_width_of(track).is_none()

@@ -488,8 +488,10 @@ fn atlas(
 }
 
 /// The 0.8.0 themes an install built beside its atlas, per scheme slot (light, then dark):
-/// each for an inactive window, and why its contrast is lower than asked, where it is.
+/// each for an inactive window, which the tests rebuild an atlas from (the pages read the
+/// atlas's own, `ThemeAtlas::resolved`), and why its contrast is lower than asked, where it is.
 struct Slots {
+    #[cfg(test)]
     inactive: [native_theme::ResolvedTheme; 2],
     contrast_held: [Option<ContrastHeld>; 2],
 }
@@ -530,6 +532,7 @@ impl OldAtlas {
     }
 
     /// The installed 0.8.0 theme of `theme`'s slot for an inactive window.
+    #[cfg(test)]
     pub(crate) fn inactive(&self, theme: egui::Theme) -> &native_theme::ResolvedTheme {
         let [light, dark] = &self.next.inactive;
         match theme {
@@ -538,22 +541,21 @@ impl OldAtlas {
         }
     }
 
-    /// The installed 0.8.0 theme a page on the 0.8.0 model reads: the scheme egui draws,
-    /// resolved for an inactive window while the viewport reports itself unfocused, else for
-    /// an active one.
+    /// The installed 0.8.0 theme a page on the 0.8.0 model reads: the theme the connector
+    /// draws the window whose pass runs in (`ThemeAtlas::resolved`), of the scheme egui draws
+    /// and for an inactive window while the window has no keyboard focus.
     pub(crate) fn shown(&self, ctx: &egui::Context) -> Option<&native_theme::ResolvedTheme> {
-        let theme = ctx.theme();
-        if Self::shows_inactive(ctx) {
-            Some(self.inactive(theme))
-        } else {
-            self.resolved(theme)
-        }
+        self.atlas.resolved(ctx)
     }
 
-    /// Whether [`OldAtlas::shown`] gives the inactive window's theme: while the viewport
-    /// reports itself unfocused.
+    /// Whether [`OldAtlas::shown`] gives the inactive window's theme: the installed atlas's
+    /// answer for the window whose pass runs.
     pub(crate) fn shows_inactive(ctx: &egui::Context) -> bool {
-        ctx.input(|i| i.viewport().focused) == Some(false)
+        ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+            atlas
+                .resolved(ctx)
+                .is_some_and(|r| !r.context.window_active)
+        })
     }
 
     /// Why the 0.8.0 theme of `theme`'s slot is at a lower contrast than asked, where it is.
@@ -938,6 +940,7 @@ impl App {
             atlas,
             asked,
             next: std::sync::Arc::new(Slots {
+                #[cfg(test)]
                 inactive: [light_inactive, dark_inactive],
                 contrast_held: [light_held, dark_held],
             }),

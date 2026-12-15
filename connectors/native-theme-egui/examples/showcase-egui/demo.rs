@@ -490,9 +490,8 @@ fn menu_modifier(
 ) -> Option<egui::style::StyleModifier> {
     use native_theme::WidgetState;
     use native_theme_egui::{padding_of, radius_of, stroke_color_of, stroke_width_of};
-    let theme = ui.ctx().theme();
     let atlas = crate::app::OldAtlas::from_ctx(ui.ctx())?;
-    let role_style = atlas.role_modifier(theme, role, variant);
+    let role_style = role_modifier(ui, role, variant)?;
     let r = atlas.shown(ui.ctx())?;
     let panel = &r.popover.panel;
     let (color, width, radius) = (
@@ -2229,10 +2228,8 @@ pub(crate) fn loaded_in<T>(
 /// (`Frame::total_margin`). Without an installed atlas, the scope is `ui`'s own style.
 pub(crate) fn tool_button_height(ui: &egui::Ui, size: f32, top: Option<f32>) -> f32 {
     let mut style = (**ui.style()).clone();
-    if let Some(atlas) = crate::app::OldAtlas::from_ctx(ui.ctx()) {
-        atlas
-            .role_modifier(ui.ctx().theme(), Role::Button, RoleVariant::Normal)
-            .apply(&mut style);
+    if let Some(modifier) = role_modifier(ui, Role::Button, RoleVariant::Normal) {
+        modifier.apply(&mut style);
     }
     let padding = top.unwrap_or(style.spacing.button_padding.y);
     let border = style.visuals.widgets.inactive.bg_stroke.width;

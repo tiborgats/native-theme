@@ -285,9 +285,8 @@ impl Expander {
             ui.native_set_style_with_ring(outer);
             add_body(ui)
         };
-        let theme = ui.ctx().theme();
         let read = atlas
-            .resolved_for(theme)
+            .resolved(ui.ctx())
             .map(|r| (Layout::of(r), Look::of(r), r));
         // An atlas with no theme for the scheme: the role's cell, egui's own header in it.
         let Some((layout, look, model)) = read else {

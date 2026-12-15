@@ -445,9 +445,8 @@ impl egui::Widget for RadioButton {
         let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
             return ui.add_enabled(enabled, egui::RadioButton::new(checked, text));
         };
-        let theme = ui.ctx().theme();
         let read = atlas
-            .resolved_for(theme)
+            .resolved(ui.ctx())
             .map(|r| (Look::of(r), Geometry::of(r), r));
         let Some((look, geometry, r)) = read else {
             return scope::open_faded(ui, Role::Checkbox, checked, enabled, None, |ui| {

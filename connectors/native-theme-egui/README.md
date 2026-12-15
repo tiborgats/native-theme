@@ -184,6 +184,22 @@ fn install_preset(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>>
 }
 ```
 
+### A window in the background
+
+A window without the keyboard focus (`RawInput::focused`) is drawn in the
+themes for an inactive window: before egui builds a pass's root `Ui`, the
+plugin sets the base styles of that pair, and puts the outer window's back
+after a nested immediate viewport's pass; `native_scope`, `native_set_style`,
+`native_frame`, `role_modifier(ui, ..)`, `menu_bar_modifier(ui)` and the
+widgets crate follow the same window, and `ThemeAtlas::resolved(ctx)` gives
+its theme. `ThemeAtlas::resolved_for`, `role_modifier`, `menu_bar_modifier`
+and `surface_frame`, which take an `egui::Theme`, keep meaning the active
+window. Only the atlas's own style is replaced: a style the application set or
+changed through `Context::set_style_of` or `style_mut_of` stays in both states.
+What the application wants in every state belongs in `Builder::style_patch`,
+which runs on all four styles. The focus ring keeps the active window's look,
+as no widget of a window without the focus has it.
+
 ### Window background
 
 eframe paints `App::clear_color` behind every panel, and its default is a

@@ -1322,7 +1322,7 @@ sinks   = [
   { path = "visuals.widgets.open.weak_bg_fill", leaf = "window.title_bar_background" },
   { path = "fill", surface = "window_title_bar", leaf = "window.inactive_title_bar_background" },
 ]
-note    = "one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill"
+note    = "one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's"
 
 # ---- §5.3 Buttons and selection controls — button, link, switch, checkbox, radio, segmented control
 

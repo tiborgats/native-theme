@@ -1,5 +1,5 @@
 use crate::atlas::carry_name_keys;
-use crate::plugin::{PartRings, capped, record_scope};
+use crate::plugin::{PartRings, capped, record_scope, window_active};
 use crate::style::egui_preset;
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
@@ -10,7 +10,8 @@ mod sealed {
 
 /// Role scoping and frame recipes on an [`egui::Ui`], from the atlas installed in its
 /// `Context` ([`ThemeAtlas::from_ctx`](crate::ThemeAtlas::from_ctx)), in the scheme `self.ctx().theme()` reports
-/// (`egui/src/context.rs:2158`). Every method degrades to egui's own behaviour when no atlas
+/// (`egui/src/context.rs:2158`), for the window whose pass runs, active or not
+/// ([`ThemeAtlas::resolved`](crate::ThemeAtlas::resolved)). Every method degrades to egui's own behaviour when no atlas
 /// is installed; none panics and none returns an `Option`.
 ///
 /// **Invariant, and it is not enforced by the seal:** a method name added here must exist
@@ -113,13 +114,13 @@ impl NativeThemeUiExt for egui::Ui {
         let Some(atlas) = ThemeAtlas::from_ctx(self.ctx()) else {
             return self.scope(add_contents);
         };
-        let theme = self.ctx().theme();
+        let styles = atlas.styles(self.ctx());
         let style = capped(
-            carry_name_keys(self.style(), atlas.scheme(theme).cell(role, variant)),
+            carry_name_keys(self.style(), styles.cell(role, variant)),
             atlas.text_size_cap(),
         );
         let radius = style.visuals.widgets.active.corner_radius;
-        let rings = atlas.scheme(theme).part_rings(role, variant);
+        let rings = styles.part_rings(role, variant);
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
             // A child `Ui` of this pass: no earlier record holds its id.
             record_scope(child.ctx(), child.unique_id(), radius, rings, false);
@@ -131,13 +132,13 @@ impl NativeThemeUiExt for egui::Ui {
         let Some(atlas) = ThemeAtlas::from_ctx(self.ctx()) else {
             return;
         };
-        let theme = self.ctx().theme();
+        let styles = atlas.styles(self.ctx());
         let style = capped(
-            carry_name_keys(self.style(), atlas.scheme(theme).cell(role, variant)),
+            carry_name_keys(self.style(), styles.cell(role, variant)),
             atlas.text_size_cap(),
         );
         let radius = style.visuals.widgets.active.corner_radius;
-        let rings = atlas.scheme(theme).part_rings(role, variant);
+        let rings = styles.part_rings(role, variant);
         record_scope(self.ctx(), self.unique_id(), radius, rings, true);
         self.set_style(style);
     }
@@ -159,7 +160,7 @@ impl NativeThemeUiExt for egui::Ui {
 
     fn native_frame(&self, surface: Surface) -> egui::Frame {
         match ThemeAtlas::from_ctx(self.ctx()) {
-            Some(atlas) => atlas.surface_frame(self.ctx().theme(), surface),
+            Some(atlas) => atlas.styles(self.ctx()).frame(surface),
             None => egui_preset(surface, self.style()),
         }
     }
@@ -167,8 +168,9 @@ impl NativeThemeUiExt for egui::Ui {
 
 /// `role`'s style in `variant` as an `egui::style::StyleModifier`, from the atlas installed in
 /// `ui`'s `Context` ([`ThemeAtlas::from_ctx`](crate::ThemeAtlas::from_ctx)), in the scheme
-/// `ui.ctx().theme()` reports: [`ThemeAtlas::role_modifier`](crate::ThemeAtlas::role_modifier)
-/// for a call site that holds a `Ui` and not the atlas. Feed it to the four acceptors that
+/// `ui.ctx().theme()` reports and for the window whose pass runs, active or not:
+/// [`ThemeAtlas::role_modifier`](crate::ThemeAtlas::role_modifier), which means the active
+/// window, for a call site that holds a `Ui`. Feed it to the four acceptors that
 /// method names: `Popup::style`, `MenuConfig::style`, `MenuBar::style` and
 /// `ComboBox::popup_style`.
 ///
@@ -184,15 +186,15 @@ pub fn role_modifier(
     role: Role,
     variant: RoleVariant,
 ) -> Option<egui::style::StyleModifier> {
-    let theme = ui.ctx().theme();
-    ThemeAtlas::from_ctx(ui.ctx()).map(|atlas| atlas.role_modifier(theme, role, variant))
+    let (theme, active) = (ui.ctx().theme(), window_active(ui.ctx()));
+    ThemeAtlas::from_ctx(ui.ctx()).map(|atlas| atlas.role_modifier_in(theme, active, role, variant))
 }
 
 /// A menu bar's style as an `egui::style::StyleModifier`, from the atlas installed in `ui`'s
 /// `Context` ([`ThemeAtlas::from_ctx`](crate::ThemeAtlas::from_ctx)), in the scheme
-/// `ui.ctx().theme()` reports:
-/// [`ThemeAtlas::menu_bar_modifier`](crate::ThemeAtlas::menu_bar_modifier) for a call site that
-/// holds a `Ui` and not the atlas. Feed it to `MenuBar::style`; the menus the bar opens take
+/// `ui.ctx().theme()` reports and for the window whose pass runs, active or not:
+/// [`ThemeAtlas::menu_bar_modifier`](crate::ThemeAtlas::menu_bar_modifier), which means the
+/// active window, for a call site that holds a `Ui`. Feed it to `MenuBar::style`; the menus the bar opens take
 /// [`role_modifier`] with `Role::Menu` through `MenuConfig::style`.
 ///
 /// `None` when no atlas is installed: pass `MenuBar::style` nothing, and it keeps egui's own
@@ -200,6 +202,6 @@ pub fn role_modifier(
 /// gives.
 #[must_use]
 pub fn menu_bar_modifier(ui: &egui::Ui) -> Option<egui::style::StyleModifier> {
-    let theme = ui.ctx().theme();
-    ThemeAtlas::from_ctx(ui.ctx()).map(|atlas| atlas.menu_bar_modifier(theme))
+    let (theme, active) = (ui.ctx().theme(), window_active(ui.ctx()));
+    ThemeAtlas::from_ctx(ui.ctx()).map(|atlas| atlas.menu_bar_modifier_in(theme, active))
 }

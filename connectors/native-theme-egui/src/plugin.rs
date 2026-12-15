@@ -405,11 +405,94 @@ pub(crate) fn cap_text_sizes(
         for theme in [egui::Theme::Dark, egui::Theme::Light] {
             let style = ctx.style_of(theme);
             if exceeds_cap(&style, cap) {
-                ctx.set_style_of(theme, capped(style, Some(cap)));
+                let next = capped(Arc::clone(&style), Some(cap));
+                ctx.set_style_of(theme, Arc::clone(&next));
+                if let Some(record) = base_record(ctx, theme)
+                    && Arc::ptr_eq(&record.set, &style)
+                {
+                    keep_base_record(
+                        ctx,
+                        theme,
+                        BaseRecord {
+                            set: next,
+                            ..record
+                        },
+                    );
+                }
             }
         }
     }
     cap
+}
+
+/// Whether the window whose pass runs is active: it has the keyboard focus
+/// (`RawInput::focused`, which egui copies into `InputState::raw`,
+/// `egui/src/input_state/mod.rs`). Before the first pass `InputState::raw` is
+/// `RawInput::default()`, whose `focused` is `true` (`egui/src/data/input/raw_input.rs`), so a
+/// window is active until a pass says otherwise; `InputState::focused` is `false` there instead.
+pub(crate) fn window_active(ctx: &Context) -> bool {
+    ctx.input(|i| i.raw.focused)
+}
+
+/// The base style the atlas set last for one scheme (E9): `set`, the style itself, held
+/// strongly so that `Context::style_mut_of`, which mutates through `Arc::make_mut`
+/// (`egui/src/context.rs`), copies it and an application's edit shows as another `Arc`; and
+/// `from`, the base of the pair it was made from.
+#[derive(Clone)]
+pub(crate) struct BaseRecord {
+    set: Arc<egui::Style>,
+    from: Arc<egui::Style>,
+}
+
+/// The `Context` data key of one scheme's [`BaseRecord`]. Kept in `Context` data, as the atlas
+/// is, so that `install` writes it before the plugin exists and a hook reads it without the
+/// plugin's lock.
+fn base_record_key(theme: egui::Theme) -> Id {
+    match theme {
+        egui::Theme::Dark => Id::unique("native-theme-egui/base-style/dark"),
+        egui::Theme::Light => Id::unique("native-theme-egui/base-style/light"),
+    }
+}
+
+fn base_record(ctx: &Context, theme: egui::Theme) -> Option<BaseRecord> {
+    ctx.data(|data| data.get_temp::<BaseRecord>(base_record_key(theme)))
+}
+
+fn keep_base_record(ctx: &Context, theme: egui::Theme, record: BaseRecord) {
+    ctx.data_mut(|data| data.insert_temp(base_record_key(theme), record));
+}
+
+/// Set `theme`'s base style to the base of the atlas's pair for an active window or for one
+/// that is not active, as `install` does: given the `TextStyle::Name` keys of the style it
+/// replaces (spec §7.5) and its text sizes lowered to the atlas's cap (M7-04); and record it as
+/// the atlas's own.
+pub(crate) fn set_base_style(ctx: &Context, atlas: &ThemeAtlas, theme: egui::Theme, active: bool) {
+    let from = Arc::clone(&atlas.scheme_in(theme, active).base);
+    let previous = ctx.style_of(theme);
+    let set = capped(
+        crate::atlas::carry_name_keys(&previous, &from),
+        atlas.text_size_cap(),
+    );
+    ctx.set_style_of(theme, Arc::clone(&set));
+    keep_base_record(ctx, theme, BaseRecord { set, from });
+}
+
+/// E9: each scheme's base style becomes the pair's for a window that is `active` or not,
+/// where the style the `Context` holds is still the one the atlas set last and was made from
+/// the other pair. A style the application set or changed stays; no style is set where the
+/// pair stays.
+fn follow_window(ctx: &Context, atlas: &ThemeAtlas, active: bool) {
+    for theme in [egui::Theme::Dark, egui::Theme::Light] {
+        let Some(record) = base_record(ctx, theme) else {
+            continue;
+        };
+        if Arc::ptr_eq(&record.from, &atlas.scheme_in(theme, active).base)
+            || !Arc::ptr_eq(&record.set, &ctx.style_of(theme))
+        {
+            continue;
+        }
+        set_base_style(ctx, atlas, theme, active);
+    }
 }
 
 /// [`ThemeAtlas::install`]'s lowering (M7-04), from the inputs of the pass the sizes will be
@@ -425,7 +508,7 @@ pub(crate) fn cap_text_sizes(
 pub(crate) fn cap_at_install(ctx: &Context, atlas: &ThemeAtlas) {
     let in_pass = ctx
         .with_plugin(|plugin: &mut NativeThemePlugin| {
-            plugin.passes.last().map(|&(_, side, ppp)| (side, ppp))
+            plugin.passes.last().map(|&(_, side, ppp, _)| (side, ppp))
         })
         .flatten();
     let inputs = in_pass.or_else(|| {
@@ -541,11 +624,11 @@ pub(crate) struct NativeThemePlugin {
     last_sent: egui::ViewportIdMap<egui::SystemTheme>,
     /// Per viewport whose input this plugin saw, what its focus followed.
     focus_origin: egui::ViewportIdMap<FocusOrigin>,
-    /// The `max_texture_side` and `pixels_per_point` of each pass in progress, innermost last:
-    /// an immediate viewport runs its whole pass, hooks included, inside its parent's
-    /// (`egui/src/context.rs:2799-2811`), so the cap one pass derives is put back to its
-    /// parent's when it ends (M7-04).
-    passes: Vec<(egui::ViewportId, usize, f32)>,
+    /// The `max_texture_side`, `pixels_per_point` and `RawInput::focused` of each pass in
+    /// progress, innermost last: an immediate viewport runs its whole pass, hooks included,
+    /// inside its parent's (`egui/src/context.rs:2799-2811`), so the cap one pass derives and
+    /// the pair its window's state sets are put back to its parent's when it ends (M7-04, E9).
+    passes: Vec<(egui::ViewportId, usize, f32, bool)>,
     /// Whether the viewports of the focus entries written before this plugin saw their input
     /// have joined `filled`, at the first root pass it sees.
     adopted: bool,
@@ -659,6 +742,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// keeps it, `egui/src/input_state/mod.rs:482`), and `pixels_per_point` as egui forms it,
     /// `native_pixels_per_point` (`1.0` where none is given) × `zoom_factor`
     /// (`egui/src/context.rs:451-455`).
+    ///
+    /// Last, the base styles become the pair of the window the pass is for, active where its
+    /// `RawInput::focused` holds (E9), where they are still the atlas's own.
     fn input_hook(&mut self, ctx: &Context, input: &mut egui::RawInput) {
         let atlas = ThemeAtlas::from_ctx(ctx);
         let filled = match (
@@ -696,11 +782,16 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         if let Some(stale) = self.passes.iter().position(|p| p.0 == input.viewport_id) {
             self.passes.truncate(stale);
         }
-        self.passes
-            .push((input.viewport_id, max_texture_side, pixels_per_point));
+        self.passes.push((
+            input.viewport_id,
+            max_texture_side,
+            pixels_per_point,
+            input.focused,
+        ));
         self.forget_closed_viewports(ctx, input.viewport_id);
         if let Some(atlas) = atlas {
             cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
+            follow_window(ctx, &atlas, input.focused);
         }
     }
 
@@ -764,13 +855,16 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// First, the pass ending leaves the list of passes in progress, and where it was an
     /// immediate viewport's, nested in its parent's, the parent's cap is derived again from the
     /// parent's own inputs (M7-04): a child on a monitor of fewer pixels per point derives a
-    /// larger cap, which the parent's role scopes after it in the same pass would otherwise read.
+    /// larger cap, which the parent's role scopes after it in the same pass would otherwise read;
+    /// and the base styles become the pair of the parent's window again (E9), where they are
+    /// still the atlas's own.
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
         self.passes.pop();
-        if let (Some(&(_, max_texture_side, pixels_per_point)), Some(atlas)) =
+        if let (Some(&(_, max_texture_side, pixels_per_point, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
         {
             cap_text_sizes(ctx, &atlas, max_texture_side, pixels_per_point);
+            follow_window(ctx, &atlas, focused);
         }
         let filled = &self.filled;
         let (sync, follows_os) = ctx.options(|o| {

@@ -110,15 +110,14 @@ struct Paint {
 impl egui::Widget for Spinner {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
-            let theme = ui.ctx().theme();
-            let look = Look::of(atlas.resolved_for(theme)?);
+            let look = Look::of(atlas.resolved(ui.ctx())?);
             Some(Paint {
                 diameter: scope::length(look.diameter)?,
                 stroke_width: scope::length(look.stroke_width)?,
                 colour: look.fill_color,
                 current_colour: look.text_color.unwrap_or_else(|| ui.visuals().text_color()),
                 set: atlas.icon_set(),
-                icon_theme: atlas.icon_theme(theme).map(str::to_string),
+                icon_theme: atlas.icon_theme(ui.ctx().theme()).map(str::to_string),
                 reduce_motion: atlas.accessibility().reduce_motion,
             })
         });

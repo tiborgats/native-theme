@@ -175,8 +175,7 @@ impl egui::Widget for SegmentedControl<'_> {
             backdrop,
         } = self;
         // Without an atlas, egui's own row.
-        let theme = ui.ctx().theme();
-        let read = ThemeAtlas::from_ctx(ui.ctx()).and_then(|a| a.resolved_for(theme).map(Look::of));
+        let read = ThemeAtlas::from_ctx(ui.ctx()).and_then(|a| a.resolved(ui.ctx()).map(Look::of));
         if let Some(look) = read {
             let unstated = !look.padded;
             let hover = look.hover;

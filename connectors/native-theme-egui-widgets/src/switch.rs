@@ -414,8 +414,7 @@ impl egui::Widget for Switch<'_> {
         // takes back.
         let as_one = (!enabled && ui.is_enabled()) || crate::fade::outer_fade(ui).is_some();
         let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
-            let theme = ui.ctx().theme();
-            let r = atlas.resolved_for(theme)?;
+            let r = atlas.resolved(ui.ctx())?;
             let (sw, geometry) = (Look::of(r)?, Geometry::of(r)?);
             let cap = atlas.text_size_cap();
             Some(Paint {

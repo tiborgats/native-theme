@@ -120,7 +120,6 @@ impl ComboBox {
             enabled,
             truncate,
         } = self;
-        let theme = ui.ctx().theme();
         let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
             let mut combo = egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text);
             if let Some(width) = width {
@@ -145,10 +144,10 @@ impl ComboBox {
             RoleVariant::Disabled
         };
         let popup_style =
-            popup_style.unwrap_or_else(|| atlas.role_modifier(theme, Role::ComboBox, variant));
+            popup_style.or_else(|| native_theme_egui::role_modifier(ui, Role::ComboBox, variant));
         // Where the border's stated width is not finite, egui's own padding and arrow place
         // stand.
-        let sides = atlas.resolved_for(theme).and_then(Sides::of);
+        let sides = atlas.resolved(ui.ctx()).and_then(Sides::of);
         scope::open(ui, Role::ComboBox, enabled, |ui| {
             // The border's width: the stated one, else the scope's resting outline's, the one
             // egui draws.
@@ -214,9 +213,11 @@ impl ComboBox {
             }
             .total_margin();
             let arrow = ui.spacing().icon_width;
-            let mut combo = egui::ComboBox::from_id_salt(id_salt)
-                .selected_text(selected_text.clone())
-                .popup_style(popup_style);
+            let mut combo =
+                egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text.clone());
+            if let Some(style) = popup_style {
+                combo = combo.popup_style(style);
+            }
             if let Some(width) = width {
                 combo = combo.width(width);
             }
