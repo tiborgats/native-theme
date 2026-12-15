@@ -550,6 +550,29 @@ fn a_shadow_past_the_bound_is_unmapped_or_not_drawn() {
     assert_eq!(huge.len(), 1, "the fill alone at 1e6: {}", huge.len());
 }
 
+/// Two layers of blur 0.1 are `Unmapped` on corners of radius 25, whose
+/// tables take more than the bound, and drawn on square corners.
+#[test]
+fn a_shadows_bound_counts_the_stated_corners() {
+    let layer = |offset_y: f32| ShadowLayer {
+        offset_x: 0.0,
+        offset_y,
+        blur: 0.1,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    };
+    let mut part = PartStyle::default();
+    part.shadows = Some(Arc::from([layer(1.0), layer(2.0)]));
+    part.stated = PartStated::SHADOWS | PartStated::CORNERS;
+    assert!(Look::of(&part, "card.container", None).is_ok());
+    part.corners = Corners::uniform(25.0);
+    assert_eq!(
+        Look::of(&part, "card.container", None).err(),
+        Some(Unmapped("card.container"))
+    );
+}
+
 /// A part box wholly outside the viewport, its shadow's reach included,
 /// draws nothing; one whose shadow alone reaches into it draws.
 #[test]

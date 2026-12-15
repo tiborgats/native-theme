@@ -577,6 +577,28 @@ fn no_edge_floors_short_at_one_point_three() {
     assert!(short > 0, "no noise left to round away");
 }
 
+/// Two layers of blur 0.1 on corners of radius 25: with square corners
+/// they would fit the bound, but the corners' tables take more, so
+/// [`fits`] with the stated radii refuses them, as drawing them on a box
+/// that holds those corners does.
+#[test]
+fn fits_counts_the_stated_radii() {
+    let layers = [
+        black(0.0, 1.0, 0.1, 0.0, 0.3),
+        black(0.0, 2.0, 0.1, 0.0, 0.3),
+    ];
+    assert!(fits(&layers, [0.0; 4]));
+    assert!(!fits(&layers, [25.0; 4]));
+    let part = Shape {
+        left: 10.0,
+        top: 10.0,
+        right: 70.0,
+        bottom: 70.0,
+        radii: [25.0; 4],
+    };
+    assert_eq!(draw(&part, &layers, None, |_| {}), Err(TooLarge));
+}
+
 /// A shadow whose cells exceed the cache's bound is not drawn and nothing
 /// is kept: a blur of 2000 and of 1e9 and an offset of 1e9 at scale 1,
 /// which [`fits`] refuses too, and KDE's popover (K11) at scale 1e6.
@@ -594,7 +616,7 @@ fn a_shadow_past_the_bound_is_not_drawn() {
         black(0.0, 4.0, 1e9, 0.0, 0.3),
         black(1e9, 4.0, 4.2, 0.0, 0.3),
     ] {
-        assert!(!fits(&[layer]), "{layer:?}");
+        assert!(!fits(&[layer], part.radii), "{layer:?}");
         let before = entries();
         let mut emitted = 0;
         assert_eq!(draw(&part, &[layer], None, |_| emitted += 1), Err(TooLarge));
@@ -602,9 +624,11 @@ fn a_shadow_past_the_bound_is_not_drawn() {
     }
     let k11 = kde_cases()
         .into_iter()
-        .find(|case| case.name.starts_with("K11"))
-        .map(|case| case.layers);
-    assert!(k11.as_ref().is_some_and(|layers| fits(layers)));
+        .find(|case| case.name.starts_with("K11"));
+    assert!(
+        k11.as_ref()
+            .is_some_and(|case| fits(&case.layers, [case.radius; 4]))
+    );
     let Some(k11) = k11 else { return };
     let (huge, layers) = physical(
         &Case {
@@ -612,7 +636,7 @@ fn a_shadow_past_the_bound_is_not_drawn() {
             width: 300.0,
             height: 200.0,
             radius: 5.0,
-            layers: k11,
+            layers: k11.layers,
         },
         (24.0, 24.0),
         (300.0, 200.0),
@@ -624,7 +648,7 @@ fn a_shadow_past_the_bound_is_not_drawn() {
     let (mut fitting, mut over) = (0.0_f64, 2000.0_f64);
     while over - fitting > 0.5 {
         let blur = (fitting + over) / 2.0;
-        if fits(&[black(0.0, 0.0, blur, 0.0, 0.3)]) {
+        if fits(&[black(0.0, 0.0, blur, 0.0, 0.3)], [0.0; 4]) {
             fitting = blur;
         } else {
             over = blur;
@@ -635,13 +659,14 @@ fn a_shadow_past_the_bound_is_not_drawn() {
         let largest = (4..=40)
             .map(|quarter| f64::from(quarter) / 4.0)
             .take_while(|&scale| {
-                let (_, layers) = physical(&case, (0.0, 0.0), (1.0, 1.0), scale);
-                fits(&layers)
+                let (part, layers) = physical(&case, (0.0, 0.0), (1.0, 1.0), scale);
+                fits(&layers, part.radii)
             })
             .last();
         println!("{} fits up to scale {largest:?}", case.name);
     }
-    assert!(fits(&kde_cases()[1].layers), "K6 fits at scale 1");
+    let k6 = &kde_cases()[1];
+    assert!(fits(&k6.layers, [k6.radius; 4]), "K6 fits at scale 1");
 }
 
 /// The pixels of the bottom edge's row of KDE's menu (K1) off the grid at

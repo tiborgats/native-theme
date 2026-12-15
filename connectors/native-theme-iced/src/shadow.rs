@@ -195,20 +195,30 @@ pub(crate) fn draw(
     Ok(())
 }
 
-/// Whether the shadows `layers` of a box with square corners fit
+/// Whether the shadows `layers` of a box with corners of `radii` fit
 /// [`CACHE_BOUND`] at any size of the box: the canvas of the least box
-/// whose strips are one pixel long, which a larger box lays out and a
-/// smaller one does not outgrow.
-pub(crate) fn fits(layers: &[Layer]) -> bool {
-    let Some([cl, ct, cr, cb]) = cut_edges([0.0; 4], [0.0; 4], layers) else {
+/// whose strips are one pixel long, with its corners' tables, which a
+/// larger box lays out and a smaller one does not outgrow. An infinite
+/// radius, a pill's, is half the least square box's shorter side, as a
+/// box holds it; a larger pill takes larger tables, and one past the bound
+/// is not drawn ([`draw`]).
+pub(crate) fn fits(layers: &[Layer], radii: [f64; 4]) -> bool {
+    let pill = radii.iter().any(|r| r.is_infinite());
+    let cut = if pill { [0.0; 4] } else { radii };
+    let Some([cl, ct, cr, cb]) = cut_edges([0.0; 4], cut, layers) else {
         return false;
     };
+    let (right, bottom) = (cl.ceil() + 1.0 - cr.floor(), ct.ceil() + 1.0 - cb.floor());
     let least = Shape {
         left: 0.0,
         top: 0.0,
-        right: cl.ceil() + 1.0 - cr.floor(),
-        bottom: ct.ceil() + 1.0 - cb.floor(),
-        radii: [0.0; 4],
+        right,
+        bottom,
+        radii: if pill {
+            [right.min(bottom) / 2.0; 4]
+        } else {
+            radii
+        },
     };
     grid_bytes(&least, layers) <= CACHE_BOUND as f64
 }

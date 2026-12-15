@@ -12,7 +12,7 @@ use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size,
     Theme, Vector, mouse, overlay, renderer,
 };
-use native_theme::{Paint, PartStated, PartStyle, ShadowLayer, Stroke, TextStyle};
+use native_theme::{CornerRadius, Paint, PartStated, PartStyle, ShadowLayer, Stroke, TextStyle};
 
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::shadow::{self, Cells, Shape};
@@ -196,13 +196,23 @@ impl Look {
 ///
 /// [`Unmapped`] at `home` where a layer is not one the painter draws: a
 /// number not finite, a negative blur, a colour channel outside 0 to 1;
-/// or where the layers' cells would take more than the shadow cache's
-/// bound (8 MiB) at scale 1 at some size of the box, whose corners the
-/// drawn box's size bounds ([`shadow::fits`]).
+/// or where the layers' cells, with the tables of the corners the part
+/// states, would take more than the shadow cache's bound (8 MiB) at scale
+/// 1 at some size of the box ([`shadow::fits`]); a radius of a kind iced
+/// has no form for.
 pub(crate) fn shadows_of(part: &PartStyle, home: &'static str) -> Mapped<Arc<[ShadowLayer]>> {
     match &part.shadows {
         Some(layers) if part.stated.contains(PartStated::SHADOWS) => {
-            if layers.iter().all(drawable) && shadow::fits(&physical_layers(layers, 1.0)) {
+            let radii = if !part.stated.contains(PartStated::CORNERS) {
+                [0.0; 4]
+            } else if part.corners.radius == CornerRadius::Pill {
+                [f64::INFINITY; 4]
+            } else {
+                let r = corner_radii(&part.corners, home)?;
+                [r.top_left, r.top_right, r.bottom_right, r.bottom_left]
+                    .map(|r| f64::from(r.max(0.0)))
+            };
+            if layers.iter().all(drawable) && shadow::fits(&physical_layers(layers, 1.0), radii) {
                 Ok(Arc::clone(layers))
             } else {
                 Err(Unmapped(home))
