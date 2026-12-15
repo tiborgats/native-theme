@@ -188,8 +188,8 @@ impl Inspector {
             )
             // A claim's value is the ThemeColor field it names, and upstream
             // paints many widgets from `Theme::tokens` instead, which a theme
-            // can set apart from its fields (theme/schema.rs:1032, and the
-            // test at :1339 asserting a pair that differs). Said only before
+            // can set apart from its fields (theme/schema.rs:1036, and the
+            // test at :1370 asserting a pair that differs). Said only before
             // the connector's `apply` has run, while gpui-component's own
             // theme is up.
             .when(cx.native_theme().is_none(), |tab| {
@@ -337,9 +337,9 @@ pub(crate) const GPUI_FAST_FALLBACK_STACK: [&str; 10] = [
 /// (`TextSystem::resolve_font`: gpui-pre 0.3.12 `src/text_system.rs:351-358` and `:569-629`, over
 /// the stack of `:261-272`; gpui-fast 0.1.15 `src/text_system.rs:353-355`, over `:262-273`, and
 /// `src/fast/text.rs:1085-1155`), read back from the face's id (`TextSystem::get_font_for_id`,
-/// gpui-pre `src/text_system.rs:335-343`, gpui-fast `:337-345`). It caches a family it finds a
+/// gpui `src/text_system.rs:338-346`, gpui-fast `:405-413`). It caches a family it finds a
 /// face of as `CachedFont::Direct` and one it finds none of as `Fallback`, holding the id of the
-/// stack family drawn, itself `Direct` (gpui-pre `:244-248`, gpui-fast `:245-249`, there with the
+/// stack family drawn, itself `Direct` (gpui `:247-251`, gpui-fast `:313-317`, there with the
 /// features asked for); `get_font_for_id` reads `Direct` alone. The platform text systems give a
 /// face an id of its own per family asked for (gpui-pre-wgpu 0.3.12, gpui-fast-wgpu 0.1.15
 /// `src/cosmic_text_system.rs:44-47`, `:400-443`; gpui-pre-apple `src/text_system.rs:382`,
@@ -355,17 +355,17 @@ impl DrawnFamilies {
     /// asked once. It is asked only where it lists a family of gpui's
     /// fallback stack ([`GPUI_FALLBACK_STACK`], each by the family its
     /// platform loads for it, `gpui::font_name_with_fallbacks`), in
-    /// `TextSystem::all_font_names` (gpui-pre `:290-295`, gpui-fast
-    /// `:291-296`); elsewhere the answer is `None`, so the test platform's
+    /// `TextSystem::all_font_names` (gpui `:293-298`, gpui-fast
+    /// `:359-364`); elsewhere the answer is `None`, so the test platform's
     /// `NoopTextSystem`, which lists none and resolves every family to one
-    /// face (gpui-pre `src/platform.rs:1601-1607`), is not asked.
+    /// face (gpui `src/platform.rs:1724-1730`), is not asked.
     /// `resolve_font` panics where its text system finds no face of the
-    /// family asked for nor of any stack family (gpui-pre
-    /// `src/text_system.rs:626-633`, gpui-fast `:623-630`, reached from `src/fast/text.rs:1182`),
+    /// family asked for nor of any stack family (gpui
+    /// `src/text_system.rs:629-636`, gpui-fast `:691-698`, reached from `src/fast/text.rs:1227`),
     /// so the one case where this call panics is a family the text system
     /// finds no face of where every stack family it lists has no face it
     /// loads; there gpui's own layout of text in that family panics too,
-    /// through the same call (gpui-pre `src/text_system.rs:875`, `:1002`).
+    /// through the same call (gpui `src/text_system.rs:875`, `:1002`).
     pub(crate) fn of(asked: impl IntoIterator<Item = SharedString>, cx: &gpui::App) -> Self {
         let text_system = cx.text_system();
         let names = text_system.all_font_names();

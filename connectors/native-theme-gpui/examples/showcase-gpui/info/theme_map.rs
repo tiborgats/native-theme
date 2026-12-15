@@ -182,7 +182,7 @@ pub fn row(t: &Theme, token: ThemeToken) -> Row {
                 "native-theme-gpui/colors.rs:595",
             ),
             |i| {
-                i.config("model", "colors.shadow").config("derived", "transparent black where reduced transparency is asked for: upstream's own colour for no overlay (dialog/dialog.rs:335-337), so no scrim is drawn; else colors.shadow's hue, saturation and lightness at an alpha of 0.5 in dark mode and 0.4 in light (native-theme-gpui/colors.rs, assign_misc)")
+                i.config("model", "colors.shadow").config("derived", "transparent black where reduced transparency is asked for: upstream's own colour for no overlay (dialog/dialog.rs:373-375), so no scrim is drawn; else colors.shadow's hue, saturation and lightness at an alpha of 0.5 in dark mode and 0.4 in light (native-theme-gpui/colors.rs, assign_misc)")
             },
         ),
         ThemeToken::Primary => (

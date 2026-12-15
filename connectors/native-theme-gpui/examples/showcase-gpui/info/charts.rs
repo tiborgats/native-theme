@@ -197,8 +197,8 @@ pub fn area_chart(t: &Theme) -> WidgetInfo {
     let info = WidgetInfo::new("AreaChart")
         .color(claim("line", "chart_3", t.chart_3, "showcase"))
         // The showcase asks for the series colour at AREA_FILL_OPACITY, and
-        // upstream paints the fill as given (gpui-base/plot/shape/area.rs:193,
-        // 224).
+        // upstream paints the fill as given (gpui-base/plot/shape/area.rs:192,
+        // 204).
         .color(claim(
             "fill, faded",
             "chart_3",
@@ -302,8 +302,8 @@ pub fn pie_chart(t: &Theme) -> WidgetInfo {
 /// `chart_bearish` by its own open and close.
 pub fn candlestick_chart(t: &Theme) -> WidgetInfo {
     // Upstream's rule: a candle is bullish only where it closes above its
-    // open (chart/candlestick_chart.rs:368, inside the draw-in reveal,
-    // :340-342).
+    // open (chart/candlestick_chart.rs:422, inside the draw-in reveal,
+    // :394-396).
     let days = |bullish: bool| -> String {
         let days: Vec<&str> = SAMPLE_OHLC
             .iter()
@@ -414,7 +414,7 @@ pub fn radar_chart(t: &Theme) -> WidgetInfo {
             "gpui-component/chart/radar_chart.rs:674",
         ))
         // The halo is the dot's fill, the series colour, at 20%
-        // (gpui-component/plot/tooltip.rs:264).
+        // (gpui-component/plot/tooltip.rs:265).
         .color(claim(
             "first series' hover halo, faded",
             "chart_1",

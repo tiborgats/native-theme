@@ -277,7 +277,7 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> Wid
             t.popover_foreground,
             "gpui-component/styled.rs:193",
         ))
-        // POPOVER_RING_INK, a literal 0.1 (styled.rs:28).
+        // POPOVER_RING_INK, a literal 0.1 (styled.rs:30).
         .color(claim(
             "edge ring, at 10%",
             "foreground",

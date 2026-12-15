@@ -19,7 +19,7 @@ use crate::support::{ChromeIcon, drawn_state_fill};
 /// Its geometry line is recorded by `native_info` where `demo::title_bar`
 /// applies the builder.
 pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
-    // macOS draws no window controls of upstream's (title_bar.rs:269-271).
+    // macOS draws no window controls of upstream's (title_bar.rs:367-369).
     let info = title_bar_colours(t, cfg!(not(target_os = "macos")), inactive);
     let info = if cfg!(target_os = "macos") {
         info
@@ -64,7 +64,7 @@ pub fn title_bar(t: &Theme, label: &str, inactive: bool) -> WidgetInfo {
 /// builder.
 pub fn title_bar_sample(t: &Theme, label: &str) -> WidgetInfo {
     // Upstream draws its controls on Windows in any window, on Linux only in
-    // a client-decorated one, and on macOS never (title_bar.rs:269-285).
+    // a client-decorated one, and on macOS never (title_bar.rs:367-383).
     let info = title_bar_colours(t, cfg!(target_os = "windows"), false);
     let info = if cfg!(target_os = "windows") {
         info.not_themeable(
@@ -99,7 +99,7 @@ pub fn title_bar_sample(t: &Theme, label: &str) -> WidgetInfo {
 /// Why the Layout page shows a `TitleBar` sample, on the platform `os` names
 /// (`std::env::consts::OS`): the window's frame is drawn for it, by the
 /// system on macOS and Windows, which report nothing but server-side
-/// decorations (gpui-pre platform.rs, `PlatformWindow::window_decorations`),
+/// decorations (gpui platform.rs, `PlatformWindow::window_decorations`),
 /// and by the window manager on Linux, which may leave it to the
 /// application instead.
 pub fn sample_window(os: &str) -> String {
@@ -774,7 +774,7 @@ pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         t.popover,
         "gpui-component/styled.rs:192",
     ))
-    // POPOVER_RING_INK, a literal 0.1 (styled.rs:28).
+    // POPOVER_RING_INK, a literal 0.1 (styled.rs:30).
     .color(claim(
         "menu edge ring, at 10%",
         "foreground",
@@ -1176,7 +1176,7 @@ fn underline_tab_bar(t: &Theme, variant: &'static str, native: Option<&NtTheme>)
         )
         .not_themeable(
             "fill",
-            "none, on the bar or on a tab: an Underline bar is transparent, and marks the active tab with its sliding indicator, a 2px primary bar under the tab (tab/tab_bar.rs:287-294). The active tab's own 2px primary bottom border (tab/tab.rs:311-320) is transparent once the indicator is drawn (tab/tab.rs:847-852). tab_active and tab_bar are the Tab variant's (tab/tab_bar.rs, TabBar::render; tab/tab.rs, TabVariant::selected)",
+            "none, on the bar or on a tab: an Underline bar is transparent, and marks the active tab with its sliding indicator, a 2px primary bar under the tab (tab/tab_bar.rs:307-314). The active tab's own 2px primary bottom border (tab/tab.rs:311-320) is transparent once the indicator is drawn (tab/tab.rs:856-861). tab_active and tab_bar are the Tab variant's (tab/tab_bar.rs, TabBar::render; tab/tab.rs, TabVariant::selected)",
         )
         .not_themeable(
             "corners",
@@ -1344,7 +1344,7 @@ pub(super) fn ghost_colours(t: &Theme, content: GhostContent) -> Vec<ColorClaim>
 }
 
 /// What a Ghost Button is filled with while hovered: accent, at half alpha
-/// in dark mode (button/button.rs:1259-1265).
+/// in dark mode (button/button.rs:1296-1302).
 fn ghost_hover(t: &Theme) -> ColorClaim {
     if t.is_dark() {
         claim(
@@ -1367,7 +1367,7 @@ fn ghost_hover(t: &Theme) -> ColorClaim {
 /// every widget styled like one: the window background in light mode, and in
 /// dark mode an Oklab mix of 30% input and 70% transparent -- `mix_oklab`'s
 /// factor is the first colour's share (theme/color.rs:44-49) -- read at
-/// theme/mod.rs:493-498. The swatch is that mix, not input at full strength.
+/// theme/mod.rs:514-519. The swatch is that mix, not input at full strength.
 pub(super) fn input_background(t: &Theme) -> ColorClaim {
     if t.is_dark() {
         claim(
@@ -1609,13 +1609,13 @@ fn action_tooltip(
         Some(delay) => info.config(
             "tooltip delay",
             format!(
-                "timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through the Button, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/mapping.rs, tooltip_show_delay; gpui-pre/elements/div.rs, tooltip_show_delay)",
+                "timings.tooltip_show_ms, {}ms: gpui's own tooltip, set on an element rather than through the Button, which the showcase gives the theme's delay through the element's own tooltip_show_delay (native-theme-gpui/mapping.rs, tooltip_show_delay; gpui/elements/div.rs, tooltip_show_delay)",
                 delay.as_millis()
             ),
         ),
         None => info.not_themeable(
             "tooltip delay",
-            "500ms: gpui's own tooltip, set on an element rather than through the Button, so it waits gpui's default (gpui-pre/elements/div.rs, DEFAULT_TOOLTIP_SHOW_DELAY) unless the element's own tooltip_show_delay sets another (gpui-pre/elements/div.rs, tooltip_show_delay), which the showcase sets to the theme's timings.tooltip_show_ms where the theme states one; this one states none, or no native theme is installed",
+            "500ms: gpui's own tooltip, set on an element rather than through the Button, so it waits gpui's default (gpui/elements/div.rs, DEFAULT_TOOLTIP_SHOW_DELAY) unless the element's own tooltip_show_delay sets another (gpui/elements/div.rs, tooltip_show_delay), which the showcase sets to the theme's timings.tooltip_show_ms where the theme states one; this one states none, or no native theme is installed",
         ),
     }
 }
@@ -1650,7 +1650,7 @@ pub(crate) fn chrome_icon_note(icon: &ChromeIcon, set: &str, absent: &str) -> St
             "gpui-component's own {name}: its built-in icons are the icon theme the theme settings' Icon theme Select chose"
         ),
         ChromeIcon::Loaded(name, _) => format!(
-            "{set}'s icon for {name}, the icon theme the theme settings' Icon theme Select chose. It is drawn as every Icon is, as a mask in its widget's text colour (gpui-pre/window.rs, Window::paint_svg), which carries an icon of one colour"
+            "{set}'s icon for {name}, the icon theme the theme settings' Icon theme Select chose. It is drawn as every Icon is, as a mask in its widget's text colour (gpui/window.rs, Window::paint_svg), which carries an icon of one colour"
         ),
         ChromeIcon::Raster(name, _) => format!(
             "{set}'s icon for {name}, the icon theme the theme settings' Icon theme Select chose. {set} gives it as pixels, or as an SVG in several colours, which a mask of one colour cannot show (native-theme-gpui/icons.rs, mask_drawable), so it is drawn as the Icons page draws it, as an image (gpui::img), {RASTER_ICON_COLOUR}"
@@ -1703,7 +1703,7 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
         )
         .not_themeable(
             "item gap",
-            "gap_2, 0.5rem, between the items of each region, on the region elements the refinement does not reach (status_bar.rs:84); the middle region opens with one item, the side-panel toggle and the environment text, which demo::status_bar spaces by layout.widget_gap, none where it is unstated",
+            "gap_2, 0.5rem, between the items of each region, on the region elements the refinement does not reach (status_bar.rs:86-92); the middle region opens with one item, the side-panel toggle and the environment text, which demo::status_bar spaces by layout.widget_gap, none where it is unstated",
         );
     // Where the theme states it, demo::status_bar draws the top edge
     // status_bar.bar.stroke.width thick, over upstream's border_t_1, and
@@ -1964,7 +1964,7 @@ pub(super) fn dialog_surface(
     )
     .not_themeable(
         "placement",
-        "anchored at its top a tenth of the viewport's height down, 16px lower for each dialog open beneath it, and moved up to gpui-component's lg spacing from the edge where it is too tall to fit there: upstream's default where the caller sets no Dialog::margin_top, and the showcase sets none (dialog/dialog.rs, Dialog::render, lines 662-675). Dialog::centered centres it instead (dialog/dialog.rs, Dialog::centered), but native-theme states no placement, so the showcase keeps the default; docs/todo.md plans the field under Dialog: the platform's vertical placement",
+        "anchored at its top a tenth of the viewport's height down, 16px lower for each dialog open beneath it, and moved up to gpui-component's lg spacing from the edge where it is too tall to fit there: upstream's default where the caller sets no Dialog::margin_top, and the showcase sets none (dialog/dialog.rs, Dialog::render, lines 709-722). Dialog::centered centres it instead (dialog/dialog.rs, Dialog::centered), but native-theme states no placement, so the showcase keeps the default; docs/todo.md plans the field under Dialog: the platform's vertical placement",
     )
     .not_themeable(
         "animation",
@@ -1980,11 +1980,11 @@ pub(super) fn dialog_surface(
         "unreported",
         if close_button {
             format!(
-                "the surface's padding and its close button show no info of their own: upstream builds the surface, and the button on it, around what the showcase passes in, with no hook for an element of the caller's (dialog/dialog.rs, Dialog::render, lines 775-862), so only {reported} report"
+                "the surface's padding and its close button show no info of their own: upstream builds the surface, and the button on it, around what the showcase passes in, with no hook for an element of the caller's (dialog/dialog.rs, Dialog::render, lines 835-934), so only {reported} report"
             )
         } else {
             format!(
-                "the surface's padding shows no info of its own: upstream builds the surface around what the showcase passes in, with no hook for an element of the caller's (dialog/dialog.rs, Dialog::render, lines 775-862), so only {reported} report"
+                "the surface's padding shows no info of its own: upstream builds the surface around what the showcase passes in, with no hook for an element of the caller's (dialog/dialog.rs, Dialog::render, lines 835-934), so only {reported} report"
             )
         },
     )
@@ -2182,7 +2182,7 @@ pub(super) fn sheet_surface(
     .not_themeable(
         "animation",
         if reduce_motion {
-            "none: reduced motion is on, so the Sheet appears in place at once, where it would slide in over 0.15s, a literal, not the theme's motion tokens (gpui-component/sheet.rs, Sheet::render; gpui-pre/elements/animation.rs, AnimationExt)"
+            "none: reduced motion is on, so the Sheet appears in place at once, where it would slide in over 0.15s, a literal, not the theme's motion tokens (gpui-component/sheet.rs, Sheet::render; gpui/elements/animation.rs, AnimationExt)"
         } else {
             "a 0.15s literal slide, not the theme's motion tokens (gpui-component/sheet.rs, Sheet)"
         },
@@ -2190,7 +2190,7 @@ pub(super) fn sheet_surface(
     .instance(
         "unreported",
         format!(
-            "only the title reports the Sheet: upstream builds the surface, its title row, padding and close button around what the showcase passes in, with no hook for an element of the caller's (gpui-component/sheet.rs, Sheet::render, lines 175-254), so {rest} shows no info"
+            "only the title reports the Sheet: upstream builds the surface, its title row, padding and close button around what the showcase passes in, with no hook for an element of the caller's (gpui-component/sheet.rs, Sheet::render, lines 205-301), so {rest} shows no info"
         ),
     )
 }
@@ -2453,7 +2453,7 @@ pub fn theme_error_alert(t: &Theme, icon: &ChromeIcon, set: &str) -> WidgetInfo 
             chrome_icon_note(
                 icon,
                 set,
-                "an Alert always holds an Icon (alert.rs, Alert), so the showcase hands it an empty one, sized to nothing and invisible, which gpui never paints (gpui-pre/elements/div.rs, Interactivity::paint); the message keeps the gap an icon would have beside it",
+                "an Alert always holds an Icon (alert.rs, Alert), so the showcase hands it an empty one, sized to nothing and invisible, which gpui never paints (gpui/elements/div.rs, Interactivity::paint); the message keeps the gap an icon would have beside it",
             ),
         )
 }

@@ -603,7 +603,7 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 /// strip of the installed 0.8.0 theme free only while it overflows the area;
 /// none where the theme states no scroll bar the builder can take, as
 /// upstream's `Scrollable` keeps none (0.8.0 spec §10, rule 0). gpui-base hides the bar while the
-/// content fits (gpui-base src/scrollbar.rs:1422-1425), and the platform's
+/// content fits (gpui-base src/scrollbar.rs:1495-1498), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks
 /// the view for another frame.
@@ -1260,7 +1260,7 @@ impl SampleTableDelegate {
             }
             TableEvent::RightClickedRow(row) => self.right_clicked_row = *row,
             // A right-clicked cell clears the right-clicked row (table/
-            // state.rs:885). Only a `cell_selectable` table emits it.
+            // state.rs:1205). Only a `cell_selectable` table emits it.
             TableEvent::RightClickedCell(..) => self.right_clicked_row = None,
             _ => {}
         }
@@ -1350,7 +1350,7 @@ impl TableDelegate for SampleTableDelegate {
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
         // `demo::data_table` stripes the table, which shades its odd rows
-        // (table/state.rs:2414).
+        // (table/state.rs:3059).
         let striped = !row_ix.is_multiple_of(2);
         let (row, cells) = match self.rows.get(row_ix) {
             Some(cells) => (
@@ -1382,7 +1382,7 @@ impl TableDelegate for SampleTableDelegate {
             .cloned()
             .unwrap_or_default();
         // Plain text, not a Label: `Label::render` paints foreground and
-        // this showcase's text_sm on its own element (label.rs:213), over what
+        // this showcase's text_sm on its own element (label.rs:244), over what
         // the table gives the row.
         text
     }

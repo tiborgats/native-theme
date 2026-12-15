@@ -150,7 +150,7 @@ use crate::{
 /// `IconSource`), or an SVG in several colours, which it would draw as a
 /// mask of one colour: for a widget that takes an `Icon` and nothing else
 /// (`ChromeIcon::svg_only`). An SVG is drawn as every `Icon` is, as a mask in
-/// the colour its widget gives it (gpui-pre window.rs, `Window::paint_svg`).
+/// the colour its widget gives it (gpui window.rs, `Window::paint_svg`).
 /// A part: the helper that places it reports.
 fn chrome_icon(drawn: &ChromeIcon, icon: &IconName) -> Option<Icon> {
     match drawn {
@@ -359,7 +359,7 @@ pub(crate) fn title_bar(
 ) -> Stateful<Div> {
     let label: SharedString = label.into();
     // After `native_theme_gpui::geometry::title_bar`: the inactive window's fill and
-    // text, over upstream's gradient (title_bar.rs:359-363), from the theme
+    // text, over upstream's gradient (title_bar.rs:518-525), from the theme
     // resolved for an inactive window; upstream's where it leaves one
     // unmapped (0.8.0 spec §10, rule 0).
     let inactive = (!active)
@@ -385,11 +385,11 @@ pub(crate) fn title_bar(
     };
     let bar = refined(bar, applied)
         // Linux only: upstream drops the handler on every other platform
-        // (title_bar.rs:97-106). On Windows the OS acts on the X itself; macOS
+        // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
         .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
         // Plain text, not a Label: `Label::render` sets `foreground` on its own
-        // element (label.rs:213), which would hide the title-bar font's colour
+        // element (label.rs:244), which would hide the title-bar font's colour
         // `native_theme_gpui::geometry::title_bar` just gave the bar.
         .child(label)
         .when(cfg!(not(target_os = "macos")), |bar| {
@@ -400,8 +400,8 @@ pub(crate) fn title_bar(
 
 /// A menu title's side and top/bottom padding where neither
 /// `menu_bar.item(NONE)` nor `menu.item(NONE)` states the side's padding: upstream's for a title of its `AppMenuBar`, a Small
-/// compact Button (button/button.rs:725-727, `px_1p5`) given `py_0p5`
-/// (menu/app_menu_bar.rs:276).
+/// compact Button (button/button.rs:754-757, `px_1p5`) given `py_0p5`
+/// (menu/app_menu_bar.rs:279).
 const MENU_TITLE_PADDING_X: Rems = rems(0.375);
 const MENU_TITLE_PADDING_Y: Rems = rems(0.125);
 
@@ -426,7 +426,7 @@ const MENU_POPUP_MIN_WIDTH: Rems = rems(8.);
 const MENU_SHORTCUT_GAP: Rems = rems(0.75);
 
 /// A menu separator's thickness without a native theme: upstream's
-/// `PopupMenu` separator (menu/popup_menu.rs:1401, `border_b(px(2.))`).
+/// `PopupMenu` separator (menu/popup_menu.rs:1442, `border_b(px(2.))`).
 /// With one, it is `separator.thickness`.
 const MENU_SEPARATOR: Pixels = px(2.);
 
@@ -713,7 +713,7 @@ impl MenuLook {
     /// padding is stated, `MENU_ROW_HEIGHT` tall.
     pub(crate) fn row(&self, lit: bool) -> Div {
         // The shortcut is the plain text of a Kbd without its appearance
-        // (kbd.rs:247-249), which takes the row's font and line box.
+        // (kbd.rs:275-278), which takes the row's font and line box.
         let row = match &self.item {
             Some(item) => h_flex().refine_style(item),
             None => h_flex().text_sm(),
@@ -1327,7 +1327,7 @@ pub(crate) fn menu_bar(
 /// click zooms it (title_bar.rs, RenderOnce for TitleBar), and on Windows the
 /// OS hit-tests its controls as the window's own (title_bar.rs,
 /// ControlIcon::render). So a box laid over the sample takes the pointer,
-/// which leaves every hitbox under it out of the hit test (gpui-pre
+/// which leaves every hitbox under it out of the hit test (gpui
 /// window.rs, `HitboxBehavior::BlockMouse`), and the box carries the bar's
 /// info.
 pub(crate) fn title_bar_sample(
@@ -1479,10 +1479,10 @@ pub(crate) fn status_bar(
     // The item opens the middle region, before an empty box that fills the
     // rest of it, so its edges are where the two ends stop. Upstream's left
     // and right regions both start at their content's width and both shrink,
-    // `overflow_hidden` (status_bar.rs:84) with gpui's flex-shrink 1
-    // (gpui-pre style.rs:802), each by its share of what the bar lacks, so an
+    // `overflow_hidden` (status_bar.rs:89) with gpui's flex-shrink 1
+    // (gpui style.rs:802), each by its share of what the bar lacks, so an
     // environment wider than the bar would cut the shown title short too; the
-    // middle region, `flex_1` (status_bar.rs:100), starts at none and takes
+    // middle region, `flex_1` (status_bar.rs:109), starts at none and takes
     // what the right one leaves it. There the environment shrinks alone: it
     // is cut short with an ellipsis (`truncate`), the toggle keeps its width,
     // and the bar's info carries the whole text. With no left region the
@@ -1682,7 +1682,7 @@ pub(crate) struct ToolbarButton<'a> {
 ///
 /// The icon is the Button's child, not its `icon`: `Button::icon` resizes
 /// whatever it is given to a size derived from the Button's own
-/// (button/button.rs:638-641, 789-794), and the size an `Icon` is given last
+/// (button/button.rs:695-698, 868-873), and the size an `Icon` is given last
 /// wins over its style (icon.rs:229-235).
 pub(crate) fn toolbar_button(
     ui: &Entity<InfoRegistry>,
@@ -1868,7 +1868,7 @@ fn toolbar_item(ui: &Entity<InfoRegistry>, cx: &App, set: &str, item: ToolItem) 
 
 /// The installed 0.8.0 theme's `timings.tooltip_show_ms`, for GPUI's own
 /// `.tooltip()` on an element, which waits GPUI's 500 ms unless the element
-/// is given another (gpui-pre `elements/div.rs:53, 1755`); `None` where the
+/// is given another (gpui `elements/div.rs:52, 1754`); `None` where the
 /// theme states none or before `native_theme_gpui::apply` ran.
 pub(crate) fn tooltip_delay(cx: &App) -> Option<Duration> {
     value(cx, native_theme_gpui::tooltip_show_delay).flatten()
@@ -2129,7 +2129,7 @@ pub(crate) fn theme_settings<const N: usize>(
 /// `sidebar.item_label(NONE)` ([`text_in`]) where it gives a font gpui
 /// can letter it in, else `text_sm`, in the colour the side panel sets. Not
 /// a `Label`: `Label::render` paints `foreground` on its own element
-/// (label.rs:213), over the sidebar's text colour.
+/// (label.rs:244), over the sidebar's text colour.
 fn sidebar_label(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -2170,7 +2170,7 @@ fn sidebar_label(
 /// only where the margin pads something.
 ///
 /// Plain elements, not upstream's `Sidebar`: a Sidebar's children must
-/// implement `SidebarItem` (sidebar/mod.rs:217), and neither the settings
+/// implement `SidebarItem` (sidebar/mod.rs:229), and neither the settings
 /// nor the inspector is an item.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn side_panel(
@@ -2306,7 +2306,7 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
             set: set.clone(),
         });
     // Plain text, not a Label: `Label::render` sets `foreground` on its own
-    // element (label.rs:213), which would hide the sidebar_foreground the
+    // element (label.rs:244), which would hide the sidebar_foreground the
     // Sidebar gives its content.
     Sidebar::new(id)
         .collapsed(collapsed)
@@ -2388,11 +2388,11 @@ impl SidebarItem for SampleItem {
 /// Platform-facts §2.1.8 names macOS's small size the sidebar's, and states
 /// 16px for Windows, KDE and GNOME. The panel size would not fit: KDE states
 /// 48px for its `Panel` group (platform-facts §2.1.8), which fits neither an
-/// expanded item's `h_7` row (sidebar/menu.rs:503) nor the 48px rail
-/// (sidebar/mod.rs:28). `SidebarMenuItem` keeps the icon it is given
-/// (sidebar/menu.rs:495). The size goes on the Icon's style, which upstream
+/// expanded item's `h_7` row (sidebar/menu.rs:828) nor the 48px rail
+/// (sidebar/mod.rs:35). `SidebarMenuItem` keeps the icon it is given
+/// (sidebar/menu.rs:820). The size goes on the Icon's style, which upstream
 /// lays out as it would the same size given through `with_size`
-/// (icon.rs:219-230), so a test can read it off the Icon this returns.
+/// (icon.rs:254-265), so a test can read it off the Icon this returns.
 ///
 /// It takes the Icon built: a public helper that builds one and does not
 /// report it fails `every_widget_reports_itself`, and the item it is handed
@@ -2424,11 +2424,11 @@ pub(crate) enum TabBarKind {
 /// the index of the tab clicked.
 ///
 /// Upstream's Underline bar pads neither itself nor its tabs (tab/tab.rs:
-/// 121-122, tab/tab_bar.rs:412-421), leaving the inset to its container, so
+/// 127-128, tab/tab_bar.rs:436-445), leaving the inset to its container, so
 /// the bar takes `container_margin`, the installed layout's
 /// `geometry::container_margin`, on its left and right, as the side panel's
 /// settings and the inspector's content do. Its bottom rule is drawn by an
-/// absolute child at the bar's full size (tab_bar.rs:671-681), so it still
+/// absolute child at the bar's full size (tab_bar.rs:744-751), so it still
 /// runs from edge to edge. Where the layout states no margin, upstream's
 /// none stands.
 #[allow(clippy::too_many_arguments)]
@@ -2835,7 +2835,7 @@ pub(crate) fn folder_tab_row(
 
 /// A segment's side padding where `segmented_control.segment(NONE)` states
 /// none: upstream's own for a segment at the default Size
-/// (tab/tab.rs:113-118, `TabVariant::inner_paddings`), which a
+/// (tab/tab.rs:118-124, `TabVariant::inner_paddings`), which a
 /// `TabBar::segmented` would give it.
 pub(crate) const SEGMENT_PADDING: Pixels = px(12.);
 
@@ -2852,7 +2852,7 @@ pub(crate) const SEGMENT_HEIGHT: Pixels = px(32.);
 
 /// A segment's label size where `segmented_control.label(NONE)` gives no
 /// font gpui can letter it in: upstream's `text_sm`, which a Tab at the
-/// default Size sets on itself (tab/tab.rs, `RenderOnce for Tab`; gpui-pre
+/// default Size sets on itself (tab/tab.rs, `RenderOnce for Tab`; gpui
 /// styled.rs, `text_sm`).
 pub(crate) const SEGMENT_LABEL_SIZE: Rems = rems(0.875);
 
@@ -3314,10 +3314,10 @@ pub(crate) fn resize_handles(
         move |handle: &ResizeHandleContext, _window: &mut Window, cx: &mut App| {
             // One call per handle, in panel order, every frame: each panel
             // after the first builds the handle on its left edge as it
-            // renders (resizable/panel.rs:396-401), and each handle calls
+            // renders (resizable/panel.rs:398-403), and each handle calls
             // this once as it lays itself out (resizable/resize_handle.rs:
             // 238-247). A panel given `visible(false)` returns before it
-            // builds its handle (resizable/panel.rs:321) and would shift the
+            // builds its handle (resizable/panel.rs:322) and would shift the
             // count, so an absent panel is left out of the group instead.
             let ix = next.get();
             next.set(ix.saturating_add(1));
@@ -3326,7 +3326,7 @@ pub(crate) fn resize_handles(
             }
             let (id, between) = handles.get(ix).copied()?;
             let base = gpui_base::Theme::global(cx);
-            // gpui-base's `handle_color` (resizable/resize_handle.rs:509-518).
+            // gpui-base's `handle_color` (resizable/resize_handle.rs:536-545).
             let line = if handle.is_active() {
                 base.resizable
                     .active_handle
@@ -3965,7 +3965,7 @@ pub(crate) fn preferences(
 ///
 /// An Alert always holds an `Icon` (alert.rs, `Alert`), so where the icon
 /// theme has none it is handed an empty one, sized to nothing and invisible: gpui
-/// paints nothing of an invisible element (gpui-pre elements/div.rs,
+/// paints nothing of an invisible element (gpui elements/div.rs,
 /// `Interactivity::paint`), so its empty path is never loaded, and no other
 /// icon theme's icon stands in.
 pub(crate) fn alert(
@@ -4444,8 +4444,8 @@ fn button_turning(
     );
     let button = kind.at_rest(button, cx, &mut button_info);
     // The platform's disabled pair, which upstream's disabled style replays
-    // the caller's refinement over (button/button.rs:876-882); a Button that
-    // is not disabled must not take it, since it lands at rest too (:805).
+    // the caller's refinement over (button/button.rs:909-915); a Button that
+    // is not disabled must not take it, since it lands at rest too (:828).
     let theme = button_theme(cx);
     let disabled_pair = theme
         .filter(|_| state == ButtonState::Disabled)
@@ -4502,7 +4502,7 @@ fn button_turning(
 
 /// A Default Button at `size`, left without `geometry::button`: this row
 /// shows upstream's own size scale, which the refinement would overrule
-/// (button/button.rs:722-737, then :805).
+/// (button/button.rs:751-766, then :828).
 pub(crate) fn sized_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5148,7 +5148,7 @@ fn text_field(
             }
         }
         // Through the caller's style, which Input applies after its own
-        // height and line height (input/input.rs:788-792, then :808).
+        // height and line height (input/input.rs:935-939, then :958).
         InputField::HeightOnly => native_info(
             input,
             cx,
@@ -5260,10 +5260,10 @@ const INPUT_GROUP: &str = "input-surface";
 /// edge colour. The caller leaves the field without a fill or an edge
 /// colour of its own, in upstream's `transparent` token (theme/schema.rs).
 ///
-/// `Input` is `Styled` only (input/input.rs:535) and its root's one state is
-/// `focused` (:774-781), so it has no hover edge of its own: the field is
+/// `Input` is `Styled` only (input/input.rs:664) and its root's one state is
+/// `focused` (:925-932), so it has no hover edge of its own: the field is
 /// left without a fill or an edge colour (its caller's style lands after its
-/// own, :808) and an absolute box under it, the field's size, paints them.
+/// own, :958) and an absolute box under it, the field's size, paints them.
 /// Focused, the field's own edge in `ring` shows over the surface's.
 fn input_surface(surface: &FieldSurface, field: impl IntoElement) -> Div {
     let line = &surface.line;
@@ -5311,9 +5311,9 @@ impl SurfaceLine {
     /// none or 0 wide.
     pub(crate) fn disabled_button_note(&self) -> &'static str {
         if self.colour.is_some() && self.width > 0.0 {
-            "geometry::button_disabled's fill inside button.body(NONE).stroke.color's line, drawn by the showcase under the Button, which it leaves without a fill or an edge of its own, the whole faded by button.disabled_opacity: gpui fades each quad on its own (gpui-pre window.rs, paint_quad) and draws a quad's border over its own fill (gpui-pre-wgpu shaders.wgsl, fs_quad), so a fill under the line would show through the faded line"
+            "geometry::button_disabled's fill inside button.body(NONE).stroke.color's line, drawn by the showcase under the Button, which it leaves without a fill or an edge of its own, the whole faded by button.disabled_opacity: gpui fades each quad on its own (gpui window.rs, paint_quad) and draws a quad's border over its own fill (gpui_renderer_wgpu shaders.wgsl, fs_quad), so a fill under the line would show through the faded line"
         } else {
-            "geometry::button_disabled's fill with no line round it, button.body(NONE).stroke being none or 0 wide, drawn by the showcase under the Button, which it leaves without a fill or an edge of its own, the whole faded by button.disabled_opacity (gpui-pre window.rs, paint_quad)"
+            "geometry::button_disabled's fill with no line round it, button.body(NONE).stroke being none or 0 wide, drawn by the showcase under the Button, which it leaves without a fill or an edge of its own, the whole faded by button.disabled_opacity (gpui window.rs, paint_quad)"
         }
     }
 
@@ -5337,9 +5337,9 @@ impl SurfaceLine {
 /// unfaded.
 ///
 /// The fill is a box of its own inside the line, not under it: gpui fades
-/// each primitive it paints on its own (gpui-pre src/window.rs:5008-5016,
+/// each primitive it paints on its own (gpui src/window.rs:5496-5504,
 /// `paint_quad`), and a quad draws its border over its own background
-/// (gpui-pre-wgpu src/shaders.wgsl:887, `fs_quad`), so a faded control whose
+/// (gpui_renderer_wgpu src/shaders.wgsl:905, `fs_quad`), so a faded control whose
 /// fill lay under its line would show the fill through the faded line,
 /// where a platform fades the control as one.
 fn faded_surface(
@@ -5834,7 +5834,7 @@ impl NumberFrame {
 
 /// The opacity of the frame's edge colour a step button of the number field
 /// is tinted with under the pointer and while pressed: upstream's
-/// (input/number_input.rs:132-133, `input.opacity(0.4)`, `(0.6)`).
+/// (input/number_input.rs:143-144, `input.opacity(0.4)`, `(0.6)`).
 pub(crate) const NUMBER_STEP_HOVER: f32 = 0.4;
 pub(crate) const NUMBER_STEP_ACTIVE: f32 = 0.6;
 
@@ -6388,7 +6388,7 @@ pub(crate) fn combo_look(r: &native_theme::ResolvedTheme) -> Result<ComboLook, &
 /// `Combobox::render`), so these land over them.
 fn combo_fill(cx: &App) -> Option<StyleRefinement> {
     // Upstream's own `transparent` token, which the trigger starts its edge
-    // with (select.rs:570).
+    // with (select.rs:566).
     let none = cx.theme().transparent;
     let look = resolved(cx).and_then(|r| combo_look(r).ok())?;
     let fill = StyleRefinement::default().bg(none);
@@ -6405,9 +6405,9 @@ fn combo_fill(cx: &App) -> Option<StyleRefinement> {
 /// can be laid over it as the connector lays its layers
 /// (`native_theme_gpui::layer_over`), rounded as the trigger is
 /// (`combo_box.field(NONE)`'s corners, `geometry::select`). Upstream's
-/// trigger sets no hover (select.rs:562-580; combobox.rs:999-1016) and
+/// trigger sets no hover (select.rs:558-576; combobox.rs:1027-1044) and
 /// neither `Select` nor `Combobox` is an `InteractiveElement`
-/// (select.rs:812), so the hover fill is this element's. Without a 0.8.0
+/// (select.rs:843), so the hover fill is this element's. Without a 0.8.0
 /// theme that states the [`ComboLook`] it is a plain box.
 ///
 /// Where a rule states `combo_box.field(HOVER).stroke.color`, the edge is
@@ -6725,14 +6725,14 @@ pub(crate) enum DataTableRow {
 /// reported it to the delegate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct BodyRow {
-    /// An odd row of a striped table (table/state.rs:2414).
+    /// An odd row of a striped table (table/state.rs:3059).
     pub striped: bool,
     /// The last of the delegate's rows.
     pub last: bool,
     /// The table's selected row.
     pub selected: bool,
     /// The table is selecting rows, so it paints its selected row as one
-    /// (table/state.rs:540, 2611); a column selection keeps the selected row but
+    /// (table/state.rs:818, 3140); a column selection keeps the selected row but
     /// not its fill.
     pub selection_shown: bool,
     pub right_clicked: bool,
@@ -6959,10 +6959,10 @@ pub(crate) enum ListRowState {
     Idle,
     Selected,
     /// Right-clicked and not selected: the `selection` outline and no fill
-    /// (list/list_item.rs:265-274).
+    /// (list/list_item.rs:268-277).
     RightClicked,
     /// Selected and right-clicked: the selected fill with the outline over
-    /// it (list/list_item.rs:257-274).
+    /// it (list/list_item.rs:260-277).
     SelectedRightClicked,
 }
 
@@ -7158,10 +7158,10 @@ fn list_row_item(
 /// read the colour it is laid out in through [`probed_label`].
 ///
 /// Plain text, not a Label: `Label::render` paints foreground on its own
-/// element (label.rs:213) over the list font the row carries. It has an id
+/// element (label.rs:244) over the list font the row carries. It has an id
 /// because a text takes its colour as it is laid out, and in layout the
 /// group hover is known only from the hover state an element with an id
-/// keeps between frames: the group's hitbox is made in paint (gpui-pre
+/// keeps between frames: the group's hitbox is made in paint (gpui
 /// src/elements/div.rs, `Interactivity::compute_style_internal` and
 /// `GroupHitboxes`), so a label without an id is laid out unhovered.
 fn row_label(label: impl IntoElement, hover_text: Option<Hsla>) -> Stateful<Div> {
@@ -8341,7 +8341,7 @@ pub(crate) fn tooltip_button(
 /// itself, reading `text`.
 ///
 /// `Button::tooltip` takes a string and builds the tooltip itself
-/// (`button/button.rs:411`), so the only way to a refined one is to build
+/// (`button/button.rs:428`), so the only way to a refined one is to build
 /// it: that is what `geometry::tooltip` documents, and the one place the
 /// platform's tooltip padding, radius and text colour reach the popup. The
 /// width is the content element's, through `Tooltip::element`; without a
@@ -8591,7 +8591,7 @@ impl TextSize {
             Self::Xl => "text_xl",
         }
     }
-    /// The size in rems each sets (gpui-pre styled.rs:545-576).
+    /// The size in rems each sets (gpui styled.rs:545-576).
     pub(crate) fn rems(self) -> f32 {
         match self {
             Self::Xs => 0.75,
@@ -8911,7 +8911,7 @@ pub(crate) fn link(
 }
 
 /// A `Kbd` for `keys`, in gpui's keystroke syntax, `secondary` resolved
-/// with gpui's runtime OS (gpui-pre keystroke.rs:124-130); `None`, with one
+/// with gpui's runtime OS (gpui keystroke.rs:124-130); `None`, with one
 /// stderr line, where they do not parse.
 pub(crate) fn kbd(
     ui: &Entity<InfoRegistry>,
@@ -9469,7 +9469,7 @@ pub(crate) fn accordion(
         .enumerate()
         .fold(
             // The edge colour lands on the Accordion's card and on each
-            // item's line (accordion.rs:108-114, :380-384).
+            // item's line (accordion.rs:116-122, :406-410).
             native_info(
                 Accordion::new(id),
                 cx,
@@ -10161,8 +10161,8 @@ pub(crate) fn stepper(
     };
     let mut stepper_info =
         info::layout::stepper(cx.theme(), kind, step, STEPPER_STEPS.len(), &labelled);
-    // The indicator is a circle (stepper/trigger.rs:131-136) around the
-    // icon it is given, which keeps its size (`:151-152`): the installed
+    // The indicator is a circle (stepper/trigger.rs:133-138) around the
+    // icon it is given, which keeps its size (`:153-154`): the installed
     // 0.8.0 theme's `icons.sizes.small`, where it states one.
     let size = if labelled.iter().any(|(_, icon)| icon.shown()) {
         info::native_value(
@@ -10220,7 +10220,7 @@ pub(crate) fn breadcrumb(
 }
 
 /// The width the Layout page's Form gives its labels: the showcase's own,
-/// narrower than upstream's 140px default (form/field.rs:29). The model
+/// narrower than upstream's 140px default (form/field.rs:30). The model
 /// states no form.
 const FORM_LABEL_WIDTH: Pixels = px(100.);
 
@@ -10676,7 +10676,7 @@ pub(crate) fn alert_dialog(
         Some(Ok(None)) | None => alert,
     };
     // An AlertDialog has no `max_w` of its own; `Styled::max_w` lands on the
-    // surface through the refinement (dialog/dialog.rs:794).
+    // surface through the refinement (dialog/dialog.rs:848).
     let alert = match value(cx, native_theme_gpui::geometry::dialog_max_width) {
         Some(Ok(Some(width))) => {
             alert_info = alert_info.geometry("dialog_max_width");
@@ -10820,7 +10820,7 @@ const HOVER_CARD_WIDTH: Pixels = px(260.);
 /// `toolkit::variants::ghost_button` and refined by `geometry::button`, holding a
 /// title over a muted line, `gap` apart. The card pads itself, with the
 /// platform's popover padding where `geometry::popover` applies and upstream's
-/// otherwise (popover.rs:308), so the content adds none. The trigger and the
+/// otherwise (popover.rs:322), so the content adds none. The trigger and the
 /// content report the HoverCard.
 pub(crate) fn hover_card(
     ui: &Entity<InfoRegistry>,
@@ -11269,7 +11269,7 @@ pub(crate) fn menu_rows(
                 );
             }
             // Plain text, not a Label: a Label paints foreground on its
-            // own element (label.rs:213), over the frame's colour.
+            // own element (label.rs:244), over the frame's colour.
             let row = div()
                 .id("row")
                 .relative()
@@ -11872,7 +11872,7 @@ pub(crate) fn animated_icon(
             format!("Frames: {count} ({duration_ms}ms)"),
         ),
         // An SVG element paints every shape in its text colour, and gpui
-        // turns it where it would not turn an image (gpui-pre
+        // turns it where it would not turn an image (gpui
         // elements/svg.rs, Svg::with_transformation).
         AnimatedArt::Spin { svg, duration_ms } => (
             AnimatedKind::Spin { duration_ms },

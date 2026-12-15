@@ -144,7 +144,7 @@ actions!(
 ///
 /// `no_json`: gpui builds an action from JSON only for a keymap file, which
 /// the showcase does not read; its menus and key bindings hold the value
-/// itself (gpui-pre action.rs, `Action`).
+/// itself (gpui action.rs, `Action`).
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = showcase, no_json)]
 pub(crate) struct ShowPage(pub usize);
@@ -163,17 +163,17 @@ pub(crate) struct SetPreset(pub SharedString);
 /// Bind the showcase's keys (showcase-app spec §2.2) and quit on [`Quit`].
 ///
 /// The bindings take gpui's `secondary` modifier, Cmd on macOS and Ctrl
-/// elsewhere (gpui-pre keystroke.rs:158-168), as gpui-component's own do,
+/// elsewhere (gpui keystroke.rs:158-168), as gpui-component's own do,
 /// so the menus show each platform's own shortcut.
 ///
 /// Each is built by [`load`], through `KeyBinding::load`, which resolves
-/// `secondary` with gpui's runtime OS (gpui-pre keymap/binding.rs:51-68)
+/// `secondary` with gpui's runtime OS (gpui keymap/binding.rs:51-68)
 /// and returns a parse error, where gpui-pre 0.3.12's `KeyBinding::new`
 /// panics on one (keymap/binding.rs:32-47): a binding that does not parse
 /// is left out, and no binding can panic. `load` also maps each key
 /// through the platform's keyboard mapper, which on Windows round-trips the
-/// key through the current keyboard layout (gpui-pre-windows
-/// keyboard.rs:39-86, :139-145).
+/// key through the current keyboard layout (gpui_platform_windows
+/// keyboard.rs:39-87, :139-145).
 ///
 /// `Quit` is handled here, for the whole application, so it quits whatever
 /// has the focus; the actions that change the showcase are handled around
@@ -385,14 +385,14 @@ pub(crate) struct Showcase {
     #[cfg(test)]
     pub(crate) status_environment_drawn: gpui::TextLayout,
     /// The decorations the self-tests say the window was granted. gpui's test
-    /// platform grants server-side decorations whatever it is asked for (gpui-pre
+    /// platform grants server-side decorations whatever it is asked for (gpui
     /// platform.rs, `PlatformWindow::window_decorations`), so this is how a test
     /// reaches the client-side arm of `Showcase::frame`.
     #[cfg(test)]
     pub(crate) frame_for_test: Option<Decorations>,
     /// The appearance `Showcase::show_window_appearance` last asked gpui to
     /// give the window's own frame: gpui's test platform keeps no record of
-    /// it (gpui-pre platform.rs, `Platform::set_window_appearance`, a no-op
+    /// it (gpui platform.rs, `Platform::set_window_appearance`, a no-op
     /// there), so this is what the self-tests read.
     #[cfg(test)]
     pub(crate) window_appearance_asked: Option<gpui::WindowAppearance>,
@@ -415,7 +415,7 @@ pub(crate) struct Showcase {
     focus_handle: FocusHandle,
     /// Takes the focus back to the view when the focused element stops being
     /// drawn -- a page's widget whose page was left keeps its handle, and
-    /// gpui would dispatch from the window's root instead (gpui-pre
+    /// gpui would dispatch from the window's root instead (gpui
     /// window.rs:6815-6823), out of the view's handlers' reach.
     _refocus: Subscription,
 
@@ -871,7 +871,7 @@ impl Showcase {
                     }
                 }
                 // gpui turns an SVG element but not an image, so a spin is
-                // kept as the SVG it is (gpui-pre elements/svg.rs, Svg).
+                // kept as the SVG it is (gpui elements/svg.rs, Svg).
                 AnimatedIcon::Transform(data) => {
                     if let (IconData::Svg(bytes), TransformAnimation::Spin { duration_ms }) =
                         (data.icon(), data.animation())
@@ -2932,7 +2932,7 @@ impl Render for Showcase {
             // dialog.rs, popup.rs), above any ordinary element, and a deferred
             // element is painted by priority wherever it sits in the tree; an
             // occluding box takes the pointer out of the hit test of
-            // everything under it (gpui-pre window.rs,
+            // everything under it (gpui window.rs,
             // `HitboxBehavior::BlockMouse`), so no widget is hovered and the
             // inspector is handed no hover. A popup nested inside a deferred
             // overlay (a submenu) is prepainted later and still lands above.

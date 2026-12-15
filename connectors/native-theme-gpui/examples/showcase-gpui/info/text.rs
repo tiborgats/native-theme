@@ -160,8 +160,8 @@ pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
                 format!("\"{secondary}\", after a space, the two drawn as one text with the second part highlighted in muted_foreground (gpui-component/label.rs, Label::full_text)"),
             ),
         // Label::render repeats the mask once per character of the whole
-        // text (label.rs:203-207), and measure_highlights gives up on a
-        // masked Label before it colours anything (:156-158).
+        // text (label.rs:225-229), and measure_highlights gives up on a
+        // masked Label before it colours anything (:179-181).
         LabelKind::Masked => info.instance(
             "masked",
             format!(
@@ -188,14 +188,14 @@ pub fn sized_label(t: &Theme, size: TextSize) -> WidgetInfo {
         "gpui-component/label.rs:244",
     ));
     let info = match size {
-        TextSize::Xs => info.instance("size", "text_xs: rems(0.75) (gpui-pre/styled.rs, text_xs)"),
-        TextSize::Sm => info.instance("size", "text_sm: rems(0.875) (gpui-pre/styled.rs, text_sm)"),
+        TextSize::Xs => info.instance("size", "text_xs: rems(0.75) (gpui/styled.rs, text_xs)"),
+        TextSize::Sm => info.instance("size", "text_sm: rems(0.875) (gpui/styled.rs, text_sm)"),
         TextSize::Base => info.instance(
             "size",
-            "text_base: rems(1.) (gpui-pre/styled.rs, text_base) -- the same as gpui's default text size (gpui-pre/style.rs, TextStyle)",
+            "text_base: rems(1.) (gpui/styled.rs, text_base) -- the same as gpui's default text size (gpui/style.rs, TextStyle)",
         ),
-        TextSize::Lg => info.instance("size", "text_lg: rems(1.125) (gpui-pre/styled.rs, text_lg)"),
-        TextSize::Xl => info.instance("size", "text_xl: rems(1.25) (gpui-pre/styled.rs, text_xl)"),
+        TextSize::Lg => info.instance("size", "text_lg: rems(1.125) (gpui/styled.rs, text_lg)"),
+        TextSize::Xl => info.instance("size", "text_xl: rems(1.25) (gpui/styled.rs, text_xl)"),
     };
     let rem = t.font_size.as_f32();
     inherited_font(info, t)

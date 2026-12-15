@@ -154,7 +154,7 @@ pub fn progress(t: &Theme, label: &str, value: Option<f32>, reduce_motion: bool)
             "gpui-component/progress/progress.rs:92",
         ))
         .color(claim(
-            "track, progress_bar at 20% (progress/progress.rs:140)",
+            "track, progress_bar at 20% (progress/progress.rs:142)",
             "progress_bar",
             t.progress_bar.opacity(0.2),
             "gpui-component/progress/progress.rs:92",
@@ -355,7 +355,7 @@ fn spinner_look(
                 r.colors.window.foreground.map(stated),
                 "native-theme-gpui/widgets/spinner.rs:437",
             ))
-            .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui-pre/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
+            .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
         } else {
             info.config("colour", "the icon theme's own colours, its frames drawn as images; a currentColor it sets no colour for is colors.window.foreground (native-theme/icons.rs, fill_current_color; native-theme-gpui widgets/spinner.rs, Spinner::render)")
         };
@@ -425,7 +425,7 @@ pub fn progress_circle(
     let info = match kind {
         CircleKind::Value => info.instance("value", "73%, at the default Size"),
         CircleKind::ValueLarge => info.instance("value", "100%, at Size::Large"),
-        CircleKind::Indeterminate if reduce_motion => info.instance("animation", "none: reduced motion is on, so the 1s loop holds at its start, where both ends of the arc are at 0 and no arc is drawn -- only the track shows (progress/progress_circle.rs, ProgressCircle::render_circle; gpui-pre/elements/animation.rs, AnimationExt)"),
+        CircleKind::Indeterminate if reduce_motion => info.instance("animation", "none: reduced motion is on, so the 1s loop holds at its start, where both ends of the arc are at 0 and no arc is drawn -- only the track shows (progress/progress_circle.rs, ProgressCircle::render_circle; gpui/elements/animation.rs, AnimationExt)"),
         CircleKind::Indeterminate => info.instance("animation", "the arc's two ends chase each other round a 1s loop, a literal (progress/progress_circle.rs, ProgressCircle::render): the colours hold still and only the arc's extent moves. Under reduced motion the loop holds at its start, where no arc is drawn"),
     };
     info.not_themeable("track opacity", "the same progress_bar colour at 20%: the model states one bar colour, and the track is derived from it (progress/progress_circle.rs, ProgressCircle::render_circle)")
@@ -462,7 +462,7 @@ pub fn spinner(
             "showcase",
         )),
         // No colour of its own: the Loader icon takes the text colour it
-        // inherits (spinner.rs:64-66, icon.rs:268), which the showcase sets
+        // inherits (spinner.rs:64-66, icon.rs:303), which the showcase sets
         // on its window.
         None => info.color(claim(
             "icon, inherited foreground",
@@ -479,7 +479,7 @@ pub fn spinner(
     };
     info.not_themeable("animation speed", "a 0.8s private field with no setter, and not one of the theme's motion tokens (gpui-component/spinner.rs, Spinner) -- nothing to write, upstream or here")
         .instance("animation", if reduce_motion {
-            "none: reduced motion is on, so the Loader icon stands still at its start angle and no frames are drawn for it (gpui-component/spinner.rs, Spinner::render; gpui-pre/elements/animation.rs, AnimationExt)"
+            "none: reduced motion is on, so the Loader icon stands still at its start angle and no frames are drawn for it (gpui-component/spinner.rs, Spinner::render; gpui/elements/animation.rs, AnimationExt)"
         } else {
             "the Loader icon turns a full circle every 0.8s; only its angle moves, its colour holds (gpui-component/spinner.rs, Spinner::render)"
         })
@@ -499,7 +499,7 @@ pub fn skeleton(
     let info = WidgetInfo::new("Skeleton");
     // The fill is what is painted at the top of the pulse: the whole
     // element's opacity then falls to half and rises again
-    // (skeleton.rs:48-56), a mid-pulse colour no swatch could hold. Under
+    // (skeleton.rs:49-57), a mid-pulse colour no swatch could hold. Under
     // reduced motion the pulse holds its start, full opacity, so the fill
     // is simply what is painted.
     let info = match (secondary, reduce_motion) {
@@ -538,7 +538,7 @@ pub fn skeleton(
     };
     info.not_themeable("animation", "a 2s literal, and unlike the Accordion's or the Switch's it is not one of the theme's motion tokens (skeleton.rs, Skeleton) -- nothing to write, upstream or here")
         .instance("pulse", if reduce_motion {
-            "none: reduced motion is on, so the placeholder holds the pulse's start, full opacity, and no frames are drawn for it (skeleton.rs, Skeleton::render; gpui-pre/elements/animation.rs, AnimationExt)"
+            "none: reduced motion is on, so the placeholder holds the pulse's start, full opacity, and no frames are drawn for it (skeleton.rs, Skeleton::render; gpui/elements/animation.rs, AnimationExt)"
         } else {
             "the whole placeholder fades from full opacity to half and back on a bounced 2s loop (skeleton.rs, Skeleton::render); its fill holds, so the swatch is the fill at the top of the pulse"
         })
@@ -893,7 +893,7 @@ pub fn marker(
                 "gpui-component/marker.rs:222",
             ))
             .instance("spinner", if reduce_motion {
-                "added by the Marker itself, loading with no icon slot: an XSmall Spinner, standing still at its start angle while reduced motion is on (marker.rs, Marker::render; gpui-pre/elements/animation.rs, AnimationExt)"
+                "added by the Marker itself, loading with no icon slot: an XSmall Spinner, standing still at its start angle while reduced motion is on (marker.rs, Marker::render; gpui/elements/animation.rs, AnimationExt)"
             } else {
                 "added by the Marker itself, loading with no icon slot: an XSmall Spinner turning every 0.8s, a literal; only its angle moves (marker.rs, Marker::render; gpui-component/spinner.rs, Spinner)"
             }),
@@ -953,7 +953,7 @@ pub fn tooltip(
         (false, _) => info,
     };
     let info = if built.is_some() {
-        info.not_themeable("position", "gpui's own sits a pixel off the pointer (gpui-pre/window.rs, prepaint_tooltip), in the window on both engines")
+        info.not_themeable("position", "gpui's own sits a pixel off the pointer (gpui/window.rs, prepaint_tooltip), in the window on both engines")
             .instance("why built", "Button::tooltip takes a string and builds the tooltip itself (button/button.rs, Button::tooltip), so the only way to a refined one is to build it with Tooltip::element: the one place the platform's tooltip padding, radius and text colour reach the popup. The width is the content element's, geometry::tooltip_content's: for a tooltip without a key binding, as this one, Tooltip::new with the theme's tooltip.panel.max_size[0] on the popup is the same bubble, since gpui-component 0.10.0 gives the text's box no minimum width and clips it (gpui-component/tooltip.rs, Tooltip::render); with a key binding the two differ: the content's width counts the text alone, so the popup grows past tooltip.panel.max_size[0] by the key and the gap before it, where the width on the popup keeps it within tooltip.panel.max_size[0] and wraps the text beside the key, which is why the chrome's tooltips, which show a key binding, are Tooltip::new with the width on the popup")
     } else {
         let (show, grace) = (
@@ -961,12 +961,12 @@ pub fn tooltip(
             defaults.grace_period().as_millis(),
         );
         let info = match delay {
-            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108), where apply installed the theme's delay and kept the grace period (native-theme-gpui/lib.rs, install_tooltip_delay); the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 445)")),
-            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-108) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 445). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_delay), and the showcase installs none")),
+            Some(_) => info.config("delay", format!("timings.tooltip_show_ms, {show}ms to show, and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125), where apply installed the theme's delay and kept the grace period (native-theme-gpui/lib.rs, install_tooltip_delay); the trigger sets no delay of its own (button/button.rs, Button::tooltip_show_delay, line 445)")),
+            None => info.not_themeable("delay", format!("{show}ms to show and {grace}ms of grace: Button::tooltip goes through the tooltip overlay of gpui-component's WindowState root plugin (root.rs, WindowState::tooltip_overlay), which waits the application-wide TooltipDefaults (gpui-base/tooltip.rs, TooltipDefaults, lines 58-125) unless the trigger sets its own (button/button.rs, Button::tooltip_show_delay, line 445). The theme states no timings.tooltip_show_ms, or no native theme is installed, so the delay is the application's -- gpui-base's 500ms where it installed none (native-theme-gpui/lib.rs, install_tooltip_delay), and the showcase installs none")),
         };
         info
             .not_themeable("position", "beside its trigger, unless Button::tooltip_placement pins a side (gpui-base/tooltip.rs, TooltipPositioner): on the default engine flipping to stay in the window; with GPUI Fast shown on a surface of its own, beyond the window where the platform can (gpui-base/beyond_window.rs, ExtendBeyondWindow)")
-            .not_themeable("size change", "moving from one tooltip to another on the same row, the bubble slides and grows or shrinks to the new one's size over 200ms, a literal (gpui-component/tooltip.rs, SLIDE_DURATION; render_tooltip); under gpui's App::reduce_motion, which apply switches on where the platform asks for less motion, it is drawn at the new size at once, as every animation gpui runs (gpui-pre/elements/animation.rs, AnimationExt)")
+            .not_themeable("size change", "moving from one tooltip to another on the same row, the bubble slides and grows or shrinks to the new one's size over 200ms, a literal (gpui-component/tooltip.rs, SLIDE_DURATION; render_tooltip); under gpui's App::reduce_motion, which apply switches on where the platform asks for less motion, it is drawn at the new size at once, as every animation gpui runs (gpui/elements/animation.rs, AnimationExt)")
     };
     let trigger = match built {
         Some(ButtonKind::Bordered) => format!(

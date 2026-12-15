@@ -355,7 +355,7 @@ pub(crate) const PAGE_ROOT: &str = "page-root";
 
 /// The debug selector the content pane's scrolled element carries. Its right
 /// edge is the scroll area's, which is where a vertical scrollbar's track ends
-/// (gpui-base `src/scrollbar.rs:1427-1451`), so
+/// (gpui-base `src/scrollbar.rs:1500-1530`), so
 /// `a_non_overlay_scrollbar_keeps_off_the_content` can see whether the page
 /// reaches under the bar.
 pub(crate) const CONTENT_SCROLL: &str = "content-scroll";
@@ -689,10 +689,10 @@ pub(crate) fn probe(selector: &'static str, control: impl IntoElement) -> Div {
 /// windows with it too.
 ///
 /// gpui's default options keep the system's title bar: macOS and Windows
-/// hide it only for a titlebar that `appears_transparent` (gpui-pre-macos
-/// window.rs, `MacWindow::open`; gpui-pre-windows window.rs,
+/// hide it only for a titlebar that `appears_transparent` (gpui_platform_macos
+/// window.rs, `MacWindow::open`; gpui_platform_windows window.rs,
 /// `WindowsWindow::new`), and neither reports anything but server-side
-/// decorations (gpui-pre platform.rs, `PlatformWindow::window_decorations`).
+/// decorations (gpui platform.rs, `PlatformWindow::window_decorations`).
 /// So nothing of `TitleBar::window_options` applies: its transparent
 /// titlebar, traffic-light position and title-bar drag are for a window whose
 /// `TitleBar` is its title bar on those two, and the Linux backends read no

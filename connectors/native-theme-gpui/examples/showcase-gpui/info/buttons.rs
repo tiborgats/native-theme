@@ -361,7 +361,7 @@ fn under_the_pointer(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
 }
 
 /// The edge of a Button of `kind`: upstream's, which only Default and an
-/// outlined Button have (button/button.rs:752-757), or, refined from
+/// outlined Button have (button/button.rs:775-780), or, refined from
 /// `native`, the resting body's stroke at rest and upstream's colour under
 /// the pointer at that stroke's width, which replaces upstream's: none at 0.
 fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim> {
@@ -528,7 +528,7 @@ fn disabled_fill(t: &Theme, kind: ButtonKind) -> Option<ColorClaim> {
             t.button_primary.opacity(0.15),
             "gpui-component/button/button.rs:1448",
         )),
-        // `opacity(1.5)`: gpui clamps the factor to 1 (gpui-pre
+        // `opacity(1.5)`: gpui clamps the factor to 1 (gpui
         // color.rs:637-644), so the fill is the token as it stands, in both
         // modes -- the arm does not branch on the mode.
         ButtonKind::Secondary => Some(claim(
@@ -543,8 +543,8 @@ fn disabled_fill(t: &Theme, kind: ButtonKind) -> Option<ColorClaim> {
             t.button_danger.opacity(0.15),
             "gpui-component/button/button.rs:1449",
         )),
-        // `input_background()` at 0.5 (button/button.rs:1425-1429), which
-        // reads a different field in each mode (theme/mod.rs:493-498).
+        // `input_background()` at 0.5 (button/button.rs:1463-1467), which
+        // reads a different field in each mode (theme/mod.rs:514-519).
         ButtonKind::Default if t.is_dark() => Some(claim(
             "bg (input mixed toward transparent), at 50%",
             "input",
@@ -562,8 +562,8 @@ fn disabled_fill(t: &Theme, kind: ButtonKind) -> Option<ColorClaim> {
 }
 
 /// What a loading Button of `kind` paints: its colours at rest, faded with
-/// the whole element to 80% (button/button.rs:907). It is not interactive,
-/// so it takes no hover or press style (:564-566, :765, :783).
+/// the whole element to 80% (button/button.rs:944). It is not interactive,
+/// so it takes no hover or press style (:591-593, :788, :819).
 ///
 /// Only the variant the page shows loading has an arm: read another's rest
 /// arms before the page loads one.
@@ -571,13 +571,13 @@ fn loading(t: &Theme, kind: ButtonKind) -> Vec<ColorClaim> {
     match kind {
         ButtonKind::Primary => vec![
             claim(
-                "bg, at 80% (the whole Button fades, button/button.rs:907)",
+                "bg, at 80% (the whole Button fades, button/button.rs:944)",
                 "button_primary",
                 t.button_primary.opacity(0.8),
                 "gpui-component/button/button.rs:1107",
             ),
             claim(
-                "text, at 80% (the whole Button fades, button/button.rs:907)",
+                "text, at 80% (the whole Button fades, button/button.rs:944)",
                 "button_primary_foreground",
                 t.button_primary_foreground.opacity(0.8),
                 "gpui-component/button/button.rs:1125",
@@ -642,7 +642,7 @@ pub fn button(
         ButtonState::Disabled => {
             let info = match kind {
                 ButtonKind::Primary | ButtonKind::Danger => info.not_themeable("fill", "the variant's own token at 0.15, a literal -- not 0.5, and not a disabled token: the model carries button.body(DISABLED).fill and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
-                ButtonKind::Secondary => info.not_themeable("fill", "the variant's own token at 1.5, a literal that gpui clamps to 1 (gpui-pre/color.rs, Hsla::opacity), so a disabled Secondary keeps its fill while a disabled Primary or Danger fades to 0.15 -- and not a disabled token: the model carries button.body(DISABLED).fill and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
+                ButtonKind::Secondary => info.not_themeable("fill", "the variant's own token at 1.5, a literal that gpui clamps to 1 (gpui/color.rs, Hsla::opacity), so a disabled Secondary keeps its fill while a disabled Primary or Danger fades to 0.15 -- and not a disabled token: the model carries button.body(DISABLED).fill and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
                 ButtonKind::Default => info.not_themeable("fill", "input_background() at 0.5, a literal, and not a disabled token: the model carries button.body(DISABLED).fill and the platform states one, and upstream reads neither (button/button.rs, ButtonVariant::disabled)"),
                 _ => info,
             };
@@ -661,7 +661,7 @@ pub fn button(
         info.not_themeable("edge", match (state, native) {
                 (_, native) if kind == ButtonKind::Ghost && ghost_outline(native).is_some() => "none at rest: native_theme_gpui::geometry::ghost_button_rest, refined after geometry::button, replaces its border with a transparent one of the hovered flat body's stroke width, which upstream replays over the selected and disabled styles; under the pointer and pressed the variant's colour, button.body(HOVER; variant=Flat).stroke.color (button/button.rs, ButtonVariant::border_color, Custom arm; RenderOnce for Button)".to_string(),
                 (_, Some(r)) if stroke_width_of(&r.button.body(WidgetState::NONE)).is_some_and(|width| width <= 0.0) => "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)".to_string(),
-                (ButtonState::Idle, _) => format!("button.body(NONE).stroke.color at rest: geometry::button gives every variant a border, and upstream's hover and press styles repaint it {} -- gpui applies a hover style after the refinement (gpui-pre/elements/div.rs, hover_style)", match kind {
+                (ButtonState::Idle, _) => format!("button.body(NONE).stroke.color at rest: geometry::button gives every variant a border, and upstream's hover and press styles repaint it {} -- gpui applies a hover style after the refinement (gpui/elements/div.rs, hover_style)", match kind {
                     ButtonKind::Default | ButtonKind::DefaultOutline => "input",
                     ButtonKind::Primary | ButtonKind::PrimaryOutline => "primary",
                     ButtonKind::Secondary => "border",
@@ -673,7 +673,7 @@ pub fn button(
                     ButtonKind::Bordered => "button.body(HOVER).stroke.color, the colour variants::bordered_button gives its custom variant (native-theme-gpui/mapping/builders.rs, hover_border)",
                 }),
                 (ButtonState::Disabled, _) => "button.body(NONE).stroke.color, as at rest: upstream's disabled style sets an edge colour of its own and then replays the caller's style over it, so geometry::button's colour wins (button/button.rs, RenderOnce for Button)".to_string(),
-                (ButtonState::Loading, _) => "button.body(NONE).stroke.color, and it stays: a loading Button takes no hover or press style, so nothing repaints it (button/button.rs, Button::interactive). It is painted at 80% all the same: while loading, the whole element fades, border included (button/button.rs, Button::render: line 907, the opacity(0.8))".to_string(),
+                (ButtonState::Loading, _) => "button.body(NONE).stroke.color, and it stays: a loading Button takes no hover or press style, so nothing repaints it (button/button.rs, Button::interactive). It is painted at 80% all the same: while loading, the whole element fades, border included (button/button.rs, Button::render: line 944, the opacity(0.8))".to_string(),
             })
     } else {
         info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
@@ -845,7 +845,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
     let edge_note = if width.is_some_and(|width| width <= 0.0) {
         "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)"
     } else {
-        "button.body(DEFAULT).stroke.color at rest where a rule states it for DEFAULT (button.body(NONE).stroke.color where not), from geometry::default_button_rest after geometry::button, which gives the border button.body(NONE).stroke.width; hovered and pressed the variant's colour, button.body(HOVER).stroke.color where a rule states it for HOVER, else the default body's stroke -- gpui applies a hover style after the refinement (gpui-pre/elements/div.rs, hover_style)"
+        "button.body(DEFAULT).stroke.color at rest where a rule states it for DEFAULT (button.body(NONE).stroke.color where not), from geometry::default_button_rest after geometry::button, which gives the border button.body(NONE).stroke.width; hovered and pressed the variant's colour, button.body(HOVER).stroke.color where a rule states it for HOVER, else the default body's stroke -- gpui applies a hover style after the refinement (gpui/elements/div.rs, hover_style)"
     };
     styled_label_notes(info)
         .not_themeable("edge", edge_note)
@@ -877,7 +877,7 @@ fn label_size_note(info: WidgetInfo) -> WidgetInfo {
 /// last input was the keyboard (gpui-component/styled.rs, is_focus_visible):
 /// its border in `ring`, with the band round it where the band is on, and
 /// with no border width and the band off a 1 px line inside the edge in the
-/// variant's text colour at 60 % (gpui-component/styled.rs:261-309, focus_style;
+/// variant's text colour at 60 % (gpui-component/styled.rs:263-323, focus_style;
 /// button/button.rs:23, FOCUS_LINE_OPACITY; :701-707). The trigger differs where a focus that did not
 /// follow a key, `button.body(FOCUSED; variant=Flat)`, gives a visible
 /// stroke, a colour whose alpha is above 0 (0.8.0 spec §2, `from_state`):
@@ -945,7 +945,7 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
     info.config(
         "focus stroke",
         format!(
-            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:1006-1008), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:261-309, focus_style). So {}",
+            "not mapped: a rule states {home}, and gpui-component styles a focused Button after the caller's style, with no hook for it (gpui-component/button/button.rs:1006-1008), only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible): {line} (gpui-component/styled.rs:263-323, focus_style). So {}",
             why.join("; and ")
         ),
     )
@@ -1212,7 +1212,7 @@ pub(super) fn toolbar_fill(native: Option<&NtTheme>, from: ToolVariant) -> Strin
 /// foreground (button/button.rs, ButtonVariant::selected), and gives it no
 /// hover or press style: it registers the hover on every Button, but paints
 /// it, as it paints the press, only while the Button is neither disabled,
-/// loading nor selected (button/button.rs:730-762, RenderOnce for Button).
+/// loading nor selected (button/button.rs:781-826, RenderOnce for Button).
 pub(super) fn native_ghost_selected(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     ghost_variant(
         info.color(claim(
@@ -1870,7 +1870,7 @@ pub(super) fn toggle_hover(info: WidgetInfo, t: &Theme) -> WidgetInfo {
 }
 
 /// The colours of a checked Toggle, of either variant, which is not
-/// hoverable (button/toggle.rs:164), and why they are what they are.
+/// hoverable (button/toggle.rs:188), and why they are what they are.
 pub(super) fn toggle_checked(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
         "checked bg",

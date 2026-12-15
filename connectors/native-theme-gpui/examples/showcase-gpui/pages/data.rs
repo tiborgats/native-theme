@@ -82,7 +82,7 @@ impl Showcase {
                 px(220.0),
             ))
             // The other table: rows written out instead of driven by a
-            // delegate. This one is `Styled` (`table/table.rs:84`), so it is
+            // delegate. This one is `Styled` (`table/table.rs:96`), so it is
             // the receiver `geometry::table` documents.
             .child(demo::heading(
                 ui,

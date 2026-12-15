@@ -34,7 +34,7 @@ fn drawn(info: WidgetInfo, t: &Theme, set: &str, drawn: IconDrawn, fg: Hsla) -> 
     match drawn {
         IconDrawn::Builtin => info
             // No colour of its own: the Icon takes the text colour it
-            // inherits (icon.rs:218, :268), which the showcase sets on its
+            // inherits (icon.rs:253, :303), which the showcase sets on its
             // window.
             .color(claim(
                 "icon, inherited foreground",
@@ -235,7 +235,7 @@ pub fn animated_icon(
         AnimatedKind::Spin { duration_ms } => info
             .variant(format!("{set}, spin"))
             // An SVG element paints every shape in its text colour
-            // (gpui-pre/elements/svg.rs, Svg::paint), which the showcase
+            // (gpui/elements/svg.rs, Svg::paint), which the showcase
             // sets to foreground.
             .color(claim("icon", "foreground", t.foreground, "showcase"))
             .not_themeable(
@@ -245,7 +245,7 @@ pub fn animated_icon(
             .instance(
                 "animation",
                 if reduce_motion {
-                    "none: reduced motion is on, so the icon stands still at its start angle and no frames are drawn for it (native-theme-gpui/icons.rs, with_spin_animation; gpui-pre/elements/animation.rs, AnimationExt)".to_string()
+                    "none: reduced motion is on, so the icon stands still at its start angle and no frames are drawn for it (native-theme-gpui/icons.rs, with_spin_animation; gpui/elements/animation.rs, AnimationExt)".to_string()
                 } else {
                     format!("a full turn every {duration_ms}ms (native-theme-gpui/icons.rs, with_spin_animation); under reduced motion it stands still at its start angle")
                 },
@@ -376,8 +376,8 @@ pub fn icon_size(
     let info = name_label(WidgetInfo::new("Icon").variant(format!("{name} size")), t);
     let info = match drawn {
         ChromeIcon::Builtin(_) | ChromeIcon::Loaded(..) => info
-            // An Icon takes the text colour it inherits (icon.rs:218,
-            // :268), which the showcase sets on its window.
+            // An Icon takes the text colour it inherits (icon.rs:253,
+            // :303), which the showcase sets on its window.
             .color(claim(
                 "icon, inherited foreground",
                 "foreground",

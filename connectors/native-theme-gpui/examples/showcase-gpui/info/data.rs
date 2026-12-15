@@ -30,7 +30,7 @@ pub fn description_list(t: &Theme, items: usize, columns: usize) -> WidgetInfo {
             t.description_list_label_foreground,
             "gpui-component/description_list.rs:330",
         ))
-        // A value is a plain div of text (description_list.rs:355-360), so it
+        // A value is a plain div of text (description_list.rs:357-362), so it
         // takes the colour the showcase sets on its window.
         .color(claim(
             "value text, inherited",
@@ -126,11 +126,11 @@ pub fn data_table(
         info.not_themeable("row height", "upstream's Medium 32px: with no native theme installed nothing states list.row(NONE).min_size[1] (sizing.rs, table_row_height)")
             .not_themeable("text", "text_sm, which a Medium cell sets on itself (sizing.rs, table_cell_size)")
     };
-    info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:250-271, focus_style); DataTable::new turns it on (table/data_table.rs:114, 254-261)")
+    info.config("keyboard focus", "a focused DataTable takes `ring` while the last input was a key press, so a click alone shows none of it, an arrow key after the click does, and a mouse move takes it away: its edge in `ring`, with the focus ring outside it where the theme's focus_ring is on (gpui-component/styled.rs:263-296, focus_style); DataTable::new turns it on (table/data_table.rs:117, 267-274)")
         .instance("rows", format!("{rows} rows of {columns} columns from the delegate, each reporting itself; a click selects a row"))
         .instance("columns", "a click on a header selects its column, whose cells then take table_active (table/state.rs, TableState::render_col_wrap)")
         .instance("sortable", "the Role and Status columns, and the table sorts by several keys (table/state.rs, TableState::multi_sort): a click on a column's button sorts by that column alone, cycling descending, ascending and unsorted, a Shift+click adds the column as a further key or steps its own (table/state.rs, TableState::perform_sort), and the showcase sorts its rows to match; each button is a Tab stop (table/state.rs, render_sort_icon)")
-        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_table_row: line 2560), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 340) because selecting cells instead of rows would change the row panels")
+        .instance("right-clicked cell", "none: the outline, table_active_border at 50% (table/state.rs, render_scrollable_cell: line 3029), is drawn only round a right-clicked cell of a cell_selectable table, and this one keeps cell_selectable off (table/state.rs, TableState::new: line 539) because selecting cells instead of rows would change the row panels")
 }
 
 /// The `DataTable`'s header row.
@@ -709,7 +709,7 @@ fn grid_lines(info: WidgetInfo, r: &NtTheme, where_drawn: &str) -> WidgetInfo {
 }
 
 /// The fill of the page Button showing the current page: an outlined
-/// Default Button's `input_background()` (button/button.rs:993), the shared
+/// Default Button's `input_background()` (button/button.rs:1030), the shared
 /// claim with a role that says whose fill it is.
 fn current_page_fill(t: &Theme) -> ColorClaim {
     ColorClaim {
@@ -916,7 +916,7 @@ fn list_item(
         .not_themeable("fill at rest", NO_LIST_FILL)
         .instance("right margin", scrollbar_room(styled, gutter));
     // The label is plain text, so it takes the row's own text style: the
-    // foreground and text_base ListItem sets (list/list_item.rs:204-205),
+    // foreground and text_base ListItem sets (list/list_item.rs:206-207),
     // which geometry::list_item then refines with list.item_label(NONE),
     // colour included -- a colour no ThemeColor field holds. A selected row
     // is refined by geometry::list_item_selected after it, over that colour.
@@ -1056,7 +1056,7 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
             ),
         ],
         // `mix_oklab`'s factor is the first colour's share (theme/color.rs:
-        // 44-49), and the arm picks it by the mode (bubble.rs:230).
+        // 44-49), and the arm picks it by the mode (bubble.rs:236).
         BubbleKind::Tinted => vec![
             if t.is_dark() {
                 claim(
@@ -1109,27 +1109,27 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
                 "gpui-component/bubble.rs:247",
             ),
         ],
-        // The semantic tokens name danger destructive (theme/mod.rs:542); the
+        // The semantic tokens name danger destructive (theme/mod.rs:563); the
         // Destructive arm reads it at a share picked by the mode
-        // (bubble.rs:244-249).
+        // (bubble.rs:250-255).
         BubbleKind::Destructive => vec![
             if t.is_dark() {
                 claim(
-                    "bg, destructive at 20% (bubble.rs:244)",
+                    "bg, destructive at 20% (bubble.rs:250)",
                     "danger",
                     t.danger.opacity(0.2),
                     "gpui-component/theme/mod.rs:563",
                 )
             } else {
                 claim(
-                    "bg, destructive at 10% (bubble.rs:244)",
+                    "bg, destructive at 10% (bubble.rs:250)",
                     "danger",
                     t.danger.opacity(0.1),
                     "gpui-component/theme/mod.rs:563",
                 )
             },
             claim(
-                "text, destructive (bubble.rs:249)",
+                "text, destructive (bubble.rs:255)",
                 "danger",
                 t.danger,
                 "gpui-component/theme/mod.rs:563",
@@ -1247,29 +1247,29 @@ pub fn attachment(
             t.foreground,
             "gpui-component/attachment.rs:434",
         ));
-    // The semantic tokens name danger destructive (theme/mod.rs:542); a
+    // The semantic tokens name danger destructive (theme/mod.rs:563); a
     // failed card reads it at full strength and at 10%.
     let info = if status == AttachmentStatus::Failed {
         info.color(claim(
-            "border, destructive (attachment.rs:426-427)",
+            "border, destructive (attachment.rs:427-428)",
             "danger",
             t.danger,
             "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
-            "media bg, destructive at 10% (attachment.rs:841-842)",
+            "media bg, destructive at 10% (attachment.rs:846-847)",
             "danger",
             t.danger.opacity(0.1),
             "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
-            "status glyph, upstream's Ban, destructive (attachment.rs:801, 846-847)",
+            "status glyph, upstream's Ban, destructive (attachment.rs:806, 851-852)",
             "danger",
             t.danger,
             "gpui-component/theme/mod.rs:563",
         ))
         .color(claim(
-            "description, destructive (attachment.rs:1142-1143)",
+            "description, destructive (attachment.rs:1150-1151)",
             "danger",
             t.danger,
             "gpui-component/theme/mod.rs:563",

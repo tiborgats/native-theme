@@ -734,7 +734,7 @@ pub fn own_icons(icons: &str) -> String {
 /// `FocusIndicator`: `PartStyle.focus`), that it is not mapped:
 /// gpui-component draws its own ring round the widget, from `ThemeColor`
 /// ring, the global ring's colour, and takes no ring of a part's
-/// (gpui-component/styled.rs:179-184, focus_ring_style; :261-309,
+/// (gpui-component/styled.rs:181-186, focus_ring_style; :263-323,
 /// focus_style), so the part's own is drawn nowhere (0.8.0 spec §10, rule 0).
 /// Where `keyboard_only`, the widget is one of gpui-component's that draw
 /// their ring only while the last input was the keyboard (a `Button`,
@@ -757,7 +757,7 @@ pub fn own_ring_not_drawn(
         part,
         home,
         &format!(
-            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:179-184, focus_ring_style; :261-309, focus_style){when}"
+            "which gpui cannot hand to gpui-component: the widget draws its own ring, ThemeColor ring 3px wide at alpha 0.5, the global ring's colour (gpui-component/styled.rs:181-186, focus_ring_style; :263-323, focus_style){when}"
         ),
     )
 }

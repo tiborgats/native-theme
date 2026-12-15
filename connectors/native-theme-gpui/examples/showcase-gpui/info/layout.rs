@@ -254,7 +254,7 @@ pub fn group_box(
             "gpui-component/group_box.rs:158",
         ))
         // A Label would paint foreground over this on its own element
-        // (label.rs:213), so the content's text is plain text.
+        // (label.rs:244), so the content's text is plain text.
         .color(claim(
             "content text",
             "group_box_foreground",
@@ -423,7 +423,7 @@ fn upstream_accordion(
             t.foreground,
             "gpui-component/accordion.rs:331",
         ))
-        // A closed item's title row sets no colour (accordion.rs:306 is
+        // A closed item's title row sets no colour (accordion.rs:331 is
         // the open one's), so it takes the colour the showcase sets on its
         // window.
         .color(claim(
@@ -471,7 +471,7 @@ fn upstream_accordion(
 /// builder.
 pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels>) -> WidgetInfo {
     // No content text: the content is a Label, which paints foreground on
-    // its own element over the group box's colour (label.rs:213) and
+    // its own element over the group box's colour (label.rs:244) and
     // reports itself.
     let info = WidgetInfo::new("GroupBox").variant("Fill, a card");
     let info = match native {
@@ -1392,14 +1392,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
         .fold(info, |info, unmapped| {
             let note = if unmapped.home() == homes.offset {
                 format!(
-                    "not mapped: {}, {}px: the inset lies against the tab's edge, the offset minus the stroke's width, -{}px; the tabs' row scrolls sideways and clips what lies left of the first tab and right of the last, so a ring placed outside a tab would lose a band there (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui-pre/style.rs, overflow_mask)",
+                    "not mapped: {}, {}px: the inset lies against the tab's edge, the offset minus the stroke's width, -{}px; the tabs' row scrolls sideways and clips what lies left of the first tab and right of the last, so a ring placed outside a tab would lose a band there (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui/style.rs, overflow_mask)",
                     unmapped.home(),
                     px_text(offset),
                     px_text(width)
                 )
             } else {
                 format!(
-                    "not mapped: {}: the inset shadow takes the tab's own corners (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui-pre/window.rs, paint_inset_shadows)",
+                    "not mapped: {}: the inset shadow takes the tab's own corners (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped; gpui/window.rs, paint_inset_shadows)",
                     unmapped.home()
                 )
             };
@@ -1603,7 +1603,7 @@ pub fn segmented(
                 "track",
                 "tab_bar_segmented",
                 t.tab_bar_segmented,
-                "gpui-component/tab/tab_bar.rs:430",
+                "gpui-component/tab/tab_bar.rs:431",
             ))
             .color(claim(
                 "selected segment",
@@ -1688,11 +1688,11 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
     let info = WidgetInfo::new("Carousel");
     // Carousel::render hands its focus overlay, which has a 1px border
     // (carousel/carousel.rs:197), to focus_ring_style (:200), whose
-    // focus_style (styled.rs:183, :250-298) tints the border and draws the
+    // focus_style (styled.rs:185, :263-323) tints the border and draws the
     // ring outside it at FOCUS_RING_OPACITY, 0.5, where the theme turns the
-    // ring on (styled.rs:12, :258-262). Where it is off, a bordered element
-    // only has its border tinted (:269-271), and the 1px ring line a
-    // borderless one gets instead (:273-297) does not apply to this overlay.
+    // ring on (styled.rs:14, :282-287). Where it is off, a bordered element
+    // only has its border tinted (:294-296), and the 1px ring line a
+    // borderless one gets instead (:298-322) does not apply to this overlay.
     let info = if t.focus_ring {
         info.color(claim(
             "focused border",
@@ -1711,7 +1711,7 @@ pub fn carousel(t: &Theme, reduce_motion: bool) -> WidgetInfo {
             "focused border",
             "ring",
             t.ring,
-            "gpui-component/styled.rs:283",
+            "gpui-component/styled.rs:295",
         ))
     };
     info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
@@ -1768,7 +1768,7 @@ pub fn carousel_slide(t: &Theme, index: usize, title: &str, caption: &str) -> Wi
 pub fn carousel_page(t: &Theme, index: usize, selected: bool) -> WidgetInfo {
     let info = WidgetInfo::new("CarouselPaginationItem");
     // A selected Button takes its selected style and no hover or press
-    // style (button/button.rs:758, :783, :869-874).
+    // style (button/button.rs:781, :819, :902-907).
     let info = if selected {
         info.variant("selected")
             .color(claim(
