@@ -1319,4 +1319,31 @@ mod tests {
             "{unframed:?}"
         );
     }
+
+    /// `geometry::accordion_title` under kde-breeze: the header's stated
+    /// height a least height, the height automatic, and the header's stated
+    /// padding side by side (kde.md D24: the text's height and 2 above and
+    /// below, at least 20), so a larger text grows the row.
+    #[test]
+    fn an_accordion_title_is_a_least_height_with_its_padding() -> Mapped<()> {
+        let r = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+        let header = r.expander.header(WidgetState::NONE);
+        let least = stated(header.min_size[1], "expander.header(NONE).min_size[1]")?;
+        let style = accordion_title(&r)?;
+        assert_eq!(style.min_size.height, Some(px(least).into()));
+        assert_eq!(style.size.height, Some(gpui::Length::Auto));
+        let sides = crate::padding_of(&header);
+        assert!(
+            sides[0].is_some() && sides[2].is_some(),
+            "kde-breeze states the header's padding above and below: {sides:?}"
+        );
+        let [top, right, bottom, left] = sides.map(|v| v.map(|v| px(v).into()));
+        let p = &style.padding;
+        assert_eq!(
+            [p.top, p.right, p.bottom, p.left],
+            [top, right, bottom, left]
+        );
+        Ok(())
+    }
 }

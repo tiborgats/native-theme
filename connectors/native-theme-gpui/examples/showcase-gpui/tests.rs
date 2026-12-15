@@ -11319,6 +11319,44 @@ fn the_icon_animation_steps_only_on_the_icons_page(cx: &mut TestAppContext) {
     );
 }
 
+/// The Icons page draws the four alerts' names through the connector's
+/// `WidgetIcons::icon` at each of the row's sizes, each cell a square of
+/// that size (G11).
+#[cfg(feature = "svg-rasterize")]
+#[gpui::test]
+fn the_icons_page_draws_the_widget_icon_row(cx: &mut TestAppContext) {
+    use crate::pages::icons::{WIDGET_ICON_ROW, WIDGET_ICON_ROW_SIZES};
+    use gpui_component::IconNamed as _;
+    let (showcase, _root, mut cx) = open_with_widget_icons(
+        cx,
+        crate::window_options(Bounds {
+            origin: Point::default(),
+            size: TALL_WINDOW,
+        }),
+    );
+    show(&mut cx, &showcase, Page::Icons);
+    assert!(
+        cx.debug_bounds("icons-widget-icon-row").is_some(),
+        "the row is laid out"
+    );
+    for name in WIDGET_ICON_ROW {
+        let file = name.path();
+        let stem = file.trim_start_matches("icons/").trim_end_matches(".svg");
+        for size in WIDGET_ICON_ROW_SIZES {
+            let tag: &'static str =
+                Box::leak(format!("icons-widget-icon-{stem}-{size}").into_boxed_str());
+            let cell = cx.debug_bounds(tag);
+            assert!(
+                cell.is_some_and(|b| {
+                    (f32::from(b.size.width) - size).abs() < 0.5
+                        && (f32::from(b.size.height) - size).abs() < 0.5
+                }),
+                "{tag} is a square of {size} px: {cell:?}"
+            );
+        }
+    }
+}
+
 /// `--tab` opens a page as the page tabs do (`show_page`), so `--tab icons`
 /// starts the Icons page's animation timer and the frames step, and
 /// `--tab basic` stops it again. With Material chosen (a frame animation),
