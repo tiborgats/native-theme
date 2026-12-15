@@ -77,11 +77,12 @@ The plan's T0: merged before KDE's corrected values are, as some of these stop t
 - **A line on one edge** (S2, KDE's status bar) makes the whole theme fail. component draws both lines on that edge
   already (`status_bar.rs`, `sidebar/mod.rs`); only their colour is ours. `status_bar_border` and `sidebar_border`
   read the stated side of a per-side stroke. A builder that meets such a line on another part leaves component's own
-  line there until a `PartFrame` draws the part.
+  line there until a `PartFrame` draws the part. Our own widgets (check box, radio, switch, slider, progress bar,
+  tab bar) draw the stated sides at once, one thin quad per stated side, as "The lines" below says.
 - **A missing least width** (KDE U79; `button.body`, `combo_box.field`) makes the builder fail. It sets no least width
   then, and component's own holds.
 - **A stated tooltip shadow** makes `geometry::tooltip` fail. It takes the list of `shadows_of` (below), which is
-  built in this step.
+  built in this step, on the mapping side, which is built without the `widgets` feature.
 - Every other read that can fail the theme or a builder gets component's own value where the theme states none.
 
 **Test:** every preset in every scheme, contrast and window state, and every reader's test data, through `to_theme`,
@@ -121,7 +122,7 @@ pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<[Option<(
 pub struct Mark { /* … */ }
 impl Mark {
     pub fn new(shape: &MarkShape, size: Pixels, stroke: Pixels, colour: Hsla) -> Self;
-    pub fn pointing(self, to: Side) -> Self;                // an arrow; as stated it points down
+    pub fn pointing(self, to: Placement) -> Self;           // an arrow; as stated it points down (base's Placement)
 }
 /// `tooltip.panel` in a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; it has no timing.
 pub struct Tooltip { /* … */ }                              // Tooltip::new(text)
@@ -148,6 +149,9 @@ front:
    (`paint_drop_shadows`), so the box is grown and rounded before the call and the spread given as 0; and it paints
    under the whole box. The box is cut out with `Window::with_content_mask`, four bands round it and, at a round
    corner, one mask per pixel row outside the arc. An opaque fill needs no cut at the corners, as it covers them.
+   A layer with no blur (K8's 0.71 offset) is drawn the way the shadow test measures within 1/255, through
+   `paint_drop_shadows` or as a filled path (`paint_path`) of its shape; where neither is, it is a `[toolkit]` limit
+   (C13) with the test's numbers. K11 to K13 are tested at the shared part's fitted blurs (S §4: 4.2, 5.1, 10.7).
 2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
    showcase's `faded_surface` does. So Windows' edge is right as well.
 3. **The lines**. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
@@ -174,7 +178,9 @@ it is given. The README does not say yet that an application applies the inactiv
 `test-support`); two layers of different colours, the first in front; a part that states no shadow, and one that states
 that there is none; a scene test for the order and for the four sides; L26 with windows-11's `button.body`; the look at
 rest, hovered, pressed and after the release, and the colour after half of a stated `transition`; the painted points of
-each mark at scale 1 and 2.
+each mark at scale 1 and 2. A pixel test without a GPU adapter fails, but where `NT_NO_GPU=1` says the machine has
+none: CI sets it in the step that runs the gpui tests, and the test is skipped, saying why. `check_release.sh` never
+sets it.
 
 ### G2. Small corrections
 
