@@ -1110,6 +1110,8 @@ struct State<P: text::Paragraph> {
     measured: Vec<paragraph::Plain<P>>,
     /// The state the field was last drawn in: open, pointer, focus.
     drawn: Option<(bool, usize, usize)>,
+    /// Whether the list was open when the application was last told.
+    reported: bool,
     list: ListState<P>,
 }
 
@@ -1121,6 +1123,7 @@ impl<P: text::Paragraph> State<P> {
             label: Label::default(),
             measured: Vec::new(),
             drawn: None,
+            reported: false,
             list: ListState::new(),
         }
     }
@@ -1175,6 +1178,8 @@ where
     id: Option<widget::Id>,
     font: Option<Renderer::Font>,
     backdrop: Option<Color>,
+    on_open: Option<Message>,
+    on_close: Option<Message>,
     look: DropDownLook,
 }
 
@@ -1213,8 +1218,26 @@ where
             id: None,
             font: None,
             backdrop: None,
+            on_open: None,
+            on_close: None,
             look,
         })
+    }
+
+    /// The message sent when the list opens, as iced's
+    /// `PickList::on_open`.
+    #[must_use]
+    pub fn on_open(mut self, message: Message) -> Self {
+        self.on_open = Some(message);
+        self
+    }
+
+    /// The message sent when the list closes, however it closes: by a row
+    /// taken, Escape, a press elsewhere or the focus lost.
+    #[must_use]
+    pub fn on_close(mut self, message: Message) -> Self {
+        self.on_close = Some(message);
+        self
     }
 
     /// The text shown while nothing is chosen, in
@@ -1324,6 +1347,7 @@ where
 impl<T, Message, Renderer> Widget<Message, Theme, Renderer> for DropDown<'_, T, Message, Renderer>
 where
     T: Clone,
+    Message: Clone,
     Renderer: text::Renderer + svg::Renderer,
 {
     fn tag(&self) -> tree::Tag {
@@ -1468,6 +1492,17 @@ where
             state.list.close();
             shell.invalidate_layout();
         }
+        if state.list.open != state.reported {
+            state.reported = state.list.open;
+            let message = if state.reported {
+                &self.on_open
+            } else {
+                &self.on_close
+            };
+            if let Some(message) = message {
+                shell.publish(message.clone());
+            }
+        }
         let drawn = (
             state.list.open,
             self.pointer(state, over),
@@ -1592,7 +1627,7 @@ impl<'a, T, Message, Renderer> From<DropDown<'a, T, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     T: Clone + 'a,
-    Message: 'a,
+    Message: Clone + 'a,
     Renderer: text::Renderer + svg::Renderer + 'a,
 {
     fn from(drop_down: DropDown<'a, T, Message, Renderer>) -> Self {

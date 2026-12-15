@@ -1334,6 +1334,69 @@ fn palette_choices() -> Vec<&'static str> {
         .collect()
 }
 
+/// An editable combo box's rows as the application keeps them for the
+/// connector's `widgets::ComboBox`, which filters nothing: every row, the
+/// rows offered ([`combo_rows`] of what is typed), and the text typed
+/// since a row was last taken, `None` where the field shows the row taken.
+#[derive(Debug, Clone)]
+struct ComboRows<T> {
+    options: Vec<T>,
+    shown: Vec<T>,
+    typed: Option<String>,
+}
+
+impl<T: ToString + Clone> ComboRows<T> {
+    fn new(options: Vec<T>) -> Self {
+        Self {
+            shown: options.clone(),
+            options,
+            typed: None,
+        }
+    }
+
+    /// Every row.
+    fn options(&self) -> &[T] {
+        &self.options
+    }
+
+    /// The rows offered.
+    fn shown(&self) -> &[T] {
+        &self.shown
+    }
+
+    /// `typed` is the field's text now: the rows that hold it are offered.
+    fn type_text(&mut self, typed: String) {
+        self.shown = combo_rows(&self.options, &typed);
+        self.typed = Some(typed);
+    }
+
+    /// A row is taken: every row is offered again, and the field shows it.
+    fn take(&mut self) {
+        self.shown.clone_from(&self.options);
+        self.typed = None;
+    }
+
+    /// The field's text: what is typed, else `taken`'s, else nothing.
+    fn text(&self, taken: Option<&T>) -> String {
+        match (&self.typed, taken) {
+            (Some(typed), _) => typed.clone(),
+            (None, Some(row)) => row.to_string(),
+            (None, None) => String::new(),
+        }
+    }
+}
+
+/// The rows of `options` whose text holds `typed`, letter case aside, as
+/// the connector's README shows an application filtering.
+fn combo_rows<T: ToString + Clone>(options: &[T], typed: &str) -> Vec<T> {
+    let typed = typed.to_lowercase();
+    options
+        .iter()
+        .filter(|option| option.to_string().to_lowercase().contains(&typed))
+        .cloned()
+        .collect()
+}
+
 /// The palette of the Palette row's row `row`, as `--palette` takes it
 /// (`cli::palette_key`): `None` for [`cli::NO_PALETTE`] and for a name
 /// `Palette::BUNDLED_NAMES` does not hold.
@@ -1961,7 +2024,8 @@ struct State {
     selected_fruit: Option<Fruit>,
     toggler_enabled: bool,
     pick_list_selected: Option<String>,
-    combo_state: combo_box::State<String>,
+    /// The Selection page's combo box's rows and text ([`ComboRows`]).
+    combo_rows: ComboRows<String>,
     combo_selected: Option<String>,
 
     // Range tab
@@ -2019,6 +2083,9 @@ struct State {
     /// is not installed (`default_icon_choice`), keeps following it.
     icon_choice_follows_preset: bool,
     icon_set_choices: Vec<IconSetChoice>,
+    /// The Palette row's rows ([`palette_choices`]), kept for the
+    /// drop-down that borrows them.
+    palette_choices: Vec<&'static str>,
     /// Whether the Icon theme drop-down's menu is open, as its `on_open`
     /// and `on_close` messages and a pick report it, and as the paths that
     /// close it unreported clear it (hiding the side panel, opening a
@@ -2283,7 +2350,7 @@ impl State {
             selected_fruit: Some(Fruit::Apple),
             toggler_enabled: false,
             pick_list_selected: Some("Rust".to_string()),
-            combo_state: combo_box::State::new(languages),
+            combo_rows: ComboRows::new(languages),
             combo_selected: None,
             slider_value: 65.0,
             slider_step: 25.0,
@@ -2321,6 +2388,7 @@ impl State {
             icon_set_choice,
             icon_choice_follows_preset: true,
             icon_set_choices,
+            palette_choices: palette_choices(),
             icon_theme_menu_open: false,
             loaded_icons,
             installed_themes,
@@ -3032,6 +3100,7 @@ enum Message {
     TogglerToggled(bool),
     PickListSelected(String),
     ComboBoxSelected(String),
+    ComboBoxInput(String),
 
     // Range tab
     SliderChanged(f32),
@@ -3442,7 +3511,11 @@ fn update_inner(state: &mut State, message: Message) {
         Message::FruitSelected(fruit) => state.selected_fruit = Some(fruit),
         Message::TogglerToggled(v) => state.toggler_enabled = v,
         Message::PickListSelected(v) => state.pick_list_selected = Some(v),
-        Message::ComboBoxSelected(v) => state.combo_selected = Some(v),
+        Message::ComboBoxSelected(v) => {
+            state.combo_rows.take();
+            state.combo_selected = Some(v);
+        }
+        Message::ComboBoxInput(typed) => state.combo_rows.type_text(typed),
         Message::SliderChanged(v) => state.slider_value = v,
         Message::StepSliderChanged(v) => state.slider_step = v,
         Message::VSliderChanged(v) => state.vslider_value = v,
@@ -7222,7 +7295,7 @@ fn palette_setting(state: &State) -> Element<'_, Message> {
     );
     let picker = setting_picker(
         state,
-        palette_choices(),
+        &state.palette_choices,
         Some(state.theme_palette.unwrap_or(cli::NO_PALETTE)),
         Message::ThemePaletteSelected,
         None,
@@ -7299,17 +7372,20 @@ fn control_line(
 }
 
 /// A drop-down of the theme settings: as wide as the side panel's content,
-/// in the model's combo box (`native_theme_iced::styles::pick_list`
-/// and `menu`; its label `combo_box.label(NONE)`, its padding
+/// the connector's `widgets::DropDown` in the model's combo box (its field,
+/// label, arrow, list and rows; the label's font). Where the theme states
+/// a value it cannot draw, iced's `PickList` in
+/// `native_theme_iced::styles::pick_list` and `menu` (its label
+/// `combo_box.label(NONE)`, its padding
 /// `native_theme_iced::combo_box_padding`, at least
-/// `combo_box.field(NONE).min_size[1]` tall ([`control_line`]), its
-/// arrow [`arrow_handle`]). A style, a padding or a font the theme
-/// gives iced no value for leaves iced's own (spec §10, rule 0). `menu`,
-/// where given, is the messages its menu's opening and closing send
-/// (`PickList::on_open`, `on_close`).
+/// `combo_box.field(NONE).min_size[1]` tall ([`control_line`]), its arrow
+/// [`arrow_handle`]); a style, a padding or a font the theme gives iced no
+/// value for leaves iced's own (spec §10, rule 0). `menu`, where given, is
+/// the messages its list's opening and closing send (`on_open`,
+/// `on_close`).
 fn setting_picker<'a, T>(
     state: &'a State,
-    options: Vec<T>,
+    options: &'a [T],
     selected: Option<T>,
     on_select: fn(T) -> Message,
     menu: Option<(Message, Message)>,
@@ -7319,6 +7395,17 @@ where
 {
     let r = state.shown();
     let label = r.combo_box.label(WidgetState::NONE);
+    if let Ok(ours) =
+        native_theme_iced::widgets::DropDown::new(r, options, selected.as_ref(), on_select)
+    {
+        let ours = ours
+            .themed_font(&label, |ours, font| ours.font(font))
+            .width(Fill);
+        return match menu {
+            Some((opened, closed)) => ours.on_open(opened).on_close(closed).into(),
+            None => ours.into(),
+        };
+    }
     let pad = drop_down_padding(r);
     let min_height = r.combo_box.field(WidgetState::NONE).min_size[1];
     let list = pick_list(options, selected, on_select)
@@ -7344,16 +7431,14 @@ where
 /// choices; where the system icon theme cannot be detected, under a tooltip
 /// reading why ([`showcase_tooltip`], below it, as the chrome's other tips),
 /// as the row's `system` label is short, `system (unavailable)`
-/// (`IconSetChoice`'s `Display`): iced 0.14's `PickList` has no ellipsis and
-/// lays its menu's rows out at any width (iced_widget 0.14.2
-/// `src/overlay/menu.rs:557-575`), so the reason, which can run to a
-/// reader's whole error, is no label's.
+/// (`IconSetChoice`'s `Display`): the reason, which can run to a reader's
+/// whole error, would be cut to the field's width.
 ///
-/// The tip does not show while the menu is open. The list reports its menu
-/// with `on_open` and `on_close` (`src/pick_list.rs:275-285`, sent at
-/// `:456-460` and `:473-475`), and a pick closes it without `on_close`
-/// (`:714-718`), so `update` keeps [`State::icon_theme_menu_open`] from all
-/// three, and clears it where the menu closes unreported. iced keeps a tip
+/// The tip does not show while the list is open. The drop-down reports its
+/// list with `on_open` and `on_close`, a pick's close included (iced's
+/// `PickList` fallback closes on a pick without `on_close`), so `update`
+/// keeps [`State::icon_theme_menu_open`] from the reports and a pick, and
+/// clears it where the list closes unreported. iced keeps a tip
 /// open while the pointer rests on its content, a press included
 /// (`src/tooltip.rs:219-268`), and draws it with the menu (`:323-369`), so
 /// it would cover the rows it explains wherever it stood:
@@ -7370,7 +7455,7 @@ fn icon_theme_picker(state: &State) -> Element<'_, Message> {
         Fill,
         setting_picker(
             state,
-            state.icon_set_choices.clone(),
+            &state.icon_set_choices,
             Some(state.icon_set_choice.clone()),
             Message::IconSetSelected,
             Some((
@@ -7400,9 +7485,12 @@ fn icon_theme_picker(state: &State) -> Element<'_, Message> {
 
 /// The Theme row's drop-down: a `combo_box` over [`theme_choices`]
 /// (`State::theme_combo`), searchable as the gpui showcase's preset switch
-/// is, dressed as [`setting_picker`] dresses the other rows' -- the model's
-/// combo box at the same padding, line box, font and arrow, in
-/// [`theme_picker_style`] -- so it is as wide and as tall as they are.
+/// is, dressed as [`setting_picker`]'s fallback dresses the other rows' --
+/// the model's combo box at the same padding, line box, font and arrow, in
+/// [`theme_picker_style`] -- so it is as wide and as tall as they are. It
+/// stays iced's: the element list names it a drop-down in
+/// `combo_box.field`, and the connector's `widgets::ComboBox` draws its
+/// field as a text field, in `input.field`.
 ///
 /// Typing filters the rows by the name each shows. gpui's also matches the
 /// preset's key (`showcase-gpui/support.rs`, `PresetItem::matches`); iced's
@@ -7568,7 +7656,7 @@ fn side_panel(state: &State) -> Element<'_, Message> {
                 Fill,
                 setting_picker(
                     state,
-                    AppColorMode::ALL.to_vec(),
+                    &AppColorMode::ALL,
                     Some(state.color_mode),
                     Message::ColorModeSelected,
                     None,
@@ -9753,12 +9841,17 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             &[],
             &["Opened"],
         ),
-        _ if under("basic.drop_down")
-            || ["palette", "mode", "icon_theme"]
-                .iter()
-                .any(|s| id == format!("chrome.side_panel.settings.{s}")) =>
+        _ if under("basic.drop_down") => Drawing::of(&["styles::pick_list."]),
+        // The connector's `DropDown`, closed and enabled: its field, label,
+        // arrow and ring.
+        _ if ["palette", "mode", "icon_theme"]
+            .iter()
+            .any(|s| id == format!("chrome.side_panel.settings.{s}")) =>
         {
-            Drawing::of(&["styles::pick_list."])
+            Drawing::of(&[
+                "crate::widgets::DropDown (field, closed",
+                "crate::widgets::DropDown (ring)",
+            ])
         }
         _ if under("basic.slider") => Drawing::of(PLAIN_SLIDER),
         _ if under("basic.progress_bar") => Drawing::of(&["styles::progress_bar."]),
@@ -13076,6 +13169,58 @@ fn drop_down_route(home: &str) -> Option<String> {
     Some(route.to_owned())
 }
 
+/// The route of the home `home` of the side panel's Palette, Mode and Icon
+/// theme rows, the connector's `widgets::DropDown` ([`setting_picker`]):
+/// the label's text and line box, the field's width, height, padding,
+/// corners, outline width and shadows, and the arrow's size and column.
+/// `None` for a home none of them reads, the colours the export routes
+/// ([`colour_home_route`]) among them.
+fn setting_route(home: &str) -> Option<&'static str> {
+    Some(match home {
+        "combo_box.label(NONE)" => {
+            "widgets::DropDown: the label's size, combo_box.label(NONE)'s; its font \
+             (DropDown::font)"
+        }
+        "typography.line_height_multiplier" => {
+            "widgets::DropDown: the label's line box, combo_box.label(NONE)'s size by \
+             typography.line_height_multiplier, rounded up to a whole pixel where \
+             typography.font_whole_pixels"
+        }
+        "combo_box.field(NONE).min_size[1]" => {
+            "widgets::DropDown: the field at least combo_box.field(NONE).min_size[1] tall"
+        }
+        "combo_box.field(NONE).min_size[0]" => {
+            "widgets::DropDown: the field at least combo_box.field(NONE).min_size[0] wide; \
+             the side panel's width"
+        }
+        "combo_box.chevron(NONE).size" => {
+            "widgets::DropDown: the arrow, marks.arrow written at combo_box.chevron(NONE).size; \
+             iced's arrow glyph at that size where no mark is written"
+        }
+        "combo_box.arrow_area_width" => {
+            "widgets::DropDown: the arrow's column at the field's end, \
+             combo_box.arrow_area_width wide, the arrow centred in it"
+        }
+        "combo_box.field(NONE).padding.top"
+        | "combo_box.field(NONE).padding.right"
+        | "combo_box.field(NONE).padding.bottom"
+        | "combo_box.field(NONE).padding.left" => {
+            "widgets::DropDown: the side of combo_box.field(NONE).padding plus its stroke \
+             width, iced's own (button::DEFAULT_PADDING) where unstated"
+        }
+        "combo_box.field(NONE).corners" => {
+            "widgets::DropDown: the field's corners, combo_box.field(NONE).corners"
+        }
+        "combo_box.field(NONE).stroke.width" => {
+            "widgets::DropDown: the field's line, combo_box.field(NONE).stroke.width"
+        }
+        "combo_box.field(NONE).shadows" => {
+            "widgets::DropDown: the field's shadows, combo_box.field(NONE).shadows"
+        }
+        _ => return None,
+    })
+}
+
 /// The route of the home `home` of an element of the Basic page's text
 /// area: the text and its line box, and the field's padding, corners and
 /// outline width. `None` for a home none of them reads, the colours the
@@ -13537,11 +13682,8 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         "combo_box.field(NONE).min_size[0]" if id == "chrome.side_panel.settings.theme" => {
             "not reachable: ComboBox takes a width, not a minimum; the side panel's width".into()
         }
-        "combo_box.field(NONE).min_size[0]" => {
-            "not reachable: PickList takes a width, not a minimum; the side panel's width".into()
-        }
         _ if id == "chrome.side_panel.settings.theme" => theme_row_route(home)?.into(),
-        _ if id.starts_with("chrome.side_panel.settings.") => drop_down_route(home)?.into(),
+        _ if id.starts_with("chrome.side_panel.settings.") => setting_route(home)?.into(),
         "sidebar.item_label(NONE)" if info => {
             "info_text: the text's size, family and line box, sidebar.item_label(NONE)".into()
         }
@@ -14682,8 +14824,9 @@ fn preference<'a>(
 /// applies, as the gpui showcase's Settings page lists them. Each row says
 /// what this showcase does with its preference, and no more. On the
 /// installed 0.8.0 theme: the heading [`section_title`], the switches
-/// [`switch`], the text scale a drop-down as the Basic page's
-/// (`combo_box.label(NONE)`, [`drop_down_padding`], at least
+/// [`switch`], the text scale the connector's `widgets::DropDown` (its
+/// label's font `combo_box.label(NONE)`'s), else iced's `PickList` as the
+/// Basic page's (`combo_box.label(NONE)`, [`drop_down_padding`], at least
 /// `combo_box.field(NONE).min_size[1]` tall, [`arrow_handle`],
 /// `native_theme_iced::styles::pick_list` and `menu`).
 fn preferences(state: &State) -> Element<'_, Message> {
@@ -14694,24 +14837,34 @@ fn preferences(state: &State) -> Element<'_, Message> {
         switch(r, on, Some(message(!on))).0
     };
     let label = r.combo_box.label(WidgetState::NONE);
-    let pad = drop_down_padding(r);
-    let min_height = r.combo_box.field(WidgetState::NONE).min_size[1];
-    let scale = pick_list(
-        TEXT_SCALES,
-        Some(TextScale(a11y.text_scaling_factor)),
+    let chosen = TextScale(a11y.text_scaling_factor);
+    let scale: Element<'_, Message> = match native_theme_iced::widgets::DropDown::new(
+        r,
+        &TEXT_SCALES,
+        Some(&chosen),
         Message::TextScaleSelected,
-    )
-    .handle(arrow_handle(r))
-    .padding(pad)
-    .text_line_height(control_line(r, &label, min_height, pad))
-    .text_size(label.size_px)
-    .themed_font(&label, |list, font| list.font(font))
-    .themed_style(native_theme_iced::styles::pick_list(r), |list, style| {
-        list.style(style)
-    })
-    .themed_style(native_theme_iced::styles::menu(r), |list, style| {
-        list.menu_style(style)
-    });
+    ) {
+        Ok(ours) => ours
+            .themed_font(&label, |ours, font| ours.font(font))
+            .into(),
+        Err(_) => {
+            let pad = drop_down_padding(r);
+            let min_height = r.combo_box.field(WidgetState::NONE).min_size[1];
+            pick_list(TEXT_SCALES, Some(chosen), Message::TextScaleSelected)
+                .handle(arrow_handle(r))
+                .padding(pad)
+                .text_line_height(control_line(r, &label, min_height, pad))
+                .text_size(label.size_px)
+                .themed_font(&label, |list, font| list.font(font))
+                .themed_style(native_theme_iced::styles::pick_list(r), |list, style| {
+                    list.style(style)
+                })
+                .themed_style(native_theme_iced::styles::menu(r), |list, style| {
+                    list.menu_style(style)
+                })
+                .into()
+        }
+    };
     column![
         text("Accessibility").text(&section_title(r), &r.typography),
         caption_text(
@@ -20008,45 +20161,174 @@ fn iced_toggler_info(state: &State) -> String {
     )
 }
 
-/// The Widget Info of the Selection page's combo box.
+/// The Widget Info of the Selection page's combo box, the connector's
+/// `widgets::ComboBox` ([`selection_combo_box`]): its field, a text field
+/// in `styles::text_input`, its arrow, and its list's panel, current row
+/// and row text, from `combo_box.list` and `combo_box.item` where the
+/// theme states the list, else from the menu's.
 fn combo_box_info(state: &State) -> String {
     let next = state.shown();
+    let c = &next.combo_box;
     let input_radius_s = input_corners(state);
+    let none = WidgetState::NONE;
+    let stated = !c.list(none).stated.is_empty();
+    let (panel, panel_home) = if stated {
+        (c.list(none), "combo_box.list(NONE)")
+    } else {
+        (next.menu.panel(none), "menu.panel(NONE)")
+    };
+    let current = if stated {
+        [
+            ("combo_box.item(HOVER).fill", c.item(WidgetState::HOVER)),
+            (
+                "list.highlight(HOVER).fill",
+                next.list.highlight(WidgetState::HOVER),
+            ),
+            ("list.row(HOVER).fill", next.list.row(WidgetState::HOVER)),
+        ]
+        .into_iter()
+        .find_map(|(home, part)| drawn_fill(&part).map(|fill| (home, fill)))
+    } else {
+        drawn_fill(&next.menu.item(WidgetState::HOVER)).map(|fill| ("menu.item(HOVER).fill", fill))
+    };
+    let (label, label_home) = if stated {
+        (next.list.item_label(none), "list.item_label(NONE).color")
+    } else {
+        (next.menu.item_label(none), "menu.item_label(NONE).color")
+    };
+    let list = "DropDown, ComboBox";
+    let colours: Vec<Paint> = status_paints(
+        state,
+        "styles::text_input",
+        native_theme_iced::styles::text_input(next),
+        ICED_TEXT_INPUT,
+        text_input_inks,
+        text_input::Status::Active,
+        &[
+            ("bg", "background"),
+            ("text", "value"),
+            ("border", "border"),
+        ],
+        &stroke_zero(&next.input.field(none), "input.field(NONE)"),
+    )
+    .into_iter()
+    .chain(
+        [
+            toggle_paint(
+                "arrow",
+                "ComboBox",
+                "arrow",
+                "combo_box.edit_chevron(NONE).color",
+                c.edit_chevron(none)
+                    .stated
+                    .contains(native_theme::IconStated::COLOR)
+                    .then(|| iced_colour(c.edit_chevron(none).color)),
+            ),
+            toggle_paint(
+                "list bg",
+                list,
+                "list panel",
+                &format!("{panel_home}.fill"),
+                drawn_fill(&panel),
+            ),
+            Some(toggle_edge(
+                "list border",
+                list,
+                "list panel",
+                &format!("{panel_home}.stroke"),
+                &panel,
+                &stroke_zero(&panel, panel_home),
+            )),
+            current.and_then(|(home, fill)| {
+                toggle_paint("current row", list, "list row, current", home, Some(fill))
+            }),
+            toggle_paint(
+                "row text",
+                list,
+                "list row, rest",
+                label_home,
+                native_theme_iced::text_color_of(&label),
+            ),
+        ]
+        .into_iter()
+        .flatten(),
+    )
+    .collect();
+    let text = themed_font_row("input.text(NONE)", &next.input.text(none));
+    let rows = format!(
+        "{:.0}px, {}'s size, in the field's font",
+        label.size_px,
+        if stated {
+            "list.item_label(NONE)"
+        } else {
+            "menu.item_label(NONE)"
+        },
+    );
     widget_tooltip(
         "ComboBox (searchable dropdown)",
-        &status_paints(
-            state,
-            "styles::text_input",
-            native_theme_iced::styles::text_input(next),
-            ICED_TEXT_INPUT,
-            text_input_inks,
-            text_input::Status::Active,
-            &[
-                ("bg", "background"),
-                ("text", "value"),
-                ("border", "border"),
-            ],
-            &stroke_zero(&next.input.field(WidgetState::NONE), "input.field(NONE)"),
-        )
-        .into_iter()
-        .chain(menu_paints(state))
-        .collect::<Vec<_>>(),
+        &colours,
         &[
             ("border-radius", &input_radius_s),
-            (
-                "text and menu rows",
-                themed_font_row(
-                    "combo_box.label(NONE)",
-                    &state.shown().combo_box.label(WidgetState::NONE),
-                )
-                .as_str(),
-            ),
+            ("text", text.as_str()),
+            ("list rows", rows.as_str()),
         ],
-        &[
-            ("search", "built-in text filter"),
-            ("field style", "a ComboBox takes a text_input style"),
-        ],
+        &[(
+            "search",
+            "the application's: the connector's ComboBox filters nothing (combo_rows)",
+        )],
     )
+}
+
+/// The Selection page's searchable combo box, 250 px wide, the
+/// showcase's own: the connector's `widgets::ComboBox` over the rows that
+/// hold what is typed ([`ComboRows`]), its text `input.text(NONE)` in its
+/// font; where the theme states a value the connector cannot draw, iced's
+/// drop-down as the page's other ([`drop_down_padding`], [`arrow_handle`],
+/// `native_theme_iced::styles::pick_list` and `menu`), which does not
+/// filter.
+fn selection_combo_box<'a>(
+    state: &'a State,
+    next: &'a native_theme::ResolvedTheme,
+) -> Element<'a, Message> {
+    let label = next.input.text(WidgetState::NONE);
+    let text = state.combo_rows.text(state.combo_selected.as_ref());
+    match native_theme_iced::widgets::ComboBox::new(
+        next,
+        state.combo_rows.shown(),
+        &text,
+        Message::ComboBoxSelected,
+    ) {
+        Ok(ours) => ours
+            .on_input(Message::ComboBoxInput)
+            .placeholder("Search a language...")
+            .themed_font(&label, |ours, font| ours.font(font))
+            .width(Length::Fixed(250.0))
+            .into(),
+        Err(_) => {
+            let label = next.combo_box.label(WidgetState::NONE);
+            let min = next.combo_box.field(WidgetState::NONE).min_size[1];
+            let pad = drop_down_padding(next);
+            pick_list(
+                state.combo_rows.options(),
+                state.combo_selected.as_ref(),
+                Message::ComboBoxSelected,
+            )
+            .placeholder("Search a language...")
+            .handle(arrow_handle(next))
+            .padding(pad)
+            .text_line_height(control_line(next, &label, min, pad))
+            .text_size(label.size_px)
+            .themed_font(&label, |list, font| list.font(font))
+            .themed_style(native_theme_iced::styles::pick_list(next), |list, style| {
+                list.style(style)
+            })
+            .themed_style(native_theme_iced::styles::menu(next), |list, style| {
+                list.menu_style(style)
+            })
+            .width(Length::Fixed(250.0))
+            .into()
+        }
+    }
 }
 
 fn view_selection(state: &State) -> Element<'_, Message> {
@@ -20249,18 +20531,16 @@ fn view_selection(state: &State) -> Element<'_, Message> {
     .map(String::from)
     .collect();
 
-    // The drop-down and the searchable combo box as the Basic page's
-    // drop-down and the Theme row's field are, on the installed 0.8.0
-    // theme: their label `combo_box.label(NONE)`, their padding
-    // ([`drop_down_padding`], [`combo_field_padding`]), at least
-    // `combo_box.field(NONE).min_size[1]` tall ([`control_line`]), the
-    // drop-down's arrow [`arrow_handle`]; the showcase's own 250 px
-    // wide; their colours `native_theme_iced::styles::pick_list`'s, `::text_input`'s
+    // iced's drop-down as the Basic page's is, on the installed 0.8.0
+    // theme: its label `combo_box.label(NONE)`, its padding
+    // [`drop_down_padding`], at least `combo_box.field(NONE).min_size[1]`
+    // tall ([`control_line`]), its arrow [`arrow_handle`]; the showcase's
+    // own 250 px wide; its colours `native_theme_iced::styles::pick_list`'s
     // and `::menu`'s, iced's own where the theme lacks a value one needs.
+    // The searchable combo box is [`selection_combo_box`].
     let combo_label = next.combo_box.label(WidgetState::NONE);
     let combo_min = next.combo_box.field(WidgetState::NONE).min_size[1];
     let list_pad = drop_down_padding(next);
-    let field_pad = combo_field_padding(next);
     let pickers = hoverable(
         UnlistedKey::PickList,
         column![
@@ -20302,24 +20582,7 @@ fn view_selection(state: &State) -> Element<'_, Message> {
             probe(
                 probes::COMBO_BOX,
                 Length::Shrink,
-                combo_box(
-                    &state.combo_state,
-                    "Search a language...",
-                    state.combo_selected.as_ref(),
-                    Message::ComboBoxSelected,
-                )
-                .padding(field_pad)
-                .line_height(control_line(next, &combo_label, combo_min, field_pad))
-                .size(combo_label.size_px)
-                .themed_font(&combo_label, |field, font| field.font(font))
-                .themed_style(
-                    native_theme_iced::styles::text_input(next),
-                    |field, style| { field.input_style(style) }
-                )
-                .themed_style(native_theme_iced::styles::menu(next), |field, style| {
-                    field.menu_style(style)
-                })
-                .width(Length::Fixed(250.0))
+                selection_combo_box(state, next)
             ),
             caption(format!(
                 "Selected: {}",
@@ -26107,6 +26370,34 @@ mod tests {
         let _ = ui.simulate(iced_test::simulator::click());
     }
 
+    /// Picks row `nth` of the connector's drop-down or combo box tagged
+    /// `id` by its keys, in one simulator as [`pick_option`]: a click on the
+    /// field (`column` false, a `DropDown`) or on its arrow's column at the
+    /// field's end (`column` true, a `ComboBox`, whose text takes a click
+    /// elsewhere) opens the list; Home, or from no current row the first
+    /// Down, takes the first row; Down moves on; Enter takes the row.
+    fn pick_ours(ui: &mut Simulator<'_, Message>, id: &'static str, nth: usize, column: bool) {
+        let field = probe_bounds(ui, id);
+        let at = if column {
+            Point::new(field.x + field.width - 2.0, field.center_y())
+        } else {
+            field.center()
+        };
+        ui.point_at(at);
+        let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: at })]);
+        let _ = ui.simulate(iced_test::simulator::click());
+        let downs = if column {
+            nth + 1
+        } else {
+            let _ = ui.tap_key(iced::keyboard::key::Named::Home);
+            nth
+        };
+        for _ in 0..downs {
+            let _ = ui.tap_key(iced::keyboard::key::Named::ArrowDown);
+        }
+        let _ = ui.tap_key(iced::keyboard::key::Named::Enter);
+    }
+
     /// The bounds of the widget tagged with the given [`probe`] id.
     fn probe_bounds(ui: &mut Simulator<'_, Message>, id: &'static str) -> Rectangle {
         match ui.find(selector::id(id)) {
@@ -27080,15 +27371,7 @@ mod tests {
         );
 
         assert_eq!(state.combo_selected, None);
-        let messages = drive(&mut state, |ui| {
-            pick_option(
-                ui,
-                probes::COMBO_BOX,
-                1,
-                size,
-                iced::widget::text_input::DEFAULT_PADDING,
-            )
-        });
+        let messages = drive(&mut state, |ui| pick_ours(ui, probes::COMBO_BOX, 1, true));
         let picked = match messages.as_slice() {
             [Message::ComboBoxSelected(value)] => value.clone(),
             other => panic!("combo_box: {other:?}"),
@@ -27356,13 +27639,8 @@ mod tests {
             Some(index) => index,
             None => panic!("{wanted} is not offered by the colour mode picker"),
         };
-        // The drop-down as `setting_picker` draws it on the installed 0.8.0
-        // theme: its label's size and its padding.
-        let size = state.shown().combo_box.label(WidgetState::NONE).size_px;
-        let pad = drop_down_padding(state.shown());
-        let messages = drive(state, |ui| {
-            pick_option(ui, probes::COLOR_MODE, nth, size, pad)
-        });
+        // The connector's drop-down ([`setting_picker`]), by its keys.
+        let messages = drive(state, |ui| pick_ours(ui, probes::COLOR_MODE, nth, false));
         assert!(
             matches!(messages.as_slice(), [Message::ColorModeSelected(mode)] if *mode == wanted),
             "colour mode: {messages:?}"
@@ -30799,9 +31077,9 @@ mod tests {
     /// The `Card` is dismissed by a themed button of its own, never by
     /// `Card::on_close`: `iced_aw` 0.14.1 styles that close button with its
     /// default class (`widget/card.rs:193-206`), so the icon is white whatever
-    /// `styles::aw::card` says. The one `on_close` the showcase calls is
-    /// `PickList::on_close`, after its `on_open`, in `setting_picker`'s
-    /// body; any other fails.
+    /// `styles::aw::card` says. The `on_close` calls the showcase makes are
+    /// `DropDown::on_close` and its `PickList` fallback's, each after its
+    /// `on_open`, in `setting_picker`'s body; any other fails.
     #[test]
     fn the_card_has_no_iced_aw_close_button() {
         let source = strip_comments_and_strings(SHOWCASE);
@@ -30823,8 +31101,9 @@ mod tests {
             .collect();
         assert_eq!(
             exempt.len(),
-            1,
-            "setting_picker's PickList::on_close, after its on_open, is the one exempt call"
+            2,
+            "setting_picker's DropDown::on_close and PickList::on_close, each after its \
+             on_open, are the exempt calls"
         );
         if let Some(at) = sites.into_iter().find(|at| !exempt.contains(at)) {
             panic!(
@@ -34932,9 +35211,11 @@ mod tests {
     /// circle 21 px from it; with a 50 x 26 switch track, 20 px thumbs and a
     /// 15 px label gap, the switch 50 x 26 ([`switch`]) and its label
     /// 15 px past it; the switch's label on a 25 px line, its own
-    /// (`switch.label(state)`, not the body's 23), 25 tall; the drop-down and the combo box
+    /// (`switch.label(state)`, not the body's 23), 25 tall; the drop-down
     /// `max(20 × line_height_multiplier, 50 − padding) + padding` tall
-    /// ([`drop_down_padding`], [`combo_field_padding`]); a
+    /// ([`drop_down_padding`]); the combo box, a text field, as tall as
+    /// the text field's line of `input.text(NONE)` at least
+    /// `input.field(NONE).min_size[1]` and its padding ([`input_padding`]); a
     /// caption 29 tall; and the first group's title 13 + 4 + 19 px under the
     /// header's description. (The simulator finds no text of a radio's or a
     /// toggler's label.)
@@ -34981,10 +35262,14 @@ mod tests {
         }
         let own = 20.0 * next.typography.line_height_multiplier;
         let field = |pad: Padding| own.max(50.0 - pad.y()) + pad.y();
-        let (list_height, combo_height) = (
-            field(drop_down_padding(next)),
-            field(combo_field_padding(next)),
-        );
+        let list_height = field(drop_down_padding(next));
+        let input = input_padding(next);
+        let typed =
+            next.input.text(WidgetState::NONE).size_px * next.typography.line_height_multiplier;
+        let combo_height = match next.input.field(WidgetState::NONE).min_size[1] {
+            Some(min) => typed.max(min - input.y()),
+            None => typed,
+        } + input.y();
         let mut faults = Vec::new();
         let near = |a: f32, b: f32| (a - b).abs() < 0.01;
         let mut ui = interface(&state);
@@ -35776,8 +36061,9 @@ mod tests {
     /// theme's text styles their pages draw in ([`themed_font_row`]): the
     /// button's label row `button.label(NONE)`, the text fields'
     /// `input.text(NONE)`, the editor's `text_area.text(NONE)`, the check
-    /// boxes' `checkbox.label(NONE)`, the drop-down's and the combo box's
-    /// `combo_box.label(NONE)`; the "Theme fonts" footer of the Button and
+    /// boxes' `checkbox.label(NONE)`, the drop-down's
+    /// `combo_box.label(NONE)`, the combo box's field `input.text(NONE)`;
+    /// the "Theme fonts" footer of the Button and
     /// Inputs infos `typography.body`'s and `typography.monospace`'s
     /// families as iced draws them ([`family_drawing`]) at their sizes,
     /// spliced to 17.5 and 11.5 px on the 0.8.0 theme only, with, at text
@@ -35842,7 +36128,7 @@ mod tests {
             (
                 "ComboBox",
                 combo_box_info(&state),
-                row("text and menu rows", "combo_box.label(NONE)", &combo),
+                row("text", "input.text(NONE)", &input),
             ),
         ] {
             if !info.lines().any(|line| line.trim() == want) {
@@ -43437,10 +43723,6 @@ mod tests {
         (
             "PickList (dropdown)",
             &["styles::pick_list", "styles::menu"],
-        ),
-        (
-            "ComboBox (searchable dropdown)",
-            &["styles::text_input", "styles::menu"],
         ),
         ("Horizontal Slider", &["styles::slider"]),
         ("Slider (stepped)", &["styles::slider"]),

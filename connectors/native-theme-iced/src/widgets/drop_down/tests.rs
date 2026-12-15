@@ -642,6 +642,30 @@ fn field_states() -> TestResult {
     Ok(())
 }
 
+/// `on_open` is sent when the list opens, `on_close` when it closes, here
+/// by Escape in the list, told at the drop-down's next event.
+#[test]
+fn opening_and_closing_are_told() -> TestResult {
+    let r = kde();
+    let all = options(4);
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, None, &picked)?.on_open(()).on_close(());
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let cursor = mouse::Cursor::Available(at.center());
+    let opened = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        cursor,
+    );
+    assert_eq!(opened.published, 1, "on_open");
+    let _ = named(&mut window, key::Named::Escape);
+    let closed = window.redraw_at(iced_core::time::Instant::now());
+    assert_eq!(closed.published, 1, "on_close");
+    let again = window.redraw_at(iced_core::time::Instant::now());
+    assert_eq!(again.published, 0, "told twice");
+    Ok(())
+}
+
 /// The arrow is `marks.arrow` written at `combo_box.chevron`'s size,
 /// centred in the arrow's column at the field's end, in the chevron's
 /// colour: its darkest pixel in the column is that colour, and the label's
