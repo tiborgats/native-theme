@@ -19,8 +19,9 @@ copied from them.
 | Breeze's own settings | defaults: no `breezerc`, `XDG_CONFIG_DIRS` names an empty folder, `HOME` a private empty folder |
 
 The colour schemes are breeze 6.8.4's as installed, not the files of breeze `f0b1d753` that the
-earlier runs fetched, so the `kdeglobals` differ from theirs in their sha256. What differs between
-the two was not checked (no copy of the pinned files is at hand offline). The installed files'
+earlier runs fetched, so the `kdeglobals` differ from theirs in their sha256. The colours are the
+same: the installed files equal breeze's tag `v6.8.4` byte for byte, and between `f0b1d753` and `v6.8.4`
+both files differ only in translated `Name[…]` lines (compared 2026-12-15 on invent.kde.org's raw files). The installed files'
 sha256: `BreezeLight.colors` c46470b75e7df3e1ebff344748b92347f8d5adfa306aef9c91c4d2edae2cd6df,
 `BreezeDark.colors` 11fce1d8ab97b529162e50eb200d1a93fab65c7612f9bebd0230a6a348d0cc21; the
 `kdeglobals` that `make_kdeglobals.sh` makes from them:
