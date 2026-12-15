@@ -38,10 +38,12 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// How many colour homes `contract-homes.toml` lists: the 316 it listed when
 /// the 0.7.2 walk last wrote it (5e8ce7e41), which the walk takes as fixed
 /// data, `expander.container(NONE).fill`, which `styles::
-/// expander_frame` draws since M5 B8 and the showcases list, and
+/// expander_frame` draws since M5 B8 and the showcases list,
 /// `menu.shortcut(NONE).color`, which kde-breeze states and the showcases
-/// list since 0.8.1.
-const HOMES_LISTED: usize = 318;
+/// list since 0.8.1, and `colors.text_selection.unfocused_background` and
+/// `unfocused_foreground`, which `widgets::TextField` and `TextArea` read
+/// before `colors.selection`'s since 0.8.3 (I6).
+const HOMES_LISTED: usize = 320;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.

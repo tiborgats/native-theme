@@ -985,6 +985,16 @@ moves = [
   { row = "crate::widgets::TextField, TextArea (selected text)" },
 ]
 
+[homes."colors.text_selection.unfocused_background"]
+moves = [
+  { row = "crate::widgets::TextField, TextArea (background window's selection)" },
+]
+
+[homes."colors.text_selection.unfocused_foreground"]
+moves = [
+  { row = "crate::widgets::TextField, TextArea (background window's selected text)" },
+]
+
 [homes."colors.view.background"]
 leaves = ["defaults.surface_color"]
 moves = [
@@ -3042,10 +3052,10 @@ homes = ["focus_ring.stroke.color"]
 homes = ["slider.track(NONE).fill"]
 
 [rows."crate::widgets::TextField, TextArea (background window's selected text)"]
-homes = ["colors.selection.unfocused_foreground"]
+homes = ["colors.selection.unfocused_foreground", "colors.text_selection.unfocused_foreground"]
 
 [rows."crate::widgets::TextField, TextArea (background window's selection)"]
-homes = ["colors.selection.unfocused_background"]
+homes = ["colors.selection.unfocused_background", "colors.text_selection.unfocused_background"]
 
 [rows."crate::widgets::TextField, TextArea (caret)"]
 homes = ["colors.caret"]
