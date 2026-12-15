@@ -27,11 +27,14 @@ core lane's units in the [plan](todo_v0.8.3_kde-plan.md).
   iced's own downcasts panic.
 - **Focus.** Each focusable widget of ours reports itself through `iced_core::widget::operation::Focusable` in `operate`, so
   `focus_next` and `focus_previous` reach it. It draws the ring of `part_ring_look`, with the trigger rule of
-  `focus_ring.rs`. Space and Enter press it, as in egui.
+  `focus_ring.rs`. Space and Enter press it, as in egui, once for each press of the key (a repeated `KeyPressed` is passed
+  over). A left press on it gives it the focus and a press elsewhere takes it away, as Qt's `StrongFocus` and iced's text
+  input do. A disabled widget is no Tab stop and holds no focus.
 - **Less motion.** Where the theme was resolved with another `MotionPreference` than `Full`, our widgets animate nothing (shared
   part, §2.5). Waiting times of tooltips and submenus are no motion and stay (K110), and so does the caret's blink.
 - Each unit updates `contract/homes.rs` (its `UNREAD_*` entries go), the README's *Limits*, the showcase sample and its Widget
-  Info. Its report names its point in ROADMAP and its `[parity]` exceptions in
+  Info; what a widget of ours draws outside a style function comes from a look function of the crate, which the walk reads
+  too. Its report names its point in ROADMAP and its `[parity]` exceptions in
   `docs/showcase-exceptions.toml`; the plan's D1 removes them.
 
 ## Order
@@ -83,7 +86,8 @@ pub fn part_box<'a>(part: &PartStyle, home: &'static str, text: Option<&TextStyl
     content: impl Into<El<'a>>) -> Mapped<El<'a>>;
 ```
 
-and in the crate one `paint_part(renderer, bounds, &look)`, which all our widgets call.
+and in the crate one `paint_part(renderer, bounds, &look)`, which all our widgets call. `look` is built from a part at a
+query, or from a style function's `Background` and `Border` with a part's shadow layers.
 
 - **The shadow's strength.** For each pixel round the box the Gaussian's formula gives every layer's strength: along one axis in
   closed form, across rounded corners summed. The layers are laid over each other into one colour and one alpha, and the part's
@@ -246,6 +250,9 @@ pub fn text_icon<'a>(handle: svg::Handle, size: f32) -> El<'a>;
   its opacity (`iced_core::svg::Svg::color`, `opacity`). `Svg::color` recolours every visible pixel, and a handle does not
   say how many colours it has, so the application says it with `Icon`'s two constructors.
 - The gap is `button.icon_text_gap`, the least size and padding those of `button_content_min_size` and `button_padding`.
+  The icon is as large as `button.icon` (`toolbar.button_icon`) states, else as its handle (`measure_svg`).
+- `checked` has a look of its own on `Plain`, `Flat` and `Toolbar`, whose style functions take it. Another kind keeps its
+  fill, line and label, and its part is asked with `CHECKED` for the shadow, the focused line and the icon.
 - `Toolbar` is no Tab stop where `toolbar.button_takes_focus` is `Some(false)`.
 - **In the crate, a kind for a menu's titles and rows** (I9): it reports no `Focusable`, as iced's buttons there report none today,
   and takes "enabled" apart from the message, so that a title or a submenu's row without a message does not look disabled.
@@ -263,21 +270,28 @@ dragged off does nothing; a tool button is passed over; a title without a messag
 
 ```rust
 pub struct Slider<'a, T, M>;   // new(r, range, value, on_change), vertical(), step(), shift_step(), on_release(), enabled(bool),
-                               // ticks(impl IntoIterator<Item = T>), id()
+                               // backdrop(Color), ticks(impl IntoIterator<Item = T>, TickSide), id()
+#[non_exhaustive] pub enum TickSide { Above, Below, Both }   // for a vertical slider left, right and both
+// T: Copy + Into<f64> + num_traits::FromPrimitive, as iced's slider (`widgets` turns on `dep:num-traits`)
 ```
 
-- Own widget: groove, filled part, handle and marks as `slider.*` states them for rest, hover, pressed, focused and disabled. The
+- Own widget: groove, filled part, handle and marks as `slider.*` states them for rest, hover, pressed, focused and disabled. The handle is hovered while the pointer is over the handle, the
+  other parts while it is over the slider. Where `slider.disabled_opacity` is below 1 the slider is faded as one over
+  `colors.window.background`, or over `backdrop`'s colour. The
   disabled fills are D2 to D4. The handle's shadow is K8 and stays while disabled; its ring is `slider.thumb`'s focus where stated,
   else the ring goes round the whole slider.
-- A mark is `slider.tick_length` long and as wide as `slider.tick`'s least width, 1 px where none is stated (U51: a 1 px line), in
+- A mark is `slider.tick_length` long and as thick as `slider.tick`'s least size across the line (its width for a horizontal slider, its height for a vertical one,
+  asked with the orientation), 1 px where none is stated (U51: a 1 px line), in
   `slider.tick`'s fill. The marks up to and with the value are asked with `CHECKED` (K129: Highlight, the others the separator's
   colour, disabled all alike). Without a stated fill no mark is drawn. They stand beside the groove, away from it by
   `slider.tick`'s margin (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), the first and the last under the handle's centre at the ends.
+  A value outside the range or not finite is left out. Each side that has marks makes the slider larger by what they reach
+  beyond the handle (K130: 3).
 - Without `ticks` there are none, as in KDE.
 - Keys: arrows by `step`, Page Up and Down by `shift_step` (both named as iced's slider names them), Home and End.
 
 *Tests:* quads per state in both directions; a mark under each value at the handle's centre, passed ones in their colour; keys; a
-disabled slider answers nothing. *Waits for:* I1. **M**
+disabled slider answers nothing and is no Tab stop. *Waits for:* I1. **M**
 
 ## I6 — Text field and text area
 
