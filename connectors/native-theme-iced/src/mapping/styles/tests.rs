@@ -1440,6 +1440,73 @@ fn the_primary_button_reads_its_own_hovered_and_pressed_outline() -> TestResult 
     Ok(())
 }
 
+/// The primary button's hovered and pressed fill and label are the ones a
+/// rule on the primary variant states for that state, in every preset
+/// (design run 7, ID1).
+#[test]
+fn the_primary_button_paints_its_stated_hovered_and_pressed_fill_and_label() -> TestResult {
+    use iced_widget::button::Status;
+    let fill = Color::new(0.2, 0.6, 0.3, 1.0);
+    let label = Color::new(0.9, 0.9, 0.1, 1.0);
+    for (flag, status) in [
+        (WidgetState::HOVER, Status::Hovered),
+        (WidgetState::PRESSED, Status::Pressed),
+    ] {
+        let patch = ThemePatch::new().button(
+            ButtonRule::new()
+                .variant(ButtonVariant::Primary)
+                .states(flag)
+                .body(PartPatch::new().fill(Paint::solid(fill)))
+                .label(TextPatch::new().color(label)),
+        );
+        for (preset, r) in every_preset_with(&patch) {
+            let theme = to_theme(&r)?;
+            let primary = super::button_primary(&r)?(&theme, status);
+            assert_eq!(
+                primary.background,
+                Some(Background::Color(to_color(fill))),
+                "{preset:?} {status:?}"
+            );
+            assert_eq!(primary.text_color, to_color(label), "{preset:?} {status:?}");
+        }
+    }
+    Ok(())
+}
+
+/// kde-breeze states no hovered or pressed fill of its own for the primary
+/// button, so it paints iced's own: `Primary::generate`'s `strong` from the
+/// fill at rest hovered, the fill at rest pressed (iced_widget 0.14.2
+/// `button.rs` `primary`), the expectation computed by iced's function.
+#[test]
+fn kde_breezes_primary_button_takes_iceds_own_hovered_and_pressed_fills() -> TestResult {
+    use iced_widget::button::Status;
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let body = r.button.body(native_theme::ButtonQuery::primary());
+        let rest = fill(&body, "button.body(NONE; variant=Primary).fill")?;
+        let window = to_color(r.colors.window.background.ok_or("no window colour")?);
+        let text = to_color(r.colors.window.foreground.ok_or("no window text")?);
+        let strong = iced_core::theme::palette::Primary::generate(rest, window, text)
+            .strong
+            .color;
+        let style = super::button_primary(&r)?;
+        assert_eq!(
+            style(&theme, Status::Hovered).background,
+            Some(Background::Color(strong)),
+            "{:?} hovered",
+            ctx.scheme
+        );
+        assert_eq!(
+            style(&theme, Status::Pressed).background,
+            Some(Background::Color(rest)),
+            "{:?} pressed",
+            ctx.scheme
+        );
+    }
+    Ok(())
+}
+
 /// windows-11's checked push button is outlined in the checked body's stroke
 /// the preset states for each state, ToggleButtonBorderBrushChecked and
 /// …CheckedPointerOver's three sides, ControlStrokeColorOnAccentDefault

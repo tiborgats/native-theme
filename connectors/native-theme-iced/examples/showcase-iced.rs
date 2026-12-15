@@ -25013,18 +25013,6 @@ fn color_to_hex(c: Color) -> String {
     }
 }
 
-/// The padding round a colour swatch's hex (unstated-sizes spec §3.1): the showcase's own,
-/// 6 px above and below and 4 at the sides, as the theme states no swatch.
-/// The gpui showcase has no constant of this role: its swatch is a bare
-/// square, which holds no text (`demo::swatch`, `showcase-gpui/demo.rs`).
-/// The Widget Info of each swatch table says so ([`swatches_line`]).
-const COLOR_SWATCH_PADDING: Padding = Padding {
-    top: 6.0,
-    right: 4.0,
-    bottom: 6.0,
-    left: 4.0,
-};
-
 /// The space between a colour swatch and its label, in gpui rems
 /// ([`gpui_rems`]) (unstated-sizes spec §3.1): the gpui showcase's `SWATCH_LABEL_GAP`,
 /// `rems(0.5)` (`showcase-gpui/pages/mod.rs`), as the theme states no
@@ -25045,7 +25033,7 @@ const SWATCH_GAP_Y: f32 = 4.0;
 /// draws them at.
 fn swatch_table_line(r: &native_theme::ResolvedTheme, columns: &str) -> String {
     format!(
-        "padded COLOR_SWATCH_PADDING (6px above and below, 4px at the sides), its label \
+        "a box of the colour alone, 80 by 32px, its label and hex \
          {} below (SWATCH_LABEL_GAP_REMS, gpui's SWATCH_LABEL_GAP, a half of \
          typography.body.size_px); two rows SWATCH_GAP_Y (4px) apart, {columns}: \
          gpui's, as the theme states no swatch table",
@@ -25099,9 +25087,10 @@ fn color_swatch<'a>(
     )
 }
 
-/// A colour swatch: `hex`, the text of `color`'s hex, on a box of it framed
-/// by `border`, padded [`COLOR_SWATCH_PADDING`], over its `label`, `gap`
-/// below.
+/// A colour swatch: a box of `color` framed by `border`, over its `label`
+/// and `hex`, the text of `color`'s hex, `gap` below, both in the colour
+/// the caller sets them in, as the gpui showcase's swatch sets its name and
+/// value beside its box: the swatch picks no text colour of its own.
 fn swatch_of<'a>(
     color: Color,
     border: iced::Border,
@@ -25109,25 +25098,16 @@ fn swatch_of<'a>(
     label: text::Text<'a>,
     gap: f32,
 ) -> Element<'a, Message> {
-    // Determine if text should be light or dark for contrast
-    let luminance = 0.299 * color.r + 0.587 * color.g + 0.114 * color.b;
-    let text_color = if luminance > 0.5 {
-        Color::BLACK
-    } else {
-        Color::WHITE
-    };
-
     column![
-        container(hex.color(text_color))
-            .padding(COLOR_SWATCH_PADDING)
+        container(space())
             .style(move |_theme: &Theme| container::Style {
                 background: Some(color.into()),
                 border,
                 ..Default::default()
             })
-            .center_x(Length::Fixed(80.0))
-            .center_y(Length::Fixed(32.0)),
-        label,
+            .width(Length::Fixed(80.0))
+            .height(Length::Fixed(32.0)),
+        column![label, hex].align_x(iced::Center),
     ]
     .spacing(gap)
     .align_x(iced::Center)
@@ -31480,8 +31460,7 @@ mod tests {
     /// from the gpui showcase's source (`showcase-gpui/demo.rs` and
     /// `pages/mod.rs`): a `px(..)` constant in logical pixels, a `rems(..)`
     /// one as iced's `_REMS` constant of [`gpui_rems`]. The constants with no
-    /// gpui counterpart (`COLOR_SWATCH_PADDING`, `AW_MENU_GAP`) say so in
-    /// their docs.
+    /// gpui counterpart (`AW_MENU_GAP`) say so in their docs.
     #[test]
     fn the_paired_constants_are_gpuis() {
         const GPUI: [&str; 2] = [
@@ -34657,7 +34636,7 @@ mod tests {
     /// ([`theme_map_colours`]): each swatch is the colour at the 0.8.0 home
     /// it names, so a colour of the test's own stated there
     /// ([`with_home`]), on a home kde-breeze states or leaves unstated, is
-    /// the hex the page draws over the swatch's name in the page's
+    /// the hex the page draws under the swatch's name in the page's
     /// "Resolved Theme Colors" table; a colour the theme leaves unstated
     /// has no swatch there.
     #[test]
@@ -34666,7 +34645,7 @@ mod tests {
         let mut state = page_state("kde-breeze", Tab::ThemeMap);
         let installed = state.shown().clone();
         // The texts of the table under `state`: each swatch's name with the
-        // text drawn nearest above it in its column, its hex.
+        // text drawn nearest below it in its column, its hex.
         let table = |state: &State| -> Result<Vec<(String, Option<String>)>, String> {
             let mut ui = interface(state);
             let found = texts(&mut ui);
@@ -34683,12 +34662,11 @@ mod tests {
                 .map(|(name, label)| {
                     let hex = found
                         .iter()
-                        .filter(|(_, above)| {
-                            above.y >= top
-                                && above.y + above.height <= label.y
-                                && (above.center_x() - label.center_x()).abs() < 0.5
+                        .filter(|(_, below)| {
+                            below.y >= label.y + label.height
+                                && (below.center_x() - label.center_x()).abs() < 0.5
                         })
-                        .max_by(|a, b| a.1.y.total_cmp(&b.1.y))
+                        .min_by(|a, b| a.1.y.total_cmp(&b.1.y))
                         .map(|(hex, _)| hex.clone());
                     (name.clone(), hex)
                 })
@@ -35849,8 +35827,31 @@ mod tests {
         };
         let hex = color_to_hex(iced_colour(next.colors.accent.fill));
         match (at(&hex), at("colors.accent.fill")) {
-            (Some(swatch), Some(label))
-                if near(label.height, 17.0) && near(label.y - (swatch.center_y() + 16.0), 9.0) => {}
+            (Some(value), Some(label))
+                if near(label.height, 17.0)
+                    && near(value.y, label.y + label.height)
+                    && near(value.center_x(), label.center_x()) =>
+            {
+                // The swatch's box ends 9 px above the label: its colour
+                // a pixel row inside, none in the gap.
+                let (image, _, scale) =
+                    frame_of(&state, view(&state), Size::new(WINDOW_SIZE.0, 2000.0));
+                let column = |y: f32, height: f32| {
+                    let rect = Rectangle::new(
+                        Point::new(label.center_x() - 1.0, y),
+                        Size::new(2.0, height),
+                    );
+                    inked_in(&image, rect, scale, next.colors.accent.fill)
+                };
+                let (inside, of) = column(label.y - 9.0 - 3.0, 1.0);
+                let (in_gap, _) = column(label.y - 8.0, 7.0);
+                if inside != of || in_gap != 0 {
+                    faults.push(format!(
+                        "the accent swatch's box: {inside} of {of} pixels inside it, {in_gap} in \
+                         the gap of 9 px above its label {label:?}"
+                    ));
+                }
+            }
             pair => faults.push(format!("the accent swatch's hex and label: {pair:?}")),
         }
         if !near(header.height, 41.0) || !near(header.width, 160.0 + 18.0) {
@@ -35878,8 +35879,8 @@ mod tests {
         for (info, want) in [
             (
                 &grid,
-                "swatches: padded COLOR_SWATCH_PADDING (6px above and below, 4px at the \
-                 sides), its label 9px below",
+                "swatches: a box of the colour alone, 80 by 32px, its label and hex 9px \
+                 below",
             ),
             (&grid, "hex and label: typography.caption"),
             (
@@ -37398,6 +37399,35 @@ mod tests {
         }
     }
 
+    /// A colour swatch letters its hex in the caption's own colour, as its
+    /// label, over a light and a dark colour alike (design run 7, ID2): with
+    /// the window text, the colour the caption is set in, at #13579b and no
+    /// label, the hex is drawn in it under both a light and a dark datum.
+    #[test]
+    fn a_swatch_letters_its_hex_in_the_captions_colour() -> Result<(), String> {
+        let mark = native_theme::Color::from_srgb8(0x13, 0x57, 0x9b, 0xff);
+        let mut state = page_state("kde-breeze", Tab::Basic);
+        splice_next(&mut state, |r| {
+            r.colors.window.foreground = Some(mark);
+        });
+        state.current_theme = native_theme_iced::to_theme(state.shown())
+            .map_err(|error| format!("no iced theme: {error:?}"))?;
+        let size = Size::new(200.0, 120.0);
+        for datum in [
+            Color::from_rgb8(240, 240, 240),
+            Color::from_rgb8(16, 16, 16),
+        ] {
+            let swatch = color_swatch("", datum, iced::Border::default(), state.shown());
+            let (image, _, scale) = frame_of(&state, swatch, size);
+            let whole = Rectangle::new(Point::ORIGIN, size);
+            let (inked, _) = inked_in(&image, whole, scale, mark);
+            if inked == 0 {
+                return Err(format!("over {datum:?} the hex is not drawn in #13579b"));
+            }
+        }
+        Ok(())
+    }
+
     /// The page and inspector tab rows frame the open tab only, with
     /// `tab.tab(SELECTED)`'s stroke, as wide as stated (none where
     /// unstated), its top corners rounded by `tab.tab(SELECTED).corners`:
@@ -38115,16 +38145,6 @@ mod tests {
         ),
         (
             "basic.icons.edit",
-            "button.label(HOVER).color",
-            TOOL_BUTTON_PUSH_LABEL,
-        ),
-        (
-            "basic.icons.edit",
-            "button.label(PRESSED).color",
-            TOOL_BUTTON_PUSH_LABEL,
-        ),
-        (
-            "basic.icons.edit",
             "button.label(CHECKED).color",
             TOOL_BUTTON_PUSH_LABEL,
         ),
@@ -38250,16 +38270,6 @@ mod tests {
         ),
         (
             "basic.icons.delete",
-            "button.body(HOVER).fill",
-            TOOL_BUTTON_PUSH_FILL,
-        ),
-        (
-            "basic.icons.edit",
-            "button.body(PRESSED).fill",
-            TOOL_BUTTON_PUSH_FILL,
-        ),
-        (
-            "basic.icons.edit",
             "button.body(HOVER).fill",
             TOOL_BUTTON_PUSH_FILL,
         ),

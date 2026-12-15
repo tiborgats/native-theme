@@ -44,8 +44,10 @@ const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
 /// `unfocused_foreground`, which `widgets::TextField` and `TextArea` read
 /// before `colors.selection`'s since 0.8.3 (I6), and the 14 of the combo
 /// box's list, rows, row labels and editable arrow, which
-/// `widgets::DropDown` and `widgets::ComboBox` read since 0.8.3 (I8).
-const HOMES_LISTED: usize = 334;
+/// `widgets::DropDown` and `widgets::ComboBox` read since 0.8.3 (I8), and
+/// the primary button's hovered and pressed fills and labels, which
+/// `styles::button_primary` reads since 0.8.3 (design run 7, ID1).
+const HOMES_LISTED: usize = 338;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.

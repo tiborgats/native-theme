@@ -198,6 +198,22 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
         checked_borders: CheckedBorders::default(),
         primary_background: fill_of(&primary, "button.body(NONE; variant=Primary).fill")?,
         primary_label: text_color_of(&b.label(ButtonQuery::primary())),
+        primary_hover_background: state_layer(
+            &b.body(ButtonQuery::primary().state(WidgetState::HOVER)),
+            "button.body(HOVER; variant=Primary).fill",
+        )?,
+        primary_active_background: state_layer(
+            &b.body(ButtonQuery::primary().state(WidgetState::PRESSED)),
+            "button.body(PRESSED; variant=Primary).fill",
+        )?,
+        primary_hover_label: state_text_color(
+            &b.label(ButtonQuery::primary().state(WidgetState::HOVER)),
+            "button.label(HOVER; variant=Primary).color",
+        )?,
+        primary_active_label: state_text_color(
+            &b.label(ButtonQuery::primary().state(WidgetState::PRESSED)),
+            "button.label(PRESSED; variant=Primary).color",
+        )?,
         default_background: state_fill_of(&default, "button.body(DEFAULT).fill")?,
         default_label: state_text_color(
             &b.label(WidgetState::DEFAULT),

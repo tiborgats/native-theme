@@ -486,6 +486,12 @@ pub(crate) struct ButtonSource {
     pub checked_borders: CheckedBorders,
     pub primary_background: Option<Color>,
     pub primary_label: Option<Color>,
+    /// The primary button's own hovered and pressed fills and labels,
+    /// where the theme states them for those states.
+    pub primary_hover_background: Option<Layer>,
+    pub primary_active_background: Option<Layer>,
+    pub primary_hover_label: Option<Color>,
+    pub primary_active_label: Option<Color>,
     pub default_background: Option<Color>,
     pub default_label: Option<Color>,
     pub default_border_color: Option<Line>,
@@ -1025,30 +1031,43 @@ pub(crate) fn button_primary_from(
         iced_widget::button::primary,
     );
 
-    // Where the theme states no primary fill, the class's own hovered and
-    // pressed fills, as [`class_button`] gives them from iced's own fill at
-    // rest.
+    // Hovered and pressed, the fill and label the theme states for the
+    // primary button in that state, painted as given; where it states no
+    // fill, iced's own: iced_widget 0.14.2 `button.rs` `primary` paints
+    // `palette.primary.strong` hovered and the base pressed, and iced_core
+    // 0.14.0 `theme/palette.rs` `Primary::generate` derives them from the
+    // fill at rest (`strong = deviate(base, 0.1)`), so they are generated
+    // from the stated fill at rest; the class's own where none is stated.
     let generated = b.primary_background.map(|fill| {
         let primary =
             iced_core::theme::palette::Primary::generate(fill, b.window_background, b.window_text);
         (primary.strong.color, primary.base.color)
     });
+    let stated = (
+        b.primary_hover_background.map(Layer::as_given),
+        b.primary_active_background.map(Layer::as_given),
+    );
+    let labels = (b.primary_hover_label, b.primary_active_label);
     let label = b.primary_label;
     let source = *b;
 
     move |theme, status| {
         let style = class(theme, status);
-        let Some((hovered, pressed)) = generated else {
-            return style;
-        };
-        let background = match status {
-            Status::Hovered => hovered,
-            Status::Pressed => pressed,
+        let (own, own_label, iced) = match status {
+            Status::Hovered => (stated.0, labels.0, generated.map(|(hovered, _)| hovered)),
+            Status::Pressed => (stated.1, labels.1, generated.map(|(_, pressed)| pressed)),
             Status::Active | Status::Disabled => return style,
+        };
+        let text_color = own_label.or(label).unwrap_or(style.text_color);
+        let Some(background) = own.or(iced) else {
+            return Style {
+                text_color,
+                ..style
+            };
         };
         Style {
             background: Some(Background::Color(background)),
-            text_color: label.unwrap_or(style.text_color),
+            text_color,
             border: source.border_at(theme, status, background, iced_widget::button::primary),
             ..style
         }
