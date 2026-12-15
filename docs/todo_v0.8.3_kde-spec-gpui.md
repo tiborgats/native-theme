@@ -722,6 +722,8 @@ G14 in, what 3815 and 5858 name is complete.
   `TooltipDefaults::with_move_transition`, `Some(false)` on KDE (K97), and brings the application's choice back where a
   theme states none.
 
+Where the connector draws a theme's `Timing::Spring` itself, it is read at the linear progress times the duration (§2.5).
+
 **Tests.** The two durations after `apply`, with component's curves and springs as they were; after KDE a theme that
 states none, and the application's own motion is back. With a test clock: the second tooltip 20 ms after the second
 control is reached and 700 ms after it when 2000 ms have passed, on a control that was not painted in between; a click
