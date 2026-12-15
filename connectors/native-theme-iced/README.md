@@ -155,10 +155,18 @@ replaces the fill per state, so the styles flatten the layer with
 `styles::composite_over(layer, base)` (source-over, straight alpha); a layered
 state you draw yourself matches them through it.
 
+`link(r, visited)` is `button_link` (`link(r, false)`) or a visited link's
+look. `container_status`, `checkbox_status` and `progress_bar_status` take a
+`StatusRole` (`Accent`, `Secondary`, `Success`, `Warning`, `Danger`), iced's
+status classes in the theme's colours: the role's fill, and on it the
+role's text where the theme states it, else the text iced pairs with the
+fill. `button_background` is iced's `button::background`, the flat button's
+look over the window's colour.
+
 | Closure shape | Functions | Passed to |
 |---|---|---|
-| `Fn(&Theme, Status) -> Style` | `button`, `button_primary`, `button_danger`, `button_success`, `button_warning`, `button_link`, `button_toggle`, `toolbar_button`, `button_default`, `text_input`, `text_editor`, `checkbox` / `checkbox_over`, `radio`, `toggler` / `toggler_over`, `pick_list`, `scrollable`, `slider`, `vertical_slider`, `segment`, `expander` | `.style(..)` (and `ComboBox::input_style(..)` for `text_input`); `_over` fades disabled controls over an explicit backdrop |
-| `Fn(&Theme) -> Style` | `container_card`, `progress_bar`, `rule`, `tooltip`, `dialog`, `toolbar`, `toolbar_rule`, `segmented_control`, `segment_separator`, `expander_frame`, `pane_grid`, `pane` | `.style(..)` on containers / rules / progress bars / pane grids / a pane's `Content` |
+| `Fn(&Theme, Status) -> Style` | `button`, `button_primary`, `button_danger`, `button_success`, `button_warning`, `button_link`, `link`, `button_background`, `button_toggle`, `toolbar_button`, `button_default`, `text_input`, `text_editor`, `checkbox` / `checkbox_over` / `checkbox_status`, `radio`, `toggler` / `toggler_over`, `pick_list`, `scrollable`, `slider`, `vertical_slider`, `segment`, `expander` | `.style(..)` (and `ComboBox::input_style(..)` for `text_input`); `_over` fades disabled controls over an explicit backdrop |
+| `Fn(&Theme) -> Style` | `container_card`, `container_status`, `progress_bar`, `progress_bar_status`, `rule`, `tooltip`, `dialog`, `toolbar`, `toolbar_rule`, `segmented_control`, `segment_separator`, `expander_frame`, `pane_grid`, `pane` | `.style(..)` on containers / rules / progress bars / pane grids / a pane's `Content` |
 | `Fn(&Theme) -> menu::Style` | `menu` | `.menu_style(..)` on `PickList` and `ComboBox` |
 | `Fn(&Theme) -> theme::Style` | `application` | `iced::application(..).style(..)` |
 | `scrollable::Scrollbar` | `scrollbar` | `.direction(Direction::Vertical(..))` |
@@ -278,6 +286,18 @@ let controls: Column<'_, Message> = column![
   `Scrollable`'s.
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).
+- `popover`, `status_bar`, `tool_bar`, `card`, `dialog` — any content in
+  the theme's box of that part (`popover.panel`, `status_bar.bar`,
+  `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
+  padded by the part's padding inside its stroke, in the part's text colour
+  (a card's text is the colour around it); kde-breeze's status bar draws its
+  line along the top edge alone. `dialog` is the panel alone: where it
+  stands, what dims the window behind it and its buttons are the
+  application's.
+- `close_button(r, on_press)` — a flat button showing the icon set's
+  `WindowClose` icon, for a card's or a dialog's head; `Ok(None)` where the
+  theme's icon set has no such icon (another set's is never put in its
+  place).
 - `part_box` — any content on a part's box (`popover.panel`,
   `card.container`, …): its shadows (every layer, inset ones and spread
   included), fill, stroke and corners as the theme states them, and its text
@@ -355,8 +375,8 @@ Ok(container(iced_aw::Spinner::new()).style(styles::aw::spinner(resolved)))
 ```
 
 > Note: `iced_aw::Card::on_close` styles its built-in close button with the
-> default card class rather than `.style(..)`; use a custom close button if you
-> need themed dismissal.
+> default card class rather than `.style(..)`: put `widgets::close_button` in
+> the card's head instead of calling `on_close`.
 
 ## Metrics, fonts & kerning
 
@@ -684,9 +704,11 @@ set's frames.
 Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 
 - **Missing widgets & chrome:** iced has no built-in popover, status bar,
-  dialog entrance animation, or custom window title-bar colour (only a light/dark
-  window flag). `styles::dialog` and `styles::toolbar` style app-built
-  containers.
+  tool bar or dialog: `widgets::popover`, `status_bar`, `tool_bar`, `card`
+  and `dialog` draw the theme's box round any content. It has no dialog
+  entrance animation, and no custom window title-bar colour (only a
+  light/dark window flag). `styles::dialog` and `styles::toolbar` style
+  app-built containers with iced's one border and one shadow.
 - **Strokes, corners, fills, shadows:** `Border` holds one colour and width
   (a per-side stroke of one width whose sides are solid, at least three of them
   one colour, is drawn uniform in that colour via `Stroke::prevailing`; any

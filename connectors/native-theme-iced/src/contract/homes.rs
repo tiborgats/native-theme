@@ -126,8 +126,6 @@ const MENU_BAR_TITLE: &str = "iced_aw paints an open bar title's highlight with 
      one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, \
      `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget";
 
-const NO_STATUS_BAR: &str = "iced 0.14 and `iced_aw` 0.14.1 have no status bar";
-
 const WINDOW_DECORATIONS: &str = "iced's window takes `decorations: bool` -- whether the OS draws \
      a border and a title bar at all -- and nothing to colour them with \
      (`iced_core-0.14.0/src/window/settings.rs:65-66`)";
@@ -155,19 +153,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              (`ShadowLayer::color`): the first outset one in `styles::*`, every one in `part_box`",
     },
     LeafHome {
-        home: "colors.window.foreground_muted",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.muted_color",
-        kind: "ruled",
-        why: "iced's secondary text, `text::secondary`, paints `extended.secondary.base.color` \
-             (`iced_core-0.14.0/src/widget/text.rs:452-456`), and the connector fills that slot \
-             from `input.placeholder_color` (`src/extended.rs:99-100`) on purpose: the slot is \
-             also `button::secondary`'s fill, and the contract counts the labels `readable()` \
-             substitutes on it (`SECONDARY_LABEL_SUBSTITUTED`). The muted colour reaches iced \
-             through the leaves that inherit it, `input.placeholder_color` among them \
-             (`docs/inheritance-rules.toml:174`, `:205`, `:206`, `:210`, `:216`). Ruling T12a C3",
-    },
-    LeafHome {
         home: "combo_box.field(DISABLED).fill",
         table: "UNREAD_COLOURS",
         entry: "combo_box.disabled_background",
@@ -181,14 +166,6 @@ const LEAF_HOMES: &[LeafHome] = &[
         entry: "combo_box.disabled_text_color",
         kind: "no receiver",
         why: "the same: no disabled pick list (`iced_widget-0.14.2/src/pick_list.rs:838-848`)",
-    },
-    LeafHome {
-        home: "link.label(VISITED).color",
-        table: "UNREAD_COLOURS",
-        entry: "link.visited_text_color",
-        kind: "no receiver",
-        why: "`button::Status` is Active, Hovered, Pressed and Disabled, with no visited state \
-             (`iced_widget-0.14.2/src/button.rs:471-480`)",
     },
     LeafHome {
         home: "list.grid_color",
@@ -318,49 +295,6 @@ const LEAF_HOMES: &[LeafHome] = &[
         entry: "menu.bar_hover_text_color",
         kind: "no receiver",
         why: MENU_BAR_TITLE,
-    },
-    LeafHome {
-        home: "popover.panel.fill",
-        table: "UNREAD_COLOURS",
-        entry: "popover.background_color",
-        kind: "ruled",
-        why: "a drop-down, the one surface the popover's fill could reach, is filled from \
-             `menu.background_color` (`src/styles.rs`, `menu`), the background iced fills its \
-             list with (`iced_widget-0.14.2/src/overlay/menu.rs:316-324`): its rows' highlight \
-             and text are the menu's, stated against the menu's fill \
-             (docs/issues/0004_kde-open-items-rationale.md D3 (i))",
-    },
-    LeafHome {
-        home: "popover.text.color",
-        table: "UNREAD_COLOURS",
-        entry: "popover.font.color",
-        kind: "no receiver",
-        why: "iced 0.14 has no popover, nor has `iced_aw` 0.14.1 (its \
-             `context_menu::Style.background` is the backdrop of a modal, \
-             `style/context_menu.rs:8-14`); a drop-down, which takes only the popover's line, is \
-             a menu's list lettered in the menu's text \
-             (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`)",
-    },
-    LeafHome {
-        home: "status_bar.bar.fill",
-        table: "UNREAD_COLOURS",
-        entry: "status_bar",
-        kind: "no widget",
-        why: NO_STATUS_BAR,
-    },
-    LeafHome {
-        home: "status_bar.bar.stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "status_bar",
-        kind: "no widget",
-        why: NO_STATUS_BAR,
-    },
-    LeafHome {
-        home: "status_bar.label.color",
-        table: "UNREAD_COLOURS",
-        entry: "status_bar",
-        kind: "no widget",
-        why: NO_STATUS_BAR,
     },
     LeafHome {
         home: "typography.body.color",
@@ -1203,6 +1137,45 @@ impl Reading {
             "crate::widgets::number_arrows",
             crate::widgets::StepColors::of(r),
         );
+        // What the boxes draw: each part's box and its text colour
+        // (`widgets::popover`, `status_bar`, `tool_bar`, `card`, `dialog`).
+        for (name, part, home, text) in [
+            (
+                "popover",
+                r.popover.panel.clone(),
+                "popover.panel",
+                Some(&r.popover.text),
+            ),
+            (
+                "status_bar",
+                r.status_bar.bar.clone(),
+                "status_bar.bar",
+                Some(&r.status_bar.label),
+            ),
+            (
+                "tool_bar",
+                r.toolbar.bar(WidgetState::NONE),
+                "toolbar.bar(NONE)",
+                Some(&r.toolbar.button_label(WidgetState::NONE)),
+            ),
+            (
+                "card",
+                r.card.container(WidgetState::NONE),
+                "card.container(NONE)",
+                None,
+            ),
+            (
+                "dialog",
+                r.dialog.panel.clone(),
+                "dialog.panel",
+                Some(&r.dialog.body),
+            ),
+        ] {
+            x.accessor(
+                &format!("crate::widgets::{name}"),
+                crate::paint::Look::of(&part, home, text),
+            );
+        }
         // What the scroll area's bars draw, by the view's focus and the
         // bar's orientation: the groove, the handle off the bar, on the
         // groove, on the handle and held, their thickness and the line's
@@ -1320,6 +1293,20 @@ impl Reading {
             s,
             "styles::button_link",
             styles::button_link(r),
+            BUTTON_STATUSES,
+            button_texts,
+        );
+        x.style(
+            s,
+            "styles::link(visited)",
+            styles::link(r, true),
+            BUTTON_STATUSES,
+            button_texts,
+        );
+        x.style(
+            s,
+            "styles::button_background",
+            styles::button_background(r),
             BUTTON_STATUSES,
             button_texts,
         );
@@ -1491,6 +1478,29 @@ impl Reading {
             &[()],
             progress_bar_texts,
         );
+        for (role, name) in STATUS_ROLES {
+            x.style(
+                s,
+                &format!("styles::container_status({name})"),
+                Ok(statusless(styles::container_status(r, role))),
+                &[()],
+                container_texts,
+            );
+            x.style(
+                s,
+                &format!("styles::checkbox_status({name})"),
+                styles::checkbox_status(r, role),
+                CHECKBOX_STATUSES,
+                checkbox_texts,
+            );
+            x.style(
+                s,
+                &format!("styles::progress_bar_status({name})"),
+                styles::progress_bar_status(r, role).map(statusless),
+                &[()],
+                progress_bar_texts,
+            );
+        }
         x.style(
             s,
             "styles::rule",

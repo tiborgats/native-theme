@@ -191,6 +191,28 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         styles::button_warning(r).map(drop),
     );
     check("styles::button_link", styles::button_link(r).map(drop));
+    check("styles::link(visited)", styles::link(r, true).map(drop));
+    check(
+        "styles::button_background",
+        styles::button_background(r).map(drop),
+    );
+    for role in [
+        styles::StatusRole::Accent,
+        styles::StatusRole::Secondary,
+        styles::StatusRole::Success,
+        styles::StatusRole::Warning,
+        styles::StatusRole::Danger,
+    ] {
+        let _ = styles::container_status(r, role);
+        check(
+            &format!("styles::checkbox_status({role:?})"),
+            styles::checkbox_status(r, role).map(drop),
+        );
+        check(
+            &format!("styles::progress_bar_status({role:?})"),
+            styles::progress_bar_status(r, role).map(drop),
+        );
+    }
     let square = iced_core::svg::Handle::from_memory(
         br#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>"#.as_slice(),
     );
@@ -247,6 +269,23 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
             crate::widgets::part_box(&part, home, None, content).map(drop),
         );
     }
+    type BoxFn = fn(&ResolvedTheme, El<'static>) -> crate::Mapped<El<'static>>;
+    let boxes: [(&str, BoxFn); 5] = [
+        ("widgets::popover", |r, c| crate::widgets::popover(r, c)),
+        ("widgets::status_bar", |r, c| {
+            crate::widgets::status_bar(r, c)
+        }),
+        ("widgets::tool_bar", |r, c| crate::widgets::tool_bar(r, c)),
+        ("widgets::card", |r, c| crate::widgets::card(r, c)),
+        ("widgets::dialog", |r, c| crate::widgets::dialog(r, c)),
+    ];
+    for (name, make) in boxes {
+        check(name, make(r, iced_widget::Space::new().into()).map(drop));
+    }
+    check(
+        "widgets::close_button",
+        crate::widgets::close_button::<(), ()>(r, ()).map(drop),
+    );
     for checked in [
         crate::widgets::Checked::Off,
         crate::widgets::Checked::On,

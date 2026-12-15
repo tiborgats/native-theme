@@ -14822,6 +14822,8 @@ enum UnlistedKey {
     VerticalSlider,
     ProgressBar,
     Card,
+    StatusClasses,
+    Boxes,
     Tooltip,
     Grid,
     PaneGrid,
@@ -14878,6 +14880,8 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::VerticalSlider => vertical_slider_info(state),
         UnlistedKey::ProgressBar => progress_bar_info(state),
         UnlistedKey::Card => card_info(state),
+        UnlistedKey::StatusClasses => status_classes_info(state),
+        UnlistedKey::Boxes => boxes_info(state),
         UnlistedKey::Tooltip => tooltip_info(state),
         UnlistedKey::Grid => grid_info(state),
         UnlistedKey::PaneGrid => pane_grid_info(state),
@@ -21047,6 +21051,384 @@ fn tooltip_info(state: &State) -> String {
     )
 }
 
+/// The roles the status classes show, with their names.
+const STATUS_ROLES: [(styles::StatusRole, &str); 5] = [
+    (styles::StatusRole::Accent, "Accent"),
+    (styles::StatusRole::Secondary, "Secondary"),
+    (styles::StatusRole::Success, "Success"),
+    (styles::StatusRole::Warning, "Warning"),
+    (styles::StatusRole::Danger, "Danger"),
+];
+
+/// The Display page's status classes on the installed 0.8.0 theme: a box,
+/// a checked check box and a progress bar in each role's colours
+/// (`native_theme_iced::styles::container_status`, `checkbox_status`,
+/// `progress_bar_status`), a visited link (`styles::link`) and a button
+/// that looks like the background (`styles::button_background`); iced's
+/// own class where the connector maps none.
+fn status_classes(state: &State) -> Element<'_, Message> {
+    let next = state.shown();
+    let gap = Gaps::from_next(&next.layout);
+    let title = text("Status Classes").text(&section_title(next), &next.typography);
+    let boxes = row(STATUS_ROLES.map(|(role, name)| {
+        container(text(name).body(next))
+            .padding(gap.widget)
+            .style(native_theme_iced::styles::container_status(next, role))
+            .into()
+    }))
+    .spacing(gap.widget);
+    // Each check box as iced's on the Basic page where the connector maps
+    // none ([`themed_checkbox`]): `checkbox.label(NONE)`'s text, the box
+    // `check_box_size`, `checkbox.label_gap` from it.
+    let label = next.checkbox.label(WidgetState::NONE);
+    let line = iced::Pixels(line_box(&next.typography, &label));
+    let checks = row(STATUS_ROLES.map(|(role, name)| {
+        checkbox(true)
+            .label(name)
+            .spacing(next.checkbox.label_gap)
+            .size(check_box_size(next))
+            .text_size(label.size_px)
+            .text_line_height(line)
+            .themed_font(&label, |boxed, font| boxed.font(font))
+            .on_toggle(|_| Message::ButtonPressed)
+            .themed_style(
+                native_theme_iced::styles::checkbox_status(next, role),
+                |check, style| check.style(style),
+            )
+            .into()
+    }))
+    .spacing(gap.widget);
+    let girth = Length::Fixed(progress_girth(next));
+    let bars = column(STATUS_ROLES.map(|(role, _)| {
+        progress_bar(0.0..=100.0, 60.0)
+            .girth(girth)
+            .themed_style(
+                native_theme_iced::styles::progress_bar_status(next, role),
+                |bar, style| bar.style(style),
+            )
+            .into()
+    }))
+    .spacing(gap.widget);
+    let label = &next.link.label(WidgetState::NONE);
+    let links = row![
+        button(text("A visited link").text(label, &next.typography))
+            .on_press(Message::ButtonPressed)
+            .themed_style(
+                native_theme_iced::styles::link(next, true),
+                |link, style| { link.style(style) }
+            ),
+        button(text("Background").body(next))
+            .on_press(Message::ButtonPressed)
+            .themed_style(
+                native_theme_iced::styles::button_background(next),
+                |button, style| button.style(style),
+            ),
+    ]
+    .spacing(gap.widget)
+    .align_y(iced::Center);
+    hoverable(
+        UnlistedKey::StatusClasses,
+        column![title, boxes, checks, bars, links]
+            .spacing(gap.widget)
+            .into(),
+    )
+}
+
+/// The Widget Info of the Display page's status classes
+/// ([`status_classes`]): each role's box, checked box and filled part, the
+/// visited link at rest and the background button at rest and hovered.
+fn status_classes_info(state: &State) -> String {
+    let next = state.shown();
+    let mut colours = Vec::new();
+    for (role, name) in STATUS_ROLES {
+        colours.extend(status_paints(
+            state,
+            &format!("styles::container_status({name})"),
+            Ok(statusless(styles::container_status(next, role))),
+            ICED_CONTAINER,
+            container_inks,
+            (),
+            &[("bg", "background"), ("text", "text_color")],
+            "",
+        ));
+        colours.extend(status_paints(
+            state,
+            &format!("styles::checkbox_status({name})"),
+            styles::checkbox_status(next, role),
+            ("checkbox::primary", checkbox::primary),
+            checkbox_inks,
+            checkbox::Status::Active { is_checked: true },
+            &[("box", "background"), ("mark", "icon_color")],
+            "",
+        ));
+        colours.extend(status_paints(
+            state,
+            &format!("styles::progress_bar_status({name})"),
+            styles::progress_bar_status(next, role).map(statusless),
+            ("progress_bar::primary", |theme, ()| {
+                progress_bar::primary(theme)
+            }),
+            progress_bar_inks,
+            (),
+            &[("fill", "bar")],
+            "",
+        ));
+    }
+    colours.extend(status_paints(
+        state,
+        "styles::link(visited)",
+        styles::link(next, true),
+        ("button::text", button::text),
+        button_inks,
+        button::Status::Active,
+        &[("visited text", "text_color")],
+        "",
+    ));
+    for (status, rows) in [
+        (
+            button::Status::Active,
+            &[("bg", "background"), ("text", "text_color")],
+        ),
+        (
+            button::Status::Hovered,
+            &[("hover bg", "background"), ("hover text", "text_color")],
+        ),
+    ] {
+        colours.extend(status_paints(
+            state,
+            "styles::button_background",
+            styles::button_background(next),
+            ("button::background", button::background),
+            button_inks,
+            status,
+            rows,
+            "",
+        ));
+    }
+    widget_tooltip(
+        "Status Classes",
+        &colours,
+        &[(
+            "geometry",
+            "a status box in iced's own, border::rounded(2) and no line \
+             (styles::container_status); a box, a bar and a button in their \
+             class's own",
+        )],
+        &[(
+            "text on a status",
+            "colors.<status>.foreground where the theme states it \
+             (RequiredValue::StatusForeground), else the text iced pairs with \
+             the fill",
+        )],
+    )
+}
+
+/// A [`ShownBox`]'s text style, and its home.
+type BoxText = (fn(&native_theme::ResolvedTheme) -> TextStyle, &'static str);
+
+/// A box of the connector's that the Display page shows
+/// ([`native_theme_iced::widgets::popover`] and the others).
+struct ShownBox {
+    /// Its name on the page.
+    name: &'static str,
+    /// The connector's function that draws it.
+    function: &'static str,
+    make: fn(
+        &native_theme::ResolvedTheme,
+        Element<'static, Message>,
+    ) -> native_theme_iced::Mapped<Element<'static, Message>>,
+    /// The part it draws, and its home.
+    part: (fn(&native_theme::ResolvedTheme) -> PartStyle, &'static str),
+    /// The text style its content takes, and its home; `None` for the
+    /// card, whose text is the colour around it.
+    text: Option<BoxText>,
+    /// Its Widget Info roles: fill, line, text.
+    roles: [&'static str; 3],
+}
+
+/// The connector's boxes the Display page shows.
+const BOXES: [ShownBox; 5] = [
+    ShownBox {
+        name: "Popover",
+        function: "popover",
+        make: |r, c| native_theme_iced::widgets::popover(r, c),
+        part: (|r| r.popover.panel.clone(), "popover.panel"),
+        text: Some((|r| r.popover.text.clone(), "popover.text")),
+        roles: ["popover fill", "popover line", "popover text"],
+    },
+    ShownBox {
+        name: "Status bar",
+        function: "status_bar",
+        make: |r, c| native_theme_iced::widgets::status_bar(r, c),
+        part: (|r| r.status_bar.bar.clone(), "status_bar.bar"),
+        text: Some((|r| r.status_bar.label.clone(), "status_bar.label")),
+        roles: ["status bar fill", "status bar line", "status bar text"],
+    },
+    ShownBox {
+        name: "Tool bar",
+        function: "tool_bar",
+        make: |r, c| native_theme_iced::widgets::tool_bar(r, c),
+        part: (|r| r.toolbar.bar(WidgetState::NONE), "toolbar.bar(NONE)"),
+        text: Some((
+            |r| r.toolbar.button_label(WidgetState::NONE),
+            "toolbar.button_label(NONE)",
+        )),
+        roles: ["tool bar fill", "tool bar line", "tool bar text"],
+    },
+    ShownBox {
+        name: "Card",
+        function: "card",
+        make: |r, c| native_theme_iced::widgets::card(r, c),
+        part: (
+            |r| r.card.container(WidgetState::NONE),
+            "card.container(NONE)",
+        ),
+        text: None,
+        roles: ["card fill", "card line", "card text"],
+    },
+    ShownBox {
+        name: "Dialog",
+        function: "dialog",
+        make: |r, c| native_theme_iced::widgets::dialog(r, c),
+        part: (|r| r.dialog.panel.clone(), "dialog.panel"),
+        text: Some((|r| r.dialog.body.clone(), "dialog.body")),
+        roles: ["dialog fill", "dialog line", "dialog text"],
+    },
+];
+
+/// The Display page's boxes on the installed 0.8.0 theme: a popover, a
+/// status bar, a tool bar, a card with the theme's close button in its
+/// head (`native_theme_iced::widgets::close_button`) and a dialog panel,
+/// each the connector's box of its part
+/// (`native_theme_iced::widgets::popover` and the others). A box the
+/// connector cannot draw shows its name and why, unboxed.
+fn boxes(state: &State) -> Element<'_, Message> {
+    let next = state.shown();
+    let gap = Gaps::from_next(&next.layout);
+    let title = text("Boxes").text(&section_title(next), &next.typography);
+    let items = row(BOXES.iter().map(|shown| {
+        let name = shown.name;
+        let content: Element<'static, Message> = if name == "Card" {
+            let close = native_theme_iced::widgets::close_button(next, Message::ButtonPressed);
+            match close {
+                Ok(Some(close)) => row![text(name).body(next), close]
+                    .spacing(gap.widget)
+                    .align_y(iced::Center)
+                    .into(),
+                Ok(None) => text(format!("{name} (no close icon in the theme's set)"))
+                    .body(next)
+                    .into(),
+                Err(unmapped) => text(format!("{name} (close button: {unmapped})"))
+                    .body(next)
+                    .into(),
+            }
+        } else {
+            text(name).body(next).into()
+        };
+        match (shown.make)(next, content) {
+            Ok(boxed) => boxed,
+            Err(unmapped) => text(format!("{name}: {unmapped}")).body(next).into(),
+        }
+    }))
+    .spacing(gap.widget)
+    .align_y(iced::Center);
+    hoverable(
+        UnlistedKey::Boxes,
+        column![title, items].spacing(gap.widget).into(),
+    )
+}
+
+/// The Widget Info of the Display page's boxes ([`boxes`]): each box's
+/// fill, line and text colour as its part and text style state them, and
+/// the rows the connector's contract names for it.
+fn boxes_info(state: &State) -> String {
+    let next = state.shown();
+    let mut colours = Vec::new();
+    for shown in &BOXES {
+        let [fill_role, line_role, text_role] = shown.roles;
+        let (part_of, part_home) = shown.part;
+        let part = part_of(next);
+        let source = |home: String| format!("crate::widgets::{} — {home}", shown.function);
+        if let Some(fill) = drawn_fill(&part) {
+            colours.push(Paint {
+                role: fill_role,
+                source: source(format!("{part_home}.fill")),
+                ink: Ink::Fill(fill),
+                zero: String::new(),
+            });
+        }
+        for (side, width, color) in box_lines(&part) {
+            colours.push(Paint {
+                role: line_role,
+                source: source(format!("{part_home}.stroke{side}")),
+                ink: Ink::Edge { color, width },
+                zero: String::new(),
+            });
+        }
+        if let Some((text_of, text_home)) = shown.text
+            && let Some(color) = native_theme_iced::text_color_of(&text_of(next))
+        {
+            colours.push(Paint {
+                role: text_role,
+                source: source(format!("{text_home}.color")),
+                ink: Ink::Fill(color),
+                zero: String::new(),
+            });
+        }
+    }
+    widget_tooltip(
+        "Boxes",
+        &colours,
+        &[
+            (
+                "box",
+                "crate::widgets::popover | status_bar | tool_bar | card | dialog — the \
+                 part's every shadow layer, fill, stroke (one line on a side where the \
+                 part states sides) and corners; its padding inside the stroke, none on a \
+                 side the part leaves unstated; the content in the text colour, the \
+                 card's inherited",
+            ),
+            (
+                "close button",
+                "crate::widgets::close_button — the flat button \
+                 (button.body / button.label(<state>; variant=Flat)) with the icon set's \
+                 WindowClose at button.icon(NONE; variant=Flat).size where stated; none \
+                 where the set has no close icon",
+            ),
+        ],
+        &[],
+    )
+}
+
+/// The lines a box draws for `part`'s stated stroke: one stroke on every
+/// side (`""`), or each side of a per-side stroke that has a width and one
+/// colour (`".top"` and the others); none where the part states none.
+fn box_lines(part: &PartStyle) -> Vec<(&'static str, f32, Color)> {
+    if !part.stated.contains(PartStated::STROKE) {
+        return Vec::new();
+    }
+    match &part.stroke {
+        Stroke::Uniform { width, color, .. } if *width > 0.0 => {
+            vec![("", *width, iced_colour(*color))]
+        }
+        Stroke::Complex(sides) => [
+            (".top", &sides.top),
+            (".right", &sides.right),
+            (".bottom", &sides.bottom),
+            (".left", &sides.left),
+        ]
+        .into_iter()
+        .filter_map(|(name, side)| match side.paint {
+            native_theme::Paint::Solid(color) if side.width > 0.0 => {
+                Some((name, side.width, iced_colour(color)))
+            }
+            _ => None,
+        })
+        .collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn view_display(state: &State) -> Element<'_, Message> {
     let next = state.shown();
     let typography = &next.typography;
@@ -21333,6 +21715,10 @@ fn view_display(state: &State) -> Element<'_, Message> {
         spacing_demo,
         divider(),
         probe(probes::DISPLAY_CARDS[2], Fill, info_box),
+        divider(),
+        status_classes(state),
+        divider(),
+        boxes(state),
     ]
     .spacing(gap.section)
     .width(Fill)
@@ -29483,6 +29869,8 @@ mod tests {
                 "styles::button_success",
                 "styles::button_warning",
                 "styles::button_link",
+                "styles::link",
+                "styles::button_background",
                 "styles::button_toggle",
                 "styles::button_default",
                 "styles::toolbar_button",
@@ -29507,7 +29895,11 @@ mod tests {
         },
         Dressed {
             ctor: "checkbox",
-            styles: &[&["styles::checkbox", "styles::checkbox_over"]],
+            styles: &[&[
+                "styles::checkbox",
+                "styles::checkbox_over",
+                "styles::checkbox_status",
+            ]],
         },
         Dressed {
             ctor: "radio",
@@ -29544,7 +29936,7 @@ mod tests {
         },
         Dressed {
             ctor: "progress_bar",
-            styles: &[&["styles::progress_bar"]],
+            styles: &[&["styles::progress_bar", "styles::progress_bar_status"]],
         },
         Dressed {
             ctor: "tooltip",
@@ -29585,6 +29977,7 @@ mod tests {
         ("button::text", "fn menu_title("),
         ("button::text", "fn tab_style("),
         ("button::text", "fn list_row("),
+        ("button::text", "fn status_classes_info("),
         (
             "button::text",
             "fn a_flat_button_draws_the_stroke_its_state_states(",
@@ -43055,6 +43448,16 @@ mod tests {
         ),
         ("Progress Bar", &["styles::progress_bar"]),
         ("Styled Containers (card)", &["styles::container_card"]),
+        (
+            "Status Classes",
+            &[
+                "styles::container_status",
+                "styles::checkbox_status",
+                "styles::progress_bar_status",
+                "styles::link",
+                "styles::button_background",
+            ],
+        ),
         ("Tooltip", &["styles::tooltip"]),
         ("PaneGrid", &["styles::pane_grid"]),
         #[cfg(feature = "iced_aw")]
@@ -43656,7 +44059,49 @@ mod tests {
         let buttons = [B::Active, B::Hovered, B::Pressed, B::Disabled];
         let (function, field) = row.split_once('.')?;
         let call = (theme, status, field);
+        // The status classes, `styles::<class>(<role>)` ([`STATUS_ROLES`]).
+        let class = function.strip_prefix("styles::").and_then(|rest| {
+            let (class, role) = rest.strip_suffix(')')?.split_once('(')?;
+            let role = STATUS_ROLES.iter().find(|(_, name)| *name == role)?.0;
+            Some((class, role))
+        });
+        if let Some((class, role)) = class {
+            use checkbox::Status as C;
+            let checks = [
+                C::Active { is_checked: false },
+                C::Active { is_checked: true },
+                C::Hovered { is_checked: false },
+                C::Hovered { is_checked: true },
+                C::Disabled { is_checked: false },
+                C::Disabled { is_checked: true },
+            ];
+            return match class {
+                "container_status" => at(
+                    Ok(statusless(styles::container_status(r, role))),
+                    &[()],
+                    container_inks,
+                    call,
+                ),
+                "checkbox_status" => at(
+                    styles::checkbox_status(r, role),
+                    &checks,
+                    checkbox_inks,
+                    call,
+                ),
+                "progress_bar_status" => at(
+                    styles::progress_bar_status(r, role).map(statusless),
+                    &[()],
+                    progress_bar_inks,
+                    call,
+                ),
+                _ => None,
+            };
+        }
         match function {
+            "styles::link(visited)" => at(styles::link(r, true), &buttons, button_inks, call),
+            "styles::button_background" => {
+                at(styles::button_background(r), &buttons, button_inks, call)
+            }
             "styles::button" => at(
                 native_theme_iced::styles::button(r),
                 &buttons,
@@ -44075,10 +44520,14 @@ mod tests {
                 continue;
             }
             let (row, status, tail) = style_row_of(rest);
+            // A row of the function, or of the function asked with an
+            // argument the row names in parentheses (`styles::link(visited)`,
+            // `styles::container_status(Accent)`).
             if let Some(functions) = drawn_with
-                && !functions
-                    .iter()
-                    .any(|f| row.strip_prefix(f).is_some_and(|r| r.starts_with('.')))
+                && !functions.iter().any(|f| {
+                    row.strip_prefix(f)
+                        .is_some_and(|r| r.starts_with('.') || r.starts_with('('))
+                })
             {
                 faults.push(format!("{title}: {row} is not a row of {functions:?}"));
             }

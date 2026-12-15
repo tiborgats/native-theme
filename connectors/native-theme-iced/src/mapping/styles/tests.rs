@@ -3025,7 +3025,7 @@ fn a_link_keeps_iceds_own_per_property() -> TestResult {
     use iced_widget::button::{Status, text};
     for (preset, r) in every_preset() {
         let theme = to_theme(&r)?;
-        let l = super::link_source(&r)?;
+        let l = super::link_source(&r, false)?;
         let at = |source: &LinkSource, status| button_link_from(source)(&theme, status);
         let stated = at(&l, Status::Active);
         let own = text(&theme, Status::Active);
@@ -5298,6 +5298,221 @@ fn every_style_closure_is_clone() -> TestResult {
         assert_clone(&super::aw::selection_list(r)?);
         assert_clone(&super::aw::spinner(r));
     }
+    Ok(())
+}
+
+/// The fill of `role` and the text on it under kde-breeze: the accent's
+/// stated pair, a status's fill with iced's own text (kde-breeze states
+/// none, K121), the muted text with the window's background on it.
+fn kde_role(
+    r: &ResolvedTheme,
+    theme: &iced_core::theme::Theme,
+    role: super::StatusRole,
+) -> (IcedColor, IcedColor) {
+    use super::StatusRole;
+    let c = &r.colors;
+    let p = theme.extended_palette();
+    let muted = |color: Option<Color>| color.map(to_color).unwrap_or(IcedColor::TRANSPARENT);
+    match role {
+        StatusRole::Accent => (to_color(c.accent.fill), to_color(c.accent.foreground)),
+        StatusRole::Secondary => (muted(c.window.foreground_muted), muted(c.window.background)),
+        StatusRole::Success => (to_color(c.success.fill), p.success.base.text),
+        StatusRole::Warning => (to_color(c.warning.fill), p.warning.base.text),
+        StatusRole::Danger => (to_color(c.error.fill), p.danger.base.text),
+    }
+}
+
+/// Each status class takes its role's fill and the text on it: a
+/// container in iced's own geometry (`rounded(2)`, no line), a checked box,
+/// a progress bar's filled part; an unchecked or disabled box and the
+/// bar's track stay `checkbox`'s and `progress_bar`'s.
+#[test]
+fn status_classes_take_the_role() -> TestResult {
+    use super::StatusRole;
+    use iced_widget::checkbox::Status;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let plain_box = super::checkbox(&r)?;
+    let plain_bar = super::progress_bar(&r)?(&theme);
+    for role in [
+        StatusRole::Accent,
+        StatusRole::Secondary,
+        StatusRole::Success,
+        StatusRole::Warning,
+        StatusRole::Danger,
+    ] {
+        let (fill, text) = kde_role(&r, &theme, role);
+        let container = super::container_status(&r, role)(&theme);
+        assert_eq!(
+            container.background,
+            Some(Background::Color(fill)),
+            "{role:?}"
+        );
+        assert_eq!(container.text_color, Some(text), "{role:?}");
+        assert_eq!(container.border, iced_core::border::rounded(2), "{role:?}");
+        let boxed = super::checkbox_status(&r, role)?;
+        for status in [
+            Status::Active { is_checked: true },
+            Status::Hovered { is_checked: true },
+        ] {
+            let style = boxed(&theme, status);
+            assert_eq!(style.background, Background::Color(fill), "{role:?}");
+            assert_eq!(style.border.color, fill, "{role:?}");
+            assert_eq!(style.icon_color, text, "{role:?}");
+        }
+        for status in [
+            Status::Active { is_checked: false },
+            Status::Hovered { is_checked: false },
+            Status::Disabled { is_checked: true },
+        ] {
+            assert_eq!(boxed(&theme, status), plain_box(&theme, status), "{role:?}");
+        }
+        let bar = super::progress_bar_status(&r, role)?(&theme);
+        assert_eq!(bar.bar, Background::Color(fill), "{role:?}");
+        assert_eq!(bar.background, plain_bar.background, "{role:?}");
+        assert_eq!(bar.border, plain_bar.border, "{role:?}");
+    }
+    Ok(())
+}
+
+/// `Secondary` is the muted text's colour with the window's background on
+/// it; iced's own secondary class where the theme states either not.
+#[test]
+fn secondary_is_muted_on_window() -> TestResult {
+    use super::StatusRole;
+    let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let muted = r.colors.window.foreground_muted.ok_or("no muted text")?;
+    let window = r.colors.window.background.ok_or("no window background")?;
+    let style = super::container_status(&r, StatusRole::Secondary)(&theme);
+    assert_eq!(style.background, Some(Background::Color(to_color(muted))));
+    assert_eq!(style.text_color, Some(to_color(window)));
+    r.colors.window.foreground_muted = None;
+    let style = super::container_status(&r, StatusRole::Secondary)(&theme);
+    let own = iced_widget::container::secondary(&theme);
+    assert_eq!(style.background, own.background);
+    assert_eq!(style.text_color, own.text_color);
+    Ok(())
+}
+
+/// `button_background` is the flat button with each status's fill laid over
+/// the opaque window background: the window itself at rest, the stated
+/// hover and pressed fills over it, iced's own `button::background` fills
+/// where a state's fill is unstated; label and border the flat button's.
+#[test]
+fn button_background_is_the_flat_button_on_the_window() -> TestResult {
+    use iced_widget::button::Status;
+    let half = Color::new(0.0, 0.0, 1.0, 0.5);
+    let patch = ThemePatch::new().button(
+        ButtonRule::new()
+            .variant(ButtonVariant::Flat)
+            .states(WidgetState::HOVER)
+            .body(PartPatch::new().fill(Paint::Solid(half))),
+    );
+    for (r, hover_stated) in [
+        (
+            Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light()),
+            false,
+        ),
+        (
+            Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch)
+                .resolve(&ThemeContext::light()),
+            true,
+        ),
+    ] {
+        let theme = to_theme(&r)?;
+        let window = to_color(r.colors.window.background.ok_or("no window background")?);
+        let ours = super::button_background(&r)?;
+        let flat = super::button_flat(&r, false)?;
+        let p = theme.extended_palette();
+        let hovered = if hover_stated {
+            crate::toolkit::styles::composite_over(to_color(half), window)
+        } else {
+            super::super::state_fill_of(
+                &r.button.body(super::flat(WidgetState::HOVER)),
+                "button.body(HOVER; variant=Flat).fill",
+            )?
+            .map_or(p.background.weak.color, |fill| {
+                crate::toolkit::styles::composite_over(fill, window)
+            })
+        };
+        let pressed = super::super::state_fill_of(
+            &r.button.body(super::flat(WidgetState::PRESSED)),
+            "button.body(PRESSED; variant=Flat).fill",
+        )?
+        .map_or(p.background.strong.color, |fill| {
+            crate::toolkit::styles::composite_over(fill, window)
+        });
+        for (status, fill) in [
+            (Status::Active, window),
+            (Status::Hovered, hovered),
+            (Status::Pressed, pressed),
+            (Status::Disabled, window),
+        ] {
+            let style = ours(&theme, status);
+            assert_eq!(
+                style.background,
+                Some(Background::Color(fill)),
+                "{status:?}"
+            );
+            assert_eq!(
+                style.text_color,
+                flat(&theme, status).text_color,
+                "{status:?}"
+            );
+            assert_eq!(style.border, flat(&theme, status).border, "{status:?}");
+        }
+        assert!(
+            ours(&theme, Status::Hovered)
+                .background
+                .is_some_and(|b| matches!(b, Background::Color(c) if c.a >= 1.0)),
+            "opaque"
+        );
+    }
+    Ok(())
+}
+
+/// A visited link takes `link.label(VISITED)` at rest and the visited
+/// hovered and pressed labels where stated; `button_link` is the unvisited
+/// link.
+#[test]
+fn a_visited_link_takes_visited_label() -> TestResult {
+    use iced_widget::button::Status;
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let visited = super::super::text_color_of(&r.link.label(WidgetState::VISITED));
+    let unvisited = super::super::text_color_of(&r.link.label(WidgetState::NONE));
+    assert_ne!(visited, unvisited, "kde-breeze states a visited colour");
+    let ours = super::link(&r, true)?;
+    assert_eq!(Some(ours(&theme, Status::Active).text_color), visited);
+    let plain = super::link(&r, false)?;
+    let link = super::button_link(&r)?;
+    for status in [Status::Active, Status::Hovered, Status::Pressed] {
+        assert_eq!(plain(&theme, status), link(&theme, status));
+    }
+    assert_eq!(Some(plain(&theme, Status::Active).text_color), unvisited);
+    let patch = ThemePatch::new()
+        .link(
+            LinkRule::new()
+                .states(WidgetState::VISITED | WidgetState::HOVER)
+                .label(TextPatch::new().color(LABEL)),
+        )
+        .link(
+            LinkRule::new()
+                .states(WidgetState::VISITED | WidgetState::PRESSED)
+                .label(TextPatch::new().color(DISTINCT)),
+        );
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let ours = super::link(&r, true)?;
+    assert_eq!(ours(&theme, Status::Hovered).text_color, to_color(LABEL));
+    assert_eq!(ours(&theme, Status::Pressed).text_color, to_color(DISTINCT));
+    assert_ne!(
+        super::link(&r, false)?(&theme, Status::Hovered).text_color,
+        to_color(LABEL)
+    );
     Ok(())
 }
 

@@ -13,6 +13,7 @@ use native_theme::{ResolvedTheme, WidgetState};
 use crate::{Mapped, fill_of};
 
 mod blink;
+mod boxes;
 mod button;
 mod checkbox;
 mod mark;
@@ -23,6 +24,7 @@ mod text_field;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{window_scale, window_scale_changes};
+pub use boxes::{card, close_button, dialog, popover, status_bar, tool_bar};
 #[cfg(test)]
 pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(all(test, feature = "iced_aw"))]

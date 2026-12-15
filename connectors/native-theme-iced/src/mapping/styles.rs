@@ -764,7 +764,78 @@ pub fn button_link(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(old::button_link_from(&link_source(r)?))
+    link(r, false)
+}
+
+/// The platform's own hyperlink, visited or not, as a button, for
+/// `button(..).style(..)`: [`button_link`] where `visited` is false; where
+/// it is true, the label at rest `link.label(VISITED)`, hovered and pressed
+/// `link.label(VISITED|HOVER)` and `link.label(VISITED|PRESSED)` where a
+/// rule states them (a `VISITED` rule, or the unvisited `HOVER` and
+/// `PRESSED` ones the model applies to a visited link too), iced's own text
+/// button's change otherwise. Whether a link was visited the application
+/// says.
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where a state's fill or label is stated in a form
+/// iced cannot paint (a layered paint with no fallback colour).
+pub fn link(
+    r: &ResolvedTheme,
+    visited: bool,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    Ok(old::button_link_from(&link_source(r, visited)?))
+}
+
+/// A button that looks like the background, for `button(..).style(..)`:
+/// replaces `iced_widget::button::background`, as [`button_flat`] draws it
+/// (its label, its border and its homes) with each status's fill laid over
+/// the window background, `colors.window.background` (opaque in every
+/// preset; a translucent one is handed on as stated): the window
+/// itself at rest and disabled, the stated hovered and pressed flat fills
+/// (`button.body(HOVER; variant=Flat).fill`, `(PRESSED; ..)`) over it, and
+/// iced's own `background.weak` and `background.strong` where a rule states
+/// neither (spec §10, rule 0).
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where the theme states no window background, or as
+/// [`button_flat`].
+pub fn button_background(
+    r: &ResolvedTheme,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    use iced_widget::button::Status;
+    let look = button_flat(r, false)?;
+    let b = &r.button;
+    let window = to_color(stated(
+        r.colors.window.background,
+        "colors.window.background",
+    )?);
+    let hover = state_fill_of(
+        &b.body(flat(WidgetState::HOVER)),
+        "button.body(HOVER; variant=Flat).fill",
+    )?;
+    let pressed = state_fill_of(
+        &b.body(flat(WidgetState::PRESSED)),
+        "button.body(PRESSED; variant=Flat).fill",
+    )?;
+    let over = move |fill: iced_core::Color| old::composite_over(fill, window);
+    Ok(move |theme: &Theme, status: Status| {
+        let p = theme.extended_palette();
+        let fill = match status {
+            Status::Active | Status::Disabled => window,
+            Status::Hovered => hover.map_or(p.background.weak.color, over),
+            Status::Pressed => pressed.map_or(p.background.strong.color, over),
+        };
+        iced_widget::button::Style {
+            background: Some(iced_core::Background::Color(fill)),
+            ..look(theme, status)
+        }
+    })
 }
 
 /// The query of a flat button in `state`: `ButtonQuery::flat`, the
@@ -1003,8 +1074,28 @@ pub fn button_flat(
 }
 
 /// [`LinkSource`] of the 0.8.0 model.
-fn link_source(r: &ResolvedTheme) -> Mapped<LinkSource> {
+fn link_source(r: &ResolvedTheme, visited: bool) -> Mapped<LinkSource> {
     let l = &r.link;
+    let (label, hover_label, active_label) = if visited {
+        let v = WidgetState::VISITED;
+        (
+            text_color_of(&l.label(v)),
+            state_text_color(
+                &l.label(v | WidgetState::HOVER),
+                "link.label(HOVER|VISITED).color",
+            )?,
+            state_text_color(
+                &l.label(v | WidgetState::PRESSED),
+                "link.label(PRESSED|VISITED).color",
+            )?,
+        )
+    } else {
+        (
+            text_color_of(&l.label(WidgetState::NONE)),
+            state_text_color(&l.label(WidgetState::HOVER), "link.label(HOVER).color")?,
+            state_text_color(&l.label(WidgetState::PRESSED), "link.label(PRESSED).color")?,
+        )
+    };
     Ok(LinkSource {
         background: fill_of(&l.container(WidgetState::NONE), "link.container(NONE).fill")?,
         hover_background: state_layer(
@@ -1015,12 +1106,9 @@ fn link_source(r: &ResolvedTheme) -> Mapped<LinkSource> {
             &l.container(WidgetState::PRESSED),
             "link.container(PRESSED).fill",
         )?,
-        label: text_color_of(&l.label(WidgetState::NONE)),
-        hover_label: state_text_color(&l.label(WidgetState::HOVER), "link.label(HOVER).color")?,
-        active_label: state_text_color(
-            &l.label(WidgetState::PRESSED),
-            "link.label(PRESSED).color",
-        )?,
+        label,
+        hover_label,
+        active_label,
         disabled_label: text_color_of(&l.label(WidgetState::DISABLED)),
         disabled_opacity: r.colors.disabled_opacity,
     })
@@ -2356,6 +2444,149 @@ pub fn container_card(
         None,
         Some(outline_or_iced!(card, "card.container(NONE)")?),
     ))
+}
+
+/// The role a status class shows: the accent, the secondary (muted) role,
+/// or a status of success, warning or danger (`colors.error`).
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusRole {
+    /// `colors.accent`, iced's `primary` class.
+    Accent,
+    /// `colors.window.foreground_muted` with `colors.window.background` on
+    /// it, iced's `secondary` class.
+    Secondary,
+    /// `colors.success`.
+    Success,
+    /// `colors.warning`.
+    Warning,
+    /// `colors.error`, iced's `danger` class.
+    Danger,
+}
+
+/// A role's fill and the text on it, as the theme states them; `None` where
+/// iced's own pair of the class stands ([`RoleColors::on`]).
+#[derive(Clone, Copy, Debug)]
+struct RoleColors {
+    role: StatusRole,
+    fill: Option<iced_core::Color>,
+    text: Option<iced_core::Color>,
+}
+
+impl RoleColors {
+    /// `role`'s colours in `r`: the accent's fill and foreground; a
+    /// status's fill and its foreground where the theme states it
+    /// (`RequiredValue::StatusForeground`, 1005); the muted text with the
+    /// window's background on it, both iced's where the theme states either
+    /// not.
+    fn of(r: &ResolvedTheme, role: StatusRole) -> Self {
+        let c = &r.colors;
+        let status =
+            |fill: native_theme::Color, kind| (Some(to_color(fill)), super::status_text(r, kind));
+        let (fill, text) = match role {
+            StatusRole::Accent => (
+                Some(to_color(c.accent.fill)),
+                Some(to_color(c.accent.foreground)),
+            ),
+            StatusRole::Secondary => match (c.window.foreground_muted, c.window.background) {
+                (Some(muted), Some(window)) => (Some(to_color(muted)), Some(to_color(window))),
+                _ => (None, None),
+            },
+            StatusRole::Success => status(c.success.fill, StatusKind::Success),
+            StatusRole::Warning => status(c.warning.fill, StatusKind::Warning),
+            StatusRole::Danger => status(c.error.fill, StatusKind::Error),
+        };
+        Self { role, fill, text }
+    }
+
+    /// The fill and the text on it over iced's palette `p` (a theme's
+    /// `extended_palette()`), each iced's own pair of the role's class
+    /// (`<class>.base`) where the theme states it not.
+    fn on(&self, p: &iced_core::theme::palette::Extended) -> (iced_core::Color, iced_core::Color) {
+        let pair = match self.role {
+            StatusRole::Accent => p.primary.base,
+            StatusRole::Secondary => p.secondary.base,
+            StatusRole::Success => p.success.base,
+            StatusRole::Warning => p.warning.base,
+            StatusRole::Danger => p.danger.base,
+        };
+        (
+            self.fill.unwrap_or(pair.color),
+            self.text.unwrap_or(pair.text),
+        )
+    }
+}
+
+/// A box in the colours of `role`, for `container(..).style(..)`: iced's
+/// status classes (`container::primary`, `secondary`, `success`,
+/// `warning`, `danger`) with the role's fill and the text on it
+/// ([`StatusRole`]), in iced's own geometry, `border::rounded(2)` and no
+/// line. A message or a badge reads the theme's parts `message` and `badge`
+/// instead.
+pub fn container_status(
+    r: &ResolvedTheme,
+    role: StatusRole,
+) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
+    let colors = RoleColors::of(r, role);
+    move |theme| {
+        let (fill, text) = colors.on(theme.extended_palette());
+        iced_widget::container::Style {
+            background: Some(iced_core::Background::Color(fill)),
+            text_color: Some(text),
+            border: iced_core::border::rounded(2),
+            ..iced_widget::container::Style::default()
+        }
+    }
+}
+
+/// [`checkbox`] in the colours of `role`, for `checkbox(..).style(..)`: a
+/// checked box at rest and hovered filled and outlined in the role's fill,
+/// its mark in the text on it ([`StatusRole`]); an unchecked or disabled
+/// box [`checkbox`]'s.
+///
+/// # Errors
+///
+/// As [`checkbox`].
+pub fn checkbox_status(
+    r: &ResolvedTheme,
+    role: StatusRole,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::checkbox::Status) -> iced_widget::checkbox::Style + Clone + use<>,
+> {
+    use iced_widget::checkbox::Status;
+    let base = checkbox(r)?;
+    let colors = RoleColors::of(r, role);
+    Ok(move |theme: &Theme, status| {
+        let mut style = base(theme, status);
+        if let Status::Active { is_checked: true } | Status::Hovered { is_checked: true } = status {
+            let (fill, text) = colors.on(theme.extended_palette());
+            style.background = iced_core::Background::Color(fill);
+            style.border.color = fill;
+            style.icon_color = text;
+        }
+        style
+    })
+}
+
+/// [`progress_bar`] with its filled part in the fill of `role`
+/// ([`StatusRole`]); the track and its line [`progress_bar`]'s.
+///
+/// # Errors
+///
+/// As [`progress_bar`].
+pub fn progress_bar_status(
+    r: &ResolvedTheme,
+    role: StatusRole,
+) -> Mapped<impl Fn(&Theme) -> iced_widget::progress_bar::Style + Clone + use<>> {
+    let base = progress_bar(r)?;
+    let colors = RoleColors::of(r, role);
+    Ok(move |theme: &Theme| {
+        let (fill, _) = colors.on(theme.extended_palette());
+        iced_widget::progress_bar::Style {
+            bar: iced_core::Background::Color(fill),
+            ..base(theme)
+        }
+    })
 }
 
 /// The platform's dialog surface, for `container(..).style(..)` on the

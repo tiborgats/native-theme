@@ -996,7 +996,7 @@ pub(crate) fn padding_with(
 /// side reaches iced as the side plus the line width, and the content sits
 /// where the platform puts it. An unstated side is `default`'s, the widget's
 /// own geometry, measured as iced measures it.
-fn padding_inside(part: &PartStyle, default: iced_core::Padding) -> iced_core::Padding {
+pub(crate) fn padding_inside(part: &PartStyle, default: iced_core::Padding) -> iced_core::Padding {
     padding_with(part, line_width(part), default)
 }
 

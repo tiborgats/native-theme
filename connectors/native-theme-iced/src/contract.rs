@@ -58,6 +58,15 @@ const CHECKBOX_STATUSES: &[checkbox::Status] = &[
     checkbox::Status::Disabled { is_checked: true },
 ];
 
+/// Every role of the status classes, with its name in a row.
+const STATUS_ROLES: [(crate::styles::StatusRole, &str); 5] = [
+    (crate::styles::StatusRole::Accent, "Accent"),
+    (crate::styles::StatusRole::Secondary, "Secondary"),
+    (crate::styles::StatusRole::Success, "Success"),
+    (crate::styles::StatusRole::Warning, "Warning"),
+    (crate::styles::StatusRole::Danger, "Danger"),
+];
+
 /// Every value of `pick_list::Status`: `Opened` carries whether the pointer is
 /// on the field (`pick_list.rs:838-849`), so there are four.
 const PICK_LIST_STATUSES: &[pick_list::Status] = &[
