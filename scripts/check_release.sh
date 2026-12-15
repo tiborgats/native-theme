@@ -9,7 +9,8 @@
 #         ⚠  description    (9.2s) soft  — a warning (the run goes on; the
 #                                          checks that warn are listed below)
 #         ❌ description    (0.5s)       — hard failure (exits)
-#   * A warning, never a failure: a semver break (`semver-checks`), the
+#   * A warning, never a failure: a semver break of a version that is not a
+#     patch version (`semver-checks`; a patch version's fails), the
 #     outdated dependencies (or a `cargo outdated` that failed), TODO/FIXME
 #     comments, a tag the version already has, a cross-target check whose
 #     target or linker is missing (skipped), the showcases in CI's runner
@@ -1763,11 +1764,15 @@ fi
 # version number. It downloads the baseline from crates.io and builds rustdoc
 # JSON for it and for the working tree, under target/semver-checks; its first
 # run on this workspace took 4m 18s for the six crates (2026-10-11), so it runs
-# with the release-only sections. The only soft check: before a release the
-# approved breaks are expected (the next version is the bump that allows
-# them), and a reported break asks for a version decision (the bump, or the
-# change undone), not a code fix. A missing tool is not soft: the checks did
-# not run, so it fails in the Environment section with its install command.
+# with the release-only sections. For a patch version (X.Y.Z, Z not 0) a
+# reported break fails: a patch release changes and removes no public type
+# (docs/todo_v0.8.3_kde-spec.md §5, item 7; Cargo hands it to every user of
+# X.Y as compatible). For any other version it is the only soft check: before
+# a minor or major release the approved breaks are expected (the next version
+# is the bump that allows them), and a reported break asks for a version
+# decision (the bump, or the change undone), not a code fix. A missing tool is
+# not soft: the checks did not run, so it fails in the Environment section
+# with its install command.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Semver checks"
 if [[ $COMMIT_MODE ]]; then
@@ -1787,7 +1792,13 @@ else
         if [ "$crate" = "native-theme-gpui" ]; then
             semver_features=(--default-features)
         fi
-        run_check_soft "semver-checks ($crate)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+        semver_version=$(jq -r --arg crate "$crate" '.packages[] | select(.name == $crate) | .version' \
+            <<<"$WORKSPACE_METADATA")
+        if [[ $semver_version =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ && ${BASH_REMATCH[1]} != 0 ]]; then
+            run_check "semver-checks ($crate, patch version $semver_version)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+        else
+            run_check_soft "semver-checks ($crate)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
+        fi
     done
 fi
 
