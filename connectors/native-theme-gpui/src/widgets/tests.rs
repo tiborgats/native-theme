@@ -7238,7 +7238,8 @@ fn window_with_preset_resolved<'a>(
 /// `switch.label_gap` and `switch.label(NONE).size_px`, each unlike
 /// gpui-component's own (`gap_2`, `text_sm`): the row spaces the track and
 /// the label by the stated gap, and the label is one line of the stated
-/// size, `typography.line_height_multiplier` tall.
+/// size: the line the label states, else `typography.line_height_multiplier`
+/// times the size.
 #[gpui::test]
 fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
     use native_theme::{
@@ -7272,11 +7273,15 @@ fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
             window.scale_factor(),
         )
     });
-    // The layout rounds each box to whole device pixels.
+    // The layout rounds each box to whole device pixels; the line the
+    // label states where it states one (kde-breeze's 18, K173), else the
+    // multiple of the size.
+    let one =
+        crate::stated_line(&r.switch.label(native_theme::WidgetState::NONE)).unwrap_or(size * line);
     assert_eq!(
         label.size.height,
-        px((size * line * scale).round() / scale),
-        "one line of the size"
+        px((one * scale).round() / scale),
+        "one line of the label"
     );
     assert_ne!(px(size), sm, "unlike text_sm");
     assert_ne!(px(gap), default_gap, "unlike gap_2");

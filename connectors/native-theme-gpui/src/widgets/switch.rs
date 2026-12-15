@@ -497,9 +497,9 @@ impl SwitchLook {
 /// where `switch.label(NONE)` states it, else gpui-component's own (spec
 /// §10, rule 0): its switch's label sets no family, weight or slant, so
 /// the window's stand, and is `input_text_size(Size::Medium)`, `text_sm`
-/// (gpui-component 0.10.0 switch.rs, `Switch::render`). One line
-/// `typography.line_height_multiplier` tall, as the theme-drawn checkbox's
-/// label.
+/// (gpui-component 0.10.0 switch.rs, `Switch::render`). One line tall, as
+/// the theme-drawn checkbox's label: the line `switch.label(NONE)` states,
+/// else `typography.line_height_multiplier` times its size.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SwitchLabelFont {
@@ -511,8 +511,11 @@ pub struct SwitchLabelFont {
     pub weight: Option<gpui::FontWeight>,
     /// `switch.label(NONE).style`, where stated.
     pub style: Option<gpui::FontStyle>,
-    /// `typography.line_height_multiplier`, a multiple of the size.
+    /// `typography.line_height_multiplier`, a multiple of the size, where
+    /// the label states no line of its own.
     pub line_height: f32,
+    /// `switch.label(NONE).line_height` in logical pixels, where stated.
+    pub line: Option<Pixels>,
 }
 
 impl SwitchLabelFont {
@@ -558,12 +561,16 @@ impl SwitchLabelFont {
             weight: has(TextStated::WEIGHT).then(|| gpui::FontWeight(f32::from(text.weight))),
             style,
             line_height,
+            line: crate::stated_line(text).map(px),
         })
     }
 
     /// The text of a label in this font, one line tall.
     fn text(&self) -> gpui::Div {
-        let text = div().line_height(gpui::relative(self.line_height));
+        let text = match self.line {
+            Some(line) => div().line_height(line),
+            None => div().line_height(gpui::relative(self.line_height)),
+        };
         let mut text = match self.size {
             Some(size) => text.text_size(size),
             None => text.text_sm(),

@@ -158,3 +158,46 @@ fn another_presets_body_line_is_its_multiple(cx: &mut TestAppContext) {
     };
     assert_eq!(drawn, one(cx) * 3.0, "three lines at the multiple");
 }
+
+/// A theme-drawn check box's, radio's and switch's label is one line of the
+/// line its style states: under kde-breeze each label states 18 (K173), at
+/// scales 1 and 2.
+#[gpui::test]
+fn kde_toggle_labels_stand_on_their_stated_line(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let lines = [
+        crate::stated_line(&r.checkbox.label(WidgetState::NONE)),
+        crate::stated_line(&r.radio.label(WidgetState::NONE)),
+        crate::stated_line(&r.switch.label(WidgetState::NONE)),
+    ];
+    assert_eq!(
+        lines,
+        [Some(18.0); 3],
+        "precondition: K173's line on the three labels"
+    );
+    type Toggle = (&'static str, &'static str, fn() -> gpui::AnyElement);
+    let toggles: [Toggle; 3] = [
+        ("check box", "native-checkbox-label", || {
+            Checkbox::new("c").label("Check").into_any_element()
+        }),
+        ("radio", "native-checkbox-label", || {
+            Radio::new("r").label("Radio").into_any_element()
+        }),
+        ("switch", "native-switch-label", || {
+            Switch::new("s").label("Switch").into_any_element()
+        }),
+    ];
+    let mut faults = Vec::new();
+    for (what, label, build) in toggles {
+        let cx = window_with_preset_resolved(cx, &r, Box::new(move |_, _| build()));
+        for scale in [1.0, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            match cx.debug_bounds(label) {
+                Some(b) if b.size.height == px(18.) => {}
+                other => faults.push(format!("{what} at {scale}: {other:?}")),
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+}

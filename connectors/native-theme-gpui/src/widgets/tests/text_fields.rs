@@ -268,6 +268,56 @@ fn the_field_ring_after_a_click_and_a_key(cx: &mut TestAppContext) {
     }
 }
 
+/// K162: kde-breeze shows a focused field by its line, in DecorationFocus
+/// (`input.field(FOCUSED)`'s stroke, #3daee9 in light, platform-facts.md
+/// §2.4), after a click and after a key. Whether a ring goes round it
+/// follows what the theme states (`the_field_ring_after_a_click_and_a_key`).
+#[gpui::test]
+fn kde_shows_a_focused_field_by_its_line_alone(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let line = crate::stroke_color_of(&r.input.field(WidgetState::FOCUSED));
+    let rest = crate::stroke_color_of(&r.input.field(WidgetState::NONE));
+    assert!(
+        line.is_some_and(|line| {
+            let (got, want) = (line.to_rgb(), gpui::rgb(0x3daee9));
+            [(got.r, want.r), (got.g, want.g), (got.b, want.b)]
+                .iter()
+                .all(|(a, b)| (a - b).abs() <= 1.0 / 255.0)
+        }) && line != rest,
+        "precondition: K162's focused line, unlike the line at rest: {line:?} {rest:?}"
+    );
+    let Some(line) = line else { return };
+    for by_key in [false, true] {
+        let (cx, state) = field_window(
+            cx,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            Some("Text"),
+            false,
+        );
+        cx.update(|_, cx| cx.set_reduce_motion(true));
+        let field = bounds(cx, FIELD);
+        if by_key {
+            cx.simulate_keystrokes("right");
+            cx.update(|window, cx| state.update(cx, |s, cx| s.focus(window, cx)));
+        } else {
+            cx.simulate_click(centre(field), Modifiers::default());
+        }
+        redraw(cx);
+        redraw(cx);
+        let edged = cx.update(|window, _| {
+            let b = field.scale(window.scale_factor());
+            scene_quads(window).into_iter().any(|q| {
+                q.border_color == line && q.bounds.intersects(&b) && q.border_widths.top.0 > 0.
+            })
+        });
+        assert!(
+            edged,
+            "by key {by_key}: the focused field's line is not {line:?}"
+        );
+    }
+}
+
 /// kde-breeze's number field at its upper bound: the increment's arrow,
 /// above, in `input.step_arrow(DISABLED)`'s colour, the decrement's in
 /// `input.step_arrow(NONE)`'s (K46). Read from the painted paths, GPUI
