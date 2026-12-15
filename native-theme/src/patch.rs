@@ -1197,6 +1197,8 @@ widget_patch! {
             grid_shown: bool => none,
             alternate_rows: bool => none,
             ascending_arrow_up: bool => none,
+            icon_inset: f32 => size,
+            icon_text_gap: f32 => size,
         }
     }
 }
@@ -2136,6 +2138,8 @@ impl Rescale {
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
+        self.optional_gap(&mut theme.list.icon_inset);
+        self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);

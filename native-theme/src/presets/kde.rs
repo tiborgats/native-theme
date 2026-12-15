@@ -2194,6 +2194,42 @@ const LIST_ITEM_PADDING_HEIGHT: f32 = 2.0;
 // breezestyle.cpp:737-739 at breeze f0b1d75
 const LIST_TEXT_MARGIN: f32 = 3.0;
 
+/// A row's leading icon from the row's side, counted as the row's padding:
+/// 1 before the text of a text-only row.
+// `list.icon_inset`: kde-more.md K153: Breeze moves QCommonStyle's icon, 3 from the cell's side, on by
+// its item margin and `ItemView_ItemPaddingWidth`, less 1 in a framed view: 5 in a framed viewport,
+// where a text-only row's text starts at 6, so 1 before the row's padding of 7 (kde.md D42)
+// (breezestyle.cpp `Style::subElementRect`, `SE_ItemViewItemDecoration`, at breeze v6.8.4; measured
+// 2026-12-15, offscreen Breeze 6.8.4, `kde-measure/icon-rows/`: the icon at 5 framed, 7 unframed)
+const LIST_ICON_INSET: f32 = 6.0;
+
+/// The space between a row's leading icon and its text.
+// `list.icon_text_gap`: kde-more.md K154: QCommonStyle's text box starts after the icon's box, the
+// text 3 inside it, moved in by Breeze's inset, 3 in a framed view: 7 from the icon's end to the text
+// (qcommonstyle.cpp `QCommonStylePrivate::viewItemLayout`, `viewItemDrawText` at qtbase v6.12.1;
+// breezestyle.cpp `Style::subElementRect`, `SE_ItemViewItemText`, at breeze v6.8.4; measured
+// 2026-12-15: 7 framed, 6 unframed)
+const LIST_ICON_TEXT_GAP: f32 = 7.0;
+
+/// A table cell's content inset above and below: Breeze's item margins
+/// doubled, with no item padding.
+// `list.row` in a table: kde-more.md K152: the padding above and below; a `QTableView` cell is its
+// content and twice each item margin, 4 higher in all (breezestyle.cpp `itemViewItemSizeFromContents`, breezestyle.h
+// `expandSize` at breeze v6.8.4)
+const TABLE_CELL_PADDING_VERTICAL: f32 = 2.0;
+
+/// A table cell's text from the cell's side.
+// `list.row` in a table: kde-more.md K152: the padding at the sides, the text 6 from the cell's side
+// in the default framed table (breezehelper.cpp `Helper::itemViewItemMargins`, breezestyle.cpp `subElementRect` at
+// breeze v6.8.4; measured M2, `docs/evidence/breeze-offscreen/2026-12-01/table_light.txt`)
+const TABLE_CELL_PADDING_HORIZONTAL: f32 = 6.0;
+
+/// A table's row height: the vertical header's default section size.
+// `list.row` in a table: kde-more.md K152: the least height, `PM_HeaderDefaultSectionSizeVertical` 30, the
+// cell 29 and the grid line 1 (qcommonstyle.cpp `QCommonStyle::pixelMetric` at qtbase v6.12.1; measured
+// `docs/evidence/breeze-offscreen/2026-12-01/table_light.txt`, `table_dark.txt`)
+const TABLE_ROW_HEIGHT: f32 = 30.0;
+
 /// The width of a column header's line, on its bottom edge alone.
 // `list.header` stroke: kde.md B22: `drawLine(rect.bottomLeft(), rect.bottomRight())`, the
 // section's own last row (breezestyle.cpp `Style::drawHeaderSectionControl` at breeze v6.8.4;
@@ -5952,6 +5988,18 @@ fn list(
             LIST_ROW_MARGIN_HORIZONTAL + LIST_ITEM_PADDING_WIDTH + LIST_TEXT_MARGIN,
         ))])
         .rule(alternate, [fill(c.list_alternate_row)])
+        // A table's cell: Breeze's item margins doubled and no item padding, the text 6 from the
+        // cell's side, the vertical header's rows of 30 (kde-more.md K152).
+        .rule(
+            table.clone(),
+            [
+                PartProp::Padding(Edges::symmetric(
+                    TABLE_CELL_PADDING_VERTICAL,
+                    TABLE_CELL_PADDING_HORIZONTAL,
+                )),
+                PartProp::MinSize([None, Some(TABLE_ROW_HEIGHT)]),
+            ],
+        )
         .build();
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
     // `L4`: the highlight is inset by Breeze's margins; its corners are stated only by the rules
@@ -6108,6 +6156,8 @@ fn list(
     // true by default (breeze.kcfg, breezestyle.cpp `drawIndicatorHeaderArrowPrimitive` at breeze
     // v6.8.4)
     list.ascending_arrow_up = Some(true);
+    list.icon_inset = Some(LIST_ICON_INSET);
+    list.icon_text_gap = Some(LIST_ICON_TEXT_GAP);
     list
 }
 

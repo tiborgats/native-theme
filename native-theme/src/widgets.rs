@@ -486,6 +486,13 @@ pub struct ListWidget {
     /// Whether a column header's sort arrow points up for an ascending sort;
     /// `None` where no source states it.
     pub ascending_arrow_up: Option<bool>,
+    /// The distance of a row's leading icon from the row's side, counted as
+    /// the row's padding is, in logical pixels; `None` where no source
+    /// states it (the icon stands at the row's padding).
+    pub icon_inset: Option<f32>,
+    /// The space between a row's leading icon and its text, in logical
+    /// pixels; `None` where no source states it.
+    pub icon_text_gap: Option<f32>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -538,6 +545,8 @@ impl ListWidget {
             grid_shown: None,
             alternate_rows: None,
             ascending_arrow_up: None,
+            icon_inset: None,
+            icon_text_gap: None,
             container,
             row,
             highlight,

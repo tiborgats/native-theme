@@ -1602,6 +1602,8 @@
     "grid_shown": null,
     "alternate_rows": null,
     "ascending_arrow_up": null,
+    "icon_inset": null,
+    "icon_text_gap": null,
     "container": {
       "base": {
         "fill": "#ffffff",

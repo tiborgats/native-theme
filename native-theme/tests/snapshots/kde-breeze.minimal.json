@@ -2602,6 +2602,8 @@
     "grid_shown": true,
     "alternate_rows": false,
     "ascending_arrow_up": true,
+    "icon_inset": 6.0,
+    "icon_text_gap": 7.0,
     "container": {
       "base": {
         "fill": "#141618",
@@ -2627,6 +2629,21 @@
           "alternate": true,
           "row": {
             "fill": "#1d1f22"
+          }
+        },
+        {
+          "variant": "table",
+          "row": {
+            "padding": {
+              "top": 2.0,
+              "right": 6.0,
+              "bottom": 2.0,
+              "left": 6.0
+            },
+            "min_size": [
+              "none",
+              30.0
+            ]
           }
         }
       ]

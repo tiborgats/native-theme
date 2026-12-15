@@ -1054,3 +1054,16 @@ fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
     assert_eq!(theme.message.icon_text_gap, Some(gap * SCALE));
     assert_eq!(theme.breadcrumb.arrow_room, Some(room));
 }
+
+/// `spacing_scale` scales a list row's icon inset and icon-to-text gap, as it scales the row's
+/// padding.
+#[test]
+fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(inset), Some(gap)) = (base.list.icon_inset, base.list.icon_text_gap) else {
+        panic!("kde-breeze states the list's icon inset and gap");
+    };
+    assert_eq!(theme.list.icon_inset, Some(inset * SCALE));
+    assert_eq!(theme.list.icon_text_gap, Some(gap * SCALE));
+}

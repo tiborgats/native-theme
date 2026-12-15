@@ -3454,6 +3454,25 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
     }
 }
 
+/// kde-more.md K152 to K154: in the default framed view a row's icon stands 1 before a text-only
+/// row's text and 7 before its own text; a table's cell has the padding (2, 6) and rows of 30; a
+/// list's rows keep theirs.
+#[test]
+fn a_list_row_s_icon_and_a_table_s_cells_are_breeze_s() {
+    for theme in both_schemes() {
+        let list = &theme.list;
+        assert_eq!(list.icon_inset, Some(6.0));
+        assert_eq!(list.icon_text_gap, Some(7.0));
+        let plain = list.row(ListQuery::default());
+        assert_eq!(list.icon_inset.map(|i| i + 1.0), Some(plain.padding.left));
+        let table = list.row(ListQuery::from(ListVariant::Table));
+        assert_eq!(table.padding, Edges::symmetric(2.0, 6.0));
+        assert_eq!(table.min_size, [None, Some(30.0)]);
+        assert_ne!(plain.padding, table.padding);
+        assert_ne!(plain.min_size, table.min_size);
+    }
+}
+
 /// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
 /// K92, K94, K96, K97, K116, K127; backlog 2214, K140).
 #[test]
