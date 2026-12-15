@@ -931,7 +931,7 @@ pub(crate) fn paint_outer_shadows(
     if layers.iter().all(|layer| layer.inset) {
         return;
     }
-    if let Some(end) = mesh::frame_watch() {
+    if let Some(end) = mesh::frame_watch(window.window_handle().window_id().as_u64()) {
         window.on_next_frame(move |_, _| drop(end));
     }
     let scale = window.scale_factor();
