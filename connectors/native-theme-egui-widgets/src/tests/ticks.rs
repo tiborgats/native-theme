@@ -1,0 +1,437 @@
+//! E6: the slider's tick marks ([`Slider::ticks`]) and the range slider ([`RangeSlider`]).
+
+use super::*;
+
+use egui::accesskit;
+
+use crate::slider::{Geometry, Look, RangeSlider, TickGeometry, TickSide, Ticks};
+
+/// kde-breeze resolved light, with `slider.disabled_opacity` 1 where `opaque`: a disabled slider
+/// painted in its stated colours, not faded.
+fn kde(opaque: bool) -> NtTheme {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    if opaque {
+        theme.with_transform(|r| r.slider.disabled_opacity = Some(1.0))
+    } else {
+        theme
+    }
+}
+
+/// The tick marks a pass drew: the rects `t.width` wide and `t.length` tall.
+fn marks(out: &egui::FullOutput, t: TickGeometry) -> Vec<egui::epaint::RectShape> {
+    rects(out)
+        .into_iter()
+        .filter(|s| {
+            (s.rect.width() - t.width).abs() < 1e-4 && (s.rect.height() - t.length).abs() < 1e-4
+        })
+        .collect()
+}
+
+/// Where the knob's centre stands for `v` on a slider of `range` in `rect` whose knob is
+/// `knob` across: the width less one knob radius at each end.
+fn centre_of(rect: egui::Rect, knob: f32, v: f64, range: (f64, f64)) -> f32 {
+    let travel = rect.x_range().shrink(0.5 * knob);
+    let t = ((v - range.0) / (range.1 - range.0)) as f32;
+    egui::lerp(travel.min..=travel.max, t)
+}
+
+/// kde-breeze's sizes and colours, checked to tell the marks apart.
+fn kde_parts(theme: &NtTheme) -> Result<(Look, Geometry, TickGeometry), String> {
+    let r = light(theme);
+    let sl = Look::of(&r);
+    let g = Geometry::of(&r, 1.0).ok_or("no geometry")?;
+    let t = TickGeometry::of(&r).ok_or("no tick geometry")?;
+    // K130: 9 long, 1 from the groove, 0 beyond; no width stated: one point
+    assert_eq!((t.length, t.near, t.far, t.width), (9.0, 1.0, 0.0, 1.0));
+    assert_ne!(sl.tick_color, sl.tick_passed_color, "K129: two colours");
+    Ok((sl, g, t))
+}
+
+/// A mark for each value, below the rail: at the knob's centre for the value, one point wide,
+/// `slider.tick_length` long, `slider.tick`'s `margin.top` (1, K130) below the rail; the values
+/// up to and with the slider's in `slider.tick(CHECKED)`'s fill, the others in
+/// `slider.tick(NONE)`'s (K129). The slider grows below by what the marks reach beyond the
+/// knob's row.
+#[test]
+fn a_mark_stands_at_each_values_handle_centre() -> TestResult {
+    let theme = kde(false);
+    let (sl, g, t) = kde_parts(&theme)?;
+    let ctx = installed(&theme);
+    let mut value = 50.0;
+    let values = [0.0, 25.0, 50.0, 100.0];
+    let add = |ui: &mut egui::Ui, value: &mut f64| {
+        ui.add(Slider::new(value, 0.0..=100.0).ticks(values, TickSide::Below))
+    };
+    let (out, r) = response(&ctx, at(0.0), |ui| add(ui, &mut value));
+    let (_, plain) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0))
+    });
+    let parts = Parts::of(&r).ok_or("no parts")?;
+    let rail = parts.get("track").ok_or("no rail")?;
+    let thumb = g.thumb.ok_or("no knob size")?;
+    let height = plain.rect.height();
+    let extra = (0.5 * rail.height() + t.near + t.length + t.far - 0.5 * height).max(0.0);
+    assert!(
+        extra > 0.0,
+        "the case: the marks reach beyond the knob's row"
+    );
+    assert!((r.rect.height() - (height + extra)).abs() < 1e-4, "{r:?}");
+    assert!(
+        (rail.center().y - (r.rect.top() + 0.5 * height)).abs() < 1e-4,
+        "the rail on the knob's row"
+    );
+    let drawn = marks(&out, t);
+    assert_eq!(drawn.len(), values.len(), "{drawn:?}");
+    for (mark, v) in drawn.iter().zip(values) {
+        let x = centre_of(r.rect, thumb, v, (0.0, 100.0));
+        assert!((mark.rect.center().x - x).abs() < 1e-4, "{v}: {mark:?}");
+        assert!(
+            (mark.rect.top() - (rail.bottom() + 1.0)).abs() < 1e-4,
+            "{v}: {mark:?}"
+        );
+        let want = if v <= 50.0 {
+            sl.tick_passed_color
+        } else {
+            sl.tick_color
+        };
+        assert_eq!(Some(mark.fill), want, "{v}");
+    }
+    let knob = parts.get("thumb").ok_or("no knob")?;
+    assert!((drawn[2].rect.center().x - knob.center().x).abs() < 1e-4);
+    assert!(
+        r.rect.contains_rect(drawn[3].rect),
+        "the marks lie inside the slider"
+    );
+    Ok(())
+}
+
+/// Above the rail the margin is mirrored: a mark ends `margin.top` above the rail; on both
+/// sides a value has two marks, and the slider grows on both sides.
+#[test]
+fn marks_above_mirror_the_margin_and_both_sides_have_both() -> TestResult {
+    let theme = kde(false);
+    let (_, _, t) = kde_parts(&theme)?;
+    let ctx = installed(&theme);
+    let mut value = 50.0;
+    let (_, plain) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0))
+    });
+    for (side, per_value) in [(TickSide::Above, 1), (TickSide::Both, 2)] {
+        let (out, r) = response(&ctx, at(0.0), |ui| {
+            ui.add(Slider::new(&mut value, 0.0..=100.0).ticks([0.0, 100.0], side))
+        });
+        let rail = Parts::of(&r)
+            .and_then(|p| p.get("track"))
+            .ok_or("no rail")?;
+        let drawn = marks(&out, t);
+        assert_eq!(drawn.len(), 2 * per_value, "{side:?}: {drawn:?}");
+        let above: Vec<_> = drawn
+            .iter()
+            .filter(|m| m.rect.bottom() <= rail.top())
+            .collect();
+        assert_eq!(above.len(), 2, "{side:?}");
+        for mark in above {
+            assert!(
+                (mark.rect.bottom() - (rail.top() - 1.0)).abs() < 1e-4,
+                "{mark:?}"
+            );
+            assert!(
+                r.rect.contains_rect(mark.rect),
+                "{side:?}: inside the slider"
+            );
+        }
+        let extra =
+            (0.5 * rail.height() + t.near + t.length + t.far - 0.5 * plain.rect.height()).max(0.0);
+        let want = plain.rect.height() + extra * per_value as f32;
+        assert!((r.rect.height() - want).abs() < 1e-4, "{side:?}: {r:?}");
+    }
+    Ok(())
+}
+
+/// A disabled slider's marks take `slider.tick(DISABLED)`'s fill and, passed,
+/// `slider.tick(DISABLED|CHECKED)`'s: painted as stated where `slider.disabled_opacity` is 1,
+/// faded over the window as the rail is where it is below 1.
+#[test]
+fn disabled_marks_take_the_disabled_fills() -> TestResult {
+    let theme = kde(true);
+    let (sl, _, t) = kde_parts(&theme)?;
+    let (off, off_passed) = (
+        sl.disabled_tick_color.ok_or("no disabled mark")?,
+        sl.disabled_tick_passed_color
+            .ok_or("no disabled passed mark")?,
+    );
+    assert_ne!(Some(off), sl.tick_color, "the case: a colour of its own");
+    let ctx = installed(&theme);
+    let mut value = 50.0;
+    let (out, _) = response(&ctx, at(0.0), |ui| {
+        ui.add(
+            Slider::new(&mut value, 0.0..=100.0)
+                .enabled(false)
+                .ticks([0.0, 100.0], TickSide::Below),
+        )
+    });
+    let fills: Vec<_> = marks(&out, t).iter().map(|m| m.fill).collect();
+    assert_eq!(fills, vec![off_passed, off]);
+
+    // faded by a `slider.disabled_opacity` of 0.5, test data (kde-breeze dims by colour)
+    let opacity = 0.5_f32;
+    let faded = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(move |r| r.slider.disabled_opacity = Some(opacity));
+    let ctx = installed(&faded);
+    let (out, _) = response(&ctx, at(0.0), |ui| {
+        ui.add(
+            Slider::new(&mut value, 0.0..=100.0)
+                .enabled(false)
+                .ticks([100.0], TickSide::Below),
+        )
+    });
+    let ground = sl.background.ok_or("no window background")?;
+    let want = ground.lerp_to_gamma(ground.blend(off), opacity);
+    let fills: Vec<_> = marks(&out, t).iter().map(|m| m.fill).collect();
+    assert_eq!(fills, vec![want]);
+    Ok(())
+}
+
+/// No call, no mark, and the slider is not taller; a value outside the range or not finite is
+/// left out; where the theme states no fill for a mark at the state, no mark is drawn and the
+/// slider does not grow.
+#[test]
+fn no_call_no_mark_and_no_place_no_mark() -> TestResult {
+    let theme = kde(false);
+    let (sl, _, t) = kde_parts(&theme)?;
+    let ctx = installed(&theme);
+    let mut value = 50.0;
+    let (out, plain) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0))
+    });
+    assert!(marks(&out, t).is_empty());
+    let odd = [f64::NAN, f64::INFINITY, -10.0, 110.0, 50.0];
+    let (out, _) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0).ticks(odd, TickSide::Below))
+    });
+    assert_eq!(marks(&out, t).len(), 1, "only 50 has a place on the rail");
+    let (out, r) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0).ticks([f64::NAN, 200.0], TickSide::Both))
+    });
+    assert!(marks(&out, t).is_empty());
+    assert_eq!(r.rect.height(), plain.rect.height(), "no mark, no room");
+    let unfilled = Look {
+        tick_color: None,
+        tick_passed_color: None,
+        ..sl
+    };
+    let ticks = Ticks::new([50.0], TickSide::Below);
+    let range = 0.0..=100.0;
+    assert!(
+        ticks.drawn(&range, Some(t), &unfilled, true).is_none(),
+        "no fill stated: no mark"
+    );
+    assert!(ticks.drawn(&range, Some(t), &sl, true).is_some());
+    assert!(
+        ticks.drawn(&range, None, &sl, true).is_none(),
+        "a size not finite"
+    );
+    Ok(())
+}
+
+/// The knobs of a range slider in a pass on `ctx` with `input`, low first, and the slider's
+/// response.
+fn range_knobs(
+    ctx: &egui::Context,
+    input: egui::RawInput,
+    (low, high): (&mut f64, &mut f64),
+    enabled: bool,
+) -> Result<([egui::epaint::CircleShape; 2], egui::Response), String> {
+    let (out, r) = response(ctx, input, |ui| {
+        ui.add(RangeSlider::new(low, high, 0.0..=100.0).enabled(enabled))
+    });
+    let mut knobs = circles(&out);
+    knobs.sort_by(|a, b| a.center.x.total_cmp(&b.center.x));
+    match knobs.as_slice() {
+        [a, b] => Ok(([*a, *b], r)),
+        _ => Err(format!("not two knobs: {knobs:?}")),
+    }
+}
+
+/// Both knobs take `slider.thumb`'s fill and outline as the slider's knob does, each in its own
+/// state: at rest the rest outline; the pointer on the low knob, its hovered outline, the high
+/// one at rest; the high one focused, its focused outline; disabled, the disabled fill and the
+/// rest outline. The fill between them is `slider.active_track`'s.
+#[test]
+fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze)
+        .with_transform(|r| r.slider.disabled_opacity = Some(1.0))
+        .with_patch(
+            native_theme_egui::native_theme::ThemePatch::from_toml(
+                "[[widgets.slider.rules]]\nstates = [\"focused\"]\n\
+                 thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n",
+            )
+            .map_err(|e| e.to_string())?,
+        );
+    let r = light(&theme);
+    let (sl, g) = (Look::of(&r), Geometry::of(&r, 1.0).ok_or("no geometry")?);
+    let width = g.outline.ok_or("kde-breeze states the knob's outline")?;
+    let (rest, hover, focus) = (
+        sl.thumb_border_color.ok_or("no rest outline")?,
+        sl.thumb_hover_border_color.ok_or("no hover outline")?,
+        sl.thumb_focus_border_color.ok_or("no focus outline")?,
+    );
+    let thumb = sl.thumb_color.ok_or("no knob fill")?;
+    let ctx = installed(&theme);
+    let (mut low, mut high) = (20.0, 80.0);
+    let ([a, b], resp) = range_knobs(&ctx, at(0.0), (&mut low, &mut high), true)?;
+    for knob in [a, b] {
+        assert_eq!(knob.fill, thumb);
+        assert_eq!(knob.stroke, egui::Stroke::new(width, rest), "at rest");
+    }
+    let parts = Parts::of(&resp).ok_or("no parts")?;
+    let fill = parts.get("fill").ok_or("no fill")?;
+    assert!((fill.left() - a.center.x).abs() < 1e-4 && (fill.right() - b.center.x).abs() < 1e-4);
+    let active = sl.fill_color.ok_or("no active track")?;
+    let (out, _) = response(&ctx, at(0.0), |ui| {
+        ui.add(RangeSlider::new(&mut low, &mut high, 0.0..=100.0))
+    });
+    assert!(
+        rects(&out)
+            .iter()
+            .any(|s| s.fill == active && (s.rect.left() - a.center.x).abs() < 1e-4),
+        "the fill between the knobs"
+    );
+    let ([on, off], _) = range_knobs(&ctx, moved(a.center), (&mut low, &mut high), true)?;
+    assert_eq!(
+        on.stroke,
+        egui::Stroke::new(width, hover),
+        "the pointer on the low knob"
+    );
+    assert_eq!(
+        off.stroke,
+        egui::Stroke::new(width, rest),
+        "the high knob at rest"
+    );
+    let away = egui::pos2(resp.rect.right() + 50.0, resp.rect.bottom() + 50.0);
+    let _ = range_knobs(&ctx, moved(away), (&mut low, &mut high), true)?;
+    ctx.memory_mut(|m| m.request_focus(resp.id.with("high")));
+    let ([lo, hi], _) = range_knobs(&ctx, moved(away), (&mut low, &mut high), true)?;
+    assert_eq!(
+        lo.stroke,
+        egui::Stroke::new(width, rest),
+        "the low knob without the focus"
+    );
+    assert_eq!(
+        hi.stroke,
+        egui::Stroke::new(width, focus),
+        "the high knob focused"
+    );
+    let disabled = sl.disabled_thumb_color.unwrap_or(thumb);
+    let ([a, b], _) = range_knobs(&ctx, moved(away), (&mut low, &mut high), false)?;
+    for knob in [a, b] {
+        assert_eq!(knob.fill, disabled, "disabled");
+        assert_eq!(knob.stroke, egui::Stroke::new(width, rest), "disabled");
+    }
+    Ok(())
+}
+
+/// A drag of the low knob past the high one stops at it, or `min_separation` before it; the
+/// knob grabbed stays the one dragged.
+#[test]
+fn range_handles_do_not_cross() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    for separation in [0.0, 10.0] {
+        let mut v = (20.0, 60.0);
+        let show = |input: egui::RawInput, v: &mut (f64, f64)| {
+            response(&ctx, input, |ui| {
+                ui.add(RangeSlider::new(&mut v.0, &mut v.1, 0.0..=100.0).min_separation(separation))
+            })
+        };
+        let (_, r) = show(idle(), &mut v);
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        let knob = parts.get("thumb_low").ok_or("no low knob")?.center();
+        let _ = show(pointer(knob, true), &mut v);
+        let past = egui::pos2(r.rect.right() - 1.0, knob.y);
+        let _ = show(moved(past), &mut v);
+        let _ = show(pointer(past, false), &mut v);
+        let (low, high) = v;
+        assert_eq!(high, 60.0, "the high value is not moved");
+        assert!(
+            (low - (60.0 - separation)).abs() < 1e-9,
+            "{separation}: {low}"
+        );
+    }
+    Ok(())
+}
+
+/// Each knob is a focus stop of its own, a `Slider` node: Tab reaches the low one, whose right
+/// arrow moves it, and then the high one; an AccessKit `SetValue` on each knob's node sets its
+/// value.
+#[test]
+fn each_range_handle_takes_keys_and_set_value() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let mut v = (20.0, 80.0);
+    let show = |input: egui::RawInput, v: &mut (f64, f64)| {
+        response(&ctx, input, |ui| {
+            ui.add(RangeSlider::new(&mut v.0, &mut v.1, 0.0..=100.0).label("Price"))
+        })
+    };
+    // labelled: the row's response, the slider's own unioned with it, keeps the slider's id
+    let (_, r) = show(idle(), &mut v);
+    assert!(Parts::of(&r).is_some(), "the slider's own id");
+    let (low_id, high_id) = (r.id.with("low"), r.id.with("high"));
+    let _ = show(tab(), &mut v);
+    let (out, _) = show(idle(), &mut v);
+    assert!(
+        ctx.memory(|m| m.has_focus(low_id)),
+        "Tab reaches the low knob: {:?}, {low_id:?} {high_id:?} {:?}",
+        ctx.memory(|m| m.focused()),
+        r.id
+    );
+    for id in [low_id, high_id] {
+        assert_eq!(node(&out, id).role(), accesskit::Role::Slider);
+    }
+    assert_eq!(node(&out, low_id).label(), Some("Price low"));
+    let right = egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::ArrowRight,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+        focused: true,
+        ..Default::default()
+    };
+    let before = v.0;
+    let _ = show(right, &mut v);
+    assert!(
+        v.0 > before,
+        "the right arrow moves the low knob: {before} -> {}",
+        v.0
+    );
+    assert_eq!(v.1, 80.0);
+    let _ = show(tab(), &mut v);
+    let _ = show(idle(), &mut v);
+    assert!(
+        ctx.memory(|m| m.has_focus(high_id)),
+        "Tab reaches the high knob"
+    );
+    let set = |id: egui::Id, v: f64| egui::RawInput {
+        events: vec![egui::Event::AccessKitActionRequest(
+            accesskit::ActionRequest {
+                action: accesskit::Action::SetValue,
+                target_tree: accesskit::TreeId::ROOT,
+                target_node: id.accesskit_id(),
+                data: Some(accesskit::ActionData::NumericValue(v)),
+            },
+        )],
+        focused: true,
+        ..Default::default()
+    };
+    let _ = show(set(high_id, 90.0), &mut v);
+    assert_eq!(v.1, 90.0);
+    let _ = show(set(low_id, 95.0), &mut v);
+    assert_eq!(v.0, 90.0, "the low knob stops at the high one");
+    let _ = show(set(low_id, 5.0), &mut v);
+    assert_eq!(v.0, 5.0);
+    Ok(())
+}

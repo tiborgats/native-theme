@@ -1,14 +1,17 @@
 //! Range (spec §10.4's palette table): `Role::Slider`, `Role::ProgressBar`, `Role::Spinner`,
-//! egui's own widgets (the range slider among them) and the companion crate's slider, progress
-//! bar and spinner.
+//! egui's own widgets (the range slider among them) and the companion crate's slider and range
+//! slider, with tick marks, progress bar and spinner.
 
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
 use native_theme_egui_widgets::progress_bar::ProgressBar;
-use native_theme_egui_widgets::slider::Slider;
+use native_theme_egui_widgets::slider::{RangeSlider, Slider, TickSide};
 use native_theme_egui_widgets::spinner::Spinner;
 
 use super::{DemoState, caption};
 use crate::demo::{self, Registry};
+
+/// The values the sliders with tick marks mark: demo data, a mark at each quarter of the range.
+const TICKS: [f64; 5] = [0.0, 25.0, 50.0, 75.0, 100.0];
 
 pub(crate) fn show(
     reg: &mut Registry,
@@ -82,6 +85,23 @@ pub(crate) fn show(
                         .accessible_name("Slider (native-theme-egui-widgets, disabled)")
                 },
             );
+            // The theme's tick marks, which egui's slider does not draw (the 0.8.3 spec's E6):
+            // `slider.tick_length` long at each value, `slider.tick`'s margin from the rail, the
+            // marks up to the value in `slider.tick(CHECKED).fill` and the others in
+            // `slider.tick(NONE).fill`.
+            demo::widget(
+                reg,
+                ui,
+                Role::Slider,
+                normal,
+                "Slider (native-theme-egui-widgets, tick marks)",
+                |ui| {
+                    ui.add(
+                        Slider::new(&mut state.slider, range.clone()).ticks(TICKS, TickSide::Below),
+                    )
+                    .accessible_name("Slider (native-theme-egui-widgets, tick marks)")
+                },
+            );
         });
         demo::scoped(reg, ui, Role::Slider, normal, "Slider (vertical)", |ui| {
             ui.add(egui::Slider::new(&mut state.vertical, range.clone()).vertical())
@@ -108,6 +128,41 @@ pub(crate) fn show(
          focused or dragged one slider.thumb(PRESSED).fill (src/widgets/range_slider.rs), each \
          one the theme leaves unstated egui's own where egui's own changes from rest in that \
          state, else slider.thumb(NONE).fill where stated (style::derived::slider_thumb_colours)",
+    );
+
+    // The companion crate's range slider (the 0.8.3 spec's E6): each knob in
+    // `slider.thumb`'s fill and outline for its own state, a focus stop and a `Slider` node of its
+    // own, the fill between them in `slider.active_track`'s, and the theme's tick marks on both
+    // sides, those between the knobs in `slider.tick(CHECKED).fill`.
+    demo::widget(
+        reg,
+        ui,
+        Role::Slider,
+        normal,
+        "RangeSlider (native-theme-egui-widgets, tick marks)",
+        |ui| {
+            ui.add(
+                RangeSlider::new(&mut state.range_low, &mut state.range_high, range.clone())
+                    .ticks(TICKS, TickSide::Both),
+            )
+            .accessible_name("RangeSlider (native-theme-egui-widgets, tick marks)")
+        },
+    );
+    let (mut low, mut high) = (state.range_low, state.range_high);
+    demo::widget(
+        reg,
+        ui,
+        Role::Slider,
+        RoleVariant::Disabled,
+        "RangeSlider (native-theme-egui-widgets, disabled)",
+        |ui| {
+            ui.add(
+                RangeSlider::new(&mut low, &mut high, range.clone())
+                    .enabled(false)
+                    .ticks(TICKS, TickSide::Below),
+            )
+            .accessible_name("RangeSlider (native-theme-egui-widgets, disabled)")
+        },
     );
 
     caption(reg, ui, "ProgressBar (Role::ProgressBar)");

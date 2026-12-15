@@ -559,8 +559,8 @@ fn spinner(ui: &mut egui::Ui, anim: &AnimatedIcon) {
 
 egui 0.38.0 cannot show everything a platform theme states: some values have
 no `Style` field (an accent colour, a text colour per role), and some parts
-egui draws in a way no style changes (a `Window` or `Modal` only fades in; a
-`Slider` draws no tick marks). Each such value is a [`mapping.toml`](mapping.toml)
+egui draws in a way no style changes (a `Window` or `Modal` only fades in).
+Each such value is a [`mapping.toml`](mapping.toml)
 row marked `unmappable`, with the reason; the mapping document in the API
 reference lists them all. A value the atlas draws otherwise than stated is
 reported as a `Note` in `ThemeAtlas::notes()`.

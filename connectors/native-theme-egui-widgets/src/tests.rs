@@ -30,6 +30,7 @@ use crate::switch::Switch;
 mod button;
 mod drawn;
 mod marks;
+mod ticks;
 
 // ---- harness ----------------------------------------------------------------------------------
 
@@ -4420,6 +4421,10 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "slider.thumb(NONE).stroke.color",
             "slider.thumb(HOVER).stroke.color",
             "slider.thumb(FOCUSED).stroke.color",
+            "slider.tick(NONE).fill",
+            "slider.tick(CHECKED).fill",
+            "slider.tick(DISABLED).fill",
+            "slider.tick(DISABLED|CHECKED).fill",
             "colors.window.background",
         ],
     ),

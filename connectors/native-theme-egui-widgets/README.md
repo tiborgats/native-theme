@@ -15,7 +15,8 @@ that no `Style` reaches, this crate draws it:
 |---|---|
 | `button::Button` | Each state's own look of a push, default, primary, flat or tool button, on or off (egui paints a selected button in its selection colours in every state, and one look for a press and a focus), and a tool button out of the Tab order where the theme says |
 | `switch::Switch` | Native toggle switch (egui has no switch widget) |
-| `slider::Slider` | Independent knob colour and rest/hover/focus outlines (egui ties knob fill to the rail and stroke to value text) |
+| `slider::Slider` | Independent knob colour and rest/hover/focus outlines (egui ties knob fill to the rail and stroke to value text), and the theme's tick marks (egui draws none) |
+| `slider::RangeSlider` | The same two-knob slider, each knob in its own state and a focus stop of its own, with tick marks |
 | `spinner::Spinner` | Theme stroke width, plus animated indicator playback when the icon set provides one |
 | `segmented_control::SegmentedControl` | Joined segmented control (egui has none) |
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
@@ -78,7 +79,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `radio_button::RadioButton` | `radio.indicator` width, fill and stroke (rest, hovered, pressed), `radio.dot` diameter and checked fill, `radio.label` colour, `radio.label_gap`, `radio.disabled_opacity`, laid over its `Role::Checkbox` cell | the `Role::Checkbox` cell's circle, dot, label colour and `icon_spacing` |
 | `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side | egui's minimum width, pill radius, no outline |
 | `spinner::Spinner` | `spinner.color`, `diameter`, `stroke_width`, plus `colors.window.foreground` for freedesktop `currentColor` indicators | egui's text colour |
-| `slider::Slider` | `slider.track`, `active_track`, and `thumb` fills, sizes, and thumb rest/hover/focus outlines | egui's slider dimensions and colours |
+| `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, and thumb rest/hover/focus outlines; with `ticks`, `slider.tick_length` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin | egui's slider dimensions and colours; a mark one point wide at the rail's edge, and none where no fill is stated |
 | `segmented_control::SegmentedControl` | `segmented_control.track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, `colors.window.background` as the ground a disabled control fades over | no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill | egui's link colour, no background |
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox` |
@@ -156,7 +157,8 @@ Forwards all `native-theme-egui` features one to one, with the same defaults
   model carries no fin geometry).
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour.
-- `Slider` does not draw tick marks.
+- `Slider` and `RangeSlider` are horizontal: the marks' left, right and both
+  sides of an upright slider are not drawn.
 
 ## Links
 

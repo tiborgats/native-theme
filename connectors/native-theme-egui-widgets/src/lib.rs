@@ -15,7 +15,10 @@
 //! * [`switch::Switch`]: a switch; egui has no switch or toggle widget.
 //! * [`slider::Slider`]: a slider whose knob has its own colour and the outline the
 //!   theme states at rest, hovered and focused; egui paints the resting knob in the
-//!   rail's and strokes it in the colour that letters its value.
+//!   rail's and strokes it in the colour that letters its value; with the
+//!   theme's tick marks where asked for, which egui does not draw.
+//! * [`slider::RangeSlider`]: the same slider with two knobs, each a focus stop
+//!   of its own, the fill between them.
 //! * [`spinner::Spinner`]: the icon set's animated indicator where it has one, else
 //!   an arc at the theme's stroke width, which `egui::Spinner` hardcodes.
 //! * [`segmented_control::SegmentedControl`]: a segmented control; egui has none.
@@ -52,7 +55,8 @@
 //! section). It contains no colour, no radius, and no metric of its own.
 //! **With no atlas installed, every widget renders as egui's own
 //! counterpart** — [`button::Button`] as `egui::Button`, [`switch::Switch`] as `egui::Checkbox`,
-//! [`slider::Slider`] as `egui::Slider`, [`spinner::Spinner`] as
+//! [`slider::Slider`] as `egui::Slider`, [`slider::RangeSlider`] as
+//! `egui::RangeSlider`, [`spinner::Spinner`] as
 //! `egui::Spinner`, [`segmented_control::SegmentedControl`] as unscoped
 //! buttons, the [`links`] functions as egui's `Link` and `Hyperlink`,
 //! [`combo_box::ComboBox`] as `egui::ComboBox`, [`radio_button::RadioButton`]
@@ -109,8 +113,8 @@
 //! colours of its own on GNOME. Under `ui.add_enabled(false, w)` the fade is
 //! the calling `Ui`'s, which egui applied before the widget's scope opened.
 //!
-//! A [`switch::Switch`], [`radio_button::RadioButton`] or [`slider::Slider`]
-//! built with `.enabled(false)` or added to a disabled `Ui` is faded as one
+//! A [`switch::Switch`], [`radio_button::RadioButton`], [`slider::Slider`] or
+//! [`slider::RangeSlider`] built with `.enabled(false)` or added to a disabled `Ui` is faded as one
 //! widget over its backdrop, the window's `colors.window.background` unless
 //! `.backdrop(..)` names another ([`fade::fade_as_one`]): its thumb or dot
 //! keeps its colour on the track or circle, a knob its own over the backdrop,

@@ -12,11 +12,11 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 127 | 8 | 63 | 40 | 16 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 38 | 79 |
 | Inputs (input, text area, combo box, list) | 125 | 3 | 60 | 35 | 27 |
-| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 63 | 5 | 19 | 15 | 24 |
+| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 70 | 5 | 19 | 15 | 31 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 33 | 20 |
-| **TOTAL** | **765** | **52** | **330** | **204** | **179** |
+| **TOTAL** | **772** | **52** | **330** | **204** | **186** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 78.
+UNMAPPABLE sub-tags (§2): `egui-limited` 98, `source-void` 2, `widgets-crate` 86.
 
 ## Rows
 
@@ -657,7 +657,14 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `slider.thumb(NONE).stroke.width` | `slider.thumb_border_line_width` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider: the knob's outline; egui's Slider strokes its handle in fg_stroke, which letters its value |
 | `slider.thumb(PRESSED).fill` | — (a home of the 0.8.0 model alone) | SCOPED | «slider» `visuals.widgets.active.bg_fill` (when: a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)) | a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no pressed knob colour; the knob's fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at; style::derived::slider_thumb_colours), else egui's own (0.8.0 spec §10, rule 0) |
 | `slider.thumb(PRESSED).stroke.color` | `slider.thumb_hover_border_color` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider: the knob's outline; egui's Slider strokes its handle in fg_stroke, which letters its value |
-| `slider.tick_length` | `slider.tick_mark_length` | UNMAPPABLE |  | `egui-limited`: egui: tick marks on Slider |
+| `slider.tick(CHECKED).fill` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks; a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no tick mark's colour; a passed mark's, up to and with the value |
+| `slider.tick(DISABLED).fill` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks; a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no tick mark's colour; a disabled slider's mark |
+| `slider.tick(DISABLED|CHECKED).fill` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks; a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no tick mark's colour; a disabled slider's passed mark |
+| `slider.tick(NONE).fill` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks; a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no tick mark's colour; a mark not passed |
+| `slider.tick(NONE).min_size[0]` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks; a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no tick mark's width; a mark's width, one point where unstated |
+| `slider.tick(NONE; orientation=Horizontal).margin.bottom` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks; a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no tick mark's margin; the room beyond a mark below the rail, mirrored above it |
+| `slider.tick(NONE; orientation=Horizontal).margin.top` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks; a home of the 0.8.0 model alone: 0.7.2's \[slider\] has no tick mark's margin; the gap between the rail and a mark below it, mirrored above it |
+| `slider.tick_length` | `slider.tick_mark_length` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6): a mark's length; egui's Slider draws no tick marks |
 | `slider.track(DISABLED).fill` | `slider.disabled_track_color` | SCOPED | «slider:disabled» `visuals.widgets.inactive.bg_fill` (when: stated; else the resting rail stays) |  |
 | `slider.track(NONE).fill` | `slider.track_color` | SCOPED | «slider» `visuals.widgets.inactive.bg_fill`; «slider» `visuals.widgets.open.bg_fill`; «slider:disabled» `visuals.widgets.inactive.bg_fill` (when: no rule states the fill for DISABLED; else slider.track(DISABLED).fill) |  |
 | `slider.track(NONE; orientation=Horizontal).max_size[1]` | `slider.track_height` | UNMAPPABLE |  | `egui-limited`: egui: one length per size (spacing); the 0.8.0 build reads slider.track(NONE; orientation=Horizontal).min_size\[1\] alone (mapping::build) |

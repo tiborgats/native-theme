@@ -8300,8 +8300,10 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
     let close = |a: f32, b: f32| (a - b).abs() <= SLACK;
     let manifest = Manifest::parse(MANIFEST)?;
     // The header is row 0 of the stripes, so an odd number of rows ends with a striped one
-    // (egui_extras-0.38.0 `src/table.rs`, `TableBody::is_striped`).
-    let (count, shortest) = [
+    // (egui_extras-0.38.0 `src/table.rs`, `TableBody::is_striped`): the verdict with the fewest
+    // rows, less one of them where they are even, so that the case does not hang on the
+    // manifest's counts.
+    let (rows, shortest) = [
         Verdict::Direct,
         Verdict::Scoped,
         Verdict::Derived,
@@ -8312,9 +8314,11 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
         let rows = manifest.rows.iter().filter(|r| r.verdict == verdict);
         (rows.count(), verdict)
     })
-    .filter(|(count, _)| count % 2 == 1)
+    .filter(|(count, _)| *count > 1)
     .min_by_key(|(count, _)| *count)
-    .ok_or("no verdict's last row is striped")?;
+    .ok_or("no verdict has two rows")?;
+    let drop_one = rows % 2 == 0;
+    let count = if drop_one { rows - 1 } else { rows };
 
     /// The fills a frame's `inside` shows: each rectangle filled inside it, as its clip shows it,
     /// with the corners it keeps, those the clip does not cut.
@@ -8467,6 +8471,12 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
 
         // The rows fit: in the whole inside, but not above the band.
         harness.remove_cursor();
+        if drop_one && let Ok(shown) = &mut harness.state_mut().manifest {
+            let first = shown.rows.iter().position(|r| r.verdict == shortest);
+            if let Some(first) = first {
+                shown.rows.remove(first);
+            }
+        }
         harness.state_mut().demo_state.theme_map_filter = Some(shortest);
         harness.run_steps(8);
         let usual = crate::WINDOW_SIZE;

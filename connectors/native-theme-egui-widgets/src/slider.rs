@@ -1,10 +1,11 @@
-//! [`Slider`]: a horizontal slider whose knob is not its rail.
+//! [`Slider`] and [`RangeSlider`]: horizontal sliders whose knobs are not their rail, with the
+//! theme's tick marks where an application asks for them ([`TickSide`]).
 
 use std::ops::RangeInclusive;
 
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
-use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{PartStated, ResolvedTheme as NtResolvedTheme, WidgetState};
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::parts::Parts;
@@ -17,6 +18,78 @@ const KEY_STEP: f32 = 1.0;
 /// egui's knob radius is the slider's height over this (`SliderGeometry::handle_radius`,
 /// `egui-0.37.0/src/widgets/slider_core.rs`).
 const EGUI_HANDLE_DIVISOR: f32 = 2.5;
+
+/// The side of the rail a slider's tick marks stand on: above it, below it, or both; for an
+/// upright slider these would be left, right and both. Which side is the application's
+/// choice, as in Qt (`QSlider::setTickPosition`); the theme states how a mark looks, not
+/// where it stands.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TickSide {
+    /// Above the rail.
+    Above,
+    /// Below the rail.
+    Below,
+    /// Above and below the rail.
+    Both,
+}
+
+impl TickSide {
+    fn above(self) -> bool {
+        matches!(self, Self::Above | Self::Both)
+    }
+
+    fn below(self) -> bool {
+        matches!(self, Self::Below | Self::Both)
+    }
+}
+
+/// The tick marks an application asked for: the values and the side; none without the call.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Ticks {
+    values: Vec<f64>,
+    side: Option<TickSide>,
+}
+
+impl Ticks {
+    pub(crate) fn new(values: impl IntoIterator<Item = f64>, side: TickSide) -> Self {
+        Self {
+            values: values.into_iter().collect(),
+            side: Some(side),
+        }
+    }
+
+    /// The values that have a place on the rail of `range`: finite and inside it, whichever
+    /// way round it is.
+    fn inside<'t>(&'t self, range: &RangeInclusive<f64>) -> impl Iterator<Item = f64> + 't {
+        let (lo, hi) = sorted(range);
+        self.values
+            .iter()
+            .copied()
+            .filter(move |v| v.is_finite() && lo <= *v && *v <= hi)
+    }
+
+    /// The side and the geometry of the marks drawn on a slider of `range` in the look `sl`,
+    /// enabled or not: `None` where no mark is drawn, as without the call, where the theme's
+    /// mark is not finite in size ([`TickGeometry::of`]), where no value has a place on the
+    /// rail, or where the theme states no fill for a mark at the state (passed or not).
+    pub(crate) fn drawn(
+        &self,
+        range: &RangeInclusive<f64>,
+        geometry: Option<TickGeometry>,
+        sl: &Look,
+        enabled: bool,
+    ) -> Option<(TickSide, TickGeometry)> {
+        let side = self.side?;
+        let geometry = geometry?;
+        let filled = if enabled {
+            sl.tick_color.or(sl.tick_passed_color)
+        } else {
+            sl.disabled_tick_color.or(sl.disabled_tick_passed_color)
+        };
+        (filled.is_some() && self.inside(range).next().is_some()).then_some((side, geometry))
+    }
+}
 
 /// A horizontal slider over a linear range: `slider`'s rail, trailing fill and knob.
 ///
@@ -43,7 +116,8 @@ const EGUI_HANDLE_DIVISOR: f32 = 2.5;
 ///   width less one knob radius at each end.
 /// * The width is egui's `Spacing::slider_width` of the `Ui` it is added to, read before the
 ///   slider scope opens, so an application sizes it as it sizes egui's own; the height is the
-///   larger of the knob's and the rail's. No tick marks and no value field are drawn.
+///   larger of the knob's and the rail's, and the room its tick marks take ([`Self::ticks`]).
+///   No value field is drawn.
 /// * `.enabled(false)` paints `slider.track`, `slider.active_track` and `slider.thumb`'s fills
 ///   at `DISABLED` where a rule states them (else the enabled ones), faded as one widget over
 ///   its backdrop ([`Self::backdrop`]) by `slider.disabled_opacity`, or under
@@ -59,12 +133,12 @@ const EGUI_HANDLE_DIVISOR: f32 = 2.5;
 /// kept inside the range.
 ///
 /// With no atlas installed, or a slider size that is not finite, it adds `egui::Slider`
-/// without its value field. Each fill and size the theme leaves unstated, or states in a form
-/// egui cannot paint as one colour, is egui's own (`egui-0.37.0/src/widgets/slider_core.rs`):
-/// the rail `Spacing::slider_rail_height` tall in `inactive.bg_fill`, the trailing fill in
-/// `selection.bg_fill` where `slider_trailing_fill` is on, else none, and the knob in its
-/// interaction state's fill, its radius the slider's height over 2.5, that height the body
-/// text's row, at least `interact_size.y`.
+/// without its value field and without tick marks. Each fill and size the theme leaves
+/// unstated, or states in a form egui cannot paint as one colour, is egui's own
+/// (`egui-0.37.0/src/widgets/slider_core.rs`): the rail `Spacing::slider_rail_height` tall in
+/// `inactive.bg_fill`, the trailing fill in `selection.bg_fill` where `slider_trailing_fill`
+/// is on, else none, and the knob in its interaction state's fill, its radius the slider's
+/// height over 2.5, that height the body text's row, at least `interact_size.y`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Slider<'a> {
     value: &'a mut f64,
@@ -72,6 +146,7 @@ pub struct Slider<'a> {
     label: Option<egui::WidgetText>,
     enabled: bool,
     backdrop: Option<egui::Color32>,
+    ticks: Ticks,
 }
 
 impl<'a> Slider<'a> {
@@ -83,6 +158,7 @@ impl<'a> Slider<'a> {
             label: None,
             enabled: true,
             backdrop: None,
+            ticks: Ticks::default(),
         }
     }
 
@@ -104,6 +180,23 @@ impl<'a> Slider<'a> {
     /// to `colors.window.background` when omitted.
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
         self.backdrop = Some(backdrop);
+        self
+    }
+
+    /// A tick mark at each of `values` on `side` of the rail; without the call there is none.
+    ///
+    /// A mark is `slider.tick_length` long, as wide as `slider.tick(NONE)`'s least width, else
+    /// one point, at the knob's centre for its value, `slider.tick(NONE)`'s `margin.top` from
+    /// the rail and `margin.bottom` of room beyond it (written for marks below the rail and
+    /// mirrored above it; unstated, 0: at the rail's edge). A mark up to and with the value
+    /// takes `slider.tick(CHECKED)`'s fill, the others `slider.tick(NONE)`'s, at `DISABLED`
+    /// while disabled, faded over the backdrop as the slider is. Where the theme states no
+    /// fill for a mark there is no mark: egui draws none. A value outside the range, or not
+    /// finite, has no place on the rail and is left out, never moved to an end. Each side that
+    /// has marks makes the slider taller by what they reach beyond the knob's row. Where the
+    /// tick's length, width or margin is not finite no mark is drawn.
+    pub fn ticks(mut self, values: impl IntoIterator<Item = f64>, side: TickSide) -> Self {
+        self.ticks = Ticks::new(values, side);
         self
     }
 }
@@ -164,6 +257,14 @@ pub(crate) struct Look {
     pub(crate) thumb_border_color: Option<egui::Color32>,
     pub(crate) thumb_hover_border_color: Option<egui::Color32>,
     pub(crate) thumb_focus_border_color: Option<egui::Color32>,
+    /// A tick mark not passed (`slider.tick(NONE)`); `None`, no mark: egui draws none.
+    pub(crate) tick_color: Option<egui::Color32>,
+    /// A passed tick mark (`slider.tick(CHECKED)`); `None`, no mark.
+    pub(crate) tick_passed_color: Option<egui::Color32>,
+    /// A disabled slider's tick mark not passed (`slider.tick(DISABLED)`); `None`, no mark.
+    pub(crate) disabled_tick_color: Option<egui::Color32>,
+    /// A disabled slider's passed tick mark (`slider.tick(DISABLED|CHECKED)`); `None`, no mark.
+    pub(crate) disabled_tick_passed_color: Option<egui::Color32>,
     /// `colors.window.background`: the colour faded over where no backdrop is given; `None`,
     /// egui's own fade of a disabled widget.
     pub(crate) background: Option<egui::Color32>,
@@ -174,8 +275,10 @@ impl Look {
     /// `DISABLED` where a rule for it states them; the hovered thumb's fill
     /// (`slider.thumb(HOVER)`'s) where a rule for `HOVER` states it (spec §2,
     /// `from_state`); the thumb's outline colour at `NONE`, and at `HOVER` and `FOCUSED` where
-    /// a rule states it; the window's background as the ground. Each `None` where the theme
-    /// states none, which keeps egui's own (spec §10, rule 0).
+    /// a rule states it; `slider.tick`'s fill at `NONE`, `CHECKED`, `DISABLED` and
+    /// `DISABLED|CHECKED`, each as the theme answers the query; the window's background as the
+    /// ground. Each `None` where the theme states none, which keeps egui's own (spec §10, rule
+    /// 0), for a tick mark none.
     pub(crate) fn of(r: &NtResolvedTheme) -> Self {
         Self::noted(r, &mut Vec::new())
     }
@@ -228,6 +331,22 @@ impl Look {
             thumb_border_color: reads::stroke_color_of(&rest),
             thumb_hover_border_color: reads::ruled_stroke(&hover, &hover),
             thumb_focus_border_color: reads::ruled_stroke(&focus, &focus),
+            tick_color: reads::fill(
+                &sl.tick(WidgetState::NONE),
+                "slider.tick(NONE).fill",
+                unmapped,
+            ),
+            tick_passed_color: reads::fill(
+                &sl.tick(WidgetState::CHECKED),
+                "slider.tick(CHECKED).fill",
+                unmapped,
+            ),
+            disabled_tick_color: reads::fill(&sl.tick(off), "slider.tick(DISABLED).fill", unmapped),
+            disabled_tick_passed_color: reads::fill(
+                &sl.tick(off | WidgetState::CHECKED),
+                "slider.tick(DISABLED|CHECKED).fill",
+                unmapped,
+            ),
             background: reads::window_background(r),
         }
     }
@@ -276,6 +395,269 @@ impl Geometry {
     }
 }
 
+/// A tick mark's sizes: `slider.tick_length` long, `slider.tick(NONE)`'s least width wide (one
+/// point where unstated), `near` from the rail (`margin.top`, the side facing it) and `far` of
+/// room beyond it (`margin.bottom`), each margin 0 where unstated.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct TickGeometry {
+    pub(crate) length: f32,
+    pub(crate) width: f32,
+    pub(crate) near: f32,
+    pub(crate) far: f32,
+}
+
+impl TickGeometry {
+    /// The sizes of a tick mark of a 0.8.0 theme, for marks below a horizontal rail as the
+    /// theme writes them; `None` where one is not finite, which draws no mark.
+    pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
+        let sl = &r.slider;
+        let tick = sl.tick(WidgetState::NONE);
+        let margin = |stated: PartStated, v: f32| {
+            if tick.stated.contains(stated) {
+                scope::length(v)
+            } else {
+                Some(0.0)
+            }
+        };
+        let [width, _] = tick.min_size;
+        Some(Self {
+            length: scope::length(sl.tick_length)?,
+            width: width.map_or(Some(1.0), scope::length)?,
+            near: margin(PartStated::MARGIN_TOP, tick.margin.top)?,
+            far: margin(PartStated::MARGIN_BOTTOM, tick.margin.bottom)?,
+        })
+    }
+
+    /// How far the marks reach from the rail's centre line, the room beyond them included.
+    fn reach(&self, rail_height: f32) -> f32 {
+        0.5 * rail_height + self.near + self.length + self.far
+    }
+}
+
+/// A slider's sizes for one pass: the knob's diameter, the rail's height, the knob's row, and
+/// the room above and below that row its tick marks take.
+#[derive(Debug, Clone, Copy)]
+struct Sizes {
+    thumb: f32,
+    rail: f32,
+    height: f32,
+    above: f32,
+    below: f32,
+}
+
+impl Sizes {
+    /// The sizes of `g` in `ui`, egui's own where the theme states none
+    /// (`egui-0.37.0/src/widgets/slider_core.rs`): the rail `Spacing::slider_rail_height` tall
+    /// (`paint_rail`), and the slider as tall as the body text's row, at least
+    /// `interact_size.y` (`SliderGeometry::desired_size`), its knob a radius of that height
+    /// over `EGUI_HANDLE_DIVISOR` (`SliderGeometry::handle_radius`). Each side that has `marks`
+    /// adds what they reach beyond the knob's row.
+    fn of(ui: &egui::Ui, g: Geometry, marks: Option<(TickSide, TickGeometry)>) -> Self {
+        let rail = g
+            .rail
+            .unwrap_or_else(|| ui.spacing().slider_rail_height.max(0.0));
+        let thickness = ui
+            .text_style_height(&egui::TextStyle::Body)
+            .max(ui.spacing().interact_size.y);
+        let (thumb, height) = match g.thumb {
+            Some(thumb) => (thumb, thumb.max(rail)),
+            None => {
+                let radius = thickness / EGUI_HANDLE_DIVISOR;
+                (radius + radius, thickness.max(rail))
+            }
+        };
+        let (above, below) = match marks {
+            Some((side, t)) => {
+                let extra = (t.reach(rail) - 0.5 * height).max(0.0);
+                let on = |yes: bool| if yes { extra } else { 0.0 };
+                (on(side.above()), on(side.below()))
+            }
+            None => (0.0, 0.0),
+        };
+        Self {
+            thumb,
+            rail,
+            height,
+            above,
+            below,
+        }
+    }
+
+    /// The size a slider `width` wide allocates.
+    fn size(&self, width: f32) -> egui::Vec2 {
+        egui::vec2(width, self.above + self.height + self.below)
+    }
+
+    /// The rail in the slider's rectangle `rect`: across it, centred on the knob's row.
+    fn rail(&self, rect: egui::Rect) -> egui::Rect {
+        let centre = egui::pos2(rect.center().x, rect.top() + self.above + 0.5 * self.height);
+        egui::Rect::from_center_size(centre, egui::vec2(rect.width(), self.rail))
+    }
+}
+
+/// Where a value lies along a slider's rail: the knob's centre travels `travel`.
+#[derive(Clone)]
+struct Track {
+    travel: egui::Rangef,
+    range: RangeInclusive<f64>,
+}
+
+impl Track {
+    /// The track of a slider of `range` in `rect` whose knob is `knob` across: the width less
+    /// one knob radius at each end.
+    fn new(rect: egui::Rect, knob: f32, range: &RangeInclusive<f64>) -> Self {
+        Self {
+            travel: rect.x_range().shrink(0.5 * knob),
+            range: range.clone(),
+        }
+    }
+
+    fn position_of(&self, v: f64) -> f32 {
+        egui::lerp(self.travel.min..=self.travel.max, fraction(v, &self.range))
+    }
+
+    fn value_of(&self, x: f32) -> f64 {
+        if self.travel.span() > 0.0 {
+            value_at(egui::remap_clamp(x, self.travel, 0.0..=1.0), &self.range)
+        } else {
+            *self.range.start()
+        }
+    }
+
+    /// The value `value` moved by the arrow keys pressed while `response` has the focus and by
+    /// the AccessKit increments and decrements asked of it, one point along the rail each;
+    /// `None` where none was. While focused, the horizontal arrows do not move the focus.
+    fn stepped(&self, ui: &egui::Ui, response: &egui::Response, value: f64) -> Option<f64> {
+        let (mut decrement, mut increment): (usize, usize) = (0, 0);
+        if response.has_focus() {
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    response.id,
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        ..Default::default()
+                    },
+                );
+            });
+            ui.input(|i| {
+                decrement = decrement.saturating_add(i.num_presses(egui::Key::ArrowLeft));
+                increment = increment.saturating_add(i.num_presses(egui::Key::ArrowRight));
+            });
+        }
+        ui.input(|i| {
+            decrement = decrement.saturating_add(
+                i.num_accesskit_action_requests(response.id, accesskit::Action::Decrement),
+            );
+            increment = increment.saturating_add(
+                i.num_accesskit_action_requests(response.id, accesskit::Action::Increment),
+            );
+        });
+        (increment != decrement).then(|| {
+            let mut x = self.position_of(value);
+            for _ in 0..increment {
+                x += KEY_STEP;
+            }
+            for _ in 0..decrement {
+                x -= KEY_STEP;
+            }
+            self.value_of(x)
+        })
+    }
+}
+
+/// The last value an AccessKit `SetValue` asked of `id` in this pass, if one did.
+fn set_value_request(ui: &egui::Ui, id: egui::Id) -> Option<f64> {
+    ui.input(|i| {
+        i.accesskit_action_requests(id, accesskit::Action::SetValue)
+            .filter_map(|request| match request.data {
+                Some(accesskit::ActionData::NumericValue(v)) => Some(v),
+                _ => None,
+            })
+            .last()
+    })
+}
+
+/// Declare `id` an AccessKit slider between `min` and `max`, settable, and stepping up or
+/// down where `value` is not at that end.
+fn declare_slider(ui: &egui::Ui, id: egui::Id, value: f64, (min, max): (f64, f64)) {
+    ui.ctx().accesskit_node_builder(id, |node| {
+        node.set_min_numeric_value(min);
+        node.set_max_numeric_value(max);
+        node.add_action(accesskit::Action::SetValue);
+        if value < max {
+            node.add_action(accesskit::Action::Increment);
+        }
+        if value > min {
+            node.add_action(accesskit::Action::Decrement);
+        }
+    });
+}
+
+/// How a slider of either kind is faded and painted, opened in its scope: `add` is the
+/// slider's own body, given its fade.
+fn show_scoped(
+    ui: &mut egui::Ui,
+    enabled: bool,
+    ground: Option<egui::Color32>,
+    under: Option<(f32, f32)>,
+    add: impl FnOnce(&mut egui::Ui, Option<Fade>) -> egui::Response,
+) -> egui::Response {
+    match ground {
+        // `scope::open_faded`'s fading arms, with the knob's outline read before the fade.
+        Some(ground) => {
+            ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
+                let before = ui.visuals().widgets.inactive;
+                match under {
+                    Some(under) => crate::fade::fade_as_one_under(ui, ground, under),
+                    None => crate::fade::fade_as_one(ui, ground),
+                }
+                let fade = Fade::of(ui, ground, before);
+                add(ui, fade)
+            })
+            .inner
+        }
+        None => scope::open(ui, Role::Slider, enabled, |ui| add(ui, None)),
+    }
+}
+
+/// A slider's body followed by its label, the row's response unioned with the body's.
+fn labelled(
+    ui: &mut egui::Ui,
+    label: Option<egui::WidgetText>,
+    body: impl FnOnce(&mut egui::Ui, Option<&str>) -> egui::Response,
+) -> egui::Response {
+    match label {
+        Some(label) => {
+            let row = ui.horizontal(|ui| {
+                let text = label.text().to_owned();
+                let slider = body(ui, Some(&text));
+                ui.label(label);
+                slider
+            });
+            row.inner.union(row.response)
+        }
+        None => body(ui, None),
+    }
+}
+
+/// What a slider of the installed theme paints with: its geometry, its look, its tick marks'
+/// geometry and the ground a disabled one fades over; `None` with no atlas or a size that is
+/// not finite.
+type Paint = (Geometry, Look, Option<TickGeometry>, Option<egui::Color32>);
+
+fn paint_of(
+    ui: &egui::Ui,
+    width: f32,
+    as_one: bool,
+    backdrop: Option<egui::Color32>,
+) -> Option<Paint> {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx())?;
+    let r = atlas.resolved(ui.ctx())?;
+    let (look, geometry) = (Look::of(r), Geometry::of(r, width)?);
+    let ground = as_one.then(|| backdrop.or(look.background)).flatten();
+    Some((geometry, look, TickGeometry::of(r), ground))
+}
+
 impl egui::Widget for Slider<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let width = ui.spacing().slider_width;
@@ -285,61 +667,55 @@ impl egui::Widget for Slider<'_> {
             label,
             enabled,
             backdrop,
+            ticks,
         } = self;
         // Faded as one where disabled here, or under a disabled calling `Ui` whose fade it
         // takes back.
         let under = crate::fade::outer_fade(ui);
         let as_one = (!enabled && ui.is_enabled()) || under.is_some();
-        let paint = ThemeAtlas::from_ctx(ui.ctx()).and_then(|atlas| {
-            let r = atlas.resolved(ui.ctx())?;
-            let (look, geometry) = (Look::of(r), Geometry::of(r, width)?);
-            let ground = as_one.then(|| backdrop.or(look.background)).flatten();
-            Some((geometry, look, ground))
-        });
-        let Some((geometry, sl, ground)) = paint else {
+        let Some((geometry, sl, tg, ground)) = paint_of(ui, width, as_one, backdrop) else {
             let mut slider = egui::Slider::new(value, range).show_value(false);
             if let Some(label) = label {
                 slider = slider.text(label);
             }
             return ui.add_enabled(enabled, slider);
         };
-        let add = |ui: &mut egui::Ui, fade: Option<Fade>| match label {
-            Some(label) => {
-                let row = ui.horizontal(|ui| {
-                    let text = Some(label.text());
-                    let slider = slider_ui(ui, value, &range, text, geometry, &sl, fade);
-                    ui.label(label);
-                    slider
-                });
-                row.inner.union(row.response)
-            }
-            None => slider_ui(ui, value, &range, None, geometry, &sl, fade),
-        };
-        match ground {
-            // `scope::open_faded`'s fading arms, with the knob's outline read before the fade.
-            Some(ground) => {
-                ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
-                    let before = ui.visuals().widgets.inactive;
-                    match under {
-                        Some(under) => crate::fade::fade_as_one_under(ui, ground, under),
-                        None => crate::fade::fade_as_one(ui, ground),
-                    }
-                    let fade = Fade::of(ui, ground, before);
-                    add(ui, fade)
-                })
-                .inner
-            }
-            None => scope::open(ui, Role::Slider, enabled, |ui| add(ui, None)),
-        }
+        show_scoped(ui, enabled, ground, under, |ui, fade| {
+            labelled(ui, label, |ui, text| {
+                let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
+                let parts = SliderParts {
+                    g: geometry,
+                    sl: &sl,
+                    fade,
+                    ticks: &ticks,
+                    marks,
+                };
+                slider_ui(ui, value, &range, text, &parts)
+            })
+        })
     }
+}
+
+/// What one pass of a slider of either kind paints with.
+struct SliderParts<'p> {
+    g: Geometry,
+    sl: &'p Look,
+    fade: Option<Fade>,
+    ticks: &'p Ticks,
+    marks: Option<(TickSide, TickGeometry)>,
+}
+
+/// `range`'s ends, the lower first.
+fn sorted(range: &RangeInclusive<f64>) -> (f64, f64) {
+    (
+        range.start().min(*range.end()),
+        range.start().max(*range.end()),
+    )
 }
 
 /// `v` inside `range`, whichever way round it is; `NaN` is its start.
 fn clamp_to(v: f64, range: &RangeInclusive<f64>) -> f64 {
-    let (lo, hi) = (
-        range.start().min(*range.end()),
-        range.start().max(*range.end()),
-    );
+    let (lo, hi) = sorted(range);
     if v.is_nan() { lo } else { v.max(lo).min(hi) }
 }
 
@@ -370,89 +746,27 @@ fn slider_ui(
     value: &mut f64,
     range: &RangeInclusive<f64>,
     label: Option<&str>,
-    g: Geometry,
-    sl: &Look,
-    fade: Option<Fade>,
+    p: &SliderParts<'_>,
 ) -> egui::Response {
     let old = *value;
     *value = clamp_to(*value, range);
-    // egui's own sizes where the theme states none (`egui-0.37.0/src/widgets/slider_core.rs`):
-    // the rail `Spacing::slider_rail_height` tall (`paint_rail`), and the slider as tall as the
-    // body text's row, at least `interact_size.y` (`SliderGeometry::desired_size`), its knob a
-    // radius of that height over `EGUI_HANDLE_DIVISOR` (`SliderGeometry::handle_radius`).
-    let rail_height = g
-        .rail
-        .unwrap_or_else(|| ui.spacing().slider_rail_height.max(0.0));
-    let thickness = ui
-        .text_style_height(&egui::TextStyle::Body)
-        .max(ui.spacing().interact_size.y);
-    let (thumb, height) = match g.thumb {
-        Some(thumb) => (thumb, thumb.max(rail_height)),
-        None => {
-            let radius = thickness / EGUI_HANDLE_DIVISOR;
-            (radius + radius, thickness.max(rail_height))
-        }
-    };
-    let size = egui::vec2(g.width, height);
-    let mut response = ui.allocate_response(size, egui::Sense::drag());
+    let sizes = Sizes::of(ui, p.g, p.marks);
+    let mut response = ui.allocate_response(sizes.size(p.g.width), egui::Sense::drag());
     let rect = response.rect;
-    let knob_radius = 0.5 * thumb;
-    let travel = rect.x_range().shrink(knob_radius);
-    let position_of = |v: f64| egui::lerp(travel.min..=travel.max, fraction(v, range));
-    let value_of = |x: f32| {
-        if travel.span() > 0.0 {
-            value_at(egui::remap_clamp(x, travel, 0.0..=1.0), range)
-        } else {
-            *range.start()
-        }
-    };
+    let knob_radius = 0.5 * sizes.thumb;
+    let track = Track::new(rect, sizes.thumb, range);
 
     if let Some(pointer) = response.interact_pointer_pos()
         && pointer.x.is_finite()
     {
-        *value = value_of(pointer.x);
+        *value = track.value_of(pointer.x);
     }
-    let (mut decrement, mut increment): (usize, usize) = (0, 0);
-    if response.has_focus() {
-        ui.memory_mut(|m| {
-            m.set_focus_lock_filter(
-                response.id,
-                egui::EventFilter {
-                    horizontal_arrows: true,
-                    ..Default::default()
-                },
-            );
-        });
-        ui.input(|i| {
-            decrement = decrement.saturating_add(i.num_presses(egui::Key::ArrowLeft));
-            increment = increment.saturating_add(i.num_presses(egui::Key::ArrowRight));
-        });
+    if let Some(stepped) = track.stepped(ui, &response, *value) {
+        *value = stepped;
     }
-    ui.input(|i| {
-        decrement = decrement.saturating_add(
-            i.num_accesskit_action_requests(response.id, accesskit::Action::Decrement),
-        );
-        increment = increment.saturating_add(
-            i.num_accesskit_action_requests(response.id, accesskit::Action::Increment),
-        );
-    });
-    if increment != decrement {
-        let mut x = position_of(*value);
-        for _ in 0..increment {
-            x += KEY_STEP;
-        }
-        for _ in 0..decrement {
-            x -= KEY_STEP;
-        }
-        *value = value_of(x);
+    if let Some(v) = set_value_request(ui, response.id) {
+        *value = clamp_to(v, range);
     }
-    ui.input(|i| {
-        for request in i.accesskit_action_requests(response.id, accesskit::Action::SetValue) {
-            if let Some(accesskit::ActionData::NumericValue(v)) = request.data {
-                *value = clamp_to(v, range);
-            }
-        }
-    });
     if *value != old {
         response.mark_changed();
     }
@@ -460,114 +774,551 @@ fn slider_ui(
     let enabled = ui.is_enabled();
     let current = *value;
     response.widget_info(|| egui::WidgetInfo::slider(enabled, current, label.unwrap_or_default()));
-    ui.ctx().accesskit_node_builder(response.id, |node| {
-        node.set_min_numeric_value(*range.start());
-        node.set_max_numeric_value(*range.end());
-        node.add_action(accesskit::Action::SetValue);
-        if current < range.start().max(*range.end()) {
-            node.add_action(accesskit::Action::Increment);
-        }
-        if current > range.start().min(*range.end()) {
-            node.add_action(accesskit::Action::Decrement);
-        }
-    });
+    declare_slider(ui, response.id, current, sorted(range));
 
-    let rail = egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width(), rail_height));
-    let centre = egui::pos2(position_of(current), rail.center().y);
-    let mut trailing = rail;
-    trailing.max.x = centre.x;
+    let rail = sizes.rail(rect);
+    let centre = egui::pos2(track.position_of(current), rail.center().y);
+    let span = egui::Rangef::new(rail.left(), centre.x);
     let mut parts = Parts::default();
     parts.push("track", rail);
-    parts.push("fill", trailing);
+    parts.push("fill", egui::Rect::from_x_y_ranges(span, rail.y_range()));
     parts.push(
         "thumb",
-        egui::Rect::from_center_size(centre, egui::Vec2::splat(thumb)),
+        egui::Rect::from_center_size(centre, egui::Vec2::splat(sizes.thumb)),
     );
     parts.store(ui.ctx(), response.id);
     if ui.is_rect_visible(rect) {
-        // egui's own colours where the theme states none (`slider_core.rs`, `paint_rail`,
-        // `paint_fill`, `paint_handle`): the rail in `inactive.bg_fill`, the trailing fill in
-        // `selection.bg_fill` where `slider_trailing_fill` is on, the knob in its interaction
-        // state's fill; a faded slider's read before the fade.
-        let own = fade.map_or(ui.visuals().widgets.inactive, |f| f.before);
-        let visuals = ui.visuals();
-        let rest_track = sl.track_color.unwrap_or(own.bg_fill);
-        let rest_fill = sl.fill_color.or_else(|| {
-            visuals
-                .slider_trailing_fill
-                .then_some(visuals.selection.bg_fill)
-        });
-        let rest_thumb = sl.thumb_color.unwrap_or_else(|| match fade {
-            Some(_) => own.bg_fill,
-            None => ui.style().interact(&response).bg_fill,
-        });
-        let (track, fill, thumb) = if enabled {
-            let thumb = match sl.thumb_hover_color {
-                Some(hover) if response.hovered() => hover,
-                _ => rest_thumb,
-            };
-            (rest_track, rest_fill, thumb)
-        } else {
-            (
-                sl.disabled_track_color.unwrap_or(rest_track),
-                sl.disabled_fill_color.or(rest_fill),
-                sl.disabled_thumb_color.unwrap_or(rest_thumb),
-            )
-        };
-        let radius = ui.visuals().widgets.inactive.corner_radius;
-        // E8: the knob's own line where the theme states its width (0: none); else egui's, as
-        // without it (the class doc)
+        paint_rail(ui, rail, span, rail_colours(ui, p.sl, p.fade));
+        if let Some(marks) = p.marks {
+            let reached = fraction(current, range);
+            paint_ticks(ui, p, marks, rail, &track, |v| {
+                fraction(v, range) <= reached
+            });
+        }
         let on_knob = response.dragged()
             || response
                 .hover_pos()
                 .is_some_and(|p| p.distance(centre) <= knob_radius);
-        let mut outline = match g.outline {
-            None => ui.style().interact(&response).fg_stroke,
-            Some(width) => {
-                let rest = sl.thumb_border_color; // a disabled knob's too
-                let colour = if enabled && on_knob {
-                    sl.thumb_hover_border_color.or(rest) // hover wins over focus
-                } else if enabled && response.has_focus() {
-                    sl.thumb_focus_border_color.or(rest)
-                } else {
-                    rest
-                };
-                colour
-                    .filter(|_| width > 0.0)
-                    .map_or(egui::Stroke::NONE, |c| egui::Stroke::new(width, c))
-            }
+        let knob = Knob {
+            centre,
+            radius: knob_radius,
+            own: *ui.style().interact(&response),
+            lit: response.hovered(),
+            on_knob,
+            focused: response.has_focus(),
         };
-        // Faded as one: the rail over the ground, the fill over the rail, the knob and its
-        // outline over the ground, where most of the knob lies (the class doc); a stated
-        // outline from its own colour, egui's from the `Disabled` cell's.
-        let (track, fill, thumb) = match fade {
-            Some(f) => {
-                if g.outline.is_none() {
-                    outline.color = f.over(f.ground, f.before.fg_stroke.color);
-                } else if !outline.is_empty() {
-                    outline.color = f.over(f.ground, outline.color);
-                }
-                (
-                    f.over(f.ground, track),
-                    fill.map(|fill| f.over(f.ground.blend(track), fill)),
-                    f.over(f.ground, thumb),
-                )
-            }
-            None => (track, fill, thumb),
+        paint_handle(ui, p, &knob);
+    }
+    response
+}
+
+/// The colours of a slider's rail and trailing fill for this pass of `ui`: the theme's at the
+/// state, egui's own where it states none (`slider_core.rs`, `paint_rail`, `paint_fill`: the
+/// rail in `inactive.bg_fill`, the fill in `selection.bg_fill` where `slider_trailing_fill`
+/// is on; a faded slider's read before the fade), faded as one where the slider is: the rail
+/// over the ground, the fill over the rail.
+fn rail_colours(
+    ui: &egui::Ui,
+    sl: &Look,
+    fade: Option<Fade>,
+) -> (egui::Color32, Option<egui::Color32>) {
+    let own = fade.map_or(ui.visuals().widgets.inactive, |f| f.before);
+    let visuals = ui.visuals();
+    let rest_track = sl.track_color.unwrap_or(own.bg_fill);
+    let rest_fill = sl.fill_color.or_else(|| {
+        visuals
+            .slider_trailing_fill
+            .then_some(visuals.selection.bg_fill)
+    });
+    let (track, fill) = if ui.is_enabled() {
+        (rest_track, rest_fill)
+    } else {
+        (
+            sl.disabled_track_color.unwrap_or(rest_track),
+            sl.disabled_fill_color.or(rest_fill),
+        )
+    };
+    match fade {
+        Some(f) => (
+            f.over(f.ground, track),
+            fill.map(|fill| f.over(f.ground.blend(track), fill)),
+        ),
+        None => (track, fill),
+    }
+}
+
+/// Paint the rail `rail` in `track`, and the part of it across `span` in `fill` where there is
+/// one, at the slider scope's `widgets.inactive.corner_radius` (egui's own rail radius).
+fn paint_rail(
+    ui: &egui::Ui,
+    rail: egui::Rect,
+    span: egui::Rangef,
+    (track, fill): (egui::Color32, Option<egui::Color32>),
+) {
+    let radius = ui.visuals().widgets.inactive.corner_radius;
+    let painter = ui.painter();
+    painter.rect_filled(rail, radius, track);
+    if let Some(fill) = fill {
+        painter.rect_filled(
+            egui::Rect::from_x_y_ranges(span, rail.y_range()),
+            radius,
+            fill,
+        );
+    }
+}
+
+/// Paint a mark on `marks`' side or sides of `rail` for each value of `p.ticks` with a place on
+/// it, at the knob's centre for the value along `track`: [`Slider::ticks`]' rule, a mark
+/// `passed` in the passed fill.
+fn paint_ticks(
+    ui: &egui::Ui,
+    p: &SliderParts<'_>,
+    (side, t): (TickSide, TickGeometry),
+    rail: egui::Rect,
+    track: &Track,
+    passed: impl Fn(f64) -> bool,
+) {
+    let enabled = ui.is_enabled();
+    let sl = p.sl;
+    let painter = ui.painter();
+    for v in p.ticks.inside(&track.range) {
+        let colour = match (enabled, passed(v)) {
+            (true, false) => sl.tick_color,
+            (true, true) => sl.tick_passed_color,
+            (false, false) => sl.disabled_tick_color,
+            (false, true) => sl.disabled_tick_passed_color,
         };
-        let painter = ui.painter();
-        painter.rect_filled(rail, radius, track);
-        if let Some(fill) = fill {
-            painter.rect_filled(trailing, radius, fill);
+        let Some(colour) = colour else { continue };
+        let colour = p.fade.map_or(colour, |f| f.over(f.ground, colour));
+        let x = egui::Rangef::new(
+            track.position_of(v) - 0.5 * t.width,
+            track.position_of(v) + 0.5 * t.width,
+        );
+        if side.above() {
+            let end = rail.top() - t.near;
+            let y = egui::Rangef::new(end - t.length, end);
+            painter.rect_filled(egui::Rect::from_x_y_ranges(x, y), 0.0, colour);
         }
-        // epaint strokes a circle outside its radius (`epaint/src/tessellator.rs:1531`), so
-        // the disc is the knob less its outline.
-        painter.add(egui::epaint::CircleShape {
-            center: centre,
-            radius: (knob_radius - outline.width).max(0.0),
-            fill: thumb,
-            stroke: outline,
-        });
+        if side.below() {
+            let start = rail.bottom() + t.near;
+            let y = egui::Rangef::new(start, start + t.length);
+            painter.rect_filled(egui::Rect::from_x_y_ranges(x, y), 0.0, colour);
+        }
+    }
+}
+
+/// One knob of a slider in one pass.
+struct Knob {
+    centre: egui::Pos2,
+    radius: f32,
+    /// The visuals egui would draw the knob in: its fill and outline where the theme states
+    /// none.
+    own: egui::style::WidgetVisuals,
+    /// The slider lights this knob: the hovered fill, where stated.
+    lit: bool,
+    /// The pointer on the knob, or the knob dragged: the hovered outline, where stated.
+    on_knob: bool,
+    focused: bool,
+}
+
+/// Paint `knob`: [`Slider`]'s rule, its disc and outline faded as one over the ground where
+/// the slider is.
+fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
+    let (sl, g, fade) = (p.sl, p.g, p.fade);
+    let enabled = ui.is_enabled();
+    let rest_thumb = sl.thumb_color.unwrap_or(match fade {
+        Some(f) => f.before.bg_fill,
+        None => knob.own.bg_fill,
+    });
+    let thumb = if enabled {
+        match sl.thumb_hover_color {
+            Some(hover) if knob.lit => hover,
+            _ => rest_thumb,
+        }
+    } else {
+        sl.disabled_thumb_color.unwrap_or(rest_thumb)
+    };
+    // E8: the knob's own line where the theme states its width (0: none); else egui's, as
+    // without it (the class doc)
+    let mut outline = match g.outline {
+        None => knob.own.fg_stroke,
+        Some(width) => {
+            let rest = sl.thumb_border_color; // a disabled knob's too
+            let colour = if enabled && knob.on_knob {
+                sl.thumb_hover_border_color.or(rest) // hover wins over focus
+            } else if enabled && knob.focused {
+                sl.thumb_focus_border_color.or(rest)
+            } else {
+                rest
+            };
+            colour
+                .filter(|_| width > 0.0)
+                .map_or(egui::Stroke::NONE, |c| egui::Stroke::new(width, c))
+        }
+    };
+    // Faded as one: the knob and its outline over the ground, where most of the knob lies
+    // (the class doc); a stated outline from its own colour, egui's from the `Disabled`
+    // cell's.
+    let thumb = match fade {
+        Some(f) => {
+            if g.outline.is_none() {
+                outline.color = f.over(f.ground, f.before.fg_stroke.color);
+            } else if !outline.is_empty() {
+                outline.color = f.over(f.ground, outline.color);
+            }
+            f.over(f.ground, thumb)
+        }
+        None => thumb,
+    };
+    // epaint strokes a circle outside its radius (`epaint/src/tessellator.rs:1531`), so the
+    // disc is the knob less its outline.
+    ui.painter().add(egui::epaint::CircleShape {
+        center: knob.centre,
+        radius: (knob.radius - outline.width).max(0.0),
+        fill: thumb,
+        stroke: outline,
+    });
+}
+
+/// One of a range slider's two handles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Handle {
+    Low,
+    High,
+}
+
+/// A horizontal slider over a linear range with two knobs, the low and the high end of a
+/// range of values: [`Slider`]'s rail, knobs and tick marks, the fill between the knobs.
+///
+/// * Both knobs read `slider.thumb` as [`Slider`]'s knob does, each in its own state: the
+///   knob a press on the rail would grab is lit while the pointer is on the slider (the hovered
+///   fill), the knob under the pointer or dragged takes the hovered outline, the knob with the
+///   focus the focused one.
+/// * The rail between the knobs is `slider.active_track(NONE)`'s fill; the rest is the rail's.
+/// * A press grabs the knob nearer the pointer, once per gesture, so a knob dragged into the
+///   other does not hand the pointer over to it; where they stand together, the side of the
+///   pointer decides. The knobs never cross and stay [`Self::min_separation`] apart, never
+///   outside the range.
+/// * Each knob is a focus stop of its own, so Tab and a screen reader reach both: while one
+///   is focused, the arrow keys along the rail move it one point per press; AccessKit's
+///   `Increment`, `Decrement` and `SetValue` act on each knob's node, a `Slider` named after
+///   the label and "low" or "high", as egui's own.
+/// * [`Self::ticks`]' marks are [`Slider::ticks`]', the passed ones those from the low value
+///   to the high one.
+///
+/// With no atlas installed, or a slider size that is not finite, it adds `egui::RangeSlider`
+/// without its value fields and without tick marks.
+#[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
+pub struct RangeSlider<'a> {
+    low: &'a mut f64,
+    high: &'a mut f64,
+    range: RangeInclusive<f64>,
+    label: Option<egui::WidgetText>,
+    enabled: bool,
+    backdrop: Option<egui::Color32>,
+    min_separation: f64,
+    ticks: Ticks,
+}
+
+impl<'a> RangeSlider<'a> {
+    /// A range slider showing, and setting, `low` and `high` within `range`.
+    pub fn new(low: &'a mut f64, high: &'a mut f64, range: RangeInclusive<f64>) -> Self {
+        Self {
+            low,
+            high,
+            range,
+            label: None,
+            enabled: true,
+            backdrop: None,
+            min_separation: 0.0,
+            ticks: Ticks::default(),
+        }
+    }
+
+    /// The text after the rail, which also names the slider and its knobs for assistive
+    /// technology.
+    pub fn label(mut self, text: impl Into<egui::WidgetText>) -> Self {
+        self.label = Some(text.into());
+        self
+    }
+
+    /// `false` shows the platform's disabled slider ([`Slider::enabled`]).
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    /// The colour under the slider, which a disabled one is faded over as one widget; defaults
+    /// to `colors.window.background` when omitted.
+    pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
+        self.backdrop = Some(backdrop);
+        self
+    }
+
+    /// The least difference between the high and the low value, in values, not points; a
+    /// negative or not finite one is 0.
+    pub fn min_separation(mut self, min_separation: f64) -> Self {
+        self.min_separation = if min_separation.is_finite() {
+            min_separation.max(0.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// A tick mark at each of `values` on `side` of the rail ([`Slider::ticks`]); the passed
+    /// ones are those from the low value to the high one.
+    pub fn ticks(mut self, values: impl IntoIterator<Item = f64>, side: TickSide) -> Self {
+        self.ticks = Ticks::new(values, side);
+        self
+    }
+}
+
+impl egui::Widget for RangeSlider<'_> {
+    fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let width = ui.spacing().slider_width;
+        let RangeSlider {
+            low,
+            high,
+            range,
+            label,
+            enabled,
+            backdrop,
+            min_separation,
+            ticks,
+        } = self;
+        let under = crate::fade::outer_fade(ui);
+        let as_one = (!enabled && ui.is_enabled()) || under.is_some();
+        let Some((geometry, sl, tg, ground)) = paint_of(ui, width, as_one, backdrop) else {
+            let mut slider = egui::RangeSlider::new(low, high, range)
+                .show_value(false)
+                .min_separation(min_separation);
+            if let Some(label) = label {
+                slider = slider.text(label);
+            }
+            return ui.add_enabled(enabled, slider);
+        };
+        show_scoped(ui, enabled, ground, under, |ui, fade| {
+            labelled(ui, label, |ui, text| {
+                let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
+                let parts = SliderParts {
+                    g: geometry,
+                    sl: &sl,
+                    fade,
+                    ticks: &ticks,
+                    marks,
+                };
+                let ends = Ends {
+                    low,
+                    high,
+                    separation: min_separation,
+                    bounds: sorted(&range),
+                };
+                range_ui(ui, ends, &range, text, &parts)
+            })
+        })
+    }
+}
+
+/// A range slider's two values, their least separation and the range's ends, the lower first.
+struct Ends<'a> {
+    low: &'a mut f64,
+    high: &'a mut f64,
+    separation: f64,
+    bounds: (f64, f64),
+}
+
+impl Ends<'_> {
+    /// What `handle` may be set to: from the range's lower end to the high value less the
+    /// separation, or from the low value plus it to the range's upper end, never outside the
+    /// range (egui's `RangeSlider::bounds`).
+    fn bounds_of(&self, handle: Handle) -> (f64, f64) {
+        let (lo, hi) = self.bounds;
+        match handle {
+            Handle::Low => (lo, (*self.high - self.separation).max(lo).min(hi)),
+            Handle::High => ((*self.low + self.separation).max(lo).min(hi), hi),
+        }
+    }
+
+    /// Set `handle` to `value`, kept on its side of the other; `NaN` is its lowest.
+    fn set(&mut self, handle: Handle, value: f64) {
+        let (min, max) = self.bounds_of(handle);
+        let value = if value.is_nan() {
+            min
+        } else {
+            value.max(min).min(max)
+        };
+        match handle {
+            Handle::Low => *self.low = value,
+            Handle::High => *self.high = value,
+        }
+    }
+
+    fn get(&self, handle: Handle) -> f64 {
+        match handle {
+            Handle::Low => *self.low,
+            Handle::High => *self.high,
+        }
+    }
+}
+
+/// The handle a press at `x` would grab: the nearer, and where both are as near, the one on
+/// the pointer's side, compared as values (egui's `nearer_handle`).
+fn nearer(track: &Track, x: f32, low: f64, high: f64) -> Handle {
+    let to_low = (x - track.position_of(low)).abs();
+    let to_high = (x - track.position_of(high)).abs();
+    if to_low < to_high {
+        Handle::Low
+    } else if to_high < to_low || track.value_of(x) >= low {
+        Handle::High
+    } else {
+        Handle::Low
+    }
+}
+
+fn range_ui(
+    ui: &mut egui::Ui,
+    mut ends: Ends<'_>,
+    range: &RangeInclusive<f64>,
+    label: Option<&str>,
+    p: &SliderParts<'_>,
+) -> egui::Response {
+    let old = (*ends.low, *ends.high);
+    // the caller's values pulled into the range and in order, as egui's do
+    ends.set(Handle::Low, *ends.low);
+    ends.set(Handle::High, *ends.high);
+    let sizes = Sizes::of(ui, p.g, p.marks);
+    // a drag, not a focus stop: the knobs are (egui's `Sense::DRAG`, as its range slider)
+    let mut response = ui.allocate_response(sizes.size(p.g.width), egui::Sense::DRAG);
+    let rect = response.rect;
+    let knob_radius = 0.5 * sizes.thumb;
+    let track = Track::new(rect, sizes.thumb, range);
+    let rail = sizes.rail(rect);
+
+    if let Some(pointer) = response.interact_pointer_pos()
+        && pointer.x.is_finite()
+    {
+        // decided once per gesture
+        let remembered = ui.data(|d| d.get_temp::<Handle>(response.id));
+        let grabbed = match remembered {
+            Some(grabbed) if !response.drag_started() => grabbed,
+            _ => {
+                let grabbed = nearer(&track, pointer.x, *ends.low, *ends.high);
+                ui.data_mut(|d| d.insert_temp(response.id, grabbed));
+                grabbed
+            }
+        };
+        ends.set(grabbed, track.value_of(pointer.x));
+    }
+    if response.drag_stopped() {
+        ui.data_mut(|d| d.remove::<Handle>(response.id));
+    }
+
+    let knob_rect = |v: f64| {
+        egui::Rect::from_center_size(
+            egui::pos2(track.position_of(v), rail.center().y),
+            egui::Vec2::splat(sizes.thumb),
+        )
+    };
+    let low_response = ui.interact(
+        knob_rect(*ends.low),
+        response.id.with("low"),
+        egui::Sense::focusable_noninteractive(),
+    );
+    let high_response = ui.interact(
+        knob_rect(*ends.high),
+        response.id.with("high"),
+        egui::Sense::focusable_noninteractive(),
+    );
+    for (handle, handle_response) in [(Handle::Low, &low_response), (Handle::High, &high_response)]
+    {
+        if let Some(stepped) = track.stepped(ui, handle_response, ends.get(handle)) {
+            ends.set(handle, stepped);
+        }
+        if let Some(v) = set_value_request(ui, handle_response.id) {
+            ends.set(handle, v);
+        }
+    }
+    if (*ends.low, *ends.high) != old {
+        response.mark_changed();
+    }
+
+    let enabled = ui.is_enabled();
+    let name = label.unwrap_or_default();
+    response.widget_info(|| egui::WidgetInfo::labeled(accesskit::Role::Slider, enabled, name));
+    for (handle, handle_response, end) in [
+        (Handle::Low, &low_response, "low"),
+        (Handle::High, &high_response, "high"),
+    ] {
+        let value = ends.get(handle);
+        let text = if name.is_empty() {
+            end.to_owned()
+        } else {
+            format!("{name} {end}")
+        };
+        handle_response.widget_info(|| egui::WidgetInfo::slider(enabled, value, &text));
+        declare_slider(ui, handle_response.id, value, ends.bounds_of(handle));
+    }
+
+    let (low, high) = (*ends.low, *ends.high);
+    let (low_x, high_x) = (track.position_of(low), track.position_of(high));
+    let span = egui::Rangef::new(low_x.min(high_x), low_x.max(high_x));
+    let centre = |x: f32| egui::pos2(x, rail.center().y);
+    let mut parts = Parts::default();
+    parts.push("track", rail);
+    parts.push("fill", egui::Rect::from_x_y_ranges(span, rail.y_range()));
+    parts.push("thumb_low", knob_rect(low));
+    parts.push("thumb_high", knob_rect(high));
+    parts.store(ui.ctx(), response.id);
+    if ui.is_rect_visible(rect) {
+        paint_rail(ui, rail, span, rail_colours(ui, p.sl, p.fade));
+        if let Some(marks) = p.marks {
+            let (from, to) = (fraction(low, range), fraction(high, range));
+            let (from, to) = (from.min(to), from.max(to));
+            paint_ticks(ui, p, marks, rail, &track, |v| {
+                (from..=to).contains(&fraction(v, range))
+            });
+        }
+        let dragged = response
+            .is_pointer_button_down_on()
+            .then(|| ui.data(|d| d.get_temp::<Handle>(response.id)))
+            .flatten();
+        let lit = response
+            .hover_pos()
+            .filter(|_| response.hovered())
+            .filter(|pos| pos.x.is_finite())
+            .map(|pos| nearer(&track, pos.x, low, high));
+        for (handle, handle_response, x) in [
+            (Handle::Low, &low_response, low_x),
+            (Handle::High, &high_response, high_x),
+        ] {
+            let centre = centre(x);
+            let focused = handle_response.has_focus();
+            let grabbed = dragged == Some(handle);
+            let widgets = &ui.visuals().widgets;
+            // each knob in its own state, as egui's range slider draws its handles
+            let own = if !enabled {
+                widgets.noninteractive
+            } else if focused || grabbed {
+                widgets.active
+            } else if lit == Some(handle) {
+                widgets.hovered
+            } else {
+                widgets.inactive
+            };
+            let knob = Knob {
+                centre,
+                radius: knob_radius,
+                own,
+                lit: lit == Some(handle),
+                on_knob: grabbed
+                    || response
+                        .hover_pos()
+                        .is_some_and(|p| p.distance(centre) <= knob_radius),
+                focused,
+            };
+            paint_handle(ui, p, &knob);
+        }
     }
     response
 }

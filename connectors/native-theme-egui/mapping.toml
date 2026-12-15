@@ -4121,11 +4121,53 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Slider: the knob's outline; egui's Slider strokes its handle in fg_stroke, which letters its value"
 
+["slider.tick(CHECKED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's colour; a passed mark's, up to and with the value"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
+["slider.tick(DISABLED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's colour; a disabled slider's mark"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
+["slider.tick(DISABLED|CHECKED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's colour; a disabled slider's passed mark"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
+["slider.tick(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's colour; a mark not passed"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
+["slider.tick(NONE).min_size[0]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's width; a mark's width, one point where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
+["slider.tick(NONE; orientation=Horizontal).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's margin; the room beyond a mark below the rail, mirrored above it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
+["slider.tick(NONE; orientation=Horizontal).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's margin; the gap between the rail and a mark below it, mirrored above it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
 ["slider.tick_length"]
 leaf    = "slider.tick_mark_length"
 verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: tick marks on Slider"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6): a mark's length; egui's Slider draws no tick marks"
 
 ["slider.track(DISABLED).fill"]
 leaf    = "slider.disabled_track_color"

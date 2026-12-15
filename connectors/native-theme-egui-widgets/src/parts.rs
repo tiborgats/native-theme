@@ -14,6 +14,7 @@ use native_theme_egui::egui::util::id_type_map::RawKey;
 /// |---|---|
 /// | [`Switch`](crate::switch::Switch) | `track`, `thumb`, `label` (when labelled) |
 /// | [`Slider`](crate::slider::Slider) | `track`, `fill`, `thumb` |
+/// | [`RangeSlider`](crate::slider::RangeSlider) | `track`, `fill`, `thumb_low`, `thumb_high` |
 /// | [`RadioButton`](crate::radio_button::RadioButton) | `indicator`, `dot` (when checked), `label` |
 /// | [`CheckBox`](crate::check_box::CheckBox) | `indicator`, `mark` (when checked or half checked: the theme's mark's square, else egui's mark's), `label` |
 /// | [`ProgressBar`](crate::progress_bar::ProgressBar) | `fill` |
