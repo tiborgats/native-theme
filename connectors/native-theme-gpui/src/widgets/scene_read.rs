@@ -104,6 +104,24 @@ pub(super) fn scene_glyphs(
     glyphs
 }
 
+/// The rotation and scale of each monochrome sprite the window's last frame
+/// painted (an SVG icon among them, [`scene_glyphs`]), row-major, read as
+/// [`scene_quads`] reads the quads. GPUI Fast only, as [`scene_glyphs`].
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the showcase's tests read no turn")]
+pub(super) fn scene_sprite_turns(window: &gpui::Window) -> Vec<[[f32; 2]; 2]> {
+    let mut turns = Vec::new();
+    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        turns.extend(
+            scene
+                .monochrome_sprites
+                .iter()
+                .map(|s| s.transformation.rotation_scale),
+        )
+    });
+    turns
+}
+
 /// Every shadow the window's last frame painted, read as [`scene_quads`]
 /// reads the quads. GPUI Fast only: official GPUI gives a test no read of its
 /// scene's shadows (gpui-pre 0.3.12 src/window.rs has `painted_quads` and

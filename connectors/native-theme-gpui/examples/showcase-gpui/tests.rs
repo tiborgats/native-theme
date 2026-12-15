@@ -7790,8 +7790,11 @@ fn the_basic_controls_take_the_themes_sizes(cx: &mut TestAppContext) {
         let spinner = size(&mut cx, "native-spinner");
         assert_eq!(
             spinner.width,
-            px(next.spinner.diameter.max(next.spinner.min_diameter)),
-            "{preset}: spinner.diameter"
+            px(next
+                .spinner
+                .room
+                .unwrap_or(next.spinner.diameter.max(next.spinner.min_diameter))),
+            "{preset}: spinner.room, else spinner.diameter"
         );
     }
 }
@@ -7821,8 +7824,8 @@ fn the_feedback_spinners_are_the_platforms_at_three_sizes(cx: &mut TestAppContex
             let look = SpinnerLook::of_size(&r, kind.size());
             assert_eq!(
                 Some(width),
-                look.ok().map(|look| look.diameter),
-                "{preset}: {id} is not SpinnerLook::of_size's diameter"
+                look.ok().map(|look| look.room.unwrap_or(look.diameter)),
+                "{preset}: {id} is not SpinnerLook::of_size's room or diameter"
             );
             let info = settle_on(&mut cx, &showcase, id);
             assert!(
@@ -7873,15 +7876,22 @@ fn a_theme_drawn_spinner_claims_the_homes_it_draws_from() {
             Some(("spinner.color", colour)),
             "{name}: {info:?}"
         );
+        // A theme whose spinner is the busy icon draws it in the place of
+        // the set's indicator.
+        let role = if r.spinner.kind == Some(native_theme::SpinnerKind::Icon) {
+            "icon"
+        } else {
+            "indicator"
+        };
         let info = native_spinner(&r, &t, SpinnerKind::Small, false, &tinted);
         assert_eq!(
-            claim_as(&info, "indicator"),
+            claim_as(&info, role),
             Some(("spinner.color", colour)),
             "{name}: {info:?}"
         );
         let info = native_spinner(&r, &t, SpinnerKind::Large, false, &turned);
         assert_eq!(
-            claim_as(&info, "indicator"),
+            claim_as(&info, role),
             r.colors
                 .window
                 .foreground

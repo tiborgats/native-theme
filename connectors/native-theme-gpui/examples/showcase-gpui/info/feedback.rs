@@ -365,6 +365,54 @@ fn spinner_look(
     let info = WidgetInfo::new("Spinner")
         .variant(kind.name())
         .config("size", size);
+    let info = match look.room {
+        Some(room) => info.config(
+            "room",
+            format!(
+                "spinner.room: a square of {}px at Medium, what is drawn centred in it",
+                f32::from(room)
+            ),
+        ),
+        None => info,
+    };
+    if matches!(look.kind, Some(native_theme::SpinnerKind::Icon))
+        && let Some(set) = icons.set
+    {
+        let tinted = matches!(set, IconSet::Material | IconSet::Lucide);
+        let info = info
+            .config("drawn by", format!("native_theme_gpui::widgets::Spinner: spinner.kind is Icon, so the {} icon set's busy icon (IconRole::StatusBusy, Breeze's process-working-symbolic; native_theme::icons::load_custom_icon_with_scheme, its colour-scheme classes in IconColors::from_theme), turned; the arc where the set has no such SVG icon", set.name()))
+            .config("icon size", format!("spinner.icon_size({}px): {}px", f32::from(look.diameter), f32::from(look.icon)));
+        let info = if tinted {
+            info.color(claim(
+                "icon",
+                "spinner.color",
+                look.color,
+                "native-theme-gpui/widgets/spinner.rs:536",
+            ))
+        } else {
+            info.colors(stated_claim(
+                "icon",
+                "colors.window.foreground",
+                r.colors.window.foreground.map(stated),
+                "native-theme-gpui/widgets/spinner.rs:539",
+            ))
+        };
+        let turn = match look.period {
+            Some(period) => format!(
+                "spinner.period_ms: a turn every {} ms at an even speed",
+                period.as_millis()
+            ),
+            None => "a turn every 0.8 s with ease_in_out, gpui-component's own spinner's (spinner.rs, Spinner::new): the theme states no period".to_owned(),
+        };
+        return info
+            .config("motion", turn)
+            .not_themeable("icon pixels", "the icon theme's busy icon, turned: an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
+            .instance("animation", if reduce_motion {
+                "none: reduced motion is on, so the icon stands still"
+            } else {
+                "the icon turns"
+            });
+    }
     if icons.indicator {
         let set = icons.set.map_or("none", |set| set.name());
         let tinted = matches!(icons.set, Some(IconSet::Material | IconSet::Lucide));
@@ -375,7 +423,7 @@ fn spinner_look(
                 "indicator",
                 "spinner.color",
                 look.color,
-                "native-theme-gpui/widgets/spinner.rs:434",
+                "native-theme-gpui/widgets/spinner.rs:536",
             ))
         } else if icons.spins {
             // An SVG element draws the icon's alpha mask in its text colour
@@ -385,7 +433,7 @@ fn spinner_look(
                 "indicator",
                 "colors.window.foreground",
                 r.colors.window.foreground.map(stated),
-                "native-theme-gpui/widgets/spinner.rs:437",
+                "native-theme-gpui/widgets/spinner.rs:539",
             ))
             .not_themeable("icon pixels", "the icon theme's one indicator icon, turned: gpui turns an SVG element but not an image (an image's sprite carries no transformation, gpui/scene.rs, PolychromeSprite), and an SVG element is drawn as a mask in one colour, so the icon's own colours are lost")
         } else {
@@ -400,7 +448,7 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:560"))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:720"))
         .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {

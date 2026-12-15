@@ -142,10 +142,13 @@ struct ProgressBarReads {
 /// A progress bar whose track, fill and frame are `ProgressBarWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.5), on gpui-base's headless
 /// `Progress`: it reports itself as a progress indicator with its value out
-/// of 100. The fill follows a new value on gpui-component's eased transition
-/// (progress/progress.rs:116-123).
-/// A [`loading`](Self::loading) bar is indeterminate: its fill sweeps across
-/// the track on gpui-component's motion.
+/// of 100. The fill follows a new value over `progress_bar.fill(NONE)`'s
+/// `transition` where the theme states one (on KDE none: it jumps, K55),
+/// else on gpui-component's eased transition (progress/progress.rs:116-123).
+/// A [`loading`](Self::loading) bar is indeterminate: where the theme
+/// states `indeterminate_stripes`, the stripes fill the bar and move
+/// ([`Stripes`], K56); else its fill sweeps across the track on
+/// gpui-component's motion.
 ///
 /// The fill runs from the start edge of the layout direction
 /// (`LayoutDirection::global`), the right in a right-to-left layout, and a
@@ -196,12 +199,13 @@ impl ProgressBar {
         self
     }
 
-    /// Whether the bar is indeterminate. The value is then ignored: the fill,
-    /// in the theme's colours and radius, sweeps across the track once a
-    /// second on gpui-component's own motion (progress/progress.rs:154-165;
-    /// the model states no motion), and stands still in the middle of the
-    /// track under reduced motion (`App::reduce_motion`, :166-169). It reports
-    /// itself as an indeterminate progress indicator, with no value.
+    /// Whether the bar is indeterminate. The value is then ignored: the
+    /// theme's stripes move over the bar where it states them, and stand
+    /// still under reduced motion; else the fill, in the theme's colours and
+    /// radius, sweeps across the track once a second on gpui-component's own
+    /// motion (progress/progress.rs:154-165), and stands still in the middle
+    /// of the track under reduced motion (`App::reduce_motion`, :166-169). It
+    /// reports itself as an indeterminate progress indicator, with no value.
     #[must_use]
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
@@ -236,16 +240,25 @@ impl RenderOnce for ProgressBar {
         let Some(look) = ThemeSource::of(cx).and_then(|t| t.look(ProgressBarLook::of)) else {
             return self.fallback();
         };
+        let (stated, stripes) = match ThemeSource::of(cx) {
+            Some(ThemeSource::Next(r)) => (value_motion(r), Stripes::of(r)),
+            None => (None, None),
+        };
         let motion = cx.theme().motion_tokens();
+        let policy = match stated {
+            Some(stated) => super::frame::Motion::policy(stated),
+            None => Transition::new(motion.duration_normal).easing(motion.easing_move.clone()),
+        };
         let shown = transition(
             (self.id.clone(), "indicator"),
             self.value,
-            Transition::new(motion.duration_normal).easing(motion.easing_move.clone()),
+            policy,
             window,
             cx,
         );
         let loading = self.loading;
         let rtl = LayoutDirection::global(cx).is_rtl();
+        let stripes = stripes.filter(|_| loading);
         let indicator = ProgressIndicator::new()
             .absolute()
             .top_0()
@@ -266,7 +279,43 @@ impl RenderOnce for ProgressBar {
         // As gpui-component lays its indicator out (progress/progress.rs:156-180):
         // sweeping from the start edge, still in the middle under reduced
         // motion, or as wide as the value from the start edge.
-        let indicator = if loading && !cx.reduce_motion() {
+        let indicator = if let Some(stripes) = stripes {
+            let radius = look.radius;
+            let still = cx.reduce_motion();
+            let painted = move |shift: f32| {
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, (), window, _| stripes.paint(bounds, radius, shift, rtl, window),
+                )
+                .absolute()
+                .size_full()
+            };
+            let striped = ProgressIndicator::new()
+                .absolute()
+                .size_full()
+                .child(
+                    div()
+                        .absolute()
+                        .size_full()
+                        .debug_selector(|| "native-progress-stripes".into()),
+                )
+                .children(
+                    self.observer
+                        .as_ref()
+                        .map(|o| part_bounds(Part::Fill, o, px(0.))),
+                );
+            if still {
+                striped.child(painted(0.)).into_any_element()
+            } else {
+                striped
+                    .with_animation(
+                        "native-theme-progress-stripes",
+                        Animation::new(stripes.period).repeat(),
+                        move |bar, delta| bar.child(painted(delta)),
+                    )
+                    .into_any_element()
+            }
+        } else if loading && !cx.reduce_motion() {
             indicator
                 .with_animation(
                     "native-theme-progress-loading",
@@ -323,6 +372,102 @@ impl RenderOnce for ProgressBar {
                 .border_color(look.border),
             )
             .into_any_element()
+    }
+}
+
+/// How a known value's fill goes to a new value: over
+/// `progress_bar.fill(NONE)`'s `transition` where the theme states one, so
+/// a stated 0 ms jumps, as Breeze's bar does (kde-more.md K55); `None` where
+/// the theme states none, or a curve gpui cannot draw, and
+/// gpui-component's eased transition stays.
+fn value_motion(r: &native_theme::ResolvedTheme) -> Option<Option<super::frame::Motion>> {
+    use native_theme::{PartStated, WidgetState};
+    let fill = r.progress_bar.fill(WidgetState::NONE);
+    if !fill.stated.contains(PartStated::TRANSITION) {
+        return None;
+    }
+    super::frame::Motion::of(fill.transition)
+}
+
+/// An indeterminate bar's stripes (kde-more.md K56): upright bands
+/// `progress_bar.indeterminate_stripes.width` wide over the whole bar,
+/// clipped to its rounded box, the first in
+/// `progress_bar.fill(INDETERMINATE)`'s fill, every second in the stripes'
+/// colour, moving one pair in reading direction each
+/// `indeterminate_period_ms`, linearly and without end; still under reduced
+/// motion.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Stripes {
+    width: Pixels,
+    colours: [Hsla; 2],
+    period: Duration,
+}
+
+impl Stripes {
+    /// The stripes of a 0.8.0 theme; `None` where it states none, their
+    /// width is not above 0, or the indeterminate fill has no colour. Where
+    /// the theme states no period, one pair moves in gpui-component's
+    /// sweep's, [`LOADING_PERIOD`].
+    fn of(r: &native_theme::ResolvedTheme) -> Option<Self> {
+        use native_theme::WidgetState;
+        let p = &r.progress_bar;
+        let stripes = p.indeterminate_stripes.as_ref()?;
+        let width = length(stripes.width).filter(|width| *width > px(0.))?;
+        let first = fill(
+            &p.fill(WidgetState::INDETERMINATE),
+            "progress_bar.fill(INDETERMINATE).fill",
+        )
+        .ok()?;
+        let period = match p.indeterminate_period_ms {
+            Some(ms) if ms > 0 => Duration::from_millis(u64::from(ms)),
+            _ => LOADING_PERIOD,
+        };
+        Some(Self {
+            width,
+            colours: [first, crate::hsla(stripes.color)],
+            period,
+        })
+    }
+
+    /// Paints the stripes on `bounds`, rounded by `radius`, moved `shift` of
+    /// a pair from the start edge, the right where `rtl`: the bar in the
+    /// first colour, then each second band as the bar in the second colour
+    /// inside the band's strip, so a band at an end takes the end's corner.
+    fn paint(
+        &self,
+        bounds: gpui::Bounds<Pixels>,
+        radius: Pixels,
+        shift: f32,
+        rtl: bool,
+        window: &mut Window,
+    ) {
+        let [first, second] = self.colours;
+        let bar = |colour: Hsla| gpui::fill(bounds, colour).corner_radii(radius);
+        window.paint_quad(bar(first));
+        let width = f32::from(self.width);
+        let (left, right) = (f32::from(bounds.left()), f32::from(bounds.right()));
+        let offset = 2. * width * shift.rem_euclid(1.);
+        let bands = ((right - left) / width).ceil() as i32;
+        for band in (-2..=bands).filter(|band| band.rem_euclid(2) == 1) {
+            let from = offset + band as f32 * width;
+            let to = from + width;
+            let (x0, x1) = if rtl {
+                (right - to, right - from)
+            } else {
+                (left + from, left + to)
+            };
+            let (x0, x1) = (x0.max(left), x1.min(right));
+            if x1 <= x0 {
+                continue;
+            }
+            let strip = gpui::Bounds::from_corners(
+                gpui::point(px(x0), bounds.top()),
+                gpui::point(px(x1), bounds.bottom()),
+            );
+            window.with_content_mask(Some(gpui::ContentMask { bounds: strip }), |window| {
+                window.paint_quad(bar(second));
+            });
+        }
     }
 }
 

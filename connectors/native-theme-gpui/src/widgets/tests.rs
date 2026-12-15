@@ -25,6 +25,7 @@ mod scene_read;
 use scene_read::scene_quads;
 
 mod part_frame;
+mod progress;
 mod scroll_bars;
 mod sliders;
 mod splitter;
@@ -1536,11 +1537,13 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
         "the selected tab: its fill outlined in its stroke"
     );
     // An unselected tab's fill is a frame over the bar that fades in and
-    // out (K57): read after its fade, laid over the bar.
+    // out (K57): read after its fade, laid over the bar. The fade's next
+    // frame is delivered as `fill_after` delivers it.
     let settled = |cx: &mut VisualTestContext| {
         redraw(cx);
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(200));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
         redraw(cx);
     };
     let bits = |c: gpui::Hsla| {
@@ -2961,25 +2964,30 @@ fn the_progress_bar_and_spinner_are_the_stated_sizes(cx: &mut TestAppContext) {
         "kde-breeze states progress_bar.track(NONE).min_size[1]"
     );
     assert_eq!(Some(bar.size.height), height.map(px));
+    let room = r.spinner.room.map(px);
+    assert!(room.is_some(), "kde-breeze states spinner.room");
     let spinner = bounds(cx, "native-spinner");
-    assert_eq!(spinner.size.width, px(r.spinner.diameter));
-    assert_eq!(spinner.size.height, px(r.spinner.diameter));
+    assert_eq!(Some(spinner.size.width), room);
+    assert_eq!(Some(spinner.size.height), room);
 }
 
-/// A loading bar in a 200 px column, under kde-breeze, and its look.
+/// A loading bar in a 200 px column, under adwaita, which states no stripes
+/// (kde-breeze's are `tests::progress`'s), and its look.
 fn loading_window(
     cx: &mut TestAppContext,
 ) -> (&mut VisualTestContext, crate::Mapped<ProgressBarLook>) {
     let cx = window_with(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Some((Preset::Adwaita, ThemeContext::light())),
         Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
     );
-    let look = ProgressBarLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light()));
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     assert!(
-        look.is_ok(),
-        "kde-breeze draws the connector's bar: {look:?}"
+        r.progress_bar.indeterminate_stripes.is_none(),
+        "adwaita states no stripes"
     );
+    let look = ProgressBarLook::of(&r);
+    assert!(look.is_ok(), "adwaita draws the connector's bar: {look:?}");
     (cx, look)
 }
 
