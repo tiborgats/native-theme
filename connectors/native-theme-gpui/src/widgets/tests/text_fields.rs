@@ -2,10 +2,17 @@
 //! field's glyphs, the text area's text place, the ring, a step button at
 //! its bound, read from the painted scene. A glyph's colour is read in the
 //! GPUI Fast form alone, whose scene a test reads glyphs from
-//! ([`scene_read::scene_glyphs`]), under [`PaintedGlyphs`].
+//! ([`scene_read::scene_glyphs`]), under [`scene_read::PaintedGlyphs`]; a
+//! misspelled word's wave and the decorations the layer keeps, on both.
 
 #[cfg(feature = "gpui-fast")]
+use gpui::prelude::FluentBuilder as _;
+#[cfg(feature = "gpui-fast")]
 use gpui::{Hsla, Rgba};
+use gpui_base::input::TextDecoration;
+use gpui_component::ActiveTheme as _;
+#[cfg(feature = "gpui-fast")]
+use gpui_component::Sizable as _;
 use gpui_component::input::{Input, InputState};
 use native_theme::WidgetState;
 
@@ -14,84 +21,8 @@ use super::*;
 /// The field's wrapper's debug selector.
 const FIELD: &str = "field";
 
-/// A text system that lays text out as gpui's test one does and gives
-/// every glyph one device pixel to paint: gpui's test one gives every glyph
-/// empty raster bounds, so a frame laid out with it paints no glyph
-/// (gpui-fast src/platform.rs, `NoopTextSystem::glyph_raster_bounds`).
-/// With this one each glyph is a sprite in its run's colour, at the
-/// glyph's origin. The showcase's tests have their own
-/// (`examples/showcase-gpui/tests.rs`, `PaintedGlyphs`): an example and the
-/// library's tests share no code.
 #[cfg(feature = "gpui-fast")]
-struct PaintedGlyphs;
-
-#[cfg(feature = "gpui-fast")]
-impl gpui::PlatformTextSystem for PaintedGlyphs {
-    fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {
-        gpui::NoopTextSystem.add_fonts(fonts)
-    }
-    fn all_font_names(&self) -> Vec<String> {
-        gpui::NoopTextSystem.all_font_names()
-    }
-    fn font_id(&self, descriptor: &gpui::Font) -> gpui::Result<gpui::FontId> {
-        gpui::NoopTextSystem.font_id(descriptor)
-    }
-    fn font_metrics(&self, font_id: gpui::FontId) -> gpui::FontMetrics {
-        gpui::NoopTextSystem.font_metrics(font_id)
-    }
-    fn typographic_bounds(
-        &self,
-        font_id: gpui::FontId,
-        glyph_id: gpui::GlyphId,
-    ) -> gpui::Result<Bounds<f32>> {
-        gpui::NoopTextSystem.typographic_bounds(font_id, glyph_id)
-    }
-    fn advance(
-        &self,
-        font_id: gpui::FontId,
-        glyph_id: gpui::GlyphId,
-    ) -> gpui::Result<gpui::Size<f32>> {
-        gpui::NoopTextSystem.advance(font_id, glyph_id)
-    }
-    fn glyph_for_char(&self, font_id: gpui::FontId, ch: char) -> Option<gpui::GlyphId> {
-        gpui::NoopTextSystem.glyph_for_char(font_id, ch)
-    }
-    fn glyph_raster_bounds(
-        &self,
-        _: &gpui::RenderGlyphParams,
-    ) -> gpui::Result<Bounds<gpui::DevicePixels>> {
-        Ok(Bounds {
-            origin: point(gpui::DevicePixels(0), gpui::DevicePixels(0)),
-            size: gpui::size(gpui::DevicePixels(1), gpui::DevicePixels(1)),
-        })
-    }
-    fn rasterize_glyph(
-        &self,
-        _: &gpui::RenderGlyphParams,
-        raster_bounds: Bounds<gpui::DevicePixels>,
-    ) -> gpui::Result<(gpui::Size<gpui::DevicePixels>, Vec<u8>)> {
-        Ok((raster_bounds.size, vec![u8::MAX]))
-    }
-    fn layout_line(
-        &self,
-        text: &str,
-        font_size: Pixels,
-        runs: &[gpui::FontRun],
-    ) -> gpui::LineLayout {
-        #[allow(
-            clippy::disallowed_methods,
-            reason = "gpui's no-op test text system, not the Linux or macOS one the ban is for"
-        )]
-        gpui::NoopTextSystem.layout_line(text, font_size, runs)
-    }
-    fn recommended_rendering_mode(
-        &self,
-        font_id: gpui::FontId,
-        font_size: Pixels,
-    ) -> gpui::TextRenderingMode {
-        gpui::NoopTextSystem.recommended_rendering_mode(font_id, font_size)
-    }
-}
+use scene_read::PaintedGlyphs;
 
 /// Whether `a` and `b` are the same colour within a step of 255.
 #[cfg(feature = "gpui-fast")]
@@ -340,62 +271,328 @@ fn a_step_button_at_its_bound_is_lettered_disabled(cx: &mut TestAppContext) {
 
 /// kde-breeze's text area: its text starts 6 in from the frame's outer
 /// edge, its padding 5 inside the 1 px line (`text_area.field`,
-/// platform-facts §2.29, measured 6 from the outer edge): the line, the 1
-/// `geometry::text_area` adds on the root and the editor's 4 at
-/// `Size::XSmall`. Read from the first glyph's origin, GPUI Fast only.
+/// platform-facts §2.29, measured 6 from the outer edge): across, the line,
+/// the 1 `geometry::text_area` adds on the root and the editor's 4 at
+/// `Size::XSmall`; down, the line and the 5 on the root over the editor's 0,
+/// the first line's box from there, the glyph on its baseline (gpui-fast
+/// `text_system/line.rs`: half of what the line leaves of the layout's
+/// ascent and descent above it, then the ascent; gpui's test text system
+/// lays an ascent of 1025 and a descent of -275 of 1000, src/platform.rs,
+/// `NoopTextSystem::layout_line`). The same for a `Textarea` the application sizes
+/// `Size::XSmall` and refines with `geometry::text_area` without the layer,
+/// as the README says. Read from the glyphs' origins, GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
-fn the_text_areas_text_starts_at_5(base: &mut TestAppContext) {
+fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
     use gpui_component::StyledExt as _;
     use gpui_component::input::{Textarea, TextareaState};
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let refined = crate::geometry::text_area(&r);
+    assert!(refined.is_ok(), "geometry::text_area applies to kde-breeze");
+    let Ok(refined) = refined else { return };
+    let field = r.text_area.field(WidgetState::NONE);
+    let line = crate::stroke_width_of(&field).unwrap_or_default();
+    let padding = crate::padding_of(&field);
+    assert_eq!(
+        (line, padding[0], padding[3]),
+        (1.0, Some(5.0), Some(5.0)),
+        "kde-breeze's text area states a 1 px line and 5 of padding"
+    );
+    let text = r.input.text(WidgetState::NONE);
+    let size = text.size_px;
+    let line_box = crate::stated_line(&r.text_area.text(WidgetState::NONE))
+        .unwrap_or(size * r.typography.line_height_multiplier);
+    let baseline = (line_box - size * (1.025 - 0.275)) / 2. + size * 1.025;
+    for layered in [true, false] {
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(PaintedGlyphs),
+        );
+        let refined = refined.clone();
+        let cx = window_with(
+            &mut app,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("area-state", cx, |window, cx| {
+                    TextareaState::new(window, cx).default_value("Text")
+                });
+                let area = Textarea::new(&state).refine_style(&refined);
+                div()
+                    .debug_selector(|| FIELD.into())
+                    .map(|frame| {
+                        if layered {
+                            frame.child(TextField::area(&state, area))
+                        } else {
+                            frame.child(area.with_size(gpui_component::Size::XSmall))
+                        }
+                    })
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let field = bounds(cx, FIELD);
+        let (left, top) = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            let b = field.scale(scale);
+            scene_read::scene_glyphs(window)
+                .into_iter()
+                .filter(|(g, _)| b.contains(&g.center()))
+                .map(|(g, _)| {
+                    (
+                        (g.origin.x.0 - b.origin.x.0) / scale,
+                        (g.origin.y.0 - b.origin.y.0) / scale,
+                    )
+                })
+                .fold((f32::MAX, f32::MAX), |(x, y), (gx, gy)| {
+                    (x.min(gx), y.min(gy))
+                })
+        });
+        let what = if layered {
+            "TextField::area"
+        } else {
+            "Textarea"
+        };
+        assert_eq!(
+            left, 6.0,
+            "{what}: the first glyph from the frame's outer edge"
+        );
+        let want = 6.0 + baseline;
+        assert!(
+            (top - want).abs() <= 1.0,
+            "{what}: the first line's baseline {top} from the frame's top, want {want}"
+        );
+    }
+}
+
+/// A number field 84 wide and 32 high under kde-breeze: `input.step_column`
+/// places one column of the two step buttons (K161: 20 wide, each 10 high,
+/// up above down, its right edge 2 from the field's outer edge), centred
+/// down the field.
+#[gpui::test]
+fn the_step_column_stands_where_input_step_column_places_it(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.input.step_column, Some([2.0, 20.0, 20.0]), "K161");
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|window, cx| {
+            let state = window.use_keyed_state("number-state", cx, |window, cx| {
+                InputState::new(window, cx)
+                    .min(0.)
+                    .max(100.)
+                    .default_value("50")
+            });
+            div()
+                .flex()
+                .child(
+                    div()
+                        .debug_selector(|| FIELD.into())
+                        .w(px(84.))
+                        .h(px(32.))
+                        .child(TextField::number(&state)),
+                )
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let field = bounds(cx, FIELD);
+    let (up, down) = (bounds(cx, "native-step-up"), bounds(cx, "native-step-down"));
+    for (b, what) in [(up, "up"), (down, "down")] {
+        assert_eq!(b.size.width, px(20.), "{what}: 20 wide: {b:?}");
+        assert_eq!(b.size.height, px(10.), "{what}: 10 high: {b:?}");
+        assert_eq!(
+            field.right() - b.right(),
+            px(2.),
+            "{what}: 2 from the outer edge: {b:?} in {field:?}"
+        );
+    }
+    assert_eq!(up.bottom(), down.top(), "up above down");
+    assert_eq!(
+        up.top() - field.top(),
+        field.bottom() - down.bottom(),
+        "centred down the field: {up:?} {down:?} in {field:?}"
+    );
+}
+
+/// A spell checker that finds the first word misspelled.
+struct FirstWordWrong;
+
+impl gpui_base::input::SpellChecker for FirstWordWrong {
+    fn misspelled_words(&self, text: &str, _: &gpui::App) -> Vec<std::ops::Range<usize>> {
+        let end = text.find(' ').unwrap_or(text.len());
+        std::iter::once(0..end).collect()
+    }
+    fn guesses(&self, _: &str, _: &gpui::App) -> Vec<gpui::SharedString> {
+        Vec::new()
+    }
+    fn learn(&self, _: &str, _: &mut gpui::App) {}
+}
+
+/// 2502: a misspelled word's wave is drawn in `colors.spelling_error`
+/// (kde-breeze `#ff0000`, K96), and in the error role's colour that
+/// gpui-component's highlight theme carries where a theme states none
+/// (adwaita); both engines, read from the scene's underlines.
+#[gpui::test]
+fn a_misspelled_word_is_marked_in_the_spelling_colour(cx: &mut TestAppContext) {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let cx = window_with(
+            cx,
+            Some((preset, ThemeContext::light())),
+            Box::new(|window, cx| {
+                let state = window.use_keyed_state("spelled-state", cx, |window, cx| {
+                    InputState::new(window, cx)
+                        .spell_checker(FirstWordWrong)
+                        .default_value("Wrogn text")
+                });
+                div()
+                    .debug_selector(|| FIELD.into())
+                    .w(px(200.))
+                    .child(TextField::input(&state, Input::new(&state)))
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        redraw(cx);
+        let want = match r.colors.spelling_error {
+            Some(colour) => crate::hsla(colour),
+            None => cx.update(|_, cx| cx.theme().highlight_theme.style.status.error(cx)),
+        };
+        if preset == Preset::KdeBreeze {
+            assert_eq!(
+                r.colors.spelling_error.map(crate::hsla),
+                Some(gpui::red()),
+                "K96"
+            );
+        }
+        let field = bounds(cx, FIELD);
+        let painted: Vec<gpui::Hsla> = cx.update(|window, _| {
+            let b = field.scale(window.scale_factor());
+            scene_read::scene_underlines(window)
+                .into_iter()
+                .filter(|u| b.contains(&u.bounds.center()))
+                .map(|u| u.color)
+                .collect()
+        });
+        assert!(
+            !painted.is_empty() && painted.iter().all(|&c| c == want),
+            "{preset:?}: the wave in {want:?}: {painted:?}"
+        );
+    }
+}
+
+/// The layer keeps one decoration over the selection in
+/// `colors.text_selection.foreground` beside the application's own, read
+/// from the state on either engine after select-all, and none once the
+/// selection is gone.
+#[gpui::test]
+fn the_selection_is_one_decoration_beside_the_applications(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let selected = crate::hsla(r.colors.text_selection.foreground);
+    let own = TextDecoration::new(
+        0..1,
+        gpui::HighlightStyle {
+            color: Some(gpui::blue()),
+            ..gpui::HighlightStyle::default()
+        },
+    );
+    let kept = own.clone();
+    let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+    let into = held.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("decorated-state", cx, |window, cx| {
+                InputState::new(window, cx).default_value("Text")
+            });
+            *into.borrow_mut() = Some(state.clone());
+            TextField::input(&state, Input::new(&state))
+                .decorations(vec![kept.clone()])
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let state = held.borrow().clone();
+    let Some(state) = state else {
+        panic!("the field was not built");
+    };
+    let decorations =
+        |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).decorations().to_vec());
+    assert_eq!(
+        decorations(cx),
+        std::slice::from_ref(&own),
+        "the application's alone"
+    );
+    cx.update(|window, cx| {
+        state.update(cx, |s, cx| {
+            s.focus(window, cx);
+            s.select_all(window, cx);
+        })
+    });
+    redraw(cx);
+    redraw(cx);
+    let all = decorations(cx);
+    assert!(
+        all.len() == 2
+            && all.contains(&own)
+            && all
+                .iter()
+                .any(|d| d.range == (0..4) && d.style.color == Some(selected)),
+        "the selection in {selected:?} beside the application's: {all:?}"
+    );
+}
+
+/// A disabled field's prefix takes the colour the `Input`'s root hands
+/// down, which the layer doubles for gpui-base's halving of the editor's
+/// text alone; kde-breeze's disabled text is opaque, so the prefix is drawn
+/// in it exactly. A translucent one reaches a prefix at twice its alpha, a
+/// limit the README names. GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_disabled_fields_prefix_takes_the_roots_colour(base: &mut TestAppContext) {
     let mut app = TestAppContext::build_with_text_system(
         base.dispatcher.clone(),
         None,
         std::sync::Arc::new(PaintedGlyphs),
     );
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    let refined = crate::geometry::text_area(&r);
-    assert!(refined.is_ok(), "geometry::text_area applies to kde-breeze");
-    let Ok(refined) = refined else { return };
+    let off = stated(
+        &r.input.text(WidgetState::DISABLED),
+        "input.text(DISABLED).color",
+    );
     let cx = window_with(
         &mut app,
         Some((Preset::KdeBreeze, ThemeContext::light())),
-        Box::new(move |window, cx| {
-            let state = window.use_keyed_state("area-state", cx, |window, cx| {
-                TextareaState::new(window, cx).default_value("Text")
+        Box::new(|window, cx| {
+            let state = window.use_keyed_state("prefixed-state", cx, |window, cx| {
+                InputState::new(window, cx).default_value("Text")
             });
-            div()
-                .debug_selector(|| FIELD.into())
-                .child(TextField::area(
-                    &state,
-                    Textarea::new(&state).refine_style(&refined),
-                ))
-                .into_any_element()
+            TextField::input(
+                &state,
+                Input::new(&state).prefix(div().debug_selector(|| "prefix".into()).child("P")),
+            )
+            .disabled(true)
+            .into_any_element()
         }),
     );
     redraw(cx);
     redraw(cx);
-    let field = bounds(cx, FIELD);
-    let first = cx.update(|window, _| {
-        let scale = window.scale_factor();
-        let b = field.scale(scale);
+    let prefix = bounds(cx, "prefix");
+    let painted: Vec<Hsla> = cx.update(|window, _| {
+        let b = prefix.scale(window.scale_factor());
         scene_read::scene_glyphs(window)
             .into_iter()
             .filter(|(g, _)| b.contains(&g.center()))
-            .map(|(g, _)| (g.origin.x.0 - b.origin.x.0) / scale)
-            .fold(f32::MAX, f32::min)
+            .map(|(_, colour)| colour)
+            .collect()
     });
-    let field = r.text_area.field(WidgetState::NONE);
-    let line = crate::stroke_width_of(&field).unwrap_or_default();
-    let padding = crate::padding_of(&field)[3].unwrap_or_default();
-    assert_eq!(
-        (line, padding),
-        (1.0, 5.0),
-        "kde-breeze's text area states a 1 px line and 5 of padding"
-    );
-    assert_eq!(
-        first,
-        line + padding,
-        "the text's first glyph from the frame's outer edge"
+    assert_eq!(off.a, 1.0, "kde-breeze's disabled text is opaque");
+    let want = off;
+    assert!(
+        !painted.is_empty() && painted.iter().all(|&c| same(c, want)),
+        "the prefix in {want:?}: {painted:?}"
     );
 }

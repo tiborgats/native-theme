@@ -330,11 +330,16 @@ fn enter_chooses_no_segment_and_goes_on(cx: &mut TestAppContext) {
         cx,
         Some((Preset::KdeBreeze, ThemeContext::light())),
         Box::new(move |_, _| {
-            let (c, e) = (c.clone(), e.clone());
+            let (c, e, u) = (c.clone(), e.clone(), e.clone());
             div()
                 .on_key_down(move |event: &gpui::KeyDownEvent, _, _| {
                     if event.keystroke.key == "enter" {
                         e.set(e.get() + 1);
+                    }
+                })
+                .on_key_up(move |event: &gpui::KeyUpEvent, _, _| {
+                    if event.keystroke.key == "enter" {
+                        u.set(u.get() + 10);
                     }
                 })
                 .child(
@@ -350,7 +355,11 @@ fn enter_chooses_no_segment_and_goes_on(cx: &mut TestAppContext) {
     activate_key(cx, "enter");
     redraw(cx);
     assert!(chosen.borrow().is_empty(), "Enter chooses nothing");
-    assert_eq!(enters.get(), 1, "Enter goes on to the listener round it");
+    assert_eq!(
+        enters.get(),
+        11,
+        "Enter's press (1) and release (10) go on to the listener round it"
+    );
     activate_key(cx, "space");
     redraw(cx);
     assert_eq!(*chosen.borrow(), [1], "Space chooses the second");

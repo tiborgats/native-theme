@@ -169,9 +169,10 @@ impl SegmentedLook {
         }
     }
 
-    /// The line box of a segment's label under `window`: the label's size
-    /// times `line_height` (`typography.line_height_multiplier`) where
-    /// [`Self::font`] is one gpui can letter, else [`SEGMENT_LABEL_SIZE`] at
+    /// The line box of a segment's label under `window`: the line
+    /// [`Self::font`] states, else its size times `line_height`
+    /// (`typography.line_height_multiplier`), where it is one gpui can
+    /// letter, else [`SEGMENT_LABEL_SIZE`] at
     /// the window's rem in the line height the window's text style gives,
     /// each put on the window's device pixels as gpui lays a text line out
     /// (gpui 0.3.0 src/elements/text.rs, `Window::pixel_snap`; the same in
@@ -180,7 +181,7 @@ impl SegmentedLook {
     pub fn label_line_box(&self, line_height: f32, window: &Window) -> f32 {
         let raw =
             if crate::label_font_unmapped(&self.font, "segmented_control.label(NONE)").is_none() {
-                gpui::px(self.font.size_px * line_height)
+                gpui::px(crate::stated_line(&self.font).unwrap_or(self.font.size_px * line_height))
             } else {
                 let size = SEGMENT_LABEL_SIZE.to_pixels(window.rem_size());
                 window

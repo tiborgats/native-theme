@@ -333,7 +333,12 @@ impl Steps {
             .into_any_element(),
         };
         let (rest, hovered, pressed, bound) = (self.rest, self.hovered, self.pressed, self.bound);
+        let selector = match to {
+            Placement::Top => "native-step-up",
+            _ => "native-step-down",
+        };
         button
+            .debug_selector(move || selector.into())
             .flex()
             .items_center()
             .justify_center()
@@ -423,7 +428,9 @@ impl RenderOnce for TextField {
                     } else {
                         WidgetState::NONE
                     };
-                    let text = Letters::of(r, Kind::Line, at).text;
+                    // The text's colour as stated, not doubled: base dims no
+                    // step button's mark.
+                    let text = crate::text_color_of(&Kind::Line.text(r, at));
                     Rc::new(Steps::of(r, at, text))
                 });
                 let field = state.clone();

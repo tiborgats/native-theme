@@ -246,6 +246,44 @@ fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppConte
     assert_eq!(root.size.height, px(23.), "K130: 20 and 3");
 }
 
+/// K130: without marks a slider is the thumb's 20 of room across, its 18
+/// and its margin of 1 on each side, the rail centred, horizontal and
+/// vertical.
+#[gpui::test]
+fn a_slider_without_marks_is_the_thumbs_room_across(cx: &mut TestAppContext) {
+    for axis in [gpui::Axis::Horizontal, gpui::Axis::Vertical] {
+        let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let slider = Slider::new(&state).axis(axis);
+                match axis {
+                    gpui::Axis::Horizontal => slider.w(px(140.)),
+                    gpui::Axis::Vertical => slider.h(px(140.)),
+                }
+                .into_any_element()
+            }),
+        );
+        let root = bounds(cx, "native-slider");
+        let rail = bounds(cx, "native-slider-rail");
+        let (across, before, after) = match axis {
+            gpui::Axis::Horizontal => (
+                root.size.height,
+                rail.top() - root.top(),
+                root.bottom() - rail.bottom(),
+            ),
+            gpui::Axis::Vertical => (
+                root.size.width,
+                rail.left() - root.left(),
+                root.right() - rail.right(),
+            ),
+        };
+        assert_eq!(across, px(20.), "{axis:?}: K130's 20");
+        assert_eq!(before, after, "{axis:?}: the rail in the middle");
+    }
+}
+
 /// Vertical marks (K130, mirrored): on both sides they stand 1 from the
 /// rail, 9 long and 1 high, left and right of it; the slider 26 wide, 3
 /// larger on each side than the thumb's 20 of room.

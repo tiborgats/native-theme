@@ -858,14 +858,16 @@ fn stroked_check_bounds(points: &[(f32, f32)], size: f32, stroke: f32) -> (f32, 
 /// plasma-integration leaves as it is), acted on in `keyReleaseEvent`, and
 /// Enter goes on to the dialog's default button. gpui turns the release of
 /// Enter or Space on a focused element into a click (gpui 0.3.0
-/// `elements/div.rs`, `Interactivity::paint`); the release of Enter stops
-/// here, in the capture phase, so no click follows, while its press goes on
-/// as before. gpui names no Select key, so Select is not answered.
+/// `elements/div.rs`, `Interactivity::paint`, which clicks only where the
+/// event's default is not prevented); the release of Enter has its default
+/// prevented here, in the capture phase, so no click follows, while both
+/// its press and its release go on to the listeners round the control.
+/// gpui names no Select key, so Select is not answered.
 pub(super) fn space_only<E: InteractiveElement>(row: E) -> E {
-    row.capture_key_up(|event, _, cx| {
+    row.capture_key_up(|event, window, _| {
         let stroke = &event.keystroke;
         if stroke.key == "enter" && !stroke.modifiers.modified() {
-            cx.stop_propagation();
+            window.prevent_default();
         }
     })
 }
@@ -897,10 +899,10 @@ struct Drawn {
     /// `transition` at the state it goes to (K53); `None` where none is
     /// stated, and gpui-component's opacity spring stays.
     dot_motion: Option<Option<Motion>>,
-    /// An enabled check box's box unchecked, whose line is drawn while the
-    /// check changes ([`PartFrame::line_of`]), and how long it changes: the
-    /// indicator's `transition` checked, then unchecked; `None` for a radio
-    /// and where the frame is not mapped.
+    /// An enabled check box's or radio's box unchecked, whose line is drawn
+    /// while the check changes ([`PartFrame::line_of`]; K179 for the radio's
+    /// circle), and how long it changes: the indicator's `transition`
+    /// checked, then unchecked; `None` where the frame is not mapped.
     off_line: Option<(PartFrame, Option<Motion>, Option<Motion>)>,
 }
 
@@ -991,7 +993,7 @@ impl Drawn {
             .dot(dot_state)
             .transition
             .map(|stated| Motion::of(Some(stated)).flatten());
-        let off_line = (!round && !parts.disabled)
+        let off_line = (!parts.disabled)
             .then(|| {
                 PartFrame::answering(
                     (parts.id.clone(), "indicator-off"),

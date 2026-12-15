@@ -481,6 +481,19 @@ impl Styled for Slider {
 
 pub(super) mod steps;
 
+/// `slider.thumb(NONE)`'s margin across the rail of a slider `vertical` or
+/// not, both sides together: the room round the thumb, with marks or
+/// without (Breeze's 20 round its 18 px handle, kde-more.md K130); `None`
+/// where it is not a finite length.
+fn thumb_room(r: &native_theme::ResolvedTheme, vertical: bool) -> Option<Pixels> {
+    let thumb = r.slider.thumb(native_theme::WidgetState::NONE).margin;
+    super::length(if vertical {
+        thumb.left + thumb.right
+    } else {
+        thumb.top + thumb.bottom
+    })
+}
+
 /// The tick marks a [`Slider`] draws ([`Slider::ticks`]), read from the
 /// theme.
 struct TickMarks {
@@ -565,12 +578,6 @@ impl TickMarks {
         } else {
             (margin.top, margin.bottom)
         };
-        let thumb = r.slider.thumb(WidgetState::NONE).margin;
-        let room = if vertical {
-            thumb.left + thumb.right
-        } else {
-            thumb.top + thumb.bottom
-        };
         let length = length(r.slider.tick_length)?;
         let above_only = match r.slider.tick_length_above_only {
             Some(only) => super::length(only)?,
@@ -588,7 +595,7 @@ impl TickMarks {
             length,
             toward: super::length(toward)?,
             away: super::length(away)?,
-            room: super::length(room)?,
+            room: thumb_room(r, vertical)?,
         })
     }
 
@@ -766,9 +773,16 @@ impl RenderOnce for Slider {
             let full = state.read(cx).value();
             TickMarks::of(r, &values, side, full, min, max, vertical, disabled)
         });
-        let (before, after) = ticks.as_ref().map_or((px(0.), px(0.)), |t| {
-            t.padding(look.height, look.track_height)
-        });
+        // Without marks, the thumb's room alone, its margin on each side.
+        let (before, after) = match &ticks {
+            Some(t) => t.padding(look.height, look.track_height),
+            None => {
+                let room = ThemeSource::of(cx)
+                    .and_then(|ThemeSource::Next(r)| thumb_room(r, vertical))
+                    .map_or(px(0.), |room| room / 2.);
+                (room, room)
+            }
+        };
         // gpui-base's slider's id (slider.rs:786), under which gpui-kit's
         // test API finds gpui-component's slider, so one query finds either.
         let id = ElementId::from(("slider", entity_id));

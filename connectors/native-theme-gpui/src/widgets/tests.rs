@@ -2278,7 +2278,8 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_vertical_separator_takes_its_rows_height(cx: &mut TestAppContext) {
     use native_theme::{Preset, ThemeContext};
-    let rows: [(&str, fn() -> gpui::Div); 3] = [
+    type Row = fn() -> gpui::Div;
+    let rows: [(&str, Row); 3] = [
         ("centred", gpui_component::h_flex),
         ("start", || div().flex().flex_row().items_start()),
         ("plain", || div().flex()),
@@ -2965,7 +2966,12 @@ fn the_slider_rail_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     };
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.width, px(140.));
-    assert_eq!(root.size.height, diameter.max(track_height));
+    // The thumb's margin round it, with marks or without (K130: 20).
+    let margin = r.slider.thumb(WidgetState::NONE).margin;
+    assert_eq!(
+        root.size.height,
+        diameter.max(track_height) + px(margin.top + margin.bottom)
+    );
     let rail = bounds(cx, "native-slider-rail");
     assert_eq!(rail.size.height, track_height);
     assert_eq!(
@@ -4461,7 +4467,11 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
     let radius = sl.thumb / 2.;
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.height, px(140.));
-    assert_eq!(root.size.width, sl.thumb.max(sl.track_height));
+    let margin = r.slider.thumb(WidgetState::NONE).margin;
+    assert_eq!(
+        root.size.width,
+        sl.thumb.max(sl.track_height) + px(margin.left + margin.right)
+    );
     let rail = bounds(cx, "native-slider-rail");
     assert_eq!(rail.size.width, sl.track_height, "the rail's thickness");
     assert_eq!(

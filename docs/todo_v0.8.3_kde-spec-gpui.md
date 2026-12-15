@@ -324,8 +324,11 @@ impl TextField {
 component's field brings its tokens, overlays, lists, menus and paste with it.
 
 **Tests.** Read back the colours of the glyphs: placeholder, selected, disabled, light and dark, under kde-breeze,
-windows-11 and macos-tahoe; the text area's text at 5 / 5; the ring at a click and a key; the step button at a bound;
-each of them on both engines.
+windows-11 and macos-tahoe; the text area's text 6 in from the frame's outer edge across and down (the 1 px line and
+the stated 5), through `TextField::area` and through a `Textarea` sized `Size::XSmall`; a disabled field's prefix; the
+step arrows at a bound: these on GPUI Fast alone, whose scene hands glyphs and paths to a test (official GPUI hands
+quads and underlines only). On both engines: the ring at a click and a key; the step column's place; a misspelled
+word's wave in the spelling colour; the selection's decoration kept beside the application's.
 
 ### G5. Splitter, dock, settings
 

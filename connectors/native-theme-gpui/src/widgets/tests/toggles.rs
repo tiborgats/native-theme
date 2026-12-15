@@ -493,6 +493,52 @@ fn unchecking_drops_the_mark_at_once_and_fades_the_fill(cx: &mut TestAppContext)
     assert_eq!(squares(cx, mixed), 3, "partly checked");
     set_state(cx, &state, 0);
     assert_eq!(squares(cx, mixed), 0, "the squares gone in the first frame");
+
+    // The radio's circle likewise (K179): the unchecked line in the first
+    // frame on unchecking, the checked one only at the end on checking.
+    let circle =
+        |s: WidgetState| crate::stroke_color(&r.radio.indicator(s), "radio line").expect("a line");
+    let (off_circle, on_circle) = (circle(WidgetState::NONE), circle(WidgetState::CHECKED));
+    assert!(!same(off_circle, on_circle));
+    let duration = r
+        .radio
+        .indicator(WidgetState::NONE)
+        .transition
+        .map(|t| u64::from(t.duration_ms))
+        .expect("kde-breeze states the radio's transition");
+    let on = Rc::new(Cell::new(true));
+    let cx = toggle_window(cx, on.clone(), radio);
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    after(cx, 200);
+    let drawn = indicator_quad(cx);
+    assert!(
+        same(drawn.border_color, on_circle),
+        "radio checked: {drawn:?}"
+    );
+    on.set(false);
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    let drawn = indicator_quad(cx);
+    assert!(
+        same(drawn.border_color, off_circle),
+        "radio: the line at once: {drawn:?}"
+    );
+    after(cx, 200);
+    on.set(true);
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    after(cx, duration / 2);
+    let drawn = indicator_quad(cx);
+    assert!(
+        same(drawn.border_color, off_circle),
+        "radio checking: the unchecked line half-way: {drawn:?}"
+    );
+    after(cx, 200);
+    let drawn = indicator_quad(cx);
+    assert!(
+        same(drawn.border_color, on_circle),
+        "radio at the end: {drawn:?}"
+    );
 }
 
 /// A theme switch snaps: the frame right after kde-breeze dark is installed
@@ -649,24 +695,32 @@ fn the_mark_dot_and_handle_at_half_their_time(cx: &mut TestAppContext) {
 }
 
 /// Qt's buttons act on Space, on its release, and leave Enter to the
-/// dialog: Space toggles the check box, the radio and the switch; Enter
-/// toggles none and reaches a listener round them.
+/// dialog: Space toggles the check box, the radio and the switch on its
+/// release, not on its press; Enter toggles none, and its press and its
+/// release both reach a listener round them.
 #[gpui::test]
 fn space_toggles_and_enter_goes_on(cx: &mut TestAppContext) {
     let builds: [Control; 3] = [checkbox, radio, switch];
     for build in builds {
         let on = Rc::new(Cell::new(false));
-        let enters = Rc::new(Cell::new(0usize));
+        let enters = Rc::new(Cell::new((0usize, 0usize)));
         let (o, e) = (on.clone(), enters.clone());
         let cx = window_with(
             cx,
             Some((Preset::KdeBreeze, ThemeContext::light())),
             Box::new(move |_, _| {
-                let e = e.clone();
+                let (down, up) = (e.clone(), e.clone());
                 div()
                     .on_key_down(move |event: &KeyDownEvent, _, _| {
                         if event.keystroke.key == "enter" {
-                            e.set(e.get() + 1);
+                            let (d, u) = down.get();
+                            down.set((d + 1, u));
+                        }
+                    })
+                    .on_key_up(move |event: &gpui::KeyUpEvent, _, _| {
+                        if event.keystroke.key == "enter" {
+                            let (d, u) = up.get();
+                            up.set((d, u + 1));
                         }
                     })
                     .child(build(o.get(), o.clone()))
@@ -676,9 +730,22 @@ fn space_toggles_and_enter_goes_on(cx: &mut TestAppContext) {
         focus_next(cx);
         activate_key(cx, "enter");
         assert!(!on.get(), "Enter toggles nothing");
-        assert_eq!(enters.get(), 1, "Enter goes on to the listener round it");
+        assert_eq!(
+            enters.get(),
+            (1, 1),
+            "Enter's press and release go on to the listener round it"
+        );
         redraw(cx);
-        activate_key(cx, "space");
-        assert!(on.get(), "Space toggles it");
+        let space = cx
+            .update(|_, cx| gpui::Keystroke::parse_with_os("space", cx.platform_info().os))
+            .expect("space parses");
+        cx.simulate_event(KeyDownEvent {
+            keystroke: space.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        assert!(!on.get(), "Space's press toggles nothing yet");
+        cx.simulate_event(gpui::KeyUpEvent { keystroke: space });
+        assert!(on.get(), "Space toggles it on its release");
     }
 }

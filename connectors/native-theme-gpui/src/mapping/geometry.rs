@@ -215,8 +215,10 @@ builders! {
     /// [`input_fill`] for a disabled field gives it `input.text(DISABLED).color`
     /// to halve.
     input -> StyleRefinement;
-    /// A multi-line `Input` or a `Textarea` root (`src/input/input.rs:940-950`
-    /// → `:958`).
+    /// A `Textarea` root (`src/input/input.rs:940-950` → `:958`), sized
+    /// `Size::XSmall` (**Padding**). gpui-component 1.0.0's multi-line field
+    /// is the `Textarea`: `Input::new` takes a single-line state alone
+    /// (`input/input.rs`, `Input::new`; `Input::from_state` is the crate's).
     ///
     /// [`input`]'s refinement for the multi-line field:
     /// `text_area.field(NONE)`'s stated padding sides, corners and stroke

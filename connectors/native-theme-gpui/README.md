@@ -282,10 +282,15 @@ row is its label's 18 and its padding, 24), else at
 box edge on whole device pixels, where Qt keeps whole logical pixels: under
 kde-breeze, measured, a body line of 18 is 17.6 at a display scale of 1.25,
 a first title's 25 is 24.8 at 1.25 and 24.67 at 1.5, and a list row of 24 is
-23.33 at 1.5; at 1 and 2 each is exact. For a multi-line `Input` or a
-`Textarea` use `text_area`, which sets no height; to fix one's height, call
-`Styled::h(input, height)` after the builder, fully qualified (`input.h(..)` is
-`Input::h`, which upstream applies before the refinement).
+23.33 at 1.5; at 1 and 2 each is exact. For a `Textarea`, gpui-component's
+multi-line field (its `Input::new` takes a single-line state alone), use
+`text_area`, which sets no height. It pads the root by what is left of each
+stated side once the editor's own padding at `Size::XSmall` (4 across, 0
+down) is taken off, so size the `Textarea` `with_size(Size::XSmall)`, as
+`widgets::TextField::area` does; at another size the editor's padding of that
+size stays under the root's (`Size::Medium`: 10 and 8). To fix its height, call
+`Styled::h(area, height)` after the builder, fully qualified (`area.h(..)` is
+`Textarea::h`, which upstream applies before the refinement).
 
 Text sizes are the resolved theme's, already scaled by its text scale; widths,
 paddings, radii and icon sizes are not scaled, as in the platform toolkits. A
@@ -408,9 +413,10 @@ application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
 selection to the next or previous enabled radio in it. A `SegmentedControl`
 makes every enabled segment a Tab stop of its own, in order, as Kirigami's
-segments are; Space or Enter chooses the focused one, and the arrow keys move
-nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on Space, at
-its release, as Qt's buttons do; Enter goes on to the window. The `Slider`
+segments are; Space chooses the focused one, at its release, and the arrow
+keys move nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
+Space, at its release, as Qt's buttons do. On all four Enter, its press and
+its release, goes on to the window. The `Slider`
 takes an `accessibility_label`, the name a screen reader announces.
 
 ## Widget icons

@@ -66,7 +66,7 @@ use native_theme::icons::IconSetChoice;
 #[path = "../../src/widgets/scene_read.rs"]
 mod scene_read;
 #[cfg(feature = "gpui-fast")]
-use scene_read::{scene_glyphs, scene_paths, scene_shadows};
+use scene_read::{PaintedGlyphs, scene_glyphs, scene_paths, scene_shadows};
 use scene_read::{scene_quads, scene_underlines};
 
 /// The window the interaction test lays the showcase out in.
@@ -12773,79 +12773,6 @@ fn a_notifications_icon_is_centred_on_its_first_line(cx: &mut TestAppContext) {
         (centre - want).abs() <= 1.,
         "the icon's centre is {centre} device px down, the first line's {want}: {icon:?} in {frame:?}"
     );
-}
-
-/// A text system that lays text out as gpui's test one does and gives every
-/// glyph one device pixel to paint: gpui's test one gives every glyph empty
-/// raster bounds, so a frame laid out with it paints no glyph at all
-/// (gpui-fast src/platform.rs, `NoopTextSystem::glyph_raster_bounds`), and a
-/// glyph's colour cannot be read from it. With this one each glyph is a
-/// sprite in its run's colour, at the glyph's origin.
-#[cfg(feature = "gpui-fast")]
-struct PaintedGlyphs;
-
-#[cfg(feature = "gpui-fast")]
-impl gpui::PlatformTextSystem for PaintedGlyphs {
-    fn add_fonts(&self, fonts: Vec<std::borrow::Cow<'static, [u8]>>) -> gpui::Result<()> {
-        gpui::NoopTextSystem.add_fonts(fonts)
-    }
-    fn all_font_names(&self) -> Vec<String> {
-        gpui::NoopTextSystem.all_font_names()
-    }
-    fn font_id(&self, descriptor: &gpui::Font) -> gpui::Result<gpui::FontId> {
-        gpui::NoopTextSystem.font_id(descriptor)
-    }
-    fn font_metrics(&self, font_id: gpui::FontId) -> gpui::FontMetrics {
-        gpui::NoopTextSystem.font_metrics(font_id)
-    }
-    fn typographic_bounds(
-        &self,
-        font_id: gpui::FontId,
-        glyph_id: gpui::GlyphId,
-    ) -> gpui::Result<Bounds<f32>> {
-        gpui::NoopTextSystem.typographic_bounds(font_id, glyph_id)
-    }
-    fn advance(
-        &self,
-        font_id: gpui::FontId,
-        glyph_id: gpui::GlyphId,
-    ) -> gpui::Result<gpui::Size<f32>> {
-        gpui::NoopTextSystem.advance(font_id, glyph_id)
-    }
-    fn glyph_for_char(&self, font_id: gpui::FontId, ch: char) -> Option<gpui::GlyphId> {
-        gpui::NoopTextSystem.glyph_for_char(font_id, ch)
-    }
-    fn glyph_raster_bounds(
-        &self,
-        _: &gpui::RenderGlyphParams,
-    ) -> gpui::Result<Bounds<gpui::DevicePixels>> {
-        Ok(Bounds {
-            origin: point(gpui::DevicePixels(0), gpui::DevicePixels(0)),
-            size: size(gpui::DevicePixels(1), gpui::DevicePixels(1)),
-        })
-    }
-    fn rasterize_glyph(
-        &self,
-        _: &gpui::RenderGlyphParams,
-        raster_bounds: Bounds<gpui::DevicePixels>,
-    ) -> gpui::Result<(gpui::Size<gpui::DevicePixels>, Vec<u8>)> {
-        Ok((raster_bounds.size, vec![u8::MAX]))
-    }
-    fn layout_line(
-        &self,
-        text: &str,
-        font_size: Pixels,
-        runs: &[gpui::FontRun],
-    ) -> gpui::LineLayout {
-        gpui::NoopTextSystem.layout_line(text, font_size, runs)
-    }
-    fn recommended_rendering_mode(
-        &self,
-        font_id: gpui::FontId,
-        font_size: Pixels,
-    ) -> gpui::TextRenderingMode {
-        gpui::NoopTextSystem.recommended_rendering_mode(font_id, font_size)
-    }
 }
 
 /// The Inputs page's searchable Select draws the part of a row that matches
