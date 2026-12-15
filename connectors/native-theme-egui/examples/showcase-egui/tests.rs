@@ -4063,9 +4063,13 @@ fn the_status_bar_is_one_line_and_its_padding_tall() -> Result<(), String> {
         .map(|r| r.rect.height())
         .fold(0.0, f32::max);
     // And the separator line above it, which the panel keeps room for outside its frame
-    // (`egui/src/containers/panel.rs:950-966`), in `status_bar.bar.stroke.width`.
-    let rule = native_theme_egui::stroke_width_of(&r.status_bar.bar)
-        .ok_or("kde-breeze states no status_bar.bar stroke width")?;
+    // (`egui/src/containers/panel.rs:950-966`), in `status_bar.bar.stroke.width`: kde-breeze's
+    // is a line on the top side alone (E8).
+    let rule = match &r.status_bar.bar.stroke {
+        native_theme::Stroke::Complex(sides) => Some(sides.top.width),
+        _ => native_theme_egui::stroke_width_of(&r.status_bar.bar),
+    }
+    .ok_or("kde-breeze states no status_bar.bar stroke width")?;
     let content = line.max(toggle);
     let expected = rule + top + content + bottom;
     assert!(
@@ -10287,16 +10291,14 @@ fn the_icons_page_says_why_the_system_icon_theme_is_unavailable() {
 /// one width out that far apart, and in a column the space the page adds makes up the gap with
 /// the `item_spacing` egui puts between widgets anyway.
 #[test]
-fn groups_and_columns_are_a_section_gap_apart() {
-    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
-    let Some(gap) = harness
+fn groups_and_columns_are_a_section_gap_apart() -> Result<(), String> {
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
+    let gap = harness
         .state()
         .atlas
         .resolved(egui::Theme::Light)
         .and_then(|r| r.layout.section_gap)
-    else {
-        panic!("kde-breeze states layout.section_gap");
-    };
+        .ok_or("adwaita states layout.section_gap")?;
     let records = harness.state().registry.records();
     let rect = |kind: &str| {
         records
@@ -10364,6 +10366,7 @@ fn groups_and_columns_are_a_section_gap_apart() {
         "the first column's buttons end at {row}, past its edge {}",
         lefts[1] - gap
     );
+    Ok(())
 }
 
 /// 0.8.0 spec §10 rule 0 (M9-105 had none): under macos-tahoe's 0.8.0 theme, which states no
@@ -11540,9 +11543,15 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
         "kde-breeze's window margin"
     );
     assert_eq!(
-        Some(rule.gap),
-        layout.section_gap,
-        "kde-breeze's section gap"
+        layout.section_gap, None,
+        "kde-breeze states no section gap (kde.md U33)"
+    );
+    assert_eq!(rule.gap, 5.0, "kde-breeze: egui's own gap between columns");
+    let adwaita = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert_eq!(
+        Some(ColumnRule::of(Some(&adwaita), &own).gap),
+        adwaita.layout.section_gap,
+        "adwaita's section gap"
     );
     assert_eq!(
         Some(rule.widget_gap),
@@ -18559,8 +18568,20 @@ fn the_tables_draw_a_stated_horizontal_cell_padding() -> Result<(), String> {
         // the table says that its header's right side shows the row's, and only where it does
         let side_noted =
             |harness: &Harness<'_, App>| noted(harness, crate::pages::data::HEADER_SIDE_NOTE);
+        // unpatched, a header side kde-breeze states smaller than the cells' margin (B22)
+        let unpatched_cut = {
+            let margin = list_table(&unpatched)?.cell_margin;
+            let r = unpatched
+                .state()
+                .atlas
+                .resolved(egui::Theme::Light)
+                .ok_or("kde-breeze: no 0.8.0 theme installed")?;
+            let [_, right, _, left] = native_theme_egui::padding_of(&r.list.header(table_query()));
+            left.is_some_and(|l| l < f32::from(margin.left))
+                || right.is_some_and(|x| x < f32::from(margin.right))
+        };
         assert!(
-            side_noted(&harness) && !side_noted(&unpatched),
+            side_noted(&harness) && side_noted(&unpatched) == unpatched_cut,
             "{page:?}: the header side note, patched {}, unpatched {}",
             side_noted(&harness),
             side_noted(&unpatched)

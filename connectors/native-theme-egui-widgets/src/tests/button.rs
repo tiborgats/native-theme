@@ -188,10 +188,14 @@ fn drawn_in(style: &egui::Style, state: S, answer: Answer, body: &PartStyle) -> 
 /// theme's answer for that state ([`answer`]) where it states one, else the scope's own look of
 /// the state ([`drawn_in`]). A tool button that is off shows no frame at rest or disabled,
 /// egui's `Inactive` look of a frame hidden while inactive. Both a stated and an unstated value
-/// are compared on each kind, so neither branch is untested.
+/// are compared on each kind, so neither branch is untested. The tool button is let take the
+/// focus (`toolbar.button_takes_focus = true`; kde-breeze's takes none), so a key reaches it.
 #[test]
 fn a_button_that_is_on_takes_each_states_look() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[widgets.toolbar]\nbutton_takes_focus = true\n",
+    );
     let r = light(&theme);
     assert_ne!(
         answer(&r, false, S::NONE),
@@ -566,16 +570,18 @@ fn a_tool_button_is_as_tall_as_the_calling_ui_makes_a_button() -> TestResult {
 }
 
 /// Tab skips a tool button where the theme says it takes no focus
-/// (`toolbar.button_takes_focus = false`), and stops on it where nothing is stated.
+/// (`toolbar.button_takes_focus = false`, kde-breeze's own), and stops on it where it says it
+/// takes one.
 #[test]
 fn tab_skips_a_tool_button_where_the_theme_says_so() {
-    let unstated = NtTheme::preset(Preset::KdeBreeze);
-    assert_eq!(light(&unstated).toolbar.button_takes_focus, None);
-    let skipping = patched_theme(
+    let kde = NtTheme::preset(Preset::KdeBreeze);
+    let kde_skips = light(&kde).toolbar.button_takes_focus == Some(false);
+    let taking = patched_theme(
         Preset::KdeBreeze,
-        "[widgets.toolbar]\nbutton_takes_focus = false\n",
+        "[widgets.toolbar]\nbutton_takes_focus = true\n",
     );
-    for (theme, skips) in [(unstated, false), (skipping, true)] {
+    assert!(kde_skips, "kde-breeze's tool button takes no focus (N4)");
+    for (theme, skips) in [(kde, kde_skips), (taking, false)] {
         let ctx = installed(&theme);
         let ids = std::cell::Cell::new([egui::Id::NULL; 3]);
         let add = |ui: &mut egui::Ui| {

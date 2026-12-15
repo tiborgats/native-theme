@@ -1,7 +1,7 @@
 //! Every theme maps (0.8.3 spec, the egui part, E1's first step; C10): every bundled preset and
 //! every reader case (`native_theme::reader_cases`, the core's private feature `__reader-cases`),
 //! each in every scheme, contrast and window state, goes through `to_theme` without an error and
-//! with no note outside a written list ([`EXPECTED`]). So does each preset patched with what no
+//! with no note outside a written list ([`EXPECTED`], and [`KDE_BREEZE`] for KDE's). So does each preset patched with what no
 //! preset states today: a line on one edge of every part, once per edge, and a shadow of two
 //! layers on every panel and the tooltip ([`EXPECTED_PATCHED`]).
 //!
@@ -33,6 +33,27 @@ const EXPECTED: &[(&str, &str)] = &[
     ("TransparentFill", "checkbox.indicator(DISABLED).fill"),
     ("TransparentFill", "list.highlight(HOVER).fill"),
 ];
+
+/// The notes kde-breeze's own values give, and so the KDE reader's, each taken off by the unit
+/// that draws it (0.8.3 spec, the egui part): the radio's own focus ring, which egui has no role
+/// for (E11), and the window's, the menu's and the tool tip's shadows spread inward, which egui's
+/// `Shadow` cannot hold (E10).
+const KDE_BREEZE: &[(&str, &str)] = &[
+    ("Unmapped", "radio.indicator(FOCUSED).focus"),
+    ("Unmapped", "radio.indicator(FOCUS_VISIBLE).focus"),
+    ("ValueSaturated", "window.frame(normal).shadows"),
+    ("ValueSaturated", "menu.panel(NONE).shadows"),
+    ("ValueSaturated", "tooltip.panel.shadows"),
+];
+
+/// The lists of `preset`'s own notes.
+fn own(preset: Preset) -> &'static [(&'static str, &'static str)] {
+    if preset == Preset::KdeBreeze {
+        KDE_BREEZE
+    } else {
+        &[]
+    }
+}
 
 /// The notes [`patch`] adds, each taken off by the unit that draws it (0.8.3 spec, the egui part,
 /// E1): a line on one edge, which no single `egui::Stroke` holds, egui's own standing (E8, E10);
@@ -240,7 +261,7 @@ fn every_preset_and_reader_case_maps() -> TestResult {
         map_all(
             preset.as_str(),
             &Theme::preset(preset),
-            &[EXPECTED],
+            &[EXPECTED, own(preset)],
             &mut faults,
         );
     }
@@ -255,7 +276,12 @@ fn every_preset_and_reader_case_maps() -> TestResult {
         }
     }
     for (name, theme) in &cases {
-        map_all(name, theme, &[EXPECTED], &mut faults);
+        let kde: &[(&str, &str)] = if name.starts_with("KDE: ") {
+            KDE_BREEZE
+        } else {
+            &[]
+        };
+        map_all(name, theme, &[EXPECTED, kde], &mut faults);
     }
     assert!(faults.is_empty(), "{faults:#?}");
     Ok(())
@@ -272,7 +298,12 @@ fn every_preset_maps_with_lines_on_one_edge_and_shadows_of_two_layers() {
             map_all(
                 &format!("{} with a line on the {side}", preset.as_str()),
                 &theme,
-                &[EXPECTED, EXPECTED_PATCHED, &panel_lines_off(edge)],
+                &[
+                    EXPECTED,
+                    EXPECTED_PATCHED,
+                    own(preset),
+                    &panel_lines_off(edge),
+                ],
                 &mut faults,
             );
         }

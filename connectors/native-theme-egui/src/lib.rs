@@ -93,6 +93,8 @@ pub mod icons;
 #[cfg(test)]
 mod install_tests;
 #[cfg(test)]
+mod known_notes;
+#[cfg(test)]
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;

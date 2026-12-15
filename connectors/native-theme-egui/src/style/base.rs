@@ -586,6 +586,7 @@ mod tests {
     use super::*;
     use crate::Note;
     use crate::convert::{clamp_length, to_corner_radius, to_margin, unit_interval};
+    use crate::known_notes::unknown;
     use crate::mapping::build::base_source;
     use crate::{fill_of, padding_of, radius_of, stroke_width_of, to_color32};
 
@@ -658,7 +659,7 @@ mod tests {
             let own = scheme.default_style();
             let (s, notes) = build(scheme, &r, None);
             assert!(
-                notes.is_empty(),
+                unknown(preset, &notes).is_empty(),
                 "{preset:?}: a bundled preset needs no sanitising: {notes:?}"
             );
 
@@ -709,10 +710,13 @@ mod tests {
                     .map(to_color32)
                     .or(own.visuals.weak_text_color)
             );
-            assert_eq!(v.window_shadow.color, to_color32(c.shadow));
-            assert_eq!(v.popup_shadow.color, to_color32(c.shadow));
-            let stated_drop = source(&r).window_drop.is_some();
+            let src = source(&r);
+            if src.popup_drop.is_none() {
+                assert_eq!(v.popup_shadow.color, to_color32(c.shadow));
+            }
+            let stated_drop = src.window_drop.is_some();
             if !stated_drop {
+                assert_eq!(v.window_shadow.color, to_color32(c.shadow));
                 assert_eq!(
                     (
                         v.window_shadow.offset,
@@ -1026,7 +1030,7 @@ mod tests {
                 f32::from(ms) / 1000.0,
                 "{preset:?}"
             );
-            assert!(notes.is_empty(), "{preset:?}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{preset:?}: {notes:?}");
         }
         let mut r = resolved(Preset::Adwaita, egui::Theme::Light);
         r.timings.tooltip_show_ms = Some(u32::from(u16::MAX));

@@ -1334,6 +1334,7 @@ mod tests {
     use super::*;
     use crate::Note;
     use crate::convert::{i8_from_f32_saturating, to_corner_radius, unit_interval};
+    use crate::known_notes::unknown;
     use crate::mapping::build::{base_source, cell_source};
     use crate::style::base::base_style_from;
     use crate::{
@@ -1747,7 +1748,7 @@ mod tests {
             let mut notes = Vec::new();
             let base = base_of(scheme, r, &mut notes);
             let c = cell_from(scheme, Role::Button, &base, src, None, &mut notes);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let b = &r.button;
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| b.body(s));
             let focus = b.body(S::FOCUS_VISIBLE);
@@ -1945,7 +1946,7 @@ mod tests {
         let (c, base, notes) = cell(&r, egui::Theme::Light, Role::Menu);
         let m = &r.menu;
         let w = &c.visuals.widgets;
-        assert!(notes.is_empty(), "{notes:?}");
+        assert!(unknown(Preset::KdeBreeze, &notes).is_empty(), "{notes:?}");
         // menu_style's resting item stands: transparent, no outline unless the theme states one
         assert_eq!(w.inactive.weak_bg_fill, egui::Color32::TRANSPARENT);
         // the row highlight, as given (C17), in the three entries; open copies hovered
@@ -2240,7 +2241,7 @@ mod tests {
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Input);
             let i = &r.input;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_texts(
                 &at,
                 scheme,
@@ -2316,7 +2317,7 @@ mod tests {
             // (material-3, docs/platform-facts.md §2.5), a transparent fill written as given.
             let transparent_box = rest_fill.is_some_and(|c| c.a() == 0);
             assert!(
-                notes.iter().all(|n| transparent_box
+                unknown(preset, &notes).into_iter().all(|n| transparent_box
                     && *n
                         == Note::TransparentFill {
                             path: "checkbox.indicator(NONE).fill"
@@ -2439,7 +2440,7 @@ mod tests {
                 } else {
                     &r.popover.text
                 };
-                assert!(notes.is_empty(), "{at}: {notes:?}");
+                assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
                 let w = &c.visuals.widgets;
                 let bw = &base.visuals.widgets;
                 assert_eq!(
@@ -2471,7 +2472,7 @@ mod tests {
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Dialog);
             let d = &r.dialog;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.widgets.noninteractive.fg_stroke.color,
                 text_color_of(&d.body)
@@ -2513,7 +2514,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 Some(c.visuals.extreme_bg_color),
                 fill_of(&sb.track(S::NONE), "scrollbar.track(NONE).fill")?
@@ -2561,7 +2562,7 @@ mod tests {
             let sl = &r.slider;
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 fill_of(&sl.active_track(S::NONE), "slider.active_track(NONE).fill")?
@@ -2601,7 +2602,7 @@ mod tests {
             let (c, base, notes) = cell(&r, scheme, Role::ProgressBar);
             let p = &r.progress_bar;
             let track = p.track(S::NONE);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 fill_of(&p.fill(S::NONE), "progress_bar.fill(NONE).fill")?
@@ -2642,7 +2643,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| tb.tab(s));
             let rest_fill = fill_of(&rest, "tab.tab(NONE).fill")?;
             let fills = states(
@@ -2760,7 +2761,7 @@ mod tests {
                 let w = &c.visuals.widgets;
                 let bw = &base.visuals.widgets;
                 let own = scheme.default_style().visuals.widgets;
-                assert!(notes.is_empty(), "{at}: {notes:?}");
+                assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
                 assert_eq!(
                     Ok(Some(c.visuals.panel_fill)),
                     fill_of(&panel, "the panel's fill")
@@ -2782,14 +2783,27 @@ mod tests {
                     rest.unwrap_or(bw.noninteractive.fg_stroke.color),
                     "{at}"
                 );
+                // a line on the one side egui paints the separator on is that line (E8)
+                let key = match role {
+                    Role::Sidebar => "sidebar",
+                    Role::Toolbar => "toolbar",
+                    _ => "status_bar",
+                };
+                let facing = crate::mapping::build::panel_facing_line(&panel, key);
                 assert_eq!(
                     w.noninteractive.bg_stroke.color,
-                    stroke_color_of(&panel).unwrap_or(bw.noninteractive.bg_stroke.color),
+                    facing
+                        .map(|(_, c)| crate::convert::to_color32(c))
+                        .or_else(|| stroke_color_of(&panel))
+                        .unwrap_or(bw.noninteractive.bg_stroke.color),
                     "{at}"
                 );
                 assert_eq!(
                     w.noninteractive.bg_stroke.width,
-                    length_or(stroke_width_of(&panel), bw.noninteractive.bg_stroke.width),
+                    length_or(
+                        facing.map(|(w, _)| w).or_else(|| stroke_width_of(&panel)),
+                        bw.noninteractive.bg_stroke.width
+                    ),
                     "{at}"
                 );
                 assert_eq!(
@@ -3008,7 +3022,11 @@ mod tests {
                 .filter(|(fill, _)| fill.is_some_and(|f| f.a() == 0))
                 .map(|(_, path)| Note::TransparentFill { path })
                 .collect();
-            assert_eq!(notes, clear, "{at}");
+            assert_eq!(
+                unknown(preset, &notes),
+                clear.iter().collect::<Vec<_>>(),
+                "{at}"
+            );
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 state_fill_of(&l.highlight(S::SELECTED), "list.highlight(SELECTED).fill")?
@@ -3217,7 +3235,7 @@ mod tests {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Separator);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let e = &c.visuals.widgets.noninteractive;
             assert_eq!(
                 e.bg_stroke,
@@ -3246,7 +3264,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.selection.bg_fill,
                 state_fill_of(&sw.track(S::CHECKED), "switch.track(CHECKED).fill")?
@@ -3310,7 +3328,7 @@ mod tests {
             let at = format!("{preset:?} {scheme:?}");
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Spinner);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.widgets.active.fg_stroke.color,
                 color32(r.spinner.color),
@@ -3350,7 +3368,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let [rest, hover, press, opened] =
                 [S::NONE, S::HOVER, S::PRESSED, S::OPEN].map(|s| cb.field(s));
             let rest_fill = fill_of(&rest, "combo_box.field(NONE).fill")?;
@@ -3431,7 +3449,7 @@ mod tests {
             let sc = &r.segmented_control;
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             let track = sc.track(S::NONE);
             let [segment, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| sc.segment(s));
             let rest_fill = fill_of(&track, "segmented_control.track(NONE).fill")?;
@@ -3556,7 +3574,7 @@ mod tests {
             let w = &c.visuals.widgets;
             let bw = &base.visuals.widgets;
             let own = scheme.default_style().visuals.widgets;
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert!(c.visuals.collapsing_header_frame, "{at}");
             let clear = egui::Color32::TRANSPARENT;
             assert_eq!(w.inactive.weak_bg_fill, clear, "{at}");
@@ -3664,7 +3682,7 @@ mod tests {
             let r = resolved(preset, scheme);
             let (c, base, notes) = cell(&r, scheme, Role::Link);
             let label = r.link.label(S::NONE);
-            assert!(notes.is_empty(), "{at}: {notes:?}");
+            assert!(unknown(preset, &notes).is_empty(), "{at}: {notes:?}");
             assert_eq!(
                 c.visuals.hyperlink_color,
                 text_color_of(&label).unwrap_or(base.visuals.hyperlink_color),

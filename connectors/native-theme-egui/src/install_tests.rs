@@ -143,9 +143,14 @@ fn the_builder_defaults_are_the_documented_ones() -> TestResult {
     assert_eq!(atlas.accessibility(), &AccessibilityPreferences::default());
     assert_eq!(atlas.os_mode(), None);
     assert_eq!(atlas.fonts(), None);
-    // No conversion runs on kde-breeze that emits a note; a later task that makes one emit
-    // here changes this line with its reason.
-    assert!(atlas.notes().is_empty(), "{:?}", atlas.notes());
+    // kde-breeze gives the notes of its own values alone (`known_notes`), each listed there with
+    // the unit that takes it off.
+    assert_eq!(
+        atlas.notes(),
+        crate::known_notes::of(Preset::KdeBreeze),
+        "{:?}",
+        atlas.notes()
+    );
     let again = build()?;
     assert_eq!(atlas.notes(), again.notes());
     assert_eq!(atlas.clone().name(), atlas.name());
@@ -877,6 +882,7 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
         stated,
         Some((ring.stroke.color, ring.stroke.width, ring.offset))
     );
+    let ring = button_ring(&atlas, theme)?;
     let base_radius = atlas
         .scheme(theme)
         .base
@@ -935,7 +941,11 @@ fn the_ring_marks_keyboard_focus_only_while_the_window_has_it() -> TestResult {
     );
     let painted = rings.first().ok_or("the one ring")?;
     assert_eq!(painted.rect, button.rect.expand(ring.offset));
-    assert_eq!(painted.corner_radius, grown(base_radius, ring.offset));
+    assert_eq!(
+        painted.corner_radius,
+        ring.corners
+            .unwrap_or_else(|| grown(base_radius, ring.offset))
+    );
 
     // The window loses the OS keyboard focus: egui keeps the focused widget, the ring goes.
     let button = pass_ui(&ctx, window_focus(false), &mut show);
@@ -990,6 +1000,24 @@ fn keyboard_only_ring(
         .ok_or("kde-breeze states a focus ring")?;
     assert!(ring.keyboard_only);
     Ok(ring.stroke)
+}
+
+/// The ring the plugin draws round a button in no scope at a focus by key: the button body's
+/// own where it states one (kde-breeze's band, N4), else the scheme's.
+fn button_ring(
+    atlas: &ThemeAtlas,
+    theme: egui::Theme,
+) -> Result<crate::atlas::FocusRing, Box<dyn std::error::Error>> {
+    use crate::plugin::PartRing;
+    let ring = match atlas
+        .scheme(theme)
+        .part_rings(Role::Button, RoleVariant::Normal)
+        .keyboard
+    {
+        PartRing::Own(ring) => ring,
+        PartRing::Global => atlas.focus_ring(theme).copied(),
+    };
+    Ok(ring.ok_or("a ring round a focused button")?)
 }
 
 /// T14 (b), D4: under a theme that says keyboard only, a text edit a click focuses (press,
@@ -1136,7 +1164,7 @@ fn shift_tab_rings_a_pass_late_through_a_pointer_move() -> TestResult {
     let (ctx, atlas, probe) = ring_harness(Preset::KdeBreeze)?;
     let theme = ctx.theme();
     let stroke = keyboard_only_ring(&atlas, theme)?;
-    let offset = atlas.focus_ring(theme).ok_or("a ring")?.offset;
+    let offset = button_ring(&atlas, theme)?.offset;
     let mut show = |ui: &mut egui::Ui| {
         in_window(ui, |ui| {
             let first = ui.button("first");
@@ -5025,8 +5053,16 @@ fn egui_s_own_row_height_stands_where_the_theme_states_none() -> TestResult {
 fn patched_ring_harness(
     patch: native_theme::ThemePatch,
 ) -> Result<(egui::Context, ThemeAtlas, LayerProbe), Box<dyn std::error::Error>> {
-    use native_theme::{Preset, ThemeContext};
-    let theme = native_theme::Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    ring_harness_on(native_theme::Preset::KdeBreeze, patch)
+}
+
+/// [`patched_ring_harness`] on `preset`.
+fn ring_harness_on(
+    preset: native_theme::Preset,
+    patch: native_theme::ThemePatch,
+) -> Result<(egui::Context, ThemeAtlas, LayerProbe), Box<dyn std::error::Error>> {
+    use native_theme::ThemeContext;
+    let theme = native_theme::Theme::preset(preset).with_patch(patch);
     let [light, light_inactive, dark, dark_inactive] = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),
@@ -5181,27 +5217,29 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
                 .tab(ring(FocusKind::Fill)),
         );
     let (ctx, atlas, _) = patched_ring_harness(patch)?;
+    let (_, bare, _) = patched_ring_harness(ThemePatch::new())?;
     let rings = |role, variant| atlas.scheme(ctx.theme()).part_rings(role, variant);
-    let own = |ring: PartRing| matches!(ring, PartRing::Own(Some(_)));
+    let bare_rings = |role, variant| bare.scheme(ctx.theme()).part_rings(role, variant);
+    let magenta = |ring: PartRing| matches!(ring, PartRing::Own(Some(ring)) if ring.stroke.color == egui::Color32::from_rgb(255, 0, 255));
     let button = rings(Role::Button, RoleVariant::Normal);
     assert_eq!(
         button.pointer,
-        PartRing::Global,
-        "a pointer focus asks at FOCUSED"
+        bare_rings(Role::Button, RoleVariant::Normal).pointer,
+        "a pointer focus asks at FOCUSED, which the rule leaves kde-breeze's"
     );
     assert!(
-        own(button.keyboard),
+        magenta(button.keyboard),
         "a keyboard focus asks at FOCUS_VISIBLE"
     );
     let checked = rings(Role::Checkbox, RoleVariant::Selected);
     assert!(
-        own(checked.pointer) && own(checked.keyboard),
+        magenta(checked.pointer) && magenta(checked.keyboard),
         "the checked box's"
     );
     assert_eq!(
         rings(Role::Checkbox, RoleVariant::Normal),
-        crate::plugin::PartRings::default(),
-        "the unchecked box states none"
+        bare_rings(Role::Checkbox, RoleVariant::Normal),
+        "the unchecked box keeps kde-breeze's"
     );
     let tab = rings(Role::Tab, RoleVariant::Normal);
     assert_eq!(
@@ -5223,8 +5261,8 @@ fn a_parts_own_ring_is_read_at_the_focus_s_state() -> Result<(), Box<dyn std::er
 
 /// FR4: egui has no radio role, so a ring `radio.indicator` states of its own is not drawn and
 /// is noted unmapped at its home, at the state it is stated for: a rule for `FOCUS_VISIBLE`
-/// notes `radio.indicator(FOCUS_VISIBLE).focus` and not the `FOCUSED` one, which the unpatched
-/// kde-breeze notes neither of.
+/// notes `radio.indicator(FOCUS_VISIBLE).focus` and not the `FOCUSED` one over adwaita, which
+/// states neither; kde-breeze states both (N4), and both are noted.
 #[test]
 fn a_radios_own_ring_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::{FocusKind, PartPatch, RadioRule, ThemePatch, WidgetState};
@@ -5238,17 +5276,22 @@ fn a_radios_own_ring_is_noted_unmapped() -> Result<(), Box<dyn std::error::Error
         "radio.indicator(FOCUSED).focus",
         "radio.indicator(FOCUS_VISIBLE).focus",
     ];
-    let (_, bare, _) = patched_ring_harness(ThemePatch::new())?;
+    let (_, kde, _) = patched_ring_harness(ThemePatch::new())?;
+    assert!(
+        noted(&kde, pointer) && noted(&kde, keyboard),
+        "kde-breeze's radio ring, both states"
+    );
+    let (_, bare, _) = ring_harness_on(Preset::Adwaita, ThemePatch::new())?;
     assert!(
         !noted(&bare, pointer) && !noted(&bare, keyboard),
-        "the unpatched kde-breeze states no radio ring"
+        "the unpatched adwaita states no radio ring"
     );
     let patch = ThemePatch::new().radio(
         RadioRule::new()
             .states(WidgetState::FOCUS_VISIBLE)
             .indicator(PartPatch::new().focus(magenta_ring(FocusKind::Ring, 2.0, 0.0))),
     );
-    let (_, atlas, _) = patched_ring_harness(patch)?;
+    let (_, atlas, _) = ring_harness_on(Preset::Adwaita, patch)?;
     assert!(noted(&atlas, keyboard), "{keyboard} noted unmapped");
     assert!(!noted(&atlas, pointer), "{pointer} is not stated");
     Ok(())

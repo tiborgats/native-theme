@@ -126,8 +126,10 @@ fn takes(widget: &str, entry: Value) -> bool {
 }
 
 /// The kind of `widget`'s `part`, by the one patch of a length that a patch takes for it; a
-/// ruled part's patch is a rule's, a static part's its own table.
-fn kind_of(widget: &str, part: &str, ruled: bool) -> Result<Kind, String> {
+/// ruled part's patch is a rule's, a static part's its own table. `None` where no kind's patch
+/// is taken: a field of a table that is no part (`dialog.area_line`, a stroke;
+/// `combo_box.row_padding`, four sides).
+fn kind_of(widget: &str, part: &str, ruled: bool) -> Result<Option<Kind>, String> {
     let kinds: Vec<Kind> = Kind::ALL
         .into_iter()
         .filter(|kind| {
@@ -149,7 +151,8 @@ fn kind_of(widget: &str, part: &str, ruled: bool) -> Result<Kind, String> {
         })
         .collect();
     match kinds.as_slice() {
-        [one] => Ok(*one),
+        [] => Ok(None),
+        [one] => Ok(Some(*one)),
         other => Err(format!("`{widget}.{part}`: {other:?} patches take it")),
     }
 }
@@ -185,11 +188,14 @@ fn parts(json: &Value) -> Result<Vec<Part<'_>>, String> {
         for (name, x) in fields {
             if let Value::Object(form) = x {
                 let ruled = form.contains_key("base");
+                let Some(kind) = kind_of(widget, name, ruled)? else {
+                    continue;
+                };
                 out.push(Part {
                     widget,
                     name,
                     ruled,
-                    kind: kind_of(widget, name, ruled)?,
+                    kind,
                     form,
                 });
             }
@@ -217,6 +223,13 @@ fn bound_patch(r: &ResolvedTheme, v: f32) -> Result<ThemePatch, String> {
                     .all(|b| takes(widget, json!({ field.clone(): b })))
             {
                 metrics.insert(field.clone(), json!(v));
+            } else if x.as_object().is_some_and(|o| !o.contains_key("base"))
+                && kind_of(widget, field, false)?.is_none()
+                && BOUNDS
+                    .iter()
+                    .all(|b| takes(widget, json!({ field.clone(): numbers_at(x, *b) })))
+            {
+                metrics.insert(field.clone(), numbers_at(x, v));
             }
         }
         out.insert(widget.to_owned(), Value::Object(metrics));
@@ -421,10 +434,14 @@ fn note_set(notes: &[Note]) -> BTreeSet<String> {
 /// value causes —, at the home, for a row the build reads (one with sinks that is not
 /// `unmappable`): a text size that is not a positive normal `f32` sanitised (§8.5), a length an
 /// `i8` margin takes saturated (§6.17).
-fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
+fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> Prediction {
+    let mut out = Prediction::default();
     for (home, row) in &m.rows {
         if row.verdict == Verdict::Unmappable || row.sinks.is_empty() {
+            continue;
+        }
+        if home.ends_with(".shadows") {
+            predict_shadow(home, own, case, &mut out);
             continue;
         }
         let text_size = row
@@ -446,14 +463,62 @@ fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> B
             }
             let path: &'static str = home.clone().leak();
             if text_size && !(v.is_normal() && v > 0.0) {
-                out.insert(format!("{:?}", Note::ValueSanitised { path }));
+                out.notes
+                    .insert(format!("{:?}", Note::ValueSanitised { path }));
             }
             if i8_sink && crate::style::saturates_i8(v) {
-                out.insert(format!("{:?}", Note::ValueSaturated { path }));
+                out.notes
+                    .insert(format!("{:?}", Note::ValueSaturated { path }));
             }
         }
     }
     out
+}
+
+/// What [`predicted`] says of a hostile theme: the notes its values give, and the preset's own
+/// notes at homes the theme holds otherwise, which it no longer gives unless predicted again.
+#[derive(Default)]
+struct Prediction {
+    notes: BTreeSet<String>,
+    replaced: BTreeSet<String>,
+}
+
+/// §7.2's rule for a drop shadow (`style::base::DropShadow`): where `home`'s shadows differ from
+/// `own`'s, its first outset layer saturates where an offset leaves `i8` or a finite blur or
+/// spread lies more than half a point outside `u8`.
+fn predict_shadow(
+    home: &str,
+    own: &[Combination; 2],
+    case: &[Combination; 2],
+    out: &mut Prediction,
+) {
+    let path: &'static str = home.to_owned().leak();
+    let shadows = |c: &Combination| {
+        super::part_of(c, home)
+            .ok()
+            .flatten()
+            .and_then(|part| part.shadows)
+    };
+    for (a, b) in own.iter().zip(case) {
+        let after = shadows(b);
+        if shadows(a) == after {
+            continue;
+        }
+        let saturated = format!("{:?}", Note::ValueSaturated { path });
+        out.replaced.insert(saturated.clone());
+        let Some(layer) = after.as_deref().and_then(|l| l.iter().find(|l| !l.inset)) else {
+            continue;
+        };
+        let u8_out = |v: f32| v.is_finite() && !(-0.5..=255.5).contains(&v);
+        let i8_out = |v: f32| v.is_finite() && crate::style::saturates_i8(v);
+        if i8_out(layer.offset_x)
+            || i8_out(layer.offset_y)
+            || u8_out(layer.blur)
+            || u8_out(layer.spread)
+        {
+            out.notes.insert(saturated);
+        }
+    }
 }
 
 /// T4 (a): every hostile theme builds, every value finite ([`finite_everywhere`]), and reports
@@ -474,8 +539,10 @@ fn t4a_hostile_themes_build_finite_and_report_exactly_the_predicted_notes()
             problems.extend(found);
             frames += built;
             let got = note_set(case.pair[0].atlas.notes());
-            let mut want = baseline.clone();
-            want.extend(predicted(&m, &own, &case.pair));
+            let prediction = predicted(&m, &own, &case.pair);
+            let mut want: BTreeSet<String> =
+                baseline.difference(&prediction.replaced).cloned().collect();
+            want.extend(prediction.notes);
             reported += got.difference(&baseline).count();
             for n in got.difference(&want) {
                 problems.push(format!("{}: unexpected {n}", case.what));

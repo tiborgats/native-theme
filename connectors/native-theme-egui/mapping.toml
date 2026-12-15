@@ -315,7 +315,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.popup_shadow.offset" },
   { path = "visuals.popup_shadow.blur" },
-  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "visuals.popup_shadow.color" },
 ]
 note    = "the 0.8.0 build casts the popup shadow under this switch (mapping::build::base_source, popup_shadow), its geometry from menu.panel(NONE).shadows where stated, else popover.panel.shadows"
@@ -373,6 +373,9 @@ sinks   = [
   { path = "visuals.widgets.hovered.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
   { path = "visuals.widgets.active.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
   { path = "visuals.widgets.open.expansion", scope = "slider", when = "Body row > 1.25 · slider.thumb(NONE).min_size[0], §6.6" },
+  { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.item(NONE).max_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "list", when = "a one-line label and the padding overrun the stated list.row(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
+  { path = "spacing.button_padding.y", scope = "expander", when = "a one-line title and the padding overrun the stated expander.header(NONE).min_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)" },
 ]
 
 ["typography.body.style"]
@@ -538,7 +541,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "card" },
   { path = "shadow.blur", surface = "card" },
-  { path = "shadow.spread", surface = "card", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "card", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "card" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -669,7 +672,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "dialog" },
   { path = "shadow.blur", surface = "dialog" },
-  { path = "shadow.spread", surface = "dialog", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "dialog", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "dialog" },
 ]
 probe   = []
@@ -964,7 +967,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.popup_shadow.offset" },
   { path = "visuals.popup_shadow.blur" },
-  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "visuals.popup_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "visuals.popup_shadow.color" },
 ]
 note    = "egui's menus and popups cast the popup shadow under layout.shadow_enabled (mapping::build::base_source, popup_drop): this part's first outset layer where it states its shadows, egui's geometry where it states none, popover.panel.shadows where it states nothing"
@@ -1078,7 +1081,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "popover" },
   { path = "shadow.blur", surface = "popover" },
-  { path = "shadow.spread", surface = "popover", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "popover", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "popover" },
   { path = "visuals.popup_shadow.offset", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
   { path = "visuals.popup_shadow.blur", when = "menu.panel(NONE) states no shadows (mapping::build::base_source, popup_drop)" },
@@ -1175,7 +1178,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "tooltip" },
   { path = "shadow.blur", surface = "tooltip" },
-  { path = "shadow.spread", surface = "tooltip", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "tooltip", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "tooltip" },
 ]
 probe   = []
@@ -1267,7 +1270,7 @@ verdict = "derived"
 sinks   = [
   { path = "visuals.window_shadow.offset" },
   { path = "visuals.window_shadow.blur" },
-  { path = "visuals.window_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "visuals.window_shadow.spread", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "visuals.window_shadow.color" },
 ]
 probe   = []
@@ -4430,11 +4433,11 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "panel_left" },
   { path = "shadow.blur", surface = "panel_left" },
-  { path = "shadow.spread", surface = "panel_left", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "panel_left", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "panel_left" },
   { path = "shadow.offset", surface = "panel_right" },
   { path = "shadow.blur", surface = "panel_right" },
-  { path = "shadow.spread", surface = "panel_right", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "panel_right", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "panel_right" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -4442,13 +4445,13 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["sidebar.container(NONE).stroke.color"]
 leaf    = "sidebar.border.color"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "sidebar" }]
 
 ["sidebar.container(NONE).stroke.width"]
 leaf    = "sidebar.border.line_width"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "sidebar" }]
 
 ["sidebar.item(HOVER).fill"]
@@ -4559,7 +4562,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "panel_bottom" },
   { path = "shadow.blur", surface = "panel_bottom" },
-  { path = "shadow.spread", surface = "panel_bottom", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "panel_bottom", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "panel_bottom" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -4567,13 +4570,13 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["status_bar.bar.stroke.color"]
 leaf    = "status_bar.border.color"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "status_bar" }]
 
 ["status_bar.bar.stroke.width"]
 leaf    = "status_bar.border.line_width"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "status_bar" }]
 
 ["status_bar.label.color"]
@@ -4891,7 +4894,7 @@ verdict = "derived"
 sinks   = [
   { path = "shadow.offset", surface = "panel_top" },
   { path = "shadow.blur", surface = "panel_top" },
-  { path = "shadow.spread", surface = "panel_top", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which is 0 on every bundled preset, as egui's own" },
+  { path = "shadow.spread", surface = "panel_top", when = "a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)" },
   { path = "shadow.color", surface = "panel_top" },
 ]
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
@@ -4899,13 +4902,13 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["toolbar.bar(NONE).stroke.color"]
 leaf    = "toolbar.border.color"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar" }]
 
 ["toolbar.bar(NONE).stroke.width"]
 leaf    = "toolbar.border.line_width"
 verdict = "scoped"
-note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },

@@ -433,6 +433,7 @@ pub fn ruled_style(
         ("combo_box", "label") => Styled::Text(theme.combo_box.label(q.style()?)),
         ("combo_box", "chevron") => Styled::Icon(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "list") => Styled::Part(theme.combo_box.list(q.style()?)),
+        ("combo_box", "item") => Styled::Part(theme.combo_box.item(q.style()?)),
         ("segmented_control", "track") => Styled::Part(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => {
             Styled::Part(theme.segmented_control.segment(q.style()?))

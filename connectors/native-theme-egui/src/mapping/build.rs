@@ -571,9 +571,34 @@ fn facing_line(part: &PartStyle, facing: Facing) -> Option<(f32, Rgba)> {
     line.paint.fallback_color().map(|c| (line.width, rgba(c)))
 }
 
+/// Whether `part` states a per-side stroke that draws a line on no side: no line at all.
+fn no_side_drawn(part: &PartStyle) -> bool {
+    let Stroke::Complex(sides) = &part.stroke else {
+        return false;
+    };
+    part.stated.contains(PartStated::STROKE)
+        && [&sides.top, &sides.right, &sides.bottom, &sides.left]
+            .into_iter()
+            .all(|s| s.width == 0.0 || matches!(s.paint, Paint::None))
+}
+
+/// [`facing_line`] of the panel `panel` (`"sidebar"`, `"toolbar"`, `"status_bar"`), at the side
+/// egui paints its separator on: the contract's read of a panel's line.
+#[cfg(test)]
+pub(crate) fn panel_facing_line(part: &PartStyle, panel: &str) -> Option<(f32, Rgba)> {
+    let facing = match panel {
+        "sidebar" => Facing::Beside,
+        "toolbar" => Facing::Bottom,
+        "status_bar" => Facing::Top,
+        _ => return None,
+    };
+    facing_line(part, facing)
+}
+
 /// A panel part's separator line, with the home of its width: a stroke on every side as one
-/// line, or a line the theme states on the one side `facing` holds ([`facing_line`]); noted
-/// where stated per side otherwise and not reduced ([`meet_stroke`]).
+/// line, or a line the theme states on the one side `facing` holds ([`facing_line`]), or none
+/// where it states a line on no side (width 0); noted where stated per side otherwise and not
+/// reduced ([`meet_stroke`]).
 fn panel_edge(
     part: &PartStyle,
     width_path: &'static str,
@@ -584,6 +609,12 @@ fn panel_edge(
         return PanelEdge {
             color: Some(color),
             width: Some((width, width_path)),
+        };
+    }
+    if no_side_drawn(part) {
+        return PanelEdge {
+            color: None,
+            width: Some((0.0, width_path)),
         };
     }
     meet_stroke(part, width_path, notes);
@@ -1593,15 +1624,16 @@ fn surface(part: &PartStyle, homes: [&'static str; 8], notes: &mut Vec<Note>) ->
 }
 
 /// [`surface`] of a panel, whose stroke is its separator line ([`panel_edge`]): a line on the
-/// one side `facing` holds is drawn there, so it is no note of the panel's frame
-/// (`style::frames::panel_like` strokes none).
+/// one side `facing` holds is drawn there, and a line on no side is none, so neither is a note of
+/// the panel's frame (`style::frames::panel_like` strokes none).
 fn panel_surface(
     part: &PartStyle,
     homes: [&'static str; 8],
     facing: Facing,
     notes: &mut Vec<Note>,
 ) -> SurfaceSource {
-    surface_noting(part, homes, facing_line(part, facing).is_none(), notes)
+    let noted = facing_line(part, facing).is_none() && !no_side_drawn(part);
+    surface_noting(part, homes, noted, notes)
 }
 
 /// [`surface`], its stroke noted where egui cannot draw it only where `stroke_noted`.

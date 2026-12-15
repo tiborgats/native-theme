@@ -460,18 +460,20 @@ fn an_all_gradient_fill_is_unmapped_at_its_home() {
 /// A fill the atlas builds from, stated as layers that are all gradients, is a
 /// `Note::Unmapped` at its home in the atlas's notes (0.8.0 spec §10, rule 4), at rest, for a
 /// state, and for a checked box's hovered fill a rule states for `HOVER` alone; the preset's
-/// own fills give no such note.
+/// own fills give no such note (its own values' notes, `known_notes`, left aside).
 #[test]
 fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std::error::Error>> {
     let unmapped = |patch: &str| -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
-        Ok(patched_light(Preset::KdeBreeze, patch)?
-            .notes()
-            .iter()
-            .filter_map(|note| match note {
-                crate::Note::Unmapped { path } => Some(*path),
-                _ => None,
-            })
-            .collect())
+        let atlas = patched_light(Preset::KdeBreeze, patch)?;
+        Ok(
+            crate::known_notes::unknown(Preset::KdeBreeze, atlas.notes())
+                .into_iter()
+                .filter_map(|note| match note {
+                    crate::Note::Unmapped { path } => Some(*path),
+                    _ => None,
+                })
+                .collect(),
+        )
     };
     assert_eq!(unmapped("")?, Vec::<&str>::new());
     let gradient = "{ kind = \"linear_gradient\", angle_deg = 0.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
@@ -618,18 +620,19 @@ fn atlas_of(theme: &Theme) -> Result<crate::ThemeAtlas, Box<dyn std::error::Erro
 }
 
 /// The paths of the `Note::Unmapped` notes of the atlas built from kde-breeze with `body` laid
-/// over the button's body.
+/// over the button's body, beyond kde-breeze's own (`known_notes`).
 fn unmapped_paths(body: PartPatch) -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
     let patch = ThemePatch::new().button(native_theme::ButtonRule::new().body(body));
     let atlas = atlas_of(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
-    Ok(atlas
-        .notes()
-        .iter()
-        .filter_map(|note| match note {
-            crate::Note::Unmapped { path } => Some(*path),
-            _ => None,
-        })
-        .collect())
+    Ok(
+        crate::known_notes::unknown(Preset::KdeBreeze, atlas.notes())
+            .into_iter()
+            .filter_map(|note| match note {
+                crate::Note::Unmapped { path } => Some(*path),
+                _ => None,
+            })
+            .collect(),
+    )
 }
 
 /// Corners whose radii differ corner by corner are noted unmapped at their home, egui
@@ -765,9 +768,8 @@ fn the_atlas_rounds_a_pill_a_continuous_curve_and_equal_corners()
                 crate::RoleVariant::Normal,
             )
             .apply(&mut style);
-        let unmapped = atlas
-            .notes()
-            .iter()
+        let unmapped = crate::known_notes::unknown(Preset::KdeBreeze, atlas.notes())
+            .into_iter()
             .any(|note| matches!(note, crate::Note::Unmapped { .. }));
         Ok((style.visuals.widgets.inactive.corner_radius, unmapped))
     };
@@ -1842,11 +1844,11 @@ fn a_tool_buttons_rest_and_disabled_capsule_is_drawn_as_stated()
 }
 
 /// A popup's stated shadow is drawn as stated, its first outset layer's offset, blur, spread
-/// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none,
-/// on egui's popups; an inset layer alone casts no shadow.
+/// and colour (0.8.0 spec §10, rule 2), on the popover's frame and, the menu's panel stating none
+/// (adwaita's), on egui's popups; an inset layer alone casts no shadow.
 #[test]
 fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::Error>> {
-    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert!(
         !r.menu
             .panel(WidgetState::NONE)
@@ -1862,7 +1864,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
         color: egui::Color32::GREEN,
     };
     let atlas = patched_light(
-        Preset::KdeBreeze,
+        Preset::Adwaita,
         &format!(
             "[widgets.popover]\npanel.shadows = {layers}\n\
              [[widgets.card.rules]]\ncontainer.shadows = {layers}\n"
@@ -1874,7 +1876,7 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
     assert_eq!(styles.frame(crate::Surface::Card).shadow, want);
     let inset = "[{ blur = 2.0, color = \"#ff00ff\", inset = true }]";
     let atlas = patched_light(
-        Preset::KdeBreeze,
+        Preset::Adwaita,
         &format!("[widgets.popover]\npanel.shadows = {inset}\n"),
     )?;
     assert_eq!(
@@ -2902,7 +2904,7 @@ fn unstated_least_widths_and_a_two_layer_window_shadow_map()
                 notes.contains(&Note::ValueSaturated { path: home }),
                 "{at}: {notes:?}"
             );
-            for note in &notes {
+            for note in crate::known_notes::unknown(preset, &notes) {
                 assert!(
                     matches!(note, Note::ValueSaturated { path } if *path == home)
                         || matches!(note, Note::TransparentFill { .. }),

@@ -805,7 +805,10 @@ mod tests {
         for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             let mut notes = Vec::new();
             let mut src = sources(&r, &r, &mut notes)?;
-            assert!(notes.is_empty(), "{notes:?}");
+            assert!(
+                crate::known_notes::unknown(Preset::KdeBreeze, &notes).is_empty(),
+                "{notes:?}"
+            );
             src.cells.scrollbar.radius = Some((v, SCROLLBAR_CORNERS));
             let s = compile_from(&input, &src, &mut notes);
             assert_eq!(sanitised(&notes, SCROLLBAR_CORNERS), 1, "{v}");

@@ -474,6 +474,9 @@ fn styled_at(
 /// Info marks such a value stated at rest.
 fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
     use native_theme::WidgetState;
+    if let Some(native) = panel_line(c, home) {
+        return Ok(native);
+    }
     if let Some((part, property)) = static_part(c, home) {
         return part_value(part, property)
             .ok_or_else(|| format!("`{home}`: T10 reads no `{property}` of this part"));
@@ -511,6 +514,35 @@ fn at_home(c: &Combination, home: &str) -> Result<Native, String> {
         }
     };
     value.ok_or_else(|| format!("`{home}`: T10 reads no `{property}` of this part"))
+}
+
+/// A panel's line stated on the one side egui paints the panel's separator on, its width or
+/// colour as the build reads it (`mapping::build::panel_edge`); `None` for another home, or a
+/// stroke that is no such line.
+fn panel_line(c: &Combination, home: &str) -> Option<Native> {
+    use native_theme::WidgetState as S;
+    let r = &c.resolved;
+    let (panel, part, property) = [
+        ("sidebar.container(NONE).", "sidebar"),
+        ("toolbar.bar(NONE).", "toolbar"),
+        ("status_bar.bar.", "status_bar"),
+    ]
+    .into_iter()
+    .find_map(|(head, panel)| home.strip_prefix(head).map(|property| (panel, property)))
+    .map(|(panel, property)| {
+        let part = match panel {
+            "sidebar" => r.sidebar.container(S::NONE),
+            "toolbar" => r.toolbar.bar(S::NONE),
+            _ => r.status_bar.bar.clone(),
+        };
+        (panel, part, property)
+    })?;
+    let (width, colour) = crate::mapping::build::panel_facing_line(&part, panel)?;
+    match property {
+        "stroke.width" => Some(Native::Number(width)),
+        "stroke.color" => Some(Native::Color(crate::convert::to_color32(colour))),
+        _ => None,
+    }
 }
 
 /// A static part's home (`tooltip.panel.fill`) split into the part and the property, read as a

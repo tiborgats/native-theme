@@ -972,15 +972,12 @@ fn ring_round_a_focused_button(
 /// preset, or a body that recorded the expander's or the base style would pass. The button is
 /// focused by the program, with no key, so each theme's `focus_ring.trigger` is set to `None`,
 /// where the ring shows on any focus: the test is of the radius, not of when the ring shows.
+/// kde-breeze is not among them: its button states a ring of its own with its own corners (N4),
+/// so no caller's radius shows there.
 #[test]
 fn a_widget_focused_in_the_body_is_ringed_at_the_callers_radius() {
     let (mut expander_differs, mut role_differs) = (0, 0);
-    for preset in [
-        Preset::KdeBreeze,
-        Preset::Adwaita,
-        Preset::Windows11,
-        Preset::Material3,
-    ] {
+    for preset in [Preset::Adwaita, Preset::Windows11, Preset::Material3] {
         let theme = NtTheme::preset(preset).with_transform(|r| r.focus_ring.trigger = None);
         let colour = native_theme_egui::focus_ring_color(&light(&theme));
         let ring =
@@ -2767,14 +2764,19 @@ fn the_windows_11_segments_lie_on_the_group_fill() -> TestResult {
 }
 
 /// D13b: a hovered unselected segment lays `segmented_control.segment(HOVER).fill` over the
-/// group as given (`lay_over_group`), not composited over the group a second time; kde-breeze
-/// states one.
+/// group as given (`lay_over_group`), not composited over the group a second time, on the first
+/// bundled preset that states one (kde-breeze's segment fades only towards the highlighted one,
+/// K34).
 #[test]
 fn a_hovered_segment_lays_the_hover_over_the_group() -> TestResult {
-    let theme = NtTheme::preset(Preset::KdeBreeze);
-    let hover = crate::segmented_control::Look::of(&light(&theme))
-        .hover
-        .ok_or("kde-breeze states no segment hover")?;
+    let (theme, hover) = Preset::ALL
+        .iter()
+        .map(|preset| NtTheme::preset(*preset))
+        .find_map(|theme| {
+            let hover = crate::segmented_control::Look::of(&light(&theme)).hover?;
+            Some((theme, hover))
+        })
+        .ok_or("no bundled preset states a segment hover")?;
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week", "Month"]));
     let (_, control) = response(&ctx, at(0.0), add);
@@ -2927,9 +2929,11 @@ fn segments_of_two_heights_share_a_row() -> TestResult {
         .segment(WidgetState::NONE)
         .min_size;
     let height = height.ok_or("no segment height")?;
+    let body = light(&theme).typography.body.size_px;
     let ctx = installed(&theme);
-    // A label twice the segment's height, so its segment is taller than the other.
-    let tall = egui::RichText::new("Week").size(2.0 * height);
+    // A label twice the segment's height, or twice the body text where the segment has no least
+    // height (kde-breeze's, K28), so its segment is taller than the other.
+    let tall = egui::RichText::new("Week").size(2.0 * height.max(body));
     let labels = [egui::WidgetText::from("Day"), tall.into()];
     for wrap in [false, true] {
         let (_, control) = response(&ctx, at(0.0), |ui| {
@@ -3627,6 +3631,10 @@ fn a_truncated_drop_down_keeps_to_its_room() -> TestResult {
                     let text = painted_text(&out, TEXT)?;
                     let rows = text.galley.rows.len();
                     if case == Case::Narrow {
+                        if min_width <= 0.0 {
+                            // no least width (kde-breeze's, U79): no room is narrower than it
+                            continue;
+                        }
                         assert!(room < min_width, "{tag}: the case this covers");
                     }
                     if truncate {
@@ -4250,6 +4258,40 @@ fn spliced(
         "popover.text.color" => text(&mut r.popover.text),
         "status_bar.bar.fill" => fill(&mut r.status_bar.bar),
         "status_bar.bar.stroke.color" => stroke(&mut r.status_bar.bar),
+        "status_bar.bar.stroke.top.paint" => {
+            use native_theme_egui::native_theme::{StrokeAlign, StrokeSide};
+            let top = StrokeSide {
+                width: 1.0,
+                paint: Paint::Solid(colour),
+            };
+            r.status_bar.bar.stroke = match &r.status_bar.bar.stroke {
+                Stroke::Complex(sides) => Stroke::sides(
+                    StrokeSide {
+                        width: sides.top.width,
+                        ..top
+                    },
+                    sides.right.clone(),
+                    sides.bottom.clone(),
+                    sides.left.clone(),
+                    sides.align,
+                ),
+                _ => Stroke::sides(
+                    top,
+                    StrokeSide::default(),
+                    StrokeSide::default(),
+                    StrokeSide::default(),
+                    StrokeAlign::Inside,
+                ),
+            };
+            r.status_bar.bar.stated |= PartStated::STROKE;
+        }
+        "dialog.area_line.color" => {
+            let width = match &r.dialog.area_line {
+                Some(Stroke::Uniform { width, .. }) => *width,
+                _ => 1.0,
+            };
+            r.dialog.area_line = Some(Stroke::uniform(width, colour));
+        }
         "status_bar.label.color" => text(&mut r.status_bar.label),
         "tooltip.panel.fill" => fill(&mut r.tooltip.panel),
         "tooltip.panel.stroke.color" => stroke(&mut r.tooltip.panel),
