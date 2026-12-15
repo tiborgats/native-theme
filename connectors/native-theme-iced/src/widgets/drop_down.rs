@@ -89,6 +89,12 @@ pub(crate) struct ListLook {
     /// Whether the list is as wide as the field: where the theme states
     /// `combo_box.list`.
     pub(crate) field_wide: bool,
+    /// The list's room round the field, top, right, bottom, left:
+    /// `combo_box.list(NONE)`'s margin on each side it states, 0 on the
+    /// others and where the list is the menu's. The list spans the field
+    /// less the side margins (a negative one widens it), below the field
+    /// by the top margin, or above it by the bottom one.
+    pub(crate) room: [f32; 4],
     /// `combo_box.max_rows`, where stated and above 0.
     pub(crate) max_rows: Option<u32>,
     /// The radius of the panel's inside.
@@ -261,7 +267,9 @@ const MENU_ROW_HOMES: [&str; 3] = [
 /// `list.highlight(q)` over `list.row(q)`, the margin the item's alone (a
 /// list's highlight margins are no combo box row's: rows edge to edge,
 /// K132), their text
-/// `list.item_label(NONE)` in every state; the row padding
+/// `combo_box.item_label(q)`, `list.item_label(NONE)` where that states
+/// nothing; its margin its room round the field ([`ListLook::room`]); the
+/// row padding
 /// `combo_box.row_padding`, else `list.row(NONE)`'s. Where it does not:
 /// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
 /// none, as wide as its widest row; rows `menu.item(q)`, their text
@@ -291,6 +299,28 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     };
     let look = Look::of(&panel, home, None)?;
     let line = look.line_width();
+    let row_label = |flags: WidgetState| {
+        let own = c.item_label(flags);
+        if own.stated.is_empty() {
+            r.list.item_label(WidgetState::NONE)
+        } else {
+            own
+        }
+    };
+    let room = |bit: PartStated, side: f32| {
+        if stated && panel.stated.contains(bit) && side.is_finite() {
+            side
+        } else {
+            0.0
+        }
+    };
+    let m = &panel.margin;
+    let room = [
+        room(PartStated::MARGIN_TOP, m.top),
+        room(PartStated::MARGIN_RIGHT, m.right),
+        room(PartStated::MARGIN_BOTTOM, m.bottom),
+        room(PartStated::MARGIN_LEFT, m.left),
+    ];
     let row = |flags: WidgetState, home: &'static str| -> Mapped<RowLook> {
         if stated {
             let item = c.item(flags);
@@ -301,7 +331,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
                 | PartStated::MARGIN_LEFT;
             part.stated = part.stated.difference(margins) | (item.stated & margins);
             part.margin = item.margin;
-            RowLook::of(&part, home, Some(&r.list.item_label(WidgetState::NONE)))
+            RowLook::of(&part, home, Some(&row_label(flags)))
         } else {
             RowLook::of(&r.menu.item(flags), home, Some(&r.menu.item_label(flags)))
         }
@@ -315,7 +345,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         None => padding_with(&r.menu.item(WidgetState::NONE), 0.0, iced_row),
     };
     let label = if stated {
-        r.list.item_label(WidgetState::NONE)
+        row_label(WidgetState::NONE)
     } else {
         r.menu.item_label(WidgetState::NONE)
     };
@@ -331,6 +361,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         row_padding,
         text_size: text_size(&label),
         field_wide: stated,
+        room,
         max_rows: c.max_rows.filter(|rows| *rows > 0),
         line,
         scroll: scroll_look(r, WidgetState::NONE)?,
@@ -945,18 +976,24 @@ where
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
         let pad = self.look.padding;
         let row_pad = self.look.row_padding;
+        let [top, right, bottom, left] = self.look.room;
+        let room = Rectangle {
+            x: self.field.x + left,
+            y: self.field.y - bottom,
+            width: (self.field.width - left - right).max(0.0),
+            height: self.field.height + top + bottom,
+        };
         let width = if self.look.field_wide {
-            self.field.width
+            room.width
         } else {
-            (self.widest + row_pad.left + row_pad.right + pad.left + pad.right)
-                .max(self.field.width)
+            (self.widest + row_pad.left + row_pad.right + pad.left + pad.right).max(room.width)
         };
         let rows = match self.look.max_rows {
             Some(max) => self.texts.len().min(max as usize),
             None => self.texts.len(),
         };
         let height = self.height * rows as f32 + pad.top + pad.bottom;
-        let panel = place(self.field, Size::new(width, height), bounds);
+        let panel = place(room, Size::new(width, height), bounds);
         let inner = Size::new(
             (panel.width - pad.left - pad.right).max(0.0),
             (panel.height - pad.top - pad.bottom).max(0.0),

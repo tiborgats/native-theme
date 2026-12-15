@@ -417,7 +417,7 @@ enum Seen {
 /// 190, the end ones under the handle's centre at each end, 10 inside, and
 /// the handle 18 across, 1 inside its space of 20. Vertical: the same
 /// transposed, the passed marks the lower ones.
-fn breeze_s_measured_rows(orientation: Orientation, beside: bool) -> TestResult {
+fn breeze_s_measured_rows(orientation: Orientation) -> TestResult {
     let r = kde();
     let vertical = orientation == Orientation::Vertical;
     let passed = over(Color::WHITE, fill(&r.slider.tick(WidgetState::CHECKED))?);
@@ -495,31 +495,29 @@ fn breeze_s_measured_rows(orientation: Orientation, beside: bool) -> TestResult 
             }
         };
         let rows = 0..across as u32;
-        // The rows the groove covers whole, in its middle row's colour
-        // within 4 steps, its line inside them, so the row on either side
-        // is the window's. Read past the handle, between two marks: the
-        // groove there is not filled.
+        // The rows the groove covers, its line inside them on its first and
+        // last row (renderSliderGroove insets the line by 0.5), so the row
+        // on either side is the window's. Read past the handle, between two
+        // marks: the groove there is not filled.
         let past = if vertical { 64 } else { 136 };
-        for outside in [groove[0] - 1, groove[1] + 1]
-            .into_iter()
-            .filter(|_| beside)
-        {
+        for outside in [groove[0] - 1, groove[1] + 1] {
             assert!(
                 near(pixel_at(past, outside), Color::WHITE, 0.0),
                 "the row {outside} beside the groove: {:?}, {side:?} {orientation:?}",
                 pixel_at(past, outside)
             );
         }
-        let middle = pixel_at(past, (groove[0] + groove[1]) / 2).ok_or("no groove pixel")?;
-        let middle = Color::from_rgb8(middle[0], middle[1], middle[2]);
         let grooved: Vec<u32> = rows
             .clone()
-            .filter(|&over| near(pixel_at(past, over), middle, 4.0))
+            .filter(|&over| !near(pixel_at(past, over), Color::WHITE, 0.0))
             .collect();
         assert_eq!(
             grooved,
             (groove[0]..=groove[1]).collect::<Vec<_>>(),
-            "the groove, {side:?} {orientation:?}"
+            "the groove, {side:?} {orientation:?}: {:?}",
+            rows.clone()
+                .map(|over| (over, pixel_at(past, over)))
+                .collect::<Vec<_>>()
         );
         // The filled part may be in a passed mark's colour: the rows beside
         // the groove.
@@ -587,24 +585,12 @@ fn breeze_s_measured_rows(orientation: Orientation, beside: bool) -> TestResult 
 
 #[test]
 fn breeze_s_measured_rows_horizontal() -> TestResult {
-    breeze_s_measured_rows(Orientation::Horizontal, false)
+    breeze_s_measured_rows(Orientation::Horizontal)
 }
 
 #[test]
 fn breeze_s_measured_rows_vertical() -> TestResult {
-    breeze_s_measured_rows(Orientation::Vertical, false)
-}
-
-#[test]
-#[ignore = "waits for the core's groove line alignment"]
-fn breeze_s_measured_rows_beside_the_groove_horizontal() -> TestResult {
-    breeze_s_measured_rows(Orientation::Horizontal, true)
-}
-
-#[test]
-#[ignore = "waits for the core's groove line alignment"]
-fn breeze_s_measured_rows_beside_the_groove_vertical() -> TestResult {
-    breeze_s_measured_rows(Orientation::Vertical, true)
+    breeze_s_measured_rows(Orientation::Vertical)
 }
 
 /// The focused slider moves by the step on the arrows, by `shift_step` on

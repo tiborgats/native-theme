@@ -1807,9 +1807,6 @@ moves = [
 [homes."list.item_label(NONE).color"]
 leaves = ["list.item_font.color"]
 moves = [
-  { row = "crate::widgets::DropDown, ComboBox (list row, current)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "crate::widgets::DropDown, ComboBox (list row, current, pressed)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "crate::widgets::DropDown, ComboBox (list row, rest)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::aw::selection_list.text_color", statuses = ["Active"] },
 ]
 
@@ -3554,13 +3551,13 @@ homes = ["focus_ring.stroke.color"]
 homes = ["menu.panel(NONE).fill", "menu.panel(NONE).stroke.color", "popover.panel.stroke.color"]
 
 [rows."crate::widgets::DropDown, ComboBox (list row, current)"]
-homes = ["list.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item_label(HOVER).color"]
+homes = ["menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item_label(HOVER).color"]
 
 [rows."crate::widgets::DropDown, ComboBox (list row, current, pressed)"]
-homes = ["list.item_label(NONE).color", "menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(HOVER).color", "menu.item_label(PRESSED).color"]
+homes = ["menu.item(HOVER).fill", "menu.item(HOVER).stroke.color", "menu.item(PRESSED).fill", "menu.item_label(HOVER).color", "menu.item_label(PRESSED).color"]
 
 [rows."crate::widgets::DropDown, ComboBox (list row, rest)"]
-homes = ["list.item_label(NONE).color", "menu.item(NONE).stroke.color", "menu.item_label(NONE).color"]
+homes = ["menu.item(NONE).stroke.color", "menu.item_label(NONE).color"]
 
 [rows."crate::widgets::Radio (off, disabled)"]
 homes = ["radio.indicator(DISABLED).fill", "radio.label(DISABLED).color"]

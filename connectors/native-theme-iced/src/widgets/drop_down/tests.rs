@@ -262,7 +262,9 @@ pub(crate) fn shot(window: &mut Window<'_>) -> Vec<u8> {
 /// (K131) putting the first row's top at the panel's outer top and the
 /// rows from its outer left to its outer right; ten rows shown of twelve
 /// (`combo_box.max_rows`), the panel 300 px tall, right below the field
-/// and as wide; the rest scrolls.
+/// and 1 px past it at each side (the list's margin −1 at the sides, 0 on
+/// top: Qt's popup is the widget's width, its frame 1 in, measured
+/// 2026-12-15); the rest scrolls.
 #[test]
 fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     let r = kde();
@@ -277,8 +279,8 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     assert_eq!(
         panel,
         Rectangle::new(
-            Point::new(at.x, at.y + at.height),
-            Size::new(at.width, 300.0)
+            Point::new(at.x - 1.0, at.y + at.height),
+            Size::new(at.width + 2.0, 300.0)
         )
     );
     assert_eq!(area, panel, "the rows from the panel's outer edge");
@@ -440,6 +442,34 @@ fn neither_side_fits_takes_the_larger_cut() {
     );
     let middle = Rectangle::new(Point::new(0.0, 85.0), Size::new(80.0, 30.0));
     assert_eq!(place(middle, size, window).y, 115.0, "below on a tie");
+}
+
+/// A row's text is `combo_box.item_label` in the row's state (K132: the
+/// view's text, the current row's too); a rule for `HOVER` in another
+/// colour gives the current row that colour and leaves the others'.
+#[test]
+fn row_text_is_the_items_label() -> TestResult {
+    let r = kde();
+    let look = drop_down_look(&r)?;
+    let text = to_color(r.combo_box.item_label(WidgetState::NONE).color);
+    for row in &look.list.rows {
+        assert_eq!(row.text(), Some(text));
+    }
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    let patch = ThemePatch::new().combo_box(
+        ComboBoxRule::new()
+            .states(WidgetState::HOVER)
+            .item_label(native_theme::TextPatch::new().color(red)),
+    );
+    let patched = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let rows = drop_down_look(&patched)?.list.rows;
+    let [rest, current, pressed] = rows.each_ref().map(RowLook::text);
+    assert_eq!(rest, Some(text), "the row at rest");
+    assert_eq!(current, Some(to_color(red)), "the current row");
+    assert_eq!(pressed, Some(to_color(red)), "the current row pressed");
+    Ok(())
 }
 
 /// kde-breeze states the combo box's list: the panel is
