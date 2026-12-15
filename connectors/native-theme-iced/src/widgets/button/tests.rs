@@ -478,6 +478,34 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
     Ok(())
 }
 
+/// Sizes from rest (S §2): a flat button is as large as a framed one with
+/// the same label, as Breeze's flat `QPushButton` is (K180), and neither
+/// changes its size hovered, pressed or checked.
+#[test]
+fn a_flat_button_and_every_state_keep_the_framed_resting_size() -> TestResult {
+    let r = kde();
+    let size_of = |kind: ButtonKind, checked: bool, status: Status| -> Mapped<Option<Size>> {
+        let button = labelled(&r, kind, true)?.checked(checked);
+        let Ok(mut window) = Window::new(framed(button), SIZE) else {
+            return Ok(None);
+        };
+        Ok(into_status(&mut window, status).map(|b| b.size()))
+    };
+    let framed = size_of(ButtonKind::Plain, false, Status::Active)?.ok_or("no button")?;
+    for kind in [ButtonKind::Plain, ButtonKind::Flat] {
+        for checked in [false, true] {
+            for status in [Status::Active, Status::Hovered, Status::Pressed] {
+                assert_eq!(
+                    size_of(kind, checked, status)?,
+                    Some(framed),
+                    "{kind:?}, checked {checked}, {status:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The expander's header on kde-breeze, as KCollapsibleGroupBox: Tab
 /// reaches it, Space and Enter each toggle it once, and the focus that
 /// followed the key draws the theme's ring (`focus_ring`: the header

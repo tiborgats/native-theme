@@ -581,7 +581,12 @@ where
         };
         let rest = kind.source().body(r, WidgetState::NONE, WidgetState::NONE);
         let padding = match kind {
-            ButtonKind::Flat | ButtonKind::Toolbar => {
+            ButtonKind::Flat => crate::mapping::padding_framed(
+                &rest,
+                &r.button.body(WidgetState::NONE),
+                iced_widget::button::DEFAULT_PADDING,
+            ),
+            ButtonKind::Toolbar => {
                 crate::padding_with(&rest, 0.0, iced_widget::button::DEFAULT_PADDING)
             }
             _ => crate::button_padding(r)?,

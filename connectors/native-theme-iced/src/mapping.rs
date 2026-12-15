@@ -960,6 +960,25 @@ fn line_width(part: &PartStyle) -> f32 {
     }
 }
 
+/// The padding inside a flat look's part `part`, whose framed kind is
+/// `framed`: each stated side plus the resting, framed stroke's width (S
+/// §2, sizes and states: a flat look never changes the size), the part's
+/// own line where it draws one at rest, else `framed`'s; `default`'s side
+/// where the theme states none.
+pub(crate) fn padding_framed(
+    part: &PartStyle,
+    framed: &PartStyle,
+    default: iced_core::Padding,
+) -> iced_core::Padding {
+    let own = line_width(part);
+    let line = if part.stated.contains(PartStated::STROKE) && own > 0.0 {
+        own
+    } else {
+        line_width(framed)
+    };
+    padding_with(part, line, default)
+}
+
 /// A part's padding, each side the stated side plus `extra`, and
 /// `default`'s side where the theme states none.
 pub(crate) fn padding_with(
