@@ -38,7 +38,7 @@ or the API reference on docs.rs):
 | From `native-theme` | Into `egui::Style` |
 |---|---|
 | `colors.window.background` | `visuals.panel_fill` |
-| `menu.panel(NONE).fill` | `visuals.window_fill`, which every egui `Window`, `Modal`, menu, popup, tooltip and `ComboBox` list fills from; give a window `Window::frame(ui.native_frame(Surface::Window))` for the window colour |
+| `menu.panel(NONE).fill` | `visuals.window_fill`, which every egui `Window`, `Modal`, menu, popup, tooltip and `ComboBox` list fills from; give a window `Window::frame(ui.native_frame(Surface::Window))` for the window colour, a tooltip `native_tooltip` or `on_native_hover_text`, and a drop-down the `ComboBox` of `native-theme-egui-widgets` |
 | `colors.window.foreground`, `.foreground_muted` | `visuals.widgets.*.fg_stroke`, `visuals.weak_text_color` |
 | `button.body` (rest, hover, pressed) | `visuals.widgets.{inactive,hovered,active,open}`, `spacing.button_padding`, `spacing.interact_size.y` |
 | `colors.{selection,link,warning,error}` | `visuals.{selection,hyperlink_color,warn_fg_color,error_fg_color}` |
@@ -48,7 +48,7 @@ or the API reference on docs.rs):
 | `input.field`, `colors.caret`, `caret.blink_*` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
 | `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills |
 | `layout.widget_gap`, slider/checkbox/combo metrics | `spacing.{item_spacing,slider_rail_height,icon_width,icon_spacing,combo_width}` |
-| `timings.tooltip_show_ms`, `tooltip.panel` | `interaction.tooltip_delay`, `spacing.tooltip_width` |
+| `timings.tooltip_show_ms`, `.tooltip_reshow_ms`, `tooltip.panel` | `interaction.{tooltip_delay,tooltip_grace_time}`, `spacing.tooltip_width` |
 | `typography` (body, monospace, caption, headline) | `text_styles` (`Body`, `Monospace`, `Small`, `Heading`) |
 | `context.motion` (reduced motion) | `animation_time`, `scroll_animation` |
 
@@ -221,6 +221,14 @@ style's `panel_fill`, the theme's `colors.window.background`, from
   menus, and give a `Window` or `Modal` its frame from `ui.native_frame` and
   make `ui.native_set_style(role, variant)` the first statement inside its
   closure.
+- **Tooltips** — `native_tooltip(&response)` is egui's `Tooltip` in the
+  theme's `Surface::Tooltip` frame and `Role::Tooltip` style, shown and hidden
+  at the theme's `timings.tooltip_*` times: the next tooltip within
+  `tooltip_reshow_ms` after its short delay, closing after `tooltip_hide_ms`,
+  lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
+  on a click, the wheel or a change of focus. `response.on_native_hover_text(text)`
+  (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
+  by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
 - **`Mapped<T>` & `Note`** — a value the theme may leave unstated, or state in
   a form egui cannot take, is returned as `Mapped<T>`: `Ok(value)`, or
   `Err(Unmapped)` naming its theme path (`Unmapped::home`). Unstated

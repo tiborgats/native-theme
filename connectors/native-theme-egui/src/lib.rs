@@ -103,6 +103,7 @@ mod roles;
 mod style;
 #[cfg(test)]
 mod style_diff;
+mod tooltip;
 #[cfg(feature = "watch")]
 mod watch;
 
@@ -113,6 +114,7 @@ pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use mapping::*;
 pub use plugin::{focus_by_key, register_focus_shape};
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
+pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};
 #[cfg(test)]
