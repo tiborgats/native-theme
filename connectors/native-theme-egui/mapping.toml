@@ -367,10 +367,40 @@ leaf    = "tooltip.show_delay"
 verdict = "derived"
 sinks   = [{ path = "interaction.tooltip_delay" }]
 
+["timings.menu_hover_open_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no submenu delay; how long the pointer rests on an item before its submenu opens"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui opens a submenu as soon as the pointer is on its row"
+
+["timings.tooltip_hide_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no hide time; how long a tooltip stays"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has no closing by time"
+
+["timings.tooltip_hide_per_char"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no time a character; how much longer a long text's tooltip stays"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has no closing by time"
+
+["timings.tooltip_linger_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no linger; how long a tooltip stays after the pointer has left"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has none: it closes in the pass the pointer leaves"
+
 ["timings.tooltip_reshow_ms"]
 verdict = "derived"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown (the 0.8.3 spec's E3)"
 sinks   = [{ path = "interaction.tooltip_grace_time" }]
+
+["timings.tooltip_reshow_delay_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow delay; the next tooltip's wait within tooltip_reshow_ms"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has none: the next one shows at once within its grace time"
 
 ["typography.body.color"]
 leaf    = "defaults.font.color"
@@ -1026,6 +1056,60 @@ sinks   = [
 note    = "egui's menus and popups cast the popup shadow under layout.shadow_enabled (mapping::build::base_source, popup_drop): this part's first outset layer where it states its shadows, egui's geometry where it states none, popover.panel.shadows where it states nothing"
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
+["menu.check_column"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no check column; the indicator's place from a checkable item's left edge and the room the icon and text move by, in every item of a menu that has a checkable one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item (the 0.8.3 spec's E3); egui's Checkbox in a menu is a row of its own"
+
+["menu.check_style"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no check style; whether a checkable item shows the whole box or the mark alone"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item draws checkbox.indicator with marks.check, or radio.indicator and radio.dot, with the item's state and CHECKED, or marks.check alone (the 0.8.3 spec's E3)"
+
+["menu.section_label.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's colour inside a menu"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
+
+["menu.section_label.size_px"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's size inside a menu"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
+
+["menu.separator(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no separator's margin; the room under the line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::separator paints the line in its margin (the 0.8.3 spec's E3); egui's Separator centres its line and shrinks both ends alike"
+
+["menu.separator(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no separator's margin; the line's inset at the left end"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::separator (the 0.8.3 spec's E3)"
+
+["menu.separator(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no separator's margin; the line's inset at the right end"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::separator (the 0.8.3 spec's E3)"
+
+["menu.separator(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no separator's margin; the room above the line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::separator (the 0.8.3 spec's E3)"
+
+["menu.separator(NONE).min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no separator's width; the line's height"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::separator (the 0.8.3 spec's E3); egui's Separator strokes widgets.noninteractive.bg_stroke"
+
 ["menu.separator(NONE).fill"]
 leaf    = "menu.separator_color"
 verdict = "scoped"
@@ -1036,6 +1120,60 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no shortcut colour; egui's Button::shortcut_text draws its text weak (egui-0.37.0/src/widgets/button.rs:253-260), and egui holds one weak colour for a style, so the hovered, pressed and disabled shortcut colours are not mapped, and inside the menu's scope other weak text (RichText::weak(), a text field's hint) takes the colour too; an application gets it where it applies the connector's menu role (mapping::build, style::roles::menu)"
 sinks   = [{ path = "visuals.weak_text_color", scope = "menu" }]
 probe   = "#ff000080"
+
+["menu.shortcut(DISABLED).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: a disabled item's shortcut colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item (the 0.8.3 spec's E3); egui holds one weak colour, visuals.weak_text_color"
+
+["menu.shortcut(HOVER).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: a hovered item's shortcut colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item (the 0.8.3 spec's E3); egui holds one weak colour, visuals.weak_text_color"
+
+["menu.shortcut(PRESSED).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: a pressed item's shortcut colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item (the 0.8.3 spec's E3); egui holds one weak colour, visuals.weak_text_color"
+
+["menu.submenu_arrow(DISABLED).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu arrow; a disabled item's arrow colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui's SubMenuButton fills its triangle in the text colour"
+
+["menu.submenu_arrow(NONE).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu arrow; the arrow's colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu draws marks.arrow turned to the trailing side (the 0.8.3 spec's E3); egui's SubMenuButton fills its triangle in the text colour"
+
+["menu.submenu_arrow(NONE).size"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu arrow; the arrow's square"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui's SubMenuButton sizes its triangle by spacing.icon_width"
+
+["menu.submenu_arrow(NONE).stroke_width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu arrow; the arrow's pen"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui's SubMenuButton fills a triangle"
+
+["menu.submenu_arrow(PRESSED).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu arrow; a pressed item's arrow colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3)"
+
+["menu.submenu_offset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu offset; the submenu's panel from its menu's edge and from the top of its item"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu: MenuConfig::submenu_gap, and the response it hands egui's SubMenu::show moved by the difference from egui's own lift (the 0.8.3 spec's E3)"
 
 ["menu_bar.bar(NONE).fill"]
 leaf    = "toolbar.background_color"
