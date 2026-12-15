@@ -1,0 +1,488 @@
+//! Marks (spec I13): a check mark, a half-checked box's mark or an arrow,
+//! written as a small SVG from the theme's points (`marks`) and drawn by
+//! `svg::Renderer::draw_svg`, sharp at every scale on both renderers;
+//! [`mark`], [`expander_arrow`], and the number input's arrows
+//! ([`number_arrows`], feature `iced_aw`).
+
+use std::fmt::Write as _;
+
+use iced_core::layout::{self, Layout};
+use iced_core::svg::{self, Svg};
+use iced_core::widget::Tree;
+use iced_core::{
+    Color, Element, Length, Pixels, Point, Rectangle, Size, Theme, Widget, alignment, mouse,
+    renderer, text,
+};
+use native_theme::{IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState};
+
+use crate::{Mapped, Unmapped, to_color};
+
+/// Which way a mark is turned. A shape is stated pointing down, as
+/// `marks.arrow` is; a check mark and a half-checked mark are drawn
+/// [`Turn::Down`], as stated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Turn {
+    /// As stated.
+    Down,
+    /// Turned half round.
+    Up,
+    /// Turned a quarter, pointing left.
+    Left,
+    /// The left one mirrored, pointing right.
+    Right,
+}
+
+impl Turn {
+    /// `[x, y]` of the unit square, y down, turned.
+    fn point(self, [x, y]: [f32; 2]) -> [f32; 2] {
+        match self {
+            Self::Down => [x, y],
+            Self::Up => [1.0 - x, 1.0 - y],
+            Self::Left => [1.0 - y, x],
+            Self::Right => [y, x],
+        }
+    }
+
+    /// The box `[left, top, width, height]` of the unit square, turned.
+    fn rect(self, [left, top, width, height]: [f32; 4]) -> [f32; 4] {
+        match self {
+            Self::Down => [left, top, width, height],
+            Self::Up => [1.0 - left - width, 1.0 - top - height, width, height],
+            Self::Left => [1.0 - top - height, left, height, width],
+            Self::Right => [top, left, height, width],
+        }
+    }
+}
+
+/// Why a shape is not written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Unwritten {
+    /// The size, or a line's stroke width, is missing, not finite or not
+    /// above 0.
+    Values,
+    /// A shape this version does not know.
+    Shape,
+}
+
+/// Whether `v` is a length a mark is drawn at: finite and above 0.
+fn length(v: f32) -> bool {
+    v.is_finite() && v > 0.0
+}
+
+/// The SVG of `shape` `size` logical pixels square, its lines `stroke`
+/// wide, turned by `turn`: `viewBox` the size, its `width` and `height` the
+/// size rounded to a whole number of at least 1 (the renderers scale the
+/// tree from a whole size); a line a `polyline` with no fill, its ends
+/// round where `round_ends` and else square, its corners mitred; a box a
+/// filled `rect` with the shape's corner radius. A line of fewer than two
+/// finite points and a box not finite or of no area are left out.
+pub(crate) fn svg_of(
+    shape: &MarkShape,
+    size: f32,
+    stroke: Option<f32>,
+    turn: Turn,
+) -> Result<String, Unwritten> {
+    if !length(size) {
+        return Err(Unwritten::Values);
+    }
+    let whole = size.round().max(1.0);
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{whole}\" height=\"{whole}\" \
+         viewBox=\"0 0 {size} {size}\">"
+    );
+    match shape {
+        MarkShape::Lines { lines, round_ends } => {
+            let Some(width) = stroke.filter(|w| length(*w)) else {
+                return Err(Unwritten::Values);
+            };
+            let cap = if *round_ends { "round" } else { "square" };
+            for line in lines.iter() {
+                let points: Vec<[f32; 2]> = line
+                    .iter()
+                    .filter(|p| p.iter().all(|v| v.is_finite()))
+                    .map(|p| turn.point(*p))
+                    .collect();
+                if points.len() < 2 {
+                    continue;
+                }
+                let mut list = String::new();
+                for [x, y] in points {
+                    let _ = write!(list, "{},{} ", x * size, y * size);
+                }
+                let _ = write!(
+                    out,
+                    "<polyline fill=\"none\" stroke=\"#000\" stroke-width=\"{width}\" \
+                     stroke-linecap=\"{cap}\" stroke-linejoin=\"miter\" points=\"{}\"/>",
+                    list.trim_end()
+                );
+            }
+        }
+        MarkShape::Boxes {
+            boxes,
+            corner_radius,
+        } => {
+            let radius = if corner_radius.is_finite() {
+                corner_radius.max(0.0) * size
+            } else {
+                0.0
+            };
+            for &b in boxes.iter() {
+                let [_, _, width, height] = b;
+                if !b.iter().all(|v| v.is_finite()) || !(length(width) && length(height)) {
+                    continue;
+                }
+                let [x, y, w, h] = turn.rect(b).map(|v| v * size);
+                let _ = write!(
+                    out,
+                    "<rect fill=\"#000\" x=\"{x}\" y=\"{y}\" width=\"{w}\" height=\"{h}\" \
+                     rx=\"{radius}\" ry=\"{radius}\"/>"
+                );
+            }
+        }
+        _ => return Err(Unwritten::Shape),
+    }
+    out.push_str("</svg>");
+    Ok(out)
+}
+
+/// A mark written once: its handle and its size in logical pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Written {
+    pub(crate) handle: svg::Handle,
+    pub(crate) size: f32,
+}
+
+impl Written {
+    /// `shape` at `style`'s size and stroke width, turned by `turn`;
+    /// [`Unwritten`] where the style states no size, a line no stroke
+    /// width, or the shape is one this version does not know.
+    pub(crate) fn of(shape: &MarkShape, style: &IconStyle, turn: Turn) -> Result<Self, Unwritten> {
+        if !style.stated.contains(IconStated::SIZE) {
+            return Err(Unwritten::Values);
+        }
+        let stroke = if style.stated.contains(IconStated::STROKE_WIDTH) {
+            style.stroke_width
+        } else {
+            None
+        };
+        Self::at(shape, style.size, stroke, turn)
+    }
+
+    /// `shape` `size` square, its lines `stroke` wide, turned by `turn`.
+    pub(crate) fn at(
+        shape: &MarkShape,
+        size: f32,
+        stroke: Option<f32>,
+        turn: Turn,
+    ) -> Result<Self, Unwritten> {
+        let svg = svg_of(shape, size, stroke, turn)?;
+        Ok(Self {
+            handle: svg::Handle::from_memory(svg.into_bytes()),
+            size,
+        })
+    }
+
+    /// The mark drawn centred on `centre` in `color` at `opacity` (the
+    /// svg's own where `None`), on whole physical pixels at the scale the
+    /// part painter draws at ([`crate::scale::current`]): its side rounded
+    /// to whole pixels, then centred, so that both renderers place it
+    /// alike and a line a pixel wide stays sharp. Both renderers drop
+    /// `Svg::color`'s alpha (iced_wgpu 0.14.0 `src/image/vector.rs`,
+    /// iced_tiny_skia 0.14.1 `src/vector.rs`), so a translucent colour's
+    /// alpha goes into the opacity.
+    pub(crate) fn draw<Renderer: svg::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        centre: Point,
+        color: Color,
+        opacity: Option<f32>,
+        clip: Rectangle,
+    ) {
+        let scale = crate::scale::current();
+        let side = (self.size * scale).round().max(1.0);
+        let at = |c: f32| (c * scale - side / 2.0).round() / scale;
+        let bounds = Rectangle {
+            x: at(centre.x),
+            y: at(centre.y),
+            width: side / scale,
+            height: side / scale,
+        };
+        let own = Svg::new(self.handle.clone());
+        let opacity = opacity.unwrap_or(own.opacity);
+        let svg = own
+            .color(Color { a: 1.0, ..color })
+            .opacity(opacity * color.a.clamp(0.0, 1.0));
+        if let Some(clip) = clip.intersection(&bounds) {
+            renderer.draw_svg(svg, bounds, clip);
+        }
+    }
+}
+
+/// What a mark is painted in: its style's colour where stated, else the
+/// text colour handed down; its style's opacity where stated.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MarkPaint {
+    pub(crate) color: Option<Color>,
+    pub(crate) opacity: Option<f32>,
+}
+
+impl MarkPaint {
+    /// `style`'s colour and opacity where it states them.
+    pub(crate) fn of(style: &IconStyle) -> Self {
+        Self {
+            color: style
+                .stated
+                .contains(IconStated::COLOR)
+                .then(|| to_color(style.color)),
+            opacity: style
+                .stated
+                .contains(IconStated::OPACITY)
+                .then_some(style.opacity),
+        }
+    }
+}
+
+/// A written mark laid out at its size.
+struct MarkLeaf {
+    mark: Written,
+    paint: MarkPaint,
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for MarkLeaf
+where
+    Renderer: svg::Renderer,
+{
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        _renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let size = Size::new(self.mark.size, self.mark.size);
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, size))
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        self.mark.draw(
+            renderer,
+            layout.bounds().center(),
+            self.paint.color.unwrap_or(style.text_color),
+            self.paint.opacity,
+            *viewport,
+        );
+    }
+}
+
+/// `shape` drawn in `style`: as large as its size, its lines as wide as its
+/// stroke width, turned by `turn` from the shape, which points down; in its
+/// colour where the style states one, else in the text colour its
+/// surroundings hand down (`renderer::Style::text_color`), at its opacity
+/// where stated. It is an SVG written once, here, from the shape's points
+/// (`round_ends` the line cap `round`, else `square`, which reaches half
+/// the stroke beyond the last point; corners mitred; `Boxes` filled
+/// rectangles), placed on whole physical pixels of the scale the part
+/// painter draws at ([`crate::window_scale`]). A line of fewer than two
+/// points, and a point or a box that is not finite, is left out.
+///
+/// `home` names the style's part, as [`crate::widgets::part_box`]'s does
+/// (`"expander.arrow(NONE)"`).
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// svgs (iced's `svg` feature).
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the style states no size, or for
+/// lines no stroke width, or either is not finite or not above 0; at
+/// `marks` for a shape this version does not know. The spec names no
+/// default for any of them.
+pub fn mark<'a, Message, Renderer>(
+    shape: &MarkShape,
+    style: &IconStyle,
+    home: &'static str,
+    turn: Turn,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Renderer: svg::Renderer + 'a,
+{
+    let mark = Written::of(shape, style, turn).map_err(|unwritten| match unwritten {
+        Unwritten::Values => Unmapped(home),
+        Unwritten::Shape => Unmapped("marks"),
+    })?;
+    Ok(Element::new(MarkLeaf {
+        mark,
+        paint: MarkPaint::of(style),
+    }))
+}
+
+/// The renderer's own chevron for `turn`, of its icon font, at `size`
+/// where stated, else the renderer's default text size, as iced's pick
+/// list sizes its handle.
+struct Chevron {
+    turn: Turn,
+    size: Option<f32>,
+    color: Option<Color>,
+}
+
+impl Chevron {
+    fn code_point<Renderer: text::Renderer>(&self) -> char {
+        match self.turn {
+            Turn::Down => Renderer::SCROLL_DOWN_ICON,
+            Turn::Up => Renderer::SCROLL_UP_ICON,
+            Turn::Left => Renderer::SCROLL_LEFT_ICON,
+            Turn::Right => Renderer::SCROLL_RIGHT_ICON,
+        }
+    }
+
+    fn side<Renderer: text::Renderer>(&self, renderer: &Renderer) -> f32 {
+        self.size.unwrap_or(renderer.default_size().0)
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for Chevron
+where
+    Renderer: text::Renderer,
+{
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let side = self.side(renderer);
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, Size::new(side, side)))
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        renderer.fill_text(
+            text::Text {
+                content: self.code_point::<Renderer>().to_string(),
+                bounds: bounds.size(),
+                size: Pixels(self.side(renderer)),
+                line_height: text::LineHeight::default(),
+                font: Renderer::ICON_FONT,
+                align_x: text::Alignment::Center,
+                align_y: alignment::Vertical::Center,
+                shaping: text::Shaping::Basic,
+                wrapping: text::Wrapping::None,
+            },
+            bounds.center(),
+            self.color.unwrap_or(style.text_color),
+            *viewport,
+        );
+    }
+}
+
+/// The way an expander's arrow points: on the leading side right while
+/// collapsed and down while expanded; on the trailing side down while
+/// collapsed and up while expanded (`expander.arrow_side`; leading where
+/// unstated; docs/platform-facts.md §2.27).
+pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
+    let trailing = r.expander.arrow_side == Some(native_theme::ArrowSide::Trailing);
+    match (trailing, expanded) {
+        (false, false) => Turn::Right,
+        (false, true) | (true, false) => Turn::Down,
+        (true, true) => Turn::Up,
+    }
+}
+
+/// An expander's disclosure arrow, for the header a consumer draws in
+/// [`crate::styles::expander`]: `marks.arrow` in `expander.arrow`'s size,
+/// stroke and colour ([`mark`]), `expander.arrow(HOVER)` where `hovered`,
+/// turned by `expander.arrow_side` ([`Turn`]: leading, right collapsed and
+/// down expanded; trailing, down collapsed and up expanded). Its colour,
+/// where the arrow states none, is the text colour handed down, inside the
+/// header the title's.
+///
+/// Where `marks.arrow` is unstated, or [`mark`] cannot draw it, the arrow
+/// is the renderer's own chevron for the turn (the icon font's
+/// `SCROLL_RIGHT_ICON`, `SCROLL_DOWN_ICON`, `SCROLL_UP_ICON`), at the
+/// arrow's size where stated, else the renderer's default text size.
+///
+/// iced's button tells its content no status, so the application says
+/// whether the pointer is over the header (`mouse_area`'s `on_enter` and
+/// `on_exit` round it):
+///
+/// ```rust,ignore
+/// mouse_area(button(row![expander_arrow(r, expanded, hovered)?, text(title)]).style(header))
+///     .on_enter(Message::HeaderHovered(true))
+///     .on_exit(Message::HeaderHovered(false))
+/// ```
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// svgs (iced's `svg` feature).
+///
+/// # Errors
+///
+/// None in this version: a shape or a value the arrow cannot be drawn in
+/// leaves the renderer's chevron.
+pub fn expander_arrow<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    expanded: bool,
+    hovered: bool,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Renderer: text::Renderer + svg::Renderer + 'a,
+{
+    let state = if hovered {
+        WidgetState::HOVER
+    } else {
+        WidgetState::NONE
+    };
+    let style = r.expander.arrow(state);
+    let turn = expander_turn(r, expanded);
+    if let Some(shape) = &r.marks.arrow
+        && let Ok(mark) = Written::of(shape, &style, turn)
+    {
+        return Ok(Element::new(MarkLeaf {
+            mark,
+            paint: MarkPaint::of(&style),
+        }));
+    }
+    Ok(Element::new(Chevron {
+        turn,
+        size: style
+            .stated
+            .contains(IconStated::SIZE)
+            .then_some(style.size)
+            .filter(|size| length(*size)),
+        color: MarkPaint::of(&style).color,
+    }))
+}
+
+#[cfg(feature = "iced_aw")]
+mod number;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use number::StepColors;
+#[cfg(feature = "iced_aw")]
+pub use number::number_arrows;
+
+#[cfg(test)]
+mod tests;

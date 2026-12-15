@@ -149,6 +149,17 @@ impl Look {
         }
     }
 
+    /// The fill; `None` where the part states none.
+    pub(crate) fn fill(&self) -> Option<Color> {
+        self.fill
+    }
+
+    /// The top left corner's radius.
+    pub(crate) fn radius(&self) -> f32 {
+        let [top_left, ..] = self.radii;
+        top_left
+    }
+
     /// This look faded by `opacity` as one with the widget it is part of
     /// over `backdrop`, the opaque colour under the widget: the fill mixed
     /// towards the backdrop, the stroke over that fill and then mixed, each

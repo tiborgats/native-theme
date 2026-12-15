@@ -14,6 +14,8 @@ use crate::{Mapped, fill_of};
 
 mod blink;
 mod button;
+mod checkbox;
+mod mark;
 mod slider;
 mod text_area;
 mod text_field;
@@ -25,6 +27,14 @@ pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use button::button_look;
 pub use button::{Button, ButtonKind, Icon, text_icon};
+pub use checkbox::{Checkbox, Checked, Radio};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use checkbox::{Control, toggle_look};
+#[cfg(feature = "iced_aw")]
+pub use mark::number_arrows;
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use mark::{MarkPaint, StepColors};
+pub use mark::{Turn, expander_arrow, mark};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
@@ -32,6 +42,7 @@ pub use text_area::TextArea;
 pub use text_field::TextField;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use text_field::text_look;
+pub(crate) use text_field::{state_mut, state_of};
 
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest:
 /// `splitter.handle(NONE).fill`, none where the theme leaves it unstated.

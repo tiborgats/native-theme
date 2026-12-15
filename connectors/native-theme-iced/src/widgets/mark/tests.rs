@@ -1,0 +1,433 @@
+use std::sync::Arc;
+
+use super::*;
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+use crate::widgets::window_scale;
+
+/// The numbers of attribute `name` of each element of `svg` whose tag is
+/// `tag`, in order.
+fn attributes(svg: &str, tag: &str, name: &str) -> Vec<String> {
+    svg.split(&format!("<{tag} "))
+        .skip(1)
+        .filter_map(|element| {
+            let (_, rest) = element.split_once(&format!(" {name}=\""))?;
+            let (value, _) = rest.split_once('"')?;
+            Some(value.to_owned())
+        })
+        .collect()
+}
+
+/// A polyline's points, as numbers.
+fn points(list: &str) -> Vec<[f32; 2]> {
+    list.split(' ')
+        .filter_map(|pair| {
+            let (x, y) = pair.split_once(',')?;
+            Some([x.parse().ok()?, y.parse().ok()?])
+        })
+        .collect()
+}
+
+fn close(a: &[[f32; 2]], b: &[[f32; 2]]) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|([ax, ay], [bx, by])| (ax - bx).abs() < 1e-4 && (ay - by).abs() < 1e-4)
+}
+
+/// Breeze's three marks as the preset states them (kde-more.md K36, K37,
+/// K42): the check mark through (4, 8), (7, 11), (12.5, 5.5) of 16, square
+/// ends, mitred, 2 wide; the half-checked mark three 2 by 2 squares at
+/// x 3, 7 and 11, y 7; the arrow through (0.5, 3.5), (5, 8), (9.5, 3.5) of
+/// 10, 1 wide, turned right, up and left as the row states.
+#[test]
+fn mark_svg_holds_the_points() -> TestResult {
+    let r = kde();
+    let check = r
+        .marks
+        .check
+        .as_ref()
+        .ok_or("kde-breeze states a check mark")?;
+    let svg = svg_of(check, 16.0, Some(2.0), Turn::Down).map_err(|e| format!("{e:?}"))?;
+    let lines = attributes(&svg, "polyline", "points");
+    let [line] = lines.as_slice() else {
+        return Err(format!("one line: {svg}").into());
+    };
+    assert!(close(
+        &points(line),
+        &[[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]]
+    ));
+    assert_eq!(attributes(&svg, "polyline", "stroke-width"), ["2"]);
+    assert_eq!(attributes(&svg, "polyline", "stroke-linecap"), ["square"]);
+    assert_eq!(attributes(&svg, "polyline", "stroke-linejoin"), ["miter"]);
+    assert!(svg.contains("width=\"16\" height=\"16\" viewBox=\"0 0 16 16\""));
+
+    let mixed = r
+        .marks
+        .mixed
+        .as_ref()
+        .ok_or("kde-breeze states a mixed mark")?;
+    let svg = svg_of(mixed, 16.0, None, Turn::Down).map_err(|e| format!("{e:?}"))?;
+    let xs: Vec<f32> = attributes(&svg, "rect", "x")
+        .iter()
+        .filter_map(|x| x.parse().ok())
+        .collect();
+    assert_eq!(xs, [3.0, 7.0, 11.0]);
+    for (name, want) in [("y", 7.0), ("width", 2.0), ("height", 2.0), ("rx", 0.0)] {
+        let values: Vec<f32> = attributes(&svg, "rect", name)
+            .iter()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        assert_eq!(values, [want; 3], "{name}");
+    }
+
+    let arrow = r.marks.arrow.as_ref().ok_or("kde-breeze states an arrow")?;
+    for (turn, want) in [
+        (Turn::Down, [[0.5, 3.5], [5.0, 8.0], [9.5, 3.5]]),
+        (Turn::Right, [[3.5, 0.5], [8.0, 5.0], [3.5, 9.5]]),
+        (Turn::Up, [[9.5, 6.5], [5.0, 2.0], [0.5, 6.5]]),
+        (Turn::Left, [[6.5, 0.5], [2.0, 5.0], [6.5, 9.5]]),
+    ] {
+        let svg = svg_of(arrow, 10.0, Some(1.0), turn).map_err(|e| format!("{e:?}"))?;
+        let lines = attributes(&svg, "polyline", "points");
+        let [line] = lines.as_slice() else {
+            return Err(format!("one line: {svg}").into());
+        };
+        assert!(close(&points(line), &want), "{turn:?}: {line}");
+        assert_eq!(attributes(&svg, "polyline", "stroke-width"), ["1"]);
+    }
+    Ok(())
+}
+
+/// No size, no stroke width for lines, a line of one point, a point that
+/// is not finite: the shape is refused or the line left out.
+#[test]
+fn a_mark_without_its_values_is_not_written() {
+    let line = |points: Vec<[f32; 2]>| MarkShape::Lines {
+        lines: Arc::from([Arc::from(points)]),
+        round_ends: true,
+    };
+    let two = line(vec![[0.0, 0.0], [1.0, 1.0]]);
+    assert_eq!(
+        svg_of(&two, 0.0, Some(1.0), Turn::Down),
+        Err(Unwritten::Values)
+    );
+    assert_eq!(
+        svg_of(&two, f32::NAN, Some(1.0), Turn::Down),
+        Err(Unwritten::Values)
+    );
+    assert_eq!(svg_of(&two, 10.0, None, Turn::Down), Err(Unwritten::Values));
+    assert_eq!(
+        svg_of(&two, 10.0, Some(-1.0), Turn::Down),
+        Err(Unwritten::Values)
+    );
+    let one = line(vec![[0.0, 0.0], [f32::NAN, 1.0]]);
+    let svg = svg_of(&one, 10.0, Some(1.0), Turn::Down);
+    assert!(svg.is_ok_and(|svg| !svg.contains("polyline")));
+    let svg = svg_of(&two, 10.0, Some(1.0), Turn::Down);
+    assert!(svg.is_ok_and(|svg| svg.contains("stroke-linecap=\"round\"")));
+}
+
+/// `mark` names its home where the style states no size, and `marks`
+/// for nothing else; a stated style draws.
+#[test]
+fn mark_reports_a_missing_size_at_its_home() {
+    let r = kde();
+    let Some(arrow) = r.marks.arrow.as_ref() else {
+        return;
+    };
+    let no_size = IconStyle::default();
+    let home = "expander.arrow(NONE)";
+    assert_eq!(
+        mark::<(), iced::Renderer>(arrow, &no_size, home, Turn::Down).err(),
+        Some(Unmapped(home))
+    );
+    let style = r.expander.arrow(WidgetState::NONE);
+    assert!(mark::<(), iced::Renderer>(arrow, &style, home, Turn::Down).is_ok());
+}
+
+/// The shortest distance from `p` to the segment `a`-`b`.
+fn to_segment([px, py]: [f32; 2], [ax, ay]: [f32; 2], [bx, by]: [f32; 2]) -> f32 {
+    let (dx, dy) = (bx - ax, by - ay);
+    let length = dx * dx + dy * dy;
+    let t = if length > 0.0 {
+        (((px - ax) * dx + (py - ay) * dy) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let (x, y) = (ax + t * dx - px, ay + t * dy - py);
+    (x * x + y * y).sqrt()
+}
+
+/// Whether the pixel whose centre is `p` lies wholly inside the band a
+/// segment `a`-`b` strokes `half` to each side, reaching `[before, after]`
+/// beyond its ends (a square cap reaches half the stroke; a join, none):
+/// its centre that far inside every edge that a pixel's half reaches
+/// across it.
+fn in_band(
+    [px, py]: [f32; 2],
+    [ax, ay]: [f32; 2],
+    [bx, by]: [f32; 2],
+    half: f32,
+    [before, after]: [f32; 2],
+) -> bool {
+    let (dx, dy) = (bx - ax, by - ay);
+    let length = (dx * dx + dy * dy).sqrt();
+    if length <= 0.0 {
+        return false;
+    }
+    let (ux, uy) = (dx / length, dy / length);
+    let margin = 0.5 * (ux.abs() + uy.abs());
+    let along = (px - ax) * ux + (py - ay) * uy;
+    let across = ((px - ax) * uy - (py - ay) * ux).abs();
+    across <= half - margin && along >= -before + margin && along <= length + after - margin
+}
+
+const PAD: f32 = 8.0;
+
+/// `style`'s mark of `shape` drawn black on white at `scale`, `PAD` in from
+/// the window's corner: the shot and the window.
+fn drawn(
+    shape: &MarkShape,
+    style: &IconStyle,
+    turn: Turn,
+    scale: f32,
+) -> Result<(Vec<u8>, Window<'static>), Box<dyn std::error::Error>> {
+    let leaf: El<'static> = mark(shape, style, "test", turn)?;
+    let element = window_scale(Some(scale), iced_widget::container(leaf).padding(PAD));
+    let side = style.size + 2.0 * PAD;
+    let mut window = Window::new(element, Size::new(side, side))?;
+    let shot = window.shot(scale);
+    Ok((shot, window))
+}
+
+/// A black style `size` square, lines `stroke` wide.
+fn black(size: f32, stroke: f32) -> IconStyle {
+    let mut style = IconStyle::default();
+    style.size = size;
+    style.color = native_theme::Color::new(0.0, 0.0, 0.0, 1.0);
+    style.stroke_width = Some(stroke);
+    style.stated = IconStated::SIZE | IconStated::COLOR | IconStated::STROKE_WIDTH;
+    style
+}
+
+/// The check mark, the arrow turned each way and the half-checked squares
+/// at scale 1 and 2, on tiny-skia: every pixel wholly inside a line's band
+/// (its square caps included) is at full colour, and every pixel wholly
+/// beyond what a mitred corner reaches is clear; inside each square less
+/// half a pixel full, outside it plus half a pixel clear. A line one pixel
+/// wide along the pixels' diagonal holds no whole pixel: there, the
+/// pixels it is drawn on are more than half covered.
+#[test]
+fn mark_pixels_follow_the_points() -> TestResult {
+    let r = kde();
+    let check = r.marks.check.clone().ok_or("no check mark")?;
+    let arrow = r.marks.arrow.clone().ok_or("no arrow")?;
+    let mixed = r.marks.mixed.clone().ok_or("no mixed mark")?;
+    let mut cases = vec![(check, black(16.0, 2.0), Turn::Down)];
+    for turn in [Turn::Down, Turn::Up, Turn::Left, Turn::Right] {
+        cases.push((arrow.clone(), black(10.0, 1.0), turn));
+    }
+    cases.push((mixed, black(16.0, 2.0), Turn::Down));
+    for scale in [1.0_f32, 2.0] {
+        for (shape, style, turn) in &cases {
+            let (shot, window) = drawn(shape, style, *turn, scale)?;
+            let side = style.size * scale;
+            let origin = PAD * scale;
+            let at = |[x, y]: [f32; 2]| [origin + x * side, origin + y * side];
+            let width = (window.size.width * scale) as u32;
+            let mut full = 0;
+            let mut drawn = 0;
+            for py in 0..width {
+                for px in 0..width {
+                    let Some(pixel) = window.pixel(&shot, scale, px, py) else {
+                        continue;
+                    };
+                    let centre = [px as f32 + 0.5, py as f32 + 0.5];
+                    if pixel.iter().all(|c| *c < 128) {
+                        drawn += 1;
+                    }
+                    let dark = pixel.iter().all(|c| *c <= 3);
+                    let clear = pixel.iter().all(|c| *c >= 252);
+                    let (inside, outside) = match shape {
+                        MarkShape::Lines { lines, .. } => {
+                            let half = style.stroke_width.unwrap_or_default() * scale / 2.0;
+                            let mut inside = false;
+                            let mut reach = f32::INFINITY;
+                            for line in lines.iter() {
+                                let turned: Vec<[f32; 2]> =
+                                    line.iter().map(|p| at(turn.point(*p))).collect();
+                                let last = turned.len().saturating_sub(2);
+                                for (i, pair) in turned.windows(2).enumerate() {
+                                    if let [a, b] = pair {
+                                        let ends = [
+                                            if i == 0 { half } else { 0.0 },
+                                            if i == last { half } else { 0.0 },
+                                        ];
+                                        inside |= in_band(centre, *a, *b, half, ends);
+                                    }
+                                }
+                                for pair in turned.windows(2) {
+                                    if let [a, b] = pair {
+                                        reach = reach.min(to_segment(centre, *a, *b));
+                                    }
+                                }
+                            }
+                            // A mitred corner of 90 degrees reaches half the
+                            // stroke times the square root of 2 from its point,
+                            // as a square cap's corner does from the line's end;
+                            // a pixel's corner, half the square root of 2 from
+                            // its centre.
+                            let root = std::f32::consts::SQRT_2;
+                            (inside, reach > (half + 0.5) * root)
+                        }
+                        MarkShape::Boxes { boxes, .. } => {
+                            let mut inside = false;
+                            let mut outside = true;
+                            for b in boxes.iter() {
+                                let [x, y, w, h] = turn.rect(*b);
+                                let [left, top] = at([x, y]);
+                                let [right, bottom] = at([x + w, y + h]);
+                                let [cx, cy] = centre;
+                                inside |= cx >= left + 0.5
+                                    && cx <= right - 0.5
+                                    && cy >= top + 0.5
+                                    && cy <= bottom - 0.5;
+                                outside &= cx < left - 0.5
+                                    || cx > right + 0.5
+                                    || cy < top - 0.5
+                                    || cy > bottom + 0.5;
+                            }
+                            (inside, outside)
+                        }
+                        _ => (false, false),
+                    };
+                    if inside {
+                        full += 1;
+                        assert!(dark, "{turn:?} at {scale}: ({px}, {py}) {pixel:?}");
+                    }
+                    if outside {
+                        assert!(clear, "{turn:?} at {scale}: ({px}, {py}) {pixel:?}");
+                    }
+                }
+            }
+            // A line one pixel wide across the pixels' diagonal holds no
+            // whole pixel; its pixels are more than half covered.
+            assert!(drawn > 0, "{turn:?} at {scale}: nothing drawn");
+            let thin = matches!(shape, MarkShape::Lines { .. })
+                && style.stroke_width.unwrap_or_default() * scale < 2.0;
+            assert!(full > 0 || thin, "{turn:?} at {scale}: no pixel inside");
+        }
+    }
+    Ok(())
+}
+
+/// The expander's arrow turns by its side and state: leading, right
+/// collapsed and down expanded; trailing, down and up.
+#[test]
+fn expander_arrow_turns_by_side_and_state() {
+    let mut r = kde();
+    r.expander.arrow_side = Some(native_theme::ArrowSide::Leading);
+    assert_eq!(expander_turn(&r, false), Turn::Right);
+    assert_eq!(expander_turn(&r, true), Turn::Down);
+    r.expander.arrow_side = None;
+    assert_eq!(expander_turn(&r, false), Turn::Right);
+    r.expander.arrow_side = Some(native_theme::ArrowSide::Trailing);
+    assert_eq!(expander_turn(&r, false), Turn::Down);
+    assert_eq!(expander_turn(&r, true), Turn::Up);
+}
+
+/// The colours the expander's arrow is drawn in at rest and hovered: the
+/// arrow's own (kde-breeze, kde.md D9), and the colour handed down where
+/// the arrow states none; without `marks.arrow` the renderer's chevron.
+#[test]
+fn expander_arrow_draws_its_colour_or_the_one_handed_down() -> TestResult {
+    let r = kde();
+    let rest = r.expander.arrow(WidgetState::NONE);
+    let hover = r.expander.arrow(WidgetState::HOVER);
+    assert!(rest.stated.contains(IconStated::COLOR));
+    assert_ne!(
+        rest.color, hover.color,
+        "D9: the hovered arrow is the focus colour"
+    );
+    for (hovered, want) in [(false, rest.color), (true, hover.color)] {
+        let arrow: El<'static> = expander_arrow(&r, false, hovered)?;
+        let element = iced_widget::container(arrow).padding(PAD);
+        let side = rest.size + 2.0 * PAD;
+        let mut window = Window::new(element.into(), Size::new(side, side))?;
+        let shot = window.shot(1.0);
+        let want = to_color(want);
+        let want = [want.r, want.g, want.b].map(|c| (c * 255.0).round());
+        let found = (0..side as u32)
+            .flat_map(|y| (0..side as u32).map(move |x| (x, y)))
+            .filter_map(|(x, y)| window.pixel(&shot, 1.0, x, y))
+            .any(|pixel| {
+                pixel
+                    .iter()
+                    .zip(want)
+                    .all(|(got, want)| (f32::from(*got) - want).abs() <= 2.0)
+            });
+        assert!(found, "hovered {hovered}: no pixel in the arrow's colour");
+    }
+    let mut bare = kde();
+    bare.marks.arrow = None;
+    let arrow: El<'static> = expander_arrow(&bare, true, false)?;
+    let mut window = Window::new(arrow, Size::new(40.0, 40.0))?;
+    let shot = window.shot(1.0);
+    assert!(
+        shot.chunks(4).any(|p| p.iter().take(3).any(|c| *c < 200)),
+        "the renderer's chevron is drawn"
+    );
+    Ok(())
+}
+
+/// A number input's step buttons on kde-breeze: the letters drawn
+/// transparent, an arrow in each button, up in the first and down in the
+/// second, and the one that cannot step further in the disabled colour.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
+    use iced_aw::widget::NumberInput;
+
+    let r = kde();
+    let colors = number::StepColors::of(&r);
+    let enabled = colors.enabled.ok_or("kde-breeze states the field's text")?;
+    let disabled = colors
+        .disabled
+        .ok_or("kde-breeze states the disabled text")?;
+    assert!(number::step_arrows(&r).is_some(), "kde-breeze draws arrows");
+    // At its maximum the input cannot increase: up is disabled.
+    let input = NumberInput::new(&10_i32, 0..=10, |_| ()).padding(8.0);
+    let element: El<'static> = number_arrows(&r, input)?;
+    let mut window = Window::new(
+        iced_widget::container(element).padding(PAD).into(),
+        Size::new(240.0, 60.0),
+    )?;
+    let shot = window.shot(1.0);
+    let modifiers = Layout::new(&window.node)
+        .children()
+        .next()
+        .and_then(|input| input.children().nth(1))
+        .ok_or("no step buttons")?;
+    let mut buttons = modifiers.children();
+    let (up, down) = (
+        buttons.next().ok_or("no up")?.bounds(),
+        buttons.next().ok_or("no down")?.bounds(),
+    );
+    let has = |bounds: Rectangle, color: Color| {
+        let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round());
+        let a = color.a;
+        let want = want.map(|c| c * a + 255.0 * (1.0 - a));
+        (bounds.y as u32..(bounds.y + bounds.height) as u32)
+            .flat_map(|y| (bounds.x as u32..(bounds.x + bounds.width) as u32).map(move |x| (x, y)))
+            .filter_map(|(x, y)| window.pixel(&shot, 1.0, x, y))
+            .any(|pixel| {
+                pixel
+                    .iter()
+                    .zip(want)
+                    .all(|(got, want)| (f32::from(*got) - want).abs() <= 3.0)
+            })
+    };
+    assert!(has(up, disabled), "up, which cannot step, is disabled");
+    assert!(has(down, enabled), "down is enabled");
+    Ok(())
+}
