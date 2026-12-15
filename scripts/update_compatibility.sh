@@ -62,7 +62,7 @@ family_of() {
         # tools/vendored. The gpui-fast crates: GPUI Kit's GPUI Fast core and
         # its platform layer, which the connector's `gpui-fast` feature builds
         # on.
-        gpui) echo "gpui gpui-macros gpui_derive_refineable gpui_http_client gpui_platform gpui_platform_apple gpui_platform_linux gpui_platform_macos gpui_platform_windows gpui_refineable gpui_renderer_d3d11 gpui_renderer_wgpu gpui_scheduler gpui_shared_string gpui_sum_tree gpui_util gpui-base gpui-component gpui-fast gpui-fast-apple gpui-fast-d3d11 gpui-fast-ios gpui-fast-linux gpui-fast-macos gpui-fast-macros gpui-fast-platform gpui-fast-scheduler gpui-fast-web gpui-fast-wgpu gpui-fast-windows gpui-kit gpui-kit-assets" ;;
+        gpui) echo "gpui gpui-macros gpui-pre-macros gpui_derive_refineable gpui_http_client gpui_platform gpui_platform_apple gpui_platform_linux gpui_platform_macos gpui_platform_windows gpui_refineable gpui_renderer_d3d11 gpui_renderer_wgpu gpui_scheduler gpui_shared_string gpui_sum_tree gpui_util gpui-base gpui-component gpui-fast gpui-fast-apple gpui-fast-d3d11 gpui-fast-ios gpui-fast-linux gpui-fast-macos gpui-fast-macros gpui-fast-platform gpui-fast-scheduler gpui-fast-web gpui-fast-wgpu gpui-fast-windows gpui-kit gpui-kit-assets" ;;
         iced) echo "iced iced_aw iced_core iced_futures iced_test iced_widget" ;;
         egui) echo "ecolor eframe egui egui-wgpu egui-winit egui_extras egui_kittest emath epaint epaint_default_fonts kittest" ;;
         *) return 1 ;;

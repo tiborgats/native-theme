@@ -71,7 +71,7 @@ wt="$top/target/gpui-alone"
 wt_build=""
 
 remove_worktree() {
-    git -C "$top" worktree remove --force "$wt" >/dev/null 2>&1 || true
+    git -C "$top" worktree remove --force --force "$wt" >/dev/null 2>&1 || true
     rm -rf "$wt"
     git -C "$top" worktree prune
 }
