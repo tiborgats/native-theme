@@ -3318,6 +3318,14 @@ const FLAT_CHECKED_ALPHA: f32 = 0.125;
 /// K1.24).
 const FLAT_DEFAULT_ALPHA: f32 = 0.125;
 
+/// How far a palette's alternate row moves from its set's background
+/// towards the text: a rule of the palette mapping (S §3.3, backlog 5727 c),
+/// the share Breeze's own alternates have, the alternate's distance from the
+/// background as a share of the way to the text, per channel, in
+/// BreezeLight.colors and BreezeDark.colors at breeze v6.8.4
+/// (`tests/fixtures/kde/`): View 3.6 to 4.4 %, Window 4.1 to 5.9 %.
+const PALETTE_ALTERNATE_MIX: f64 = 0.04;
+
 /// How far a Qt Widgets menu's panel moves from `Window` towards `Base`:
 /// `frameBackgroundColor()`, `KColorUtils::mix(Window, Base,
 /// Metrics::Blend_Value)`, the `qreal` 0.3 (`drawPanelMenuPrimitive`,
@@ -3538,12 +3546,12 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
             window_bg: laid(c.window_background, by_palette),
             window_fg: laid(c.window_foreground, by_palette),
             window_fg_muted: laid(c.window_foreground_muted, by_palette),
-            window_alternate: laid(c.window_alternate, false),
+            window_alternate: laid(c.window_alternate, by_palette),
             window_focus: laid(c.window_decoration_focus, true),
             view_bg: laid(c.view_background, by_palette),
             view_fg: laid(c.view_foreground, by_palette),
-            button_bg: laid(c.button_background, false),
-            button_fg: laid(c.button_foreground, false),
+            button_bg: laid(c.button_background, by_palette),
+            button_fg: laid(c.button_foreground, by_palette),
             highlight: laid(c.selection_background, true),
             highlight_fg: laid(c.selection_foreground, true),
             focus: laid(c.accent, true),
@@ -3582,7 +3590,10 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
 /// DecorationHover from `accent`, the link and the four status colours of
 /// the View set; `[WM]` from the Header set and the text, as Plasma writes it
 /// for a scheme that states none; the border, every line drawn in
-/// `defaults.border.color`; the caret its own slot.
+/// `defaults.border.color`; the caret its own slot. The Button set is
+/// `surface_bg` with the text, and the View and the Window set's alternate
+/// backgrounds their background mixed [`PALETTE_ALTERNATE_MIX`] towards the
+/// text (S §3.3, backlog 5727 c).
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.window_background = p.window_bg;
     c.view_background = p.view_bg;
@@ -3612,6 +3623,10 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.success = p.success;
     c.info = p.info;
     c.caret = Some(p.caret);
+    c.button_background = p.surface_bg;
+    c.button_foreground = p.foreground;
+    c.list_alternate_row = mix(p.view_bg, p.foreground, PALETTE_ALTERNATE_MIX);
+    c.window_alternate = mix(p.window_bg, p.foreground, PALETTE_ALTERNATE_MIX);
 }
 
 /// The explicit accent `accent` laid over the settings in `c` (spec §8, "The

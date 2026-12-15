@@ -2206,7 +2206,8 @@ fn layered(scheme: SchemeColors, palette: Option<&Palette>, accent: Option<Color
 /// A colour of [`SchemeColors`] with its name.
 type Field = (&'static str, fn(&SchemeColors) -> Color);
 
-/// The colours no slot and no accent setting replaces.
+/// The colours no accent setting replaces; a palette replaces the Button set's and the alternate
+/// rows' among them, and keeps `shadow`, `find_highlight` and `scrollbar_track`.
 const KEPT: &[Field] = &[
     ("button_background", |c| c.button_background),
     ("button_foreground", |c| c.button_foreground),
@@ -2253,7 +2254,7 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
             "checkbox_disabled_checked",
             over(
                 translucent(disabled_window, BLEND_VALUE),
-                LIGHT.button_disabled_background,
+                disabled(p.surface_bg, p.surface_bg, background, &fx),
             ),
         ),
         ("groove", overlay(window, text, GROOVE_ALPHA)),
@@ -2584,10 +2585,96 @@ fn a_palette_replaces_the_settings_its_slots_name() {
     assert_eq!(c.focus_ring, focus_ring_of(p.selection_bg));
     assert_eq!(
         c.button_default,
-        mix(LIGHT.button_background, p.selection_bg, DEFAULT_BUTTON_MIX)
+        mix(p.surface_bg, p.selection_bg, DEFAULT_BUTTON_MIX)
     );
-    // The Button set and the colours the 0.7.2 reader never replaces stay.
-    assert_eq!(moved(&c, &LIGHT), Vec::<&str>::new());
+    // The colours the 0.7.2 reader never replaces stay; the Button set and the alternate rows
+    // move ([`a_palette_recolours_the_button_set_and_the_alternate_rows`]).
+    let by_the_button_set: Vec<&str> = moved(&c, &LIGHT);
+    assert!(
+        by_the_button_set
+            .iter()
+            .all(|name| !["shadow", "find_highlight", "scrollbar_track"].contains(name)),
+        "{by_the_button_set:?}"
+    );
+}
+
+/// S §3.3, backlog 5727 c: a palette's Button set is `surface_bg` with `foreground`, and the View
+/// and the Window set's alternate backgrounds are their background mixed 4 % towards
+/// `foreground` (a rule of the palette mapping, set on Breeze's own alternates); every colour
+/// derived from them follows.
+#[test]
+fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
+    let p = distinct_palette();
+    let c = layered(LIGHT, Some(&p), None);
+    let fx = BREEZE_DISABLED_EFFECTS;
+    let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
+    let (button, text) = (p.surface_bg, p.foreground);
+    for (name, got, want) in [
+        ("button background", c.button_background, button),
+        ("button text", c.button_foreground, text),
+        (
+            "View alternate",
+            c.list_alternate_row,
+            mix(p.view_bg, text, PALETTE_ALTERNATE_MIX),
+        ),
+        (
+            "Window alternate",
+            c.window_alternate,
+            mix(p.window_bg, text, PALETTE_ALTERNATE_MIX),
+        ),
+        (
+            "checked button",
+            c.button_checked,
+            mix(button, text, CHECKED_BUTTON_MIX),
+        ),
+        (
+            "button frame",
+            c.button_frame,
+            mix(button, text, LIGHT.frame_contrast),
+        ),
+        (
+            "disabled button",
+            c.button_disabled_background,
+            disabled(button, button, background, &fx),
+        ),
+        (
+            "disabled button text",
+            c.button_disabled_foreground,
+            disabled(text, button, foreground, &fx),
+        ),
+    ] {
+        assert_eq!(got, want, "{name}");
+    }
+    let mut moved_fields = moved(&c, &LIGHT);
+    moved_fields.sort_unstable();
+    assert_eq!(
+        moved_fields,
+        [
+            "button_background",
+            "button_checked",
+            "button_disabled_background",
+            "button_disabled_foreground",
+            "button_disabled_frame",
+            "button_foreground",
+            "button_frame",
+            "checkbox_pressed",
+            "combo_arrow",
+            "combo_arrow_disabled",
+            "list_alternate_row",
+            "segment_disabled_selected",
+            "switch_disabled_frame",
+            "switch_disabled_off",
+            "switch_frame",
+            "switch_off",
+            "toolbar_button_checked",
+            "window_alternate",
+        ]
+    );
+    // An accent alone moves none of them.
+    assert_eq!(
+        moved(&layered(LIGHT, None, Some(hex(0x8020c0))), &LIGHT),
+        Vec::<&str>::new()
+    );
 }
 
 /// A palette states the roles its slots name (spec §7), and the widgets of
