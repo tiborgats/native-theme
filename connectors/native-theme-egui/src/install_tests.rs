@@ -2374,6 +2374,26 @@ mod t6_fonts {
         Ok(())
     }
 
+    /// E2: the monospace text style is drawn in egui's monospace chain, which the atlas builds
+    /// from it, and the body in the proportional one, where no other text in the monospace face
+    /// made the atlas name it (kde-breeze's monospace face is Hack, which the plan holds).
+    #[test]
+    fn the_monospace_text_is_in_the_monospace_family() -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with("")?;
+        let (_, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        let typography = &themes[0].typography;
+        assert_eq!(&*typography.monospace.family, "Hack");
+        assert_eq!(
+            atlas.font_family(&typography.monospace),
+            FontFamily::Monospace
+        );
+        assert_eq!(
+            atlas.font_family(&typography.body),
+            FontFamily::Proportional
+        );
+        Ok(())
+    }
+
     /// E2: after the application resets egui's memory, which holds the provider's map in its
     /// data, an install hands its names to the provider egui asks: the menu's family still
     /// draws in its own face.
@@ -2521,8 +2541,12 @@ mod t6_fonts {
         Ok(())
     }
 
-    /// T6 (f), E2:a theme with no text style in another family, weight or slant than its chain's
-    /// face names nothing: the provider holds no name, and the fonts no `Name` family.
+    /// T6 (f), E2: a theme with no text style in another family, weight or slant than its chain's
+    /// face names nothing: the provider holds no name, and the fonts no `Name` family. kde-breeze
+    /// does state texts at 700 (`menu.section_label` among them) over its 400 body; with the
+    /// body's face alone in the plan, one without a `wght` axis, each selects the chain's own
+    /// head, which would draw it the same, and `fonts::name_faces` keeps such a text in the chain
+    /// (its weight noted) rather than naming it.
     #[test]
     fn an_installed_theme_without_other_families_registers_nothing_new() -> TestResult {
         let themes = breeze_with("")?;

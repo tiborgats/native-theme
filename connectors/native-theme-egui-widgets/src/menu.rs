@@ -1109,7 +1109,7 @@ fn apart<R>(
     r: Option<&ResolvedTheme>,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let Some(between) = r.and_then(|r| vertical_margin(&r.menu.item(WidgetState::NONE))) else {
+    let Some(between) = r.and_then(row_spacing) else {
         return add(ui);
     };
     let own = ui.spacing().item_spacing.y;
@@ -1117,6 +1117,15 @@ fn apart<R>(
     let out = add(ui);
     ui.spacing_mut().item_spacing.y = own;
     out
+}
+
+/// The room between two rows of a menu of the theme `r`, which [`Item`], [`separator`] and
+/// [`section`] put after their row: `menu.item(NONE).margin`'s top and bottom, where it states
+/// both; `None` otherwise, where the rows keep egui's `Spacing::item_spacing.y`. For an
+/// application's own rows in a menu, to stand as far apart as these.
+#[must_use]
+pub fn row_spacing(r: &ResolvedTheme) -> Option<f32> {
+    vertical_margin(&r.menu.item(WidgetState::NONE))
 }
 
 /// The room between two rows: `part`'s margin below and above, where it states both.

@@ -610,7 +610,10 @@ impl ThemeAtlas {
     /// `text` states its family, weight and slant, they are not the light theme's body's, and
     /// the atlas's font plan has a face of that family, the `FontFamily::Name` the atlas made
     /// of that face, with the body's chain after it for the glyphs it lacks; otherwise
-    /// `FontFamily::Proportional`, the body's face. The atlas names a family for each text
+    /// `FontFamily::Monospace` for a text in the light theme's `typography.monospace` face where
+    /// that is not the body's (egui's monospace chain is built from it), and
+    /// `FontFamily::Proportional`, the body's face, for any other. The atlas names a family for
+    /// each text
     /// style of its four themes this crate and `native-theme-egui-widgets` draw (a widget's
     /// label, a menu's heading, a window's title, the switch's label among them), so an
     /// application's own text in one of them can ask here too: `RichText::font(FontId::new(size,
@@ -621,8 +624,17 @@ impl ThemeAtlas {
     /// then drawn as boxes.
     #[must_use]
     pub fn font_family(&self, text: &native_theme::TextStyle) -> egui::FontFamily {
-        self.named(text)
-            .map_or(egui::FontFamily::Proportional, |named| named.family.clone())
+        if let Some(named) = self.named(text) {
+            return named.family.clone();
+        }
+        let key = |t: &native_theme::TextStyle| crate::mapping::face_request(t).map(|r| r.key());
+        let typography = &self.0.source(egui::Theme::Light).typography;
+        let mono = key(&typography.monospace);
+        if mono != key(&typography.body) && key(text).is_some_and(|k| Some(k) == mono) {
+            egui::FontFamily::Monospace
+        } else {
+            egui::FontFamily::Proportional
+        }
     }
 
     /// The family the atlas named for `text`, where it named one.

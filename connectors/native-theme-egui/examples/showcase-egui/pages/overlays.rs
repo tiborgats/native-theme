@@ -8,7 +8,7 @@ use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
 use native_theme_egui::{NativeThemeResponseExt as _, Role, RoleVariant, Surface};
-use native_theme_egui::{dialog_button_order, window_title_bar_font, window_title_bar_text_color};
+use native_theme_egui::{dialog_button_order, window_title_bar_text_color};
 use native_theme_egui_widgets::menu;
 
 use super::{DemoState, button_min_size, caption, inner_extent};
@@ -88,10 +88,8 @@ pub(crate) fn show(
     // `window.title(normal)`'s size and colour, each egui's own (`TextStyle::Heading`, the
     // window's text colour) where the theme states it not
     let mut title = egui::RichText::new("A window");
-    if let Some((r, font)) = r.and_then(|r| Some(r).zip(window_title_bar_font(r).ok())) {
-        let text = r.window.title(native_theme::WindowState::default());
-        let family = demo::atlas_family(ui, &text).unwrap_or(font.family);
-        title = title.font(egui::FontId::new(font.size, family));
+    if let Some(font) = r.and(atlas.window_title_bar_font(ui.ctx().theme()).ok()) {
+        title = title.font(font);
     }
     if let Some(color) = r.and_then(|r| window_title_bar_text_color(r).ok()) {
         title = title.color(color);

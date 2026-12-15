@@ -154,10 +154,15 @@ fn the_bands_are_the_stated_width_at_1_and_2_pixels_per_point() -> TestResult {
 }
 
 /// Under reduced motion, and under none, the bands stand still at phase 0 and ask for no
-/// repaint; with full motion they ask for the next pass at once.
+/// repaint; with full motion they ask for the pass at which they next move by one texel: a pair
+/// of bands, twice the stated width in physical pixels at one pixel per point, passes in the
+/// stated period.
 #[test]
 fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
+    let (period_ms, width) = kde_period_and_width()?;
+    let step = f64::from(period_ms) / 1000.0 / f64::from(width + width);
+    let next = ((0.3 / step).floor() + 1.0) * step - 0.3;
     for (motion, moves) in [
         (MotionPreference::Full, true),
         (MotionPreference::Reduced, false),
@@ -170,8 +175,16 @@ fn the_busy_bar_stands_still_under_reduced_motion() -> TestResult {
         }
         let (out, _) = response(&ctx, at(0.3), busy);
         let delay = repaint_delay(&out)?;
-        assert_eq!(delay == std::time::Duration::ZERO, moves, "{motion:?}");
-        if !moves {
+        if moves {
+            assert!(
+                delay > std::time::Duration::ZERO && (delay.as_secs_f64() - next).abs() < 1e-4,
+                "{motion:?}: {delay:?}, the next step in {next} s"
+            );
+        } else {
+            assert!(
+                delay > std::time::Duration::from_secs(1),
+                "{motion:?}: {delay:?}"
+            );
             assert!(close(phase(&ctx, 0.3)?, 0.0), "{motion:?}");
             assert!(close(phase(&ctx, 0.5)?, 0.0), "{motion:?}");
         }

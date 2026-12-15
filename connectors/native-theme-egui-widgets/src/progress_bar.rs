@@ -277,10 +277,13 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
             .filter(|r| r.is_finite())
             .unwrap_or(track_radius);
         let moving = look.period.is_some() && !still;
-        if moving {
-            ui.ctx().request_repaint();
+        let time = ui.input(|i| i.time);
+        if let Some(period) = look.period.filter(|_| moving) {
+            let n = band_texels(ui.ctx(), &look);
+            ui.ctx()
+                .request_repaint_after_secs(next_step(time, period, n) as f32);
         }
-        let start = look.start(ui.input(|i| i.time), moving);
+        let start = look.start(time, moving);
         let pairs = rect.width() / (look.width + look.width);
         let uv = egui::Rect::from_min_max(egui::pos2(start, 0.0), egui::pos2(start + pairs, 1.0));
         let texture = bands(ui.ctx(), &look);
@@ -323,10 +326,7 @@ fn bands(ctx: &egui::Context, look: &Busy) -> egui::TextureId {
         key: (egui::Color32, egui::Color32, usize),
         handle: egui::TextureHandle,
     }
-    let side = ctx.input(|i| i.max_texture_side) as f32;
-    let n = (look.width * ctx.pixels_per_point())
-        .round()
-        .clamp(1.0, (0.5 * side).max(1.0)) as usize;
+    let n = band_texels(ctx, look);
     let key = (look.first, look.second, n);
     let id = egui::Id::unique(("native-theme-egui-widgets::busy_bands", ctx.viewport_id()));
     if let Some(loaded) = ctx
@@ -347,6 +347,22 @@ fn bands(ctx: &egui::Context, look: &Busy) -> egui::TextureId {
     let texture = handle.id();
     ctx.data_mut(|d| d.insert_temp(id, Loaded { key, handle }));
     texture
+}
+
+/// One band's width in [`bands`]' texture: its width in physical pixels, at least 1 and at most
+/// half the largest texture side.
+fn band_texels(ctx: &egui::Context, look: &Busy) -> usize {
+    let side = ctx.input(|i| i.max_texture_side) as f32;
+    (look.width * ctx.pixels_per_point())
+        .round()
+        .clamp(1.0, (0.5 * side).max(1.0)) as usize
+}
+
+/// The seconds from `time` until moving bands next move by one texel: a pair of bands, `n + n`
+/// texels, passes in `period`.
+fn next_step(time: f64, period: f64, n: usize) -> f64 {
+    let step = period / (n + n) as f64;
+    ((time / step).floor() + 1.0) * step - time
 }
 
 /// A bar showing `progress`: egui's own in the role's scope, with the theme's outline.

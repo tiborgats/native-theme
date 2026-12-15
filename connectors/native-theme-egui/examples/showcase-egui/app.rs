@@ -587,6 +587,39 @@ impl OldAtlas {
         self.edited(|r| r.apply_patch(patch))
     }
 
+    /// This atlas built again from its four 0.8.0 themes with the font plan `plan` in place of
+    /// the OS's, so a test's faces are the same on every host.
+    #[cfg(test)]
+    pub(crate) fn with_plan(
+        &self,
+        plan: native_theme_egui::fonts::FontPlan,
+    ) -> Result<Self, String> {
+        let next = &*self.next;
+        let os_mode = self
+            .atlas
+            .os_mode()
+            .ok_or("the atlas holds no OS colour mode")?;
+        let active = |theme| {
+            self.resolved(theme)
+                .ok_or_else(|| format!("no 0.8.0 theme of the {theme:?} slot"))
+        };
+        let (light, dark) = (active(egui::Theme::Light)?, active(egui::Theme::Dark)?);
+        let [light_inactive, dark_inactive] = &next.inactive;
+        let atlas = ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+            .os_mode(os_mode)
+            .fonts(plan)
+            .build()
+            .map_err(|error| error.to_string())?;
+        Ok(Self {
+            atlas,
+            asked: self.asked.clone(),
+            next: std::sync::Arc::new(Slots {
+                inactive: next.inactive.clone(),
+                contrast_held: next.contrast_held.clone(),
+            }),
+        })
+    }
+
     /// [`OldAtlas::patched`] for any change `edit` makes of each of the four 0.8.0 themes, a
     /// patch's or a public field's.
     #[cfg(test)]

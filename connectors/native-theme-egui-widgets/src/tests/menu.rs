@@ -661,6 +661,50 @@ fn an_items_and_a_headings_text_keep_under_the_cap() {
     assert_eq!(text_size(&out, "Recent"), Some(cap), "the heading");
 }
 
+/// A section heading is drawn in the family the atlas names for `menu.section_label`: under
+/// kde-breeze, whose heading is at 700 over a 400 body, with a font plan of a face for the body
+/// and one for the heading, the heading's text is in that `Name` family.
+#[test]
+fn a_heading_is_drawn_in_its_family() {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let own = egui::FontDefinitions::default();
+    let bytes = |name: &str| FontBytes::Shared(std::sync::Arc::from(own.font_data[name].bytes()));
+    let (body, label) = (&light.typography.body, &light.menu.section_label);
+    assert_ne!(body.weight, label.weight);
+    let plan = FontPlan::new()
+        .face(&body.family, body.weight, body.style, bytes("Ubuntu-Light"))
+        .face(&label.family, label.weight, label.style, bytes("Hack"));
+    let atlas = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .fonts(plan)
+        .build()
+        .unwrap();
+    let family = atlas.font_family(label);
+    assert!(matches!(family, egui::FontFamily::Name(_)), "{family:?}");
+    let ctx = installed_atlas(&atlas);
+    for time in [0.0, 0.1] {
+        let _ = response(&ctx, at(time), |ui| menu::section(ui, "Recent"));
+    }
+    let (out, _) = response(&ctx, at(0.2), |ui| menu::section(ui, "Recent"));
+    let drawn = flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == "Recent" => t
+            .galley
+            .job
+            .sections
+            .first()
+            .map(|s| s.format.font_id.family.clone()),
+        _ => None,
+    });
+    assert_eq!(drawn, Some(family));
+}
+
 /// What a menu of a checked item `"Wrap"` and a submenu `"Recent"` shows in `direction`: the
 /// rows, the indicator's box, the text's left and right edges, and the centre of the one arrow
 /// in the submenu's row.

@@ -882,20 +882,17 @@ pub(crate) fn styled_menu(
 }
 
 /// An open menu's rows, many in a scope of their own, whose room the menu's `Ui` puts after
-/// each, so that a row's own spacing cannot set it: `menu.item(NONE).margin`'s top and bottom
-/// apart where the theme states both, as the widgets crate's rows stand in a menu's `Ui`
-/// (kde-breeze's touch); otherwise egui's own `item_spacing.y`, as the widgets crate keeps it
-/// there (0.8.0 spec §10, rule 0).
+/// each, so that a row's own spacing cannot set it: the widgets crate's own room between its
+/// rows (`menu::row_spacing`, kde-breeze's touch); otherwise egui's own `item_spacing.y`, as the
+/// widgets crate keeps it there (0.8.0 spec §10, rule 0).
 pub(crate) fn menu_rows(ui: &mut egui::Ui) {
-    use native_theme::{PartStated, WidgetState};
     let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
-    let part = atlas
+    let between = atlas
         .as_ref()
         .and_then(|a| a.resolved(ui.ctx()))
-        .map(|r| r.menu.item(WidgetState::NONE));
-    let both = PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM;
-    if let Some(part) = part.filter(|part| part.stated.contains(both)) {
-        ui.spacing_mut().item_spacing.y = part.margin.top + part.margin.bottom;
+        .and_then(native_theme_egui_widgets::menu::row_spacing);
+    if let Some(between) = between {
+        ui.spacing_mut().item_spacing.y = between;
     }
 }
 

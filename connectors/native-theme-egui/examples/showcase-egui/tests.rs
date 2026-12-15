@@ -6135,18 +6135,40 @@ fn weighted(weight: u16, body: u16) -> egui::FontFamily {
     }
 }
 
-/// The family a table's header `label` is drawn in over a `body`-weight body: the face the
-/// installed atlas draws it in where it named one (`ThemeAtlas::font_family`, which the OS's
-/// faces decide), else [`weighted`].
-fn header_family(
-    harness: &Harness<'_, App>,
-    label: &native_theme::TextStyle,
-    body: u16,
-) -> egui::FontFamily {
-    native_theme_egui::ThemeAtlas::from_ctx(&harness.ctx)
-        .map(|atlas| atlas.font_family(label))
-        .filter(|family| *family != egui::FontFamily::Proportional)
-        .unwrap_or_else(|| weighted(label.weight, body))
+/// The font a table's header is drawn in once the installed atlas of `harness` is built again
+/// with a fixture font plan ([`OldAtlas::with_plan`](crate::app::OldAtlas::with_plan)): a
+/// face at the body's family, weight and slant and one at the header label's, both egui's own
+/// proportional bytes, so the atlas names the header's face (`ThemeAtlas::font_family`) on
+/// every host whatever faces its OS has. `list.header_label(NONE)`'s scaled size
+/// (`native_theme_egui::list_header_font`) in that family, which must be a `Name`.
+fn planned_header_font(harness: &mut Harness<'_, App>) -> Result<egui::FontId, String> {
+    use native_theme_egui::fonts::{FontBytes, FontPlan};
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?
+        .clone();
+    let label = r.list.header_label(native_theme::WidgetState::NONE);
+    let body = &r.typography.body;
+    let bytes = || FontBytes::Static(epaint_default_fonts::UBUNTU_LIGHT);
+    let plan = FontPlan::new()
+        .face(&body.family, body.weight, body.style, bytes())
+        .face(&label.family, label.weight, label.style, bytes());
+    let atlas = harness.state().atlas.with_plan(plan)?;
+    let ctx = harness.ctx.clone();
+    harness.state_mut().adopt_pair(&ctx, atlas);
+    harness.run_steps(4);
+    let family = harness.state().atlas.font_family(&label);
+    if !matches!(family, egui::FontFamily::Name(_)) {
+        return Err(format!(
+            "the atlas names no face of its own for the header: {family:?}"
+        ));
+    }
+    let size = native_theme_egui::list_header_font(&r)
+        .map_err(|e| e.to_string())?
+        .size;
+    Ok(egui::FontId::new(size, family))
 }
 
 /// The font of the painted galley of `text` whose top left lies in one of `within`.
@@ -6172,10 +6194,9 @@ fn galley_font(harness: &Harness<'_, App>, text: &str, within: &[egui::Rect]) ->
 /// on all three tables, each of the installed 0.8.0 theme: under material-3 at a text-scaling
 /// factor of 1.5, the Basic table's "Name" and the Data and Theme Map tables' header labels are
 /// in `list.header_label(NONE)`'s size (`native_theme_egui::list_header_font`) and the face the
-/// atlas draws it in where the OS has one ([`header_family`]), else the face registered at its
-/// weight (`demo::weighted_family`), stated apart from the body's.
-/// The faces are held on every host ([`hold_weights`]), so a header drawn at the body's weight
-/// fails here whatever faces the OS has.
+/// atlas draws it in, its weight stated apart from the body's. The atlas is built with a
+/// fixture font plan ([`planned_header_font`]), so a header drawn at the body's weight fails
+/// here whatever faces the OS has.
 #[test]
 fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<(), String> {
     let preset = "material-3";
@@ -6188,14 +6209,8 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
         .clone();
     let label = r.list.header_label(native_theme::WidgetState::NONE);
     let body = native_theme_egui::font_weight(&r).map_err(|e| e.to_string())?;
-    hold_weights(&mut basic, &[label.weight]);
     assert_eq!(r.context.text_scale, 1.5, "the override is installed");
-    let want = egui::FontId::new(
-        native_theme_egui::list_header_font(&r)
-            .map_err(|e| e.to_string())?
-            .size,
-        header_family(&basic, &label, body),
-    );
+    let want = planned_header_font(&mut basic)?;
     assert_ne!(
         label.weight, body,
         "{preset}: the header's weight is not the body's"
@@ -6223,13 +6238,7 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
             label.stated.contains(native_theme::TextStated::WEIGHT) && label.weight != body,
             "{preset}: the 0.8.0 header's weight is not stated apart from the body's"
         );
-        hold_weights(&mut page, &[label.weight]);
-        let want = egui::FontId::new(
-            native_theme_egui::list_header_font(&r)
-                .map_err(|e| e.to_string())?
-                .size,
-            header_family(&page, &label, body),
-        );
+        let want = planned_header_font(&mut page)?;
         let cells: Vec<egui::Rect> = page
             .state()
             .registry
