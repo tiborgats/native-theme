@@ -9002,6 +9002,21 @@ pub(crate) fn link(
     text: &'static str,
     href: &'static str,
 ) -> Stateful<Div> {
+    // Under a native theme, the connector's theme-drawn link: its states'
+    // texts and underlines and its focus ring are the theme's there.
+    #[cfg(feature = "widgets")]
+    if let Some((r, look)) =
+        resolved(cx).and_then(|r| widgets::LinkLook::of(r).ok().map(|look| (r, look)))
+    {
+        let link_info = info::typography::native_link(r, &look)
+            .instance("text", text)
+            .instance("target", href);
+        return widgets::Link::new(id)
+            .child(text)
+            .href(href)
+            .info(ui, id, link_info)
+            .debug_selector(move || id.into());
+    }
     // Where `native_theme_gpui::geometry::link` refines it: the underline it leaves or
     // removes at rest, and one line of `link.label(NONE)` tall.
     let refined = value(cx, |r| {

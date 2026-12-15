@@ -4006,8 +4006,8 @@ fn the_disabled_basic_checkbox_paints_the_fill_it_claims(cx: &mut TestAppContext
 /// A Link is underlined at rest only where the theme says so (M9-061):
 /// under ios-13 and material-3, whose installed 0.8.0 themes state
 /// `link.label(NONE).decoration` none, no underline is painted inside the
-/// resting Link and its info claims none and says `geometry::link` removes
-/// it; under kde-breeze one is, and its info claims it.
+/// resting theme-drawn Link and its info gives none; under kde-breeze one
+/// is, and its info gives its thickness.
 #[gpui::test]
 fn a_link_is_underlined_at_rest_only_where_the_theme_says(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -4042,24 +4042,19 @@ fn a_link_is_underlined_at_rest_only_where_the_theme_says(cx: &mut TestAppContex
             usize::from(underlined),
             "{preset}: link.label(NONE) underlined is {underlined}, and the resting Link paints {painted} underlines"
         );
+        // The theme-drawn widgets::Link: its info states the resting
+        // underline's thickness, or none.
         let info = settle_on(&mut cx, &showcase, "basic-link");
-        let resting = info.as_ref().is_some_and(|info| {
-            info.colors
+        let resting = info.as_ref().and_then(|info| {
+            info.config
                 .iter()
-                .any(|c| c.role.starts_with("resting underline"))
+                .find(|note| note.what == "underline at rest")
+                .map(|note| !note.text.starts_with("none"))
         });
         assert_eq!(
-            resting, underlined,
-            "{preset}: link.label(NONE) underlined is {underlined}, and the Link's info claims a resting underline: {resting}: {info:?}"
-        );
-        let removed = info.as_ref().is_some_and(|info| {
-            info.to_text().contains(
-                "geometry::link removes the resting underline; hover and press still underline",
-            )
-        });
-        assert_eq!(
-            removed, !underlined,
-            "{preset}: link.label(NONE) underlined is {underlined}, and the Link's info says geometry::link removes the underline: {removed}: {info:?}"
+            resting,
+            Some(underlined),
+            "{preset}: link.label(NONE) underlined is {underlined}, and the Link's info gives a resting underline: {resting:?}: {info:?}"
         );
         assert!(
             info.as_ref()

@@ -559,6 +559,14 @@ impl RingHomes {
         corners: "expander.header(FOCUSED).focus.corners",
         offset: "expander.header(FOCUSED).focus.offset",
     };
+    /// The theme-drawn link's own, `link.container`.
+    pub const LINK: Self = Self {
+        kind: "link.container(FOCUSED).focus.kind",
+        stroke: "link.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "link.container(FOCUSED).focus.inner_stroke.color",
+        corners: "link.container(FOCUSED).focus.corners",
+        offset: "link.container(FOCUSED).focus.offset",
+    };
 }
 
 /// The focus indicator a theme-drawn control draws round its part, `part`
@@ -1024,3 +1032,10 @@ pub use expander::{
 };
 
 into_element!(Expander);
+
+// The link (0.8.3 spec, the gpui part, G2, 3334).
+mod link;
+
+pub use link::{LINK_UNDERLINE_THICKNESS, Link, LinkLook, LinkText};
+
+into_element!(Link);

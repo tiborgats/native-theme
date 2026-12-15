@@ -197,18 +197,24 @@ Ends 1005, 3334, 4130, 5194, 5420, 5481, L171.
 
 - **1005:** KDE writes no text on a solid status colour (K121). Where `states(StatusForeground(kind))` says `false`,
   that kind's of `danger_foreground`, `warning_foreground`, `success_foreground`, `info_foreground` and of the four
-  `button_…_foreground` keeps component's own colour of that scheme, which belongs on such a fill. Where a theme states
+  `button_…_foreground` is the crate's default (`RequiredValue::DEFAULT_*`, shared §2.1), which the field holds:
+  component's own colour is the pair of component's own fill and reads 1.04 to 1.48 to 1 on KDE's in the dark
+  scheme. Where a theme states
   them they are the text *on* the fill, and a test says so. Messages, tags and badges put no text on the fill (G17).
 - **3334:** `widgets::Link::new(id)`, with `href`, `on_click`, `disabled`, on base's `Link` (`link.rs`), which has a
   focus handle and a role, where component's has neither. Label and underline from `link.label(state)`, states NONE,
   HOVER, PRESSED, DISABLED. base's opens nothing by itself, so `href` also installs `open_with` with `App::open_url`,
-  which is what component's does. It is a Tab stop, so it draws our `FocusRing`.
+  which is what component's does. It is a Tab stop, so it draws our `FocusRing`. base's `Link` gives its focus handle to no one; ours reads the
+  same keyed state (`Window::use_keyed_state` with the link's id, inside the id base's element pushes, its type's
+  name: a view without an entity pushes it in gpui and GPUI Fast), and the ring's test guards that key.
 - **4130:** `pub fn root_text(r: &ResolvedTheme) -> Mapped<StyleRefinement>`: the body's weight and slant, for `Root`,
-  which is `Styled` and applies the caller's style last (base `root.rs`). The quick start and the showcase use it.
+  which is `Styled` and applies the caller's style last (base `root.rs`). The connector's root plugin applies it in `RootPlugin::style` at every render of a `Root`, so it follows a theme
+  change in every window; the function is for an application that styles its `Root` itself.
 - **5194:** `highlight_style_of` fills `status` from the roles: error, warning, info, success from `colors.*`
   (`standalone` where stated, else the fill), `deleted`, `modified`, `created` from error, warning, success; `hint`
-  from the muted text, as no platform has a colour for it. Tints and borders stay component's derivation. The fields
-  are private, so the style is built through its serialised form (`StatusColors` in `highlighter/registry.rs`). The
+  from the muted text, as no platform has a colour for it. Tints and borders are component's derivation from these colours: the built style leaves all ten unset, also those
+  component's dark scheme states as fixed colours. The fields
+  are private, so the style is built through its serialised form (`serde_json`, a dependency of the connector from now on) (`StatusColors` in `highlighter/registry.rs`). The
   entry feared a loss of contrast; by its own figures KDE's warning reads 2.30 on its tint where component's reaches
   2.27.
 - **5420:** `Separator::vertical` takes `align_self: stretch` and no height, so that a row of any height gives it one.

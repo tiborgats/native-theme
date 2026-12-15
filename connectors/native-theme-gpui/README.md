@@ -367,7 +367,8 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `ProgressBar` | Theme track/fill height, minimum width, corners, border, and indeterminate sweep |
 | `Spinner` | Icon set's animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
 | `TabBar`, `Tab` | Theme bar/tab fills, hover states, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking |
-| `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color` |
+| `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
+| `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |

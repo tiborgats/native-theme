@@ -6,7 +6,7 @@ use gpui_component::theme::Theme;
 use super::{
     WidgetInfo,
     chrome::{GhostContent, ghost_colours},
-    claim, px_text,
+    claim, px_text, stated_claim,
 };
 use crate::demo::{DecorationKind, HeadingLevel, TextSize, WeightKind};
 use crate::support::{DIFF_DECORATED_LINE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};
@@ -212,6 +212,57 @@ pub fn link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
     };
     link_states(info, "link.label(HOVER).color", "link.label(PRESSED).color")
         .not_themeable("disabled", "gpui-component's own look, which the showcase shows on no Link: Link::disabled fades the whole Link to 50% and gives it the not-allowed cursor, with no hover or press style and no click (gpui-component/link.rs, RenderOnce for Link); geometry::link reads no link.label(DISABLED) for it")
+}
+
+/// The connector's theme-drawn `widgets::Link` under a 0.8.0 theme, `look`
+/// its look.
+#[cfg(feature = "widgets")]
+pub fn native_link(
+    r: &native_theme::ResolvedTheme,
+    look: &native_theme_gpui::widgets::LinkLook,
+) -> WidgetInfo {
+    use native_theme::WidgetState;
+    use native_theme_gpui::text_color_of;
+    let underline = |text: &native_theme_gpui::widgets::LinkText| {
+        if text.underline > gpui::px(0.) {
+            format!(
+                "{}px, in the text's colour unless the decoration states one",
+                px_text(text.underline.as_f32())
+            )
+        } else {
+            "none: the decoration is none".to_owned()
+        }
+    };
+    WidgetInfo::new("Link")
+        .config("drawn by", "native_theme_gpui::widgets::Link on gpui-base's Link, which brings the focus, the role and the activation and draws nothing; a Tab stop that Enter and a click activate, ringed by the theme's focus ring (link.container(FOCUSED).focus where stated, else focus_ring) while a focus that followed a key lasts (native-theme-gpui/widgets/link.rs, Link)")
+        .colors(stated_claim(
+            "text",
+            "link.label(NONE).color",
+            text_color_of(&r.link.label(WidgetState::NONE)),
+            "native-theme-gpui/widgets/link.rs:86",
+        ))
+        .colors(stated_claim(
+            "hover text",
+            "link.label(HOVER).color",
+            text_color_of(&r.link.label(WidgetState::HOVER)),
+            "native-theme-gpui/widgets/link.rs:91",
+        ))
+        .colors(stated_claim(
+            "pressed text",
+            "link.label(PRESSED).color",
+            text_color_of(&r.link.label(WidgetState::PRESSED)),
+            "native-theme-gpui/widgets/link.rs:96",
+        ))
+        .colors(stated_claim(
+            "disabled text",
+            "link.label(DISABLED).color",
+            text_color_of(&r.link.label(WidgetState::DISABLED)),
+            "native-theme-gpui/widgets/link.rs:101",
+        ))
+        .config("underline at rest", underline(&look.rest))
+        .config("underline hovered", underline(&look.hovered))
+        .config("underline pressed", underline(&look.pressed))
+        .config("underline disabled", underline(&look.disabled))
 }
 
 /// A Link's colours, every one from the one `link` token; the resting
