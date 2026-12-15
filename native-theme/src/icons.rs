@@ -265,7 +265,6 @@ pub struct FreedesktopLoader<'a> {
     fg_color: Option<[u8; 3]>,
     #[allow(dead_code)]
     theme: Option<&'a str>,
-    #[allow(dead_code)]
     scheme_colors: Option<IconColors>,
 }
 
@@ -300,9 +299,16 @@ impl IconColors {
     /// The colours of `theme`'s roles: the text and the background the
     /// window's, the highlight and its text the selection's, the accent its
     /// fill, and the positive, neutral and negative text the standalone
-    /// colours of success, warning and error. Whether KDE's icon loader takes
-    /// the text and the background from the window's colours or the view's
-    /// is not settled; these are the window's.
+    /// colours of success, warning and error.
+    ///
+    /// KDE's icon loader takes the text and the background from the
+    /// palette's window colours, and the three status colours from the
+    /// Window colour set (KIconThemes v6.33.0 `src/kiconcolors.cpp`,
+    /// `KIconColors::KIconColors(const QPalette &)`); a theme's status roles
+    /// are one set for every surface, which the KDE reader reads from the View
+    /// set. Breeze's own schemes (Breeze v6.8.2 `colors/BreezeLight.colors`,
+    /// `BreezeDark.colors`, `BreezeClassic.colors`) state the same three
+    /// colours in both sets.
     #[must_use]
     pub fn from_theme(theme: &ResolvedTheme) -> Self {
         let colors = &theme.colors;
@@ -332,6 +338,217 @@ impl IconColors {
         ]
         .map(|color| color.map(Color::to_srgb8))
     }
+
+    /// Each class of the style sheet, by its name, with its colour.
+    fn classes(&self) -> [(&'static str, Option<Color>); 8] {
+        [
+            ("ColorScheme-Text", self.text),
+            ("ColorScheme-Background", self.background),
+            ("ColorScheme-Highlight", self.highlight),
+            ("ColorScheme-HighlightedText", self.highlighted_text),
+            ("ColorScheme-Accent", self.accent),
+            ("ColorScheme-PositiveText", self.positive_text),
+            ("ColorScheme-NeutralText", self.neutral_text),
+            ("ColorScheme-NegativeText", self.negative_text),
+        ]
+    }
+
+    /// `svg` with these colours written into its `current-color-scheme`
+    /// style sheet, the first `<style>` element with that `id` and a content,
+    /// which is the sheet KDE's icon loader rewrites (KIconThemes v6.33.0
+    /// `src/kiconloader.cpp`, `KIconLoaderPrivate::processSvg`): for each
+    /// class whose colour is `Some`, every `color` of a rule of that class
+    /// alone takes it, and a class the sheet has no such rule for gets one at
+    /// the sheet's end. Nothing else in the file changes. `None` where nothing
+    /// is written: no such sheet, no colour, or bytes that are not UTF-8.
+    fn write_into(&self, svg: &[u8]) -> Option<Vec<u8>> {
+        let text = std::str::from_utf8(svg).ok()?;
+        let (start, end) = scheme_sheet(text)?;
+        let mut sheet = text.get(start..end)?.to_owned();
+        let mut written = false;
+        for (class, color) in self.classes() {
+            let Some(color) = color else { continue };
+            let value = sheet_hex(color);
+            if !set_class_color(&mut sheet, class, &value) {
+                sheet.push_str(&format!(".{class} {{ color:{value}; }}"));
+            }
+            written = true;
+        }
+        if !written {
+            return None;
+        }
+        Some(
+            [text.get(..start)?, &sheet, text.get(end..)?]
+                .concat()
+                .into_bytes(),
+        )
+    }
+}
+
+/// The `id` of the style sheet whose classes [`IconColors`] colours.
+const SCHEME_SHEET_ID: &str = "current-color-scheme";
+
+/// `data` with `colors` written into its style sheet
+/// ([`IconColors::write_into`]) where it is an SVG that has one; else as it
+/// is.
+fn in_scheme_colors(data: IconData, colors: Option<&IconColors>) -> IconData {
+    match (data, colors) {
+        (IconData::Svg(svg), Some(colors)) => {
+            let written = colors.write_into(&svg);
+            IconData::Svg(written.map_or(svg, Cow::Owned))
+        }
+        (data, _) => data,
+    }
+}
+
+/// Where the content of `svg`'s `current-color-scheme` style sheet starts
+/// and ends: the first `<style>` element with that `id` that is not empty
+/// (`<style …/>`) and is closed.
+fn scheme_sheet(svg: &str) -> Option<(usize, usize)> {
+    const OPEN: &str = "<style";
+    let mut from = 0_usize;
+    while let Some(at) = svg.get(from..)?.find(OPEN) {
+        let name_end = from.saturating_add(at).saturating_add(OPEN.len());
+        let tag_end = name_end.saturating_add(svg.get(name_end..)?.find('>')?);
+        from = tag_end;
+        let attributes = svg.get(name_end..tag_end)?;
+        if !attributes.starts_with(|c: char| c.is_ascii_whitespace())
+            || attributes.ends_with('/')
+            || !has_scheme_id(attributes)
+        {
+            continue;
+        }
+        let start = tag_end.saturating_add(1);
+        let end = start.saturating_add(svg.get(start..)?.find("</style")?);
+        return Some((start, end));
+    }
+    None
+}
+
+/// Whether a tag's `attributes` hold `id` with the value
+/// [`SCHEME_SHEET_ID`], in either quotes.
+fn has_scheme_id(attributes: &str) -> bool {
+    let bytes = attributes.as_bytes();
+    attributes.match_indices("id").any(|(at, _)| {
+        let preceded = at
+            .checked_sub(1)
+            .and_then(|i| bytes.get(i))
+            .is_some_and(u8::is_ascii_whitespace);
+        let value = attributes
+            .get(at.saturating_add("id".len())..)
+            .and_then(|rest| rest.trim_start().strip_prefix('='))
+            .map(str::trim_start)
+            .and_then(|rest| {
+                let quote = rest.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+                rest.get(1..)?.split(quote).next()
+            });
+        preceded && value == Some(SCHEME_SHEET_ID)
+    })
+}
+
+/// Whether `byte` may stand in a CSS name.
+fn is_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'
+}
+
+/// The value of a colour in a style sheet: `#rrggbb` of its 8-bit sRGB
+/// channels, `#rrggbbaa` where it is not opaque.
+fn sheet_hex(color: Color) -> String {
+    match color.to_srgb8() {
+        [r, g, b, u8::MAX] => format!("#{r:02x}{g:02x}{b:02x}"),
+        [r, g, b, a] => format!("#{r:02x}{g:02x}{b:02x}{a:02x}"),
+    }
+}
+
+/// `value` written as the `color` of every rule of `.class` alone in
+/// `sheet` (its selector followed by the rule's `{`); a rule without a
+/// `color` gets one. Whether `sheet` has such a rule.
+fn set_class_color(sheet: &mut String, class: &str, value: &str) -> bool {
+    let selector = format!(".{class}");
+    let mut found = false;
+    let mut from = 0_usize;
+    while let Some(at) = sheet.get(from..).and_then(|rest| rest.find(&selector)) {
+        let after = from.saturating_add(at).saturating_add(selector.len());
+        from = after;
+        if sheet
+            .as_bytes()
+            .get(after)
+            .copied()
+            .is_some_and(is_name_byte)
+        {
+            continue;
+        }
+        let Some(rest) = sheet.get(after..) else {
+            break;
+        };
+        let trimmed = rest.trim_start();
+        if !trimmed.starts_with('{') {
+            continue;
+        }
+        let open = after
+            .saturating_add(rest.len().saturating_sub(trimmed.len()))
+            .saturating_add(1);
+        let Some(close) = sheet.get(open..).and_then(|body| body.find('}')) else {
+            break;
+        };
+        let close = open.saturating_add(close);
+        let Some(body) = sheet.get(open..close) else {
+            break;
+        };
+        let body = with_color(body, value);
+        sheet.replace_range(open..close, &body);
+        from = open.saturating_add(body.len());
+        found = true;
+    }
+    found
+}
+
+/// A rule's `body` with `value` as the value of each of its `color`
+/// declarations, or with `color:<value>;` before the rest where it has none.
+fn with_color(body: &str, value: &str) -> String {
+    let mut out = String::with_capacity(body.len().saturating_add(value.len()));
+    let mut rest = body;
+    let mut set = false;
+    while let Some((start, end)) = color_value(rest) {
+        let (Some(before), Some(after)) = (rest.get(..start), rest.get(end..)) else {
+            break;
+        };
+        out.push_str(before);
+        out.push_str(value);
+        rest = after;
+        set = true;
+    }
+    if !set {
+        out.push_str(&format!("color:{value};"));
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Where the value of the first `color` declaration of `body` starts and
+/// ends: the name `color` not preceded by a name's byte, then `:`; the
+/// value up to the next `;` or the body's end, without the whitespace
+/// around it.
+fn color_value(body: &str) -> Option<(usize, usize)> {
+    let bytes = body.as_bytes();
+    body.match_indices("color").find_map(|(at, name)| {
+        let preceded = at
+            .checked_sub(1)
+            .and_then(|i| bytes.get(i))
+            .copied()
+            .is_some_and(is_name_byte);
+        if preceded {
+            return None;
+        }
+        let after_name = at.saturating_add(name.len());
+        let rest = body.get(after_name..)?;
+        let colon = rest.trim_start().strip_prefix(':')?;
+        let start = body.len().saturating_sub(colon.trim_start().len());
+        let value = body.get(start..)?;
+        let semicolon = value.find(';').unwrap_or(value.len());
+        let end = start.saturating_add(value.get(..semicolon)?.trim_end().len());
+        Some((start, end))
+    })
 }
 
 impl PartialEq for IconColors {
@@ -433,8 +650,19 @@ impl<'a> FreedesktopLoader<'a> {
 
     /// Set the colours of the classes of an SVG icon's
     /// `current-color-scheme` style sheet, usually
-    /// [`IconColors::from_theme`] of the theme the icon is drawn in. Not yet
-    /// applied: the icon loads as without them.
+    /// [`IconColors::from_theme`] of the theme the icon is drawn in, as KDE's
+    /// icon loader colours Breeze's icons in the user's colour scheme. The
+    /// loaded SVG's sheet takes each colour that is `Some`: every `color` of
+    /// a rule of that class alone (`.ColorScheme-Text { color:#232629; }`)
+    /// becomes it, `#rrggbb` (`#rrggbbaa` where it is not opaque), and a class
+    /// the sheet has no rule for gets one at its end. Nothing else in the
+    /// file changes; an SVG without the sheet, or a raster, loads as it is.
+    /// [`Self::load_where`]'s `accept` sees the icon in these colours.
+    ///
+    /// The sheet is written whatever the icon theme's `FollowsColorScheme`
+    /// says, and in the colours of an icon at rest: KDE's own loader writes
+    /// it only for a theme that follows the colour scheme, and swaps the
+    /// colours for a selected icon.
     pub fn scheme_colors(mut self, colors: IconColors) -> Self {
         self.scheme_colors = Some(colors);
         self
@@ -469,8 +697,16 @@ impl<'a> FreedesktopLoader<'a> {
 
     /// [`Self::load`], with `detect` giving the system's icon theme where no
     /// theme is set.
-    #[allow(unused_variables)]
     fn load_with(self, detect: impl FnOnce() -> crate::Result<String>) -> Option<IconData> {
+        let colors = self.scheme_colors;
+        self.find_with(detect)
+            .map(|data| in_scheme_colors(data, colors.as_ref()))
+    }
+
+    /// The icon [`Self::load_with`] loads, before the scheme's colours are
+    /// written into it.
+    #[allow(unused_variables)]
+    fn find_with(self, detect: impl FnOnce() -> crate::Result<String>) -> Option<IconData> {
         #[cfg(all(target_os = "linux", feature = "system-icons"))]
         {
             let detected;
@@ -551,8 +787,20 @@ impl<'a> FreedesktopLoader<'a> {
     ///
     /// Requires the `system-icons` feature, and Linux; `None` otherwise.
     #[must_use]
-    #[allow(unused_variables)]
     pub fn load_where(self, accept: impl FnMut(&IconData) -> bool) -> Option<IconData> {
+        let colors = self.scheme_colors;
+        let mut accept = accept;
+        self.find_where(|data: &IconData| match colors.as_ref() {
+            Some(colors) => accept(&in_scheme_colors(data.clone(), Some(colors))),
+            None => accept(data),
+        })
+        .map(|data| in_scheme_colors(data, colors.as_ref()))
+    }
+
+    /// The icon [`Self::load_where`] loads, before the scheme's colours are
+    /// written into it; `accept` is given each icon as it is found.
+    #[allow(unused_variables)]
+    fn find_where(self, accept: impl FnMut(&IconData) -> bool) -> Option<IconData> {
         #[cfg(all(target_os = "linux", feature = "system-icons"))]
         {
             let mut accept = accept;
@@ -998,8 +1246,9 @@ pub fn load_icon_indicator(set: IconSet, theme: Option<&str>) -> Option<Animated
 /// ([`FreedesktopLoader::color`]) and a `currentColor` the document sets no
 /// `color` for ([`fill_current_color`]) are drawn in it. An icon whose own
 /// stylesheet sets the `color` its `currentColor` takes (Breeze's
-/// `current-color-scheme`) keeps that colour, as it is not yet rewritten from
-/// the theme as KDE's own icon loader does, and a full-colour icon keeps its
+/// `current-color-scheme`) keeps that colour, as this function takes no
+/// scheme colours ([`FreedesktopLoader::scheme_colors`] writes them into that
+/// sheet as KDE's own icon loader does), and a full-colour icon keeps its
 /// palette. `None` leaves each icon in the colour it loads in. A freedesktop
 /// icon comes from the system's icon theme; [`load_custom_icon_in`] takes
 /// another, such as the resolved theme's own
@@ -1775,17 +2024,191 @@ mod icon_colors_tests {
         assert_ne!(red, IconColors::default());
     }
 
+    /// A symbolic icon in Breeze's form: its `current-color-scheme` sheet in
+    /// `<defs>`, one rule a class, the paths `currentColor` in a class.
+    const BREEZE_SYMBOLIC: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <defs id="defs3051">
+    <style type="text/css" id="current-color-scheme">
+      .ColorScheme-Text {
+        color:#232629;
+      }
+      .ColorScheme-NegativeText {
+        color:#da4453;
+      }
+      </style>
+  </defs>
+  <path style="fill:currentColor;fill-opacity:1;stroke:none" d="M2 2h9v9H2z" class="ColorScheme-Text"/>
+  <path style="fill:currentColor;fill-opacity:1;stroke:none" d="M9 9h5v5H9z" class="ColorScheme-NegativeText"/>
+</svg>"#;
+
+    fn written(colors: &IconColors, svg: &str) -> Option<String> {
+        colors
+            .write_into(svg.as_bytes())
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn text_in(color: Color) -> IconColors {
+        IconColors {
+            text: Some(color),
+            ..IconColors::default()
+        }
+    }
+
     #[test]
-    fn the_scheme_colours_change_nothing_yet() {
-        let theme = Theme::preset(Preset::KdeBreeze).resolve_current();
-        let plain = FreedesktopLoader::new(IconRole::ActionCopy)
-            .theme("breeze")
-            .load();
-        let coloured = FreedesktopLoader::new(IconRole::ActionCopy)
-            .theme("breeze")
-            .scheme_colors(IconColors::from_theme(&theme))
-            .load();
-        assert_eq!(plain, coloured);
+    fn a_class_s_colour_is_written_into_its_rule_and_nothing_else() {
+        let colors = text_in(Color::from_srgb8(0xfc, 0xfc, 0xfc, 0xff));
+        assert_eq!(
+            written(&colors, BREEZE_SYMBOLIC),
+            Some(BREEZE_SYMBOLIC.replacen("color:#232629;", "color:#fcfcfc;", 1))
+        );
+        let both = IconColors {
+            negative_text: Some(Color::from_srgb8(0xed, 0x15, 0x15, 0xff)),
+            ..colors
+        };
+        assert_eq!(
+            written(&both, BREEZE_SYMBOLIC),
+            Some(
+                BREEZE_SYMBOLIC
+                    .replacen("color:#232629;", "color:#fcfcfc;", 1)
+                    .replacen("color:#da4453;", "color:#ed1515;", 1)
+            )
+        );
+    }
+
+    /// The sheet on one line, as Breeze 6 writes it: a class whose name
+    /// starts another's (`ColorScheme-Highlight`, `ColorScheme-HighlightedText`)
+    /// keeps its own rule, and the whitespace around a value stays.
+    #[test]
+    fn a_class_is_matched_by_its_whole_name() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg"><style id="current-color-scheme" type="text/css">.ColorScheme-HighlightedText { color: #ffffff; } .ColorScheme-Highlight{color : #3daee9 ;}</style><rect class="ColorScheme-Highlight" fill="currentColor" width="4" height="4"/></svg>"##;
+        let colors = IconColors {
+            highlight: Some(Color::from_srgb8(0x12, 0x34, 0x56, 0xff)),
+            ..IconColors::default()
+        };
+        assert_eq!(
+            written(&colors, svg),
+            Some(svg.replacen("#3daee9", "#123456", 1))
+        );
+    }
+
+    /// A class the sheet has no rule for gets one at its end; a colour that
+    /// is not opaque is written with its alpha.
+    #[test]
+    fn a_class_without_a_rule_gets_one() {
+        let svg = r#"<svg><style id='current-color-scheme'>.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Accent" fill="currentColor"/></svg>"#;
+        let colors = IconColors {
+            accent: Some(Color::from_srgb8(0x3d, 0xae, 0xe9, 0x80)),
+            ..IconColors::default()
+        };
+        assert_eq!(
+            written(&colors, svg),
+            Some(svg.replacen(
+                "</style>",
+                ".ColorScheme-Accent { color:#3daee980; }</style>",
+                1
+            ))
+        );
+    }
+
+    /// Nothing is written into an SVG without the sheet, a sheet of another
+    /// `id`, an empty `<style/>`, or bytes that are not UTF-8, nor with no
+    /// colour; only the first sheet is written.
+    #[test]
+    fn only_the_first_scheme_sheet_is_written() {
+        let red = text_in(Color::from_srgb8(0xff, 0, 0, 0xff));
+        for svg in [
+            r#"<svg><path fill="currentColor"/></svg>"#,
+            r#"<svg><style>.ColorScheme-Text { color:#232629; }</style></svg>"#,
+            r#"<svg><style id="other-scheme">.ColorScheme-Text { color:#232629; }</style></svg>"#,
+            r#"<svg><style id="current-color-scheme"/></svg>"#,
+            r#"<svg><styles id="current-color-scheme">.ColorScheme-Text { color:#232629; }</styles></svg>"#,
+        ] {
+            assert_eq!(written(&red, svg), None, "{svg}");
+        }
+        assert_eq!(written(&IconColors::default(), BREEZE_SYMBOLIC), None);
+        assert_eq!(red.write_into(&[0xff, 0xfe, 0x3c]), None);
+        let two = r#"<svg><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style></svg>"#;
+        assert_eq!(
+            written(&red, two),
+            Some(two.replacen("#232629", "#ff0000", 1))
+        );
+    }
+
+    /// A rule of the class with no `color` gets one; a `stop-color` or a
+    /// `background-color` in it is another property.
+    #[test]
+    fn a_rule_without_a_colour_gets_one() {
+        let svg = r#"<svg><style id="current-color-scheme">.ColorScheme-Text { stop-color:#232629; background-color:#eff0f1 }</style></svg>"#;
+        assert_eq!(
+            written(&text_in(Color::from_srgb8(0, 0, 0xff, 0xff)), svg),
+            Some(svg.replacen("{ stop", "{color:#0000ff; stop", 1))
+        );
+    }
+
+    /// resvg draws the icon in the colour written: the class's `currentColor`
+    /// takes it.
+    #[cfg(feature = "svg-rasterize")]
+    #[test]
+    fn the_icon_is_drawn_in_the_colour_written() -> Result<(), Box<dyn std::error::Error>> {
+        let colors = text_in(Color::from_srgb8(0x11, 0x99, 0x44, 0xff));
+        let svg = colors
+            .write_into(BREEZE_SYMBOLIC.as_bytes())
+            .ok_or("written")?;
+        let pixel = |svg: &[u8]| -> Result<[u8; 4], Box<dyn std::error::Error>> {
+            match crate::rasterize::rasterize_svg(svg, 16)? {
+                IconData::Rgba(rgba) => {
+                    let at = (4 * 16 + 4) * 4;
+                    let px = rgba.data().get(at..at + 4).ok_or("a pixel")?;
+                    Ok(<[u8; 4]>::try_from(px)?)
+                }
+                other => Err(format!("not drawn: {other:?}").into()),
+            }
+        };
+        assert_eq!(pixel(BREEZE_SYMBOLIC.as_bytes())?, [0x23, 0x26, 0x29, 0xff]);
+        assert_eq!(pixel(&svg)?, [0x11, 0x99, 0x44, 0xff]);
+        Ok(())
+    }
+
+    /// The loader writes the colours into the icon it loads, and `accept`
+    /// sees them; without them the icon loads as it is. The icon theme is a
+    /// fixture in a child process ([`native_theme_test_fixtures`]).
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn the_loader_writes_the_scheme_colours() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "icons::icon_colors_tests::the_loader_writes_the_scheme_colours";
+        if !native_theme_test_fixtures::in_child() {
+            let child = native_theme_test_fixtures::Child::kde("schemed");
+            native_theme_test_fixtures::run(NAME, child, |icons| {
+                native_theme_test_fixtures::write_scalable_theme(
+                    icons,
+                    "schemed",
+                    &[("edit-copy", BREEZE_SYMBOLIC)],
+                )
+            })?;
+            return Ok(());
+        }
+        let svg = |data: Option<IconData>| match data {
+            Some(IconData::Svg(svg)) => String::from_utf8_lossy(&svg).into_owned(),
+            other => panic!("not an SVG: {other:?}"),
+        };
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&crate::ThemeContext::dark());
+        let colors = IconColors::from_theme(&theme);
+        let want = written(&colors, BREEZE_SYMBOLIC).ok_or("the fixture has the sheet")?;
+        assert_ne!(want, BREEZE_SYMBOLIC);
+        let loader = || FreedesktopLoader::new("edit-copy").theme("schemed");
+        assert_eq!(svg(loader().load()), BREEZE_SYMBOLIC);
+        assert_eq!(svg(loader().scheme_colors(colors).load()), want);
+        let mut seen = Vec::new();
+        let accepted = loader().scheme_colors(colors).load_where(|data| {
+            seen.push(data.clone());
+            true
+        });
+        assert_eq!(svg(accepted), want);
+        assert_eq!(
+            seen.into_iter().map(Some).map(svg).collect::<Vec<_>>(),
+            [want]
+        );
+        Ok(())
     }
 }
 
