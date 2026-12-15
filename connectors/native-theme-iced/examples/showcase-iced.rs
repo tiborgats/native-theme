@@ -77,9 +77,9 @@ use iced_aw::{Card, ContextMenu, SelectionList, Spinner, TabBar, TabLabel, Tabs}
 
 use iced::Subscription;
 use native_theme::icons::{
-    AnimatedIcon, FreedesktopLoader, IconData, IconRole, IconSet, IconSetChoice, LucideLoader,
-    MaterialLoader, SegoeFluentLoader, SfSymbolsLoader, TransformAnimation, default_icon_choice,
-    list_freedesktop_themes, load_icon_indicator,
+    AnimatedIcon, FreedesktopLoader, IconColors, IconData, IconRole, IconSet, IconSetChoice,
+    LucideLoader, MaterialLoader, SegoeFluentLoader, SfSymbolsLoader, TransformAnimation,
+    default_icon_choice, list_freedesktop_themes, load_icon_indicator,
 };
 use native_theme::{
     ButtonQuery, Contrast, Direction, MotionPreference, Orientation, Palette, PartStated,
@@ -1632,7 +1632,12 @@ fn load_all_icons(
         .map(|&role| {
             let data = match set {
                 IconSet::Freedesktop => {
-                    let mut l = FreedesktopLoader::new(role).color_opt(fg);
+                    // A style sheet's classes in the theme's colours, as
+                    // `native_theme_iced::icons::themed_icon_to_svg_handle`
+                    // loads them.
+                    let mut l = FreedesktopLoader::new(role)
+                        .scheme_colors(IconColors::from_theme(r))
+                        .color_opt(fg);
                     if let Some(t) = theme {
                         l = l.theme(t);
                     }
@@ -4945,7 +4950,9 @@ fn load_chrome_icons(
         .foreground
         .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a));
     let freedesktop = |loader: FreedesktopLoader<'_>| {
-        let loader = loader.color_opt(fg);
+        let loader = loader
+            .scheme_colors(IconColors::from_theme(r))
+            .color_opt(fg);
         match theme {
             Some(t) => loader.theme(t).load(),
             None => loader.load(),
