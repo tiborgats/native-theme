@@ -12,9 +12,13 @@ use super::style::{TextDecoration, TextStated, TextStyle};
 /// callers can fall back to `body` via [`over_body`](Self::over_body). The
 /// slots represent semantic content roles rather than platform-specific style
 /// names (so libadwaita's `.title-2` is `title1` and its `.title-1` is
-/// `display`). When a slot's source does not state a `line_height`, it is computed
-/// as `line_height_multiplier` times the slot's size before whole-pixel
-/// rounding (`body` follows the same rule).
+/// `display`). A slot or a widget's text part that states a `line_height`
+/// is laid at exactly that line, in logical pixels (`kde-breeze` states Qt's
+/// text line, whole pixels, on every slot and every widget text part). When a
+/// slot's source does not state a `line_height`, it is computed as
+/// `line_height_multiplier` times the slot's size before whole-pixel
+/// rounding (`body` follows the same rule); text at a size no style gives
+/// takes the multiplier too.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

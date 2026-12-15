@@ -259,8 +259,8 @@ use crate::query::{
     ThemeContext, WidgetState,
 };
 use crate::reader::{
-    KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile, KdeStateEffects,
-    OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
+    FaceLineMetrics, KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
+    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
 };
 use crate::required::{RequiredValue, Unstated};
 use crate::roles::{
@@ -1689,9 +1689,23 @@ const MONO_SIZE_PT: f32 = 10.0;
 // (kfontsettingsdata.cpp:48, plasma-integration v6.8.2; qfont.h:69, qtbase v6.12.0)
 const MONO_WEIGHT: u16 = 400;
 
-/// The line height, a multiple of the font size.
+/// The line height, a multiple of the font size, for text at a size no
+/// style gives; every style states its own line ([`text_line_px`]).
 // `defaults.line_height`: platform-facts.md (§2.1.1): Noto Sans sTypo metrics, (1069+293+0)/1000
 const LINE_HEIGHT: f32 = 1.36;
+
+/// The UI font's face's line metrics, Noto Sans': 1000 units per em, Qt's
+/// ascent 1069 and descent 293.
+// platform-facts.md (§2.1.1): Noto Sans sTypo 1069, 293, 1000 units per em; kde-more.md K175:
+// Noto Sans 2.015 has `USE_TYPO_METRICS` set, so Qt takes the typo values
+// (kde-measure/design-run-4/tables_x1.txt)
+const FONT_FACE: FaceLineMetrics = FaceLineMetrics::new(1000, 1069, 293);
+
+/// The monospace font's face's line metrics, Hack's: 2048 units per em, Qt's
+/// ascent 1901 and descent 483.
+// kde-more.md K175: Hack 3.003 has no `USE_TYPO_METRICS`, so Qt takes OS/2's win values 1901,
+// 483, equal to its `hhea` (kde-measure/design-run-4/tables_x1.txt)
+const MONO_FACE: FaceLineMetrics = FaceLineMetrics::new(2048, 1901, 483);
 
 /// Whether a font's pixel size is rounded to a whole number.
 // `defaults.font_whole_pixels`: platform-facts.md (§2.1.1): font_whole_pixels, Qt rounds a point
@@ -5043,7 +5057,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         dpi: typography.font_dpi,
         text_scale: ctx.text_scale,
     };
-    let widget_font = |os: Option<&OsFont>| laid_over(&typography.body, os, units);
+    let ui_face = face_of(system.and_then(|s| s.ui_font.as_ref()), FONT_FACE);
+    let widget_font = |os: Option<&OsFont>| laid_over(&typography.body, ui_face, os, units);
     // KDE states no policy of its own for reduced motion: `Reduced` runs as `Full`.
     let motion = motion(ctx.motion, system.and_then(|s| s.animation_scale));
     let menu_font = widget_font(system.and_then(|s| s.menu_font.as_ref()));
@@ -5238,6 +5253,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 &layout,
                 Edges::symmetric(INPUT_PADDING_VERTICAL, INPUT_PADDING_HORIZONTAL),
                 Some(INPUT_MIN_HEIGHT),
+                // kde-more.md K174: `QLineEdit` and `QSpinBox` lay their text at
+                // `QFontMetrics::height()`, the font height
+                font_height_px(ui_face, typography.body.size_px),
                 motion,
             ),
             c,
@@ -5249,6 +5267,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             Edges::symmetric(TEXT_AREA_PADDING_VERTICAL, TEXT_AREA_PADDING_HORIZONTAL),
             None,
+            // kde-more.md K174: `QPlainTextEdit`'s blocks are the text line
+            typography.body.line_height,
             motion,
         ),
         link: link(c, &colors, &typography),
@@ -5486,24 +5506,63 @@ fn qt_whole_px(px: f32) -> f32 {
     ((px * 100.0).round() / 100.0).round()
 }
 
-/// The line height of a style of `size`, in logical pixels: the multiplier
-/// times the whole-pixel size Qt draws ([`font_px`]), as Qt's line box of
-/// Noto Sans is 1.36 times the rounded pixel size (kde.md D37: measured
-/// `QFontMetricsF` heights 17.6875 at 10 pt, 14.96875 at 8 pt, 21.78 at
-/// 12 pt and 24.5 at 13.5 pt).
-fn line_height_px(size: FontSize, units: FontUnits) -> f32 {
-    font_px(size, units) * LINE_HEIGHT
+/// The ascent and the descent of `face` at `px` pixels, each in Qt's 1/64 px
+/// and cut toward zero, as `QFixed::fromReal` cuts `units * px /
+/// units_per_em` (kde-more.md K173: qfontengine.cpp
+/// `QFontEngine::processHheaTable`, `processOS2Table`, qfixed_p.h at qtbase
+/// v6.12.1).
+fn qt_ascent_descent(face: FaceLineMetrics, px: f32) -> (f64, f64) {
+    let fixed = |units: i32| {
+        (f64::from(units) * f64::from(px) / f64::from(face.units_per_em) * 64.0).trunc()
+    };
+    (fixed(face.ascent), fixed(face.descent))
+}
+
+/// Qt's text line of `face` at the whole-pixel size `px`, in logical pixels:
+/// the ascent and the descent in 1/64 px summed and rounded up
+/// (`QTextLine::height()`; kde-more.md K173, measured: Noto Sans 15, 18, 22
+/// and 25 at 11, 13, 16 and 18 px, Hack 16 at 13 px).
+fn text_line_px(face: FaceLineMetrics, px: f32) -> f32 {
+    let (ascent, descent) = qt_ascent_descent(face, px);
+    ((ascent + descent) / 64.0).ceil() as f32
+}
+
+/// Qt's font height of `face` at the whole-pixel size `px`, in logical
+/// pixels: the ascent and the descent each rounded, halves up, and summed
+/// (`QFontMetrics::height()`; kde-more.md K173, measured: Noto Sans 18 at
+/// 13 px, 19 at 14 px where the text line is 20).
+fn font_height_px(face: FaceLineMetrics, px: f32) -> f32 {
+    let (ascent, descent) = qt_ascent_descent(face, px);
+    let round = |fixed: f64| ((fixed + 32.0) / 64.0).floor();
+    (round(ascent) + round(descent)) as f32
+}
+
+/// The line metrics of the system's font `os` where it gives them, else
+/// `preset`'s, the preset's own face's (limits.md, the text line); metrics
+/// of 0 units per em are not taken.
+fn face_of(os: Option<&OsFont>, preset: FaceLineMetrics) -> FaceLineMetrics {
+    os.and_then(|font| font.line_metrics)
+        .filter(|metrics| metrics.units_per_em > 0)
+        .unwrap_or(preset)
+}
+
+/// The line height of a style of `size` in `face`, in logical pixels: Qt's
+/// text line ([`text_line_px`]) at the whole-pixel size Qt draws
+/// ([`font_px`]) (kde.md D37 corrected, kde-more.md K173).
+fn line_height_px(face: FaceLineMetrics, size: FontSize, units: FontUnits) -> f32 {
+    text_line_px(face, font_px(size, units))
 }
 
 /// A font as 0.7.2 resolves it: the system's font `os` laid over the
 /// preset's `family`, `size`, `weight` and normal style field by field (a
 /// field `os` does not give keeps the preset's, 0.7.2's merge); its family,
 /// size, weight and style stated, the style normal where neither states one
-/// (`src/resolve/validate_helpers.rs`, `require_font`); and `color`, where
-/// given.
+/// (`src/resolve/validate_helpers.rs`, `require_font`); `color`, where
+/// given; and its line height, the text line of `os`'s face, else of `face`,
+/// the preset's ([`face_of`], [`line_height_px`]).
 fn font(
     os: Option<&OsFont>,
-    (family, size, weight): (&str, FontSize, u16),
+    (family, size, weight, face): (&str, FontSize, u16, FaceLineMetrics),
     color: Option<Color>,
     units: FontUnits,
 ) -> TextStyle {
@@ -5516,7 +5575,12 @@ fn font(
         defined_size: Some(size),
         weight: os.and_then(|f| f.weight).unwrap_or(weight),
         style: os.and_then(|f| f.style).unwrap_or(FontStyle::Normal),
-        stated: TextStated::FAMILY | TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::STYLE,
+        line_height: line_height_px(face_of(os, face), size, units),
+        stated: TextStated::FAMILY
+            | TextStated::SIZE_PX
+            | TextStated::WEIGHT
+            | TextStated::STYLE
+            | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     };
     if let Some(color) = color {
@@ -5530,11 +5594,24 @@ fn font(
 /// widget laid over the UI font `base` field by field, its family, size,
 /// weight and style where `os` gives them (0.7.2's `kde/fonts.rs`,
 /// `populate_fonts`; a widget font's unstated fields are `defaults.font`'s,
-/// `resolve_font_inheritance`); the size converted in `units`.
-fn laid_over(base: &TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyle {
+/// `resolve_font_inheritance`); the size converted in `units`. Its line is
+/// the text line at its size of `os`'s face where `os` names a family (the
+/// preset's UI face where `os` gives no metrics, [`face_of`]), else of
+/// `base_face`, `base`'s.
+fn laid_over(
+    base: &TextStyle,
+    base_face: FaceLineMetrics,
+    os: Option<&OsFont>,
+    units: FontUnits,
+) -> TextStyle {
     let mut font = base.clone();
     let Some(os) = os else {
         return font;
+    };
+    let face = if os.family.is_some() {
+        face_of(Some(os), FONT_FACE)
+    } else {
+        base_face
     };
     if let Some(family) = &os.family {
         font.family = family.clone();
@@ -5549,17 +5626,25 @@ fn laid_over(base: &TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextSty
     if let Some(style) = os.style {
         font.style = style;
     }
+    font.line_height = text_line_px(face, font.size_px);
+    font.stated |= TextStated::LINE_HEIGHT;
     font
 }
 
 /// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
-/// stated, nothing else (0.7.2's `TextScaleEntry`).
-fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle {
+/// stated, nothing else (0.7.2's `TextScaleEntry`); the line height the text
+/// line of `face`, the face of the UI font it is drawn in.
+fn text_scale_entry(
+    size: FontSize,
+    weight: u16,
+    face: FaceLineMetrics,
+    units: FontUnits,
+) -> TextStyle {
     TextStyle {
         size_px: font_px(size, units),
         defined_size: Some(size),
         weight,
-        line_height: line_height_px(size, units),
+        line_height: line_height_px(face, size, units),
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     }
@@ -5574,8 +5659,12 @@ fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle 
 /// caption font's size and weight; where the UI font's size is given, the
 /// headline and the first title are Kirigami's headings of it
 /// ([`HEADING_LEVEL_2_FACTOR`], [`HEADING_LEVEL_1_FACTOR`],
-/// [`HEADING_WEIGHT`]). The body's line height follows the text-scale rule
-/// (spec §4); `display`, which 0.7.2 resolves from the body font, is `None`
+/// [`HEADING_WEIGHT`]). Every style states Qt's text line at its size
+/// (kde-more.md K173, [`line_height_px`]): the body, the headings and the
+/// caption, which are drawn in the UI font's family, of the UI font's face,
+/// the monospace font of its own, each the system font's face where the
+/// reader gives its metrics, else the preset's ([`FONT_FACE`],
+/// [`MONO_FACE`]); `display`, which 0.7.2 resolves from the body font, is `None`
 /// and falls back to the body. Sizes convert at the system's font DPI where
 /// given, else at [`FONT_DPI`], and scale by `text_scale` (spec §6,
 /// resolution step 2); each keeps its unscaled size as its `defined_size`.
@@ -5588,25 +5677,30 @@ fn typography(
     let units = FontUnits { dpi, text_scale };
     let text = colors.window.foreground;
     let ui = system.and_then(|s| s.ui_font.as_ref());
+    let ui_face = face_of(ui, FONT_FACE);
     let ui_size = ui.and_then(|f| f.size);
     let body_size = ui_size.unwrap_or(FontSize::Pt(FONT_SIZE_PT));
-    let mut body = font(ui, (FONT_FAMILY, body_size, FONT_WEIGHT), text, units);
-    body.line_height = line_height_px(body_size, units);
-    body.stated |= TextStated::LINE_HEIGHT;
+    let body = font(
+        ui,
+        (FONT_FAMILY, body_size, FONT_WEIGHT, FONT_FACE),
+        text,
+        units,
+    );
     let heading = |factor: f32, (size, weight): (f32, u16)| match ui_size {
-        Some(ui_size) => text_scale_entry(scaled(ui_size, factor), HEADING_WEIGHT, units),
-        None => text_scale_entry(FontSize::Pt(size), weight, units),
+        Some(ui_size) => text_scale_entry(scaled(ui_size, factor), HEADING_WEIGHT, ui_face, units),
+        None => text_scale_entry(FontSize::Pt(size), weight, ui_face, units),
     };
     let caption = system.and_then(|s| s.caption_font.as_ref());
-    // The monospace font's line height, which no source states: the multiplier times its size
-    // (spec §4, `Typography`: `body` and `monospace` follow a slot's rule).
     let mono = system.and_then(|s| s.monospace_font.as_ref());
     let mono_size = mono
         .and_then(|f| f.size)
         .unwrap_or(FontSize::Pt(MONO_SIZE_PT));
-    let mut monospace = font(mono, (MONO_FAMILY, mono_size, MONO_WEIGHT), text, units);
-    monospace.line_height = line_height_px(mono_size, units);
-    monospace.stated |= TextStated::LINE_HEIGHT;
+    let monospace = font(
+        mono,
+        (MONO_FAMILY, mono_size, MONO_WEIGHT, MONO_FACE),
+        text,
+        units,
+    );
     Typography {
         display: None,
         title1: Some(heading(
@@ -5628,6 +5722,7 @@ fn typography(
                 .and_then(|f| f.size)
                 .unwrap_or(FontSize::Pt(CAPTION_SIZE_PT)),
             caption.and_then(|f| f.weight).unwrap_or(CAPTION_WEIGHT),
+            ui_face,
             units,
         )),
         monospace,
@@ -5724,12 +5819,11 @@ fn corners(layout: &LayoutMetrics) -> PartProp {
 }
 
 /// A widget's label: the UI font (0.7.2: a widget's font is `defaults.font`
-/// where unstated, `resolve_font_inheritance`) without its line height, which
-/// no 0.7.2 widget font has, in `color` where given, else in the UI font's.
+/// where unstated, `resolve_font_inheritance`) with its line height, Qt's
+/// text line, at which Qt lays a widget's text (kde-more.md K174), in
+/// `color` where given, else in the UI font's.
 fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
     let mut label = body.clone();
-    label.line_height = TextStyle::default().line_height;
-    label.stated = label.stated.difference(TextStated::LINE_HEIGHT);
     if let Some(color) = color {
         label.color = color;
         label.stated |= TextStated::COLOR;
@@ -6864,7 +6958,11 @@ fn window(
 /// which wins (platform-facts.md (§2.4), `focus_border_color`: "takes
 /// precedence over hover"); disabled, the disabled view's background and
 /// text (0.7.2: `input.disabled_opacity` is `defaults.disabled_opacity` where
-/// unstated).
+/// unstated). Its text is laid at `line_height`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the two fields differ in padding, least height and text line"
+)]
 fn input(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -6872,6 +6970,7 @@ fn input(
     layout: &LayoutMetrics,
     padding: Edges,
     min_height: Option<f32>,
+    line_height: f32,
     motion: Motion,
 ) -> InputWidget {
     let field = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
@@ -6891,7 +6990,9 @@ fn input(
         .build();
     // Hovered and pressed, the text as at rest: QLineEdit::paintEvent letters it
     // `pal.text().color()` in every state (qlineedit.cpp:1985 at qtbase v6.12.0).
-    let text = RuleBuilder::new(label(&typography.body, Some(c.view_foreground)))
+    let mut text = label(&typography.body, Some(c.view_foreground));
+    text.line_height = line_height;
+    let text = RuleBuilder::new(text)
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -8311,6 +8412,7 @@ fn dialog(
         title.size_px = title1.size_px;
         title.defined_size = title1.defined_size;
         title.weight = title1.weight;
+        title.line_height = title1.line_height;
     }
     let mut dialog = DialogWidget::new(
         WidgetOrigin::Native,

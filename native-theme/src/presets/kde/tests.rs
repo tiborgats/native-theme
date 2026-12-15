@@ -337,7 +337,8 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     // The weight the font does not give is the preset's.
     assert_eq!(body.weight, FONT_WEIGHT);
     assert_eq!(body.style, FontStyle::Italic);
-    assert_eq!(body.line_height, LINE_HEIGHT * 13.0);
+    // No face metrics given: the preset's face's text line (limits.md, the text line).
+    assert_eq!(body.line_height, 18.0);
     for (entry, factor) in [
         (&theme.typography.headline, HEADING_LEVEL_2_FACTOR),
         (&theme.typography.title1, HEADING_LEVEL_1_FACTOR),
@@ -355,6 +356,179 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
             .family,
         "Inter"
     );
+}
+
+/// kde-more.md K173 (measured, `kde-measure/design-run-4/`): Qt's text line
+/// (`QTextLine::height()`) and font height (`QFontMetrics::height()`) of Noto
+/// Sans and Hack at each measured pixel size, from the faces' metrics (K175).
+#[test]
+fn the_text_line_and_the_font_height_are_qt_s_at_every_measured_size() {
+    const PX: [f32; 9] = [11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0];
+    for (face, line, height) in [
+        (
+            FONT_FACE,
+            [15.0, 17.0, 18.0, 20.0, 21.0, 22.0, 25.0, 26.0, 29.0],
+            [15.0, 17.0, 18.0, 19.0, 20.0, 22.0, 24.0, 26.0, 28.0],
+        ),
+        (
+            MONO_FACE,
+            [13.0, 14.0, 16.0, 17.0, 18.0, 19.0, 21.0, 23.0, 25.0],
+            [13.0, 14.0, 15.0, 16.0, 18.0, 19.0, 21.0, 22.0, 24.0],
+        ),
+    ] {
+        assert_eq!(PX.map(|px| text_line_px(face, px)), line, "{face:?}");
+        assert_eq!(PX.map(|px| font_height_px(face, px)), height, "{face:?}");
+    }
+}
+
+/// kde-more.md K173, kde.md D37 corrected: every text style states Qt's text
+/// line, whole logical pixels: the body 18, the caption 15, the headline 22,
+/// the first title 25 and the monospace font (Hack) 16.
+#[test]
+fn every_text_style_states_qt_s_text_line() -> TestResult {
+    for theme in both_schemes() {
+        let typography = &theme.typography;
+        let line = |slot: &Option<TextStyle>| {
+            slot.as_ref()
+                .filter(|s| s.stated.contains(TextStated::LINE_HEIGHT))
+                .map(|s| s.line_height)
+                .ok_or("a slot states no line height")
+        };
+        assert!(typography.body.stated.contains(TextStated::LINE_HEIGHT));
+        assert!(
+            typography
+                .monospace
+                .stated
+                .contains(TextStated::LINE_HEIGHT)
+        );
+        assert_eq!(
+            (
+                typography.body.line_height,
+                line(&typography.caption)?,
+                line(&typography.headline)?,
+                line(&typography.title1)?,
+                typography.monospace.line_height,
+            ),
+            (18.0, 15.0, 22.0, 25.0, 16.0)
+        );
+        assert_eq!(typography.line_height_multiplier, LINE_HEIGHT);
+    }
+    Ok(())
+}
+
+/// kde-more.md K174: a single-line field (`QLineEdit`, `QSpinBox`) lays its
+/// text at the font height, the rounded ascent plus the rounded descent, a
+/// multi-line one at the text line: 18 and 18 at the default font, 19 and 20
+/// at 14 px (Noto Sans 10.5 pt).
+#[test]
+fn a_single_line_field_s_text_is_the_font_height() {
+    let rest = WidgetState::NONE;
+    for theme in both_schemes() {
+        assert_eq!(theme.input.text(rest).line_height, 18.0);
+        assert_eq!(theme.text_area.text(rest).line_height, 18.0);
+    }
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Px(14.0)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(theme.typography.body.line_height, 20.0);
+    assert_eq!(theme.input.text(rest).line_height, 19.0);
+    assert_eq!(theme.text_area.text(rest).line_height, 20.0);
+}
+
+/// kde-more.md K175: a system font's line follows its own face's metrics where
+/// the reader gives them (`OsFont::line_metrics`), its headings and widget
+/// texts with it; else the preset's face's (limits.md, the text line). Roboto
+/// (2048 units per em, OS/2 win 1946 and 512) at 13 px: the text line 16, the
+/// font height 15 (`kde-measure/design-run-4/tables_x1.txt`).
+#[test]
+fn a_system_font_s_line_follows_its_face_s_metrics() -> TestResult {
+    let roboto = FaceLineMetrics::new(2048, 1946, 512);
+    let font = |metrics: Option<FaceLineMetrics>| {
+        let font = OsFont::new(
+            Some(Arc::from("Roboto")),
+            Some(FontSize::Px(13.0)),
+            None,
+            None,
+            None,
+        );
+        match metrics {
+            Some(metrics) => font.with_line_metrics(metrics),
+            None => font,
+        }
+    };
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(font(Some(roboto))),
+        menu_font: Some(font(None)),
+        ..SystemOverrides::default()
+    });
+    let rest = WidgetState::NONE;
+    assert_eq!(theme.typography.body.line_height, 16.0);
+    assert_eq!(theme.input.text(rest).line_height, 15.0);
+    assert_eq!(
+        theme.list.item_label(ListQuery::default()).line_height,
+        16.0
+    );
+    let headline = theme.typography.headline.as_ref().ok_or("no headline")?;
+    assert_eq!(headline.line_height, text_line_px(roboto, headline.size_px));
+    // The menu font names a family and gives no metrics: the preset's face's line.
+    assert_eq!(theme.menu.item_label(rest).line_height, 18.0);
+    // A face of 0 units per em gives no line: the preset's face's.
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(font(Some(FaceLineMetrics::new(0, 1946, 512)))),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(theme.typography.body.line_height, 18.0);
+    Ok(())
+}
+
+/// kde-more.md K173, K174: every text part of every widget that states a
+/// size states a line height, a whole number of logical pixels, in both
+/// schemes and at text scale 2.
+#[cfg(feature = "serde")]
+#[test]
+fn every_text_part_states_a_whole_line_height() -> TestResult {
+    fn walk(value: &serde_json::Value, path: &str, found: &mut usize) -> Result<(), String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.contains_key("size_px") {
+                    let line = map
+                        .get("line_height")
+                        .and_then(serde_json::Value::as_f64)
+                        .ok_or_else(|| format!("{path}: no line height"))?;
+                    if line.fract() != 0.0 || line <= 0.0 {
+                        return Err(format!("{path}: line height {line}"));
+                    }
+                    *found += 1;
+                }
+                map.iter()
+                    .try_for_each(|(key, v)| walk(v, &format!("{path}.{key}"), found))
+            }
+            serde_json::Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .try_for_each(|(i, v)| walk(v, &format!("{path}[{i}]"), found)),
+            _ => Ok(()),
+        }
+    }
+    for ctx in [
+        ThemeContext::light(),
+        ThemeContext::dark(),
+        ThemeContext::light().with_text_scale(TEXT_SCALE_TWO),
+    ] {
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let mut found = 0;
+        walk(&serde_json::to_value(&theme)?, "theme", &mut found)?;
+        // The five text styles and the widgets' text parts.
+        assert!(found > 5, "{found}");
+    }
+    Ok(())
 }
 
 /// KDE has one icon theme setting, which holds in both schemes with its sizes (backlog 1671;
@@ -899,7 +1073,6 @@ fn a_sidebar_item_draws_as_a_list_row() {
 #[test]
 fn a_sidebar_row_stands_where_the_page_list_draws_it() -> TestResult {
     const ROW: [f32; 2] = [299.0, 26.0];
-    const QT_LINE: f32 = 18.0;
     for theme in both_schemes() {
         let scheme = theme.context.scheme;
         let sidebar = &theme.sidebar;
@@ -922,7 +1095,8 @@ fn a_sidebar_row_stands_where_the_page_list_draws_it() -> TestResult {
         let icon_x = item.margin.left + inset;
         assert_eq!((icon_x, icon_x + icon - 1.0), (5.0, 20.0), "{scheme:?}");
         assert_eq!(icon_x + icon + gap, 28.0, "{scheme:?}");
-        let height = QT_LINE.max(icon)
+        let text_line = sidebar.item_label(WidgetState::NONE).line_height;
+        let height = text_line.max(icon)
             + room
             + item.margin.top
             + item.padding.top
@@ -1726,6 +1900,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         &layout,
         Edges::all(0.0),
         None,
+        typography.body.line_height,
         Motion::Scaled(1.0),
     );
     let stroke = |state| field.field(state).stroke;
@@ -2391,8 +2566,8 @@ const TEXT_SCALE_TWO: f32 = 2.0;
 /// The text scale is linear on KDE (spec §6, resolution step 2): at 2.0 every
 /// font size is the size converted at the font DPI times 2, then rounded as
 /// Qt rounds it, so the 10 pt body is 27 px (26.67 rounded), not twice the
-/// rounded 13 px; every line height stated is 1.36 times that whole-pixel
-/// size (kde.md D37), one not stated stays unstated; each `defined_size`
+/// rounded 13 px; every line height is Qt's text line at that whole-pixel
+/// size (kde-more.md K173), Hack's for the monospace font; each `defined_size`
 /// stays the unscaled size; nothing but the text changes.
 #[test]
 fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResult {
@@ -2427,12 +2602,17 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
                 qt_whole_px(size.to_logical_px(FONT_DPI) * TEXT_SCALE_TWO),
                 "{scheme:?} {size:?}"
             );
-            let line_height = if one.stated.contains(TextStated::LINE_HEIGHT) {
-                two.size_px * LINE_HEIGHT
+            assert!(two.stated.contains(TextStated::LINE_HEIGHT), "{scheme:?}");
+            let face = if &*two.family == MONO_FAMILY {
+                MONO_FACE
             } else {
-                one.line_height
+                FONT_FACE
             };
-            assert_eq!(two.line_height, line_height, "{scheme:?} {size:?}");
+            assert_eq!(
+                two.line_height,
+                text_line_px(face, two.size_px),
+                "{scheme:?} {size:?}"
+            );
         }
         let rest = ButtonQuery::new(WidgetState::NONE);
         assert_eq!(
@@ -4075,8 +4255,9 @@ fn a_list_row_s_icon_and_a_table_s_cells_are_breeze_s() {
 /// wide and a framed `QTableView`): the line is the view's pixel 0 and pixel 1 is blank, so rows
 /// count from the viewport at 2. A list's row 1 is x 2 to 197, y 26 to 49, its highlight x 3 to
 /// 196, y 27 to 48, row 0's y 3 to 24; its text 6 inside the viewport, 7 from the line; a row's icon
-/// 5 inside it. A table's highlight is the whole cell, its text 6 from the cell's side. The line's
-/// height is Qt's whole-pixel 18 (K150), not the model's line height.
+/// 5 inside it. A table's highlight is the whole cell, its text 6 from the cell's side. A row is
+/// `list.item_label`'s stated line height and the row's padding: rows 0 to 4 at the viewport's y 0,
+/// 24, 48, 72 and 96 (kde-more.md K174, measured).
 #[test]
 fn a_framed_list_s_rows_stand_where_breeze_draws_them() {
     const VIEW_WIDTH: f32 = 200.0;
@@ -4090,10 +4271,26 @@ fn a_framed_list_s_rows_stand_where_breeze_draws_them() {
         let top = line + container.padding.top;
         assert_eq!((left, right, top), (2.0, 197.0, 2.0));
         let row = list.row(ListQuery::default());
-        // K150: Qt's line of 18 at the default font and the padding, rows of 24 in a framed view.
-        const QT_LINE: f32 = 18.0;
-        let height = QT_LINE + row.padding.top + row.padding.bottom;
+        let label = list.item_label(ListQuery::default());
+        assert!(label.stated.contains(TextStated::LINE_HEIGHT));
+        let height = label.line_height + row.padding.top + row.padding.bottom;
         assert_eq!(height, 24.0);
+        let rows: Vec<(f32, f32)> = (0..5u8)
+            .map(|k| {
+                let y = top + f32::from(k) * height;
+                (y, y + height - 1.0)
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (2.0, 25.0),
+                (26.0, 49.0),
+                (50.0, 73.0),
+                (74.0, 97.0),
+                (98.0, 121.0)
+            ]
+        );
         let row_1 = top + height;
         assert_eq!((row_1, row_1 + height - 1.0), (26.0, 49.0));
         let margin = list.highlight(ListQuery::new(WidgetState::SELECTED)).margin;

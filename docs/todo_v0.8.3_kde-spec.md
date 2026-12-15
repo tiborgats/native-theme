@@ -43,7 +43,7 @@ Rules for every lane:
 
 All are new fields, methods or types. The fact files of the other platforms were asked first
 whether their values fit, since a released field stays. Each comes with its patch, its place in
-theme files (a new optional key), its line in the snapshots and in `docs/property-registry.toml`.
+theme files (a new optional key) and its line in the snapshots; `docs/property-registry.toml` is 0.7.2's frozen record, which nothing reads and which is not updated.
 `marks` and `layout.overscroll` can be patched too. Two rules for the lengths:
 
 - **Negative ones.** `segment_gap`, `submenu_offset`, the padding and margin of `combo_box.list` and the `field_inset` of `combo_box.swatch` may be negative and
@@ -209,7 +209,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | the colour #444649 / #dcdddd, K44's at rest, the same with the pointer on the section (K163, measured; K47's button mix); size and stroke unstated | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
 | `ListWidget::sort_arrow_gap` | `Option<f32>`: between a sorted header's title room and its arrow, which stands flush with the trailing padding | 4, `Header_ItemSpacing`: the title moves 7 left beside the 10 px arrow (K163, measured) | unstated: the toolkit's own |
 | `ListWidget::container` | its padding, the room between the line and the rows and headers; `Focus(None)`; a `FOCUSED` and a `HOVER` line | padding 1 on every side, the frame's blank pixel (D42, measured 2026-12-15); no ring (K162); focused the line in DecorationFocus, hovered without the focus in DecorationHover, #3daee9 both, in 100 ms as `input.field`'s (K162; `kde-measure/design-run-2/` m2, measured; K50; `frameOutlineColor`) | the rows count from inside the padding |
-| `ListWidget::row`, `highlight` | the rows counted from the viewport | row padding 3 / 6, highlight margin 1 / 1, a framed view's (K150, D42): row 1 of a view 200 wide x 2 to 197, y 26 to 49, its highlight x 3 to 196, y 27 to 48 (K162, measured); a table's as before (K152) | |
+| `ListWidget::row`, `highlight` | the rows counted from the viewport | row padding 3 / 6, highlight margin 1 / 1, a framed view's (K150, D42), the row's height `list.item_label`'s stated line 18 plus the padding: row 1 of a view 200 wide x 2 to 197, y 26 to 49, its highlight x 3 to 196, y 27 to 48 (K162, measured); a table's as before (K152) | |
 | `ListWidget::header`, `SELECTED` | a section whose column holds a selected cell | the pressed fill, #d6ecf8 / #2d4655 (measured 2026-12-15, `views_*.txt` section 3: `highlightSections`, `State_On` drawn sunken) | |
 | `SidebarWidget::container` | its line; `Focus(None)` | one line, 1 px, on the edge towards the content, in the frame's colour #c6c8c9 / #4c4e51, the same with the focus and under the pointer (K167, measured; `drawFramePrimitive` draws a view that has `_breeze_borders_sides` by `renderFrameWithSides` in `frameOutlineColor(palette)`); no ring (K162, K167) | KPageView's page list in its `FlatList` face, the side bar that is 300 wide (K116) |
 | `SidebarWidget::item`, `item_icon`, `item_gap` | the item's margin (the fill's inset from the row), its padding (from the fill's edge to the content) and corners; the icon's size; the space between rows | margin 1 on every side, padding 2 above and below and 5 at the sides, corners 5; icon 16, the small icon size; gap 0: a row of 26 with an icon, the fill 1 inside it (K167, measured); the text of a row without an icon 6 in, as a framed list's (K150, K153); the radius B11's. The hovered row's line lies inside the fill's edge and moves nothing | unstated: the toolkit's own |
@@ -236,6 +236,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `WindowChrome::tiled` | `Option<TiledFrame>`: `keeps_shadows` and `squares_every_corner`, what the frame does where the window is tiled at any edge | both true: the shadow stays and all four corners are square whichever edges are tiled, the line stays (K106: `recalculateBorders`, `paint`) | unstated: the corners touching a tiled edge square and the inset shadows alone, as today |
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
 | `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
+| `OsFont::line_metrics` | `Option<FaceLineMetrics>`: a face's `units_per_em`, `ascent` and `descent` in font units, as Qt picks them | the KDE reader, with `system-fonts`: the face of each font it reads (§3.3) | the line of a font other than the preset's; `None`, the preset's own face's numbers |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
@@ -321,6 +322,20 @@ The handle's space is `slider.thumb`'s 18 px with a margin of 1 on every side, `
 measured row), so a slider is 20 across, 23 with marks on one side and 26 with both, and its end marks stand 10 inside
 it; a checked box under the pointer K111, the menu separator's margins K86
 and K87. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
+
+**The text line.** Qt lays a line of text at a whole number of logical pixels, at every display scale: a face's ascent
+and descent at the font's pixel size, each cut to 1/64 px, their sum rounded up (`QTextLine::height()`; measured,
+`kde-measure/design-run-4/`): 18 for Noto Sans 10 pt, 15 at 8 pt, 22 at 12 pt, 25 at 13.5 pt, 16 for Hack 10 pt. The
+preset states that as `line_height` on `typography`'s slots and on every widget's text part, so a row is its text
+part's line plus its padding (a list row 18 + 3 + 3, K150) and a connector multiplies nothing. A single-line field
+is as high as `QFontMetrics::height()`, the rounded ascent plus the rounded descent, which is what `input`'s text part
+states (18 at the default, 19 where the text line is 20 at 14 px); `text_area`'s states the text line. The face's
+numbers are Qt's: `hhea`, overridden by OS/2's typo values with `USE_TYPO_METRICS` and by its win values without.
+They come from `OsFont::line_metrics` where the reader gives them (§3.3), else from the preset's own face (Noto Sans
+1069 and 293 of 1000; Hack 1901 and 483 of 2048), also for another family (limits). With `XftHintStyle` medium or full
+on a display at scale 1, Qt rounds ascent and descent first and every line is the font height; the theme has no
+display scale, so the preset states the unhinted line (limits). `line_height_multiplier` stays 1.36 for text at a size
+no style gives. kde.md D37's 17.68 and 14.96 are `QFontMetricsF`'s unrounded sum, which Qt lays no line at.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
@@ -417,6 +432,13 @@ and `XftHintStyle=hintnone` are also what the page shows and writes where no fon
 the user's, sets the value; a native Wayland program then draws by fontconfig's own defaults, which the reader
 does not read (fontsaasettings.cpp, kxftconfig.cpp at plasma-workspace v6.8.4). What a toolkit can obey is in its
 lane's document.
+
+**The system fonts' line metrics.** With `system-fonts` the reader gives each font's `line_metrics`: the face
+`fonts::system_face` finds for its family, weight and style (after fontconfig's substitute where the family has no
+face), its `hhea` ascent and descent, replaced by OS/2's typo values where `fsSelection` bit 7 is set and by
+`usWinAscent` and `usWinDescent` where it is not (a pair of 0 and 0 is skipped), as `QFontEngine::processHheaTable`
+and `processOS2Table` do (qtbase v6.12.1; equal to Qt's metrics for 14 families at 14 sizes, design-run-4). `None`
+where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table, or its units per em are 0.
 
 ### 3.4 Icons in the user's colours (backlog 493)
 

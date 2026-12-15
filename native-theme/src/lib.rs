@@ -328,9 +328,9 @@ pub use query::{
 #[doc(hidden)]
 pub use reader::cases::reader_cases;
 pub use reader::{
-    DiagnosticEntry, KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect,
-    KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides,
-    SystemOverrides, SystemSnapshot, WindowsAccentRamp,
+    DiagnosticEntry, FaceLineMetrics, KdeColorEffect, KdeColorEffects, KdeContrastEffect,
+    KdeIntensityEffect, KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors,
+    OsSurfaceOverrides, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
 };
 pub use required::RequiredValue;
 pub use roles::{
