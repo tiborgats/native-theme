@@ -2967,17 +2967,17 @@ mod load_icon_tests {
     #[test]
     #[cfg(feature = "material-icons")]
     fn load_icon_all_roles_material() {
-        // Material has 42 of 42 roles mapped, all return Some
+        // Material has 46 of 46 roles mapped, all return Some
         let mut some_count = 0;
         for role in IconRole::ALL.iter().copied() {
             if MaterialLoader::new(role).load().is_some() {
                 some_count += 1;
             }
         }
-        // bundled_icon_svg covers all 42 roles for Material
+        // bundled_icon_svg covers all 46 roles for Material
         assert_eq!(
-            some_count, 42,
-            "Material should cover all 42 roles via bundled SVGs"
+            some_count, 46,
+            "Material should cover all 46 roles via bundled SVGs"
         );
     }
 
@@ -2990,10 +2990,10 @@ mod load_icon_tests {
                 some_count += 1;
             }
         }
-        // bundled_icon_svg covers all 42 roles for Lucide
+        // bundled_icon_svg covers all 46 roles for Lucide
         assert_eq!(
-            some_count, 42,
-            "Lucide should cover all 42 roles via bundled SVGs"
+            some_count, 46,
+            "Lucide should cover all 46 roles via bundled SVGs"
         );
     }
 

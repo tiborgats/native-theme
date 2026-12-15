@@ -730,6 +730,9 @@ mod tests {
                 IconRole::UserAccount,
                 IconRole::Help,
                 IconRole::Lock,
+                IconRole::MessageInfo,
+                IconRole::MessageWarning,
+                IconRole::MessageError,
             ]
         );
     }
