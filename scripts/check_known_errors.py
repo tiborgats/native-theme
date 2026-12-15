@@ -246,14 +246,28 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
     for name, (word, release, presets) in FILES.items():
         if name not in files:
             raise InputError(f"fact file {name} missing")
+        table: list[str] | None = None
+        above = False
         for header, cells, number, _ in tables(files[name]):
             if header[0] != "#" or "verdict" not in header:
                 continue
+            if header is not table:
+                table, above = header, False
             where = f"{name}:{number}"
             if len(cells) != len(header):
                 raise InputError(f"{where}: {len(cells)} cells under a header of {len(header)}")
             key = clean(cells[0])
             verdict = clean(cells[header.index("verdict")])
+            if not key:
+                # A row with an empty id continues the row above it in the same
+                # table (a later measurement of the same fact); its verdict is
+                # the row's, so it states none of its own.
+                if not above:
+                    raise InputError(f"{where}: a row with no id and no row above it in its table")
+                if verdict:
+                    raise InputError(f"{where}: a row with no id states a verdict; give it its own id")
+                continue
+            above = True
             add(
                 Row(f"{word} {key}", name, needs=bool(NEEDS.search(verdict)), release=release, preset=presets),
                 where,

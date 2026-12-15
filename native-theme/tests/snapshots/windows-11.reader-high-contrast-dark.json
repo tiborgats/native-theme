@@ -1167,6 +1167,9 @@
           }
         }
       ]
+    },
+    "container": {
+      "base": {}
     }
   },
   "radio": {
@@ -1371,6 +1374,9 @@
           }
         }
       ]
+    },
+    "container": {
+      "base": {}
     }
   },
   "switch": {

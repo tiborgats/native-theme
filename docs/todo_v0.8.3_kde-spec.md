@@ -44,7 +44,7 @@ Rules for every lane:
 All are new fields, methods or types. The fact files of the other platforms were asked first
 whether their values fit, since a released field stays. Each comes with its patch, its place in
 theme files (a new optional key) and its line in the snapshots; `docs/property-registry.toml` is 0.7.2's frozen record, which nothing reads and which is not updated.
-`marks` and `layout.overscroll` can be patched too. Two rules for the lengths:
+`marks` and `layout.overscroll` can be patched too. Three rules for the lengths:
 
 - **Negative ones.** `segment_gap`, `submenu_offset`, the padding and margin of `combo_box.list` and the `field_inset` of `combo_box.swatch` may be negative and
   get the `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
@@ -54,6 +54,10 @@ theme files (a new optional key) and its line in the snapshots; `docs/property-r
   frame's width (`frameWidth` 2, D42). Of the other new lengths the message's `icon_text_gap` is scaled, as the button's and the menu's are, and the
   list's `icon_inset`, `icon_text_gap`, `icon_room` and `sort_arrow_gap` with the row's padding, and the side bar's `icon_inset`, `icon_text_gap` and `icon_room` with its item's; a control's own sizes (`step_column`,
   `tick_length_above_only`, `icon_size`, the spinner's `icon_sizes`) are not.
+- **Sizes and states.** A part's box is computed with its resting, framed stroke; a state's own outline or a flat look
+  never changes its size; a rule changes the size only through a padding or size it states. Qt's sizes do not change
+  with the state: a flat `QPushButton` is 34 as a framed one (K180, design run 5, measured); hover and selection by
+  source, `sizeFromContents` takes no state.
 
 ### 2.1 Which required numbers the theme does not state (C5)
 
@@ -237,6 +241,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
 | `SidebarWidget::width` | `Option<f32>` | 300, KPageView's list (K116), as the sidebar is Qt Widgets' | backlog 4220 |
 | `OsFont::line_metrics` | `Option<FaceLineMetrics>`: a face's `units_per_em`, `ascent` and `descent` in font units, as Qt picks them | the KDE reader, with `system-fonts`: the face of each font it reads (§3.3) | the line of a font other than the preset's; `None`, the preset's own face's numbers |
+| `CheckboxWidget::container`, `RadioWidget::container` | a part (`PartStyle` rules) with its query: the box of the whole control, the indicator and the label inside its padding; the control is as high as the taller of the two plus the padding above and below, and at least `min_size` | padding 2 above and below and at the leading side, 0 at the trailing one, least size 20 x 20: `CheckBox_Size` 20 is the cell the 16 px box stands 2 inside, `CheckBox_FocusMarginWidth` 2 the label's room above and below (U35, design run 5, measured) | unstated: the toolkit's own room, as today |
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
@@ -336,6 +341,21 @@ They come from `OsFont::line_metrics` where the reader gives them (§3.3), else 
 on a display at scale 1, Qt rounds ascent and descent first and every line is the font height; the theme has no
 display scale, so the preset states the unhinted line (limits). `line_height_multiplier` stays 1.36 for text at a size
 no style gives. kde.md D37's 17.68 and 14.96 are `QFontMetricsF`'s unrounded sum, which Qt lays no line at.
+
+**Heights that are not the text line plus the padding.** A widget's text part states the height its widget gives
+one line of that text; for four it is not the text line (measured at ten fonts, `kde-measure/design-run-5/`). A push
+button's label states the text line rounded up to an even number: Breeze measures the text centred on an empty
+rectangle and Qt returns the whole pixels round it (`pushButtonSizeFromContents`, `QFontMetrics::size` with
+`Qt::AlignCenter`), so its frame is 32, 32, 34, 36, 36, 40 and 40 high at 9, 10, 10.5, 11, 12, 13.5 and 14 pt; a label
+of several lines is laid at that even line too (limits). A tab's label and a menu section's label state the font
+height, as `input`'s text does (`QTabBar::tabSizeHint` and Breeze's section take `QFontMetrics::height()`): a tab is
+32 at 13.5 pt and never under 30. A menu item's padding is 4 above and 5 below: Breeze adds one pixel to the content's
+height and its whole-number centring leaves it under the content, so the 18 px line stands 5 below the item's top and
+a 16 px icon or check box 6 below it, and from a line of 20 on the text starts at 4; the item is the line + 9, at
+least 29. A check box and a radio button stand in `container`'s padding (§2.6): the taller of the 16 px box and the
+label's line plus 2 above and 2 below (22 at the default font), the box 2 from the leading edge, nothing after the
+label, 20 x 20 without one. Where a piece cannot be centred on whole pixels Breeze divides in whole numbers: in a menu
+item the odd pixel goes above the piece, in a check box below the box.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
@@ -438,7 +458,11 @@ lane's document.
 face), its `hhea` ascent and descent, replaced by OS/2's typo values where `fsSelection` bit 7 is set and by
 `usWinAscent` and `usWinDescent` where it is not (a pair of 0 and 0 is skipped), as `QFontEngine::processHheaTable`
 and `processOS2Table` do (qtbase v6.12.1; equal to Qt's metrics for 14 families at 14 sizes, design-run-4). `None`
-where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table, or its units per em are 0.
+where no face is found, the face has an `EBLC`, `CBLC` or `bdat` table that is not empty (Qt's
+`!getSfntTable(…).isEmpty()`, `QFontEngine::initializeHeightMetrics`; a table of no bytes counts as absent), its units
+per em are 0, or neither `hhea` nor OS/2 gives a pair; with embedded bitmaps and without a pair Qt keeps FreeType's
+own metrics, which the reader does not compute. The preset also refuses metrics whose ascent and descent sum to 0 or
+less and takes its own face's.
 
 ### 3.4 Icons in the user's colours (backlog 493)
 

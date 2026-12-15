@@ -245,17 +245,25 @@ D37).
 | presets/kde.rs, `line_height_px` | Hint style medium or full at scale 1 is not followed | E | There Qt rounds ascent and descent before it sums them, and every line is the font height: Noto Sans 13.5 pt (the first title) 24 with a leading of 1, where the preset states the unhinted 25; Hack 10 pt by the rule 15 (computed, not measured), where 16. The theme has no display scale, so the preset states the unhinted line | native-theme | M | NEW | K173: `QFont::PreferFullHinting` at scale 1, Noto Sans 10 and 13.5 pt measured; not verified: Hack hinted, hint style medium, a real Plasma session's hint style (the run had fontconfig's default, unrounded metrics) | 0.8.3 |
 | presets/kde.rs, `line_height_px`; the connectors' text | A face with a line gap Qt takes (OS/2's typo line gap with `USE_TYPO_METRICS`) | E | Qt adds the leading between the lines of a paragraph; the model has one line height per style | native-theme, connectors | M | NEW | K175: none of the 14 installed faces has a gap Qt takes, so nothing was measured | 0.8.3 |
 
+## The KDE specification's widget heights by font (design run 5, 2026-12-15)
+
+Not read from a comment: the limit that the decision on widget heights of 2026-12-15 leaves (kde-more.md K180 to K184).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| presets/kde.rs, `button`, `even_up` | A push button's label of several lines at a font whose text line is odd | E | The label states one line rounded up to even, so n lines take n times the even line, where Qt rounds the n lines' sum up to even once: two lines at Noto Sans 9 pt (line 17) 36 where Qt's text is 34, the button 52 where Qt's is 50; at 11 pt 60 where 58, at 13.5 pt 68 where 66; at an even line nothing differs | native-theme, connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
+
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 124 | 74 | 31 | 33 | 10 |
+| E | 125 | 75 | 31 | 34 | 10 |
 | M | 25 | 19 | 15 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 1 | 0 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 22 | 0 | 0 | 0 | 0 |
-| all | 186 | 93 | 46 | 36 | 11 |
+| all | 187 | 94 | 46 | 37 | 11 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector

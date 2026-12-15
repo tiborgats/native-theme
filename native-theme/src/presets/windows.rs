@@ -3292,6 +3292,7 @@ fn checkbox(
         indicator,
         checkmark,
         check_label(c, typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3421,6 +3422,7 @@ fn radio(
         indicator,
         dot,
         check_label(c, typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),

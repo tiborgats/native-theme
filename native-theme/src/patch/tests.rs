@@ -794,6 +794,38 @@ fn widget_rules_append_rules_patch_static_parts_and_set_metrics() {
     assert!(theme.dead_rules().iter().all(|(_, dead)| dead.is_empty()));
 }
 
+/// KDE spec §2.6: `checkbox.container` and `radio.container` take a rule's
+/// padding as every part does, and the spacing scale scales it.
+#[test]
+fn a_patch_sets_the_check_box_s_and_the_radio_button_s_container() {
+    let base = breeze();
+    let padding = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let rest = StyleQuery::new(WidgetState::NONE);
+    let theme = patched([ThemePatch::new()
+        .checkbox(CheckboxRule::new().container(PartPatch::new().padding(padding)))
+        .radio(RadioRule::new().container(PartPatch::new().padding(padding)))]);
+    assert_eq!(theme.checkbox.container(rest).padding, padding);
+    assert_eq!(theme.radio.container(rest).padding, padding);
+    assert_eq!(
+        theme.checkbox.container(rest).min_size,
+        base.checkbox.container(rest).min_size
+    );
+    assert_eq!(
+        theme.checkbox.indicator(rest),
+        base.checkbox.indicator(rest)
+    );
+    assert_eq!(theme.radio.label(rest), base.radio.label(rest));
+    let scaled = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert_eq!(
+        scaled.checkbox.container(rest).padding,
+        scaled_edges(base.checkbox.container(rest).padding)
+    );
+    assert_eq!(
+        scaled.radio.container(rest).padding,
+        scaled_edges(base.radio.container(rest).padding)
+    );
+}
+
 #[test]
 fn a_switch_patch_sets_the_label_side_and_stretch() {
     let base = breeze();

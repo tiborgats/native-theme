@@ -1359,6 +1359,20 @@
           }
         }
       ]
+    },
+    "container": {
+      "base": {
+        "padding": {
+          "top": 2.0,
+          "right": 0.0,
+          "bottom": 2.0,
+          "left": 2.0
+        },
+        "min_size": [
+          20.0,
+          20.0
+        ]
+      }
     }
   },
   "radio": {
@@ -1560,6 +1574,20 @@
           }
         }
       ]
+    },
+    "container": {
+      "base": {
+        "padding": {
+          "top": 2.0,
+          "right": 0.0,
+          "bottom": 2.0,
+          "left": 2.0
+        },
+        "min_size": [
+          20.0,
+          20.0
+        ]
+      }
     }
   },
   "switch": {
@@ -2515,7 +2543,7 @@
         "padding": {
           "top": 4.0,
           "right": 27.0,
-          "bottom": 4.0,
+          "bottom": 5.0,
           "left": 14.0
         },
         "margin": {
