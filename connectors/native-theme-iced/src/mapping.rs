@@ -62,7 +62,8 @@ use std::time::Duration;
 use iced_core::Color as IcedColor;
 use native_theme::{
     Color, DialogButtonOrder, IconSizes, IconStated, InputQuery, Orientation, Paint, PartStated,
-    PartStyle, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
+    PartStyle, RequiredValue, ResolvedTheme, StatusKind, Stroke, StyleQuery, TextStated, TextStyle,
+    WidgetState,
 };
 
 use crate::extended::OverrideColors;
@@ -348,10 +349,28 @@ fn override_colors(r: &ResolvedTheme) -> Mapped<OverrideColors> {
         surface: to_color(stated(c.view.background, "colors.view.background")?),
         foreground: to_color(stated(c.window.foreground, "colors.window.foreground")?),
         accent_fg: to_color(c.accent.foreground),
-        success_fg: to_color(c.success.foreground),
-        danger_fg: to_color(c.error.foreground),
-        warning_fg: to_color(c.warning.foreground),
+        success_fg: status_text(r, StatusKind::Success),
+        danger_fg: status_text(r, StatusKind::Error),
+        warning_fg: status_text(r, StatusKind::Warning),
     })
+}
+
+/// The text on the status colour of `kind`
+/// (`colors.<kind>.foreground`) where the theme states it
+/// (`RequiredValue::StatusForeground`); `None` where it holds the model's
+/// default, for which iced's own pair stands (spec §2.1, the toolkit's own
+/// value; kde-breeze states none, K121).
+pub(crate) fn status_text(r: &ResolvedTheme, kind: StatusKind) -> Option<IcedColor> {
+    let c = &r.colors;
+    let colors = match kind {
+        StatusKind::Error => &c.error,
+        StatusKind::Success => &c.success,
+        StatusKind::Warning => &c.warning,
+        StatusKind::Information => &c.info,
+        _ => return None,
+    };
+    r.states(RequiredValue::StatusForeground(kind))
+        .then(|| to_color(colors.foreground))
 }
 
 /// The iced theme, named by the theme's name, its light/dark flag
@@ -695,17 +714,33 @@ pub fn info_color(r: &ResolvedTheme) -> IcedColor {
 }
 
 /// The text colour on an info fill
-/// (`colors.info.foreground`).
+/// (`colors.info.foreground`), the model's default where the theme states
+/// none: iced has no information family to pair one with (spec S §2.1, the
+/// default otherwise). A message or a badge reads the theme's parts
+/// `message` and `badge` instead, which put no text on a solid status
+/// colour.
 #[must_use]
 pub fn info_text_color(r: &ResolvedTheme) -> IcedColor {
     to_color(r.colors.info.foreground)
 }
 
-/// The text colour on a warning fill (`colors.warning.foreground`). The
-/// warning fill itself is mapped to `palette.warning` already.
+/// The text colour on a warning fill: `colors.warning.foreground` where the
+/// theme states it (`RequiredValue::StatusForeground`), else the text iced
+/// pairs with the warning fill (`Pair::new` against the window's text, as
+/// `to_theme`'s `extended_palette().warning.base.text`; the model's own
+/// default where the theme states no window text either, which `to_theme`
+/// cannot map). The warning fill itself is mapped to `palette.warning`
+/// already.
 #[must_use]
 pub fn warning_text_color(r: &ResolvedTheme) -> IcedColor {
-    to_color(r.colors.warning.foreground)
+    let c = &r.colors;
+    match (status_text(r, StatusKind::Warning), c.window.foreground) {
+        (Some(stated), _) => stated,
+        (None, Some(text)) => {
+            iced_core::theme::palette::Pair::new(to_color(c.warning.fill), to_color(text)).text
+        }
+        (None, None) => to_color(c.warning.foreground),
+    }
 }
 
 /// The colour of a dialog's title (`dialog.title.color`), for the title

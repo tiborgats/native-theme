@@ -1145,6 +1145,29 @@ fn the_extended_palettes_overrides_take_effect() -> TestResult {
 /// size, named families, positive sizes, CSS weights and a line height
 /// multiplier between 0 and 5.
 #[test]
+fn warning_text_is_iceds_pair_where_unstated() -> TestResult {
+    use native_theme::{ColorPatch, StatusPatch};
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    let pair = super::to_theme(&r)?.extended_palette().warning.base.text;
+    assert_eq!(super::warning_text_color(&r), pair);
+    assert_ne!(
+        pair,
+        super::to_color(r.colors.warning.foreground),
+        "the model's default must differ from iced's pair, or this proves nothing"
+    );
+    let stated = native_theme::Color::new(0.2, 0.4, 0.6, 1.0);
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .with_patch(
+            native_theme::ThemePatch::new()
+                .color_overrides(ColorPatch::new().warning(StatusPatch::new().foreground(stated))),
+        )
+        .resolve(&native_theme::ThemeContext::light());
+    assert_eq!(super::warning_text_color(&r), super::to_color(stated));
+    Ok(())
+}
+
+#[test]
 fn the_accessors_give_concrete_values() -> TestResult {
     let lit = |c: iced_core::Color| c.r > 0.0 || c.g > 0.0 || c.b > 0.0;
     let (mut small_stated, mut toolbar_stated) = (0, 0);

@@ -65,8 +65,8 @@ use iced_core::border::Radius;
 use iced_core::theme::Theme;
 use iced_core::{Padding, Shadow, Vector};
 use native_theme::{
-    ButtonQuery, IconStated, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, Stroke,
-    StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    ButtonQuery, IconStated, Orientation, Paint, PartStated, PartStyle, ResolvedTheme, StatusKind,
+    Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
 };
 
 use super::borders::{
@@ -666,9 +666,10 @@ pub fn button_default(
 /// The platform's own destructive button, for `button(..).style(..)`.
 ///
 /// Replaces `iced_widget::button::danger`, which paints the palette's `danger`
-/// family on a hardcoded `border::rounded(2)`. The idle fill and label are
-/// the error role's fill and foreground; see `class_button` for what the
-/// other states are and why.
+/// family on a hardcoded `border::rounded(2)`. The idle fill is the error
+/// role's fill, the label its foreground where the theme states one
+/// (`RequiredValue::StatusForeground`), else the text iced pairs with the
+/// fill; see `class_button` for what the other states are and why.
 ///
 /// # Errors
 ///
@@ -681,20 +682,20 @@ pub fn button_danger(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let role = &r.colors.error;
     Ok(old::class_button(
         &button_source(r)?,
-        Some(to_color(role.fill)),
-        Some(to_color(role.foreground)),
+        Some(to_color(r.colors.error.fill)),
+        super::status_text(r, StatusKind::Error),
         iced_widget::button::danger,
     ))
 }
 
 /// The platform's own confirming button, for `button(..).style(..)`.
 ///
-/// Replaces `iced_widget::button::success`. The idle fill and label are the
-/// success role's fill and foreground; see `class_button` for what the
-/// other states are and why.
+/// Replaces `iced_widget::button::success`. The idle fill is the success
+/// role's fill, the label its foreground where the theme states one, else
+/// the text iced pairs with the fill; see `class_button` for what the other
+/// states are and why.
 ///
 /// # Errors
 ///
@@ -707,20 +708,20 @@ pub fn button_success(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let role = &r.colors.success;
     Ok(old::class_button(
         &button_source(r)?,
-        Some(to_color(role.fill)),
-        Some(to_color(role.foreground)),
+        Some(to_color(r.colors.success.fill)),
+        super::status_text(r, StatusKind::Success),
         iced_widget::button::success,
     ))
 }
 
 /// The platform's own risky-action button, for `button(..).style(..)`.
 ///
-/// Replaces `iced_widget::button::warning`. The idle fill and label are the
-/// warning role's fill and foreground; see `class_button` for what the
-/// other states are and why.
+/// Replaces `iced_widget::button::warning`. The idle fill is the warning
+/// role's fill, the label its foreground where the theme states one, else
+/// the text iced pairs with the fill; see `class_button` for what the other
+/// states are and why.
 ///
 /// # Errors
 ///
@@ -733,11 +734,10 @@ pub fn button_warning(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let role = &r.colors.warning;
     Ok(old::class_button(
         &button_source(r)?,
-        Some(to_color(role.fill)),
-        Some(to_color(role.foreground)),
+        Some(to_color(r.colors.warning.fill)),
+        super::status_text(r, StatusKind::Warning),
         iced_widget::button::warning,
     ))
 }

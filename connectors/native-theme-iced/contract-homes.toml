@@ -981,10 +981,12 @@ moves = [
 [homes."colors.error.fill"]
 leaves = ["defaults.danger_color"]
 moves = [
+  { row = "extended.danger.base.text", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "palette.danger" },
   { row = "styles::button_danger.background", statuses = ["Active", "Hovered", "Pressed"] },
   { row = "styles::button_danger.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_danger.border", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_danger.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."colors.error.foreground"]
@@ -1054,10 +1056,12 @@ why = "an iced `Shadow` is a colour, an offset and a blur radius (`iced_core-0.1
 [homes."colors.success.fill"]
 leaves = ["defaults.success_color"]
 moves = [
+  { row = "extended.success.base.text", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "palette.success" },
   { row = "styles::button_success.background", statuses = ["Active", "Hovered", "Pressed"] },
   { row = "styles::button_success.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_success.border", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_success.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."colors.success.foreground"]
@@ -1104,10 +1108,13 @@ moves = [
 [homes."colors.warning.fill"]
 leaves = ["defaults.warning_color"]
 moves = [
+  { row = "crate::warning_text_color", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "extended.warning.base.text", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "palette.warning" },
   { row = "styles::button_warning.background", statuses = ["Active", "Hovered", "Pressed"] },
   { row = "styles::button_warning.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_warning.border", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_warning.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."colors.warning.foreground"]
@@ -2864,7 +2871,7 @@ homes = ["tab.tab(SELECTED).stroke.color"]
 homes = ["tab.indicator(SELECTED).fill"]
 
 [rows."crate::warning_text_color"]
-homes = ["colors.warning.foreground"]
+homes = ["colors.warning.fill", "colors.warning.foreground"]
 
 [rows."crate::widgets::Button (Danger, checked false, disabled, focused line)"]
 homes = ["button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
@@ -3477,7 +3484,7 @@ homes = ["colors.view.background"]
 homes = ["colors.window.foreground"]
 
 [rows."extended.danger.base.text"]
-homes = ["colors.error.foreground"]
+homes = ["colors.error.fill", "colors.error.foreground"]
 
 [rows."extended.primary.base.text"]
 homes = ["colors.accent.foreground"]
@@ -3489,10 +3496,10 @@ homes = ["input.placeholder(NONE).color"]
 homes = ["input.placeholder(NONE).color"]
 
 [rows."extended.success.base.text"]
-homes = ["colors.success.foreground"]
+homes = ["colors.success.fill", "colors.success.foreground"]
 
 [rows."extended.warning.base.text"]
-homes = ["colors.warning.foreground"]
+homes = ["colors.warning.fill", "colors.warning.foreground"]
 
 [rows."palette.background"]
 homes = ["colors.window.background"]
@@ -3631,7 +3638,7 @@ homes = ["button.body(DISABLED).fill", "colors.error.fill"]
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(HOVER).stroke.color", "button.body(NONE).stroke.color", "button.body(PRESSED).stroke.color", "colors.error.fill"]
 
 [rows."styles::button_danger.text_color"]
-homes = ["button.label(DISABLED).color", "colors.error.foreground"]
+homes = ["button.label(DISABLED).color", "colors.error.fill", "colors.error.foreground"]
 
 [rows."styles::button_default.background"]
 homes = ["button.body(DEFAULT).fill", "button.body(DISABLED).fill", "button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.body(PRESSED).fill"]
@@ -3673,7 +3680,7 @@ homes = ["button.body(DISABLED).fill", "colors.success.fill"]
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(HOVER).stroke.color", "button.body(NONE).stroke.color", "button.body(PRESSED).stroke.color", "colors.success.fill"]
 
 [rows."styles::button_success.text_color"]
-homes = ["button.label(DISABLED).color", "colors.success.foreground"]
+homes = ["button.label(DISABLED).color", "colors.success.fill", "colors.success.foreground"]
 
 [rows."styles::button_toggle.background"]
 homes = ["button.body(CHECKED).fill", "button.body(DISABLED).fill", "button.body(HOVER).fill", "button.body(HOVER|CHECKED).fill", "button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.body(PRESSED).fill", "button.body(PRESSED|CHECKED).fill"]
@@ -3691,7 +3698,7 @@ homes = ["button.body(DISABLED).fill", "colors.warning.fill"]
 homes = ["button.body(DISABLED).fill", "button.body(DISABLED).stroke.color", "button.body(HOVER).stroke.color", "button.body(NONE).stroke.color", "button.body(PRESSED).stroke.color", "colors.warning.fill"]
 
 [rows."styles::button_warning.text_color"]
-homes = ["button.label(DISABLED).color", "colors.warning.foreground"]
+homes = ["button.label(DISABLED).color", "colors.warning.fill", "colors.warning.foreground"]
 
 [rows."styles::checkbox.background"]
 homes = ["checkbox.indicator(CHECKED).fill", "checkbox.indicator(DISABLED).fill", "checkbox.indicator(DISABLED|CHECKED).fill", "checkbox.indicator(HOVER).fill", "checkbox.indicator(HOVER|CHECKED).fill", "checkbox.indicator(NONE).fill", "colors.accent.fill", "colors.view.background", "colors.window.background"]

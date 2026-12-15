@@ -83,7 +83,7 @@ use native_theme::icons::{
 };
 use native_theme::{
     ButtonQuery, Contrast, Direction, MotionPreference, Orientation, Palette, PartStated,
-    PartStyle, Preset, Scheme, Stroke, StrokeAlign, StyleQuery, TextStated, TextStyle,
+    PartStyle, Preset, Scheme, StatusKind, Stroke, StrokeAlign, StyleQuery, TextStated, TextStyle,
     ThemeContext, Typography, WidgetState,
 };
 use native_theme_iced::icons::to_svg_handle;
@@ -24263,11 +24263,19 @@ type ThemeMapColour = (&'static str, &'static str, Option<Color>);
 /// named after the 0.7.2 field it showed and read from that field's 0.8.0
 /// home: a colour role as stated, a part's fill as [`drawn_fill`] reads it
 /// and a text's colour as `native_theme_iced::text_color_of` does, each `None`
-/// where unstated.
+/// where unstated, the text on a status colour too where only the model's
+/// default holds it (`ResolvedTheme::states`).
 fn theme_map_colours(r: &native_theme::ResolvedTheme) -> [ThemeMapColour; 37] {
     let c = &r.colors;
     let role = |color: native_theme::Color| Some(iced_colour(color));
     let slot = |color: Option<native_theme::Color>| color.map(iced_colour);
+    // The text on a status colour, where the theme states it
+    // (`RequiredValue::StatusForeground`); iced pairs its own text with the
+    // fill otherwise (`native_theme_iced::to_theme`).
+    let status_fg = |kind: StatusKind, color: native_theme::Color| {
+        r.states(native_theme::RequiredValue::StatusForeground(kind))
+            .then(|| iced_colour(color))
+    };
     let none = WidgetState::NONE;
     let alternate_row = native_theme::ListQuery::new(none).alternate(true);
     [
@@ -24314,22 +24322,26 @@ fn theme_map_colours(r: &native_theme::ResolvedTheme) -> [ThemeMapColour; 37] {
         (
             "danger_fg",
             "colors.error.foreground",
-            role(c.error.foreground),
+            status_fg(StatusKind::Error, c.error.foreground),
         ),
         ("warning", "colors.warning.fill", role(c.warning.fill)),
         (
             "warning_fg",
             "colors.warning.foreground",
-            role(c.warning.foreground),
+            status_fg(StatusKind::Warning, c.warning.foreground),
         ),
         ("success", "colors.success.fill", role(c.success.fill)),
         (
             "success_fg",
             "colors.success.foreground",
-            role(c.success.foreground),
+            status_fg(StatusKind::Success, c.success.foreground),
         ),
         ("info", "colors.info.fill", role(c.info.fill)),
-        ("info_fg", "colors.info.foreground", role(c.info.foreground)),
+        (
+            "info_fg",
+            "colors.info.foreground",
+            status_fg(StatusKind::Information, c.info.foreground),
+        ),
         (
             "selection",
             "colors.selection.background",

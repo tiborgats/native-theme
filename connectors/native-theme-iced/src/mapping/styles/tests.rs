@@ -9,8 +9,8 @@ use native_theme::{
     ButtonRule, ButtonVariant, CheckboxRule, Color, ComboBoxRule, Corners, ExpanderRule,
     GradientStop, InputRule, LinkRule, MaterialKind, MaterialSpec, MenuRule, Paint, PaintLayer,
     PartPatch, PartStated, Preset, RadioRule, ResolvedTheme, ScrollbarRule, SegmentedControlRule,
-    ShadowLayer, SliderRule, Stroke, StrokeAlign, SwitchRule, TextPatch, TextStated, Theme,
-    ThemeContext, ThemePatch, ToolbarRule, WidgetState,
+    ShadowLayer, SliderRule, StatusKind, Stroke, StrokeAlign, SwitchRule, TextPatch, TextStated,
+    Theme, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
 };
 
 use super::super::borders::{line, line_or_none};
@@ -4454,7 +4454,8 @@ fn the_switch_draws_the_stated_outlines() -> TestResult {
 
 /// A danger, success or warning button under the pointer or pressed takes,
 /// of iced's own class it replaces, what iced changes for the status, and
-/// keeps its role's fill and label for the rest (spec §2, `from_state`;
+/// keeps its role's fill and label (where stated, 1005) for the rest
+/// (spec §2, `from_state`;
 /// spec §10, rule 0): the model gives a role a fill and a label and no
 /// state of either, and the neutral button's hovered and pressed fill and
 /// label, which the patch states, are not theirs to borrow.
@@ -4504,21 +4505,22 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
                 "button_danger",
                 &danger as &dyn Fn(&iced_core::theme::Theme, Status) -> Style,
                 iced_widget::button::danger as Class,
-                &r.colors.error,
+                (&r.colors.error, StatusKind::Error),
             ),
             (
                 "button_success",
                 &success,
                 iced_widget::button::success,
-                &r.colors.success,
+                (&r.colors.success, StatusKind::Success),
             ),
             (
                 "button_warning",
                 &warning,
                 iced_widget::button::warning,
-                &r.colors.warning,
+                (&r.colors.warning, StatusKind::Warning),
             ),
         ] {
+            let (role, kind) = role;
             let own_rest = theirs(&theme, Status::Active);
             for status in [Status::Hovered, Status::Pressed] {
                 let (got, own) = (ours(&theme, status), theirs(&theme, status));
@@ -4528,8 +4530,10 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
                     own.background,
                     &mut fills,
                 );
+                // The label at rest: the role's foreground where the theme
+                // states one, else iced's own (1005).
                 let label = unstated(
-                    to_color(role.foreground),
+                    super::super::status_text(&r, kind).unwrap_or(own_rest.text_color),
                     own_rest.text_color,
                     own.text_color,
                     &mut labels,
@@ -5293,6 +5297,60 @@ fn every_style_closure_is_clone() -> TestResult {
         assert_clone(&super::aw::sidebar(r)?);
         assert_clone(&super::aw::selection_list(r)?);
         assert_clone(&super::aw::spinner(r));
+    }
+    Ok(())
+}
+
+/// 1005: the text on a status colour is the theme's where it states one
+/// (`RequiredValue::StatusForeground`), and the text iced itself pairs with
+/// that colour where it does not (kde-breeze states none, K121), in the
+/// status buttons and in iced's own status classes alike.
+#[test]
+fn status_text_follows_states() -> TestResult {
+    use iced_widget::button::{self, Status};
+    use native_theme::{ColorPatch, StatusPatch};
+    let ctx = ThemeContext::light();
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+    let theme = to_theme(&r)?;
+    for (ours, iced) in [
+        (
+            super::button_danger(&r)?(&theme, Status::Active),
+            button::danger(&theme, Status::Active),
+        ),
+        (
+            super::button_success(&r)?(&theme, Status::Active),
+            button::success(&theme, Status::Active),
+        ),
+        (
+            super::button_warning(&r)?(&theme, Status::Active),
+            button::warning(&theme, Status::Active),
+        ),
+    ] {
+        assert_eq!(ours.text_color, iced.text_color);
+    }
+    assert_ne!(
+        theme.extended_palette().danger.base.text,
+        to_color(r.colors.error.foreground),
+        "the model's default must differ from iced's pair, or this proves nothing"
+    );
+    let stated = Color::new(0.2, 0.4, 0.6, 1.0);
+    let patch = ThemePatch::new().color_overrides(
+        ColorPatch::new()
+            .error(StatusPatch::new().foreground(stated))
+            .success(StatusPatch::new().foreground(stated))
+            .warning(StatusPatch::new().foreground(stated)),
+    );
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ctx);
+    let theme = to_theme(&r)?;
+    for ours in [
+        super::button_danger(&r)?(&theme, Status::Active),
+        super::button_success(&r)?(&theme, Status::Active),
+        super::button_warning(&r)?(&theme, Status::Active),
+        button::danger(&theme, Status::Active),
+    ] {
+        assert_eq!(ours.text_color, to_color(stated));
     }
     Ok(())
 }
