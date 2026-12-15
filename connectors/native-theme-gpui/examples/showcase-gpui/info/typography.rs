@@ -327,14 +327,22 @@ pub fn editor(t: &Theme) -> WidgetInfo {
             t.input,
             "gpui-component/input/input.rs:950",
         ))
-        // Painted at a literal 85% of the style block's border
-        // (gpui-base/input/base/element.rs:5076).
+        // Painted at a literal 85% of the style block's border, and the
+        // guide of the block holding the cursor at a literal 60% of its
+        // muted_foreground (gpui-base/input/base/element.rs:5073-5080).
         .color(claim(
             "indent guides, border at 85%",
             "border",
             t.border.opacity(0.85),
             "gpui-base/input/base/element.rs:5076",
         ))
+        .color(claim(
+            "active indent guide, muted_foreground at 60%",
+            "muted_foreground",
+            t.muted_foreground.opacity(0.6),
+            "gpui-base/input/base/element.rs:5079",
+        ))
+        .not_themeable("indent guides", "paths the editor paints at each indent level of an indented line, the guide of the block holding the cursor apart from the rest, in the style block's border and muted_foreground, which the connector fills (gpui-base/input/base/element.rs, paint; gpui-component/input/input.rs, set_editor_style)")
         // Unhighlighted text is painted in the colour the element inherits
         // (gpui-base/input/base/element.rs, prepaint), not the style block's
         // foreground: the foreground Input sets on its root before
@@ -423,6 +431,32 @@ pub fn editor(t: &Theme) -> WidgetInfo {
         .not_themeable("inlay hint", "at half opacity in a disabled editor, a literal; in the editor's own font, with no fill, edge or radius (gpui-base/input/base/element.rs, inlay_color)")
         .instance("inlay hints", "the showcase's fixed list of two, : Theme after let theme and r: before &resolved (demo::SampleInlayHints)")
         .not_themeable("line numbers / search", "on by default (gpui-base/input/base/state.rs, EditorMode)")
+        .instance("search", "Ctrl+F (Cmd+F on macOS) opens the search panel over the text, the editor being searchable (gpui-base/input/base/state.rs, Search key bindings and EditorState::new; gpui-component/input/search.rs, SearchPanel)")
+        .color(claim(
+            "whole-word toggle's icon at rest, foreground at 90%",
+            "foreground",
+            t.foreground.opacity(0.9),
+            "gpui-component/button/button.rs:1165",
+        ))
+        .color(claim(
+            "whole-word toggle's icon hovered",
+            "foreground",
+            t.foreground,
+            "gpui-component/button/button.rs:1311",
+        ))
+        .color(claim(
+            "whole-word toggle's icon pressed, foreground at 70%",
+            "foreground",
+            t.foreground.opacity(0.7),
+            "gpui-component/button/button.rs:1388",
+        ))
+        .color(claim(
+            "whole-word toggle's icon while on, foreground at 70%",
+            "foreground",
+            t.foreground.opacity(0.7),
+            "gpui-component/button/button.rs:1430",
+        ))
+        .not_themeable("whole-word toggle", "in the search panel, a text-variant Button, extra small and compact, named Whole Word by its tooltip, showing WholeWord from the installed icon set, with no fill in any state: the text variant's fill is transparent at rest, hovered, pressed and while on (gpui-component/input/search.rs, SearchPanel; button/button.rs, ButtonVariant::bg_color, hovered, active and selected)")
         .not_themeable("own icons", super::own_icons("ChevronDown and ChevronRight on the fold buttons in its gutter (input/input.rs, fold_icon_renderer), and the icons of the search panel it opens (input/search.rs, SearchPanel)"))
         .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
 }

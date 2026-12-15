@@ -118,6 +118,30 @@ pub(super) fn scene_shadows(window: &gpui::Window) -> Vec<gpui::Shadow> {
     shadows
 }
 
+/// Every path the window's last frame painted, read as [`scene_quads`] reads
+/// the quads: the bounds of the pixels each paints, in device pixels, and
+/// its colour where it is one colour. GPUI Fast only: official GPUI gives a
+/// test no read of its scene's paths (gpui-pre 0.3.12 src/window.rs has
+/// `painted_quads` and `painted_underlines` alone). A path's paint is
+/// crate-private on GPUI Fast; `PaintedPath::append_to` hands it out
+/// (gpui-fast 0.1.23 src/scene.rs, `PaintedPath`, `PathPaint`).
+#[cfg(feature = "gpui-fast")]
+#[allow(dead_code, reason = "the widget tests read no path")]
+pub(super) fn scene_paths(
+    window: &gpui::Window,
+) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, Option<gpui::Hsla>)> {
+    let mut paths = Vec::new();
+    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        for path in &scene.paths {
+            let mut paints = Vec::new();
+            path.append_to(&mut paints, &mut Vec::new(), &mut Vec::new());
+            let colour = paints.first().and_then(|paint| paint.color.as_solid());
+            paths.push((path.painted_bounds(), colour));
+        }
+    });
+    paths
+}
+
 /// `scene`, then the scene of each of its clip-group frames, depth first.
 #[cfg(feature = "gpui-fast")]
 fn for_each_clip_group_scene(scene: &gpui::Scene, f: &mut impl FnMut(&gpui::Scene)) {

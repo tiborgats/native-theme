@@ -66,7 +66,7 @@ use native_theme::icons::IconSetChoice;
 #[path = "../../src/widgets/scene_read.rs"]
 mod scene_read;
 #[cfg(feature = "gpui-fast")]
-use scene_read::{scene_glyphs, scene_shadows};
+use scene_read::{scene_glyphs, scene_paths, scene_shadows};
 use scene_read::{scene_quads, scene_underlines};
 
 /// The window the interaction test lays the showcase out in.
@@ -12932,6 +12932,175 @@ fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext
     assert!(
         cx.debug_bounds(crate::FEEDBACK_ALERT_SUCCESS).is_some(),
         "the Success Alert is not shown again when the Feedback page is shown again"
+    );
+}
+
+/// Whether a quad of the last frame wholly inside `bounds` paints a fill
+/// that is not wholly transparent.
+fn any_fill_inside(cx: &mut VisualTestContext, bounds: Bounds<Pixels>) -> bool {
+    cx.update(|window, _| {
+        let bounds = bounds.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            q.background.as_solid().is_some_and(|fill| fill.a > 0.)
+                && q.bounds.left() >= bounds.left()
+                && q.bounds.top() >= bounds.top()
+                && q.bounds.right() <= bounds.right()
+                && q.bounds.bottom() <= bounds.bottom()
+        })
+    })
+}
+
+/// Ctrl+F (Cmd+F on macOS) in the code editor opens gpui-component's search
+/// panel (gpui-base input/base/state.rs, the `Search` binding), which holds
+/// the whole-word toggle the editor's Widget Info states: a Button named
+/// Whole Word, painting no fill at rest nor after a click turns it on
+/// (gpui-component button/button.rs, the `Self::Text` arms of
+/// `ButtonVariant`). The focus Ctrl+F moves goes to the panel's query
+/// field, which is marked on neither engine, the band nor the line
+/// ([`focus_marks`]): the panel builds it `focus_bordered(false)`
+/// (gpui-component input/search.rs, `SearchPanel`), so this focus cannot
+/// show GPUI Fast's missing ring after a shortcut (rationale M7).
+#[gpui::test]
+fn ctrl_f_opens_the_editor_search_with_the_whole_word_toggle(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let claimed = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        let info = crate::info::typography::editor(t);
+        let of = |role: &str| {
+            info.colors
+                .iter()
+                .find(|c| c.role.starts_with(role))
+                .map(|c| c.value)
+        };
+        (
+            of("whole-word toggle's icon at rest") == Some(t.foreground.opacity(0.9)),
+            of("whole-word toggle's icon hovered") == Some(t.foreground),
+            of("whole-word toggle's icon pressed") == Some(t.foreground.opacity(0.7)),
+            of("whole-word toggle's icon while on") == Some(t.foreground.opacity(0.7)),
+        )
+    });
+    assert_eq!(
+        claimed,
+        (true, true, true, true),
+        "the editor's Widget Info claims other colours for the whole-word toggle's icon"
+    );
+    let editor = bounds_of(&mut cx, "typography-editor");
+    click_at(&mut cx, editor.center());
+    #[cfg(target_os = "macos")]
+    press(&mut cx, "cmd-f");
+    #[cfg(not(target_os = "macos"))]
+    press(&mut cx, "ctrl-f");
+    let toggle = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_label(window, "Whole Word")
+            .into_iter()
+            .next()
+            .map(|button| button.bounds())
+    });
+    assert!(toggle.is_some(), "Ctrl+F shows no button named Whole Word");
+    let Some(toggle) = toggle else {
+        return;
+    };
+    assert!(
+        !any_fill_inside(&mut cx, toggle),
+        "the whole-word toggle paints a fill at rest"
+    );
+    let query = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::TextInput)
+            .into_iter()
+            .find(|input| input.try_focused().ok().flatten() == Some(true))
+            .map(|input| input.bounds())
+    });
+    assert!(query.is_some(), "Ctrl+F focused no text input");
+    let Some(query) = query else {
+        return;
+    };
+    let (band, line) = focus_marks(&mut cx, query);
+    assert_eq!(
+        (band.len(), line.len()),
+        (0, 0),
+        "the search panel's query field, built focus_bordered(false), is marked"
+    );
+    click_at(&mut cx, toggle.center());
+    assert!(
+        !any_fill_inside(&mut cx, toggle),
+        "the whole-word toggle paints a fill once a click turned it on"
+    );
+}
+
+/// The code editor's indent guides are painted in the colours its Widget
+/// Info claims (gpui-base input/base/element.rs:5073-5080): with the cursor
+/// on an indented line of `EDITOR_SAMPLE`, the scene holds a path inside the
+/// editor in `border` at 85% and one, the guide of the block at the cursor,
+/// in `muted_foreground` at 60%. Read on GPUI Fast alone: the default engine
+/// gives a test no read of its scene's paths (gpui 0.3.0 `Window` has
+/// `painted_quads` and `painted_underlines` alone), so there nothing of them
+/// is asserted.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_indent_guides_are_painted_in_their_claims(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    cx.update(|window, cx| {
+        let editor = showcase.read(cx).editor_state.clone();
+        editor.update(cx, |state, cx| {
+            state.set_cursor_position(gpui_component::input::Position::new(6, 4), window, cx)
+        });
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let (normal, active, claimed) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        let info = crate::info::typography::editor(t);
+        let of = |role: &str| {
+            info.colors
+                .iter()
+                .find(|c| c.role.starts_with(role))
+                .map(|c| c.value)
+        };
+        (
+            t.border.opacity(0.85),
+            t.muted_foreground.opacity(0.6),
+            (of("indent guides"), of("active indent guide")),
+        )
+    });
+    assert_eq!(
+        claimed,
+        (Some(normal), Some(active)),
+        "the editor's Widget Info claims other indent guide colours"
+    );
+    let editor = bounds_of(&mut cx, "typography-editor");
+    let colours = cx.update(|window, _| {
+        let editor = editor.scale(window.scale_factor());
+        scene_paths(window)
+            .into_iter()
+            .filter(|(bounds, _)| editor.contains(&bounds.origin))
+            .map(|(_, colour)| colour)
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        colours.contains(&Some(normal)) && colours.contains(&Some(active)),
+        "the editor paints no indent guide in {normal:?} and none in {active:?}: {colours:?}"
+    );
+}
+
+/// The whole-word toggle's icon, `icons/whole-word.svg`, is one the
+/// connector's widget icons serve from the installed set, Material here
+/// (native-theme-gpui icons/widget.rs, `WidgetIcons::lookup`). Its colour is
+/// held by the claim gate alone: a test window's asset source is `()`, which
+/// no setter replaces, so the served icon draws nothing there.
+#[cfg(all(feature = "svg-rasterize", feature = "material-icons"))]
+#[gpui::test]
+fn the_whole_word_icon_comes_from_the_installed_set(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open_icons(cx, WINDOW_SIZE);
+    choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
+    let answer = cx.update(|_, cx| {
+        cx.try_global::<crate::app::ShowcaseWidgetIcons>()
+            .map(|icons| icons.0.lookup("icons/whole-word.svg", cx))
+    });
+    assert!(
+        matches!(answer, Some(native_theme_gpui::icons::IconAnswer::Draw(_))),
+        "the widget icons do not serve icons/whole-word.svg from Material: {answer:?}"
     );
 }
 
