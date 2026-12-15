@@ -170,6 +170,70 @@ fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
     }
 }
 
+/// kde-breeze's pill handle is painted with corners its box can take:
+/// gpui draws a quad whose radius passes half its side as nothing, and the
+/// stated pill is far larger than any box. Each quad over the handle has
+/// radii of at most half its shorter side (within the device pixel gpui
+/// rounds the side to, which gpui's quad shader draws as a pill), and one
+/// of them is the fill.
+#[gpui::test]
+fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let want = crate::fill_of(
+        &r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW),
+        "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+    );
+    assert!(
+        matches!(want, Ok(Some(_))),
+        "kde-breeze states no fill for the handle at rest: {want:?}"
+    );
+    let Ok(Some(want)) = want else { return };
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        CONTENT,
+        false,
+    );
+    for scale in [2.0, 1.0] {
+        cx.simulate_scale_factor_change(scale);
+        settle(cx);
+        let thumb = bounds(cx, "native-scroll-bar-vertical-thumb");
+        let quads: Vec<_> = cx.update(|window, _| {
+            let over = thumb
+                .scale(window.scale_factor())
+                .dilate(gpui::ScaledPixels(2.0));
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    over.contains(&q.bounds.origin) && over.contains(&q.bounds.bottom_right())
+                })
+                .map(|q| (q.bounds, q.background.as_solid(), q.corner_radii))
+                .collect()
+        });
+        assert!(
+            quads.iter().any(|(_, fill, _)| *fill == Some(want)),
+            "scale {scale}: no quad over the handle {thumb:?} is filled {want:?}: {quads:?}"
+        );
+        for (b, _, radii) in &quads {
+            let half = b.size.width.min(b.size.height).0 / 2.0;
+            assert!(
+                [
+                    radii.top_left,
+                    radii.top_right,
+                    radii.bottom_right,
+                    radii.bottom_left
+                ]
+                .iter()
+                .all(|radius| radius.0 <= half + 1.0),
+                "scale {scale}: a quad {b:?} with radii {radii:?} over half its side, \
+                     beyond the device pixel its side is rounded to"
+            );
+        }
+    }
+}
+
 /// Breeze's line on the track's inner edge: a vertical bar's left side,
 /// its right right to left, a horizontal bar's top.
 #[gpui::test]

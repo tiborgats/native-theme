@@ -483,9 +483,13 @@ impl Look {
             StrokeAlign::Outside => (widths, [None; 4]),
             _ => ([None; 4], widths),
         };
+        // The radii as the box takes them (CSS §4.5): a pill's stated radius
+        // is far larger than any box, and gpui draws a quad whose radius
+        // passes half its side as nothing.
+        let radii = RoundBox::new(bounds, self.radii).radii;
         let inward = inset.map(|width| width.map(|width| -width));
         let inner = moved(bounds, inward);
-        let inner_radii = adjusted(self.radii, inward);
+        let inner_radii = adjusted(radii, inward);
         let border = border_colour(&self.sides);
         let combined = border.is_some() && matches!(self.align, StrokeAlign::Inside);
         let fill_box = if combined || matches!(self.align, StrokeAlign::Outside) {
@@ -496,7 +500,7 @@ impl Look {
         let opaque =
             fill_box == bounds && fade >= 1.0 && self.fill.is_some_and(|fill| fill.a >= 1.0);
         paint_outer_shadows(
-            RoundBox::new(bounds, self.radii),
+            RoundBox::new(bounds, radii),
             &self.shadows,
             opaque,
             fade,
@@ -506,7 +510,7 @@ impl Look {
             (Some((colour, width)), true) => {
                 let quad = gpui::fill(bounds, self.fill.map(faded).unwrap_or_default());
                 window.paint_quad(
-                    quad.corner_radii(corners(self.radii))
+                    quad.corner_radii(corners(radii))
                         .border_widths(edges([width; 4]))
                         .border_color(faded(colour)),
                 );
@@ -515,7 +519,7 @@ impl Look {
                 self.paint_fill(fill_box, inner_radii, &faded, window);
                 window.paint_quad(
                     gpui::fill(moved(bounds, grow), gpui::transparent_black())
-                        .corner_radii(corners(adjusted(self.radii, grow)))
+                        .corner_radii(corners(adjusted(radii, grow)))
                         .border_widths(edges([width; 4]))
                         .border_color(faded(colour)),
                 );
