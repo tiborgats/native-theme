@@ -1793,7 +1793,10 @@ fn slider_source(r: &ResolvedTheme, orientation: Orientation) -> Mapped<SliderSo
     })
 }
 
-/// The platform's own scrollbars, for `scrollable(..).style(..)`.
+/// The platform's own scrollbars, for `scrollable(..).style(..)`, as near as
+/// iced's own `Scrollable` draws them: `widgets::scroll` draws the groove's
+/// line on one edge, the pointer on the groove and the handle's least
+/// length, which iced's rails cannot.
 ///
 /// Replaces `iced_widget::scrollable::default` (`scrollable.rs:2345`), which
 /// paints both rails in the palette's weak background and takes their
@@ -1876,7 +1879,7 @@ fn scrollbar_source(r: &ResolvedTheme, view: WidgetState) -> Mapped<ScrollbarSou
 
 /// The platform's own scrollbar geometry, for
 /// `scrollable(..).direction(Direction::Vertical(..))` and its horizontal and
-/// two-axis siblings.
+/// two-axis siblings; `widgets::scroll` lays out bars of its own.
 ///
 /// Not a closure and not a `Style`: a scrollbar's geometry is built into
 /// the `Scrollbar` a `Direction` carries, so it cannot travel with

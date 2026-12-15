@@ -214,6 +214,19 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::TextField::new",
         crate::widgets::TextField::<(), ()>::new(r, "", "").map(drop),
     );
+    for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
+        for direction in [
+            crate::widgets::Scroll::Vertical,
+            crate::widgets::Scroll::Horizontal,
+            crate::widgets::Scroll::Both,
+        ] {
+            let content: El<'_> = iced_widget::Space::new().into();
+            check(
+                &format!("widgets::scroll({direction:?})"),
+                crate::widgets::scroll(r, view, direction, content).map(drop),
+            );
+        }
+    }
     let content = iced_widget::text_editor::Content::<()>::new();
     check(
         "widgets::TextArea::new",

@@ -263,6 +263,19 @@ let controls: Column<'_, Message> = column![
   above (left of) the groove alone, the groove lies 1 px nearer them and the
   slider's edge cuts them, as Breeze draws them. Where `slider.disabled_opacity` is below 1 a disabled slider fades over the
   window's colour or `backdrop`'s.
+- `widgets::scroll` (`Scroll`, `ScrollArea`) — iced's `Scrollable` with bars
+  of the theme's look: the groove (`scrollbar.track`, kde-breeze's line on
+  its inner edge, at the left from right to left), the handle at least
+  `scrollbar.min_thumb_length` long in `scrollbar.thumb`'s state off the bar,
+  on the groove, on the handle and held, beside the content or, under
+  `scrollbar.overlay_mode`, over it while the pointer is there. `view` is
+  `NONE` where the area itself holds the keyboard focus (a list),
+  `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, a press on the
+  groove moves the handle's middle there and holds it; where
+  `layout.scroll_chaining` is `Some(true)` the wheel goes on to the area
+  round it as soon as the inner one stops moving. `width`, `height`, `id`
+  (for iced's `scroll_to` and `snap_to`) and `on_scroll` are the
+  `Scrollable`'s.
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).
 - `part_box` — any content on a part's box (`popover.panel`,
@@ -740,8 +753,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
   painted side's width and colour, which `focus_ring_width` gives too.
-- **Scrollbars, lists, menus, icons:** `scrollable::Rail` cannot draw a
-  single-edge border or distinguish track-hover from thumb-hover; `iced_aw`'s
+- **Scrollbars, lists, menus, icons:** iced's own `Scrollable`
+  (`styles::scrollable`, `styles::scrollbar`) cannot draw a line on one edge
+  of the groove, tell the pointer on the groove from the pointer on the
+  handle, or hold the handle to a least length (iced keeps 2 px); the
+  scroll area `widgets::scroll` draws its own bars with all three; `iced_aw`'s
   `Sidebar` and `SelectionList` styles have no border radius, and a
   `SelectionList` row's highlight is a square, unframed quad; iced's menu
   `Style` has one radius for both the popup and its highlighted row, and

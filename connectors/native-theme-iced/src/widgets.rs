@@ -16,6 +16,7 @@ mod blink;
 mod button;
 mod checkbox;
 mod mark;
+mod scroll;
 mod slider;
 mod text_area;
 mod text_field;
@@ -35,6 +36,9 @@ pub use mark::number_arrows;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use mark::{MarkPaint, StepColors};
 pub use mark::{Turn, expander_arrow, mark};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use scroll::scroll_look;
+pub use scroll::{Scroll, ScrollArea, scroll};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};

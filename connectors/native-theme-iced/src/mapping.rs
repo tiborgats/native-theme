@@ -567,7 +567,13 @@ pub fn dialog_button_gap(r: &ResolvedTheme) -> f32 {
 /// iced's own scroll bar width: `Scrollbar::new()` is `Scrollbar::default()`,
 /// `width: 10.0` (iced_widget 0.14.2 `src/scrollable.rs:330-346`), a field
 /// the crate exposes no getter for.
-const ICED_SCROLLBAR_WIDTH: f32 = 10.0;
+pub(crate) const ICED_SCROLLBAR_WIDTH: f32 = 10.0;
+
+/// iced's own scroller width: `Scrollbar::default()`'s `scroller_width: 10.0`
+/// (iced_widget 0.14.2 `src/scrollable.rs`, `impl Default for Scrollbar`), a
+/// field the crate exposes no getter for.
+#[cfg(feature = "widgets")]
+pub(crate) const ICED_SCROLLER_WIDTH: f32 = 10.0;
 
 /// The vertical scroll bar's groove
 /// width, in logical pixels (`scrollbar.track(NONE; orientation=Vertical)

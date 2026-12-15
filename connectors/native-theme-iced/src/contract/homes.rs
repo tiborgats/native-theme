@@ -1203,6 +1203,41 @@ impl Reading {
             "crate::widgets::number_arrows",
             crate::widgets::StepColors::of(r),
         );
+        // What the scroll area's bars draw, by the view's focus and the
+        // bar's orientation: the groove, the handle off the bar, on the
+        // groove, on the handle and held, their thickness and the line's
+        // reach into the groove; and how the area lays them out.
+        for (view, view_name) in [
+            (WidgetState::NONE, "focused view"),
+            (WidgetState::UNFOCUSED_VIEW, "unfocused view"),
+        ] {
+            let look = crate::widgets::scroll_look(r, view);
+            for (b, bar) in ["vertical", "horizontal"].into_iter().enumerate() {
+                let bar_look = look.as_ref().map(|look| look.bars.get(b).cloned());
+                x.accessor(
+                    &format!("crate::widgets::scroll ({view_name}, {bar}, groove)"),
+                    bar_look
+                        .as_ref()
+                        .map(|l| l.as_ref().map(|l| (l.track.clone(), l.groove, l.inside))),
+                );
+                for (p, pointer) in ["rest", "on the groove", "on the handle", "held"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    x.accessor(
+                        &format!("crate::widgets::scroll ({view_name}, {bar}, handle, {pointer})"),
+                        bar_look
+                            .as_ref()
+                            .map(|l| l.as_ref().map(|l| (l.thumbs.get(p).cloned(), l.thumb))),
+                    );
+                }
+            }
+            x.accessor(
+                &format!("crate::widgets::scroll ({view_name}, layout)"),
+                look.as_ref()
+                    .map(|l| (l.min_thumb_length, l.overlay, l.rtl, l.chaining)),
+            );
+        }
         // What the text field and the text area paint over iced's: the
         // caret, the selected text, and the selection while the window is
         // in the background.
