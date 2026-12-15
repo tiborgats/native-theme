@@ -4610,13 +4610,13 @@ fn replace(slot: &mut Color, value: Option<Color>) {
 }
 
 /// `c` as the kernels take a colour, `[r, g, b, a]`.
-fn rgba(c: Color) -> [f32; 4] {
+pub(crate) fn rgba(c: Color) -> [f32; 4] {
     [c.r, c.g, c.b, c.a]
 }
 
 /// A kernel's colour held in 8 bits, as 0.7.2's reader holds every colour it
 /// derives (`Rgba::from_f32`: each channel clamped, times 255, rounded).
-fn eight_bit([r, g, b, a]: [f32; 4]) -> Color {
+pub(crate) fn eight_bit([r, g, b, a]: [f32; 4]) -> Color {
     let [r, g, b, a] = Color::new(r, g, b, a).to_srgb8();
     Color::from_srgb8(r, g, b, a)
 }

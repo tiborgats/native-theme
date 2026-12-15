@@ -33,9 +33,13 @@ use crate::kde::{
     caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_kconfig,
     read_kdeglobals, read_kwinrc,
 };
+use crate::platform::KdeRoleKind;
 use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
+use crate::platform::kde_effects::{KdeGroup, kde_effects};
 use crate::preset::Preset;
-use crate::presets::kde::{CHANGE_SELECTION_COLOR_DEFAULT, kde_scheme_under_accent};
+use crate::presets::kde::{
+    CHANGE_SELECTION_COLOR_DEFAULT, eight_bit, kde_scheme_under_accent, rgba,
+};
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
@@ -420,6 +424,32 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     }
     let mut colors = os_colors(&written);
     colors.kde_title_bars_from_wm = !has_header;
+    // Neither a Header group nor `[WM]`: Plasma writes KColorScheme's Header colours into `[WM]`,
+    // which are the Window set's active keys, the inactive pair through the Inactive effects
+    // (`[Colors:Window][Inactive]` not read); KWin takes `[WM]` as written.
+    if !has_header && !has_group(&file, "WM") {
+        let background = window_value(&file, WINDOW, "BackgroundNormal");
+        let foreground = window_value(&file, WINDOW, "ForegroundNormal");
+        let effects = colors.kde_effects.and_then(|e| e.inactive);
+        let inactive = |own: Option<Color>, kind| match (own, background, effects) {
+            (Some(own), Some(set_bg), Some(effects)) => Some(eight_bit(kde_effects(
+                rgba(own),
+                rgba(set_bg),
+                KdeGroup::Inactive,
+                kind,
+                &effects,
+            ))),
+            _ => own,
+        };
+        let mut surfaces = colors.surfaces.clone().unwrap_or_default();
+        surfaces.title_bar = surface(background, foreground, None);
+        surfaces.title_bar_inactive = surface(
+            inactive(background, KdeRoleKind::Background),
+            inactive(foreground, KdeRoleKind::Foreground),
+            None,
+        );
+        colors.surfaces = stated(surfaces);
+    }
     let titlebar_is_accent_colored = kconfig_bool(file.get("General", "TitlebarIsAccentColored"))
         .or_else(|| kconfig_bool(file.get("General", "accentActiveTitlebar")))
         .unwrap_or(false);

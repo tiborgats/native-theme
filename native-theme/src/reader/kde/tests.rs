@@ -1331,7 +1331,7 @@ fn the_accent_is_laid_into_the_other_scheme() -> TestResult {
 /// kde-more.md K157, K158: a scheme file's `TintFactor` and `TitlebarIsAccentColored` (else
 /// `accentActiveTitlebar`), read as KConfig reads them.
 #[test]
-fn a_scheme_file_s_accent_keys_are_read() {
+fn a_scheme_file_s_accent_keys_are_read() -> TestResult {
     let file = scheme_file("[General]\nTintFactor=0.4\naccentActiveTitlebar=true\n");
     assert_eq!(file.tint_factor, Some(0.4));
     assert!(file.titlebar_is_accent_colored);
@@ -1355,6 +1355,36 @@ fn a_scheme_file_s_accent_keys_are_read() {
             .and_then(|t| t.background)
     };
     assert_eq!(inactive(scheme_file(groups)), rgb(1, 2, 3));
+    // Neither a Header group nor `[WM]`: the title bars Plasma writes into `[WM]`, the Window
+    // set's active keys, the inactive pair through the file's Inactive effects, not its
+    // `[Colors:Window][Inactive]`.
+    let window = "[Colors:Window]\nBackgroundNormal=200,180,160\nForegroundNormal=20,40,60\n\n\
+[Colors:Window][Inactive]\nBackgroundNormal=7,8,9\n\n\
+[ColorEffects:Inactive]\nEnable=true\nIntensityEffect=1\nIntensityAmount=0.1\n";
+    let file = scheme_file(window);
+    let surfaces = file.colors.surfaces.clone().unwrap_or_default();
+    assert!(file.colors.kde_title_bars_from_wm);
+    let title = surfaces.title_bar.unwrap_or_default();
+    assert_eq!(title.background, rgb(200, 180, 160));
+    assert_eq!(title.foreground, rgb(20, 40, 60));
+    let effects = file
+        .colors
+        .kde_effects
+        .and_then(|e| e.inactive)
+        .ok_or("no Inactive effects")?;
+    let background = Color::from_srgb8(200, 180, 160, u8::MAX);
+    let effected = eight_bit(kde_effects(
+        rgba(background),
+        rgba(background),
+        KdeGroup::Inactive,
+        KdeRoleKind::Background,
+        &effects,
+    ));
+    assert_ne!(Some(effected), rgb(200, 180, 160));
+    assert_eq!(
+        surfaces.title_bar_inactive.and_then(|t| t.background),
+        Some(effected)
+    );
     // The legacy palette's frame colours, which the decoration's outline mixes (kde.md B16).
     let wm = scheme_file("[WM]\nactiveBackground=1,2,3\nframe=10,20,30\ninactiveFrame=40,50,60\n");
     assert_eq!(wm.colors.kde_wm_frame, rgb(10, 20, 30));
@@ -1365,4 +1395,5 @@ fn a_scheme_file_s_accent_keys_are_read() {
         ))),
         rgb(7, 8, 9)
     );
+    Ok(())
 }
