@@ -285,7 +285,9 @@ asks for a frame. The rest of the function stays. *Tests:* the text's and the ar
 - A mark is `slider.tick_length` long, in `slider.tick`'s fill, as wide as `slider.tick`'s least width, else one point. It stands
   at the handle's centre for its value, as far from the rail as `slider.tick`'s margin says (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), else at the rail's edge. A
   passed mark, up to and with the value, asks `slider.tick` with `CHECKED` (K129: the accent; the others a separator's grey, all of them
-  when disabled); in a range slider the passed ones are those from the low to the high value.
+  when disabled); in a range slider the passed ones are those from the low to the high value. Where the theme states no fill there is no
+  mark. A value outside the range or not finite is left out. Each side that has marks makes the slider taller by what they reach beyond
+  the handle (K130: 3).
 
 *Decided:* our own range slider, assembled, not egui's overlaid, because `slider_core::paint_handle` takes the fill at rest from
 the rail's slot, and an opaque handle painted over it would still show egui's outline at its edge. Each handle is a response of
@@ -485,13 +487,15 @@ whole; the whole row where no focus is stated on the part. *Waits for:* E6. **M*
 
 *Ends:* backlog 191, 821, 2445 (shape), 2478; exceptions 670, 965.
 
-*Built* in the widgets crate: `marks::shape(rect: egui::Rect, mark: &MarkShape, turn: f32, stroke: egui::Stroke) -> egui::Shape`,
-from `ResolvedTheme::marks`. `rect` is the square the mark's points count in, as large as the part's `IconStyle::size`; the stroke is its
+*Built* in the widgets crate: `marks::shape(ctx: &egui::Context, rect: egui::Rect, mark: &MarkShape, turn: f32, stroke: egui::Stroke)
+-> Option<egui::Shape>`, `None` for a variant this version does not know (the toolkit's own mark then, noted); `turn` in radians,
+clockwise on the screen, about the rect's centre; from `ResolvedTheme::marks`. `rect` is the square the mark's points count in, as large as the part's `IconStyle::size`; the stroke is its
 `stroke_width` and colour.
 
-- `Lines` becomes one `Shape::line` per list. epaint ends a line flat at its last point, so a square end (`round_ends` `false`, K36,
-  K42) moves the first and last point out by half the pen, and a round one gets a filled circle. epaint mitres a right
-  angle. Its path asserts two points, so a list with fewer is left out and noted.
+- `Lines` becomes one stroke per list, made by `epaint::tessellator::Path` from our points and mitre normals, since epaint cuts a
+  right angle at some turns (O7). epaint ends a line flat at its last point, so a square end (`round_ends` `false`, K36,
+  K42) moves the first and last point out by half the pen, and a round one gets a filled circle. Its path asserts two points, so a
+  list with fewer is left out and noted (`Note::Unmapped` at the mark's home, through `fills_unmapped`).
 - `Boxes` becomes one `RectShape` each, without rounding to pixels.
 - `arrow` points down. Right, left and up are the same points turned; right is mirrored where `context.direction` is
   right to left.
@@ -811,10 +815,10 @@ K95 and K96 (a misspelled word) and K105 to K107 (the window's frame).
 |---|---|---|
 | O1 | whether the pair of shapes is found in `FullOutput::shapes` in every container, with a stated and with a transparent carrier, while fading, and in a nested viewport | one context, one `Window`, `Modal`, `Popup` and `Tooltip`; print the shapes. **Settled 2026-12-15:** found (`tests/shadow_trials.rs` of the connector, a plugin's `output_hook`). Each of the four gives exactly one top-level `Shape::Vec([Rect, Rect])` from its second pass on (the first is the sizing pass and draws nothing), with a stated carrier (offset `[0, 2]`, blur 8, spread 1) and with a transparent one (offset `[3, 0]`); the first rectangle is the box moved by the offset and grown by the spread, its blur the carrier's. Fading: the painter's opacity multiplies both, so a stated carrier's alpha falls with the box's fill (first drawn pass 0x0E of 0x3C against 0x3C of 0xFF; a closed `Window` fades out over 8 passes to 0x02 against 0x09), and a transparent carrier stays `#00000000` while the fill fades. Nested immediate viewport: the child's output reaches the same hook first, with its `Window`'s and `Popup`'s pairs; the root's output holds none of them |
 | O2 | whether the mesh stays within 1/255 at a corner whose radius is smaller than sigma | §4's test with blur 24 and radius 5, before any widget uses it. **Settled 2026-12-15:** within 1/255 with the rings, and the vertices along them, 0.09 sigma apart; not at 0.18 (`tests/shadow_trials.rs` of the connector). The mesh as this part's E10 builds it (each vertex the pixel mean of the blurred shadow box at its place: the straight parts in closed form, the corner's rows by Gauss–Legendre on the angle), drawn as egui's renderers draw it (8-bit premultiplied vertices interpolated at each pixel's centre, 8-bit output), against `native_theme_test_fixtures::shadow`; black at alpha 1 over white, a box of 120 by 80, radius 5, blur 24, spreads -3, 0 and 2, offsets 0 and 3. At 0.18 sigma the worst pixel is 1.015 to 1.122 steps off, 2 to 32 pixels per case over one step: the mesh alone is 0.26 to 0.39 steps off (not the quarter step planned), and the two roundings to 8 bits, the vertex's and the pixel's, add the rest. At 0.09 sigma the worst is 0.910 to 0.970, none over one step, nothing inside the box drawn. The small corner is not the cause: radii 0 and 16 measure the same (0.18 sigma up to 1.189; 0.09 sigma 0.906 to 0.978), and blur 4 at 0.09 sigma 0.616 to 0.997. The rings reach 3 sigma beyond the shadow's own box (spread and offset added), not beyond the part's; the tail cut there costs 0.30 steps. Cost at 0.09 sigma: 20,090 to 23,478 vertices for one layer of that box (5,184 to 6,080 at 0.18), the vertices along the straight sides as close as the rings |
-| O3 | how a corner of 4.5 looks as 4 or 5, and whether the box as a path (`Shape::Path`) is worth it | the check box of E12 drawn all three ways beside Breeze's |
+| O3 | how a corner of 4.5 looks as 4 or 5, and whether the box as a path (`Shape::Path`) is worth it | the check box of E12 drawn all three ways beside Breeze's; run with the shared part's first comparison (§6); no unit waits for it |
 | O4 | whether a layer moved in `on_end_pass` is also moved for a nested viewport, and stays sharp at rest | a `Modal` and a `Window` with a clock set by hand |
 | O5 | that LCD and unsmoothed text are out of reach | a `GlyphRasterizer` that returns hard-edged glyphs, and one with a coverage per channel; compare what is drawn |
 | O6 | that whole-pixel rows and the soft edge are out of reach | `TextFormat::line_height` with a fraction; `TessellationOptions::round_text_to_pixels` and `feathering_size_in_pixels` changed |
-| O7 | whether epaint mitres a right angle at every turn (it cuts a corner sharper than 90 degrees, and rounding may call ours that) | K42's arrow turned in steps of one degree |
+| O7 | whether epaint mitres a right angle at every turn (it cuts a corner sharper than 90 degrees, and rounding may call ours that) | K42's arrow turned in steps of one degree. **Settled 2026-12-15:** it does not (`o7_epaint_cuts_a_right_angle_at_some_turns` of the widgets crate: `Shape::line` tessellated at one pixel per point, the square at whole coordinates turned about its centre). K42 at pen 1 in its square of 10 is cut at 163 of 360 turns, pointing down (turn 0) among them; K36 at pen 2 in its box of 16 at 146. So `marks::shape` strokes each line from mitre normals of its own (E12) |
 | O8 | whether the fade taken away from a popup shows steps in its first frames, when egui's own opacity is near 0 | a menu's shapes at 60 and 144 frames a second against the stated curve |
 | - | what 148, 167, 644, 711, 717 and 738 come from | the layout dump (D1) |
