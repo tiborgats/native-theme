@@ -5,12 +5,15 @@ use crate::geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, ShadowLayer, Stroke, StrokeAlign,
     StrokeSide, Transform,
 };
-use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle};
+use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle, TitleAlign};
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
 use crate::paint::{BlendMode, ComplexPaint, GradientStop, MaterialKind, Paint, PaintLayer};
 use crate::patch::{ButtonRule, IconPatch, PartPatch, SwitchPatch, TextPatch, WidgetPatchMap};
-use crate::query::{ButtonShape, ButtonVariant, Scheme, StyleQuery, ThemeContext, WidgetState};
+use crate::query::{
+    ButtonShape, ButtonVariant, Scheme, StatusQuery, StyleQuery, ThemeContext, WidgetState,
+};
+use crate::roles::StatusKind;
 use crate::style::{DecorationKind, FocusIndicator, FocusKind, FontWidth, TextDecoration};
 use crate::widgets::{ProgressStripes, SpinnerKind};
 
@@ -770,6 +773,35 @@ room = 2.0
 
 [widgets.progress_bar]
 indeterminate_stripes = { width = 10.0, color = "#ff0000" }
+
+[widgets.group_box]
+title_align = "start"
+title_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+
+[[widgets.group_box.rules]]
+container.fill = "#00ff00"
+
+[widgets.message]
+icon_text_gap = 6.0
+
+[[widgets.message.rules]]
+variant = "warning"
+container.fill = "#ff0000"
+
+[[widgets.tag.rules]]
+states = ["checked"]
+label.color = "#0000ff"
+
+[[widgets.badge.rules]]
+variant = "error"
+container.stroke = { width = 2.0, color = "#00ff00" }
+
+[widgets.breadcrumb]
+arrow_room = 12.0
+
+[[widgets.breadcrumb.rules]]
+states = ["selected"]
+item_label.color = "#ff0000"
 "##;
 
 #[test]
@@ -869,6 +901,38 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.progress_bar.indeterminate_stripes,
         Some(ProgressStripes::new(10.0, RED))
     );
+    assert_eq!(resolved.group_box.title_align, Some(TitleAlign::Start));
+    assert_eq!(
+        resolved.group_box.title_padding,
+        Some(Edges::new(1.0, 2.0, 3.0, 4.0))
+    );
+    assert_eq!(
+        resolved.group_box.container(WidgetState::NONE).fill,
+        Paint::Solid(GREEN)
+    );
+    assert_eq!(resolved.message.icon_text_gap, Some(6.0));
+    let warning = StatusQuery::from(StatusKind::Warning);
+    assert_eq!(resolved.message.container(warning).fill, Paint::Solid(RED));
+    assert_ne!(
+        resolved
+            .message
+            .container(StatusQuery::from(StatusKind::Error))
+            .fill,
+        Paint::Solid(RED)
+    );
+    assert_eq!(resolved.tag.label(WidgetState::CHECKED).color, BLUE);
+    assert_eq!(
+        resolved
+            .badge
+            .container(StatusQuery::from(StatusKind::Error))
+            .stroke,
+        Stroke::uniform(2.0, GREEN)
+    );
+    assert_eq!(resolved.breadcrumb.arrow_room, Some(12.0));
+    assert_eq!(
+        resolved.breadcrumb.item_label(WidgetState::SELECTED).color,
+        RED
+    );
 
     let base = Theme::preset(Preset::KdeBreeze).resolve_current();
     macro_rules! differs_from_base {
@@ -914,6 +978,14 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(spinner.kind);
     differs_from_base!(spinner.room);
     differs_from_base!(progress_bar.indeterminate_stripes);
+    differs_from_base!(group_box.title_align);
+    differs_from_base!(group_box.title_padding);
+    differs_from_base!(message.icon_text_gap);
+    differs_from_base!(breadcrumb.arrow_room);
+    assert_ne!(
+        resolved.message.container(warning).fill,
+        base.message.container(warning).fill
+    );
     let list = StyleQuery::new(WidgetState::NONE);
     assert_ne!(
         resolved.combo_box.list(list).padding,
@@ -982,6 +1054,14 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.dialog]\nheader_padding = { top = -1.0, right = 0.0, bottom = 0.0, left = 0.0 }",
             "widgets.dialog.header_padding.top",
+        ),
+        (
+            "[widgets.group_box]\ntitle_padding = { top = 0.0, right = 0.0, bottom = -1.0, left = 0.0 }",
+            "widgets.group_box.title_padding.bottom",
+        ),
+        (
+            "[widgets.breadcrumb]\narrow_room = -16.0",
+            "widgets.breadcrumb.arrow_room",
         ),
         (
             "[widgets.menu]\ncheck_column = [20.0, -4.0]",

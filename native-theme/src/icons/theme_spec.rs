@@ -11,9 +11,11 @@ use crate::IconSet;
 pub struct IconThemeSpec {
     /// The icon set.
     pub set: IconSet,
-    /// The freedesktop icon theme, matched to the scheme (e.g. `breeze` or
-    /// `breeze-dark`).
-    pub theme: Option<Arc<str>>, // scheme-matched freedesktop theme (e.g., "breeze" vs "breeze-dark")
+    /// The freedesktop icon theme: the system's where it states one (on KDE
+    /// in both schemes, as KDE has one icon theme setting; on GNOME where the
+    /// system was read in the theme's scheme), else the preset's, matched to
+    /// the scheme (e.g. `breeze` or `breeze-dark`).
+    pub theme: Option<Arc<str>>,
     /// Whether `theme` was explicitly stated by a preset, override, or patch
     /// (`true`), or detected at run time (`false`).
     pub theme_explicit: bool,

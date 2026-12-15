@@ -10,6 +10,9 @@
 //! - `kdeglobals`: the colours, fonts, icon theme, accessibility flags and caret blink rate.
 //! - `kdedefaults/kdeglobals`: the defaults Plasma keeps beneath the user's
 //!   file, read under it as KConfig cascades them.
+//! - `kwinrc`: the window decoration's border size (`[org.kde.kdecoration2]`).
+//! - `kdedefaults/kwinrc`: the defaults beneath the user's `kwinrc`, read
+//!   under it as kdeglobals' are.
 //! - `org.freedesktop.appearance accent-color`: the portal's accent colour,
 //!   with the `portal` feature, which lays it over the kdeglobals theme's
 //!   accent, selection and focus-ring colours where the portal gives one:
@@ -28,6 +31,7 @@
 /// KDE color group parsing.
 pub(crate) mod colors;
 
+use crate::reader::kde_color_scheme::{Scheme, kde_color_scheme};
 use crate::{IconSizes, Srgb8};
 
 /// Parse icon sizes from an icon theme's index.theme already loaded into a
@@ -79,41 +83,14 @@ const KICONTHEME_DEFAULT_SIZES: [(&str, f32); 5] = [
 ];
 
 /// Parse icon sizes from the active icon theme's index.theme file
-/// ([`parse_icon_sizes_from_content`]), found where KIconTheme finds it
-/// ([`kde_icon_base_dirs`]).
+/// ([`parse_icon_sizes_from_content`]), the copy the icon lookup reads the
+/// theme's icons from ([`crate::icons::icon_base_dirs`]), so the sizes, the
+/// index and the icons come from one copy.
 ///
 /// Returns `IconSizes::default()` (all None) if no index.theme is found or
 /// the file cannot be read.
 pub(crate) fn parse_icon_sizes_from_index_theme(theme_name: &str) -> IconSizes {
-    let bases = kde_icon_base_dirs(
-        std::env::home_dir().as_deref(),
-        std::env::var_os("XDG_DATA_HOME").as_deref(),
-        std::env::var_os("XDG_DATA_DIRS").as_deref(),
-    );
-    icon_sizes_in_bases(theme_name, &bases)
-}
-
-/// The icon base directories KIconTheme searches for a theme's index.theme,
-/// in its order: `QStandardPaths::locateAll(GenericDataLocation, "icons")`
-/// (kiconthemes `src/kicontheme.cpp:382` at v6.31.0, the first holding the
-/// theme's index.theme winning, :395-405), which is the data home
-/// (`$XDG_DATA_HOME`, `data_home`), then each data dir (`$XDG_DATA_DIRS`,
-/// `data_dirs`; qtbase `src/corelib/io/qstandardpaths_unix.cpp:452` at
-/// v6.11.2), each joined with `icons`. `~/.icons`, which the freedesktop icon
-/// lookup also searches ([`crate::icons::icon_base_dirs`]) and KIconTheme
-/// does not, comes last. Without a home directory the data dirs are still
-/// searched.
-fn kde_icon_base_dirs(
-    home: Option<&std::path::Path>,
-    data_home: Option<&std::ffi::OsStr>,
-    data_dirs: Option<&std::ffi::OsStr>,
-) -> Vec<std::path::PathBuf> {
-    crate::icons::xdg_data_home(data_home, home)
-        .into_iter()
-        .chain(crate::icons::xdg_data_dirs(data_dirs))
-        .map(|dir| dir.join("icons"))
-        .chain(home.map(|home| home.join(".icons")))
-        .collect()
+    icon_sizes_in_bases(theme_name, crate::icons::icon_base_dirs())
 }
 
 /// [`parse_icon_sizes_from_index_theme`] over the icon base directories
@@ -215,7 +192,7 @@ fn kconfig_files_icon_theme(files: &[std::path::PathBuf]) -> Result<String, Stri
 
 /// Whether kdeglobals ([`read_kdeglobals`]) states a dark theme
 /// ([`window_background_is_dark`]); `None` when no kdeglobals file states a
-/// window background.
+/// window background, where the KDE reader takes Breeze Light's.
 pub(crate) fn kdeglobals_is_dark() -> Option<bool> {
     kconfig_files_are_dark(&kdeglobals_files())
 }
@@ -229,16 +206,30 @@ fn kconfig_files_are_dark(files: &[std::path::PathBuf]) -> Option<bool> {
 }
 
 /// The kdeglobals files KConfig reads, lowest priority first
-/// ([`kdeglobals_files_pure`] for `$XDG_CONFIG_DIRS` and [`kdeglobals_path`]).
+/// ([`kconfig_files_pure`] for `$XDG_CONFIG_DIRS` and [`kdeglobals_path`]).
 fn kdeglobals_files() -> Vec<std::path::PathBuf> {
-    kdeglobals_files_pure(
+    kconfig_files_pure(
+        "kdeglobals",
         std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
         kdeglobals_path(),
     )
 }
 
-/// `kdeglobals` in each of `config_dirs` (`$XDG_CONFIG_DIRS`), last first,
-/// then the user's `user_file`, which is `None` without a config directory.
+/// `kwinrc` as KConfig reads it: the `kwinrc` files cascaded as kdeglobals
+/// is ([`kconfig_files_pure`]: the config dirs, `kdedefaults`, then the
+/// user's file in the user's config directory); `None` when none of them can
+/// be read.
+pub(crate) fn read_kwinrc() -> Option<configparser::ini::Ini> {
+    read_kconfig_files(&kconfig_files_pure(
+        "kwinrc",
+        std::env::var("XDG_CONFIG_DIRS").ok().as_deref(),
+        crate::detect::xdg_config_home().map(|dir| dir.join("kwinrc")),
+    ))
+}
+
+/// The file `name` in each of `config_dirs` (`$XDG_CONFIG_DIRS`), last
+/// first, then the user's `user_file`, which is `None` without a config
+/// directory.
 ///
 /// KConfig reads every `kdeglobals` `QStandardPaths::locateAll` finds, in
 /// reverse, so the user's file comes last and wins (kconfig
@@ -249,8 +240,10 @@ fn kdeglobals_files() -> Vec<std::path::PathBuf> {
 /// first in `$XDG_CONFIG_DIRS` (plasma-workspace
 /// `startkde/startplasma.cpp:419-426` at 8bd4f86a); it is added there when
 /// `config_dirs` lacks it, for a process started outside Plasma's session;
-/// without a `user_file` there is no `kdedefaults` either.
-fn kdeglobals_files_pure(
+/// without a `user_file` there is no `kdedefaults` either. Every KConfig file
+/// of the user's settings, `kwinrc` too, is found so.
+fn kconfig_files_pure(
+    name: &str,
     config_dirs: Option<&str>,
     user_file: Option<std::path::PathBuf>,
 ) -> Vec<std::path::PathBuf> {
@@ -276,11 +269,7 @@ fn kdeglobals_files_pure(
     {
         dirs.insert(0, defaults);
     }
-    let mut files: Vec<std::path::PathBuf> = dirs
-        .iter()
-        .rev()
-        .map(|dir| dir.join("kdeglobals"))
-        .collect();
+    let mut files: Vec<std::path::PathBuf> = dirs.iter().rev().map(|dir| dir.join(name)).collect();
     if let Some(user_file) = user_file
         && !files.contains(&user_file)
     {
@@ -359,12 +348,13 @@ pub(crate) fn kdeglobals_path() -> Option<std::path::PathBuf> {
     crate::detect::xdg_config_home().map(|dir| dir.join("kdeglobals"))
 }
 
-/// Whether Colors:Window/BackgroundNormal is dark, by its BT.601 luminance;
-/// `None` if the section/key is missing or does not parse.
+/// Whether `[Colors:Window] BackgroundNormal` is dark by the KDE reader's
+/// rule ([`kde_color_scheme`]: Plasma's grey below 192, a value KConfig
+/// reads as unset taken as Breeze Light's window); `None` where the key is
+/// absent.
 fn window_background_is_dark(ini: &configparser::ini::Ini) -> Option<bool> {
-    let bg = parse_rgb(&ini.get("Colors:Window", "BackgroundNormal")?)?;
-    let luma = 0.299 * (bg.r as f32) + 0.587 * (bg.g as f32) + 0.114 * (bg.b as f32);
-    Some(luma < 128.0)
+    ini.get("Colors:Window", "BackgroundNormal")
+        .map(|value| kde_color_scheme(Some(&value)) == Scheme::Dark)
 }
 
 #[cfg(test)]
@@ -441,6 +431,29 @@ mod tests {
     fn window_background_is_dark_is_none_when_missing() {
         let ini = create_kde_parser();
         assert_eq!(window_background_is_dark(&ini), None);
+    }
+
+    /// `detect` answers as the reader does for the same window colour: at
+    /// Plasma's grey threshold, and for a form KConfig reads as unset.
+    #[test]
+    fn detect_and_the_reader_agree_at_the_threshold() {
+        for (background, dark) in [
+            ("192,192,192", false),
+            ("191,191,191", true),
+            ("#313a3f", false),
+        ] {
+            let mut ini = create_kde_parser();
+            read_kconfig(
+                &mut ini,
+                &format!("[Colors:Window]\nBackgroundNormal={background}\n"),
+            );
+            assert_eq!(
+                kde_color_scheme(Some(background)) == Scheme::Dark,
+                dark,
+                "{background}"
+            );
+            assert_eq!(window_background_is_dark(&ini), Some(dark), "{background}");
+        }
     }
 
     // === create_kde_parser tests ===
@@ -537,6 +550,33 @@ mod tests {
 
     fn paths(paths: &[&str]) -> Vec<std::path::PathBuf> {
         paths.iter().map(std::path::PathBuf::from).collect()
+    }
+
+    /// The kdeglobals files of [`kconfig_files_pure`].
+    fn kdeglobals_files_pure(
+        config_dirs: Option<&str>,
+        user_file: Option<std::path::PathBuf>,
+    ) -> Vec<std::path::PathBuf> {
+        kconfig_files_pure("kdeglobals", config_dirs, user_file)
+    }
+
+    /// `kwinrc` cascades as kdeglobals does, `kdedefaults` beside the user's
+    /// file.
+    #[test]
+    fn kwinrc_files_cascade_as_kdeglobals() {
+        let files = kconfig_files_pure(
+            "kwinrc",
+            Some("/etc/xdg"),
+            Some("/home/u/.config/kwinrc".into()),
+        );
+        assert_eq!(
+            files,
+            paths(&[
+                "/etc/xdg/kwinrc",
+                "/home/u/.config/kdedefaults/kwinrc",
+                "/home/u/.config/kwinrc",
+            ])
+        );
     }
 
     #[test]
@@ -637,18 +677,24 @@ mod tests {
     }
 
     /// kdeglobals files that state no window background say nothing about
-    /// darkness, so detect's fallback goes on to the next source.
+    /// darkness, so detect's fallback goes on to the next source; a window
+    /// background of any form is read as the reader reads it.
     #[test]
     fn a_kdeglobals_without_a_window_background_is_not_light() {
         let dir = temp_config_dir("colourless");
         std::fs::write(dir.join("kdeglobals"), "[General]\nColorScheme=Custom\n").unwrap();
+        std::fs::write(dir.join("kdedefaults/kdeglobals"), "[General]\n").unwrap();
+        let files = [dir.join("kdedefaults/kdeglobals"), dir.join("kdeglobals")];
+        assert_eq!(kconfig_files_are_dark(&files), None);
         std::fs::write(
             dir.join("kdedefaults/kdeglobals"),
             "[Colors:Window]\nBackgroundNormal=not,a,colour\n",
         )
         .unwrap();
-        let files = [dir.join("kdedefaults/kdeglobals"), dir.join("kdeglobals")];
-        assert_eq!(kconfig_files_are_dark(&files), None);
+        assert_eq!(
+            kconfig_files_are_dark(&files),
+            Some(kde_color_scheme(Some("not,a,colour")) == Scheme::Dark)
+        );
         std::fs::write(
             dir.join("kdeglobals"),
             "[Colors:Window]\nBackgroundNormal=49,54,59\n",
@@ -891,59 +937,30 @@ Type=Fixed
         assert_eq!(icon_sizes_in_bases("absent", &bases), IconSizes::default());
     }
 
-    /// KIconTheme's order: the user's data home, then each data dir, then
-    /// `~/.icons`, which KDE does not search, last; with no home directory
-    /// the data dirs are still searched.
+    /// A theme in `~/.icons` and in the data home gives its sizes from the
+    /// copy the icon lookup reads ([`crate::icons::icon_base_dirs`]), the
+    /// data home's, whose `index.theme` is also the one the lookup's index
+    /// comes from.
     #[test]
-    fn kde_icon_base_dirs_follow_kiconthemes_order() {
-        use std::ffi::OsStr;
-        use std::path::Path;
-
-        assert_eq!(
-            kde_icon_base_dirs(Some(Path::new("/h")), None, Some(OsStr::new("/a:rel:/b"))),
-            paths(&["/h/.local/share/icons", "/a/icons", "/b/icons", "/h/.icons"])
-        );
-        assert_eq!(
-            kde_icon_base_dirs(
-                Some(Path::new("/h")),
-                Some(OsStr::new("/data")),
-                Some(OsStr::new(""))
-            ),
-            paths(&[
-                "/data/icons",
-                "/usr/local/share/icons",
-                "/usr/share/icons",
-                "/h/.icons"
-            ])
-        );
-        assert_eq!(
-            kde_icon_base_dirs(None, Some(OsStr::new("rel")), Some(OsStr::new("/a"))),
-            paths(&["/a/icons"])
-        );
-    }
-
-    /// A theme the user installed over a system one, as "Get New Icons"
-    /// does into `~/.local/share/icons`, gives the user copy's sizes, the
-    /// copy KIconTheme reads.
-    #[test]
-    fn the_users_copy_of_an_icon_theme_wins() {
-        let dir = temp_config_dir("icon-user-copy");
+    fn the_sizes_come_from_the_copy_the_icons_come_from() {
+        let dir = temp_config_dir("icon-copies");
         let home = dir.join("home");
         let system = dir.join("usr/share");
-        std::fs::create_dir_all(home.join(".local/share/icons/copied")).unwrap();
-        std::fs::create_dir_all(system.join("icons/copied")).unwrap();
-        std::fs::write(
-            home.join(".local/share/icons/copied/index.theme"),
-            "[Icon Theme]\nDesktopDefault=64\n",
-        )
-        .unwrap();
-        std::fs::write(
-            system.join("icons/copied/index.theme"),
-            "[Icon Theme]\nDesktopDefault=48\n",
-        )
-        .unwrap();
-        let bases = kde_icon_base_dirs(Some(&home), None, Some(system.as_os_str()));
-        assert_eq!(icon_sizes_in_bases("copied", &bases).large, Some(64.0));
+        std::fs::create_dir_all(system.join("icons")).unwrap();
+        for (base, small) in [(".icons", 22), (".local/share/icons", 16)] {
+            std::fs::create_dir_all(home.join(base).join("copied")).unwrap();
+            std::fs::write(
+                home.join(base).join("copied/index.theme"),
+                format!("[Icon Theme]\nSmallDefault={small}\nDirectories=actions\n"),
+            )
+            .unwrap();
+        }
+        let bases = crate::icons::icon_base_dirs_in(Some(&home), None, Some(system.as_os_str()));
+        assert_eq!(icon_sizes_in_bases("copied", &bases).small, Some(16.0));
+        assert!(
+            crate::icons::theme_index("copied", &bases)
+                .is_some_and(|index| index.contains("SmallDefault=16"))
+        );
     }
 
     /// A key a found theme omits, or one that is no size, has KIconTheme's

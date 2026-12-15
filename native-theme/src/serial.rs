@@ -37,6 +37,7 @@ use super::rules::{ButtonMatcher, ListMatcher, Patched, RuleSelector, RuleSet};
 use super::style::{
     FontWidth, IconStated, IconStyle, PartStated, PartStyle, TextStated, TextStyle,
 };
+use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, ExpanderWidget, InputWidget,
     LinkWidget, ListWidget, MenuBarWidget, MenuWidget, ProgressBarWidget, RadioWidget,
@@ -1289,6 +1290,11 @@ ruled_widget! {
     CardWidget { origin; container }
     SplitterWidget { origin, divider_width; handle }
     LinkWidget { origin; container, label }
+    GroupBoxWidget { origin, title_align, title_padding; container, title }
+    MessageWidget { origin, icon_text_gap; container, label, icon }
+    TagWidget { origin; container, label }
+    BadgeWidget { origin; container, label }
+    BreadcrumbWidget { origin, arrow_room; container, item, item_label }
 }
 
 #[cfg(test)]

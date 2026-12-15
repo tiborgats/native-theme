@@ -318,6 +318,452 @@ pub fn system_face(family: &str, weight: u16, style: FontStyle) -> Option<System
     face_in(database(), family, weight, style)
 }
 
+/// A face as Qt finds it on Linux by a `QFont` string's style name: a face
+/// fontconfig lists, a named instance of a variable font included, with the
+/// style name fontconfig gives it ([`fc_style_name`]) and its weight, style
+/// and width class.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NamedFace {
+    /// Every family name the face records.
+    pub(crate) families: Vec<String>,
+    /// The face's style name, fontconfig's first `FC_STYLE`.
+    pub(crate) style_name: String,
+    /// The weight, OpenType `usWeightClass`'s scale.
+    pub(crate) weight: u16,
+    /// The style.
+    pub(crate) style: FontStyle,
+    /// The width class, OS/2 `usWidthClass` `1..=9`.
+    pub(crate) width: u16,
+}
+
+/// The face in `faces` of the family `family` (compared as [`select_face`]
+/// compares families) whose style name is exactly `style_name`, case
+/// included, as Qt takes it whatever weight and style the string holds
+/// (kde-more.md K100: qfontdatabase.cpp `bestStyle`). Where several faces
+/// have the name, the first in `faces`' order: how Qt orders them was not
+/// read.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+pub(crate) fn face_named<'f>(
+    faces: &'f [NamedFace],
+    family: &str,
+    style_name: &str,
+) -> Option<&'f NamedFace> {
+    let wanted = unicase::UniCase::new(family);
+    faces.iter().find(|face| {
+        face.style_name == style_name
+            && face
+                .families
+                .iter()
+                .any(|name| unicase::UniCase::new(name.as_str()) == wanted)
+    })
+}
+
+/// One record of a face's `name` table: its platform, encoding, language
+/// and name ids, and its text where [`decode_name`] decodes it.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct NameRecord {
+    /// The platform id.
+    pub(crate) platform: u16,
+    /// The platform's encoding id.
+    pub(crate) encoding: u16,
+    /// The language id.
+    pub(crate) language: u16,
+    /// The name id.
+    pub(crate) name_id: u16,
+    /// The text, `None` where it is not decoded.
+    pub(crate) text: Option<String>,
+}
+
+/// The platforms in the order fontconfig takes a face's names from:
+/// Microsoft, Apple Unicode, Macintosh, ISO (`platform_order`, fcfreetype.c
+/// at fontconfig 2.17.1).
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+const FC_PLATFORM_ORDER: [u16; 4] = [3, 0, 1, 2];
+
+/// The style name ids in the order fontconfig takes them: WWS subfamily 22,
+/// typographic subfamily 17, subfamily 2 (`nameid_order`, fcfreetype.c at
+/// fontconfig 2.17.1).
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+const FC_STYLE_NAME_IDS: [u16; 3] = [22, 17, 2];
+
+/// Whether a record of `platform` in `language` is English to fontconfig:
+/// Macintosh English (0) or Microsoft English (United States) (0x0409)
+/// (`_is_english`, fcfreetype.c at fontconfig 2.17.1).
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn fc_is_english(platform: u16, language: u16) -> bool {
+    matches!((platform, language), (1, 0) | (3, 0x0409))
+}
+
+/// The style name fontconfig gives a face, its first `FC_STYLE`, which Qt
+/// takes as the face's style name (qfontconfigdatabase.cpp at qtbase
+/// v6.11.0): the first of `records` that is decoded, by platform in
+/// [`FC_PLATFORM_ORDER`], then by name id in [`FC_STYLE_NAME_IDS`] (for a
+/// variable font's named instance, its own `instance_name_id` alone), then
+/// by encoding id, English first, by language id, and by the record's
+/// place (`name_mapping_cmp`), its spaces trimmed as fontconfig trims them
+/// (fcfreetype.c `FcFreeTypeQueryFaceInternal` at fontconfig 2.17.1).
+/// `None` where no record is decoded: fontconfig then takes FreeType's style
+/// name, else "Regular", which this does not.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+pub(crate) fn fc_style_name(
+    records: &[NameRecord],
+    instance_name_id: Option<u16>,
+) -> Option<String> {
+    let own;
+    let name_ids: &[u16] = match instance_name_id {
+        Some(id) => {
+            own = [id];
+            &own
+        }
+        None => &FC_STYLE_NAME_IDS,
+    };
+    for platform in FC_PLATFORM_ORDER {
+        for name_id in name_ids {
+            let mut found: Vec<(usize, &NameRecord)> = records
+                .iter()
+                .enumerate()
+                .filter(|(_, record)| record.platform == platform && record.name_id == *name_id)
+                .collect();
+            found.sort_by_key(|(place, record)| {
+                (
+                    record.encoding,
+                    !fc_is_english(record.platform, record.language),
+                    record.language,
+                    *place,
+                )
+            });
+            if let Some(text) = found.iter().find_map(|(_, record)| record.text.as_deref()) {
+                return Some(
+                    text.trim_start_matches(' ')
+                        .trim_end_matches([' ', '\r', '\n'])
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    None
+}
+
+/// A `name` record's text: UTF-16BE where fontconfig reads it so (Apple
+/// Unicode; Microsoft Symbol, Unicode BMP and UCS-4; ISO 10646), ASCII
+/// (ISO 7-bit ASCII), ISO-8859-1 (ISO 8859-1), and Macintosh Roman where
+/// every byte is ASCII, which Mac Roman shares (`fcFtEncoding`, fcfreetype.c
+/// at fontconfig 2.17.1). `None` for the other encodings fontconfig reads
+/// (Mac Roman beyond ASCII, the CJK code pages) and for bytes that are no
+/// text in their encoding.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+pub(crate) fn decode_name(platform: u16, encoding: u16, bytes: &[u8]) -> Option<String> {
+    let utf16 = || {
+        let (pairs, rest) = bytes.as_chunks::<2>();
+        if !rest.is_empty() {
+            return None;
+        }
+        let units: Vec<u16> = pairs.iter().map(|pair| u16::from_be_bytes(*pair)).collect();
+        String::from_utf16(&units).ok()
+    };
+    match (platform, encoding) {
+        (0, _) | (3, 0 | 1 | 10) | (2, 1) => utf16(),
+        (2, 0) | (1, 0) => bytes
+            .is_ascii()
+            .then(|| bytes.iter().map(|b| char::from(*b)).collect()),
+        (2, 2) => Some(bytes.iter().map(|b| char::from(*b)).collect()),
+        _ => None,
+    }
+}
+
+/// A variable font's axis: its tag and its default value.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+#[derive(Clone, Debug, PartialEq)]
+struct VariationAxis {
+    tag: [u8; 4],
+    default: f64,
+}
+
+/// A variable font's named instance: its subfamily name id and its value
+/// on each axis, in the axes' order.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+#[derive(Clone, Debug, PartialEq)]
+struct NamedInstance {
+    name_id: u16,
+    coordinates: Vec<f64>,
+}
+
+/// The big-endian `u16` at `at` in `data`.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn be_u16(data: &[u8], at: usize) -> Option<u16> {
+    let bytes: [u8; 2] = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+    Some(u16::from_be_bytes(bytes))
+}
+
+/// The OpenType `Fixed` (16.16) at `at` in `data`.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn be_fixed(data: &[u8], at: usize) -> Option<f64> {
+    let bytes: [u8; 4] = data.get(at..at.checked_add(4)?)?.try_into().ok()?;
+    Some(f64::from(i32::from_be_bytes(bytes)) / 65536.0)
+}
+
+/// The axes and named instances of an `fvar` table, read from its bytes
+/// with checked reads, by the table's layout in the OpenType specification
+/// (`fvar`: the header's axes offset, axis count and size, instance count
+/// and size; an axis record's tag and default value; an instance record's
+/// subfamily name id and coordinates). `None` where the table is shorter
+/// than its counts say, or an axis or instance record is shorter than its
+/// fields.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn fvar_instances(fvar: &[u8]) -> Option<(Vec<VariationAxis>, Vec<NamedInstance>)> {
+    let axes_at = usize::from(be_u16(fvar, 4)?);
+    let axis_count = usize::from(be_u16(fvar, 8)?);
+    let axis_size = usize::from(be_u16(fvar, 10)?);
+    let instance_count = usize::from(be_u16(fvar, 12)?);
+    let instance_size = usize::from(be_u16(fvar, 14)?);
+    let coordinates_size = axis_count.checked_mul(4)?;
+    if axis_size < 20 || instance_size < coordinates_size.checked_add(4)? {
+        return None;
+    }
+    let axes = (0..axis_count)
+        .map(|i| {
+            let at = axes_at.checked_add(i.checked_mul(axis_size)?)?;
+            let tag: [u8; 4] = fvar.get(at..at.checked_add(4)?)?.try_into().ok()?;
+            Some(VariationAxis {
+                tag,
+                default: be_fixed(fvar, at.checked_add(8)?)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let instances_at = axes_at.checked_add(axis_count.checked_mul(axis_size)?)?;
+    let instances = (0..instance_count)
+        .map(|i| {
+            let at = instances_at.checked_add(i.checked_mul(instance_size)?)?;
+            let coordinates = (0..axis_count)
+                .map(|axis| be_fixed(fvar, at.checked_add(4)?.checked_add(axis.checked_mul(4)?)?))
+                .collect::<Option<Vec<_>>>()?;
+            Some(NamedInstance {
+                name_id: be_u16(fvar, at)?,
+                coordinates,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some((axes, instances))
+}
+
+/// The width in percent of normal of each OS/2 `usWidthClass`, 1 to 9
+/// (the OpenType specification's OS/2 table, `usWidthClass`; skrifa 0.50.0
+/// `src/attribute.rs` `Stretch` holds the same).
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+const WIDTH_CLASS_PERCENT: [f64; 9] = [50.0, 62.5, 75.0, 87.5, 100.0, 112.5, 125.0, 150.0, 200.0];
+
+/// The weight and width class of a named instance of a face whose own are
+/// `weight` and `width`, as fontconfig takes them: each scaled by the
+/// instance's value over the default on the `wght` and `wdth` axes (1 where
+/// the font has no such axis or its default is 0); the width, a percentage
+/// then, as the nearest class of [`WIDTH_CLASS_PERCENT`], the narrower on a
+/// tie (fcfreetype.c `FcFreeTypeQueryFaceInternal`, "Pull out weight and
+/// width from named-instance", at fontconfig 2.17.1). The weight is bounded
+/// to OpenType's 1 to 1000.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+fn instance_weight_and_width(
+    weight: u16,
+    width: u16,
+    axes: &[VariationAxis],
+    instance: &NamedInstance,
+) -> (u16, u16) {
+    let mut weight_scale = 1.0;
+    let mut width_scale = 1.0;
+    for (axis, value) in axes.iter().zip(&instance.coordinates) {
+        let scale = if axis.default == 0.0 {
+            1.0
+        } else {
+            value / axis.default
+        };
+        match &axis.tag {
+            b"wght" => weight_scale = scale,
+            b"wdth" => width_scale = scale,
+            _ => {}
+        }
+    }
+    let scaled_weight = (f64::from(weight) * weight_scale)
+        .round()
+        .clamp(1.0, 1000.0);
+    let instance_weight = u16::try_from(scaled_weight as i64).unwrap_or(weight);
+    let instance_width = usize::from(width)
+        .checked_sub(1)
+        .and_then(|class| WIDTH_CLASS_PERCENT.get(class))
+        .map(|percent| percent * width_scale)
+        .and_then(|percent| {
+            WIDTH_CLASS_PERCENT
+                .iter()
+                .zip(1u16..)
+                .min_by(|(a, _), (b, _)| (*a - percent).abs().total_cmp(&(*b - percent).abs()))
+                .map(|(_, class)| class)
+        })
+        .unwrap_or(width);
+    (instance_weight, instance_width)
+}
+
+/// The faces fontconfig lists for one face of a font file, by their style
+/// names ([`NamedFace`]): the face itself, named by `records`
+/// ([`fc_style_name`]), with its `weight`, `style` and `width`; and, for a
+/// variable font (`fvar`, its `fvar` table), each named instance that is not
+/// the default one, named by its subfamily name id, with its weight and
+/// width ([`instance_weight_and_width`]) and the face's style
+/// (`FcFreeTypeQueryAll`, "Skip named-instance that coincides with base
+/// instance", fcfreetype.c at fontconfig 2.17.1). A face or an instance with
+/// no decoded name is left out. `families` are the face's family names.
+#[cfg(any(
+    test,
+    all(feature = "system-fonts", target_os = "linux", feature = "kde")
+))]
+pub(crate) fn named_faces_of(
+    records: &[NameRecord],
+    fvar: Option<&[u8]>,
+    families: &[String],
+    weight: u16,
+    style: FontStyle,
+    width: u16,
+) -> Vec<NamedFace> {
+    let face = |style_name, weight, width| NamedFace {
+        families: families.to_vec(),
+        style_name,
+        weight,
+        style,
+        width,
+    };
+    let mut faces: Vec<NamedFace> = fc_style_name(records, None)
+        .map(|name| face(name, weight, width))
+        .into_iter()
+        .collect();
+    if let Some((axes, instances)) = fvar.and_then(fvar_instances) {
+        for instance in &instances {
+            let is_default = axes
+                .iter()
+                .zip(&instance.coordinates)
+                .all(|(axis, value)| *value == axis.default);
+            if is_default {
+                continue;
+            }
+            if let Some(name) = fc_style_name(records, Some(instance.name_id)) {
+                let (weight, width) = instance_weight_and_width(weight, width, &axes, instance);
+                faces.push(face(name, weight, width));
+            }
+        }
+    }
+    faces
+}
+
+/// The system font database's face of `family` whose style name is exactly
+/// `style_name` ([`face_named`]), its named instances included
+/// ([`named_faces_of`]); `None` where none has the name. Each face of the
+/// family is read from its file (`name` and `fvar` through ttf-parser), so
+/// call it where a font string names a style, not per frame.
+#[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
+pub(crate) fn face_by_style_name(family: &str, style_name: &str) -> Option<NamedFace> {
+    let db = database();
+    let wanted = unicase::UniCase::new(family);
+    let faces: Vec<NamedFace> = db
+        .faces()
+        .filter(|info| {
+            info.families
+                .iter()
+                .any(|(name, _)| unicase::UniCase::new(name.as_str()) == wanted)
+        })
+        .flat_map(|info| {
+            db.with_face_data(info.id, |data, index| named_faces_in(info, data, index))
+                .unwrap_or_default()
+        })
+        .collect();
+    face_named(&faces, family, style_name).cloned()
+}
+
+/// [`named_faces_of`] for the face `info` of the font file `data` (the face
+/// at `index` in it).
+#[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
+fn named_faces_in(info: &fontdb::FaceInfo, data: &[u8], index: u32) -> Vec<NamedFace> {
+    let Ok(raw) = ttf_parser::RawFace::parse(data, index) else {
+        return Vec::new();
+    };
+    let records: Vec<NameRecord> = raw
+        .table(ttf_parser::Tag::from_bytes(b"name"))
+        .and_then(ttf_parser::name::Table::parse)
+        .map(|table| {
+            (0..table.names.len())
+                .filter_map(|i| table.names.get(i))
+                .map(|name| {
+                    let platform = match name.platform_id {
+                        ttf_parser::PlatformId::Unicode => 0,
+                        ttf_parser::PlatformId::Macintosh => 1,
+                        ttf_parser::PlatformId::Iso => 2,
+                        ttf_parser::PlatformId::Windows => 3,
+                        ttf_parser::PlatformId::Custom => 4,
+                    };
+                    NameRecord {
+                        platform,
+                        encoding: name.encoding_id,
+                        language: name.language_id,
+                        name_id: name.name_id,
+                        text: decode_name(platform, name.encoding_id, name.name),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let families: Vec<String> = info.families.iter().map(|(name, _)| name.clone()).collect();
+    named_faces_of(
+        &records,
+        raw.table(ttf_parser::Tag::from_bytes(b"fvar")),
+        &families,
+        info.weight.0,
+        style_of(info.style),
+        info.stretch.to_number(),
+    )
+}
+
 /// The face of one font file — the macOS system UI font's — selected by
 /// width, style and weight under the family the file's first face records.
 #[cfg(all(feature = "system-fonts", target_os = "macos"))]
@@ -482,6 +928,153 @@ mod tests {
 
     const N: FontStyle = FontStyle::Normal;
     const I: FontStyle = FontStyle::Italic;
+
+    /// A `name` record of `platform`, `encoding`, `language` and `name_id`
+    /// whose text is `text`.
+    fn record(platform: u16, encoding: u16, language: u16, name_id: u16, text: &str) -> NameRecord {
+        NameRecord {
+            platform,
+            encoding,
+            language,
+            name_id,
+            text: Some(text.to_owned()),
+        }
+    }
+
+    /// fontconfig's first `FC_STYLE`: the Microsoft platform first, there the
+    /// WWS subfamily, else the typographic subfamily, else the subfamily, an
+    /// English record first; a named instance by its own name id alone.
+    #[test]
+    fn the_style_name_is_fontconfig_s_first() {
+        let mac = record(1, 0, 0, 2, "Mac Regular");
+        // German's language id sorts before English's, so only the English-first rule puts
+        // "Regular" before it.
+        let german = record(3, 1, 0x0407, 2, "Standard");
+        let english = record(3, 1, 0x0409, 2, "Regular");
+        let typographic = record(3, 1, 0x0409, 17, "Light");
+        let wws = record(3, 1, 0x0409, 22, "Light Narrow");
+        let instance = record(3, 1, 0x0409, 256, " Bold \r\n");
+        assert_eq!(
+            fc_style_name(&[mac.clone(), german.clone(), english.clone()], None).as_deref(),
+            Some("Regular")
+        );
+        assert_eq!(
+            fc_style_name(&[english.clone(), typographic.clone()], None).as_deref(),
+            Some("Light")
+        );
+        assert_eq!(
+            fc_style_name(&[english.clone(), typographic, wws], None).as_deref(),
+            Some("Light Narrow")
+        );
+        assert_eq!(
+            fc_style_name(std::slice::from_ref(&mac), None).as_deref(),
+            Some("Mac Regular")
+        );
+        assert_eq!(
+            fc_style_name(&[english, instance.clone()], Some(256)).as_deref(),
+            Some("Bold")
+        );
+        assert_eq!(fc_style_name(&[mac], Some(256)), None);
+        let undecoded = NameRecord {
+            text: None,
+            ..german.clone()
+        };
+        assert_eq!(
+            fc_style_name(&[undecoded, german], None).as_deref(),
+            Some("Standard")
+        );
+    }
+
+    /// Names in UTF-16BE where fontconfig reads them so, ASCII Mac Roman, and
+    /// none in an encoding not decoded here.
+    #[test]
+    fn names_are_decoded_as_fontconfig_reads_them() {
+        let utf16: Vec<u8> = "Light".encode_utf16().flat_map(u16::to_be_bytes).collect();
+        assert_eq!(decode_name(3, 1, &utf16).as_deref(), Some("Light"));
+        assert_eq!(decode_name(0, 3, &utf16).as_deref(), Some("Light"));
+        assert_eq!(decode_name(3, 1, &utf16[1..]), None);
+        assert_eq!(decode_name(1, 0, b"Light").as_deref(), Some("Light"));
+        assert_eq!(decode_name(1, 0, &[0x4c, 0x8e]), None);
+        assert_eq!(decode_name(3, 2, b"Light"), None);
+    }
+
+    /// An `fvar` table of the axes `(tag, default)` and the instances
+    /// `(name id, coordinates)`, in the layout of the OpenType specification.
+    fn fvar(axes: &[(&[u8; 4], f64)], instances: &[(u16, &[f64])]) -> Vec<u8> {
+        let fixed = |value: f64| ((value * 65536.0) as i32).to_be_bytes();
+        let axis_count = u16::try_from(axes.len()).unwrap();
+        let instance_size = 4 + 4 * axis_count;
+        let mut table = Vec::new();
+        for value in [
+            1,
+            0,
+            16,
+            2,
+            axis_count,
+            20,
+            u16::try_from(instances.len()).unwrap(),
+            instance_size,
+        ] {
+            table.extend(u16::to_be_bytes(value));
+        }
+        for (tag, default) in axes {
+            table.extend(*tag);
+            table.extend(fixed(*default));
+            table.extend(fixed(*default));
+            table.extend(fixed(*default));
+            table.extend([0, 0, 1, 0]);
+        }
+        for (name_id, coordinates) in instances {
+            table.extend(name_id.to_be_bytes());
+            table.extend([0, 0]);
+            for value in *coordinates {
+                table.extend(fixed(*value));
+            }
+        }
+        table
+    }
+
+    /// A variable font's named instances are faces of their own, each by its
+    /// name, with its weight and width scaled from the face's by the
+    /// instance's `wght` and `wdth` over the defaults; the instance at the
+    /// defaults is the face itself.
+    #[test]
+    fn a_named_instance_is_a_face_with_its_own_name_weight_and_width() {
+        let records = [
+            record(3, 1, 0x0409, 2, "Regular"),
+            record(3, 1, 0x0409, 256, "Light"),
+            record(3, 1, 0x0409, 257, "Regular"),
+            record(3, 1, 0x0409, 258, "Bold Condensed"),
+        ];
+        let table = fvar(
+            &[(b"wght", 400.0), (b"wdth", 100.0)],
+            &[
+                (256, &[300.0, 100.0]),
+                (257, &[400.0, 100.0]),
+                (258, &[700.0, 75.0]),
+            ],
+        );
+        let families = ["Noto Sans".to_owned()];
+        let faces = named_faces_of(&records, Some(&table), &families, 400, N, 5);
+        let found: Vec<(&str, u16, u16)> = faces
+            .iter()
+            .map(|face| (face.style_name.as_str(), face.weight, face.width))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("Regular", 400, 5),
+                ("Light", 300, 5),
+                ("Bold Condensed", 700, 3)
+            ]
+        );
+        assert_eq!(
+            face_named(&faces, "noto sans", "Light").map(|face| face.weight),
+            Some(300)
+        );
+        assert!(face_named(&faces, "Noto Sans", "light").is_none());
+        assert_eq!(fvar_instances(&table[..20]), None);
+    }
     const O: FontStyle = FontStyle::Oblique;
 
     fn face(

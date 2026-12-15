@@ -204,13 +204,16 @@ fn kdeglobals_exists() -> bool {
 ///
 /// # Platform Behavior
 ///
-/// - **Linux:** Checks `GTK_THEME` for `:dark` or `-dark`; on KDE (with the
-///   `kde` feature; the desktop the KDE reader is chosen by, so an
-///   unrecognised one with a KDE portal backend or a `kdeglobals` counts)
-///   reads `kdeglobals`' background luminance; then
-///   `gsettings` `color-scheme` (2-second timeout); then `kdeglobals` on
-///   other desktops (with `kde`); finally `gtk-3.0/settings.ini`
-///   `gtk-application-prefer-dark-theme`.
+/// - **Linux:** On KDE (with the `kde` feature; the desktop the KDE reader
+///   is chosen by, so an unrecognised one with a KDE portal backend or a
+///   `kdeglobals` counts) the KDE reader's rule alone: dark where the grey of
+///   `kdeglobals`' window colour is below 192, light where no file states
+///   one. Elsewhere `gsettings` `color-scheme` (2-second timeout); then
+///   `kdeglobals` where it states a window colour (with `kde`), by the same
+///   rule; finally `gtk-3.0/settings.ini`
+///   `gtk-application-prefer-dark-theme`. `GTK_THEME` is not read: it
+///   changes what GTK draws in a GTK program, not the scheme the desktop
+///   reports.
 /// - **macOS:** Reads `AppleInterfaceStyle` via `NSUserDefaults` (with
 ///   `macos` feature) or `defaults` subprocess (without).
 /// - **Windows:** Checks foreground color luminance from `UISettings` via
@@ -515,11 +518,14 @@ pub(crate) fn color_scheme_is_dark(
     }
 }
 
-/// Dark or light from the desktop's settings: on KDE (`detection`'s refined
-/// desktop, the one the KDE reader is chosen by) `kdeglobals` first, as
-/// gsettings `color-scheme` is synced by xdg-desktop-portal-kde and can be
-/// stale or inverted; elsewhere gsettings (reliable on GNOME and GTK-based
-/// desktops), then `kdeglobals`' background luminance.
+/// Dark or light from the desktop's settings. On KDE (`detection`'s refined
+/// desktop, the one the KDE reader is chosen by), with the `kde` feature,
+/// the KDE reader's rule decides alone: `kdeglobals`' window colour, light
+/// where no file states one, as the reader takes Breeze Light's; gsettings
+/// `color-scheme` is synced by xdg-desktop-portal-kde and can be stale or
+/// inverted, and the reader asks none for the scheme. Elsewhere gsettings
+/// (reliable on GNOME and GTK-based desktops), then `kdeglobals` where it
+/// states a window colour. `kdeglobals` is `None` where no file states one.
 #[cfg(target_os = "linux")]
 fn desktop_is_dark(
     detection: &DetectionContext,
@@ -527,10 +533,50 @@ fn desktop_is_dark(
     gsettings: impl FnOnce() -> Option<bool>,
 ) -> Option<bool> {
     if detection.refined_linux_desktop_sync() == LinuxDesktop::Kde {
-        kdeglobals().or_else(gsettings)
+        if cfg!(feature = "kde") {
+            Some(kdeglobals().unwrap_or(false))
+        } else {
+            gsettings()
+        }
     } else {
         gsettings().or_else(kdeglobals)
     }
+}
+
+/// Dark or light on Linux: [`desktop_is_dark`], then the GTK 3 setting
+/// `gtk-application-prefer-dark-theme` in the user's
+/// `gtk-3.0/settings.ini`, found through `var` (`XDG_CONFIG_HOME`, `HOME`);
+/// light where none answers.
+///
+/// `GTK_THEME` is not read: it changes what GTK draws in a GTK program, while
+/// libadwaita's style manager goes on reporting the portal's scheme
+/// (`adw_style_manager_constructed`, libadwaita 1.10.0
+/// `src/adw-style-manager.c`), and so does the KDE reader.
+#[cfg(target_os = "linux")]
+fn linux_is_dark(
+    detection: &DetectionContext,
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    kdeglobals: impl FnOnce() -> Option<bool>,
+    gsettings: impl FnOnce() -> Option<bool>,
+) -> bool {
+    if let Some(dark) = desktop_is_dark(detection, kdeglobals, gsettings) {
+        return dark;
+    }
+    let config_home =
+        xdg_config_home_from(var("XDG_CONFIG_HOME").as_deref(), var("HOME").as_deref());
+    let Some(content) =
+        config_home.and_then(|dir| std::fs::read_to_string(dir.join("gtk-3.0/settings.ini")).ok())
+    else {
+        return false;
+    };
+    content.lines().any(|line| {
+        let trimmed = line.trim();
+        trimmed.starts_with("gtk-application-prefer-dark-theme")
+            && trimmed
+                .split('=')
+                .nth(1)
+                .is_some_and(|val| val.trim() == "1" || val.trim().eq_ignore_ascii_case("true"))
+    })
 }
 
 /// Inner detection logic for [`system_is_dark()`].
@@ -539,16 +585,9 @@ fn desktop_is_dark(
 fn detect_is_dark_inner() -> bool {
     #[cfg(target_os = "linux")]
     {
-        // Check GTK_THEME env var (works across all GTK-based DEs)
-        if let Ok(gtk_theme) = std::env::var("GTK_THEME") {
-            let lower = gtk_theme.to_lowercase();
-            if lower.ends_with(":dark") || lower.contains("-dark") {
-                return true;
-            }
-        }
-
-        if let Some(dark) = desktop_is_dark(
+        linux_is_dark(
             system(),
+            |name| std::env::var_os(name),
             || {
                 #[cfg(feature = "kde")]
                 {
@@ -564,26 +603,7 @@ fn detect_is_dark_inner() -> bool {
                     gsettings_get(schema, key, SUBPROCESS_TIMEOUT)
                 })
             },
-        ) {
-            return dark;
-        }
-
-        // Fallback: gtk-3.0/settings.ini for DEs that set the GTK dark preference
-        if let Some(content) = xdg_config_home()
-            .and_then(|dir| std::fs::read_to_string(dir.join("gtk-3.0/settings.ini")).ok())
-        {
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if trimmed.starts_with("gtk-application-prefer-dark-theme")
-                    && let Some(val) = trimmed.split('=').nth(1)
-                    && (val.trim() == "1" || val.trim().eq_ignore_ascii_case("true"))
-                {
-                    return true;
-                }
-            }
-        }
-
-        false
+        )
     }
 
     #[cfg(target_os = "macos")]
@@ -650,6 +670,11 @@ fn detect_is_dark_inner() -> bool {
 /// `watch::on_theme_change` (with the `watch` feature), which invalidates
 /// caches automatically before invoking your callback.
 ///
+/// A system read ([`Theme::from_system`](crate::Theme::from_system),
+/// `from_system_with_preset`) stores the reduced motion its context states,
+/// as it stores [`accessibility_preferences()`]'s block, so the two agree
+/// after it.
+///
 /// # Platform Behavior
 ///
 /// Each platform's read is the one its theme reader makes, so the result is
@@ -701,7 +726,8 @@ pub fn detect_reduced_motion() -> bool {
 ///
 /// The cache holds the accessibility preferences of the last platform reader
 /// run: [`Theme::from_system`](crate::Theme::from_system) and
-/// `from_system_with_preset` fill it, and where neither has run since the
+/// `from_system_with_preset` fill it, and [`prefers_reduced_motion()`]'s
+/// cache with its `reduce_motion`; where neither has run since the
 /// last [`invalidate_caches()`], the first call runs the reader itself.
 /// [`invalidate_caches()`] clears it. A reader that fails is not reported:
 /// the preferences used without a reader (the defaults, with the platform's
@@ -950,7 +976,7 @@ impl<T> CacheSlot<T> {
     }
 
     /// The cached value, if any.
-    #[cfg(any(test, target_os = "linux"))]
+    #[cfg(test)]
     fn get(&self) -> Option<T>
     where
         T: Clone,
@@ -1025,6 +1051,19 @@ impl DetectionContext {
     #[must_use]
     pub fn prefers_reduced_motion(&self) -> bool {
         self.reduced_motion.get_or_fill(detect_reduced_motion_inner)
+    }
+
+    /// Begin a platform read whose reduced motion
+    /// [`store_reduced_motion`](Self::store_reduced_motion) stores.
+    pub(crate) fn begin_reduced_motion(&self) -> CacheFill<bool> {
+        self.reduced_motion.begin_fill()
+    }
+
+    /// Store the reduced motion a platform reader's context just stated,
+    /// unless the cache was invalidated or filled since the read began
+    /// (`fill`).
+    pub(crate) fn store_reduced_motion(&self, fill: CacheFill<bool>, reduced: bool) {
+        self.reduced_motion.finish_fill(fill, reduced);
     }
 
     /// The OS accessibility preferences (cached), as
@@ -1111,6 +1150,7 @@ impl DetectionContext {
     /// `portal` feature), blocking until it answers, then `kdeglobals` is
     /// looked for. The system reads (`Theme::from_system`,
     /// `from_system_with_preset`, `AccessibilityPreferences::from_system`)
+    /// and [`refined_linux_desktop_sync()`](Self::refined_linux_desktop_sync)
     /// fill the cache.
     /// [`invalidate_linux_desktop()`](Self::invalidate_linux_desktop) clears it.
     #[cfg(target_os = "linux")]
@@ -1134,10 +1174,9 @@ impl DetectionContext {
         refined
     }
 
-    /// Cache `refined`, the desktop a system read refined. Where it is not
-    /// `without_portal`, the desktop a synchronous caller refines while
-    /// nothing is cached ([`refined_linux_desktop_sync`](Self::refined_linux_desktop_sync)),
-    /// the values detected from that desktop are cleared: the
+    /// Cache `refined`, the desktop just refined. Where the portal changed
+    /// the answer (`refined` is not `without_portal`, the desktop refined
+    /// without it), the values detected from a desktop are cleared: the
     /// icon theme, dark mode and reduced motion.
     #[cfg(target_os = "linux")]
     fn finish_refined_desktop(
@@ -1164,22 +1203,19 @@ impl DetectionContext {
     /// detection decide by it, and the icon enums
     /// native-theme-build generates pick their per-desktop names by it.
     ///
-    /// A system read caches the desktop it refined; until one has, this call
-    /// does not ask the portal and caches nothing, so on an unrecognised
-    /// desktop whose portal backend names one it can differ from what the
-    /// next system read caches (a KDE backend without `kdeglobals` is
-    /// `Unknown` here, a GNOME backend with `kdeglobals` is KDE here); the
-    /// system read then clears the icon theme, dark mode and reduced
-    /// motion detected from this desktop.
+    /// It is the desktop a system read refines and caches, so the answer is
+    /// the same before and after one: where nothing is cached, this call
+    /// refines it as a system read does, asking the portal backend on an
+    /// unrecognised desktop (with the `portal` feature) and caching the
+    /// answer. The first call on a desktop `XDG_CURRENT_DESKTOP` does not
+    /// name can therefore block until the portal answers, at most its
+    /// 2-second deadline.
     /// [`invalidate_linux_desktop()`](Self::invalidate_linux_desktop) clears
     /// the cached desktop.
     #[cfg(target_os = "linux")]
     #[must_use]
     pub fn refined_linux_desktop_sync(&self) -> LinuxDesktop {
-        if let Some(v) = self.refined_linux_desktop.get() {
-            return v.desktop;
-        }
-        refine_linux_desktop(self.linux_desktop(), None, kdeglobals_exists)
+        self.refined_linux_desktop().desktop
     }
 
     /// Clear the cached dark-mode value.
@@ -1202,12 +1238,17 @@ impl DetectionContext {
         self.icon_theme.invalidate();
     }
 
-    /// Clear the cached Linux desktop environment, and the desktop refined
-    /// from it.
+    /// Clear the cached Linux desktop environment, the desktop refined from
+    /// it, and what was detected from that desktop: the icon theme, dark
+    /// mode, reduced motion and the accessibility preferences.
     #[cfg(target_os = "linux")]
     pub fn invalidate_linux_desktop(&self) {
         self.linux_desktop.invalidate();
         self.refined_linux_desktop.invalidate();
+        self.invalidate_icon_theme();
+        self.invalidate_is_dark();
+        self.invalidate_reduced_motion();
+        self.invalidate_accessibility_preferences();
     }
 
     /// Clear all cached values.
@@ -1550,6 +1591,21 @@ mod detection_context_tests {
         );
     }
 
+    /// Clearing the desktop clears what was detected from it: the icon
+    /// theme, dark mode, reduced motion and the accessibility preferences.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn invalidating_the_desktop_clears_what_was_read_from_it() {
+        let ctx = filled();
+        ctx.invalidate_linux_desktop();
+        assert!(ctx.linux_desktop.get().is_none(), "linux_desktop");
+        assert!(ctx.refined_linux_desktop.get().is_none(), "refined");
+        assert!(ctx.icon_theme.get().is_none(), "icon_theme");
+        assert_eq!(ctx.is_dark.get(), None, "is_dark");
+        assert_eq!(ctx.reduced_motion.get(), None, "reduced_motion");
+        assert!(ctx.reader_accessibility.get().is_none(), "accessibility");
+    }
+
     #[test]
     fn invalidate_is_dark_empties_only_is_dark() {
         let ctx = filled();
@@ -1697,10 +1753,10 @@ mod detection_context_tests {
         ctx
     }
 
-    /// An icon theme, dark mode or reduced motion read before the
-    /// first system read came from the desktop refined without the portal; a
-    /// portal answer that names another desktop clears them, so they are read
-    /// again from the reader's desktop (docs/archive/todo_closed.md, *Closed
+    /// A portal answer that names another desktop than the refinement
+    /// without the portal clears the icon theme, dark mode and reduced
+    /// motion, so they are read again from the reader's desktop
+    /// (docs/archive/todo_closed.md, *Closed
     /// items from Font DPI*, 'For M4: an unrecognised `XDG_CURRENT_DESKTOP`
     /// with a GNOME portal backend', M4-49).
     #[cfg(target_os = "linux")]
@@ -1760,22 +1816,43 @@ mod detection_context_tests {
     }
 
     /// On an unrecognised desktop a system read refined to KDE, dark mode
-    /// comes from `kdeglobals` first, as the KDE reader takes it; on one
-    /// refined to GNOME, from gsettings first.
+    /// comes from `kdeglobals` alone with the `kde` feature, as the KDE
+    /// reader takes it, light where it states no window colour; on one
+    /// refined to GNOME, from gsettings first, then `kdeglobals` where it
+    /// states one.
     #[cfg(target_os = "linux")]
     #[test]
     fn dark_mode_follows_the_refined_desktop() {
         let kde = refined_unknown(Some(LinuxDesktop::Kde));
-        assert_eq!(
-            desktop_is_dark(&kde, || Some(true), || Some(false)),
-            Some(true)
-        );
+        if cfg!(feature = "kde") {
+            assert_eq!(
+                desktop_is_dark(&kde, || Some(true), || Some(false)),
+                Some(true)
+            );
+            assert_eq!(desktop_is_dark(&kde, || None, || Some(true)), Some(false));
+        } else {
+            assert_eq!(desktop_is_dark(&kde, || None, || Some(true)), Some(true));
+        }
         let gnome = refined_unknown(Some(LinuxDesktop::Gnome));
         assert_eq!(
             desktop_is_dark(&gnome, || Some(true), || Some(false)),
             Some(false)
         );
         assert_eq!(desktop_is_dark(&gnome, || Some(true), || None), Some(true));
+        assert_eq!(desktop_is_dark(&gnome, || None, || None), None);
+    }
+
+    /// A `GTK_THEME` of `Adwaita:dark` leaves the desktop's answer, and light
+    /// where the desktop gives none.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_gtk_theme_variable_leaves_the_desktop_s_answer() {
+        let gnome = refined_unknown(Some(LinuxDesktop::Gnome));
+        let var =
+            |name: &str| (name == "GTK_THEME").then(|| std::ffi::OsString::from("Adwaita:dark"));
+        assert!(!linux_is_dark(&gnome, var, || None, || Some(false)));
+        assert!(!linux_is_dark(&gnome, var, || None, || None));
+        assert!(linux_is_dark(&gnome, var, || None, || Some(true)));
     }
 }
 

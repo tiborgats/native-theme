@@ -72,6 +72,23 @@ pub enum DialogPlacement {
     Centered,
 }
 
+/// Where a group box's title stands along its top edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TitleAlign {
+    /// At the leading edge.
+    Start,
+    /// Centred between the two edges.
+    Center,
+    /// At the trailing edge.
+    End,
+}
+
 /// What a checkable menu item shows for its state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

@@ -1428,11 +1428,12 @@ mod tests {
     }
 
     /// A theme installed both for the user (in `~/.local/share/icons`, as
-    /// "Get New Icons" installs it) and system-wide is read from the user's
-    /// copy, the first `index.theme` in the specification's order: its
-    /// `Inherits=` alone decides the chain.
+    /// "Get New Icons" installs it) and system-wide is read from the system's
+    /// copy, the first `index.theme` in the order the icon lookup searches
+    /// (freedesktop-icons 0.4.0: the data dirs first), the copy its icons
+    /// come from: its `Inherits=` alone decides the chain.
     #[test]
-    fn the_user_s_copy_of_a_theme_decides_its_chain() {
+    fn the_lookup_s_copy_of_a_theme_decides_its_chain() {
         let root = std::env::temp_dir().join(format!(
             "native-theme-icon-user-copy-{}",
             std::process::id()
@@ -1455,7 +1456,10 @@ mod tests {
         let bases = crate::icons::icon_base_dirs_in(Some(&home), None, Some(system.as_os_str()));
         let chain = theme_chain("copied", &bases);
         let _ = std::fs::remove_dir_all(&root);
-        assert_eq!(chain.unwrap(), ["copied", "user-parent"]);
+        assert_eq!(
+            chain.as_deref(),
+            Some(&["copied".to_owned(), "system-parent".to_owned()][..])
+        );
     }
 
     #[test]
