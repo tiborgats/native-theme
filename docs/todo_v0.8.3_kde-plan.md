@@ -109,8 +109,10 @@ not a question to the maintainer unless a decision of the rationale falls.
    N1 and N10 also run `cargo semver-checks` on the core, since a break of the public API has to show before the lanes
    build on it.
 4. **Review:** the session reads a diff of up to a few hundred lines itself; a larger one gets a `review` agent.
-   `review-hard` gets the theme's resolution (N1's `states`, N5), G1, E10 and I1. The findings go back to the batch's
-   builder before the batch counts as done.
+   `review-hard` gets the theme's resolution (N1's `states`, N5), G1, E10 and I1. The findings go into the lane's next batch
+   as its first commit (measured 2026-12-15: a fix round as its own agent took 11 to 16 minutes and 130 to 280 k tokens,
+   mostly reading in again); a batch is merged only with its fixes. A separate fix agent only where another lane is about
+   to build on the reviewed code, or for a lane's last batch.
 5. **The gates.** The session merges what the lanes have ready into `v0.8.3-rc1`, runs one gate on the result, then
    pushes, which starts CI. A gate that finds an error holds back only the lane whose crate it is in;
    that lane's fix runs the steps it reaches again.
