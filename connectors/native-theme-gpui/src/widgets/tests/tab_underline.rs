@@ -1,0 +1,168 @@
+//! The line kde-breeze's focused tab draws under its label (kde-more.md
+//! K164, `FocusKind::Underline`).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gpui::Modifiers;
+use native_theme::{FocusKind, Stroke};
+
+use super::scene_read::scene_quads;
+use super::*;
+use crate::widgets::tab_bar::TAB_FOCUS_UNDERLINE_SELECTOR;
+
+/// A kde-breeze tab bar of [`TAB_NAMES`], the first tab selected, in the
+/// scheme `ctx`.
+fn underline_tab_window(cx: &mut TestAppContext, ctx: ThemeContext) -> &mut VisualTestContext {
+    let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ctx,
+        |_| {},
+        Box::new(move |_, _| {
+            let activated = activated.clone();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(0)
+                .on_click(move |ix, _, _| activated.borrow_mut().push(*ix))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    redraw(cx);
+    cx
+}
+
+/// Under kde-breeze, light and dark, no tab draws the line at rest; after an
+/// arrow key the focused tab draws it under its label, the label's box each
+/// edge moved out to a whole logical pixel, `stroke.width` high, `offset`
+/// below the box, from its left edge to `stroke.width` past its right; a
+/// click, as kde-breeze says keyboard only, leaves none.
+#[gpui::test]
+fn a_keyboard_focused_tab_draws_the_line_under_its_label(cx: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let tab = r.tab.tab(WidgetState::FOCUS_VISIBLE);
+        let indicator = crate::widgets::part_focus(&r, &tab, crate::widgets::RingHomes::TAB)
+            .map(|(f, _)| (f.kind, f.stroke.clone(), f.offset));
+        assert!(
+            matches!(
+                indicator,
+                Some((FocusKind::Underline, Stroke::Uniform { .. }, _))
+            ),
+            "kde-breeze states the tab's underline (K164): {indicator:?}"
+        );
+        let Some((_, Stroke::Uniform { width, color, .. }, offset)) = indicator else {
+            continue;
+        };
+        let color = crate::hsla(color);
+        let cx = underline_tab_window(cx, ctx.clone());
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "no line at rest"
+        );
+
+        focus_next(cx);
+        cx.simulate_keystrokes("right");
+        redraw(cx);
+        let label = bounds(cx, TAB_FOCUS_UNDERLINE_SELECTOR);
+        assert!(
+            bounds(cx, "tab1").contains(&label.center()),
+            "the line is under the focused tab's label"
+        );
+        let left = f32::from(label.left()).floor();
+        let right = f32::from(label.right()).ceil();
+        let top = f32::from(label.bottom()).ceil() + offset;
+        let want = Bounds::new(
+            point(px(left), px(top)),
+            gpui::size(px(right - left + width), px(width)),
+        );
+        let (scale, quads) = cx.update(|window, _| (window.scale_factor(), scene_quads(window)));
+        let want = want.scale(scale);
+        // The selected tab's indicator is drawn in the same colour.
+        let tab1 = bounds(cx, "tab1").scale(scale);
+        let lines: Vec<_> = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(color) && q.bounds.intersects(&tab1))
+            .map(|q| q.bounds)
+            .collect();
+        assert_eq!(
+            lines,
+            [want],
+            "{:?}: one line, placed as the model says",
+            ctx.scheme
+        );
+
+        // Tab 2 runs past the bar's right edge: the click lands on its
+        // visible part.
+        let (tab2, bar) = (bounds(cx, "tab2"), bounds(cx, "native-tab-bar"));
+        let visible = point((tab2.left() + bar.right()) / 2., tab2.center().y);
+        cx.simulate_click(visible, Modifiers::default());
+        redraw(cx);
+        assert!(
+            cx.debug_bounds(TAB_FOCUS_UNDERLINE_SELECTOR).is_none(),
+            "{:?}: no line after a click, keyboard only",
+            ctx.scheme
+        );
+    }
+}
+
+/// The tab's indicator the tab bar cannot draw is named at its home: an
+/// underline's stroke stated per side, and a fill; kde-breeze's underline
+/// is drawn, so nothing is named.
+#[test]
+fn an_underline_or_a_fill_the_tab_cannot_draw_is_unmapped() {
+    use native_theme::{Color, FocusIndicator, Paint, StrokeAlign, StrokeSide};
+    let unmapped = |r: &native_theme::ResolvedTheme| {
+        TabLook::ring_unmapped(r, &r.tab.tab(WidgetState::FOCUSED))
+    };
+    let blue = Color::new(0.1, 0.2, 0.9, 1.0);
+    let indicator = |kind, stroke| {
+        std::sync::Arc::new(FocusIndicator::new(
+            kind,
+            stroke,
+            Stroke::None,
+            2.0,
+            None,
+            None,
+        ))
+    };
+    let side = |width| StrokeSide {
+        width,
+        paint: Paint::Solid(blue),
+    };
+    let per_side = Stroke::sides(
+        side(0.0),
+        side(0.0),
+        side(1.0),
+        side(0.0),
+        StrokeAlign::Inside,
+    );
+    assert_eq!(
+        unmapped(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light())),
+        []
+    );
+    assert_eq!(
+        unmapped(&with_own_tab_ring(indicator(
+            FocusKind::Underline,
+            Stroke::uniform(1.0, blue)
+        ))),
+        []
+    );
+    assert_eq!(
+        unmapped(&with_own_tab_ring(indicator(
+            FocusKind::Underline,
+            per_side
+        ))),
+        [Unmapped("tab.tab(FOCUSED).focus.stroke.color")]
+    );
+    assert_eq!(
+        unmapped(&with_own_tab_ring(indicator(
+            FocusKind::Fill,
+            Stroke::uniform(1.0, blue)
+        ))),
+        [Unmapped("tab.tab(FOCUSED).focus.kind")]
+    );
+}

@@ -1214,7 +1214,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             "tab.tab(SELECTED).stroke.color",
             stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:361",
+            "native-theme-gpui/widgets/tab_bar.rs:371",
         ))
         .color(claim(
             "rule under the bar",
@@ -1242,7 +1242,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:373",
+                    "native-theme-gpui/widgets/tab_bar.rs:383",
                 ),
             },
         )
@@ -1367,6 +1367,9 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "none: the theme states tab.tab(FOCUSED).focus with no indicator, so the tab has none (native-theme-gpui/widgets/mod.rs, part_focus)",
         );
     };
+    if f.kind == native_theme::FocusKind::Underline {
+        return tab_bar_underline(info, r, f, homes);
+    }
     if let Some(unmapped) = part_ring_unmapped(r, &part, RingHomes::TAB) {
         return info.config(
             "focus ring",
@@ -1463,6 +1466,62 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             };
             info.config("focus ring", note)
         })
+}
+
+/// `info` with the line `widgets::TabBar` draws under a focused tab's label
+/// where the tab's indicator `f`, at `homes`, is an underline (kde-breeze's,
+/// kde-more.md K164), as `FocusUnderline` reads it
+/// (native-theme-gpui/widgets/tab_bar.rs); a stroke it cannot draw is named
+/// at its home (`TabLook::ring_unmapped`).
+#[cfg(feature = "widgets")]
+fn tab_bar_underline(
+    info: WidgetInfo,
+    r: &NtTheme,
+    f: &native_theme::FocusIndicator,
+    homes: native_theme_gpui::widgets::RingHomes,
+) -> WidgetInfo {
+    use native_theme::{FocusTrigger, Stroke};
+    let part = r.tab.tab(WidgetState::FOCUSED);
+    if let Some(unmapped) = TabLook::ring_unmapped(r, &part).first() {
+        return info.config(
+            "focus line",
+            format!(
+                "not mapped: {}: a line stated per side, which the tab bar does not draw under a label (native-theme-gpui/widgets/tab_bar.rs, TabLook::ring_unmapped)",
+                unmapped.home()
+            ),
+        );
+    }
+    let at = homes.kind.strip_suffix(".kind").unwrap_or(homes.kind);
+    let width = match &f.stroke {
+        Stroke::Uniform { width, .. }
+            if width.is_finite() && f.offset.is_finite() && *width > 0.0 =>
+        {
+            *width
+        }
+        _ => {
+            return info.config(
+                "focus line",
+                format!(
+                    "none: the theme states no line, its {at}.stroke.width not positive, or its {at}.offset not finite (native-theme-gpui/widgets/tab_bar.rs, FocusUnderline::of)"
+                ),
+            );
+        }
+    };
+    let trigger = match f.trigger {
+        Some(FocusTrigger::KeyboardOnly) | None => {
+            "on the focused tab, for a focus that followed a key press only"
+        }
+        Some(_) => "on the focused tab",
+    };
+    info.config(
+        "focus line",
+        format!(
+            "{trigger}: a line under the label in {at}.stroke.color, {at}.stroke.width, {}px, high, its top {at}.offset, {}px, below the label's box with each edge moved out to a whole logical pixel, from the box's left edge to {}px past its right, in place of a ring (native-theme FocusKind::Underline; native-theme-gpui/widgets/tab_bar.rs, FocusUnderline)",
+            px_text(width),
+            px_text(f.offset),
+            px_text(width)
+        ),
+    )
 }
 
 /// Each side of a segment's padding as `demo::segmented` draws it: a side

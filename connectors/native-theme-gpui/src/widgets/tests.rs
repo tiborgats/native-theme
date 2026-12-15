@@ -33,6 +33,7 @@ mod part_frame;
 mod root_text;
 mod scroll_bars;
 mod splitter;
+mod tab_underline;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
@@ -4878,8 +4879,9 @@ fn keyboard_tab_window(
 /// [`keyboard_tab_window`] under kde-breeze with `edit` applied to the
 /// resolved theme ([`window_with_resolved`]), and then the tab's own focus
 /// stated as the global ring: kde-breeze states the tab's Underline
-/// (kde-more.md K164), which the tab bar does not draw (the tabs' unit), and
-/// these tests read the ring the tab draws round itself.
+/// (kde-more.md K164), which the tab bar draws under the label
+/// (`tests::tab_underline`), and these tests read the ring the tab draws
+/// round itself.
 fn edited_tab_window(
     cx: &mut TestAppContext,
     selected: usize,
