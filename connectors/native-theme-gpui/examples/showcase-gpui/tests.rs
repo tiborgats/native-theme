@@ -4370,35 +4370,74 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
         #[cfg(feature = "gpui-fast")]
         {
             // The item's frame paints its outer shadows as a mesh of
-            // translucent quads round it (native-theme-gpui
-            // frame.rs, `paint_outer_shadows`): outside the item, within
-            // the layers' reach, its offset, spread and three sigmas.
-            let reach = expander
-                .shadows
-                .iter()
-                .flatten()
-                .map(|s| {
-                    s.offset.x.abs().max(s.offset.y.abs()) + s.spread_radius + s.blur_radius * 3.
-                })
-                .fold(px(0.), |a, b| if b > a { b } else { a });
-            let cast = cx.update(|window, _| {
+            // translucent quads round it (native-theme-gpui frame.rs,
+            // `paint_outer_shadows`), each layer computed to four sigmas
+            // and a pixel past its grown, moved shape and kept where its
+            // colour is above nought (frame/mesh.rs, `REACH`, `runs`). On
+            // the item's middle row the quads that run on unbroken from
+            // its left and right edges reach the farthest layer's three
+            // sigmas at least, where its colour is still drawn, and no
+            // more than its four sigmas and two device pixels, the
+            // computed pixel and the floor.
+            let layers: Vec<_> = expander.shadows.iter().flatten().collect();
+            let farthest = |side: f32, sigmas: f32| {
+                layers
+                    .iter()
+                    .map(|l| {
+                        f32::from(l.spread_radius + l.blur_radius * sigmas)
+                            + side * f32::from(l.offset.x)
+                    })
+                    .fold(0.0_f32, f32::max)
+            };
+            let reached = cx.update(|window, _| {
                 let s = window.scale_factor();
                 let inner = item.scale(s);
-                let outer = item.dilate(reach).scale(s);
-                scene_quads(window)
+                let row = inner.center().y;
+                let shadows: Vec<_> = scene_quads(window)
                     .into_iter()
                     .filter(|q| {
                         let at = q.bounds;
                         q.background
                             .as_solid()
                             .is_some_and(|c| c.a > 0. && c.a < 1.)
-                            && at.intersects(&outer)
+                            && at.top() <= row
+                            && at.bottom() > row
                             && !at.intersects(&inner)
                     })
-                    .count()
+                    .collect();
+                // How far quads, each touching the one before, run out
+                // from the item's edge, `outward` giving each quad's near
+                // and far distance from it.
+                let run = |outward: &dyn Fn(&gpui::Quad) -> (f32, f32)| {
+                    let mut reach = 0.0_f32;
+                    loop {
+                        let further = shadows
+                            .iter()
+                            .map(outward)
+                            .filter(|(near, far)| *near <= reach + 0.5 && *far > reach)
+                            .map(|(_, far)| far)
+                            .fold(reach, f32::max);
+                        if further <= reach {
+                            return reach;
+                        }
+                        reach = further;
+                    }
+                };
+                let (l, r) = (inner.left().0, inner.right().0);
+                let left = run(&|q| (l - q.bounds.right().0, l - q.bounds.left().0));
+                let right = run(&|q| (q.bounds.left().0 - r, q.bounds.right().0 - r));
+                (s, left, right)
             });
-            if cast == 0 {
-                faults.push(format!("{mode:?}: the expander item casts no shadow"));
+            let (s, left, right) = reached;
+            for (side, name, reach) in [(-1.0, "left", left), (1.0, "right", right)] {
+                let least = farthest(side, 3.0) * s;
+                let most = farthest(side, 4.0) * s + 2.0;
+                if !(least..=most).contains(&reach) {
+                    faults.push(format!(
+                        "{mode:?}: the expander's shadow reaches {reach} device px on its {name}, \
+                         not {least} to {most}, the farthest layer's extent"
+                    ));
+                }
             }
         }
     }
