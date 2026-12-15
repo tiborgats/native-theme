@@ -481,6 +481,7 @@ impl Showcase {
                 "layout-form",
                 ("layout-form-name", &self.form_name_state),
                 ("layout-form-email", &self.form_email_state),
+                (crate::LAYOUT_FORM_USERNAME, &self.form_username_state),
             ))
             .child(demo::heading(
                 ui,

@@ -497,10 +497,11 @@ pub(crate) struct Showcase {
     pub(crate) input_group_button_state: Entity<InputState>,
     pub(crate) input_group_textarea_state: Entity<TextareaState>,
     pub(crate) number_input_state: Entity<InputState>,
-    /// The Form section's two fields. Held here, not built in `render`: a
+    /// The Form section's three fields. Held here, not built in `render`: a
     /// state created per frame loses whatever was typed into it.
     pub(crate) form_name_state: Entity<InputState>,
     pub(crate) form_email_state: Entity<InputState>,
+    pub(crate) form_username_state: Entity<InputState>,
     pub(crate) slider_state: Entity<SliderState>,
     /// The Inputs page's range slider, and its vertical one.
     pub(crate) range_slider_state: Entity<SliderState>,
@@ -584,6 +585,9 @@ pub(crate) struct Showcase {
     /// How often the `LiveRegion` section's Count button was pressed, which
     /// the `LiveRegion` beside it reads out.
     pub(crate) live_count: usize,
+    /// Whether the Success Alert's close button was clicked, which hides the
+    /// Alert until the Feedback page is shown again (`show_page`).
+    pub(crate) success_alert_closed: bool,
 
     /// The theme settings' colour-mode Select (unstated-sizes spec §3.3): a row per
     /// `AppColorMode::ALL`, reading its `short_label`.
@@ -1555,6 +1559,11 @@ impl Showcase {
             state.set_placeholder("you@example.com", window, cx);
             state
         });
+        let form_username_state = cx.new(|cx| {
+            let mut state = InputState::new(window, cx);
+            state.set_placeholder("Choose a username", window, cx);
+            state
+        });
 
         let number_input_state = cx.new(|cx| {
             let mut state = InputState::new(window, cx);
@@ -1979,6 +1988,7 @@ impl Showcase {
             number_input_state,
             form_name_state,
             form_email_state,
+            form_username_state,
             slider_state,
             range_slider_state,
             vertical_slider_state,
@@ -2020,6 +2030,7 @@ impl Showcase {
             toggle_italic: false,
             alert_choice: None,
             live_count: 0,
+            success_alert_closed: false,
             color_mode_select,
             icon_theme_select,
             icon_theme_name: String::new(),
@@ -2577,6 +2588,9 @@ impl Showcase {
     pub(crate) fn show_page(&mut self, page: Page, cx: &mut Context<Self>) {
         if self.active_page != page {
             self.active_page = page;
+            if page == Page::Feedback {
+                self.success_alert_closed = false;
+            }
             self.info_ui.update(cx, |r, _| r.screen_changed());
             // Running on the Icons page alone, which draws its frames.
             self.start_animation_timer(cx);

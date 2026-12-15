@@ -530,6 +530,10 @@ pub(crate) const FEEDBACK_BADGE_DOT: &str = "feedback-badge-updates";
 /// The id and debug selector of the Feedback page's Info Alert, whose fill
 /// `an_alerts_fill_swatch_is_the_painted_tint` reads.
 pub(crate) const FEEDBACK_ALERT_INFO: &str = "feedback-alert-info";
+/// The id and debug selector of the Feedback page's Success Alert, the one
+/// with a close button, which
+/// `the_alert_close_button_is_a_tab_stop_with_ghost_fills` drives.
+pub(crate) const FEEDBACK_ALERT_SUCCESS: &str = "feedback-alert-success";
 /// The ids and debug selectors of the Feedback page's small Spinner and its
 /// indeterminate ProgressCircle, whose infos
 /// `an_animations_info_follows_reduced_motion` reads with motion on and off.
@@ -564,6 +568,10 @@ pub(crate) const LAYOUT_GROUP_BOX_OUTLINE: &str = "layout-group-box-outline";
 /// hovers.
 pub(crate) const LAYOUT_SEPARATOR_SOLID: &str = "layout-separator-solid";
 pub(crate) const LAYOUT_SEPARATOR_DASHED: &str = "layout-separator-dashed";
+/// The id and debug selector of the Layout form's Username input, the field
+/// with an error, which `the_form_field_error_is_laid_out_under_its_field`
+/// measures the error against.
+pub(crate) const LAYOUT_FORM_USERNAME: &str = "layout-form-username";
 /// The ids and debug selectors of the Layout page's Breadcrumb, whose
 /// first link `a_breadcrumb_link_shows_its_page` clicks, and of its
 /// Collapsible's toggle and content, which

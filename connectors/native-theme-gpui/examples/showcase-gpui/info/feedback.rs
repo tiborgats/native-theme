@@ -124,22 +124,33 @@ pub fn alert(t: &Theme, severity: Severity, banner: bool) -> WidgetInfo {
 }
 
 /// One of the Feedback page's Alerts, of `severity`, at the default Size,
-/// with the icon upstream gives that severity. The caller adds what the
-/// Alert says.
-pub fn severity_alert(t: &Theme, severity: Severity) -> WidgetInfo {
-    alert(t, severity, false).not_themeable(
-        "own icons",
-        super::own_icons(&format!(
-            "its severity's icon, {} ({})",
-            severity.upstream_icon(),
-            match severity {
-                Severity::Info => "alert.rs, Alert::info",
-                Severity::Success => "alert.rs, Alert::success",
-                Severity::Warning => "alert.rs, Alert::warning",
-                Severity::Error => "alert.rs, Alert::error",
-            }
-        )),
-    )
+/// with the icon upstream gives that severity, and upstream's close button
+/// where `closable`. The caller adds what the Alert says.
+pub fn severity_alert(t: &Theme, severity: Severity, closable: bool) -> WidgetInfo {
+    let icon = format!(
+        "its severity's icon, {} ({})",
+        severity.upstream_icon(),
+        match severity {
+            Severity::Info => "alert.rs, Alert::info",
+            Severity::Success => "alert.rs, Alert::success",
+            Severity::Warning => "alert.rs, Alert::warning",
+            Severity::Error => "alert.rs, Alert::error",
+        }
+    );
+    let info = alert(t, severity, false);
+    if !closable {
+        return info.not_themeable("own icons", super::own_icons(&icon));
+    }
+    info.color(claim(
+        "close button at rest",
+        "transparent",
+        t.transparent,
+        "gpui-component/button/button.rs:1113",
+    ))
+    .colors(super::chrome::ghost_colours(t, super::chrome::GhostContent::Icon))
+    .not_themeable("close button", "after the message, a ghost, extra small Button named Close, a Tab stop: gpui-component's own, which the theme reaches through the ghost variant's tokens alone (alert.rs, Alert::render; button/button.rs, ButtonVariant::bg_color, text_color, hovered and active)")
+    .instance("close", "a click on the close button hides the Alert until the Feedback page is shown again (alert.rs, Alert::on_close)")
+    .not_themeable("own icons", super::own_icons(&format!("{icon}, and Close on its close button (alert.rs, Alert::render)")))
 }
 
 /// A `Progress` bar at `value` percent, or loading where `value` is `None`,

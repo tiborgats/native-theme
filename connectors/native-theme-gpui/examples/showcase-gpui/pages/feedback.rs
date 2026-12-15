@@ -8,8 +8,9 @@ use crate::demo::{self, CircleKind, MarkerKind, Severity, ShimmerKind, SpinnerKi
 use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
-    FEEDBACK_ALERT_INFO, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT, FEEDBACK_CIRCLE_LOADING,
-    FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, PROBE_NOTIFICATION, probe,
+    FEEDBACK_ALERT_INFO, FEEDBACK_ALERT_SUCCESS, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT,
+    FEEDBACK_CIRCLE_LOADING, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY,
+    PROBE_NOTIFICATION, probe,
 };
 
 /// The Alerts, as `(id, severity, message)`.
@@ -20,7 +21,7 @@ const ALERTS: [(&str, Severity, &str); 4] = [
         "This is an informational message.",
     ),
     (
-        "feedback-alert-success",
+        FEEDBACK_ALERT_SUCCESS,
         Severity::Success,
         "Operation completed successfully.",
     ),
@@ -219,6 +220,11 @@ impl Showcase {
             this.live_count = this.live_count.saturating_add(1);
             cx.notify();
         });
+        let on_close: std::rc::Rc<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App)> =
+            std::rc::Rc::new(cx.listener(|this, _: &gpui::ClickEvent, _w, cx| {
+                this.success_alert_closed = true;
+                cx.notify();
+            }));
         page_root(cx)
             .flex_1()
             .child(demo::heading(
@@ -227,11 +233,16 @@ impl Showcase {
                 "feedback-heading-alerts",
                 "Alerts (all 4 variants with icons)",
             ))
-            .children(
-                ALERTS.map(|(id, severity, message)| {
-                    demo::severity_alert(ui, cx, id, severity, message)
-                }),
-            )
+            .children(ALERTS.into_iter().filter_map(|(id, severity, message)| {
+                let closable = id == FEEDBACK_ALERT_SUCCESS;
+                if closable && self.success_alert_closed {
+                    return None;
+                }
+                let on_close = closable.then(|| on_close.clone());
+                Some(demo::severity_alert(
+                    ui, cx, id, severity, message, on_close,
+                ))
+            }))
             .child(demo::heading(
                 ui,
                 cx,

@@ -12313,7 +12313,10 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
         ("Settings", layout::settings(&t)),
         ("Pagination", data::pagination(&t, false, 1, 12, false)),
         ("MessageScroller", data::message_scroller(&t, 3)),
-        ("Alert", feedback::severity_alert(&t, Severity::Info)),
+        (
+            "Alert",
+            feedback::severity_alert(&t, Severity::Success, true),
+        ),
         (
             "Notification",
             feedback::notification(&t, Severity::Success, "label", "message"),
@@ -12729,6 +12732,207 @@ fn the_select_draws_its_match_in_the_highlight_colour(base: &mut TestAppContext)
     app.run_until_parked();
     app.update(|cx| cx.quit());
     app.run_until_parked();
+}
+
+/// Where the Layout form's error, `demo::FORM_ERROR`, was laid out: its text
+/// is one gpui-base's test support records (`test_text`; gpui-component
+/// form/field.rs, `Field::render`), `None` where none was drawn.
+fn form_error_bounds(cx: &mut VisualTestContext) -> Option<Bounds<Pixels>> {
+    cx.update(|window, _| {
+        gpui_base::test_support::texts(window)
+            .into_iter()
+            .find(|text| text.text() == crate::demo::FORM_ERROR)
+            .map(|text| text.bounds())
+    })
+}
+
+/// The Layout form's Username field shows its error, laid out under the
+/// field's Input and across it, where `Field::error` puts it in place of a
+/// description (gpui-component form/field.rs, `Field::render`), as the
+/// form's Widget Info says.
+#[gpui::test]
+fn the_form_field_error_is_laid_out_under_its_field(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    let input = bounds_of(&mut cx, crate::LAYOUT_FORM_USERNAME);
+    let error = form_error_bounds(&mut cx);
+    assert!(
+        error.is_some_and(|error| error.top() >= input.bottom()
+            && error.left() >= input.left()
+            && error.left() < input.right()),
+        "the form's error, {error:?}, is not laid out under its field's Input, {input:?}"
+    );
+    let info = crate::info::layout::form(&Theme::default(), px(100.));
+    assert!(
+        info.instance
+            .iter()
+            .any(|note| note.what == "error" && note.text == crate::demo::FORM_ERROR),
+        "the form's Widget Info does not name the error it shows"
+    );
+}
+
+/// The Layout form's error is painted in the theme's `danger`, the colour
+/// its Widget Info claims for the error text (gpui-component
+/// form/field.rs:366), under kde-breeze and adwaita: each glyph inside the
+/// error's bounds. Read in the GPUI Fast form, which paints glyphs under
+/// [`PaintedGlyphs`]; the CircleX before it draws nothing in a test window,
+/// whose asset source is `()`.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_form_field_error_is_painted_in_danger(base: &mut TestAppContext) {
+    let mut app = TestAppContext::build_with_text_system(
+        base.dispatcher.clone(),
+        None,
+        std::sync::Arc::new(PaintedGlyphs),
+    );
+    let (showcase, _root, mut cx) = open(&mut app, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        draw(&mut cx);
+        let danger = read(&mut cx, &showcase, |_, cx| Theme::global(cx).danger);
+        let claimed = read(&mut cx, &showcase, |_, cx| {
+            crate::info::layout::form(Theme::global(cx), px(100.))
+                .colors
+                .iter()
+                .find(|c| c.role == "error text")
+                .map(|c| c.value)
+        });
+        assert_eq!(
+            claimed,
+            Some(danger),
+            "{preset}: the form's Widget Info claims no error text in danger"
+        );
+        let error = form_error_bounds(&mut cx);
+        assert!(error.is_some(), "{preset}: the form shows no error");
+        let colours = cx.update(|window, _| {
+            let Some(error) = error.map(|error| error.scale(window.scale_factor())) else {
+                return Vec::new();
+            };
+            scene_glyphs(window)
+                .into_iter()
+                .filter(|(b, _)| error.contains(&b.origin))
+                .map(|(_, colour)| colour)
+                .collect::<Vec<_>>()
+        });
+        assert!(
+            !colours.is_empty() && colours.iter().all(|colour| *colour == danger),
+            "{preset}: the form's error is not painted in danger, {danger:?}: {colours:?}"
+        );
+    }
+    drop(cx);
+    app.run_until_parked();
+    app.update(|cx| cx.quit());
+    app.run_until_parked();
+}
+
+/// Whether a quad of the last frame wholly inside `bounds` is filled with
+/// `colour`.
+fn filled_inside(cx: &mut VisualTestContext, bounds: Bounds<Pixels>, colour: gpui::Hsla) -> bool {
+    cx.update(|window, _| {
+        let bounds = bounds.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            q.background.as_solid() == Some(colour)
+                && q.bounds.left() >= bounds.left()
+                && q.bounds.top() >= bounds.top()
+                && q.bounds.right() <= bounds.right()
+                && q.bounds.bottom() <= bounds.bottom()
+        })
+    })
+}
+
+/// The Feedback page's Success Alert has upstream's close button
+/// (gpui-component alert.rs, `Alert::render`): an element labelled Close in
+/// the Alert, a Tab stop; hovered it is filled in the hover colour its
+/// Widget Info claims, `accent` (at half alpha in dark mode), and pressed in
+/// `button_active`; the click hides the Alert, and showing another page and
+/// Feedback again shows it.
+#[gpui::test]
+fn the_alert_close_button_is_a_tab_stop_with_ghost_fills(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Feedback);
+    let alert = bounds_of(&mut cx, crate::FEEDBACK_ALERT_SUCCESS);
+    let close = |cx: &mut VisualTestContext| {
+        cx.update(|window, _| {
+            gpui_kit::test::TestQueryExt::find_all_by_label(window, "Close")
+                .into_iter()
+                .find(|button| alert.contains(&button.bounds().center()))
+                .map(|button| (button.bounds(), button.try_focused().ok().flatten()))
+        })
+    };
+    let found = close(&mut cx);
+    assert!(
+        found.is_some(),
+        "the Success Alert has no button labelled Close"
+    );
+    let Some((button, _)) = found else {
+        return;
+    };
+    let mut tabs = 0;
+    while close(&mut cx).and_then(|(_, focused)| focused) != Some(true) && tabs < 200 {
+        press(&mut cx, "tab");
+        tabs += 1;
+    }
+    assert!(
+        close(&mut cx).and_then(|(_, focused)| focused) == Some(true),
+        "200 presses of Tab never focused the Success Alert's close button"
+    );
+    let claims = read(&mut cx, &showcase, |_, cx| {
+        let info = crate::info::feedback::severity_alert(
+            Theme::global(cx),
+            crate::demo::Severity::Success,
+            true,
+        );
+        let of = |role: &str| {
+            info.colors
+                .iter()
+                .find(|c| c.role.starts_with(role))
+                .map(|c| c.value)
+        };
+        (of("hover"), of("pressed"))
+    });
+    let (hovered, pressed) = read(&mut cx, &showcase, |_, cx| {
+        let t = Theme::global(cx);
+        (
+            if t.is_dark() {
+                t.accent.opacity(0.5)
+            } else {
+                t.accent
+            },
+            t.button_active,
+        )
+    });
+    assert_eq!(
+        claims,
+        (Some(hovered), Some(pressed)),
+        "the closable Alert's Widget Info claims other hover and pressed fills"
+    );
+    hover(&mut cx, button.center());
+    draw(&mut cx);
+    assert!(
+        filled_inside(&mut cx, button, hovered),
+        "the hovered close button is not filled in {hovered:?}"
+    );
+    cx.simulate_mouse_down(button.center(), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert!(
+        filled_inside(&mut cx, button, pressed),
+        "the pressed close button is not filled in {pressed:?}"
+    );
+    cx.simulate_mouse_up(button.center(), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert!(
+        cx.debug_bounds(crate::FEEDBACK_ALERT_SUCCESS).is_none(),
+        "a click on the close button leaves the Success Alert shown"
+    );
+    show(&mut cx, &showcase, Page::Basic);
+    show(&mut cx, &showcase, Page::Feedback);
+    assert!(
+        cx.debug_bounds(crate::FEEDBACK_ALERT_SUCCESS).is_some(),
+        "the Success Alert is not shown again when the Feedback page is shown again"
+    );
 }
 
 /// The Layout page's Settings list their pages under two section headings

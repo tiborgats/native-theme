@@ -2034,6 +2034,20 @@ pub fn form(t: &Theme, label_width: Pixels) -> WidgetInfo {
             t.danger,
             "gpui-component/form/field.rs:340",
         ))
+        .color(claim(
+            "error icon",
+            "danger",
+            t.danger,
+            "gpui-component/form/field.rs:366",
+        ))
+        .color(claim(
+            "error text",
+            "danger",
+            t.danger,
+            "gpui-component/form/field.rs:366",
+        ))
+        .not_themeable("error", "under the field in place of its description: CircleX at Icon's xsmall size, then the message, in text_xs, gap_1 apart, the row's text colour danger (form/field.rs, Field::error and Field::render)")
+        .not_themeable("own icons", super::own_icons("CircleX before a field's error (form/field.rs, Field)"))
         .not_themeable("fields", "the Field wrapper takes no geometry -- the model has no form theme. Each field's Input is refined by geometry::input and reports itself")
         .not_themeable("label style", "text_sm and font_medium on a box that sets no colour (form/field.rs, Field)")
         .instance("layout", "horizontal: Form::horizontal puts each label beside its field, and the description under the field (form/field.rs, Field)")
@@ -2044,7 +2058,8 @@ pub fn form(t: &Theme, label_width: Pixels) -> WidgetInfo {
                 px_text(label_width.as_f32())
             ),
         )
-        .instance("fields", "Name, required, and Email, with a description. Form::child takes a Field (form/form.rs, Form::child), which the Form lays out itself, so a field cannot be wrapped: the Form reports for its fields")
+        .instance("error", crate::demo::FORM_ERROR)
+        .instance("fields", "Name, required; Email, with a description; and Username, with an error. Form::child takes a Field (form/form.rs, Form::child), which the Form lays out itself, so a field cannot be wrapped: the Form reports for its fields")
 }
 
 /// The scrollable area, a column of Labels in a container gpui-component's

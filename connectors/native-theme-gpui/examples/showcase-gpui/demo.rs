@@ -7844,13 +7844,14 @@ impl Severity {
 }
 
 /// An `Alert` of `severity` reading `message`, titled with the severity's
-/// name.
+/// name, with upstream's close button running `on_close` where given.
 pub(crate) fn severity_alert(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     severity: Severity,
     message: &'static str,
+    on_close: Option<std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
 ) -> Stateful<Div> {
     let alert = match severity {
         Severity::Info => Alert::info(id, message),
@@ -7858,12 +7859,16 @@ pub(crate) fn severity_alert(
         Severity::Warning => Alert::warning(id, message),
         Severity::Error => Alert::error(id, message),
     };
+    let closable = on_close.is_some();
     alert
         .title(severity.name())
+        .when_some(on_close, |alert, on_close| {
+            alert.on_close(move |event, window, cx| on_close(event, window, cx))
+        })
         .info(
             ui,
             id,
-            info::feedback::severity_alert(cx.theme(), severity)
+            info::feedback::severity_alert(cx.theme(), severity, closable)
                 .instance("title", severity.name())
                 .instance("message", message),
         )
@@ -10310,15 +10315,20 @@ fn field_input(
     )
 }
 
+/// The error the Layout page's Username field shows, a fixed one.
+pub(crate) const FORM_ERROR: &str = "This username is already taken.";
+
 /// The horizontal `Form` of the Layout page: a required Name field over
-/// `name` and an Email field over `email` with a description. The Form
-/// reports for its Fields, and each field's Input reports itself.
+/// `name`, an Email field over `email` with a description, and a Username
+/// field over `username` showing [`FORM_ERROR`]. The Form reports for its
+/// Fields, and each field's Input reports itself.
 pub(crate) fn form(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     (name_id, name): (&'static str, &Entity<InputState>),
     (email_id, email): (&'static str, &Entity<InputState>),
+    (username_id, username): (&'static str, &Entity<InputState>),
 ) -> Stateful<Div> {
     Form::horizontal()
         .label_width(FORM_LABEL_WIDTH)
@@ -10333,6 +10343,12 @@ pub(crate) fn form(
                 .label("Email")
                 .description("We will never share your email.")
                 .child(field_input(ui, cx, email_id, email)),
+        )
+        .child(
+            Field::new()
+                .label("Username")
+                .error(FORM_ERROR)
+                .child(field_input(ui, cx, username_id, username)),
         )
         .info(ui, id, info::layout::form(cx.theme(), FORM_LABEL_WIDTH))
         .debug_selector(move || id.into())
