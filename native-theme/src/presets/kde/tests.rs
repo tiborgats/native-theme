@@ -3641,6 +3641,31 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
     }
 }
 
+/// A menu's rows touch: QMenu lays each item right below the one before, and Breeze's room round
+/// the text is the item's own padding, so the item states a margin of none in every state.
+#[test]
+fn a_menu_s_items_touch() {
+    for theme in both_schemes() {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::DISABLED,
+        ] {
+            let item = theme.menu.item(state);
+            assert_eq!(item.margin, Edges::ZERO, "{state:?}");
+            for side in [
+                PartStated::MARGIN_TOP,
+                PartStated::MARGIN_RIGHT,
+                PartStated::MARGIN_BOTTOM,
+                PartStated::MARGIN_LEFT,
+            ] {
+                assert!(item.stated.contains(side), "{state:?}");
+            }
+        }
+    }
+}
+
 /// kde-more.md K89 (measured): a menu section is 28 high, its text 4 inside the item and centred
 /// below the extra top 4, its line 6 after the text's advance; K43: the submenu arrow centred in a
 /// column of 20 ending 4 from the item's end; K41: a menu without icons starts its text at 16, 35

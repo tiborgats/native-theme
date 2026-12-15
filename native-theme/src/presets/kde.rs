@@ -7209,6 +7209,12 @@ fn menu(
             )),
             PartProp::Corners(Corners::uniform(MENU_ITEM_RADIUS)),
             PartProp::Transition(Some(NO_TRANSITION)),
+            // `menu.item` margin: none, the rows touch: QMenu lays each item's rect right below
+            // the one before (qmenu.cpp `QMenuPrivate::updateActionRects`, `y += sz.height()`, at
+            // qtbase v6.12.1), and Breeze's room round the text is inside the item's own size
+            // (breezestyle.cpp `menuItemSizeFromContents`, `MenuItem_MarginHeight` at breeze
+            // v6.8.4; kde-more.md K41, K89: an item 29 high)
+            PartProp::Margin(Edges::ZERO),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
