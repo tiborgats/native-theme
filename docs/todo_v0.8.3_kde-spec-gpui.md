@@ -356,7 +356,7 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
   `List::scrollbar_visible`, `MessageScroller::scrollbar`, the code editor through `set_scrollbar_renderer`. The bars
   round such content are placed by `widgets::ScrollBars::new(id, content)` with `.vertical(&handle)`,
   `.horizontal(&handle)`, `.focused(bool)` and `.mode(ScrollbarMode)`; any area of an application is
-  `widgets::scroll_area(id, &handle, content)`, a builder with `.axis`, `.focused`, `.mode` and `.chain(&outer)`,
+  `widgets::scroll_area(id, &handle, content)`, a builder with `.axis`, `.focused` and `.mode`,
   which is a `div` tracking the handle inside `ScrollBars` and base's `ScrollBounce`.
 - **Where a bar stands** (Qt: `layoutChildren_helper`). Where the bar does not float, `ScrollBars` gives it a strip
   beside the content, the vertical one over the whole height, a table's header included, the horizontal one below up
@@ -369,11 +369,15 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
   `CommandItem::child`.
 - **4741:** in Qt Widgets the wheel goes on to the page at an area's end, and at once where the area has nothing to
   scroll (K127). Since 1.0.0 base passes the wheel to the surrounding scroll area at an area's end (#4441), as Qt
-  does. `widgets::WheelChain::new(outer, inner, child)` listens in the capture phase before its child does. Where
-  `layout.scroll_chaining` is `Some(false)`, it stops the event where `inner` stands at its end in the event's
-  direction, so the page does not move (whether it can stop base's claim is *Open* 14). Where it is `Some(true)` it adds only what base does not do: the test first
-  checks whether base passes the wheel on at once where the area has nothing to scroll, and `WheelChain` moves `outer`
-  there only if base does not. Unstated, it is only its child, and base's chain holds. Keyboard focus moved by Tab, the
+  does. `widgets::WheelChain::new(inner, child)` listens in the capture phase, where base moves the area that takes
+  the wheel, and as base does, after its child's listeners: an area nested in an inner area at its end still scrolls,
+  and the page's listener, which comes after, never has the wheel. Where `layout.scroll_chaining` is `Some(false)`, it
+  stops the event where `inner` stands at its end in the event's direction, so the page does not move (whether it can
+  stop base's claim is *Open* 14). Where it is `Some(true)` or unstated, it is only its child, and base's chain holds:
+  base passes the wheel on at once where the area has nothing to scroll (measured:
+  `an_inner_area_with_nothing_to_scroll_passes_the_wheel_on`), so nothing moves the area round it here. The wheel over
+  a bar moves its handle and stops there only where the handle moved: at its end the page has it, as Qt's
+  `QScrollBar::wheelEvent` ignores a wheel that moved nothing. Keyboard focus moved by Tab, the
   arrows, Home/End or the page keys now scrolls every base scroll area to show the control (#4759), with no way to turn
   it off; the tests below take it into account.
 - **A faded edge** (`layout.scroll_edge_fade`, K91): component draws one nowhere but in `MessageScroller`, and there
@@ -974,4 +978,8 @@ already.
 14. **G6, stopping base's chain.** base claims the wheel for the area under the pointer in the capture phase through a
     global (`scroll_bounce.rs`, `claim_scroll`, `ScrollOwner`). *Trial:* does `WheelChain`'s capture listener, on the
     element around the area, run before base's claim and stop the event so the page does not move, on both engines?
-    If not, `Some(false)` cannot be honoured, and it is `[toolkit]`.
+    If not, `Some(false)` cannot be honoured, and it is `[toolkit]`. *Answered (G5 G6 review, item 4):* base moves
+    the area that takes the wheel in a capture listener laid after its children, so a listener laid after
+    `WheelChain`'s child, in the capture phase, runs after the areas inside and before the page's, on both engines
+    (`with_no_chaining_the_page_stays_at_an_inner_end`, `with_no_chaining_an_area_inside_an_inner_end_scrolls`); in
+    the bubble phase it runs after the page has moved.

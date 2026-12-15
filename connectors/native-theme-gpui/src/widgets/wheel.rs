@@ -14,7 +14,7 @@ use super::ThemeSource;
 
 /// A scroll area's content, `child`, whose wheel at the area's end follows
 /// the installed theme's `layout.scroll_chaining`; `inner` is the handle of
-/// the area `child` scrolls, `outer` the one of the area round it.
+/// the area `child` scrolls.
 ///
 /// Where the theme states it `false`, a wheel turned where `inner` stands at
 /// its end in the wheel's direction, or has nothing to scroll, stops there:
@@ -23,28 +23,26 @@ use super::ThemeSource;
 /// round it (gpui-base `scroll_bounce.rs`, `takes_wheel`), at once where the
 /// area has nothing to scroll, as Qt Widgets' does.
 ///
-/// It listens before its child does, in the capture phase of the wheel's
-/// dispatch. The area round it is moved by gpui-base's own chain, which
-/// passes the wheel on at once where `inner` has nothing to scroll
-/// (measured: `an_inner_area_with_nothing_to_scroll_passes_the_wheel_on`),
-/// so `outer` is not moved here.
+/// It listens in the capture phase of the wheel's dispatch, where
+/// gpui-base moves the area that takes the wheel (`scroll_bounce.rs`, the
+/// listener laid "after the children, so that the areas inside act
+/// first"), and as that one does, after its child's listeners: an area
+/// nested inside the child that takes the wheel moves and stops it first,
+/// and the area round it, whose listener comes after, never has it (the G5
+/// G6 review's fixes, item 4; in the bubble phase it would come too late,
+/// measured: `with_no_chaining_the_page_stays_at_an_inner_end`). The area
+/// round it is moved by gpui-base's own chain, which passes the wheel on
+/// at once where `inner` has nothing to scroll (measured:
+/// `an_inner_area_with_nothing_to_scroll_passes_the_wheel_on`), so no area
+/// round it is moved here.
 pub struct WheelChain {
     inner: Rc<dyn ScrollbarHandle>,
     child: AnyElement,
 }
 
 impl WheelChain {
-    /// `child`, scrolled by `inner` inside the area `_outer` scrolls.
-    pub fn new<O, I>(_outer: &O, inner: &I, child: impl IntoElement) -> Self
-    where
-        O: ScrollbarHandle + Clone,
-        I: ScrollbarHandle + Clone,
-    {
-        Self::alone(inner, child)
-    }
-
-    /// `child`, scrolled by `inner`, with no area round it given.
-    pub(crate) fn alone<I: ScrollbarHandle + Clone>(inner: &I, child: impl IntoElement) -> Self {
+    /// `child`, scrolled by `inner`.
+    pub fn new<I: ScrollbarHandle + Clone>(inner: &I, child: impl IntoElement) -> Self {
         Self {
             inner: Rc::new(inner.clone()),
             child: child.into_any_element(),
@@ -121,9 +119,10 @@ impl Element for WheelChain {
         let chaining = ThemeSource::of(cx)
             .and_then(|t| t.look(|r| Ok(r.layout.scroll_chaining)))
             .flatten();
+        let mask = window.content_mask().bounds;
+        self.child.paint(window, cx);
         if chaining == Some(false) {
             let inner = self.inner.clone();
-            let mask = window.content_mask().bounds;
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if phase == DispatchPhase::Capture
                     && bounds.contains(&event.position)
@@ -137,6 +136,5 @@ impl Element for WheelChain {
                 }
             });
         }
-        self.child.paint(window, cx);
     }
 }

@@ -167,18 +167,18 @@ into_element!(ScrollBar);
 
 impl RenderOnce for ScrollBar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| Metrics::of(r, self.axis)));
+        let bar = Bar {
+            id: self.id,
+            handle: self.handle,
+            axis: self.axis,
+            focused: self.focused,
+            mode: self.mode,
+            from_layout: self.from_layout,
+            end: self.end,
+        };
+        let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
         match drawn {
-            Some(_) => Bar {
-                id: self.id,
-                handle: self.handle,
-                axis: self.axis,
-                focused: self.focused,
-                mode: self.mode,
-                from_layout: self.from_layout,
-                end: self.end,
-            }
-            .into_any_element(),
+            Some(()) => bar.into_any_element(),
             None => self.base.into_any_element(),
         }
     }
@@ -430,6 +430,25 @@ impl Bar {
         }
     }
 
+    /// Whether `r` maps this bar in every state the pointer gives it: else
+    /// gpui-base's bar is drawn, never one that takes presses and draws
+    /// nothing.
+    fn drawn(&self, r: &ResolvedTheme) -> Mapped<()> {
+        Metrics::of(r, self.axis)?;
+        let on_bar = Memory {
+            on_bar: true,
+            ..Memory::default()
+        };
+        let on_thumb = Memory {
+            on_thumb: true,
+            ..on_bar
+        };
+        for memory in [Memory::default(), on_bar, on_thumb] {
+            self.parts(r, memory)?;
+        }
+        Ok(())
+    }
+
     /// The track and the handle `r` states for this bar, for a pointer
     /// `memory` tells of.
     fn parts(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<(PartFrame, PartFrame)> {
@@ -516,6 +535,9 @@ impl Element for Bar {
         let extent = extent(handle, axis);
         let mut bar = memory.get();
         if extent <= Pixels::ZERO {
+            if bar.grab.is_some() {
+                handle.end_drag();
+            }
             memory.set(Memory::default());
             return None;
         }
@@ -767,8 +789,11 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
     {
         let hitbox = laid.hitbox.clone();
         let handle = bar.handle.clone();
+        // In the capture phase, where gpui-base moves the area that takes
+        // the wheel (`scroll_bounce.rs`), before the area round the bar
+        // does: its listener is laid after its children, the bar among them.
         window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-            if phase != DispatchPhase::Bubble || !hitbox.should_handle_scroll(window) {
+            if phase != DispatchPhase::Capture || !hitbox.should_handle_scroll(window) {
                 return;
             }
             let delta = event.delta.pixel_delta(window.line_height());
@@ -781,8 +806,10 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let scrolled = px((-f32::from(at(handle.offset(), axis)) - f32::from(by))
                 .clamp(0., f32::from(extent)));
             let offset = scrolled_to(handle.offset(), axis, scrolled);
-            cx.stop_propagation();
+            // At its end the bar leaves the wheel to the page, as Qt's
+            // `QScrollBar::wheelEvent` ignores a wheel that moved nothing.
             if offset != handle.offset() {
+                cx.stop_propagation();
                 handle.set_offset(offset);
                 cx.notify(view);
             }
@@ -1082,7 +1109,6 @@ pub fn scroll_area(
         axis: ScrollbarAxis::Vertical,
         focused: false,
         mode: None,
-        outer: None,
         style: StyleRefinement::default(),
     }
 }
@@ -1095,7 +1121,6 @@ pub struct ScrollArea {
     axis: ScrollbarAxis,
     focused: bool,
     mode: Option<ScrollbarMode>,
-    outer: Option<ScrollHandle>,
     style: StyleRefinement,
 }
 
@@ -1118,15 +1143,6 @@ impl ScrollArea {
     #[must_use]
     pub fn mode(mut self, mode: ScrollbarMode) -> Self {
         self.mode = Some(mode);
-        self
-    }
-
-    /// The area round this one, `outer`, which the wheel goes on to at
-    /// this area's end where the theme states `layout.scroll_chaining`
-    /// ([`WheelChain::new`]).
-    #[must_use]
-    pub fn chain(mut self, outer: &ScrollHandle) -> Self {
-        self.outer = Some(outer.clone());
         self
     }
 }
@@ -1161,10 +1177,7 @@ impl RenderOnce for ScrollArea {
             Some(on) => bounce.enabled(on),
             None => bounce,
         };
-        let chained = match &self.outer {
-            Some(outer) => WheelChain::new(outer, &self.handle, bounce),
-            None => WheelChain::alone(&self.handle, bounce),
-        };
+        let chained = WheelChain::new(&self.handle, bounce);
         let bars = ScrollBars::new(id.clone(), chained).focused(self.focused);
         let bars = match self.mode {
             Some(mode) => bars.mode(mode),
