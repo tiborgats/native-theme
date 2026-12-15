@@ -3068,6 +3068,47 @@ fn a_slider_tick_s_margin_faces_the_groove() {
     }
 }
 
+/// kde-more.md K130's measured row: the handle's space is 20 (an 18 px handle 1 inside it, U50),
+/// so the slider is 20 across, 23 with marks on one side and 26 with both, its end marks 10 inside
+/// it; with marks below, the groove's rows 7 to 12 and the marks' 14 to 22; with marks above
+/// alone, 1 px nearer them and cut to 8 by the widget's edge (S §3.1).
+#[test]
+fn a_slider_is_20_across_and_3_more_per_marked_side() -> TestResult {
+    for theme in both_schemes() {
+        let query = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
+        let thumb = theme.slider.thumb(query);
+        let diameter = thumb.min_size[1].ok_or("no handle height")?;
+        assert_eq!(thumb.max_size[1], Some(diameter));
+        let space = thumb.margin.top + diameter + thumb.margin.bottom;
+        assert_eq!(thumb.margin, Edges::all(1.0));
+        assert_eq!(space, 20.0);
+        let groove = theme.slider.track(query).min_size[1].ok_or("no groove height")?;
+        let tick = theme.slider.tick(query);
+        let reach = groove / 2.0 + tick.margin.top + theme.slider.tick_length + tick.margin.bottom;
+        let per_side = (reach - space / 2.0).max(0.0);
+        assert_eq!(
+            [space, space + per_side, space + 2.0 * per_side],
+            [20.0, 23.0, 26.0]
+        );
+        assert_eq!(space / 2.0, 10.0, "the end marks under the handle's centre");
+        let groove_top = (space - groove) / 2.0;
+        let mark_top = groove_top + groove + tick.margin.top;
+        assert_eq!(
+            [
+                groove_top,
+                groove_top + groove - 1.0,
+                mark_top,
+                mark_top + theme.slider.tick_length - 1.0
+            ],
+            [7.0, 12.0, 14.0, 22.0]
+        );
+        let above_groove_top = per_side + groove_top - 1.0;
+        let above_mark_rows = above_groove_top - tick.margin.top;
+        assert_eq!([above_groove_top, above_mark_rows], [9.0, 8.0]);
+    }
+    Ok(())
+}
+
 /// The least sizes KDE gives no number for are stated as none (kde.md U79, kde-more.md K28).
 #[test]
 fn the_least_sizes_kde_does_not_state_are_zero() {

@@ -2320,6 +2320,13 @@ const GROOVE_LINE_WIDTH: f32 = 1.0;
 // 2026-11-20: 18 px from edge to edge)
 const SLIDER_THUMB_DIAMETER: f32 = 18.0;
 
+/// The room round a slider's handle inside its space.
+// `slider.thumb` margin: kde.md U50: the handle is drawn 1 inside its `Slider_ControlThickness` 20
+// (breezehelper.cpp `renderSliderHandle`, breezemetrics.h at breeze v6.8.4); kde-more.md K130's
+// measured row (2026-12-15): `SC_SliderHandle` 20 x 20, the slider 20 across, 23 and 26 with
+// marks on one and both sides, its end marks 10 inside
+const SLIDER_THUMB_MARGIN: f32 = 1.0;
+
 /// The length of a slider's tick marks.
 // `slider.tick_length`: kde-more.md K130 (settled 2026-12-15), S §3.1: the painted length 9, a
 // 1 px line between two points 8 apart (`Slider_TickLength` 8) with both ends painted
@@ -6257,7 +6264,8 @@ fn groove_line(color: Color) -> PartProp {
 /// `frameContrast` (B2: breezestyle.cpp:8093); disabled, one groove in its disabled
 /// colour and no value part (D2, D3: breezestyle.cpp:8069-8072), its line
 /// from the Disabled group's WindowText (D36's `disabled_text`) at 0.2; an
-/// 18 px round handle of Button's background in the plain button frame,
+/// 18 px round handle 1 inside its 20 px space ([`SLIDER_THUMB_MARGIN`]),
+/// of Button's background in the plain button frame,
 /// its outline DecorationFocus with the focus and DecorationHover under
 /// the pointer or pressed, hover winning (`slider.thumb_border_color`'s
 /// citation: "with the focus, hover winning"), and no fill of its own
@@ -6269,7 +6277,8 @@ fn groove_line(color: Color) -> PartProp {
 /// of them the Disabled group's separator colour on a disabled slider, 9 px
 /// long with one free row below the groove (kde-more.md K129, K130): written
 /// for marks below or right of the groove, a connector mirrors it for marks on
-/// the other side (S §3.1).
+/// the other side, and cuts them to 8 where they are above or left alone
+/// (S §3.1).
 fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget {
     let frame_contrast = c.frame_contrast as f32;
     let disabled_groove = [
@@ -6310,6 +6319,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             handle_outline(c.button_frame),
             PartProp::MinSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             PartProp::MaxSize([Some(SLIDER_THUMB_DIAMETER); 2]),
+            PartProp::Margin(Edges::all(SLIDER_THUMB_MARGIN)),
             shadows(&SLIDER_HANDLE_SHADOW),
             fade(CONTROL_TRANSITION, motion),
             // The focus band round the handle, its inner circle `pathForSliderHandleFocusFrame`'s
