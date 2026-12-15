@@ -288,16 +288,18 @@ native-theme-gpui" step; `scripts/publish_release.sh` packages nothing.
   `scripts/publish_gpui_alone.sh`, makes a temporary `git worktree` of a commit (HEAD unless it is given one), does that
   edit there, runs `cargo package -p native-theme -p native-theme-gpui --allow-dirty` (`--check`, verifying, so the
   edited lock is compiled) or `cargo publish -p native-theme-gpui --allow-dirty` (by then `native-theme` of the same
-  version is on crates.io), and removes the worktree on every exit. Weighed against the script editing the checkout it
-  is given: that edit would make the caller's checkout unusable for what follows (in `publish.yml` the gpui step would
-  have to move to the end), would refuse or damage a checkout with work in it, and leaves the worktree to every caller;
-  a worktree of its own needs none of that. A worktree at a new path would be a new build folder for the verification
-  (the build folder is chosen by the workspace's path), so the script verifies with the target directory of the checkout
-  it is run from, `target/package-verify`, where the release check's packaging step verifies the same packages
-  already. The script's
+  version is on crates.io), and removes the worktree and its build folder on every exit. Weighed against the script
+  editing the checkout it is given: that edit would make the caller's checkout unusable for what follows (in
+  `publish.yml` the gpui step would have to move to the end), would refuse or damage a checkout with work in it, and
+  leaves the worktree to every caller; a worktree of its own needs none of that. Its cost, measured 2026-12-15 on
+  0.13.0: a worktree is a workspace at another path, so its verification makes a build folder of its own (4.1 GB,
+  119 s with the compile cache, removed after); the target directory of the main checkout does not change that, as
+  Cargo chose the build folder by the worktree's path. Reusing the main build folder would need the build folder
+  overridden, which the maintainer's rules forbid; two minutes per release check is the smaller cost. The script's
   `--check` runs in the release check's full form and in `publish.yml`'s `package` job, which the upload job needs, so
   the path is tried locally before every release and on CI's own checkout before any crate is uploaded; the gpui
-  step stays where it is.
+  step stays where it is. Both packagings of the gpui connector are kept: `--exclude-lockfile` compiles what a user
+  gets (a fresh resolve), the script's check what the upload compiles (the edited lock).
 
 All three go with the copy.
 
@@ -438,9 +440,10 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
 
 - Pictures of 1.0.0 beyond the three pages on the hidden display under kde-breeze; on macOS and Windows CI built GPUI
   Fast (§1.5) but drew nothing.
-- `scripts/publish_gpui_alone.sh`'s verifying form: the trial packaged the gpui connector that way without verifying
-  it (`--no-verify`); U1a's done-criterion runs it, and the publishing workflow's package job runs it on CI's checkout
-  before any crate is uploaded (M4b).
+- `scripts/publish_gpui_alone.sh`'s verifying form on 1.0.0: the trial packaged the gpui connector that way without
+  verifying it (`--no-verify`); the worktree's own build folder and its cost were measured on 0.13.0, and a detached
+  worktree on a shallow clone works (measured); U1a's done-criterion runs the script, and the publishing workflow's
+  package job runs it on CI's checkout before any crate is uploaded (M4b).
 - Whether a seam opens at the selected tab's flare on GPUI Fast (M7); U1's test decides.
 - Whether base passes the wheel on at once where an area has nothing to scroll (G6); G6's test decides.
 - The highlighter's injection-layer code (about 2,300 diff lines) and upstream's test bodies were skimmed only; GPUI
