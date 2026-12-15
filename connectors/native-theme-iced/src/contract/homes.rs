@@ -1056,6 +1056,16 @@ impl Reading {
             "crate::radio (dot)",
             crate::radio_look(r).map(|look| look.dot.map(|(_, color)| color)),
         );
+        // The card through the part painter, as the showcase draws it: its
+        // fill, stroke and shadows.
+        x.accessor(
+            "crate::widgets::part_box (card.container(NONE))",
+            crate::paint::Look::of(
+                &r.card.container(native_theme::WidgetState::NONE),
+                "card.container(NONE)",
+                None,
+            ),
+        );
         // What the button draws outside its style function, by kind,
         // unchecked and checked, at rest, hovered, pressed and disabled: the
         // focused line, the icon's colour, the shadow.

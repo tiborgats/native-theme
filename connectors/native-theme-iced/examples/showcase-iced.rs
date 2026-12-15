@@ -9732,7 +9732,10 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             "styles::expander_frame.",
             "crate::expander_arrow_color",
         ]),
-        _ if under("basic.card") => Drawing::of(&["styles::container_card."]),
+        // The card is the connector's part painter ([`themed_card`]).
+        _ if under("basic.card") => {
+            Drawing::of(&["crate::widgets::part_box (card.container(NONE))"])
+        }
         _ if under("basic.typography.link") => Drawing::enabled(&["styles::button_link."]),
         // Edit, the edit-mode switch, is checked while it is on; the other
         // tool buttons are never checked. Each is the connector's
@@ -13543,16 +13546,15 @@ fn separator_route(home: &str) -> Option<String> {
 fn card_route(home: &str) -> Option<String> {
     let route = match home {
         "card.container(NONE).corners" => {
-            "styles::container_card: container::Style::border.radius, \
-             card.container(NONE).corners"
+            "widgets::part_box: the card's corners, card.container(NONE).corners"
         }
         "card.container(NONE).stroke.width" => {
-            "styles::container_card: container::Style::border.width, \
-             card.container(NONE).stroke.width; card_padding: the padding inside it"
+            "widgets::part_box: the card's outline, card.container(NONE).stroke.width; \
+             card_padding: the padding inside it"
         }
         "card.container(NONE).shadows" => {
-            "not drawn: iced's container::Style takes a shadow, but \
-             native_theme_iced::styles::container_card maps none; iced's own container's is drawn"
+            "widgets::part_box: every shadow layer of card.container(NONE).shadows, on the \
+             window's physical pixels (window_scale)"
         }
         "card.container(NONE).padding.top"
         | "card.container(NONE).padding.right"
@@ -17162,8 +17164,9 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         column![details, more].spacing(gap.widget).into(),
     );
 
-    // The Layout page's card, a container in `styles::container_card`, not
-    // `iced_aw`'s `Card`: a card with no title has no head.
+    // The card, the connector's part painter on `card.container(NONE)`
+    // ([`themed_card`]), not `iced_aw`'s `Card`: a card with no title has no
+    // head.
     let card_group = group(
         "basic.card.heading",
         "Card",
@@ -17173,13 +17176,11 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             Length::Shrink,
             tagged(
                 "basic.card.frame",
-                container(tagged("basic.card.text", text("Card content").body(next)))
-                    .padding(card_padding(next))
-                    .width(Length::Fixed(BASIC_WIDE))
-                    .themed_style(
-                        native_theme_iced::styles::container_card(next),
-                        |card, style| card.style(style),
-                    ),
+                themed_card(next, || {
+                    container(tagged("basic.card.text", text("Card content").body(next)))
+                        .padding(card_padding(next))
+                        .width(Length::Fixed(BASIC_WIDE))
+                }),
             ),
         ),
     );
@@ -20305,6 +20306,31 @@ struct SliderSpec {
     page: Option<f32>,
     marks: Option<(f32, native_theme_iced::widgets::TickSide)>,
     enabled: bool,
+}
+
+/// `content` on the installed 0.8.0 theme's card, `card.container(NONE)`:
+/// the connector's part painter (`widgets::part_box`), which draws the
+/// part's fill, stroke, corners and every shadow layer the theme states.
+/// Where the connector maps no part box for the theme, the container in
+/// `native_theme_iced::styles::container_card`, which draws no shadow.
+fn themed_card<'a>(
+    next: &native_theme::ResolvedTheme,
+    content: impl Fn() -> iced::widget::Container<'a, Message>,
+) -> Element<'a, Message> {
+    let part = next.card.container(WidgetState::NONE);
+    match native_theme_iced::widgets::part_box::<Message, iced::Renderer>(
+        &part,
+        "card.container(NONE)",
+        None,
+        content(),
+    ) {
+        Ok(card) => card,
+        Err(_) => content()
+            .themed_style(styles::container_card(next), |card, style| {
+                card.style(style)
+            })
+            .into(),
+    }
 }
 
 /// A slider from 0 to 100 at `value` along `orientation` on the installed

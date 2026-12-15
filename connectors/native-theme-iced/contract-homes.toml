@@ -713,6 +713,7 @@ moves = [
 [homes."card.container(NONE).fill"]
 leaves = ["card.background_color"]
 moves = [
+  { row = "crate::widgets::part_box (card.container(NONE))" },
   { row = "styles::aw::card.background", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::aw::card.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::container_card.background" },
@@ -722,6 +723,7 @@ moves = [
 [homes."card.container(NONE).stroke.color"]
 leaves = ["card.border.color"]
 moves = [
+  { row = "crate::widgets::part_box (card.container(NONE))" },
   { row = "styles::aw::card.border_color", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
   { row = "styles::container_card.border" },
 ]
@@ -3062,6 +3064,9 @@ homes = ["colors.caret"]
 
 [rows."crate::widgets::TextField, TextArea (selected text)"]
 homes = ["colors.text_selection.foreground"]
+
+[rows."crate::widgets::part_box (card.container(NONE))"]
+homes = ["card.container(NONE).fill", "card.container(NONE).stroke.color"]
 
 [rows."extended.background.base.text"]
 homes = ["colors.window.foreground"]
