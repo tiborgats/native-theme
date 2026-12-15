@@ -1897,17 +1897,23 @@ fn click_menu(harness: &mut Harness<'_, App>, menu: &str) {
 /// item's effect is absent before its click — the app starts on the Text page in Dark mode, so
 /// View > Buttons and Theme > System change something, and Reload finds a selection changed
 /// behind the app's back that only an install shows — so an item wired to another's action,
-/// or to none, fails.
+/// or to none, fails. The window is twice the showcase's height: material-3 states no margin of
+/// a menu item, so its 48-point rows stand egui's own `item_spacing.y` apart, and the View
+/// menu's last row ends below the showcase's own window (the clicks are what is tested here).
 #[test]
 fn the_menus_run_their_actions() -> Result<(), String> {
-    let mut harness = open(
-        egui::Theme::Dark,
-        cli(&[
-            ("--theme", TEST_PRESET),
-            ("--tab", Page::Text.key()),
-            ("--variant", "dark"),
-        ]),
-    );
+    let cli = cli(&[
+        ("--theme", TEST_PRESET),
+        ("--tab", Page::Text.key()),
+        ("--variant", "dark"),
+    ]);
+    let mut harness = Harness::builder()
+        .with_context_setup(emoji_fallbacks)
+        .with_theme(egui::Theme::Dark)
+        .with_size(egui::vec2(crate::WINDOW_SIZE.x, 2.0 * crate::WINDOW_SIZE.y))
+        .build_eframe(move |cc| {
+            App::new(cc, &cli).expect("the showcase starts under a bundled preset")
+        });
     harness.run_steps(2);
     let other = native_theme::Preset::list_for_platform()
         .into_iter()

@@ -9,14 +9,14 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`) | 84 | 19 | 3 | 44 | 18 |
-| Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 154 | 8 | 65 | 46 | 35 |
+| Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 155 | 8 | 65 | 46 | 36 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 42 | 75 |
 | Inputs (input, text area, combo box, list) | 147 | 3 | 76 | 45 | 23 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 77 | 5 | 19 | 15 | 38 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
-| **TOTAL** | **834** | **52** | **348** | **230** | **204** |
+| **TOTAL** | **835** | **52** | **348** | **230** | **205** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 82, `source-void` 2, `widgets-crate` 120.
+UNMAPPABLE sub-tags (§2): `egui-limited` 82, `source-void` 2, `widgets-crate` 121.
 
 ## Rows
 
@@ -180,6 +180,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 82, `source-void` 2, `widgets-crate` 1
 | `menu.item_label(NONE).style` | `menu.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `menu.item_label(NONE).weight` | `menu.font.weight` | DERIVED | → T18(c) | probe `700` |
 | `menu.item_label(PRESSED).color` | `menu.active_text_color` | UNMAPPABLE |  | `egui-limited`: egui: a pressed state apart from the focused one (Widgets::style gives a focused widget active); as menu.active_background: a pressed item keeps menu.hover_text_color |
+| `menu.label_inset` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: menu::Item lays its leading padding at the inset in a menu without icons (the 0.8.3 spec's E3); egui's Button lays its text at button_padding; a home of the 0.8.0 model alone: 0.7.2's \[menu\] has no label inset; the label's distance from the item's leading edge in a menu none of whose items has an icon, the check column's room added in a menu with one |
 | `menu.panel(NONE).corners` | `menu.border.corner_radius` | SCOPED | «menu» `visuals.widgets.inactive.corner_radius` (when: the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)); «menu» `visuals.widgets.hovered.corner_radius` (when: the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)); «menu» `visuals.widgets.active.corner_radius` (when: the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)); «menu» `visuals.widgets.open.corner_radius` (when: the theme is not material-3, or states menu.item(NONE).corners (mapping::build::menu_outline)); «menu» `visuals.menu_corner_radius`; «combo_box.list» `visuals.menu_corner_radius` (when: combo_box.list(NONE) states no corners (style::roles::popup_frame)) | only on `material-3`; probe `4.0` |
 | `menu.panel(NONE).fill` | `menu.background_color` | DIRECT | `visuals.window_fill` |  |
 | `menu.panel(NONE).padding.bottom` | `menu.panel_padding_vertical` | SCOPED | «menu» `spacing.menu_margin.top`; «menu» `spacing.menu_margin.bottom`; «combo_box.list» `spacing.menu_margin.bottom` (when: combo_box.list(NONE) states no bottom padding (style::roles::popup_frame)) | as menu.panel_padding_horizontal; probe `5.0` |

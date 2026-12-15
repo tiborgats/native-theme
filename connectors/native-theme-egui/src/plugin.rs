@@ -667,6 +667,10 @@ pub(crate) struct NativeThemePlugin {
     /// Whether the viewports of the focus entries written before this plugin saw their input
     /// have joined `filled`, at the first root pass it sees.
     adopted: bool,
+    /// The font provider `setup` registered, kept here so that an install after the
+    /// application reset egui's memory, where the `Context`'s data no longer holds it, hands
+    /// its names to the provider egui asks ([`crate::fonts::ThemeFonts::of`]).
+    pub(crate) fonts: Option<crate::fonts::ThemeFonts>,
 }
 
 impl NativeThemePlugin {
@@ -766,9 +770,13 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// `add_plugin` registers the first plugin of the type, after it released the `Context`'s
     /// lock (`egui-0.38.0/src/context.rs`, `Context::add_plugin`). It takes effect at the next
     /// pass, or at once where no text was laid out yet (`Context::add_font_provider`). An
-    /// application's `Context::set_font_providers` drops it.
+    /// application's `Context::set_font_providers` drops it. The plugin keeps it (`fonts`):
+    /// egui holds this plugin locked while `setup` runs, so it is read from the `Context`'s
+    /// data here.
     fn setup(&mut self, ctx: &Context) {
-        ctx.add_font_provider(Arc::new(crate::fonts::ThemeFonts::of(ctx)));
+        let fonts = crate::fonts::ThemeFonts::in_data(ctx);
+        ctx.add_font_provider(Arc::new(fonts.clone()));
+        self.fonts = Some(fonts);
     }
 
     /// `RawInput::system_theme` is filled from the atlas's OS mode **only when it is `None`**;

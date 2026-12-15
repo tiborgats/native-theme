@@ -884,9 +884,8 @@ pub(crate) fn styled_menu(
 /// An open menu's rows, many in a scope of their own, whose room the menu's `Ui` puts after
 /// each, so that a row's own spacing cannot set it: `menu.item(NONE).margin`'s top and bottom
 /// apart where the theme states both, as the widgets crate's rows stand in a menu's `Ui`
-/// (kde-breeze's touch); where it states no margin, abutting, as this showcase's menus have
-/// been since a theme states no gap between two menu rows, where egui would put
-/// `item_spacing.y` between them, which `native_set_style` puts back.
+/// (kde-breeze's touch); otherwise egui's own `item_spacing.y`, as the widgets crate keeps it
+/// there (0.8.0 spec §10, rule 0).
 pub(crate) fn menu_rows(ui: &mut egui::Ui) {
     use native_theme::{PartStated, WidgetState};
     let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
@@ -895,10 +894,9 @@ pub(crate) fn menu_rows(ui: &mut egui::Ui) {
         .and_then(|a| a.resolved(ui.ctx()))
         .map(|r| r.menu.item(WidgetState::NONE));
     let both = PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM;
-    ui.spacing_mut().item_spacing.y = match part {
-        Some(part) if part.stated.contains(both) => part.margin.top + part.margin.bottom,
-        _ => 0.0,
-    };
+    if let Some(part) = part.filter(|part| part.stated.contains(both)) {
+        ui.spacing_mut().item_spacing.y = part.margin.top + part.margin.bottom;
+    }
 }
 
 /// A chrome panel's seams, each taken once (§10.4's chrome table): `live` set on the parent

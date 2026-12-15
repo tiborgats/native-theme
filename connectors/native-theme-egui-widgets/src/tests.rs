@@ -2403,28 +2403,48 @@ fn literals(code: &str) -> Vec<String> {
 }
 
 /// T6: the only numeric literals are §2.3's: `0.5`, the identities `0` `1` `0.0` `1.0` (`1`: a
-/// texture one row high, the busy bar's bands), Qt's mitre limit `2.0` (`marks::MITRE_LIMIT`), egui's
-/// spinner constants `240` `8` `128`, egui's slider key step `1.0`, egui's combo-box arrow
-/// proportions `0.7` `0.45`, egui's radio dot divisor `3.0`, egui's collapsing-header
-/// arrow share `0.75` and egui's slider knob divisor `2.5`.
+/// texture one row high, the busy bar's bands), egui's spinner constants `240` `8` `128`,
+/// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
+/// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
+/// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), Qt's
+/// mitre limit `2.0` and egui's separator room `6.0`.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
-        "0", "1", "0.0", "0.5", "1.0", "2.0", "240.0", "8", "128", "0.7", "0.45", "3.0", "0.75",
-        "2.5",
+        "0", "1", "0.0", "0.5", "1.0", "240.0", "8", "128", "0.7", "0.45", "3.0", "0.75", "2.5",
     ];
     let mut found = Vec::new();
+    let mut named = Vec::new();
     for (file, code) in painting_sources()? {
-        for literal in literals(&code) {
-            if !allowed.contains(&literal.as_str()) {
-                found.push(format!("{file}: {literal}"));
+        for line in code.lines() {
+            let own = NAMED_LITERALS.iter().find(|(f, name, value)| {
+                file == *f && line.trim() == format!("const {name}: f32 = {value};")
+            });
+            if let Some(entry) = own {
+                named.push(*entry);
+                continue;
+            }
+            for literal in literals(line) {
+                if !allowed.contains(&literal.as_str()) {
+                    found.push(format!("{file}: {literal}"));
+                }
             }
         }
     }
     assert!(found.is_empty(), "{found:#?}");
+    named.sort_unstable();
+    assert_eq!(named, NAMED_LITERALS, "each named constant once");
     assert_eq!(literals("x2 1.5 f32 a_1 0..8"), vec!["1.5", "0", "8"]);
     Ok(())
 }
+
+/// The literals T6 allows only as the value of one named constant, each with its file, in that
+/// order: Qt's mitre limit (`marks::MITRE_LIMIT`) and egui's separator room
+/// (`menu::EGUI_SEPARATOR_SPACING`).
+const NAMED_LITERALS: [(&str, &str, &str); 2] = [
+    ("marks.rs", "MITRE_LIMIT", "2.0"),
+    ("menu.rs", "EGUI_SEPARATOR_SPACING", "6.0"),
+];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------
 

@@ -512,8 +512,18 @@ pub(crate) struct ThemeFonts(
 );
 
 impl ThemeFonts {
-    /// The provider of `ctx`, made and kept in its data where it has none.
+    /// The provider of `ctx`: the one the install plugin registered and keeps
+    /// (`plugin::NativeThemePlugin::fonts`), which outlives a reset of egui's memory; before the
+    /// plugin is registered, the one in `ctx`'s data ([`ThemeFonts::in_data`]), which its
+    /// `setup` registers. Not to be called while the plugin is locked (inside its hooks).
     pub(crate) fn of(ctx: &egui::Context) -> Self {
+        ctx.with_plugin::<crate::plugin::NativeThemePlugin, _>(|p| p.fonts.clone())
+            .flatten()
+            .unwrap_or_else(|| Self::in_data(ctx))
+    }
+
+    /// The provider kept in `ctx`'s data, made there where it has none.
+    pub(crate) fn in_data(ctx: &egui::Context) -> Self {
         let key = egui::Id::unique("native-theme-egui/fonts");
         ctx.data_mut(|data| data.get_temp_mut_or_default::<Self>(key).clone())
     }

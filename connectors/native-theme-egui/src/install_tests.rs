@@ -2374,6 +2374,24 @@ mod t6_fonts {
         Ok(())
     }
 
+    /// E2: after the application resets egui's memory, which holds the provider's map in its
+    /// data, an install hands its names to the provider egui asks: the menu's family still
+    /// draws in its own face.
+    #[test]
+    fn a_named_family_draws_after_a_memory_reset_and_an_install()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with(&menu_family("Hack"))?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        ctx.memory_mut(|m| *m = egui::Memory::default());
+        atlas.install(&ctx);
+        for _ in 0..2 {
+            let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        }
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(draws_as_hack(&ctx, &menu), "the menu's name");
+        Ok(())
+    }
+
     /// T6 (f), E2:fonts the application sets after the install leave the atlas's names drawing, and
     /// the application's own `Name` family too.
     #[test]

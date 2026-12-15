@@ -70,8 +70,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 182, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 834, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 183, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 835, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -350,14 +350,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 182 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
-/// and 25 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 30 SCOPED, 6
+/// the 183 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
+/// and 26 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 30 SCOPED, 6
 /// DERIVED and 1 UNMAPPABLE, Indicators 3 SCOPED
 /// and 14 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (120 widgets-crate, 82 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (121 widgets-crate, 82 egui-limited, 2 source-void, no source-side gap; the
 /// nineteen widget text families DERIVED since the atlas draws each in a face of its own, E2,
 /// the radio label's widgets-crate and the text area's egui-limited as their sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
@@ -391,7 +391,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [19, 3, 44, 18],
-        [8, 65, 46, 35],
+        [8, 65, 46, 36],
         [17, 101, 42, 75],
         [3, 76, 45, 23],
         [5, 19, 15, 38],
@@ -407,7 +407,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(120));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(121));
     assert_eq!(tags.get("egui-limited").copied(), Some(82));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1551,6 +1551,7 @@ const MODEL_ONLY: &[&str] = &[
     "menu.check_style",
     "menu.item(NONE).margin.bottom",
     "menu.item(NONE).margin.top",
+    "menu.label_inset",
     "menu.section",
     "menu.section_label.color",
     "menu.section_label.family",

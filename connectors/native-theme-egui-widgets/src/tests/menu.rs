@@ -5,7 +5,7 @@ use super::*;
 use std::cell::{Cell, RefCell};
 
 use native_theme_egui::egui::containers::menu::{MenuConfig, SubMenu as EguiSubMenu};
-use native_theme_egui::native_theme::{Direction, PartStyle, WidgetState};
+use native_theme_egui::native_theme::{Direction, PartStated, PartStyle, WidgetState};
 
 use crate::menu::{self, BarTitle, Item, SubMenu};
 
@@ -139,7 +139,8 @@ fn menu_item_states_take_each_look() -> TestResult {
 }
 
 /// The theme's two paddings are the item's two sides: with 8 and 20 the shortcut ends 20 from
-/// the item's right edge, and the text starts 8 from its left.
+/// the item's right edge, and the text starts 8 from its left, in a menu with an icon, where
+/// kde-breeze's `menu.label_inset` does not stand in for the leading padding.
 #[test]
 fn a_row_with_8_and_20_padding_ends_20_from_the_edge() {
     let theme = patched_theme(
@@ -150,7 +151,13 @@ fn a_row_with_8_and_20_padding_ends_20_from_the_edge() {
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| {
         ui.set_width(300.0);
-        ui.add(Item::new("Open").shortcut("Ctrl+O"))
+        let open = ui.add(Item::new("Open").shortcut("Ctrl+O"));
+        ui.add(
+            Item::new("Save").icon(egui::Image::new(egui::ImageSource::Texture(
+                egui::load::SizedTexture::new(egui::TextureId::default(), egui::Vec2::splat(16.0)),
+            ))),
+        );
+        open
     };
     let _ = response(&ctx, at(0.0), add);
     let (out, item) = response(&ctx, at(0.1), add);
@@ -448,6 +455,48 @@ fn the_separator_is_the_themes_line() {
     assert!((drawn.rect.top() - (line.rect.top() + m.top)).abs() < 0.01);
 }
 
+/// A separator whose line the theme states but not its margin (adwaita's fill, its height
+/// patched in) keeps the stated line and takes egui's own `Separator` room for each side it
+/// leaves unstated: as high as egui's, the line in its middle, from end to end.
+#[test]
+fn an_unstated_separator_margin_is_egui_s_own() {
+    let theme = patched_theme(
+        Preset::Adwaita,
+        "[[widgets.menu.rules]]\nstates = []\nseparator.min_size = [\"none\", 1.0]\n",
+    );
+    let r = light(&theme);
+    let part = r.menu.separator(WidgetState::NONE);
+    assert!(
+        !part.stated.intersects(
+            PartStated::MARGIN_TOP
+                | PartStated::MARGIN_RIGHT
+                | PartStated::MARGIN_BOTTOM
+                | PartStated::MARGIN_LEFT
+        ),
+        "adwaita states no side of the separator's margin"
+    );
+    let colour = native_theme_egui::fill_of(&part, "menu.separator")
+        .unwrap()
+        .unwrap();
+    let ctx = installed(&theme);
+    let add = |ui: &mut egui::Ui| {
+        ui.set_width(200.0);
+        menu::separator(ui)
+    };
+    let (out, line) = response(&ctx, at(0.0), add);
+    let own = response(&egui::Context::default(), at(0.0), |ui| {
+        ui.set_width(200.0);
+        ui.separator()
+    })
+    .1;
+    assert!((line.rect.height() - own.rect.height()).abs() < 0.01);
+    let drawn = rects(&out).into_iter().find(|s| s.fill == colour).unwrap();
+    assert!((drawn.rect.height() - 1.0).abs() < 0.01);
+    assert!((drawn.rect.center().y - line.rect.center().y).abs() < 0.01);
+    assert!((drawn.rect.left() - line.rect.left()).abs() < 0.01);
+    assert!((drawn.rect.right() - line.rect.right()).abs() < 0.01);
+}
+
 /// A disabled item takes no click and no focus; an enabled one takes both.
 #[test]
 fn a_disabled_item_takes_no_click_and_no_focus() {
@@ -459,6 +508,22 @@ fn a_disabled_item_takes_no_click_and_no_focus() {
         let _ = response(&ctx, tab(), add);
         let (_, item) = response(&ctx, idle(), add);
         assert_eq!(item.has_focus(), enabled, "enabled {enabled}: focused");
+    }
+}
+
+/// A disabled item's text is drawn at the full opacity of its `Ui`: the theme's disabled colours
+/// are final, and the disabled scope that keeps the click away does not fade them again.
+#[test]
+fn a_disabled_items_text_is_not_faded_again() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let add = |ui: &mut egui::Ui| ui.add(Item::new("Open").shortcut("Ctrl+O").enabled(false));
+    let (out, _) = response(&ctx, at(0.0), add);
+    for text in ["Open", "Ctrl+O"] {
+        let factor = flat(&out.shapes).into_iter().find_map(|s| match s {
+            egui::Shape::Text(t) if t.galley.text() == text => Some(t.opacity_factor),
+            _ => None,
+        });
+        assert_eq!(factor, Some(1.0), "{text}");
     }
 }
 
@@ -526,6 +591,74 @@ fn an_items_text_is_the_item_labels_size() {
     let ctx = installed(&theme);
     let (out, _) = response(&ctx, at(0.0), |ui| ui.add(Item::new("Open")));
     assert_eq!(text_size(&out, "Open"), Some(23.0));
+}
+
+/// kde-breeze's text stands `menu.label_inset` from the item's left edge in a menu without
+/// icons, the check column's room further in a menu with a checkable item (K41, K89: 16 and
+/// 35); in a menu with an icon the item's leading padding holds.
+#[test]
+fn a_menu_without_icons_starts_its_text_at_the_label_inset() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let inset = r.menu.label_inset.unwrap();
+    let [_, room] = r.menu.check_column.unwrap();
+    let [_, _, _, padding] = native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE));
+    let icon = || {
+        egui::Image::new(egui::ImageSource::Texture(egui::load::SizedTexture::new(
+            egui::TextureId::default(),
+            egui::Vec2::splat(16.0),
+        )))
+    };
+    for (what, checkable, with_icon, want) in [
+        ("plain", false, false, inset),
+        ("checkable", true, false, inset + room),
+        ("with an icon", false, true, padding.unwrap()),
+    ] {
+        let ctx = installed(&theme);
+        let add = |ui: &mut egui::Ui| {
+            ui.set_width(300.0);
+            let mut first = Item::new("Open");
+            if with_icon {
+                first = first.icon(icon());
+            }
+            let first = ui.add(first);
+            let mut second = Item::new("Wrap");
+            if checkable {
+                second = second.checked(false);
+            }
+            ui.add(second);
+            first
+        };
+        let _ = response(&ctx, at(0.0), add);
+        let (out, item) = response(&ctx, at(0.1), add);
+        let wrap = text_left(&out, "Wrap").unwrap();
+        assert!(
+            (wrap - item.rect.left() - want).abs() < 0.01,
+            "{what}: {wrap} in an item from {}, want {want}",
+            item.rect.left()
+        );
+    }
+}
+
+/// An item's and a heading's text stated above the atlas's text size cap is drawn at the cap, as
+/// every other text the atlas draws.
+#[test]
+fn an_items_and_a_headings_text_keep_under_the_cap() {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.menu.rules]]\nstates = []\nitem_label.size_px = 30000.0\n\n\
+         [widgets.menu.section_label]\nsize_px = 30000.0\n",
+    );
+    let atlas = atlas_of(&theme, |c| c);
+    let ctx = installed_atlas(&atlas);
+    let (out, _) = response(&ctx, at(0.0), |ui| {
+        ui.add(Item::new("Open"));
+        menu::section(ui, "Recent")
+    });
+    let cap = atlas.text_size_cap().unwrap();
+    assert!(cap < 30000.0, "{cap}");
+    assert_eq!(text_size(&out, "Open"), Some(cap), "the item");
+    assert_eq!(text_size(&out, "Recent"), Some(cap), "the heading");
 }
 
 /// What a menu of a checked item `"Wrap"` and a submenu `"Recent"` shows in `direction`: the

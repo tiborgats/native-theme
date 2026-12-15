@@ -333,8 +333,9 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
 /// A line between groups of a menu's items: `menu.separator(NONE)`'s fill, as high as its
 /// `min_size[1]`, with its margin above and below and its inset at both ends (its left and
 /// right margin). Painted here, as egui's `Separator` centres its line in its room and shrinks
-/// both ends alike. Where the theme states no fill, height or margin, egui's own
-/// `Ui::separator`. The row after it is as far from it as from an item ([`Item`]).
+/// both ends alike; a side of the margin it leaves unstated is egui's own for that side. Where
+/// the theme states no fill or height, egui's own `Ui::separator`. The row after it is as far
+/// from it as from an item ([`Item`]).
 pub fn separator(ui: &mut egui::Ui) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
@@ -364,6 +365,16 @@ fn separator_in(ui: &mut egui::Ui, r: Option<&ResolvedTheme>) -> egui::Response 
     response
 }
 
+/// The room egui's own `Separator` takes across its line, the line centred in it
+/// (`egui-0.38.0/src/theme/default_style.rs`, `impl StyleProvider<SeparatorStyle> for
+/// DefaultStyle`, `spacing`; `SeparatorStyle` is public only under the feature `experimental`,
+/// so no runtime value reads it).
+const EGUI_SEPARATOR_SPACING: f32 = 6.0;
+
+/// How far egui's own `Separator` draws its line past each end of its room
+/// (`egui-0.38.0/src/widgets/separator.rs`, `Separator::default`, `grow`).
+const EGUI_SEPARATOR_GROW: f32 = 0.0;
+
 /// A menu's separator line, as the theme states it.
 #[derive(Clone, Copy, Debug)]
 struct Line {
@@ -376,7 +387,11 @@ struct Line {
 }
 
 impl Line {
-    /// `menu.separator(NONE)`'s line, where the theme states its fill, height and margin.
+    /// `menu.separator(NONE)`'s line, where the theme states its fill and height; each side of
+    /// its margin as stated, and a side it leaves unstated egui's own `Separator`'s for that
+    /// side alone: above and below half of its room less half the line
+    /// ([`EGUI_SEPARATOR_SPACING`], none where the line is wider), at the ends its line's reach
+    /// past the room ([`EGUI_SEPARATOR_GROW`]).
     fn of(r: &ResolvedTheme) -> Option<Self> {
         let part = r.menu.separator(WidgetState::NONE);
         let mut unmapped = Vec::new();
@@ -389,14 +404,16 @@ impl Line {
                 .then_some(v)
                 .and_then(scope::length)
         };
+        let across = (0.5 * (EGUI_SEPARATOR_SPACING - width)).max(0.0);
+        let end = -EGUI_SEPARATOR_GROW;
         let m = &part.margin;
         Some(Self {
             color,
             width,
-            top: side(PartStated::MARGIN_TOP, m.top)?,
-            right: side(PartStated::MARGIN_RIGHT, m.right)?,
-            bottom: side(PartStated::MARGIN_BOTTOM, m.bottom)?,
-            left: side(PartStated::MARGIN_LEFT, m.left)?,
+            top: side(PartStated::MARGIN_TOP, m.top).unwrap_or(across),
+            right: side(PartStated::MARGIN_RIGHT, m.right).unwrap_or(end),
+            bottom: side(PartStated::MARGIN_BOTTOM, m.bottom).unwrap_or(across),
+            left: side(PartStated::MARGIN_LEFT, m.left).unwrap_or(end),
         })
     }
 
@@ -450,7 +467,7 @@ fn section_in(
         .filter(|l| l.stated.contains(TextStated::SIZE_PX))
         .and_then(|l| scope::length(l.size_px))
     {
-        rich = rich.size(size);
+        rich = rich.size(capped(atlas, size));
     }
     if let Some((r, room)) = r.and_then(|r| Some(r).zip(SectionRoom::of(r))) {
         let rtl = r.context.direction == Direction::Rtl;
@@ -632,9 +649,9 @@ fn box_side(part: &PartStyle) -> Option<f32> {
     part.min_size[0].and_then(scope::length)
 }
 
-/// Whether a menu's last pass, or this one so far, had a checkable item.
+/// Whether a menu's last pass, or this one so far, had an item of a kind.
 #[derive(Clone, Copy, Debug, Default)]
-struct Checkable {
+struct Seen {
     pass: u64,
     this: bool,
     last: bool,
@@ -643,20 +660,30 @@ struct Checkable {
 /// Whether the menu of `ui` has a checkable item, recording that this item is one where
 /// `checkable`.
 fn menu_has_checkable(ui: &egui::Ui, checkable: bool) -> bool {
-    let key = find_menu_root(ui)
-        .unique_id
-        .with("native_theme_egui_widgets::menu::checkable");
+    menu_has(ui, "native_theme_egui_widgets::menu::checkable", checkable)
+}
+
+/// Whether the menu of `ui` has an item with an icon, recording that this item has one where
+/// `icon`.
+fn menu_has_icon(ui: &egui::Ui, icon: bool) -> bool {
+    menu_has(ui, "native_theme_egui_widgets::menu::icon", icon)
+}
+
+/// Whether the menu of `ui` had an item of the kind `kind` names in its last pass or has one in
+/// this pass so far, recording that this item is one where `this`.
+fn menu_has(ui: &egui::Ui, kind: &'static str, this: bool) -> bool {
+    let key = find_menu_root(ui).unique_id.with(kind);
     let pass = ui.ctx().cumulative_pass_nr();
     ui.data_mut(|d| {
-        let mut seen: Checkable = d.get_temp(key).unwrap_or_default();
+        let mut seen: Seen = d.get_temp(key).unwrap_or_default();
         if seen.pass != pass {
-            seen = Checkable {
+            seen = Seen {
                 pass,
                 this: false,
                 last: seen.this,
             };
         }
-        seen.this |= checkable;
+        seen.this |= this;
         d.insert_temp(key, seen);
         seen.this || seen.last
     })
@@ -808,8 +835,21 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         .check_column
         .filter(|_| menu_has_checkable(ui, check.is_some()))
         .and_then(|[at, room]| scope::length(at).zip(scope::length(room)));
+    // the label's inset in a menu without icons in place of the leading padding (K41, K89), and
     // the check column's room on the leading side: the left, from right to left the right
     let (mut left, mut right) = (left.unwrap_or(padding.x), right.unwrap_or(padding.x));
+    let has_icon = icon.is_some() || icon_selected.is_some();
+    if let Some(inset) = menu
+        .label_inset
+        .filter(|_| !menu_has_icon(ui, has_icon))
+        .and_then(scope::length)
+    {
+        if rtl {
+            right = inset;
+        } else {
+            left = inset;
+        }
+    }
     if let Some((_, room)) = column {
         if rtl {
             right += room;
@@ -913,8 +953,12 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     }
 
     let font = item_font(ui, atlas.as_ref(), r);
+    // the theme's disabled colours are final: the disabled scope keeps the click and the focus
+    // away, and the opacity it multiplies by `Visuals::disabled_alpha` is given back
+    let outer = ui.opacity();
     let shown = apart(ui, Some(r), |ui| {
         ui.add_enabled_ui(!disabled_here, |ui| {
+            ui.set_opacity(outer);
             let shown = egui::WidgetAtom::new(contents)
                 .id(id)
                 .sense(egui::Sense::click())
@@ -1029,9 +1073,10 @@ fn mirrored(shape: egui::Shape, rect: egui::Rect) -> egui::Shape {
     shape
 }
 
-/// An item's text font: `menu.item_label(NONE)`'s size where stated, else the `Body` slot of the
-/// `Ui`'s style (in a menu, the `Role::Menu` cell's); in the family the atlas draws
-/// `menu.item_label(NONE)` in (`ThemeAtlas::font_family`), the `Body` slot's with no atlas.
+/// An item's text font: `menu.item_label(NONE)`'s size where stated, lowered to the atlas's
+/// `text_size_cap`, else the `Body` slot of the `Ui`'s style (in a menu, the `Role::Menu`
+/// cell's); in the family the atlas draws `menu.item_label(NONE)` in
+/// (`ThemeAtlas::font_family`), the `Body` slot's with no atlas.
 fn item_font(ui: &egui::Ui, atlas: Option<&ThemeAtlas>, r: &ResolvedTheme) -> egui::FontId {
     let body = egui::TextStyle::Body.resolve(ui.style());
     let label = r.menu.item_label(WidgetState::NONE);
@@ -1041,9 +1086,16 @@ fn item_font(ui: &egui::Ui, atlas: Option<&ThemeAtlas>, r: &ResolvedTheme) -> eg
         .then_some(label.size_px)
         .and_then(scope::length)
         .filter(|s| *s > 0.0)
-        .unwrap_or(body.size);
+        .map_or(body.size, |size| capped(atlas, size));
     let family = atlas.map_or(body.family, |atlas| atlas.font_family(&label));
     egui::FontId::new(size, family)
+}
+
+/// A stated text `size` lowered to `atlas`'s `text_size_cap`, where it has one.
+fn capped(atlas: Option<&ThemeAtlas>, size: f32) -> f32 {
+    atlas
+        .and_then(ThemeAtlas::text_size_cap)
+        .map_or(size, |cap| size.min(cap))
 }
 
 /// `add`, a row of a menu ([`Item`], [`separator`], [`section`]), with the room after it the
