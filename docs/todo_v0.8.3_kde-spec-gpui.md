@@ -149,9 +149,15 @@ front:
    as CSS §6.1.1, moved by its offset, blurred by a Gaussian of half its `blur`; the layers are laid from the back
    to the front, the model's list turned round. A pixel inside the part gets nothing; one its edge crosses, which
    the box covers by a share `c`, holds the shadow times `1 − c`, or `(1 − c) / (1 − c·f)` under a fill of alpha
-   `f` below 1, and the whole shadow under an opaque fill (iced's painter's rule). Only the pixels within the
-   window's content mask are computed; a mesh past 8 MiB (iced's budget) is not built, and a part whose shadow
-   numbers are not finite or whose mesh passes it round an empty box at scale 1 is `Unmapped`. K11 to K13 are
+   `f` below 1, and the whole shadow under an opaque fill (iced's painter's rule). The mesh is a nine-slice
+   as iced's (four corners and four strips, cut by the part's radii and each layer's grown radius and reach, built on
+   the least box whose strips are one pixel long, keyed by the look and the edges' phases on a 1/1024 grid, never the
+   size, and the fill's alpha on 1/255 steps); where the box is too small for strips, only the pixels within the
+   window's content mask are computed. A mesh whose tables and patches pass 8 MiB (iced's budget) is not built; the
+   meshes kept between frames are at most 8 MiB, those of frames before the last dropped first, the last frame's
+   next, the frame's own never. A part whose shadow numbers are not finite or whose mesh passes the bound round an
+   empty box at scale 1 is `Unmapped`; one that passes it while painting is drawn without its outer shadows and named
+   by `widgets::dropped_shadows() -> Vec<Unmapped>`. K11 to K13 are
    tested at the shared part's fitted blurs (S §4: 4.2, 5.1, 10.7).
 2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
    showcase's `faded_surface` does. So Windows' edge is right as well.

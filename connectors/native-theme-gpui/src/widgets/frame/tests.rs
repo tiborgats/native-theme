@@ -195,7 +195,7 @@ impl Render for Trial {
                     );
                     let part = RoundBox::new(bounds, [case.radius; 4]);
                     let under = setting.fill.map(|fill| fill.a);
-                    paint_outer_shadows(part, &case.layers, under, 1.0, window);
+                    paint_outer_shadows(part, &case.layers, under, 1.0, "trial", window);
                     if let Some(fill) = setting.fill {
                         window.paint_quad(
                             gpui::fill(bounds, crate::to_hsla(fill)).corner_radii(px(case.radius)),
@@ -432,7 +432,7 @@ fn edge_pixels_hold_the_shadow_by_the_share_the_box_leaves() {
         [case.radius; 4],
     );
     let device = part.device(scale, [0.0; 2]);
-    let layers = outer_layers(&part, &case.layers, scale, [0.0; 2]);
+    let layers = outer_layers(&case.layers, scale);
     let row = device.bottom.floor();
     let c = device.bottom - row;
     assert!(c > 0.1 && c < 0.9, "the bottom edge crosses its row: {c}");
@@ -490,31 +490,39 @@ fn edge_pixels_hold_the_shadow_by_the_share_the_box_leaves() {
     eprintln!("the edge row within {worst:.3} steps of the share the box leaves");
 }
 
-/// A mesh past [`mesh::BOUND`] is not built and leaves the cache as it was:
-/// a spread of 1e4 px and a blur of 1e9 px over every pixel, and a layer
-/// whose box is not finite; the same spread clipped to a window of 200 by
-/// 200 device pixels is built, within it.
-#[test]
-fn a_mesh_past_the_bound_is_not_built_and_the_clip_bounds_it() {
-    let part = DeviceBox {
-        left: 0.0,
-        top: 0.0,
-        right: 100.0,
-        bottom: 40.0,
-        radii: [5.0; 4],
-    };
-    let layer = |grow: f64, sigma: f64| MeshLayer {
-        shape: DeviceBox {
-            left: part.left - grow,
-            top: part.top - grow,
-            right: part.right + grow,
-            bottom: part.bottom + grow,
-            radii: [5.0 + grow; 4],
-        },
+/// A black layer of alpha 0.5, grown by `growth` and blurred by `sigma`
+/// device pixels.
+fn grown(growth: f64, sigma: f64) -> MeshLayer {
+    MeshLayer {
+        growth,
+        dx: 0.0,
+        dy: 0.0,
         sigma,
         color: [0.0, 0.0, 0.0, 0.5],
-    };
-    let before = mesh::cached();
+    }
+}
+
+/// A box of `width` by `height` device pixels at `(x, y)`, its corners
+/// `radius`.
+fn device_box(x: f64, y: f64, width: f64, height: f64, radius: f64) -> DeviceBox {
+    DeviceBox {
+        left: x,
+        top: y,
+        right: x + width,
+        bottom: y + height,
+        radii: [radius; 4],
+    }
+}
+
+/// A mesh past [`mesh::BOUND`] or [`mesh::WORK`] is not built and leaves
+/// the cache as it was: a spread of 1e4 px and a blur of 1e9 px over every
+/// pixel, and a layer whose numbers are not finite; the same spread clipped
+/// to a window of 200 by 200 device pixels is built, within it.
+#[test]
+fn a_mesh_past_the_bound_is_not_built_and_the_clip_bounds_it() {
+    let part = device_box(0.0, 0.0, 100.0, 40.0, 5.0);
+    let layer = grown;
+    let before = mesh::cached_count();
     for (what, layers) in [
         ("spread 1e4", vec![layer(1e4, 0.0)]),
         ("blur 1e9", vec![layer(0.0, 0.5e9)]),
@@ -526,7 +534,7 @@ fn a_mesh_past_the_bound_is_not_built_and_the_clip_bounds_it() {
             Some(mesh::TooLarge),
             "{what}"
         );
-        assert_eq!(mesh::cached(), before, "{what}: nothing cached");
+        assert_eq!(mesh::cached_count(), before, "{what}: nothing cached");
     }
     let clipped = mesh::mesh(
         &part,

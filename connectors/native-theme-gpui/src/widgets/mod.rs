@@ -975,7 +975,7 @@ impl<'a> ThemeSource<'a> {
 mod mark;
 mod tooltip;
 
-pub use frame::{FrameLook, FrameParts, PartFrame, shadows_of, stroke_sides_of};
+pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
 pub use mark::Mark;
 pub use tooltip::Tooltip;
 

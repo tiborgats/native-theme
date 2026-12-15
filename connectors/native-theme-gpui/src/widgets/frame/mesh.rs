@@ -19,8 +19,24 @@
 //! integrated along the corner's arc by Gauss–Legendre quadrature, each node
 //! again a product of a column's and a row's closed form. A layer with no
 //! blur covers each pixel by its area, in closed form.
+//!
+//! The mesh is computed once per corner radii, layers, the alpha of the
+//! fill over the part's edge and the box's place between two device
+//! pixels, as a
+//! nine-slice, as iced's painter computes its cells
+//! (`connectors/native-theme-iced/src/shadow.rs`; the G1 review's fixes,
+//! item 2): four corner patches and, between them, four straight strips,
+//! each the profile of one row or column that any size of the box
+//! stretches. A box too small for strips, or whose least nine-slice passes
+//! [`BOUND`], is computed whole for its own size and place, within the
+//! window. The cache holds no more than [`BOUND`] bytes; past it, the
+//! meshes drawn before the previous frame go first, then the previous
+//! frame's ([`frame_watch`]), never the frame's own. A pixel's colour is
+//! computed where a patch needs it, so a mesh takes its corners' tables and
+//! its patches, and no cell per pixel.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 use std::rc::Rc;
 
@@ -43,14 +59,34 @@ const PIECE: f64 = 0.5;
 /// The most pieces one corner's arc is cut into.
 const MAX_PIECES: usize = 512;
 
-/// The meshes kept for drawing again, the latest last.
-const CACHED: usize = 32;
+/// The steps per device pixel of the grid a part's edges are put on before
+/// they are floored and keyed, as iced's painter puts them (`shadow.rs`,
+/// `GRID`): a place an `f32` carries with noise keeps one key, and an edge
+/// moves by half a step at the most, 1/2048 of a pixel.
+const GRID: f64 = 1024.0;
 
-/// The most one mesh may take, in bytes as [`mesh_bytes`] counts them: the
-/// budget decided for iced's shadow painter, its cache's 8 MiB of cells
-/// (the G1 review's fixes, item 1, after iced's I1 review, item 2). A mesh
-/// past it is not built ([`TooLarge`]).
+/// The budget decided for iced's shadow painter, its cache's 8 MiB (the G1
+/// review's fixes, item 1, after iced's I1 review, item 2; the G5 G6
+/// review's fixes, item 1): the most the cache keeps, and the most one
+/// mesh's tables ([`table_bytes`]) and patches take while it is computed,
+/// the patches given half of what the tables leave, as the patches laid
+/// out for a paint copy them. A mesh past it is not built ([`TooLarge`]).
 pub(crate) const BOUND: usize = 8 * 1024 * 1024;
+
+/// The most pixels one mesh's region may span: as many as [`BOUND`] holds
+/// at a byte per colour channel, as iced's painter counts its canvas and as
+/// this mesh counted its pixels before it computed a pixel where a patch
+/// needs it. It bounds the time a mesh takes (a spread of 1e4 px round a
+/// box of any size), not its memory.
+const WORK: f64 = BOUND as f64 / size_of::<[u8; 4]>() as f64;
+
+/// Every device pixel, for a clip that cuts nothing.
+const EVERYWHERE: [f64; 4] = [
+    f64::NEG_INFINITY,
+    f64::NEG_INFINITY,
+    f64::INFINITY,
+    f64::INFINITY,
+];
 
 /// A mesh that would take more than [`BOUND`] bytes, counted before
 /// anything is allocated.
@@ -84,7 +120,7 @@ const GL8_SIGNS: [f64; 2] = [-1.0, 1.0];
 
 /// A box with rounded corners in device pixels, its radii fitted to it:
 /// top left, top right, bottom right, bottom left.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct DeviceBox {
     pub(crate) left: f64,
     pub(crate) top: f64,
@@ -94,6 +130,49 @@ pub(crate) struct DeviceBox {
 }
 
 impl DeviceBox {
+    fn width(&self) -> f64 {
+        self.right - self.left
+    }
+
+    fn height(&self) -> f64 {
+        self.bottom - self.top
+    }
+
+    /// The radii scaled down together where two of them pass their side
+    /// (CSS §4.5).
+    fn fitted(mut self) -> Self {
+        let [tl, tr, br, bl] = self.radii;
+        let mut factor: f64 = 1.0;
+        for (side, sum) in [
+            (self.width(), tl + tr),
+            (self.height(), tr + br),
+            (self.width(), br + bl),
+            (self.height(), bl + tl),
+        ] {
+            if sum > 0.0 {
+                factor = factor.min(side.max(0.0) / sum);
+            }
+        }
+        if factor < 1.0 {
+            self.radii = self.radii.map(|radius| radius * factor);
+        }
+        self
+    }
+
+    /// The box grown by `growth` on every side (shrunk where negative), its
+    /// corners grown as CSS §6.1.1 grows a shadow's, then moved by
+    /// `(dx, dy)`.
+    fn shadow(&self, growth: f64, dx: f64, dy: f64) -> Self {
+        Self {
+            left: self.left - growth + dx,
+            top: self.top - growth + dy,
+            right: self.right + growth + dx,
+            bottom: self.bottom + growth + dy,
+            radii: self.radii.map(|radius| grown_radius(radius, growth)),
+        }
+        .fitted()
+    }
+
     /// The left edge at the height `y`, inside the box.
     fn left_at(&self, y: f64) -> f64 {
         let [tl, _, _, bl] = self.radii;
@@ -168,6 +247,21 @@ impl DeviceBox {
     }
 }
 
+/// A corner's radius when its box grows by `growth` (shrinks where
+/// negative): CSS §6.1.1.
+fn grown_radius(radius: f64, growth: f64) -> f64 {
+    if growth <= 0.0 {
+        return (radius + growth).max(0.0);
+    }
+    let growth = if radius < growth {
+        let ratio = radius / growth;
+        growth * (1.0 + (ratio - 1.0).powi(3))
+    } else {
+        growth
+    };
+    radius + growth
+}
+
 /// How far a corner of `radius` lies inside the straight edge at `depth`
 /// from its centre towards the corner; 0 outside the corner.
 fn inset_at(radius: f64, depth: f64) -> f64 {
@@ -178,14 +272,29 @@ fn inset_at(radius: f64, depth: f64) -> f64 {
     radius - (radius * radius - depth * depth).max(0.0).sqrt()
 }
 
-/// One layer: its shape (the part grown by the spread and moved by the
-/// offset), the standard deviation of its blur and its colour (sRGB, straight
-/// alpha), all in device pixels.
+/// One layer, in device pixels: how far it grows the part's box (shrinks it
+/// where negative), how far it moves it, the standard deviation of its blur
+/// and its colour (sRGB, straight alpha).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct MeshLayer {
-    pub(crate) shape: DeviceBox,
+    pub(crate) growth: f64,
+    pub(crate) dx: f64,
+    pub(crate) dy: f64,
     pub(crate) sigma: f64,
     pub(crate) color: [f32; 4],
+}
+
+impl MeshLayer {
+    /// The layer's shape round `part`: grown by its spread, its corners as
+    /// CSS §6.1.1 grows them, moved by its offset.
+    fn shape(&self, part: &DeviceBox) -> DeviceBox {
+        part.shadow(self.growth, self.dx, self.dy)
+    }
+
+    /// How far beyond its shape it is computed.
+    fn reach(&self) -> f64 {
+        REACH * self.sigma + 1.0
+    }
 }
 
 /// One quad of the mesh: device pixels `x0..x1` by `y0..y1`, its colour
@@ -305,9 +414,8 @@ impl CornerCut {
 }
 
 impl Coverage {
-    fn new(layer: &MeshLayer, (x0, x1): (i32, i32), (y0, y1): (i32, i32)) -> Self {
-        let s = layer.shape;
-        let sigma = layer.sigma;
+    fn new(shape: &DeviceBox, sigma: f64, (x0, x1): (i32, i32), (y0, y1): (i32, i32)) -> Self {
+        let s = shape;
         let columns = (x0..x1)
             .map(|x| span_share(s.left, s.right, f64::from(x), sigma))
             .collect();
@@ -411,41 +519,413 @@ fn nodes(
     out
 }
 
-/// The key a mesh is cached under: every number it is made from, as bits.
-#[derive(Clone, PartialEq, Eq)]
-struct Key(Vec<u64>);
+/// The patches of the mesh as the cache keeps them.
+#[derive(Debug, PartialEq)]
+enum Slices {
+    /// A box computed whole: every patch, in the device pixels the box was
+    /// given in.
+    Whole(Vec<Patch>),
+    /// The four corners and the four strips between them.
+    Nine(Nine),
+}
 
-impl Key {
-    fn of(part: &DeviceBox, layers: &[MeshLayer], under: Option<f64>, region: [i32; 4]) -> Self {
-        let push_box = |b: &DeviceBox, bits: &mut Vec<u64>| {
-            bits.extend([b.left, b.top, b.right, b.bottom].map(f64::to_bits));
-            bits.extend(b.radii.map(f64::to_bits));
+/// A nine-slice: the strips' cut lines and what lies round them.
+#[derive(Debug, PartialEq)]
+struct Nine {
+    /// The first column of the top and bottom strips, from the box's
+    /// floored left; the first row of the left and right strips, from its
+    /// floored top; the column after those strips, from its floored right;
+    /// the row after them, from its floored bottom.
+    cuts: [i32; 4],
+    /// Top left from the floored left and top, top right from the floored
+    /// right and top, bottom right from the floored right and bottom,
+    /// bottom left from the floored left and bottom.
+    corners: [Vec<Patch>; 4],
+    /// The top strip's rows, from the floored top.
+    top: Vec<Run>,
+    /// The bottom strip's rows, from the floored bottom.
+    bottom: Vec<Run>,
+    /// The left strip's columns, from the floored left.
+    left: Vec<Run>,
+    /// The right strip's columns, from the floored right.
+    right: Vec<Run>,
+}
+
+/// Rows or columns `from..to` of one colour across a strip (sRGB, straight
+/// alpha).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Run {
+    from: i32,
+    to: i32,
+    color: [f32; 4],
+}
+
+impl Slices {
+    /// The patches for a box whose floored left, top, right and bottom are
+    /// `anchors`, each cut to `clip` (left, top, right, bottom); those that
+    /// lie wholly outside it are left out.
+    fn lay_out(&self, [fl, ft, fr, fb]: [i32; 4], clip: [i32; 4]) -> Vec<Patch> {
+        let mut out = Vec::new();
+        let mut emit = |patch: Patch| {
+            if let Some(patch) = within(patch, clip) {
+                out.push(patch);
+            }
         };
-        let mut bits = Vec::new();
-        push_box(part, &mut bits);
-        for layer in layers {
-            push_box(&layer.shape, &mut bits);
-            bits.push(layer.sigma.to_bits());
-            bits.extend(layer.color.map(|c| u64::from(c.to_bits())));
+        match self {
+            Self::Whole(patches) => patches.iter().copied().for_each(&mut emit),
+            Self::Nine(nine) => {
+                let [cl, ct, cr, cb] = nine.cuts;
+                let shifts = [(fl, ft), (fr, ft), (fr, fb), (fl, fb)];
+                for (corner, (dx, dy)) in nine.corners.iter().zip(shifts) {
+                    for patch in corner {
+                        emit(Patch {
+                            x0: patch.x0.saturating_add(dx),
+                            y0: patch.y0.saturating_add(dy),
+                            x1: patch.x1.saturating_add(dx),
+                            y1: patch.y1.saturating_add(dy),
+                            color: patch.color,
+                        });
+                    }
+                }
+                let (x0, x1) = (fl.saturating_add(cl), fr.saturating_add(cr));
+                let (y0, y1) = (ft.saturating_add(ct), fb.saturating_add(cb));
+                for (runs, at) in [(&nine.top, ft), (&nine.bottom, fb)] {
+                    for run in runs {
+                        emit(Patch {
+                            x0,
+                            y0: at.saturating_add(run.from),
+                            x1,
+                            y1: at.saturating_add(run.to),
+                            color: run.color,
+                        });
+                    }
+                }
+                for (runs, at) in [(&nine.left, fl), (&nine.right, fr)] {
+                    for run in runs {
+                        emit(Patch {
+                            x0: at.saturating_add(run.from),
+                            y0,
+                            x1: at.saturating_add(run.to),
+                            y1,
+                            color: run.color,
+                        });
+                    }
+                }
+            }
         }
-        bits.push(u64::from(under.is_some()));
-        bits.extend(under.map(f64::to_bits));
-        bits.extend(region.map(|edge| u64::from(edge.cast_unsigned())));
-        Self(bits)
+        out
+    }
+
+    /// The bytes these patches take.
+    fn bytes(&self) -> usize {
+        let patches = |v: &[Patch]| v.len().saturating_mul(size_of::<Patch>());
+        let runs = |v: &[Run]| v.len().saturating_mul(size_of::<Run>());
+        let held = match self {
+            Self::Whole(all) => patches(all),
+            Self::Nine(nine) => nine
+                .corners
+                .iter()
+                .map(|corner| patches(corner))
+                .chain([&nine.top, &nine.bottom, &nine.left, &nine.right].map(|r| runs(r)))
+                .fold(0, usize::saturating_add),
+        };
+        held.saturating_add(size_of::<Self>())
     }
 }
 
+/// `patch` cut to `clip` (left, top, right, bottom); `None` where nothing
+/// of it is left.
+fn within(patch: Patch, [left, top, right, bottom]: [i32; 4]) -> Option<Patch> {
+    let cut = Patch {
+        x0: patch.x0.max(left),
+        y0: patch.y0.max(top),
+        x1: patch.x1.min(right),
+        y1: patch.y1.min(bottom),
+        color: patch.color,
+    };
+    (cut.x0 < cut.x1 && cut.y0 < cut.y1).then_some(cut)
+}
+
+/// `v` on the grid of [`GRID`] steps per device pixel.
+fn on_grid(v: f64) -> f64 {
+    (v * GRID).round() / GRID
+}
+
+/// The strips' cut lines of a box whose left, top, right and bottom lie
+/// `phases` past their floors, as [`Nine::cuts`] states them: the strips
+/// begin where neither a round corner of the box nor any layer's corner or
+/// edge across the strip reaches, within the layer's reach. `None` where a
+/// number is not finite.
+fn cut_lines(phases: [f64; 4], radii: [f64; 4], layers: &[MeshLayer]) -> Option<[i32; 4]> {
+    let [pl, pt, pr, pb] = phases;
+    let [tl, tr, br, bl] = radii;
+    let mut left = pl + tl.max(bl);
+    let mut top = pt + tl.max(tr);
+    let mut right = pr - tr.max(br);
+    let mut bottom = pb - br.max(bl);
+    for layer in layers {
+        let growth = layer.growth;
+        let [gtl, gtr, gbr, gbl] = radii.map(|r| grown_radius(r, growth));
+        let reach = layer.reach();
+        left = left.max(pl - growth + layer.dx + gtl.max(gbl) + reach);
+        top = top.max(pt - growth + layer.dy + gtl.max(gtr) + reach);
+        right = right.min(pr + growth + layer.dx - gtr.max(gbr) - reach);
+        bottom = bottom.min(pb + growth + layer.dy - gbr.max(gbl) - reach);
+    }
+    [left, top, right, bottom]
+        .iter()
+        .all(|v| v.is_finite())
+        .then_some([left.ceil(), top.ceil(), right.floor(), bottom.floor()].map(|v| v as i32))
+}
+
+/// The nine-slice of a box whose edges lie `phases` past their floors,
+/// computed on the least such box whose strips are one pixel long, with the
+/// strips' cut lines `cuts`; `None` where that box's mesh is too large
+/// ([`Field::of`], [`Field::merged`]).
+fn nine_slice(
+    phases: [f64; 4],
+    radii: [f64; 4],
+    layers: &[MeshLayer],
+    under: Option<f64>,
+    cuts: [i32; 4],
+) -> Option<Slices> {
+    let [cl, ct, _, _] = cuts;
+    let part = least_box(phases, radii, cuts);
+    let (fr, fb) = (part.right.floor() as i32, part.bottom.floor() as i32);
+    let region = region(&part, layers, EVERYWHERE)?;
+    let field = Field::of(&part, layers, under, region)?;
+    let mut budget = field.budget;
+    let [gx0, gy0, gx1, gy1] = [field.x0, field.y0, field.x1, field.y1];
+    let (x_after, y_after) = (cl.saturating_add(1), ct.saturating_add(1));
+    let corners = [
+        field.merged((gx0, cl), (gy0, ct), (0, 0), &mut budget)?,
+        field.merged((x_after, gx1), (gy0, ct), (fr, 0), &mut budget)?,
+        field.merged((x_after, gx1), (y_after, gy1), (fr, fb), &mut budget)?,
+        field.merged((gx0, cl), (y_after, gy1), (0, fb), &mut budget)?,
+    ];
+    let column = |from: i32, to: i32, shift: i32| {
+        runs((from..to).map(|y| (y.saturating_sub(shift), field.at(cl, y))))
+    };
+    let row = |from: i32, to: i32, shift: i32| {
+        runs((from..to).map(|x| (x.saturating_sub(shift), field.at(x, ct))))
+    };
+    Some(Slices::Nine(Nine {
+        cuts,
+        corners,
+        top: column(gy0, ct, 0),
+        bottom: column(y_after, gy1, fb),
+        left: row(gx0, cl, 0),
+        right: row(x_after, gx1, fr),
+    }))
+}
+
+/// The least box whose edges lie `phases` past their floors and whose
+/// strips, by the cut lines `cuts`, are one pixel long: its left and top
+/// floored at 0, its right and bottom at `cl + 1 − cr` and `ct + 1 − cb`.
+fn least_box(phases: [f64; 4], radii: [f64; 4], [cl, ct, cr, cb]: [i32; 4]) -> DeviceBox {
+    let [pl, pt, pr, pb] = phases;
+    let fr = cl.saturating_add(1).saturating_sub(cr);
+    let fb = ct.saturating_add(1).saturating_sub(cb);
+    DeviceBox {
+        left: pl,
+        top: pt,
+        right: f64::from(fr) + pr,
+        bottom: f64::from(fb) + pb,
+        radii,
+    }
+}
+
+/// Runs along a strip of colours within [`MERGE`] of the run's first, not
+/// clear: each `(at, colour)` in order, `at` rising by one, the colour
+/// premultiplied; the runs' colours with straight alpha.
+fn runs(cells: impl Iterator<Item = (i32, [f32; 4])>) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    for (at, colour) in cells {
+        if colour[3] <= 0.0 {
+            continue;
+        }
+        match out.last_mut() {
+            Some(run) if run.to == at && close(&run.color, &colour) => {
+                run.to = at.saturating_add(1);
+            }
+            _ => out.push(Run {
+                from: at,
+                to: at.saturating_add(1),
+                color: colour,
+            }),
+        }
+    }
+    for run in &mut out {
+        run.color = straight(run.color);
+    }
+    out
+}
+
 thread_local! {
-    static MESHES: RefCell<Vec<(Key, Rc<[Patch]>)>> = const { RefCell::new(Vec::new()) };
+    /// The meshes drawn on this thread, as [`Cache`] keeps them.
+    static MESHES: RefCell<Cache> = RefCell::new(Cache::default());
+    /// The frames that ended on this thread since it began, as
+    /// [`FrameEnd`] counts them.
+    static FRAME: Cell<u64> = const { Cell::new(0) };
+    /// Whether a [`FrameEnd`] is out, waiting for its frame to end.
+    static WATCHED: Cell<bool> = const { Cell::new(false) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many meshes were computed on this thread.
+    static BUILT: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The end of the frame being drawn, where no other waits for it: the
+/// caller hands it to the window, which drops it when its next frame
+/// begins (gpui's `Window::on_next_frame` drops its callback when it runs
+/// or when the window goes), and the frame's meshes then are the previous
+/// frame's, which the cache keeps however many there are.
+pub(crate) fn frame_watch() -> Option<FrameEnd> {
+    WATCHED.with(|watched| (!watched.replace(true)).then_some(FrameEnd(())))
+}
+
+/// A frame's end, which [`frame_watch`] gives out.
+pub(crate) struct FrameEnd(());
+
+impl Drop for FrameEnd {
+    fn drop(&mut self) {
+        let _ = FRAME.try_with(|frame| frame.set(frame.get().wrapping_add(1)));
+        let _ = WATCHED.try_with(|watched| watched.set(false));
+    }
+}
+
+/// The patches of `key`, from this thread's cache, computed by `make` and
+/// kept where it holds none; computed and not kept where the cache is in
+/// use already. `None`, and nothing kept, where `make` gives none.
+fn cached(key: Vec<u64>, make: impl FnOnce() -> Option<Slices>) -> Option<Rc<Slices>> {
+    let make = || {
+        let made = make();
+        #[cfg(test)]
+        if made.is_some() {
+            BUILT.with(|built| built.set(built.get().saturating_add(1)));
+        }
+        made
+    };
+    MESHES.with(|meshes| match meshes.try_borrow_mut() {
+        Ok(mut meshes) => meshes.get(key, make),
+        Err(_) => make().map(Rc::new),
+    })
+}
+
+/// The meshes computed so far, no more than [`BOUND`] bytes of them, as
+/// iced's whole cache (the G5 G6 review's fixes, item 1): past it, those
+/// drawn before the previous frame are dropped first, the least recently
+/// drawn first, then the previous frame's (the G1 review's fixes, item 2,
+/// keeps them where the bound allows); never one of the frame being drawn,
+/// which its patches, in the frame's scene too, hold anyway.
+#[derive(Default)]
+struct Cache {
+    entries: HashMap<Vec<u64>, Entry>,
+    clock: u64,
+}
+
+/// One key's patches, the bytes they take, when they were last drawn, and
+/// in which frame ([`FRAME`]).
+struct Entry {
+    slices: Rc<Slices>,
+    bytes: usize,
+    used: u64,
+    frame: u64,
+}
+
+impl Cache {
+    /// The patches of `key`, computed by `make` where none are kept; `None`,
+    /// and nothing kept, where `make` gives none.
+    fn get(&mut self, key: Vec<u64>, make: impl FnOnce() -> Option<Slices>) -> Option<Rc<Slices>> {
+        self.clock = self.clock.wrapping_add(1);
+        let now = self.clock;
+        let frame = FRAME.with(Cell::get);
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.used = now;
+            entry.frame = frame;
+            return Some(Rc::clone(&entry.slices));
+        }
+        let slices = Rc::new(make()?);
+        let bytes = slices
+            .bytes()
+            .saturating_add(key.len().saturating_mul(size_of::<u64>()))
+            .saturating_add(size_of::<Entry>());
+        self.entries.insert(
+            key,
+            Entry {
+                slices: Rc::clone(&slices),
+                bytes,
+                used: now,
+                frame,
+            },
+        );
+        while self.bytes() > BOUND {
+            // Older than the previous frame first, then the previous
+            // frame's; never the frame's own.
+            let oldest = self
+                .entries
+                .iter()
+                .filter(|(_, entry)| entry.frame != frame)
+                .min_by_key(|(_, entry)| (entry.frame.saturating_add(1) >= frame, entry.used))
+                .map(|(key, _)| key.clone());
+            match oldest {
+                Some(key) => {
+                    self.entries.remove(&key);
+                }
+                None => break,
+            }
+        }
+        Some(slices)
+    }
+
+    /// The bytes the kept patches take.
+    fn bytes(&self) -> usize {
+        self.entries
+            .values()
+            .map(|entry| entry.bytes)
+            .fold(0, usize::saturating_add)
+    }
+}
+
+/// The key of a mesh: its kind, the numbers of its box (its phases for a
+/// nine-slice, its edges for a whole one), its radii, what the part draws
+/// over its edge, its layers and, for a whole one, the region computed.
+fn key(
+    kind: u64,
+    edges: [f64; 4],
+    radii: [f64; 4],
+    under: Option<f64>,
+    layers: &[MeshLayer],
+    region: Option<[i32; 4]>,
+) -> Vec<u64> {
+    let mut key = Vec::with_capacity(layers.len().saturating_add(3).saturating_mul(8));
+    key.push(kind);
+    key.extend(edges.map(f64::to_bits));
+    key.extend(radii.map(f64::to_bits));
+    key.push(u64::from(under.is_some()));
+    key.extend(under.map(f64::to_bits));
+    for layer in layers {
+        key.extend([layer.growth, layer.dx, layer.dy, layer.sigma].map(f64::to_bits));
+        key.extend(layer.color.map(|c| u64::from(c.to_bits())));
+    }
+    key.extend(
+        region
+            .into_iter()
+            .flatten()
+            .map(|edge| u64::from(edge.cast_unsigned())),
+    );
+    key
 }
 
 /// The mesh of `layers` (the back one first) outside `part`, within `clip`
-/// (left, top, right, bottom: the device pixels that can be seen), cached:
-/// the last [`CACHED`] are kept. A pixel wholly inside the part gets
-/// nothing. One its edge crosses, which the box covers by a share `c`, gets
-/// the layers' colour times `1 − c` with no fill over the part's edge, and
-/// times `(1 − c) / (1 − c·f)` under a fill of alpha `under` `f` below 1:
-/// once the fill's own anti-aliasing lays it over the pixel, the pixel
+/// (left, top, right, bottom: the device pixels that can be seen), from
+/// the cache where it is kept. A pixel wholly inside the part gets
+/// nothing. One its edge crosses, which the box covers by a share `c`,
+/// gets the layers' colour times `1 − c` with no fill over the part's edge,
+/// and times `(1 − c) / (1 − c·f)` under a fill of alpha `under` `f` below
+/// 1: once the fill's own anti-aliasing lays it over the pixel, the pixel
 /// holds the fill by `c` and the shadow by `1 − c`, as the shadow is cut
 /// out of the box (iced's painter, `shadow.rs` `Grid::of`, as the G1
 /// review's fixes, item 3, decided); under an opaque fill the whole colour,
@@ -453,95 +933,144 @@ thread_local! {
 ///
 /// # Errors
 ///
-/// [`TooLarge`] where the mesh would take more than [`BOUND`] bytes
-/// ([`mesh_bytes`]), or a number it is made from is not finite; nothing is
-/// built or cached then.
+/// [`TooLarge`] where the mesh would pass [`BOUND`] or [`WORK`] (its
+/// tables counted before anything is computed, its patches as they are
+/// made), or a number it is made from is not finite; nothing is cached
+/// then.
 pub(crate) fn mesh(
     part: &DeviceBox,
     layers: &[MeshLayer],
     under: Option<f64>,
     clip: [f64; 4],
-) -> Result<Rc<[Patch]>, TooLarge> {
-    let Some([x0, y0, x1, y1]) = region(layers, clip) else {
-        return Ok(Rc::from(Vec::new()));
-    };
-    let finite = [x0, y0, x1, y1]
-        .into_iter()
-        .chain(under)
+) -> Result<Vec<Patch>, TooLarge> {
+    if layers.is_empty() {
+        return Ok(Vec::new());
+    }
+    let under = under.map(on_steps);
+    let edges = [part.left, part.top, part.right, part.bottom].map(on_grid);
+    let finite = edges
+        .iter()
+        .chain(&part.radii)
+        .chain(&under)
+        .copied()
+        .chain(layers.iter().flat_map(|l| [l.growth, l.dx, l.dy, l.sigma]))
         .all(f64::is_finite);
-    let bytes = mesh_bytes(layers, [x0, y0, x1, y1]);
-    // Not a number where a number is not finite, which fits no bound.
-    if !finite || bytes.is_nan() || bytes > BOUND as f64 {
+    if !finite {
+        return Err(TooLarge);
+    }
+    let floors = edges.map(f64::floor);
+    let [el, et, er, eb] = edges;
+    let [fl, ft, fr, fb] = floors;
+    let phases = [el - fl, et - ft, er - fr, eb - fb];
+    // `as` saturates a box that far out, which no window shows.
+    let anchors = floors.map(|floor| floor as i32);
+    let [al, at, ar, ab] = anchors;
+    let [cl, ct, cr, cb] = clip;
+    let seen = [cl.floor(), ct.floor(), cr.ceil(), cb.ceil()].map(|edge| edge as i32);
+    let nine = cut_lines(phases, part.radii, layers).filter(|[l, t, r, b]| {
+        al.saturating_add(*l) < ar.saturating_add(*r)
+            && at.saturating_add(*t) < ab.saturating_add(*b)
+    });
+    if let Some(cuts) = nine {
+        let key = key(0, phases, part.radii, under, layers, None);
+        if let Some(slices) = cached(key, || nine_slice(phases, part.radii, layers, under, cuts)) {
+            return Ok(slices.lay_out(anchors, seen));
+        }
+    }
+    // Too small for strips, or its least nine-slice is too large: computed
+    // whole, within the clip.
+    let snapped = DeviceBox {
+        left: el,
+        top: et,
+        right: er,
+        bottom: eb,
+        radii: part.radii,
+    };
+    let Some(region) = region(&snapped, layers, clip) else {
+        return Ok(Vec::new());
+    };
+    if !region.iter().all(|edge| edge.is_finite()) {
         return Err(TooLarge);
     }
     // Within the clip, which lies on the window's device pixels.
-    let region = [x0, y0, x1, y1].map(|edge| edge as i32);
-    let key = Key::of(part, layers, under, region);
-    let cached = MESHES.with(|meshes| {
-        let mut meshes = meshes.borrow_mut();
-        let at = meshes.iter().position(|(k, _)| *k == key)?;
-        let entry = meshes.remove(at);
-        let patches = entry.1.clone();
-        meshes.push(entry);
-        Some(patches)
-    });
-    if let Some(patches) = cached {
-        return Ok(patches);
-    }
-    let patches: Rc<[Patch]> = build(part, layers, under, region).into();
-    MESHES.with(|meshes| {
-        let mut meshes = meshes.borrow_mut();
-        if meshes.len() >= CACHED {
-            meshes.remove(0);
-        }
-        meshes.push((key, patches.clone()));
-    });
-    Ok(patches)
+    let key = key(
+        1,
+        edges,
+        part.radii,
+        under,
+        layers,
+        Some(region.map(|edge| edge as i32)),
+    );
+    cached(key, || {
+        let field = Field::of(&snapped, layers, under, region)?;
+        let mut budget = field.budget;
+        let (xs, ys) = ((field.x0, field.x1), (field.y0, field.y1));
+        Some(Slices::Whole(field.merged(xs, ys, (0, 0), &mut budget)?))
+    })
+    .map(|slices| slices.lay_out(anchors, seen))
+    .ok_or(TooLarge)
+}
+
+/// A fill's `alpha` on steps of 1/255, the steps a colour is drawn in (the
+/// G5 G6 review's fixes, item 7): a fade's noise keeps one key.
+fn on_steps(alpha: f64) -> f64 {
+    (alpha.clamp(0.0, 1.0) * 255.0).round() / 255.0
 }
 
 /// How many meshes the cache holds.
 #[cfg(test)]
-pub(super) fn cached() -> usize {
-    MESHES.with(|meshes| meshes.borrow().len())
+pub(super) fn cached_count() -> usize {
+    MESHES.with(|meshes| meshes.borrow().entries.len())
 }
 
-/// Whether the mesh of `layers` over every pixel they reach takes no more
-/// than [`BOUND`] bytes, its numbers finite ([`mesh_bytes`]).
-pub(crate) fn fits(layers: &[MeshLayer]) -> bool {
-    let everywhere = [
-        f64::NEG_INFINITY,
-        f64::NEG_INFINITY,
-        f64::INFINITY,
-        f64::INFINITY,
-    ];
-    match region(layers, everywhere) {
+/// How many meshes were computed on this thread.
+#[cfg(test)]
+pub(super) fn built() -> usize {
+    BUILT.with(Cell::get)
+}
+
+/// Whether the shadows `layers` of a box with the corner radii `radii` can
+/// be computed at every size of the box: the least box whose strips are one
+/// pixel long, which a larger box lays out and a smaller one does not
+/// outgrow, spans no more than [`WORK`] pixels and its tables take no more
+/// than [`BOUND`] bytes ([`table_bytes`]), its numbers finite. Its patches
+/// are counted as they are made.
+pub(crate) fn fits(radii: [f64; 4], layers: &[MeshLayer]) -> bool {
+    let Some(cuts) = cut_lines([0.0; 4], radii, layers) else {
+        return false;
+    };
+    let least = least_box([0.0; 4], radii, cuts);
+    match region(&least, layers, EVERYWHERE) {
         None => true,
         Some(region) => {
-            let bytes = mesh_bytes(layers, region);
-            region.iter().all(|edge| edge.is_finite()) && bytes <= BOUND as f64
+            region.iter().all(|edge| edge.is_finite())
+                && pixels(region) <= WORK
+                && table_bytes(&least, layers, region) <= BOUND as f64
         }
     }
 }
 
-/// The bytes of the mesh of `layers` over `region`, counted before anything
-/// is allocated: the region's pixels as iced's painter counts its canvas, a
-/// byte cell of each colour channel per pixel; each layer's share of every
-/// column and row; and each round corner's tables, a number per node of its
-/// quadrature for each column and row its blur reaches and its weight, or
-/// one per pixel with no blur. The patches [`build`] keeps are not counted:
-/// at most one per pixel, merged where their colours meet. Infinite or not a
-/// number where a number is not finite.
-fn mesh_bytes(layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4]) -> f64 {
+/// The pixels of `[x0, y0, x1, y1]`.
+fn pixels([x0, y0, x1, y1]: [f64; 4]) -> f64 {
+    (x1 - x0).max(0.0) * (y1 - y0).max(0.0)
+}
+
+/// The bytes of the tables of the mesh of `layers` round `part` over
+/// `region`, counted before anything is allocated: each layer's share of
+/// every column and row; and each round corner's tables, a number per node
+/// of its quadrature for each column and row its blur reaches and its
+/// weight, or one per pixel with no blur. Infinite or not a number where a
+/// number is not finite.
+fn table_bytes(part: &DeviceBox, layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4]) -> f64 {
     let number = size_of::<f64>() as f64;
     let (width, height) = ((x1 - x0).max(0.0), (y1 - y0).max(0.0));
-    let cells = width * height * size_of::<[u8; 4]>() as f64;
     let tables: f64 = layers
         .iter()
         .map(|layer| {
             let sigma = layer.sigma;
-            let reach = REACH * sigma + 1.0;
+            let reach = layer.reach();
             let corners: f64 = layer
-                .shape
+                .shape(part)
                 .radii
                 .iter()
                 .filter(|r| **r > 0.0)
@@ -564,24 +1093,74 @@ fn mesh_bytes(layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4]) -> f64 {
             (width + height) * number + corners
         })
         .sum();
-    cells + tables
+    tables
 }
 
-/// [`mesh`], computed over `region`.
-fn build(
-    part: &DeviceBox,
-    layers: &[MeshLayer],
+/// The shadows of a part over a region of whole device pixels, columns
+/// `x0..x1` and rows `y0..y1`, each pixel's colour computed where it is
+/// asked for, from the layers' tables.
+struct Field<'a> {
+    part: &'a DeviceBox,
+    layers: &'a [MeshLayer],
     under: Option<f64>,
-    [x0, y0, x1, y1]: [i32; 4],
-) -> Vec<Patch> {
-    let coverages: Vec<Coverage> = layers
-        .iter()
-        .map(|layer| Coverage::new(layer, (x0, x1), (y0, y1)))
-        .collect();
-    let mut done: Vec<Patch> = Vec::new();
-    let mut open: Vec<Patch> = Vec::new();
-    for (row, y) in (y0..y1).enumerate() {
+    coverages: Vec<Coverage>,
+    x0: i32,
+    y0: i32,
+    x1: i32,
+    y1: i32,
+    /// The bytes the patches may take: half of what the tables leave of
+    /// [`BOUND`].
+    budget: f64,
+}
+
+impl<'a> Field<'a> {
+    /// The shadows `layers` of `part` over `region`, as [`mesh`] states
+    /// them; `None` where the region spans more than [`WORK`] pixels or
+    /// its tables take more than [`BOUND`] bytes, before anything is
+    /// computed.
+    fn of(
+        part: &'a DeviceBox,
+        layers: &'a [MeshLayer],
+        under: Option<f64>,
+        region: [f64; 4],
+    ) -> Option<Self> {
+        let tables = table_bytes(part, layers, region);
+        let fits = pixels(region) <= WORK && tables <= BOUND as f64;
+        if !fits {
+            return None;
+        }
+        let [x0, y0, x1, y1] = region.map(|edge| edge as i32);
+        let coverages = layers
+            .iter()
+            .map(|layer| Coverage::new(&layer.shape(part), layer.sigma, (x0, x1), (y0, y1)))
+            .collect();
+        Some(Self {
+            part,
+            layers,
+            under,
+            coverages,
+            x0,
+            y0,
+            x1,
+            y1,
+            budget: (BOUND as f64 - tables) / 2.0,
+        })
+    }
+
+    /// The premultiplied colour of the pixel `(x, y)`; clear inside the part
+    /// and outside the region.
+    fn at(&self, x: i32, y: i32) -> [f32; 4] {
+        let place = || {
+            let column = usize::try_from(x.checked_sub(self.x0)?).ok()?;
+            let row = usize::try_from(y.checked_sub(self.y0)?).ok()?;
+            (x < self.x1 && y < self.y1).then_some((column, row))
+        };
+        let Some(at) = place() else {
+            return [0.0; 4];
+        };
+        let part = self.part;
         let (a, b) = (f64::from(y), f64::from(y) + 1.0);
+        let (l, r) = (f64::from(x), f64::from(x) + 1.0);
         let crossed = a < part.bottom && b > part.top;
         let ((outer_l, outer_r), (inner_l, inner_r)) = if crossed {
             part.spans(a.max(part.top), b.min(part.bottom))
@@ -592,17 +1171,12 @@ fn build(
             )
         };
         let row_inside = a >= part.top && b <= part.bottom;
-        let mut runs: Vec<Patch> = Vec::new();
-        for (column, x) in (x0..x1).enumerate() {
-            let (l, r) = (f64::from(x), f64::from(x) + 1.0);
-            let touches = l < outer_r && r > outer_l;
-            let inside = row_inside && l >= inner_l && r <= inner_r;
-            if inside {
-                continue;
-            }
-            let mut colour = composite(layers, &coverages, (column, row), (x, y));
-            let kept = match under {
-                _ if !touches => None,
+        if row_inside && l >= inner_l && r <= inner_r {
+            return [0.0; 4];
+        }
+        let mut colour = composite(self.layers, &self.coverages, at, (x, y));
+        if l < outer_r && r > outer_l {
+            let kept = match self.under {
                 None => Some(1.0 - part.share(x, y)),
                 Some(f) if f < 1.0 => {
                     let c = part.share(x, y);
@@ -613,54 +1187,96 @@ fn build(
             if let Some(kept) = kept {
                 colour = colour.map(|channel| channel * kept as f32);
             }
-            if colour[3] <= 0.0 {
-                continue;
-            }
-            match runs.last_mut() {
-                Some(run) if run.x1 == x && close(&run.color, &colour) => {
-                    run.x1 = x.saturating_add(1);
-                }
-                _ => runs.push(Patch {
-                    x0: x,
-                    y0: y,
-                    x1: x.saturating_add(1),
-                    y1: y.saturating_add(1),
-                    color: colour,
-                }),
-            }
         }
-        // The runs of this row that continue a quad of the row above
-        // lengthen it; the quads not continued are done.
-        let mut next_open = Vec::with_capacity(runs.len());
-        let mut above = open.into_iter().peekable();
-        for run in runs {
-            while let Some(quad) = above.next_if(|q| q.x0 < run.x0) {
-                done.push(quad);
-            }
-            match above.next_if(|q| q.x0 == run.x0 && q.x1 == run.x1 && close(&q.color, &run.color))
-            {
-                Some(mut quad) => {
-                    quad.y1 = y.saturating_add(1);
-                    next_open.push(quad);
-                }
-                None => next_open.push(run),
-            }
-        }
-        done.extend(above);
-        open = next_open;
+        colour
     }
-    done.extend(open);
-    done.into_iter().map(unpremultiplied).collect()
+
+    /// The pixels `xs` by `ys` as quads with straight alpha, each moved by
+    /// `-shift`: runs of a row within [`MERGE`], then the same runs down the
+    /// rows. `None` once the quads made take more than `budget` bytes, which
+    /// they take from it.
+    fn merged(
+        &self,
+        (xa, xb): (i32, i32),
+        (ya, yb): (i32, i32),
+        (sx, sy): (i32, i32),
+        budget: &mut f64,
+    ) -> Option<Vec<Patch>> {
+        let size = size_of::<Patch>() as f64;
+        let mut done: Vec<Patch> = Vec::new();
+        let mut open: Vec<Patch> = Vec::new();
+        for y in ya..yb {
+            if (done.len() as f64 + open.len() as f64) * size > *budget {
+                return None;
+            }
+            let mut runs: Vec<Patch> = Vec::new();
+            for x in xa..xb {
+                let colour = self.at(x, y);
+                if colour[3] <= 0.0 {
+                    continue;
+                }
+                match runs.last_mut() {
+                    Some(run) if run.x1 == x && close(&run.color, &colour) => {
+                        run.x1 = x.saturating_add(1);
+                    }
+                    _ => runs.push(Patch {
+                        x0: x,
+                        y0: y,
+                        x1: x.saturating_add(1),
+                        y1: y.saturating_add(1),
+                        color: colour,
+                    }),
+                }
+            }
+            // The runs of this row that continue a quad of the row above
+            // lengthen it; the quads not continued are done.
+            let mut next_open = Vec::with_capacity(runs.len());
+            let mut above = open.into_iter().peekable();
+            for run in runs {
+                while let Some(quad) = above.next_if(|q| q.x0 < run.x0) {
+                    done.push(quad);
+                }
+                match above
+                    .next_if(|q| q.x0 == run.x0 && q.x1 == run.x1 && close(&q.color, &run.color))
+                {
+                    Some(mut quad) => {
+                        quad.y1 = y.saturating_add(1);
+                        next_open.push(quad);
+                    }
+                    None => next_open.push(run),
+                }
+            }
+            done.extend(above);
+            open = next_open;
+        }
+        done.extend(open);
+        let spent = done.len() as f64 * size;
+        if spent > *budget {
+            return None;
+        }
+        *budget -= spent;
+        Some(
+            done.into_iter()
+                .map(|patch| Patch {
+                    x0: patch.x0.saturating_sub(sx),
+                    y0: patch.y0.saturating_sub(sy),
+                    x1: patch.x1.saturating_sub(sx),
+                    y1: patch.y1.saturating_sub(sy),
+                    color: straight(patch.color),
+                })
+                .collect(),
+        )
+    }
 }
 
-/// The whole device pixels every layer reaches within `clip`, `[x0, y0,
-/// x1, y1]`; `None` with no layer or none within the clip. Not a number
-/// where a number is not finite.
-fn region(layers: &[MeshLayer], [cl, ct, cr, cb]: [f64; 4]) -> Option<[f64; 4]> {
+/// The whole device pixels every layer round `part` reaches within `clip`,
+/// `[x0, y0, x1, y1]`; `None` with no layer or none within the clip. Not a
+/// number where a number is not finite.
+fn region(part: &DeviceBox, layers: &[MeshLayer], [cl, ct, cr, cb]: [f64; 4]) -> Option<[f64; 4]> {
     let mut bounds: Option<[f64; 4]> = None;
     for layer in layers {
-        let reach = REACH * layer.sigma + 1.0;
-        let s = layer.shape;
+        let reach = layer.reach();
+        let s = layer.shape(part);
         let b = [
             s.left - reach,
             s.top - reach,
@@ -726,10 +1342,9 @@ fn close(a: &[f32; 4], b: &[f32; 4]) -> bool {
         .all(|(a, b)| (f64::from(*a) - f64::from(*b)).abs() <= MERGE)
 }
 
-/// A patch's premultiplied colour as straight alpha.
-fn unpremultiplied(mut patch: Patch) -> Patch {
-    let [r, g, b, a] = patch.color;
-    patch.color = if a > 0.0 {
+/// A premultiplied colour with straight alpha.
+fn straight([r, g, b, a]: [f32; 4]) -> [f32; 4] {
+    if a > 0.0 {
         [
             (r / a).clamp(0.0, 1.0),
             (g / a).clamp(0.0, 1.0),
@@ -738,6 +1353,8 @@ fn unpremultiplied(mut patch: Patch) -> Patch {
         ]
     } else {
         [0.0; 4]
-    };
-    patch
+    }
 }
+
+#[cfg(test)]
+mod tests;

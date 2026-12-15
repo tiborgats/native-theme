@@ -736,11 +736,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
   solid colour, and an all-gradient one is `Unmapped`.
 - **A part's outer shadows:** `widgets::PartFrame` computes them per device
-  pixel within the window's content mask, at most 8 MiB a shadow (the budget
-  of the iced connector's painter); a part whose shadow numbers are not
-  finite, or whose shadow passes that round an empty box at scale 1, is
-  `Unmapped`, and a larger part or scale that passes it is drawn without its
-  outer shadows. A pixel the part's edge crosses holds the shadow by the
+  pixel as a nine-slice (its four corners and four strips, built once for a
+  look and the box's place within a device pixel, and laid out at any size),
+  or, where the box is too small for strips, within the window's content
+  mask; at most 8 MiB a shadow, its tables and its patches (the budget of
+  the iced connector's painter), and at most 8 MiB of them kept from one
+  frame to the next. A part whose shadow numbers are not finite, or whose
+  shadow passes that round an empty box at scale 1, is `Unmapped`; a larger
+  part or scale that passes it is drawn without its outer shadows, and
+  `widgets::dropped_shadows()` names it. A pixel the part's edge crosses holds the shadow by the
   share the box leaves of it, as the fill's anti-aliasing lays the fill over
   it; GPUI puts a quad's straight edges on device pixels, so off the device
   grid such a pixel shows the fill wholly or not at all, and the two mix by
