@@ -984,8 +984,8 @@ fn lucide_name(role: IconRole) -> Option<&'static str> {
         // Window Controls
         IconRole::WindowClose => "x",
         IconRole::WindowMinimize => "minimize",
-        IconRole::WindowMaximize => "maximize",
-        IconRole::WindowRestore => "minimize-2",
+        IconRole::WindowMaximize => "square",
+        IconRole::WindowRestore => "copy",
 
         // Common Actions
         IconRole::ActionSave => "save",
@@ -1044,6 +1044,24 @@ mod tests {
     #[test]
     fn icon_role_all_has_46_variants() {
         assert_eq!(IconRole::ALL.len(), 46);
+    }
+
+    /// Lucide draws the maximize button as one square and the restore button
+    /// as two (backlog 5295); copying keeps its two squares too.
+    #[test]
+    fn lucide_draws_a_square_and_two_squares_for_the_window_buttons() {
+        assert_eq!(
+            icon_name(IconRole::WindowMaximize, IconSet::Lucide),
+            Some("square")
+        );
+        assert_eq!(
+            icon_name(IconRole::WindowRestore, IconSet::Lucide),
+            Some("copy")
+        );
+        assert_eq!(
+            icon_name(IconRole::ActionCopy, IconSet::Lucide),
+            Some("copy")
+        );
     }
 
     /// KDE spec §2.7: a message's icon is its kind's message role; from a
