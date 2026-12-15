@@ -224,6 +224,7 @@ pub struct CheckboxWidget {
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
+    pub(crate) container: PartRules,
 }
 
 /// The parts of a check box for one query.
@@ -236,6 +237,11 @@ pub struct CheckboxParts {
     pub checkmark: IconStyle,
     /// The label.
     pub label: TextStyle,
+    /// The box of the whole control: its indicator and label stand inside
+    /// its padding; it is as high as the taller of the indicator and the
+    /// label's line plus the padding above and below, and at least
+    /// `min_size`.
+    pub container: PartStyle,
 }
 
 impl CheckboxWidget {
@@ -245,6 +251,7 @@ impl CheckboxWidget {
         indicator: PartRules,
         checkmark: IconRules,
         label: TextRules,
+        container: PartRules,
         label_gap: f32,
         disabled_opacity: Option<f32>,
     ) -> Self {
@@ -255,6 +262,7 @@ impl CheckboxWidget {
             indicator,
             checkmark,
             label,
+            container,
         }
     }
 
@@ -282,6 +290,12 @@ impl CheckboxWidget {
         self.label.eval(&query.into())
     }
 
+    /// The style of the box of the whole control for `query`.
+    #[must_use]
+    pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.container.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> CheckboxParts {
@@ -290,6 +304,7 @@ impl CheckboxWidget {
             indicator: self.indicator.eval(&query),
             checkmark: self.checkmark.eval(&query),
             label: self.label.eval(&query),
+            container: self.container.eval(&query),
         }
     }
 }
@@ -312,6 +327,7 @@ pub struct RadioWidget {
     pub(crate) indicator: PartRules,
     pub(crate) dot: PartRules,
     pub(crate) label: TextRules,
+    pub(crate) container: PartRules,
 }
 
 /// The parts of a radio button for one query.
@@ -324,6 +340,11 @@ pub struct RadioParts {
     pub dot: PartStyle,
     /// The label.
     pub label: TextStyle,
+    /// The box of the whole control: its indicator and label stand inside
+    /// its padding; it is as high as the taller of the indicator and the
+    /// label's line plus the padding above and below, and at least
+    /// `min_size`.
+    pub container: PartStyle,
 }
 
 impl RadioWidget {
@@ -333,6 +354,7 @@ impl RadioWidget {
         indicator: PartRules,
         dot: PartRules,
         label: TextRules,
+        container: PartRules,
         label_gap: f32,
         disabled_opacity: Option<f32>,
     ) -> Self {
@@ -343,6 +365,7 @@ impl RadioWidget {
             indicator,
             dot,
             label,
+            container,
         }
     }
 
@@ -370,6 +393,12 @@ impl RadioWidget {
         self.label.eval(&query.into())
     }
 
+    /// The style of the box of the whole control for `query`.
+    #[must_use]
+    pub fn container(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.container.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> RadioParts {
@@ -378,6 +407,7 @@ impl RadioWidget {
             indicator: self.indicator.eval(&query),
             dot: self.dot.eval(&query),
             label: self.label.eval(&query),
+            container: self.container.eval(&query),
         }
     }
 }
@@ -846,9 +876,11 @@ impl ResolvedTheme {
             ("checkbox.indicator", self.checkbox.indicator.dead_rules()),
             ("checkbox.checkmark", self.checkbox.checkmark.dead_rules()),
             ("checkbox.label", self.checkbox.label.dead_rules()),
+            ("checkbox.container", self.checkbox.container.dead_rules()),
             ("radio.indicator", self.radio.indicator.dead_rules()),
             ("radio.dot", self.radio.dot.dead_rules()),
             ("radio.label", self.radio.label.dead_rules()),
+            ("radio.container", self.radio.container.dead_rules()),
             ("scrollbar.track", self.scrollbar.track.dead_rules()),
             ("scrollbar.thumb", self.scrollbar.thumb.dead_rules()),
             ("list.container", self.list.container.dead_rules()),

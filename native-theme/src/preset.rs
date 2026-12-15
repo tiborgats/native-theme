@@ -1166,8 +1166,8 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
         marks: Marks::default(),
         unstated: Unstated::default(),
         button: ButtonWidget::new(native, part(), text(), icon(), f32::default(), None),
-        checkbox: CheckboxWidget::new(native, part(), icon(), text(), f32::default(), None),
-        radio: RadioWidget::new(native, part(), part(), text(), f32::default(), None),
+        checkbox: CheckboxWidget::new(native, part(), icon(), text(), part(), f32::default(), None),
+        radio: RadioWidget::new(native, part(), part(), text(), part(), f32::default(), None),
         scrollbar: ScrollbarWidget::new(native, part(), part(), f32::default(), bool::default()),
         list: ListWidget::new(
             native,

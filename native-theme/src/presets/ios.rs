@@ -1799,6 +1799,7 @@ fn checkbox(
             .build(),
         checkmark,
         check_label(c, typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         Some(CHECK_DISABLED_OPACITY),
     )
@@ -1822,6 +1823,7 @@ fn radio(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Radio
         indicator(c, roles).build(),
         dot,
         check_label(c, typography),
+        RuleBuilder::new(PartStyle::default()).build(),
         CHECKBOX_LABEL_GAP,
         Some(CHECK_DISABLED_OPACITY),
     )

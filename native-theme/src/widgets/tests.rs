@@ -137,11 +137,13 @@ fn checkbox_getters_evaluate_their_rule_sets() {
     let indicator = part_rules(RED, GREEN, BLUE, ());
     let checkmark = icon_rules(GREEN, BLUE);
     let label = text_rules(BLUE, RED);
+    let container = part_rules(BLUE, GREEN, RED, ());
     let checkbox = CheckboxWidget::new(
         WidgetOrigin::Synthesized,
         indicator.clone(),
         checkmark.clone(),
         label.clone(),
+        container.clone(),
         6.0,
         None,
     );
@@ -153,12 +155,14 @@ fn checkbox_getters_evaluate_their_rule_sets() {
         assert_eq!(checkbox.indicator(state), indicator.eval(&query));
         assert_eq!(checkbox.checkmark(state), checkmark.eval(&query));
         assert_eq!(checkbox.label(state), label.eval(&query));
+        assert_eq!(checkbox.container(state), container.eval(&query));
         assert_eq!(
             checkbox.parts(state),
             CheckboxParts {
                 indicator: checkbox.indicator(state),
                 checkmark: checkbox.checkmark(state),
                 label: checkbox.label(state),
+                container: checkbox.container(state),
             }
         );
     }
@@ -170,11 +174,13 @@ fn radio_getters_evaluate_their_rule_sets() {
     let indicator = part_rules(RED, GREEN, BLUE, ());
     let dot = part_rules(GREEN, BLUE, RED, ());
     let label = text_rules(BLUE, GREEN);
+    let container = part_rules(BLUE, RED, GREEN, ());
     let radio = RadioWidget::new(
         WidgetOrigin::Native,
         indicator.clone(),
         dot.clone(),
         label.clone(),
+        container.clone(),
         4.0,
         Some(0.5),
     );
@@ -186,12 +192,14 @@ fn radio_getters_evaluate_their_rule_sets() {
         assert_eq!(radio.indicator(query), indicator.eval(&query));
         assert_eq!(radio.dot(query), dot.eval(&query));
         assert_eq!(radio.label(query), label.eval(&query));
+        assert_eq!(radio.container(query), container.eval(&query));
         assert_eq!(
             radio.parts(query),
             RadioParts {
                 indicator: radio.indicator(query),
                 dot: radio.dot(query),
                 label: radio.label(query),
+                container: radio.container(query),
             }
         );
     }

@@ -2209,6 +2209,22 @@ const CHECK_MARK_STROKE_WIDTH: f32 = 2.0;
 // label starts at 24)
 const CHECKBOX_LABEL_GAP: f32 = 6.0;
 
+/// The room round a check box's or radio button's indicator and label, the
+/// leading side's left to right, mirrored by [`physical_edges`].
+// `checkbox.container`, `radio.container` padding: kde.md U35, kde-more.md K183: the 16 px box 2
+// inside `CheckBox_Size` 20, and `CheckBox_FocusMarginWidth` 2 above and below the label
+// (`checkBoxSizeFromContents` expands the text by it); nothing after the label (breezestyle.cpp,
+// breezemetrics.h at breeze v6.8.4; qcheckbox.cpp `QCheckBox::sizeHint` at qtbase v6.12.1;
+// measured, `kde-measure/design-run-5/`: the box at columns 2 to 17, the label's line 2 below the
+// top and 2 above the bottom, the width the text's + 24)
+const CHECKBOX_PADDING: Edges = Edges::new(2.0, 0.0, 2.0, 2.0);
+
+/// The least size of a check box or radio button, with or without a label.
+// `checkbox.container`, `radio.container` least size: kde-more.md K183: `CheckBox_Size` 20, the
+// cell (breezemetrics.h, breezestyle.cpp `checkBoxSizeFromContents` at breeze v6.8.4; measured,
+// `kde-measure/design-run-5/`: 20 x 20 without text, 20 high at a text line of 16 or less)
+const CHECKBOX_MIN_SIZE: f32 = 20.0;
+
 /// A row's highlight margin left and right in a framed view, counted from
 /// the viewport inside the frame's blank pixel (spec §5, `L4`: kde-breeze's
 /// `list.border.padding` holds Breeze's highlight margins).
@@ -2583,10 +2599,21 @@ const MENU_ICON_SIZE: f32 = 16.0;
 // v6.8.2; `corner.py`)
 const MENU_ITEM_RADIUS: f32 = 5.0;
 
-/// A menu item's padding above and below.
+/// A menu item's padding above.
 // `menu.border.padding.top`: platform-facts.md (§2.6): border.padding_vertical,
 // MenuItem_MarginHeight = 4
-const MENU_ITEM_PADDING_VERTICAL: f32 = 4.0;
+const MENU_ITEM_PADDING_TOP: f32 = 4.0;
+
+/// A menu item's padding below: `MenuItem_MarginHeight` and the one pixel
+/// Breeze adds to the content's height, which its whole-number centring
+/// leaves under the content.
+// `menu.item` padding.bottom: kde-more.md K181: `MenuItem_MarginHeight` 4 and the 1 px
+// `menuItemSizeFromContents` adds ("to follow QQC2 style more closely"); `drawMenuItemControl`
+// places each piece by `centerRect`, `rect.top() + (rect.height() - height) / 2`, so the odd
+// pixel stays under the content (breezestyle.cpp, breezemetrics.h at breeze v6.8.4; measured,
+// `kde-measure/design-run-5/` `menu_x1.txt`: the text line 4 below the item's top and 5 above
+// its bottom at every font whose line is 20 or more)
+const MENU_ITEM_PADDING_BOTTOM: f32 = 5.0;
 
 /// A menu item's padding on its leading side.
 // `menu.border.padding.left`: platform-facts.md (§2.6): border.padding_horizontal, in a menu
@@ -5204,8 +5231,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             ctx.window_active,
             motion,
         ),
-        checkbox: checkbox(c, &colors, &typography, &layout, motion),
-        radio: radio(c, &colors, &typography, &layout, motion),
+        checkbox: checkbox(c, &colors, &typography, &layout, ctx.direction, motion),
+        radio: radio(c, &colors, &typography, &layout, ctx.direction, motion),
         scrollbar: scrollbar(c, ctx.direction, motion),
         list: list(
             c,
@@ -5215,11 +5242,24 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             icon_size(|s| s.small, ICON_SMALL),
             motion,
         ),
-        tab: tab(c, &colors, &typography, motion),
+        tab: tab(
+            c,
+            &colors,
+            &typography,
+            // kde-more.md K182: `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
+            font_height_px(ui_face, typography.body.size_px),
+            motion,
+        ),
         menu: menu(
             c,
             &colors,
             &menu_font,
+            // kde-more.md K184: Breeze's menu section takes the bold font's
+            // `QFontMetrics::height()`
+            font_height_px(
+                laid_face(ui_face, system.and_then(|s| s.menu_font.as_ref())),
+                menu_font.size_px,
+            ),
             &layout,
             icon_size(|s| s.small, MENU_ICON_SIZE),
             ctx.direction,
@@ -5537,12 +5577,28 @@ fn font_height_px(face: FaceLineMetrics, px: f32) -> f32 {
     (round(ascent) + round(descent)) as f32
 }
 
+/// `line` rounded up to an even number of logical pixels: the height Qt
+/// gives a push button's text (kde-more.md K180). Breeze's
+/// `pushButtonSizeFromContents` measures the text with
+/// `QFontMetrics::size(… | Qt::AlignCenter, …)`, which is `boundingRect` on
+/// the empty rectangle at 0: `qt_format_text` centres the text on it, from
+/// -h/2 to +h/2, and `boundingRect` returns the whole pixels that hold it,
+/// 2 x ceil(h / 2), the text line rounded up to even (breezestyle.cpp at
+/// breeze v6.8.4; qfontmetrics.cpp, qpainter.cpp at qtbase v6.12.1;
+/// measured, `kde-measure/design-run-5/`).
+fn even_up(line: f32) -> f32 {
+    2.0 * (line / 2.0).ceil()
+}
+
 /// The line metrics of the system's font `os` where it gives them, else
 /// `preset`'s, the preset's own face's (limits.md, the text line); metrics
-/// of 0 units per em are not taken.
+/// of 0 units per em, or whose ascent and descent sum to 0 or less, are not
+/// taken.
 fn face_of(os: Option<&OsFont>, preset: FaceLineMetrics) -> FaceLineMetrics {
     os.and_then(|font| font.line_metrics)
-        .filter(|metrics| metrics.units_per_em > 0)
+        .filter(|metrics| {
+            metrics.units_per_em > 0 && metrics.ascent.saturating_add(metrics.descent) > 0
+        })
         .unwrap_or(preset)
 }
 
@@ -5590,14 +5646,23 @@ fn font(
     font
 }
 
+/// The face of a widget's font: of the system's font `os` for the widget
+/// where it names a family (the preset's UI face where `os` gives no
+/// metrics, [`face_of`]), else `base_face`, the UI font's.
+fn laid_face(base_face: FaceLineMetrics, os: Option<&OsFont>) -> FaceLineMetrics {
+    match os {
+        Some(os) if os.family.is_some() => face_of(Some(os), FONT_FACE),
+        _ => base_face,
+    }
+}
+
 /// A widget's font as 0.7.2 resolves it: the system's font `os` for the
 /// widget laid over the UI font `base` field by field, its family, size,
 /// weight and style where `os` gives them (0.7.2's `kde/fonts.rs`,
 /// `populate_fonts`; a widget font's unstated fields are `defaults.font`'s,
 /// `resolve_font_inheritance`); the size converted in `units`. Its line is
-/// the text line at its size of `os`'s face where `os` names a family (the
-/// preset's UI face where `os` gives no metrics, [`face_of`]), else of
-/// `base_face`, `base`'s.
+/// the text line at its size of its face ([`laid_face`]), `base_face`
+/// being `base`'s.
 fn laid_over(
     base: &TextStyle,
     base_face: FaceLineMetrics,
@@ -5608,11 +5673,7 @@ fn laid_over(
     let Some(os) = os else {
         return font;
     };
-    let face = if os.family.is_some() {
-        face_of(Some(os), FONT_FACE)
-    } else {
-        base_face
-    };
+    let face = laid_face(base_face, Some(os));
     if let Some(family) = &os.family {
         font.family = family.clone();
     }
@@ -6042,8 +6103,11 @@ fn button(
     // button's label is ButtonText in every state; `default_button_text_color`: platform-facts.md
     // (§2.3), `[Colors:Button]` ForegroundNormal; each stated for its state (spec §2, `from_state`).
     // Pressed, the same: platform-facts.md (§2.3) `active_text_color`, a non-flat button's label
-    // is ButtonText in every state (breezestyle.cpp:5350-5362 at breeze f0b1d75).
-    let label = RuleBuilder::new(label(&typography.body, Some(c.button_foreground)))
+    // is ButtonText in every state (breezestyle.cpp:5350-5362 at breeze f0b1d75). Its line:
+    // kde-more.md K180, the text line rounded up to even ([`even_up`]).
+    let mut text = label(&typography.body, Some(c.button_foreground));
+    text.line_height = even_up(text.line_height);
+    let label = RuleBuilder::new(text)
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -6196,13 +6260,27 @@ fn check_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle, 
         .build()
 }
 
+/// The box of a whole check box or radio button: its indicator and label
+/// inside [`CHECKBOX_PADDING`] on the physical sides of `direction`, at
+/// least [`CHECKBOX_MIN_SIZE`] square (kde-more.md K183).
+fn check_container(direction: Direction) -> RuleSet<PartStyle, PartProp> {
+    RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::Padding(physical_edges(CHECKBOX_PADDING, direction)),
+            PartProp::MinSize([Some(CHECKBOX_MIN_SIZE); 2]),
+        ])
+        .build()
+}
+
 /// The check box: [`indicator`] with corners of [`CHECKBOX_RADIUS`], a check
-/// mark of [`CHECK_MARK_SIZE`] in the view's text colour, [`check_label`].
+/// mark of [`CHECK_MARK_SIZE`] in the view's text colour, [`check_label`],
+/// both in [`check_container`].
 fn checkbox(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    direction: Direction,
     motion: Motion,
 ) -> CheckboxWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
@@ -6281,6 +6359,7 @@ fn checkbox(
         indicator,
         checkmark,
         check_label(c, typography),
+        check_container(direction),
         CHECKBOX_LABEL_GAP,
         // `checkbox.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44: 1.0, a disabled
         // check box is drawn in the Disabled group's colours, not faded (breezehelper.cpp
@@ -6290,12 +6369,14 @@ fn checkbox(
 }
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot
-/// in the view's text colour (`checkbox.indicator_color`), [`check_label`].
+/// in the view's text colour (`checkbox.indicator_color`), [`check_label`],
+/// both in [`check_container`].
 fn radio(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    direction: Direction,
     motion: Motion,
 ) -> RadioWidget {
     // `checkbox.indicator_color`: platform-facts.md (§2.5), palette.text(), `[Colors:View]`
@@ -6363,6 +6444,7 @@ fn radio(
         indicator,
         dot,
         check_label(c, typography),
+        check_container(direction),
         CHECKBOX_LABEL_GAP,
         // `radio.disabled_opacity`: platform-facts.md (§2.1.6), kde.md D44: 1.0, a disabled radio
         // button is drawn in the Disabled group's colours, not faded (breezehelper.cpp
@@ -7507,12 +7589,18 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
 /// (K42); separators in `separatorColor()` with Breeze's room round them
 /// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
 /// radio button in its column (K40, K41); a submenu overlaps its menu (K84,
-/// K85); a section's text is bold at 0.7 (K89). Items change at once (kde-more.md K51). The
+/// K85); a section's text is bold at 0.7 (K89), laid at `section_line`, the
+/// menu font's height (K184). Items change at once (kde-more.md K51). The
 /// item's padding is on the physical sides of `direction`.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the section's line is the menu font's height, which the font's style does not hold"
+)]
 fn menu(
     c: &SchemeColors,
     roles: &ColorRoles,
     font: &TextStyle,
+    section_line: f32,
     layout: &LayoutMetrics,
     icon_size: f32,
     direction: Direction,
@@ -7539,9 +7627,9 @@ fn menu(
             PartProp::MinSize([None, Some(MENU_ROW_MIN_HEIGHT)]),
             PartProp::Padding(physical_edges(
                 Edges::new(
-                    MENU_ITEM_PADDING_VERTICAL,
+                    MENU_ITEM_PADDING_TOP,
                     MENU_ITEM_PADDING_RIGHT,
-                    MENU_ITEM_PADDING_VERTICAL,
+                    MENU_ITEM_PADDING_BOTTOM,
                     MENU_ITEM_PADDING_LEFT,
                 ),
                 direction,
@@ -7659,7 +7747,8 @@ fn menu(
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
     );
     section_label.weight = MENU_SECTION_WEIGHT;
-    section_label.stated |= TextStated::WEIGHT;
+    section_label.line_height = section_line;
+    section_label.stated |= TextStated::WEIGHT | TextStated::LINE_HEIGHT;
     menu.section_label = section_label;
     menu
 }
@@ -7730,8 +7819,15 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
 /// selected one in its own fill, outlined and rounded; the UI font in the
 /// window text (0.7.2: `tab.font` is `defaults.font` where unstated); the
 /// selected tab's indicator in the selection colour, of an exact thickness,
-/// along the top edge.
-fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, motion: Motion) -> TabWidget {
+/// along the top edge. The label is laid at `line_height`, the UI font's
+/// height (kde-more.md K182).
+fn tab(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    line_height: f32,
+    motion: Motion,
+) -> TabWidget {
     // `tab.bar_background`: platform-facts.md (§2.11), ← `defaults.background_color`
     let bar = RuleBuilder::new(PartStyle::default())
         .base(roles.window.background.map(fill))
@@ -7789,8 +7885,13 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, motion: Mo
             ],
         )
         .build();
-    // `tab.font.color`: platform-facts.md (§2.11), ← `defaults.font.color`, WindowText.
-    let label = RuleBuilder::new(label(&typography.body, roles.window.foreground))
+    // `tab.font.color`: platform-facts.md (§2.11), ← `defaults.font.color`, WindowText. Its line:
+    // kde-more.md K182, the font height, as `QTabBar::tabSizeHint` takes `QFontMetrics::height()`
+    // (qtabbar.cpp at qtbase v6.12.1; measured, `kde-measure/design-run-5/`: a tab 32 at 13.5 pt,
+    // where the text line + 8 is 33).
+    let mut text = label(&typography.body, roles.window.foreground);
+    text.line_height = line_height;
+    let label = RuleBuilder::new(text)
         // `tab.font.color` pressed: platform-facts.md (§2.11), the label as at rest:
         // drawTabBarTabLabelControl letters the widget's foreground role, WindowText
         // (breezestyle.cpp:7073-7079 at breeze f0b1d75).
