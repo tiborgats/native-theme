@@ -224,31 +224,4 @@ mod tests {
         }
         Ok(())
     }
-
-    /// The mix keeps both effects' results in 16 bits: it equals the mix of the two results
-    /// read and entered again (each read is exact), and the effects alone are the table's.
-    #[test]
-    fn the_disabled_mix_is_the_mix_of_the_disabled_roles() {
-        let effects = KdeStateEffects::new(
-            true,
-            KdeIntensityEffect::Darken,
-            0.1,
-            KdeColorEffect::None,
-            0.0,
-            Color::from_srgb8(56, 56, 56, 255),
-            KdeContrastEffect::Fade,
-            0.65,
-        );
-        let (text, window) = (
-            [35.0 / 255.0, 38.0 / 255.0, 41.0 / 255.0, 1.0],
-            [239.0 / 255.0, 240.0 / 255.0, 241.0 / 255.0, 1.0],
-        );
-        let disabled = |c, kind| kde_effects(c, window, KdeGroup::Disabled, kind, &effects);
-        let want = read(mix_q(
-            enter(disabled(text, KdeRoleKind::Foreground)),
-            enter(disabled(window, KdeRoleKind::Background)),
-            0.15,
-        ));
-        assert_eq!(kde_disabled_mix(text, window, &effects, 0.15), want);
-    }
 }

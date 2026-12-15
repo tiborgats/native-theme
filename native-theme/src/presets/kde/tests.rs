@@ -1893,9 +1893,10 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
 /// (KDE's `AnimationDurationFactor`) at 0, sets the dialog's entrance to
 /// `DialogEntranceStyle::None` (spec §6, resolution step 2); Kirigami's
 /// `FadeRise` stays under full motion, under a scale above 0 and under
-/// `MotionPreference::Reduced`, for which KDE states no policy. The one
-/// motion token the preset states, `fast`, Breeze's 100 ms, takes 0 ms
-/// without motion and is scaled by the animation scale.
+/// `MotionPreference::Reduced`, for which KDE states no policy. The two
+/// motion tokens the preset states, `fast`, Breeze's 100 ms, and `standard`,
+/// Kirigami's 200 ms, take 0 ms without motion and are scaled by the
+/// animation scale.
 #[test]
 fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
     let fast = |duration_ms: u32| MotionTokens {
