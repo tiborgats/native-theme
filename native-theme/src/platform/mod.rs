@@ -2,13 +2,17 @@
 //! `v0.8.0-rc1` (`native-theme/src/platform/` at 78ee0efd) with their vector
 //! tables in `tests/vectors/`. `kde_shade`, `kirigami_lerp`, the KDE colour
 //! functions `kcu_mix`, `kcu_tint`, `kcu_overlay` and `kde_selection_inactive`,
+//! KColorScheme's state effects `kde_effects`,
 //! with their shared arithmetic in `kde_color_common`, and Plasma's accent
 //! derivation `kde_accent` were written in a clean room, from behavioural
 //! descriptions and the vector tables alone (the plan's D10). No line of
 //! KDE's or Qt's code is in them. Of rc1's `kde_accent.rs` the `[WM]`
 //! function `kde_accent_wm` and its table are not taken: `kde-breeze` runs
 //! neither the tint nor the accent-coloured title bar, the only steps that
-//! change `[WM]`. The tables were
+//! change `[WM]`. `kde_effects` is carried with three changes: it reads
+//! the reader's `KdeStateEffects` (whose `enabled` is the inactive group's
+//! switch), its result stays in Qt's storage for `kde_disabled_mix`, and
+//! its group is an enum of its own. The tables were
 //! generated on that branch by `tools/kde-vectors` from the sources their
 //! headers name; the generator is not on this branch. `kcu_mix_of_mix.tsv`
 //! was generated on this branch, by the harness its header names.
@@ -55,6 +59,7 @@ pub(crate) mod kde_accent;
     reason = "carried as the clean room wrote it; `shade_q` serves `kcu_shade`, which is not taken"
 )]
 mod kde_color_common;
+pub(crate) mod kde_effects;
 pub(crate) mod kde_selection_inactive;
 pub(crate) mod kde_shade;
 pub(crate) mod kirigami_lerp;

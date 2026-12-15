@@ -809,25 +809,9 @@ impl<'a> FreedesktopLoader<'a> {
     }
 
     /// The [scheme colours](Self::scheme_colors) to write into an icon the
-    /// loader finds when it searches `theme`: none unless `theme` follows
-    /// the colour scheme (its `index.theme` sets `FollowsColorScheme`). KDE's
-    /// icon loader rewrites an SVG's sheet only where the icon theme it was
-    /// made for follows it (KIconThemes v6.33.0 `src/kiconloader.cpp`,
-    /// `KIconLoaderPrivate::createIconImage`), and that theme is the root of
-    /// its theme tree, the user's icon theme (`KIconLoader::theme`,
-    /// `KIconLoaderPrivate::initIconThemes`), whichever theme of its
-    /// `Inherits=` chain the icon is found in.
-    #[allow(unused_variables)]
+    /// loader finds when it searches `theme` ([`scheme_colors_in`]).
     fn colors_in(&self, theme: Option<&str>) -> Option<IconColors> {
-        #[cfg(all(target_os = "linux", feature = "system-icons"))]
-        {
-            self.scheme_colors
-                .filter(|_| theme.is_some_and(crate::freedesktop::follows_color_scheme))
-        }
-        #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
-        {
-            None
-        }
+        scheme_colors_in(self.scheme_colors, theme)
     }
 
     /// The icon the loader finds in `theme` and the themes it inherits from,
@@ -1000,16 +984,61 @@ impl<'a> FreedesktopLoader<'a> {
     ///
     /// Requires the `system-icons` feature, and Linux; `None` otherwise.
     #[must_use]
-    #[allow(unused_variables)]
     pub fn load_indicator(theme: Option<&str>) -> Option<AnimatedIcon> {
+        Self::load_indicator_with_scheme(theme, None)
+    }
+
+    /// [`Self::load_indicator`], with `scheme_colors` written into the
+    /// spinner's `current-color-scheme` style sheet where they are `Some` and
+    /// the theme searched follows the colour scheme, as
+    /// [`Self::scheme_colors`] writes them into an icon: into every frame of
+    /// a sprite sheet, and into a turned icon. The frames, their time and the
+    /// turn stay. With `None` this is [`Self::load_indicator`].
+    ///
+    /// Requires the `system-icons` feature, and Linux; `None` otherwise.
+    #[must_use]
+    #[allow(unused_variables)]
+    pub fn load_indicator_with_scheme(
+        theme: Option<&str>,
+        scheme_colors: Option<IconColors>,
+    ) -> Option<AnimatedIcon> {
         #[cfg(all(target_os = "linux", feature = "system-icons"))]
         {
-            crate::freedesktop::load_freedesktop_spinner(theme)
+            let theme: Cow<'_, str> = match theme {
+                Some(theme) => Cow::Borrowed(theme),
+                None => Cow::Owned(system_icon_theme().ok()?),
+            };
+            let colors = scheme_colors_in(scheme_colors, Some(&theme));
+            let icon = crate::freedesktop::load_freedesktop_spinner(Some(&theme))?;
+            Some(match colors {
+                Some(colors) => icon.map_icons(|data| in_scheme_colors(data, Some(&colors))),
+                None => icon,
+            })
         }
         #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
         {
             None
         }
+    }
+}
+
+/// `colors` where the icon theme searched, `theme`, follows the colour
+/// scheme (its `index.theme` sets `FollowsColorScheme`); else `None`. KDE's
+/// icon loader rewrites an SVG's sheet only where the icon theme it was
+/// made for follows it (KIconThemes v6.33.0 `src/kiconloader.cpp`,
+/// `KIconLoaderPrivate::createIconImage`), and that theme is the root of
+/// its theme tree, the user's icon theme (`KIconLoader::theme`,
+/// `KIconLoaderPrivate::initIconThemes`), whichever theme of its
+/// `Inherits=` chain the icon is found in.
+#[allow(unused_variables)]
+fn scheme_colors_in(colors: Option<IconColors>, theme: Option<&str>) -> Option<IconColors> {
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    {
+        colors.filter(|_| theme.is_some_and(crate::freedesktop::follows_color_scheme))
+    }
+    #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+    {
+        None
     }
 }
 
@@ -1339,8 +1368,27 @@ pub fn load_icon<'a>(id: impl Into<IconId<'a>>, set: IconSet) -> Option<IconData
 /// Each set needs its loader's feature (see the loaders); `None` without it.
 #[must_use]
 pub fn load_icon_indicator(set: IconSet, theme: Option<&str>) -> Option<AnimatedIcon> {
+    load_icon_indicator_with_scheme(set, theme, None)
+}
+
+/// [`load_icon_indicator`], with `scheme_colors` written into a freedesktop
+/// spinner's `current-color-scheme` style sheet where they are `Some`
+/// ([`FreedesktopLoader::load_indicator_with_scheme`]): Breeze's spinner in
+/// the user's colour scheme, as KDE's own icon loader draws it, where the
+/// icon theme searched follows the colour scheme. Give
+/// [`IconColors::from_theme`] of the theme the spinner is drawn in. The other
+/// sets do not use `scheme_colors`; with `None` this is
+/// [`load_icon_indicator`].
+#[must_use]
+pub fn load_icon_indicator_with_scheme(
+    set: IconSet,
+    icon_theme: Option<&str>,
+    scheme_colors: Option<IconColors>,
+) -> Option<AnimatedIcon> {
     match set {
-        IconSet::Freedesktop => FreedesktopLoader::load_indicator(theme),
+        IconSet::Freedesktop => {
+            FreedesktopLoader::load_indicator_with_scheme(icon_theme, scheme_colors)
+        }
         IconSet::Material => MaterialLoader::load_indicator(),
         IconSet::Lucide => LucideLoader::load_indicator(),
         IconSet::SfSymbols | IconSet::SegoeFluent => None,
@@ -1921,6 +1969,45 @@ pub fn is_freedesktop_theme_available(theme: &str) -> bool {
     {
         let _ = theme;
         false
+    }
+}
+
+/// What [`freedesktop_theme_stamp`] reads of an icon theme's files on disk.
+/// Two are equal where none of those files was added, removed or changed
+/// between them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct IconThemeStamp {
+    files: Vec<(std::path::PathBuf, Option<std::time::SystemTime>)>,
+}
+
+/// The modification times of the `index.theme` and the `icon-theme.cache`
+/// of the icon theme `theme` (the system's where `None`) and of every theme
+/// it inherits from, in each base directory that has one, as they are on
+/// disk now. Two stamps are equal where no such file was added, removed or
+/// changed between them. Empty where the theme is not installed, and on
+/// every platform without freedesktop themes.
+///
+/// For a connector that keeps the icons it loaded: where the stamp differs
+/// from the one of its load, it loads them again. The themes inherited from
+/// are the ones the freedesktop lookup keeps for the process (see
+/// [`FreedesktopLoader`]), and so are the installed themes, their icons
+/// and whether a theme follows the colour scheme: a load after a changed
+/// stamp sees the new bytes of an icon file the lookup already knows, not an
+/// icon added or removed, a changed `Inherits=` or `FollowsColorScheme`.
+///
+/// Requires the `system-icons` feature, and Linux; empty otherwise.
+#[must_use]
+#[allow(unused_variables)]
+pub fn freedesktop_theme_stamp(theme: Option<&str>) -> IconThemeStamp {
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    {
+        IconThemeStamp {
+            files: crate::freedesktop::theme_files(theme),
+        }
+    }
+    #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+    {
+        IconThemeStamp::default()
     }
 }
 
@@ -2516,6 +2603,180 @@ mod icon_colors_tests {
                 ))
             );
         }
+        Ok(())
+    }
+
+    /// A loading indicator in Breeze's form, a sheet of two frames that
+    /// carries the `current-color-scheme` sheet.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    const SCHEMED_SHEET: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 44">
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style>
+  <rect style="fill:currentColor" class="ColorScheme-Text" width="22" height="44"/>
+</svg>"#;
+
+    /// [`SCHEMED_SHEET`] as one frame, which the loader turns.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    const SCHEMED_SINGLE: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22">
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style>
+  <rect style="fill:currentColor" class="ColorScheme-Text" width="22" height="22"/>
+</svg>"#;
+
+    /// Writes the fixture's indicator themes into `icons`: `sheet`
+    /// ([`SCHEMED_SHEET`]) and `single` ([`SCHEMED_SINGLE`]), each with
+    /// `FollowsColorScheme=true`, and `plain` ([`SCHEMED_SHEET`], no such key).
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    fn write_indicator_themes(icons: &std::path::Path) -> std::io::Result<()> {
+        for (name, lines, svg) in [
+            ("sheet", "FollowsColorScheme=true\n", SCHEMED_SHEET),
+            ("single", "FollowsColorScheme=true\n", SCHEMED_SINGLE),
+            ("plain", "", SCHEMED_SHEET),
+        ] {
+            native_theme_test_fixtures::write_indicator_theme(icons, name, svg)?;
+            let index = icons.join(name).join("index.theme");
+            let text = std::fs::read_to_string(&index)?;
+            std::fs::write(
+                &index,
+                text.replacen("[Icon Theme]\n", &format!("[Icon Theme]\n{lines}"), 1),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The SVG of each picture of `icon`: its frames, or its one icon.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    fn pictures(icon: Option<&AnimatedIcon>) -> Vec<String> {
+        match icon {
+            Some(AnimatedIcon::Frames(data)) => data
+                .frames()
+                .iter()
+                .map(|frame| svg_text(Some(frame.clone())))
+                .collect(),
+            Some(AnimatedIcon::Transform(data)) => vec![svg_text(Some(data.icon().clone()))],
+            None => panic!("no indicator"),
+        }
+    }
+
+    /// The indicator takes the scheme colours in every frame, and a turned
+    /// one in its icon, where the theme searched follows the colour scheme;
+    /// its frames, their time and its turn stay. Without them, or in a theme
+    /// that does not follow it, it is [`FreedesktopLoader::load_indicator`]'s.
+    /// The system icon theme of the child is `sheet`.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn the_indicator_takes_the_scheme_colours() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "icons::icon_colors_tests::the_indicator_takes_the_scheme_colours";
+        if !native_theme_test_fixtures::in_child() {
+            let child = native_theme_test_fixtures::Child::kde("sheet");
+            native_theme_test_fixtures::run(NAME, child, write_indicator_themes)?;
+            return Ok(());
+        }
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&crate::ThemeContext::dark());
+        let colors = IconColors::from_theme(&theme);
+        for (theme, frames) in [("sheet", 2), ("single", 1)] {
+            let bare = FreedesktopLoader::load_indicator(Some(theme));
+            let schemed = FreedesktopLoader::load_indicator_with_scheme(Some(theme), Some(colors));
+            let want = pictures(bare.as_ref())
+                .iter()
+                .map(|picture| written(&colors, picture).ok_or("the fixture has the sheet"))
+                .collect::<Result<Vec<_>, _>>()?;
+            assert_eq!(want.len(), frames, "{theme}");
+            assert_ne!(want, pictures(bare.as_ref()), "{theme}");
+            assert_eq!(pictures(schemed.as_ref()), want, "{theme}");
+            assert_eq!(
+                schemed.as_ref().map(AnimatedIcon::frame_duration_ms),
+                bare.as_ref().map(AnimatedIcon::frame_duration_ms),
+                "{theme}"
+            );
+            assert_eq!(
+                schemed.as_ref().map(|icon| icon.animation().copied()),
+                bare.as_ref().map(|icon| icon.animation().copied()),
+                "{theme}"
+            );
+            assert_eq!(
+                load_icon_indicator_with_scheme(IconSet::Freedesktop, Some(theme), Some(colors)),
+                schemed,
+                "{theme}"
+            );
+            assert_eq!(
+                FreedesktopLoader::load_indicator_with_scheme(Some(theme), None),
+                bare,
+                "{theme}"
+            );
+        }
+        assert_eq!(
+            FreedesktopLoader::load_indicator_with_scheme(Some("plain"), Some(colors)),
+            FreedesktopLoader::load_indicator(Some("plain"))
+        );
+        assert_eq!(
+            FreedesktopLoader::load_indicator_with_scheme(None, Some(colors)),
+            FreedesktopLoader::load_indicator_with_scheme(Some("sheet"), Some(colors))
+        );
+        for set in [IconSet::Material, IconSet::Lucide, IconSet::SfSymbols] {
+            assert_eq!(
+                load_icon_indicator_with_scheme(set, Some("sheet"), Some(colors)),
+                load_icon_indicator(set, Some("sheet")),
+                "{set:?}"
+            );
+        }
+        Ok(())
+    }
+
+    /// The stamp of a theme changes where the `index.theme` or the
+    /// `icon-theme.cache` of the theme or of a theme it inherits from is
+    /// changed, added or removed, and only then; a theme not installed has
+    /// the empty one. The system icon theme of the child is `child`, which
+    /// inherits from `parent`.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn the_theme_stamp_follows_the_theme_s_files() -> Result<(), Box<dyn std::error::Error>> {
+        use std::time::{Duration, UNIX_EPOCH};
+
+        const NAME: &str = "icons::icon_colors_tests::the_theme_stamp_follows_the_theme_s_files";
+        if !native_theme_test_fixtures::in_child() {
+            let child = native_theme_test_fixtures::Child::kde("child");
+            native_theme_test_fixtures::run(NAME, child, |icons| {
+                for name in ["child", "parent", "lone"] {
+                    native_theme_test_fixtures::write_scalable_theme(icons, name, &[])?;
+                }
+                let index = icons.join("child/index.theme");
+                let text = std::fs::read_to_string(&index)?;
+                std::fs::write(
+                    &index,
+                    text.replacen("[Icon Theme]\n", "[Icon Theme]\nInherits=parent\n", 1),
+                )
+            })?;
+            return Ok(());
+        }
+        let icons = native_theme_test_fixtures::icons_dir().ok_or("the icons dir")?;
+        let touch = |path: std::path::PathBuf, secs: u64| -> std::io::Result<()> {
+            std::fs::File::options()
+                .write(true)
+                .open(path)?
+                .set_modified(UNIX_EPOCH + Duration::from_secs(secs))
+        };
+        touch(icons.join("parent/index.theme"), 1_000)?;
+        let first = freedesktop_theme_stamp(Some("child"));
+        let lone = freedesktop_theme_stamp(Some("lone"));
+        assert_ne!(first, IconThemeStamp::default());
+        assert_ne!(first, lone);
+        assert_eq!(freedesktop_theme_stamp(Some("child")), first);
+        assert_eq!(freedesktop_theme_stamp(None), first);
+        assert_eq!(
+            freedesktop_theme_stamp(Some("absent")),
+            IconThemeStamp::default()
+        );
+
+        touch(icons.join("parent/index.theme"), 2_000)?;
+        let touched = freedesktop_theme_stamp(Some("child"));
+        assert_ne!(touched, first);
+        assert_eq!(freedesktop_theme_stamp(Some("lone")), lone);
+
+        let cache = icons.join("child/icon-theme.cache");
+        std::fs::write(&cache, [0_u8; 4])?;
+        let cached = freedesktop_theme_stamp(Some("child"));
+        assert_ne!(cached, touched);
+        std::fs::remove_file(&cache)?;
+        assert_eq!(freedesktop_theme_stamp(Some("child")), touched);
         Ok(())
     }
 }

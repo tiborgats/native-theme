@@ -11,6 +11,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::SystemTime;
 
 use crate::IconData;
 use crate::animated::{AnimatedIcon, TransformAnimation};
@@ -143,6 +144,44 @@ pub(crate) fn follows_color_scheme(theme: &str) -> bool {
         known.insert(theme.to_string(), follows);
     }
     follows
+}
+
+/// The files of a theme directory whose change [`theme_files_in`] reports:
+/// the theme's index and the cache `gtk-update-icon-cache` writes.
+const THEME_FILES: [&str; 2] = ["index.theme", "icon-theme.cache"];
+
+/// The [`THEME_FILES`] of each theme of `chain` in each of `bases`, in
+/// that order, that are there now, each with its modification time (`None`
+/// where the file system gives none).
+fn theme_files_in(chain: &[String], bases: &[PathBuf]) -> Vec<(PathBuf, Option<SystemTime>)> {
+    chain
+        .iter()
+        .flat_map(|theme| bases.iter().map(move |base| base.join(theme)))
+        .flat_map(|dir| THEME_FILES.iter().map(move |file| dir.join(file)))
+        .filter_map(|path| {
+            let modified = std::fs::metadata(&path).ok()?.modified().ok();
+            Some((path, modified))
+        })
+        .collect()
+}
+
+/// [`theme_files_in`] for the [`cached_theme_chain`] of `theme`, the
+/// system's icon theme where `None`, in [`icon_base_dirs`]; empty where
+/// that theme is not installed or cannot be detected.
+pub(crate) fn theme_files(theme: Option<&str>) -> Vec<(PathBuf, Option<SystemTime>)> {
+    let detected;
+    let theme: &str = match theme {
+        Some(theme) => theme,
+        None => match crate::system_icon_theme() {
+            Ok(name) => {
+                detected = name;
+                &detected
+            }
+            Err(_) => return Vec::new(),
+        },
+    };
+    cached_theme_chain(theme)
+        .map_or_else(Vec::new, |chain| theme_files_in(&chain, icon_base_dirs()))
 }
 
 /// Whether `path` lies inside `theme`'s own directory under one of

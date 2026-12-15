@@ -349,6 +349,22 @@ impl AnimatedIcon {
             AnimatedIcon::Frames(_) => None,
         }
     }
+
+    /// The animation with `f` run on each of its pictures: every frame, in
+    /// order, or the icon it transforms; its timing and transform stay.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    pub(crate) fn map_icons(self, mut f: impl FnMut(IconData) -> IconData) -> Self {
+        match self {
+            AnimatedIcon::Frames(data) => AnimatedIcon::Frames(FramesData {
+                frames: FrameList(data.frames.0.into_iter().map(&mut f).collect()),
+                frame_duration_ms: data.frame_duration_ms,
+            }),
+            AnimatedIcon::Transform(data) => AnimatedIcon::Transform(TransformData {
+                icon: f(data.icon),
+                animation: data.animation,
+            }),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -1,7 +1,9 @@
 use super::*;
 
+use crate::platform::kde_effects::{KdeGroup, kde_disabled_mix, kde_effects};
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, Contrast, ListQuery, MotionPreference, StyleQuery};
+use crate::reader::{KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeStateEffects};
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
 use crate::style::PartStated;
 
@@ -318,6 +320,59 @@ fn the_icon_theme_is_dropped_with_its_sizes_where_the_system_was_in_the_other_sc
     assert_eq!(other.icons, light.icons);
 }
 
+/// A push button's and a combo box's focus band is the theme's ring with its inner edge on the
+/// visible box, offset 0, rounded by `Frame_FrameRadius` 5, the outer edge concentric: both are
+/// in `drawFocusFrame`'s branch that insets the widget's rectangle by 1, the box
+/// `renderButtonFrame` draws inside `PenWidth::Shadow` 1.001 (kde-more.md K139; breezestyle.cpp
+/// `Style::drawFocusFrame`, `drawComboBoxComplexControl`, breezehelper.cpp
+/// `Helper::renderButtonFrame`, breezemetrics.h at breeze v6.8.4).
+#[test]
+fn a_push_button_s_focus_band_has_corners_of_5() {
+    for theme in both_schemes() {
+        for state in [WidgetState::NONE, WidgetState::FOCUS_VISIBLE] {
+            let body = theme.button.body(ButtonQuery::new(state));
+            let field = theme.combo_box.field(state);
+            for (part, focus) in [
+                ("button.body", body.focus),
+                ("combo_box.field", field.focus),
+            ] {
+                let focus = focus.as_deref().ok_or("no focus").map_err(|e| e.to_owned());
+                assert_eq!(
+                    focus.map(|f| (f.corners, f.offset, f.stroke.clone(), f.trigger)),
+                    Ok((
+                        Some(Corners::uniform(5.0)),
+                        0.0,
+                        theme.focus_ring.stroke.clone(),
+                        theme.focus_ring.trigger,
+                    )),
+                    "{part} {state:?}"
+                );
+            }
+        }
+    }
+}
+
+/// A push button's icon is the small icon size, the system's where it states one
+/// (kstyle.cpp `KStyle::pixelMetric` `PM_ButtonIconSize` at frameworkintegration v6.33.0).
+#[test]
+fn a_push_button_s_icon_is_the_small_icon_size() {
+    for theme in both_schemes() {
+        let icon = theme.button.icon(ButtonQuery::new(WidgetState::NONE));
+        assert_eq!(icon.size, ICON_SMALL);
+        assert_eq!(Some(icon.size), theme.icons.sizes.small);
+    }
+    let theme = light_with(SystemOverrides {
+        scheme: Some(Scheme::Light),
+        icon_theme: Some(Arc::from("Papirus")),
+        icon_sizes: Some(IconSizes::new(None, Some(22.0), None, None, None)),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(
+        theme.button.icon(ButtonQuery::new(WidgetState::NONE)).size,
+        22.0
+    );
+}
+
 #[test]
 fn a_caret_without_blink_keeps_the_preset_s_visible_half() {
     let theme = light_with(SystemOverrides {
@@ -400,12 +455,18 @@ fn a_selected_row_has_no_hover_outline() {
         let hovered_selected = theme
             .list
             .highlight(ListQuery::new(selected.union(WidgetState::HOVER)));
-        assert_eq!(
-            hovered_selected.stroke,
-            theme.list.highlight(ListQuery::new(selected)).stroke,
-            "{:?}",
-            theme.context.scheme
-        );
+        // kde.md D38: a selected row's outline is its own fill's colour, hovered or not.
+        for row in [
+            &hovered_selected,
+            &theme.list.highlight(ListQuery::new(selected)),
+        ] {
+            assert_eq!(
+                outline_color(&row.stroke).map(Paint::Solid),
+                Some(row.fill.clone()),
+                "{:?}",
+                theme.context.scheme
+            );
+        }
         assert_eq!(
             hovered_selected.fill,
             Paint::Solid(lighter(
@@ -550,28 +611,30 @@ fn asked_about_disabled_the_disabled_checked_indicators_state_their_frame() {
         );
         assert!(track.from_state.contains(PartStated::STROKE), "{scheme:?}");
         assert_eq!(track, theme.switch.track(disabled_checked), "{scheme:?}");
-        // The switch's thumb: its outline comes from the `CHECKED` rule, which does not require
-        // `DISABLED`, so asked about it the outline is not the theme's for that state; the
-        // `DISABLED` rule's fill is.
+        // The switch's thumb: the `DISABLED` rule, after the `CHECKED` one, states its fill and
+        // the Disabled group's outline (kde.md D40), so asked about it both are the theme's for
+        // that state.
         let thumb = theme.switch.thumb(asking);
-        assert!(
-            theme
-                .switch
-                .thumb(disabled_checked)
-                .from_state
-                .contains(PartStated::STROKE),
+        assert!(thumb.from_state.contains(PartStated::STROKE), "{scheme:?}");
+        assert!(thumb.from_state.contains(PartStated::FILL), "{scheme:?}");
+        assert_eq!(
+            outline_color(&thumb.stroke),
+            Some(c.switch_disabled_frame),
             "{scheme:?}"
         );
-        assert!(!thumb.from_state.contains(PartStated::STROKE), "{scheme:?}");
-        assert!(thumb.from_state.contains(PartStated::FILL), "{scheme:?}");
         // The disabled indicators, asked with the flag alone: the `DISABLED` rule states the fill
-        // alone, so only the asking query reaches the frame.
+        // and the Disabled group's frame (kde.md B14).
         for (part, alone) in [
             ("checkbox", theme.checkbox.indicator(disabled)),
             ("radio", theme.radio.indicator(disabled)),
         ] {
             assert!(
-                !alone.from_state.contains(PartStated::STROKE),
+                alone.from_state.contains(PartStated::STROKE),
+                "{scheme:?} {part}"
+            );
+            assert_eq!(
+                outline_color(&alone.stroke),
+                Some(c.disabled_frame),
                 "{scheme:?} {part}"
             );
             assert!(
@@ -797,7 +860,14 @@ fn a_hovered_row_without_the_focus_is_over_the_hovered_row_and_under_the_selecti
             let selected = row(WidgetState::SELECTED);
             let both = row(UNFOCUSED_HOVER.union(WidgetState::SELECTED));
             assert_ne!(both.fill, unfocused.fill, "{scheme:?} {alternate}");
-            assert_eq!(both.stroke, selected.stroke, "{scheme:?} {alternate}");
+            // kde.md D38: the selected row's outline is its own fill's colour.
+            for row in [&selected, &both] {
+                assert_eq!(
+                    outline_color(&row.stroke).map(Paint::Solid),
+                    Some(row.fill.clone()),
+                    "{scheme:?} {alternate}"
+                );
+            }
         }
     }
 }
@@ -857,7 +927,8 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
 
 /// `L4`, a row's own box: the highlight's radius,
 /// `docs/issues/0004_kde-leftovers-rationale.md` (E5, L4): "Breeze rounds a
-/// list's highlight 4.5 and draws a table's square", so a highlight at rest,
+/// list's highlight 4.5 and draws a table's square", 4.5 being the pen's
+/// centre line, so 5 as the outline's radius (kde.md B11), so a highlight at rest,
 /// an alternate row's too, states no corners; the highlight's margins as
 /// before (`list.border.padding`, platform-facts.md (§2.15)), and a table's
 /// none, its highlight covering the whole cell (spec §5, "The list's `row`
@@ -865,7 +936,7 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
 /// keeps the stripe and states neither margins nor corners nor the hover and
 /// selection fills (spec §5, "The list's `row` and `highlight`").
 #[test]
-fn a_row_s_highlight_is_rounded_4_5_and_a_table_row_is_square() {
+fn a_row_s_highlight_is_rounded_5_and_a_table_row_is_square() {
     for theme in both_schemes() {
         let scheme = theme.context.scheme;
         for alternate in [false, true] {
@@ -889,7 +960,7 @@ fn a_row_s_highlight_is_rounded_4_5_and_a_table_row_is_square() {
                 let highlight = theme.list.highlight(query);
                 assert_eq!(
                     highlight.corners,
-                    Corners::uniform(4.5),
+                    Corners::uniform(5.0),
                     "{scheme:?} {state:?}"
                 );
                 assert_eq!(
@@ -1226,7 +1297,15 @@ fn distinct_decorations() -> (SchemeColors, ColorRoles, Typography, LayoutMetric
 #[test]
 fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
     let (c, colors, typography, layout) = distinct_decorations();
-    let field = input(&c, &colors, &typography, &layout, Edges::all(0.0), None);
+    let field = input(
+        &c,
+        &colors,
+        &typography,
+        &layout,
+        Edges::all(0.0),
+        None,
+        Motion::Scaled(1.0),
+    );
     let stroke = |state| field.field(state).stroke;
     assert_eq!(
         outline_color(&stroke(WidgetState::HOVER)),
@@ -1242,22 +1321,31 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
     );
 }
 
-/// A hovered or pressed visited link takes the link colour, and a disabled
-/// one the disabled colour, as 0.7.2's egui connector letters it.
+/// A hovered visited link takes the link colour, a pressed one the link
+/// colour darkened, `Qt.darker` (kde.md D11: #14405c / #0e4d79), and a
+/// disabled one the disabled colour, not underlined (D10, B18).
 #[test]
 fn a_link_s_hover_pressed_and_disabled_colours_win_over_visited() {
-    for theme in both_schemes() {
+    for (theme, pressed) in both_schemes().into_iter().zip([0x1440_5cff, 0x0e4d_79ff]) {
         let scheme = theme.context.scheme;
         let color = |state| theme.link.label(state).color;
         assert_eq!(theme.colors.link_visited.map(|_| ()), Some(()));
         assert_ne!(color(WidgetState::VISITED), color(WidgetState::NONE));
-        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
-            assert_eq!(
-                color(state.union(WidgetState::VISITED)),
-                theme.colors.link,
-                "{scheme:?} {state:?}"
-            );
-        }
+        assert_eq!(
+            color(WidgetState::HOVER.union(WidgetState::VISITED)),
+            theme.colors.link,
+            "{scheme:?}"
+        );
+        assert_eq!(
+            color(WidgetState::PRESSED.union(WidgetState::VISITED)),
+            srgb8(pressed),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            theme.link.label(WidgetState::DISABLED).decoration.kind,
+            DecorationKind::None,
+            "{scheme:?}"
+        );
         let disabled = WidgetState::DISABLED.union(WidgetState::VISITED);
         assert_eq!(
             color(disabled.union(WidgetState::HOVER)),
@@ -1277,7 +1365,7 @@ fn a_link_s_hover_pressed_and_disabled_colours_win_over_visited() {
 #[test]
 fn a_slider_handle_s_hover_outline_wins_over_its_focus_outline() {
     let (c, colors, ..) = distinct_decorations();
-    let slider = slider(&c, &colors);
+    let slider = slider(&c, &colors, Motion::Scaled(1.0));
     let stroke = |state| outline_color(&slider.thumb(state).stroke);
     assert_eq!(stroke(WidgetState::FOCUSED), Some(DECORATION_FOCUS));
     for state in [WidgetState::HOVER, WidgetState::PRESSED] {
@@ -1293,7 +1381,7 @@ fn a_slider_handle_s_hover_outline_wins_over_its_focus_outline() {
 #[test]
 fn an_open_menu_bar_title_is_filled_over_a_hovered_one() {
     let (c, colors, ..) = distinct_decorations();
-    let menu_bar = menu_bar(&c, &colors);
+    let menu_bar = menu_bar(&c, &colors, true);
     let fill = |state| solid(&menu_bar.item(state).fill);
     assert_eq!(fill(WidgetState::HOVER), Some(DECORATION_HOVER));
     assert_eq!(
@@ -1351,8 +1439,10 @@ fn pressed_and_selected_fills_win_over_hover() {
     }
 }
 
-/// An inactive window has the inactive title bar and title colours and
-/// nothing else changes; a maximized window takes the normal window's styles.
+/// An inactive window has the inactive title bar and title colours, the
+/// inactive frame line and a shadow of half the alphas, and nothing else
+/// changes; a maximized window is square, without line or shadow, its title
+/// bar the normal window's, square (kde-more.md K105).
 #[test]
 fn an_inactive_window_has_the_inactive_title_bar() {
     use crate::window::WindowState;
@@ -1363,9 +1453,10 @@ fn an_inactive_window_has_the_inactive_title_bar() {
         let inactive =
             Theme::preset(Preset::KdeBreeze).resolve(&ctx.clone().with_window_active(false));
         let normal = WindowState::default();
+        // kde.md D34, D35: the Header set's Inactive background and text.
         let (scheme_colors, [bar, text]) = match scheme {
-            Scheme::Light => (LIGHT, [0xeff0_f1ff_u32, 0x707d_8aff]),
-            Scheme::Dark => (DARK, [0x2024_28ff, 0xa1a9_b1ff]),
+            Scheme::Light => (LIGHT, [0xeff0_f1ff_u32, 0x2326_29ff]),
+            Scheme::Dark => (DARK, [0x2023_26ff, 0xfcfc_fcff]),
         };
         assert_eq!(
             solid(&active.window.title_bar(normal).fill),
@@ -1387,24 +1478,106 @@ fn an_inactive_window_has_the_inactive_title_bar() {
             active.typography.body.color,
             "{scheme:?}"
         );
+        // kde.md B16: the inactive frame's line; kde-more.md K6: its shadow's alphas halved.
+        let (frame, inactive_frame) = (active.window.frame(normal), inactive.window.frame(normal));
         assert_eq!(
-            inactive.window.frame(normal),
-            active.window.frame(normal),
+            outline_color(&inactive_frame.stroke),
+            Some(scheme_colors.title_bar_inactive_frame),
             "{scheme:?}"
         );
+        let alphas = |part: &PartStyle| -> Vec<f32> {
+            part.shadows
+                .iter()
+                .flat_map(|layers| layers.iter().map(|layer| layer.color.a))
+                .collect()
+        };
+        assert_eq!(
+            alphas(&inactive_frame),
+            alphas(&frame).iter().map(|a| a / 2.0).collect::<Vec<_>>(),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            PartStyle {
+                stroke: frame.stroke.clone(),
+                shadows: frame.shadows.clone(),
+                ..inactive_frame
+            },
+            frame,
+            "{scheme:?}"
+        );
+        // kde-more.md K105: maximized, no corners, no line, no shadow.
         let maximized = WindowState {
             maximized: true,
             ..WindowState::default()
         };
-        assert_eq!(
-            active.window.frame(maximized),
-            active.window.frame(normal),
+        let square = active.window.frame(maximized);
+        assert_eq!(square.corners, Corners::NONE, "{scheme:?}");
+        assert_eq!(square.stroke, Stroke::None, "{scheme:?}");
+        assert_eq!(square.shadows, None, "{scheme:?}");
+        assert_eq!(square.fill, frame.fill, "{scheme:?}");
+        let (bar, square_bar) = (
+            active.window.title_bar(normal),
+            active.window.title_bar(maximized),
+        );
+        assert_eq!(square_bar.fill, bar.fill, "{scheme:?}");
+        assert_eq!(square_bar.corners, Corners::NONE, "{scheme:?}");
+        assert!(
+            square_bar.stated.contains(PartStated::CORNERS),
             "{scheme:?}"
         );
+    }
+}
+
+/// A window tiled to an edge keeps KWin's shadow and squares all four corners, whichever edges
+/// it touches (kde-more.md K106: breezedecoration.cpp `recalculateBorders`, `paint` at breeze
+/// v6.8.4).
+#[test]
+fn a_tiled_window_keeps_its_shadow_and_squares_every_corner() {
+    use crate::window::{EdgeFlags, TiledFrame, WindowState};
+
+    for theme in both_schemes() {
+        assert_eq!(theme.window.tiled, Some(TiledFrame::new(true, true)));
+        let normal = theme.window.frame(WindowState::default());
+        assert!(normal.shadows.is_some());
+        assert_ne!(normal.corners.radius, CornerRadius::None);
+        for edges in [EdgeFlags::LEFT, EdgeFlags::LEFT | EdgeFlags::TOP] {
+            let tiled = theme.window.frame(WindowState {
+                tiled: edges,
+                ..WindowState::default()
+            });
+            assert_eq!(tiled.shadows, normal.shadows, "{edges:?}");
+            assert_eq!(tiled.corners.radius, CornerRadius::None, "{edges:?}");
+            assert_eq!(tiled.stroke, normal.stroke, "{edges:?}");
+        }
+    }
+}
+
+/// The values the comparison of the two readings settled: a segmented control's track without
+/// padding (kde-more.md K18) and no divider (K19); the radio's dot grows in 100 ms, linear
+/// (K53); the menu separator's line 1 high (K87).
+#[test]
+fn the_settled_values_are_kde_s() {
+    for theme in both_schemes() {
+        let control = &theme.segmented_control;
+        assert_eq!(control.track(WidgetState::NONE).padding, Edges::ZERO);
+        assert_eq!(control.separator(WidgetState::NONE).fill, Paint::None);
+        assert!(
+            control
+                .separator(WidgetState::NONE)
+                .stated
+                .contains(PartStated::FILL)
+        );
         assert_eq!(
-            active.window.title_bar(maximized),
-            active.window.title_bar(normal),
-            "{scheme:?}"
+            theme.radio.dot(WidgetState::CHECKED).transition,
+            Some(Transition {
+                duration_ms: 100,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            })
+        );
+        assert_eq!(
+            theme.menu.separator(WidgetState::NONE).min_size,
+            [None, Some(1.0)]
         );
     }
 }
@@ -1459,11 +1632,8 @@ fn a_selected_row_in_a_view_without_the_focus_takes_the_inactive_selection() -> 
             let query = |state| ListQuery::new(state).alternate(alternate);
             let row = theme.list.highlight(query(UNFOCUSED_SELECTED));
             assert_eq!(row.fill, Paint::Solid(background), "{scheme:?}");
-            assert_eq!(
-                row.stroke,
-                theme.list.highlight(query(WidgetState::SELECTED)).stroke,
-                "{scheme:?}"
-            );
+            // kde.md D38: its outline is its own fill's colour.
+            assert_eq!(outline_color(&row.stroke), Some(background), "{scheme:?}");
             assert_eq!(
                 theme
                     .list
@@ -1655,8 +1825,9 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 
 /// Right to left: the theme from left to right with every per-side value
 /// mirrored, the menu item's, the status bar's and the combo box's padding
-/// (stated for a left-to-right layout) and the vertical scroll bar's line
-/// (`S1`), in every state; nothing else differs.
+/// (stated for a left-to-right layout), the vertical scroll bar's line
+/// (`S1`), the sidebar's line (kde-more.md S2) and the segments' outer
+/// corners (K26), in every state; nothing else differs.
 #[test]
 fn right_to_left_is_left_to_right_mirrored() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -1720,6 +1891,37 @@ fn right_to_left_is_left_to_right_mirrored() {
                 );
             }
         }
+        // kde-more.md S2: the sidebar's one line on the edge towards the content.
+        for state in [WidgetState::NONE, WidgetState::FOCUS_WITHIN] {
+            let side = ltr.sidebar.container(state);
+            assert_eq!(
+                rtl.sidebar.container(state),
+                PartStyle {
+                    stroke: mirrored_stroke(side.stroke.clone()),
+                    ..side
+                },
+                "{scheme:?} {state:?}"
+            );
+        }
+        // kde-more.md K26: the first segment's rounded corners are the leading ones.
+        let segment = |theme: &ResolvedTheme, position| {
+            theme
+                .segmented_control
+                .segment(StyleQuery::new(WidgetState::NONE).position(position))
+                .corners
+        };
+        for (position, mirror) in [
+            (GroupPosition::First, GroupPosition::Last),
+            (GroupPosition::Last, GroupPosition::First),
+            (GroupPosition::Single, GroupPosition::Single),
+            (GroupPosition::Middle, GroupPosition::Middle),
+        ] {
+            assert_eq!(
+                segment(&rtl, position),
+                segment(&ltr, mirror),
+                "{scheme:?} {position:?}"
+            );
+        }
         assert_ne!(rtl.menu, ltr.menu, "{scheme:?}");
         assert_ne!(rtl.combo_box, ltr.combo_box, "{scheme:?}");
         assert_ne!(rtl.status_bar, ltr.status_bar, "{scheme:?}");
@@ -1730,6 +1932,8 @@ fn right_to_left_is_left_to_right_mirrored() {
         rest.combo_box = rtl.combo_box.clone();
         rest.status_bar = rtl.status_bar.clone();
         rest.scrollbar = rtl.scrollbar.clone();
+        rest.sidebar = rtl.sidebar.clone();
+        rest.segmented_control = rtl.segmented_control.clone();
         assert_eq!(rest, rtl, "{scheme:?}");
     }
 }
@@ -1740,8 +1944,9 @@ const TEXT_SCALE_TWO: f32 = 2.0;
 /// The text scale is linear on KDE (spec §6, resolution step 2): at 2.0 every
 /// font size is the size converted at the font DPI times 2, then rounded as
 /// Qt rounds it, so the 10 pt body is 27 px (26.67 rounded), not twice the
-/// rounded 13 px; every line height is twice the one at 1.0; each
-/// `defined_size` stays the unscaled size; nothing but the text changes.
+/// rounded 13 px; every line height stated is 1.36 times that whole-pixel
+/// size (kde.md D37), one not stated stays unstated; each `defined_size`
+/// stays the unscaled size; nothing but the text changes.
 #[test]
 fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResult {
     use crate::window::WindowState;
@@ -1775,11 +1980,12 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
                 qt_whole_px(size.to_logical_px(FONT_DPI) * TEXT_SCALE_TWO),
                 "{scheme:?} {size:?}"
             );
-            assert_eq!(
-                two.line_height,
-                one.line_height * TEXT_SCALE_TWO,
-                "{scheme:?} {size:?}"
-            );
+            let line_height = if one.stated.contains(TextStated::LINE_HEIGHT) {
+                two.size_px * LINE_HEIGHT
+            } else {
+                one.line_height
+            };
+            assert_eq!(two.line_height, line_height, "{scheme:?} {size:?}");
         }
         let rest = ButtonQuery::new(WidgetState::NONE);
         assert_eq!(
@@ -1799,10 +2005,25 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
 /// (KDE's `AnimationDurationFactor`) at 0, sets the dialog's entrance to
 /// `DialogEntranceStyle::None` (spec §6, resolution step 2); Kirigami's
 /// `FadeRise` stays under full motion, under a scale above 0 and under
-/// `MotionPreference::Reduced`, for which KDE states no policy. The preset
-/// states no motion token, under any motion.
+/// `MotionPreference::Reduced`, for which KDE states no policy. The two
+/// motion tokens the preset states, `fast`, Breeze's 100 ms, and `standard`,
+/// Kirigami's 200 ms, take 0 ms without motion and are scaled by the
+/// animation scale.
 #[test]
 fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
+    let fast = |duration_ms: u32| MotionTokens {
+        fast: Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        }),
+        standard: Some(Transition {
+            duration_ms: duration_ms * 2,
+            delay_ms: 0,
+            timing: Timing::QuadInOut,
+        }),
+        ..MotionTokens::default()
+    };
     let resolve = |motion: MotionPreference, animation_scale: Option<f32>| {
         Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(SystemOverrides {
@@ -1822,12 +2043,12 @@ fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
             Some(DialogEntranceStyle::None),
             "{motion:?} {scale:?}"
         );
-        assert_eq!(theme.motion_tokens, MotionTokens::default(), "{motion:?}");
+        assert_eq!(theme.motion_tokens, fast(0), "{motion:?}");
     }
-    for (motion, scale) in [
-        (MotionPreference::Full, None),
-        (MotionPreference::Full, Some(0.5)),
-        (MotionPreference::Reduced, None),
+    for (motion, scale, ms) in [
+        (MotionPreference::Full, None, 100),
+        (MotionPreference::Full, Some(0.5), 50),
+        (MotionPreference::Reduced, None, 100),
     ] {
         let theme = resolve(motion, scale);
         assert_eq!(
@@ -1835,7 +2056,7 @@ fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
             Some(DialogEntranceStyle::FadeRise),
             "{motion:?} {scale:?}"
         );
-        assert_eq!(theme.motion_tokens, MotionTokens::default(), "{motion:?}");
+        assert_eq!(theme.motion_tokens, fast(ms), "{motion:?}");
     }
 }
 
@@ -1911,8 +2132,24 @@ const KEPT: &[Field] = &[
     }),
     ("view_disabled_background", |c| c.view_disabled_background),
     ("view_disabled_foreground", |c| c.view_disabled_foreground),
-    ("link_disabled", |c| c.link_disabled),
-    ("slider_disabled", |c| c.slider_disabled),
+    ("link_pressed", |c| c.link_pressed),
+    ("groove", |c| c.groove),
+    ("groove_disabled", |c| c.groove_disabled),
+    ("button_disabled_frame", |c| c.button_disabled_frame),
+    ("disabled_frame", |c| c.disabled_frame),
+    ("combo_arrow", |c| c.combo_arrow),
+    ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
+    ("window_alternate", |c| c.window_alternate),
+    ("segment_disabled", |c| c.segment_disabled),
+    ("segment_disabled_selected", |c| c.segment_disabled_selected),
+    ("segment_disabled_frame", |c| c.segment_disabled_frame),
+    ("segment_disabled_selected_frame", |c| {
+        c.segment_disabled_selected_frame
+    }),
+    ("segment_disabled_foreground", |c| {
+        c.segment_disabled_foreground
+    }),
+    ("find_highlight", |c| c.find_highlight),
     ("switch_disabled_off", |c| c.switch_disabled_off),
     ("switch_disabled_on", |c| c.switch_disabled_on),
     ("switch_disabled_frame", |c| c.switch_disabled_frame),
@@ -1923,8 +2160,10 @@ const KEPT: &[Field] = &[
     ("tab_text", |c| c.tab_text),
     ("tab_frame", |c| c.tab_frame),
     ("sidebar_hover", |c| c.sidebar_hover),
-    ("segment_hover", |c| c.segment_hover),
-    ("expander_arrow", |c| c.expander_arrow),
+    ("sidebar_hover_frame", |c| c.sidebar_hover_frame),
+    ("arrow", |c| c.arrow),
+    ("arrow_disabled", |c| c.arrow_disabled),
+    ("card_shade", |c| c.card_shade),
 ];
 
 /// The names of the [`KEPT`] colours of `got` that differ from `want`'s.
@@ -2204,9 +2443,10 @@ fn a_palette_states_its_roles_and_their_widgets() {
         text(theme.menu_bar.item_label(WidgetState::OPEN)),
         p.accent_fg
     );
+    // kde-more.md K30: the selected segment keeps the window's text.
     assert_eq!(
         text(theme.segmented_control.label(WidgetState::SELECTED)),
-        p.selection_fg
+        p.foreground
     );
     assert_eq!(
         text(theme.button.label(ButtonQuery::primary())),
@@ -2435,4 +2675,584 @@ fn the_menu_shortcut_is_the_item_label_at_0_7() {
             .collect();
         assert!(dead.is_empty(), "{index} {dead:?}");
     }
+}
+
+// ---------------------------------------------------------------------------
+// N3's review (kde-more.md K28, K32, K34, K42 to K44, K51, K130; kde.md B2, B3, D2, U79)
+// ---------------------------------------------------------------------------
+
+/// Breeze's `[ColorEffects:Disabled]`, the same in both schemes: ContrastEffect Fade 0.65,
+/// IntensityEffect Darken 0.1, no ColorEffect (BreezeLight.colors, BreezeDark.colors at breeze
+/// v6.8.4).
+fn breeze_disabled_effects() -> KdeStateEffects {
+    KdeStateEffects::new(
+        true,
+        KdeIntensityEffect::Darken,
+        0.1,
+        KdeColorEffect::None,
+        0.0,
+        Color::from_srgb8(56, 56, 56, u8::MAX),
+        KdeContrastEffect::Fade,
+        0.65,
+    )
+}
+
+/// `arrowShade`: Breeze's arrow is its text mixed 15 % towards its background
+/// (breezehelper.cpp `arrowColor` at breeze v6.8.4; kde-more.md K43, K44).
+const ARROW_SHADE: f64 = 0.15;
+
+/// The Disabled group's colour of a role of `kind` of the Window set of `c`, held in 8 bits.
+fn window_disabled(c: &SchemeColors, own: Color, kind: KdeRoleKind) -> Color {
+    eight_bit(kde_effects(
+        rgba(own),
+        rgba(c.window_background),
+        KdeGroup::Disabled,
+        kind,
+        &breeze_disabled_effects(),
+    ))
+}
+
+/// The colours kept in Qt's 16 bits through the Disabled group's effects, each named, from its
+/// function on the scheme's own colours, then the preset's constant (kde-more.md K32, K43, K44).
+/// The Window set's DecorationFocus is the View set's, `accent`, in both Breeze schemes.
+fn sixteen_bit_colours(c: &SchemeColors) -> Vec<(&'static str, Color, Color)> {
+    let effects = breeze_disabled_effects();
+    let window = |own, kind| {
+        kde_effects(
+            rgba(own),
+            rgba(c.window_background),
+            KdeGroup::Disabled,
+            kind,
+            &effects,
+        )
+    };
+    let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
+    let disabled_line = kirigami_lerp(
+        window(c.window_background, background),
+        window(c.window_foreground, foreground),
+        c.frame_contrast,
+    )
+    .map_or(Color::TRANSPARENT, eight_bit);
+    vec![
+        (
+            "combo_arrow",
+            mix(c.button_foreground, c.button_background, ARROW_SHADE),
+            c.combo_arrow,
+        ),
+        (
+            "combo_arrow_disabled",
+            eight_bit(kde_disabled_mix(
+                rgba(c.button_foreground),
+                rgba(c.button_background),
+                &effects,
+                ARROW_SHADE,
+            )),
+            c.combo_arrow_disabled,
+        ),
+        (
+            "segment_disabled",
+            window_disabled(c, c.window_background, background),
+            c.segment_disabled,
+        ),
+        (
+            "segment_disabled_selected",
+            window_disabled(c, c.window_alternate, background),
+            c.segment_disabled_selected,
+        ),
+        (
+            "segment_disabled_frame",
+            disabled_line,
+            c.segment_disabled_frame,
+        ),
+        (
+            "segment_disabled_selected_frame",
+            window_disabled(c, c.accent, KdeRoleKind::Decoration),
+            c.segment_disabled_selected_frame,
+        ),
+        (
+            "segment_disabled_foreground",
+            window_disabled(c, c.window_foreground_muted, foreground),
+            c.segment_disabled_foreground,
+        ),
+        (
+            "arrow_disabled",
+            eight_bit(kde_disabled_mix(
+                rgba(c.window_foreground),
+                rgba(c.window_background),
+                &effects,
+                ARROW_SHADE,
+            )),
+            c.arrow_disabled,
+        ),
+    ]
+}
+
+/// The Disabled group's colours are computed in Qt's 16 bits, each constant equal to its
+/// function on Breeze's own colours in both schemes (kde-more.md K32, K43, K44), and a disabled
+/// submenu's arrow takes its own.
+#[test]
+fn the_disabled_colours_are_kept_in_qt_s_16_bits() {
+    for (scheme, c) in [(Scheme::Light, LIGHT), (Scheme::Dark, DARK)] {
+        let differences: Vec<String> = sixteen_bit_colours(&c)
+            .into_iter()
+            .filter(|(_, got, want)| got != want)
+            .map(|(name, got, want)| format!("{name} {got} {want}"))
+            .collect();
+        assert!(differences.is_empty(), "{scheme:?} {differences:?}");
+    }
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        assert_eq!(
+            theme.menu.submenu_arrow(WidgetState::DISABLED).color,
+            c.arrow_disabled
+        );
+    }
+}
+
+/// A slider's mark leaves one free row towards the groove and none beyond it, 9 px long
+/// (kde-more.md K130, settled; S §3.1), written for marks below or right of the groove.
+#[test]
+fn a_slider_tick_s_margin_faces_the_groove() {
+    for theme in both_schemes() {
+        let tick = |orientation| {
+            theme
+                .slider
+                .tick(StyleQuery::new(WidgetState::NONE).orientation(orientation))
+                .margin
+        };
+        assert_eq!(
+            tick(Orientation::Horizontal),
+            Edges::new(1.0, 0.0, 0.0, 0.0)
+        );
+        assert_eq!(tick(Orientation::Vertical), Edges::new(0.0, 0.0, 0.0, 1.0));
+        assert_eq!(theme.slider.tick_length, 9.0);
+    }
+}
+
+/// The least sizes KDE gives no number for are stated as none (kde.md U79, kde-more.md K28).
+#[test]
+fn the_least_sizes_kde_does_not_state_are_zero() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.combo_box.field(WidgetState::NONE).min_size[0],
+            Some(0.0)
+        );
+        assert_eq!(
+            theme.segmented_control.segment(WidgetState::NONE).min_size[1],
+            Some(0.0)
+        );
+    }
+}
+
+/// One black CSS layer of `offset_y`, `blur` and `alpha`.
+fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
+    ShadowLayer {
+        offset_x: 0.0,
+        offset_y,
+        blur,
+        spread: 0.0,
+        color: Color::new(0.0, 0.0, 0.0, alpha),
+        inset: false,
+    }
+}
+
+/// Kirigami's shadows are one CSS layer each, the blur `fit_shadows.py` fitted (kde-more.md
+/// K11-K13), and a card's is in front of its fill's shade one row down, #e8e8e8 / #121416 at 0.6
+/// (K14; kde-more.md K141).
+#[test]
+fn kirigami_s_shadows_are_one_fitted_layer_each() {
+    for (theme, shade) in both_schemes().iter().zip([0xe8e8_e899, 0x1214_1699]) {
+        assert_eq!(
+            theme.popover.panel.shadows.as_deref(),
+            Some(&[black(4.0, 4.2, 0.3)][..])
+        );
+        assert_eq!(
+            theme.dialog.panel.shadows.as_deref(),
+            Some(&[black(1.0, 5.1, 0.3)][..])
+        );
+        let card = [
+            black(2.0, 10.7, 0.05),
+            ShadowLayer {
+                offset_y: 1.0,
+                blur: 0.0,
+                color: srgb8(shade),
+                ..black(0.0, 0.0, 0.0)
+            },
+        ];
+        assert_eq!(
+            theme.card.container(WidgetState::NONE).shadows.as_deref(),
+            Some(&card[..])
+        );
+    }
+}
+
+/// Every Breeze arrow is drawn with a 1 px pen (kde-more.md K42).
+#[test]
+fn every_arrow_has_breeze_s_one_pixel_pen() {
+    for theme in both_schemes() {
+        let none = WidgetState::NONE;
+        assert_eq!(theme.menu.submenu_arrow(none).stroke_width, Some(1.0));
+        assert_eq!(theme.combo_box.chevron(none).stroke_width, Some(1.0));
+        assert_eq!(theme.expander.arrow(none).stroke_width, Some(1.0));
+    }
+}
+
+/// A disabled slider draws no value part (kde.md D2).
+#[test]
+fn a_disabled_slider_has_no_value_part() {
+    for theme in both_schemes() {
+        let part = theme.slider.active_track(WidgetState::DISABLED);
+        assert_eq!(part.fill, Paint::None);
+        assert_eq!(part.stroke, Stroke::None);
+    }
+}
+
+/// The line round a filled groove is Highlight at the system's `frameContrast` (kde.md B2, B3).
+#[test]
+fn the_filled_groove_s_line_follows_frame_contrast() {
+    let theme = light_with(system_with(|os| os.kde_frame_contrast = Some(0.4)));
+    for part in [
+        theme.slider.active_track(WidgetState::NONE),
+        theme.progress_bar.fill(WidgetState::NONE),
+    ] {
+        let alpha = outline_color(&part.stroke).map(|color| color.to_srgb8()[3]);
+        assert_eq!(alpha, Some(102));
+    }
+}
+
+/// A segment fades towards a highlighted look and changes back at once (kde-more.md K34).
+#[test]
+fn a_segment_fades_only_towards_highlighted() {
+    for theme in both_schemes() {
+        let transition = |state| theme.segmented_control.segment(state).transition;
+        assert_eq!(transition(WidgetState::NONE), Some(NO_TRANSITION));
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+            WidgetState::FOCUS_VISIBLE,
+        ] {
+            assert_eq!(transition(state), Some(SEGMENT_TRANSITION), "{state:?}");
+        }
+    }
+}
+
+/// A sidebar's row changes at once, as a list row (kde-more.md K51).
+#[test]
+fn sidebar_rows_change_at_once() {
+    for theme in both_schemes() {
+        assert_eq!(
+            theme.sidebar.item(WidgetState::HOVER).transition,
+            Some(NO_TRANSITION)
+        );
+    }
+}
+
+/// kde-breeze states neither the spinner's ring nor the status text: both hold the crate's
+/// defaults, reported as unstated; its spinner is Breeze's icon, 32 in a room of 36 (KDE spec
+/// §2.1; kde-more.md K69, K121, K134).
+#[test]
+fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
+    for theme in both_schemes() {
+        for value in [
+            RequiredValue::SpinnerStrokeWidth,
+            RequiredValue::SpinnerMinDiameter,
+            RequiredValue::StatusForeground(StatusKind::Error),
+            RequiredValue::StatusForeground(StatusKind::Warning),
+            RequiredValue::StatusForeground(StatusKind::Success),
+            RequiredValue::StatusForeground(StatusKind::Information),
+        ] {
+            assert!(!theme.states(value), "{value:?}");
+        }
+        assert_eq!(theme.spinner.kind, Some(SpinnerKind::Icon));
+        assert_eq!(theme.spinner.diameter, 32.0);
+        assert_eq!(theme.spinner.room, Some(36.0));
+    }
+}
+
+/// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.5 round,
+/// the handle's ring half a pixel inside its edge (kde-more.md K139).
+#[test]
+fn the_focus_rings_the_indicator_and_the_handle() {
+    for theme in both_schemes() {
+        let state = WidgetState::FOCUS_VISIBLE;
+        for (part, offset, radius) in [
+            (theme.checkbox.indicator(state), 0.0, 5.0),
+            (theme.radio.indicator(state), 0.0, 8.0),
+            (theme.slider.thumb(state), -0.5, 8.5),
+        ] {
+            let ring = part.focus.as_deref().cloned();
+            let want = FocusIndicator::new(
+                FocusKind::Ring,
+                Stroke::uniform(FOCUS_RING_WIDTH, theme.colors.focus_ring),
+                Stroke::None,
+                offset,
+                Some(Corners::uniform(radius)),
+                Some(FocusTrigger::KeyboardOnly),
+            );
+            assert_eq!(ring, Some(want), "{radius}");
+        }
+    }
+}
+
+/// Breeze's marks, and a menu's checkable items with the whole check box in a column of their
+/// own, submenus over the menu's edge and bold section titles at 0.7 (kde-more.md K36, K37, K40,
+/// K41, K42, K84, K85, K89).
+#[test]
+fn breeze_s_marks_and_menu_checks() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let lines = |shape: &Option<MarkShape>| match shape {
+            Some(MarkShape::Lines { lines, round_ends }) => Some((
+                lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(),
+                *round_ends,
+            )),
+            _ => None,
+        };
+        assert_eq!(
+            lines(&theme.marks.check),
+            Some((vec![CHECK_MARK_LINE.to_vec()], false))
+        );
+        assert_eq!(
+            lines(&theme.marks.arrow),
+            Some((vec![ARROW_MARK_LINE.to_vec()], false))
+        );
+        assert!(matches!(
+            &theme.marks.mixed,
+            Some(MarkShape::Boxes { boxes, corner_radius })
+                if boxes[..] == MIXED_MARK_BOXES[..] && *corner_radius == 0.0
+        ));
+        assert_eq!(theme.menu.check_style, Some(MenuCheckStyle::Indicator));
+        assert_eq!(theme.menu.check_column, Some([6.0, 19.0]));
+        assert_eq!(theme.menu.submenu_offset, Some([-4.0, -4.0]));
+        assert_eq!(theme.menu.section_label.weight, 700);
+        assert_eq!(
+            theme.menu.section_label.color,
+            translucent(c.window_foreground, 0.7)
+        );
+    }
+}
+
+/// kde-breeze resolved under `motion` and `animation_scale`.
+fn under_motion(motion: MotionPreference, animation_scale: Option<f32>) -> ResolvedTheme {
+    Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(SystemOverrides {
+            animation_scale,
+            ..SystemOverrides::default()
+        })
+        .resolve(&ThemeContext::light().with_motion(motion))
+}
+
+/// Kirigami's parts take its 200 ms in/out curve, the switch's handle 90 ms, a dialog rises 36
+/// px; each scaled by the animation speed and none without motion (kde-more.md K54, K60, K62);
+/// the tool tip's own times (K82, K98) do not scale.
+#[test]
+fn kirigami_s_parts_take_kirigami_s_durations() {
+    let quad = |duration_ms| {
+        Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::QuadInOut,
+        })
+    };
+    for (motion, scale, factor) in [
+        (MotionPreference::Full, None, 1.0),
+        (MotionPreference::Full, Some(0.5), 0.5),
+        (MotionPreference::None, None, 0.0),
+    ] {
+        let theme = under_motion(motion, scale);
+        let ms = |base: f32| (base * factor) as u32;
+        assert_eq!(
+            theme.popover.panel.transition,
+            quad(ms(200.0)),
+            "{motion:?}"
+        );
+        assert_eq!(
+            theme.dialog.entrance_transition,
+            quad(ms(200.0)),
+            "{motion:?}"
+        );
+        assert_eq!(theme.motion_tokens.standard, quad(ms(200.0)), "{motion:?}");
+        assert_eq!(
+            theme.switch.thumb(WidgetState::CHECKED).transition,
+            quad(ms(90.0)),
+            "{motion:?}"
+        );
+        assert_eq!(
+            theme.switch.track(WidgetState::CHECKED).transition,
+            Some(NO_TRANSITION),
+            "{motion:?}"
+        );
+        assert_eq!(theme.dialog.entrance_distance, Some(36.0));
+        assert_eq!(theme.timings.tooltip_reshow_delay_ms, Some(20));
+        assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
+        assert_eq!(theme.timings.tooltip_hide_ms, Some(10_000));
+        assert_eq!(
+            theme.timings.tooltip_hide_per_char,
+            Some(TooltipCharTime::new(40, 100))
+        );
+    }
+}
+
+/// The dialog drawn in the window: header 8 with one more below for its line, footer 8, the
+/// lines in the Window set's interpolation, centred, icons on its buttons and a close button
+/// (kde-more.md K65, K67, K136, K142).
+#[test]
+fn kirigami_s_dialog_has_its_header_and_footer() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let dialog = &theme.dialog;
+        assert_eq!(dialog.header_padding, Some(Edges::new(8.0, 8.0, 9.0, 8.0)));
+        assert_eq!(dialog.footer_padding, Some(Edges::all(8.0)));
+        assert_eq!(dialog.panel.padding, Edges::all(8.0));
+        assert_eq!(
+            dialog.area_line,
+            Some(Stroke::uniform(1.0, c.popover_border))
+        );
+        assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
+        assert_eq!(dialog.button_icons, Some(true));
+        assert_eq!(dialog.close_button, Some(true));
+    }
+}
+
+/// The open list of a combo box is the menu's panel without padding, its rows 30 with the text 3
+/// from the side and 6 above and below, at most 10 (kde-more.md K131, K132).
+#[test]
+fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let list = theme.combo_box.list(WidgetState::NONE);
+        let menu = theme.menu.panel(WidgetState::NONE);
+        assert_eq!(list.fill, Paint::Solid(c.menu_background));
+        assert_eq!(list.stroke, menu.stroke);
+        assert_eq!(list.corners, menu.corners);
+        assert_eq!(list.shadows, menu.shadows);
+        assert_eq!(list.padding, Edges::all(-1.0));
+        assert_eq!(
+            theme.combo_box.row_padding,
+            Some(Edges::symmetric(6.0, 3.0))
+        );
+        assert_eq!(theme.combo_box.max_rows, Some(10));
+    }
+}
+
+/// The hovered row of a combo box's list and its current row, which the keyboard moves, are
+/// Highlight at 0.3 in an opaque 1 px line of Highlight, corners 5, pressed or not; at rest it
+/// draws nothing (kde-more.md K132, K143: breezestyle.cpp `ComboBoxItemDelegate::paint` on
+/// `State_Selected` at breeze v6.8.4).
+#[test]
+fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+        ] {
+            let row = theme.combo_box.item(state);
+            assert_eq!(
+                row.fill,
+                Paint::Solid(translucent(c.selection_background, BLEND_VALUE)),
+                "{state:?}"
+            );
+            assert_eq!(
+                row.stroke,
+                Stroke::uniform(1.0, c.selection_background),
+                "{state:?}"
+            );
+            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+        }
+        let row = theme.combo_box.item(WidgetState::NONE);
+        assert_eq!(row.fill, Paint::None);
+        assert_eq!(row.stroke, Stroke::None);
+    }
+}
+
+/// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
+/// K92, K94, K96, K97, K116, K127; backlog 2214, K140).
+#[test]
+fn the_small_fields_are_kde_s() {
+    for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
+        assert_eq!(theme.toolbar.button_takes_focus, Some(false));
+        assert_eq!(theme.list.grid_shown, Some(true));
+        assert_eq!(theme.list.alternate_rows, Some(false));
+        assert_eq!(theme.list.ascending_arrow_up, Some(true));
+        assert_eq!(theme.tooltip.glides, Some(false));
+        assert_eq!(theme.sidebar.width, Some(300.0));
+        assert_eq!(theme.segmented_control.segment_gap, Some(-1.0));
+        assert_eq!(
+            theme.colors.spelling_error,
+            Some(Color::new(1.0, 0.0, 0.0, 1.0))
+        );
+        assert_eq!(
+            theme.typography.composition_underline,
+            Some(TextDecoration {
+                kind: DecorationKind::Underline,
+                color: None,
+                thickness: None,
+            })
+        );
+        assert_eq!(theme.layout.scroll_edge_fade, Some(false));
+        assert_eq!(theme.layout.scroll_chaining, Some(true));
+        assert_eq!(theme.layout.overscroll, Some(false));
+        assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
+        let stripes = theme.progress_bar.indeterminate_stripes;
+        assert_eq!(stripes.map(|s| s.width), Some(14.0));
+        assert_eq!(
+            stripes.map(|s| s.color.to_srgb8()),
+            Some(srgb8(stripe).to_srgb8())
+        );
+    }
+}
+
+/// A busy bar's fill, the first stripes, is Highlight itself, not the progress fill's colour, and
+/// the stripes have no line (kde-more.md K56: breezestyle.cpp `drawProgressBarContentsControl`,
+/// breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4).
+#[test]
+fn a_busy_bar_s_first_stripes_are_highlight_without_a_line() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        assert_eq!(
+            c.selection_background.to_srgb8(),
+            srgb8(0x3dae_e9ff).to_srgb8()
+        );
+        let busy = theme.progress_bar.fill(WidgetState::INDETERMINATE);
+        assert_eq!(busy.fill, Paint::Solid(c.selection_background));
+        assert_ne!(theme.progress_bar.fill(WidgetState::NONE).fill, busy.fill);
+        assert_eq!(busy.stroke, Stroke::None);
+        assert_ne!(
+            theme.progress_bar.fill(WidgetState::NONE).stroke,
+            Stroke::None
+        );
+    }
+}
+
+/// The tool bar's line is on its bottom edge alone, inside the 6 px margin: padding 6, 6, 5, 6,
+/// a bar of 46 round a 34 px button (kde.md B21).
+#[test]
+fn the_toolbar_s_line_lies_inside_its_bottom_margin() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let bar = theme.toolbar.bar(WidgetState::NONE);
+        assert_eq!(bar.stroke, bottom_line_of(c.toolbar_border));
+        assert_eq!(bar.padding, Edges::new(6.0, 6.0, 5.0, 6.0));
+    }
+}
+
+/// A column header has its line on its bottom edge alone and Breeze's margins of 6, the line in
+/// the bottom one (kde.md B22).
+#[test]
+fn a_column_header_has_its_line_below_and_margins_of_6() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let header = theme.list.header(ListQuery::default());
+        assert_eq!(header.stroke, bottom_line_of(c.list_header_separator));
+        assert_eq!(header.padding, Edges::new(6.0, 6.0, 5.0, 6.0));
+    }
+}
+
+/// A 1 px line in `color` on a part's bottom edge alone, inside it.
+fn bottom_line_of(color: Color) -> Stroke {
+    Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(color),
+        },
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    )
 }
