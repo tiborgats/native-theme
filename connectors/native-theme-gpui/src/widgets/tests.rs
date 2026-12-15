@@ -26,6 +26,7 @@ use scene_read::scene_quads;
 
 mod diff_rem;
 mod expander;
+mod input_token;
 mod line_height;
 mod link;
 mod part_frame;

@@ -5073,8 +5073,18 @@ fn text_field(
     let input = match sample {
         FieldSample::Plain => input,
         FieldSample::Token => {
-            input_info = info::inputs::with_token(input_info, cx.theme());
-            input.token(|ctx, _, _| InputToken::new(ctx))
+            input_info = match resolved(cx) {
+                Some(r) => info::inputs::with_native_token(input_info, cx.theme(), r),
+                None => info::inputs::with_token(input_info, cx.theme()),
+            };
+            input.token(|ctx, _, cx| {
+                let token = InputToken::new(ctx);
+                // A selected chip keeps upstream's selection.
+                match geometry(cx, native_theme_gpui::geometry::input_token) {
+                    Some(Ok(style)) if !ctx.is_selected() => token.refine_style(&style),
+                    _ => token,
+                }
+            })
         }
         FieldSample::List(list) => {
             input_info = info::inputs::with_list(input_info, cx.theme());

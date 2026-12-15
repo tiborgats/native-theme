@@ -259,6 +259,14 @@ builders! {
     /// and no platform states another fill for it. List markers and
     /// blockquotes stay upstream's: no platform states them either.
     inline_code -> StyleRefinement;
+    /// An unselected `InputToken` chip's paint (`src/input/token.rs`,
+    /// `InputToken::render`, which refines the caller's style last):
+    /// `tag.container(NONE)`'s fill, line (none stated draws none) and
+    /// corners, and `tag.label(NONE)`'s colour, each where stated; nothing
+    /// else, as the chip stands in a line of text. Upstream fills it with
+    /// `Theme::muted`; a selected chip keeps upstream's `selection`, so the
+    /// caller refines only an unselected one.
+    input_token -> StyleRefinement;
     /// A menu row the application draws with its own elements
     /// (`src/menu/menu_item.rs:149-151` → `:157`): `menu.item(NONE)`'s stated
     /// padding sides, `menu.icon_text_gap` between the icon and the text, and
@@ -1655,10 +1663,10 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 52 entries of its
+    /// The fewest builders this file declares: the 53 entries of its
     /// `builders!` invocation and its 11 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 63;
+    const LEAST_BUILDERS: usize = 64;
 
     /// 5481: inline code is filled in the `Theme::muted` the connector
     /// installs, a code block's fill, in both schemes.

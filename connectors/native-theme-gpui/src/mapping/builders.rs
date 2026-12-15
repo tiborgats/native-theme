@@ -18,9 +18,9 @@ use native_theme::{
 
 use super::{
     Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, line_of, normal_window,
-    padding_of, radius, scrollbar_geometry, shadows_of, state_fill_of, state_stroke_color,
-    state_text_color, stated, stated_line, stroke_sides, stroke_width_of, text_color, text_size,
-    theme_color, uncoloured_font,
+    padding_of, radius, radius_of, scrollbar_geometry, shadows_of, state_fill_of,
+    state_stroke_color, state_text_color, stated, stated_line, stroke_sides, stroke_width_of,
+    text_color, text_color_of, text_size, theme_color, uncoloured_font,
 };
 use crate::toolkit::geometry;
 use crate::toolkit::variants::{DefaultButtonStates, ToolbarButtonStates};
@@ -1106,6 +1106,26 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
 /// [`super::geometry::inline_code`].
 pub(crate) fn inline_code(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(StyleRefinement::default().bg(theme_color(r)?.muted))
+}
+
+/// [`super::geometry::input_token`].
+pub(crate) fn input_token(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    let chip = r.tag.container(WidgetState::NONE);
+    let mut style = StyleRefinement::default();
+    if let Some(fill) = fill_of(&chip, "tag.container(NONE).fill")? {
+        style = style.bg(fill);
+    }
+    style = geometry::bordered(style, line_of(&chip, "tag.container(NONE).stroke.color"));
+    if let Some(width) = no_line_width(&chip) {
+        style = style.border(px(width));
+    }
+    if let Some(radius) = radius_of(&chip) {
+        style = style.rounded(px(radius));
+    }
+    if let Some(color) = text_color_of(&r.tag.label(WidgetState::NONE)) {
+        style = style.text_color(color);
+    }
+    Ok(style)
 }
 
 #[cfg(test)]

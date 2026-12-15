@@ -1454,7 +1454,7 @@ fn toolbar_checked_colors(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/mapping.rs:934",
+                    "native-theme-gpui/mapping.rs:948",
                 )),
                 _ => None,
             };

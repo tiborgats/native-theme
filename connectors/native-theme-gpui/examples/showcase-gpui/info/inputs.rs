@@ -12,7 +12,7 @@ use native_theme_gpui::widgets::{
 };
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{RingHomes, ring_stroke_color_of};
-use native_theme_gpui::{fill_of, padding_of, state_fill_of, text_color_of};
+use native_theme_gpui::{fill_of, padding_of, radius_of, state_fill_of, text_color_of};
 
 #[cfg(feature = "widgets")]
 use super::{LINE_AT_THE_MULTIPLIER, drawn_font, percent_text, stated};
@@ -3268,6 +3268,79 @@ pub fn with_token(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "gpui-component/input/token.rs:94",
         ))
         .config("token radius", format!("radius: {}px", t.radius.as_f32()))
+        .not_themeable("token", "an InputToken chip the Input's token renderer draws, one line tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken)")
+        .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
+}
+
+/// [`with_token`] under a 0.8.0 theme: an unselected chip refined with
+/// `geometry::input_token` (`demo::text_field`), so its fill, line, corners
+/// and text are `tag.container(NONE)`'s and `tag.label(NONE)`'s where
+/// stated, and upstream's where not; a selected chip keeps upstream's.
+pub fn with_native_token(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
+    let chip = r.tag.container(WidgetState::NONE);
+    let radius = match radius_of(&chip) {
+        Some(radius) => format!("tag.container(NONE).corners: {}px", px_text(radius)),
+        None => format!("radius: {}px", t.radius.as_f32()),
+    };
+    info.variant("with an inline token")
+        .colors(
+            stated_claim(
+                "token bg",
+                "tag.container(NONE).fill",
+                fill_of(
+                    &r.tag.container(WidgetState::NONE),
+                    "tag.container(NONE).fill",
+                ),
+                "showcase",
+            )
+            .or_own(claim(
+                "token bg",
+                "muted",
+                t.muted,
+                "gpui-component/input/token.rs:91",
+            )),
+        )
+        .color(
+            edge_claim(
+                "token border",
+                "tag.container(NONE).stroke.color",
+                stroke_color_of(&r.tag.container(WidgetState::NONE)),
+                stroke_width_of(&chip),
+                "showcase",
+            )
+            .unwrap_or_else(|| {
+                claim(
+                    "token border",
+                    "border",
+                    t.border,
+                    "gpui-component/input/token.rs:91",
+                )
+            }),
+        )
+        .color(claim(
+            "token bg, selected",
+            "selection",
+            t.selection,
+            "gpui-component/input/token.rs:88",
+        ))
+        .color(
+            stated_claim(
+                "token text",
+                "tag.label(NONE).color",
+                text_color_of(&r.tag.label(WidgetState::NONE)),
+                "showcase",
+            )
+            .unwrap_or_else(|| {
+                claim(
+                    "token text",
+                    "foreground",
+                    t.foreground,
+                    "gpui-component/input/token.rs:94",
+                )
+            }),
+        )
+        .config("token radius", radius)
+        .geometry("input_token")
         .not_themeable("token", "an InputToken chip the Input's token renderer draws, one line tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken)")
         .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
 }

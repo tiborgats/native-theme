@@ -16,7 +16,12 @@ theme or applies any bundled preset and palette.
 switches:
 
 - **All 140 `ThemeColor` fields**, including all 28 `button*` fields so buttons
-  keep native solid surfaces rather than upstream's tinted house style.
+  keep native solid surfaces rather than upstream's tinted house style. A
+  colour the theme does not state is `gpui-component`'s own: its own value
+  (`muted`, `magenta`, `cyan`, and `overlay` where no scrim is stated) or its
+  own formula over the stated colours (the hover and pressed fills, the
+  `_light` hues, a selected row's line, the drag and drop colours, the group
+  box and description list fills).
 - **Fonts, radii, focus ring, caret blink, and tooltip delay**: families,
   scaled sizes, `radius`, `window_radius`, `shadow`, `focus_ring` (with a
   `Root` plugin enforcing keyboard-only focus rings when the platform requires
@@ -266,7 +271,7 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 - **Controls:** `button`, `button_label`, `button_disabled`, `button_checked`,
   `toggle`, `input`, `input_height`, `input_fill`, `text_area`, `editor`,
-  `inline_code`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
+  `inline_code`, `input_token`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
   `progress`, `input_group_button`.
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
   `toolbar_button_rest`, `toolbar_button_checked`, `status_bar`, `list`,

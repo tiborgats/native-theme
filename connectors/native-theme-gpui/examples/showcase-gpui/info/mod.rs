@@ -442,6 +442,10 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "the fill the connector installs as muted, a code block's fill (gpui-component/text/mod.rs, with_code_background), over upstream's accent, through TextView::inline_code_style (gpui-component/text/compat.rs); list markers and blockquotes stay upstream's, as no platform states them",
     ),
     (
+        "input_token",
+        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground; a selected chip keeps upstream's selection",
+    ),
+    (
         "link",
         "link.label(NONE)'s family, size, weight and style, typography.line_height_multiplier as the line height, link.container(NONE).fill as the fill, which upstream paints none of (gpui-component/link.rs, RenderOnce for Link), and no underline where link.label(NONE).decoration is none: upstream underlines a link at rest before the refinement (gpui-component/link.rs, RenderOnce for Link: text_decoration_1 then refine_style), and a zero thickness paints none",
     ),

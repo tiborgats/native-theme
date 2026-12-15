@@ -801,7 +801,20 @@ pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
             &l.highlight(WidgetState::SELECTED),
             "list.highlight(SELECTED).fill",
         )?,
-        shadow: hsla(c.shadow),
+        primary_hover: state_fill_of(
+            &b.body(ButtonQuery::primary().state(WidgetState::HOVER)),
+            "button.body(HOVER; variant=Primary).fill",
+        )?,
+        primary_pressed: state_fill_of(
+            &b.body(ButtonQuery::primary().state(WidgetState::PRESSED)),
+            "button.body(PRESSED; variant=Primary).fill",
+        )?,
+        magenta: upstream_colors(r).magenta,
+        cyan: upstream_colors(r).cyan,
+        overlay: match c.scrim {
+            Some(scrim) => hsla(scrim),
+            None => upstream_colors(r).overlay,
+        },
     })
 }
 
@@ -838,6 +851,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     };
     Ok(WidgetColors {
         bg: fill(&frame, "window.frame(normal).fill")?,
+        muted: upstream.muted,
         menu_hover_bg: menu_hover_fill(r)?,
         menu_hover_fg: menu_hover_label(
             &r.menu.item(WidgetState::HOVER),
