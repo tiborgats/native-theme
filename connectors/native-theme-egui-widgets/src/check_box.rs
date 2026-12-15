@@ -173,7 +173,10 @@ impl egui::Widget for CheckBox<'_> {
                 .align2
                 .unwrap_or_else(|| ui.layout().align2());
             let block = match response.intrinsic_size() {
-                Some(size) => (size - margin.sum()).min(inner.size()),
+                Some(size) => {
+                    let [x, y] = [size.x - margin.sum().x, size.y - margin.sum().y];
+                    egui::vec2(x.min(inner.width()), y.min(inner.height()))
+                }
                 None => inner.size(),
             };
             let contents = align.align_size_within_rect(block, inner);

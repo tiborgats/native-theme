@@ -223,7 +223,10 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
         return true;
     };
     let wait = Duration::from_millis(u64::from(ms)).as_secs_f64();
-    let area = response.rect.expand2(ui.spacing().item_spacing * 0.5);
+    let spacing = ui.spacing().item_spacing;
+    let area = response
+        .rect
+        .expand2(egui::vec2(0.5 * spacing.x, 0.5 * spacing.y));
     let on = ui
         .ctx()
         .pointer_hover_pos()

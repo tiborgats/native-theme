@@ -52,6 +52,22 @@ fn turned(p: egui::Pos2, centre: egui::Pos2, turn: f32) -> egui::Pos2 {
     egui::pos2(centre.x + x * cos - y * sin, centre.y + x * sin + y * cos)
 }
 
+/// `a` scaled by `k`, componentwise in `f32`: emath's `Vec2 * f32` is an operator the strict
+/// panic lints (`scripts/check_strict_panic.sh`, `clippy::arithmetic_side_effects`) refuse.
+fn scaled(a: egui::Vec2, k: f32) -> egui::Vec2 {
+    egui::vec2(a.x * k, a.y * k)
+}
+
+/// The vector from `a` to `b`, componentwise as [`scaled`].
+fn between(a: egui::Pos2, b: egui::Pos2) -> egui::Vec2 {
+    egui::vec2(b.x - a.x, b.y - a.y)
+}
+
+/// `p` moved by `by`, componentwise as [`scaled`].
+fn moved(p: egui::Pos2, by: egui::Vec2) -> egui::Pos2 {
+    egui::pos2(p.x + by.x, p.y + by.y)
+}
+
 /// An arrow of a part (`combo_box.chevron`, `expander.arrow`): the theme's `marks.arrow` where it
 /// states one this version draws, in a square of the part's size, with its pen.
 #[derive(Clone, Debug)]
@@ -289,7 +305,7 @@ pub(crate) fn strokes(
     let normals: Vec<egui::Vec2> = points
         .iter()
         .zip(after_first)
-        .map(|(a, b)| (*b - *a).normalized().rot90())
+        .map(|(a, b)| between(*a, *b).normalized().rot90())
         .collect();
     let (Some(&last), Some((&n_first, normals_after_first)), Some(&n_last)) =
         (points.last(), normals.split_first(), normals.last())
@@ -298,8 +314,8 @@ pub(crate) fn strokes(
     };
     let reach = if round_ends { 0.0 } else { 0.5 * width };
     // a segment's normal turned a quarter more (`Vec2::rot90`) points back along the segment
-    let start = first + n_first.rot90() * reach;
-    let end = last - n_last.rot90() * reach;
+    let start = moved(first, scaled(n_first.rot90(), reach));
+    let end = moved(last, scaled(n_last.rot90(), -reach));
     let mut strips = Vec::new();
     let mut strip = vec![(start, n_first)];
     // each corner, a point between two segments, with the normals of the one before and after
@@ -307,8 +323,8 @@ pub(crate) fn strokes(
         .iter()
         .zip(normals.iter().zip(normals_after_first));
     for (point, (&n0, &n1)) in corners {
-        let mean = (n0 + n1) * 0.5;
-        let mitre = mean / mean.length_sq();
+        let mean = egui::vec2(0.5 * (n0.x + n1.x), 0.5 * (n0.y + n1.y));
+        let mitre = scaled(mean, mean.length_sq().recip());
         if mitre.is_finite() {
             strip.push((*point, mitre));
         } else {
