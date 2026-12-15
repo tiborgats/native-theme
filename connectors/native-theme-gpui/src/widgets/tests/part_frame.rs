@@ -303,6 +303,57 @@ fn of_two_shadow_layers_the_first_lies_in_front(cx: &mut TestAppContext) {
     );
 }
 
+/// An opaque white part with round corners and no line, and a red shadow
+/// grown round it: a device pixel the corner's arc crosses holds the whole
+/// shadow under the fill, `a·(1 − c)/(1 − c·f)` at `f` = 1, so the cell is
+/// cut once, by the share the box leaves (the G11 G10 review, item 1: the
+/// fill's alpha was lost there and the shadow cut twice).
+#[gpui::test]
+fn a_filled_part_with_no_line_cuts_its_corner_shadow_once(cx: &mut TestAppContext) {
+    const RADIUS: f32 = 10.0;
+    let mut part = shadowed(
+        filled(WHITE),
+        vec![ShadowLayer {
+            spread: 4.0,
+            color: RED,
+            ..ShadowLayer::default()
+        }],
+    );
+    part.corners = native_theme::Corners::uniform(RADIUS);
+    part.stated |= PartStated::CORNERS;
+    let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+    let b = device_box(cx);
+    let s = cx.update(|window, _| window.scale_factor());
+    let radius = RADIUS * s;
+    // The pixel on the top left corner's diagonal whose centre lies outside
+    // the arc and whose inner corner inside it.
+    let k = (radius * (1.0 - std::f32::consts::FRAC_1_SQRT_2)).floor();
+    let reach = |d: f32| (radius - d) * std::f32::consts::SQRT_2;
+    assert!(
+        reach(k + 0.5) > radius && reach(k + 1.0) < radius,
+        "the arc crosses the pixel at {k}"
+    );
+    let (x, y) = (b.origin.x.0 + k + 0.5, b.origin.y.0 + k + 0.5);
+    let shadow = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                let q = q.bounds;
+                q.origin.x.0 <= x
+                    && x < q.origin.x.0 + q.size.width.0
+                    && q.origin.y.0 <= y
+                    && y < q.origin.y.0 + q.size.height.0
+            })
+            .filter_map(|q| q.background.as_solid())
+            .map(Hsla::to_rgb)
+            .find(|c| c.r > 0.5 && c.g < 0.5)
+    });
+    assert!(
+        shadow.is_some_and(|c| c.a >= 1.0 - 1.0 / 255.0),
+        "the corner's edge pixel holds the whole shadow: {shadow:?}"
+    );
+}
+
 /// A white part with four sides of four colours, 1, 2, 3 and 4 px wide,
 /// inside its edge, and a grey shadow below it.
 fn four_sides() -> PartStyle {

@@ -552,3 +552,113 @@ fn a_mesh_past_the_bound_is_not_built_and_the_clip_bounds_it() {
         "within the window"
     );
 }
+
+/// A part of the fill `fill` and the line `line` (width, colour, alignment),
+/// each where given.
+fn part_of(fill: Option<Color>, line: Option<(f32, Color, StrokeAlign)>) -> PartStyle {
+    let mut part = PartStyle::default();
+    if let Some(fill) = fill {
+        part.fill = native_theme::Paint::Solid(fill);
+        part.stated |= PartStated::FILL;
+    }
+    if let Some((width, colour, align)) = line {
+        part.stroke = Stroke::uniform_aligned(width, colour, align);
+        part.stated |= PartStated::STROKE;
+    }
+    part
+}
+
+/// What lies over the share of an edge pixel the box covers, which the
+/// outer shadows' edge cells are cut by (`Look::under`, the shared spec's
+/// §4): a filled part with no line, its fill (the G11 G10 review, item 1:
+/// it was lost there); an opaque line inside the edge on no fill and on a
+/// translucent fill, the line whole; a translucent line inside over a
+/// translucent fill, both composited, `1 − (1 − f)(1 − σ)`; a line across
+/// the edge, its own alone where it lies a device pixel deep, nothing where
+/// it lies less; a line outside, the fill; neither fill nor line, nothing;
+/// a faded part, its faded alphas.
+#[test]
+fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
+    let half = |c: Color| Color { a: 0.5, ..c };
+    let grey = Color::new(0.5, 0.5, 0.5, 1.0);
+    let cases: [(&str, PartStyle, f32, f32, Option<f32>); 10] = [
+        (
+            "filled, no line",
+            part_of(Some(half(grey)), None),
+            1.0,
+            1.0,
+            Some(0.5),
+        ),
+        (
+            "opaque line inside, no fill",
+            part_of(None, Some((1.0, grey, StrokeAlign::Inside))),
+            1.0,
+            1.0,
+            Some(1.0),
+        ),
+        (
+            "opaque line inside, translucent fill",
+            part_of(Some(half(grey)), Some((1.0, grey, StrokeAlign::Inside))),
+            1.0,
+            1.0,
+            Some(1.0),
+        ),
+        (
+            "translucent line inside, translucent fill",
+            part_of(
+                Some(half(grey)),
+                Some((1.0, half(grey), StrokeAlign::Inside)),
+            ),
+            1.0,
+            1.0,
+            Some(0.75),
+        ),
+        (
+            "line across, half a pixel deep",
+            part_of(Some(half(grey)), Some((1.0, grey, StrokeAlign::Center))),
+            1.0,
+            1.0,
+            None,
+        ),
+        (
+            "line across, a device pixel deep",
+            part_of(
+                Some(half(grey)),
+                Some((1.0, half(grey), StrokeAlign::Center)),
+            ),
+            1.0,
+            2.0,
+            Some(0.5),
+        ),
+        (
+            "line outside",
+            part_of(Some(half(grey)), Some((1.0, grey, StrokeAlign::Outside))),
+            1.0,
+            1.0,
+            Some(0.5),
+        ),
+        ("neither", part_of(None, None), 1.0, 1.0, None),
+        ("faded fill", part_of(Some(grey), None), 0.5, 1.0, Some(0.5)),
+        (
+            "faded line on a faded fill",
+            part_of(Some(grey), Some((1.0, grey, StrokeAlign::Inside))),
+            0.5,
+            1.0,
+            Some(0.75),
+        ),
+    ];
+    for (what, part, fade, scale, want) in cases {
+        let frame = PartFrame::new(&part, "test");
+        assert!(frame.is_ok(), "{what}: the part maps");
+        let Ok(frame) = frame else { return };
+        let got = frame.rest().under(fade, scale);
+        assert!(
+            match (got, want) {
+                (Some(got), Some(want)) => (got - want).abs() < 1e-6,
+                (None, None) => true,
+                _ => false,
+            },
+            "{what}: {got:?} against {want:?}"
+        );
+    }
+}

@@ -543,7 +543,7 @@ impl Look {
                 widths.map(|width| width.map(|width| -snapped_stroke(width, scale))),
             )
         };
-        let under = self.fill.filter(|_| edge_filled).map(|fill| fill.a * fade);
+        let under = self.under(fade, window.scale_factor());
         paint_outer_shadows(
             RoundBox::new(bounds, radii),
             &self.shadows,
@@ -602,6 +602,49 @@ impl Look {
         if !inner_layers.is_empty() {
             window.paint_inset_shadows(inner, corners(inner_radii), &inner_layers);
         }
+    }
+
+    /// The alpha of what the look, faded by `fade`, lays over the share of
+    /// an edge pixel that the part's box covers, which its outer shadows'
+    /// edge cells are cut by (the shared spec's §4: everything drawn there,
+    /// composited). Where a line of one colour and width lies at least one
+    /// device pixel of `scale` deep inside the edge it covers that share
+    /// whole: inside the edge, over the fill, `1 − (1 − f)(1 − σ)`; across
+    /// it, where the fill ends at the line's inner edge, the line's `σ`
+    /// alone. Else the fill's `f` where the fill reaches the edge: under a
+    /// line of one colour inside the edge, a line outside it, or no line.
+    /// `None` where nothing is laid over that share.
+    fn under(&self, fade: f32, scale: f32) -> Option<f32> {
+        let fill = match self.fill {
+            Some(fill) => fill.a * fade,
+            // A part that states no fill paints none over the edge pixel:
+            // the fill's share there is 0, the `f` of the shared rule
+            // `O = 1 − (1 − f)(1 − σ)`, by which the cell is drawn at
+            // `a·(1 − c)/(1 − c·O)` (iced's I13 review, item 2).
+            None => 0.0,
+        };
+        let border = border_colour(&self.sides);
+        if let Some((colour, width)) = border {
+            let deep = match self.align {
+                StrokeAlign::Center => width / 2.0,
+                // A line outside the edge lies on none of the box's share.
+                StrokeAlign::Outside => 0.0,
+                _ => width,
+            };
+            if deep * scale >= 1.0 {
+                let line = colour.a * fade;
+                return Some(match self.align {
+                    StrokeAlign::Center => line,
+                    _ => 1.0 - (1.0 - fill) * (1.0 - line),
+                });
+            }
+        }
+        let reaches = match self.align {
+            StrokeAlign::Outside => true,
+            StrokeAlign::Center => self.sides.iter().all(Option::is_none),
+            _ => border.is_some() || self.sides.iter().all(Option::is_none),
+        };
+        self.fill.filter(|_| reaches).map(|_| fill)
     }
 
     /// Paints the fill, where there is one, on `fill_box`, whose corners
