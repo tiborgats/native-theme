@@ -238,9 +238,10 @@ fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
 }
 
 /// kde-breeze's handle at scale 1, at the scroll's start, at its share of
-/// the track and at its least length: the fill meets the line's inner edge
-/// on every side, so no row between them shows the track (the G5 G6
-/// review's fixes, item 2: a centred line on a whole pixel's edge left one).
+/// the track and at its least length: the line lies on the handle's own
+/// rectangle, nothing outside it (kde-more.md K172), and the fill reaches
+/// the line's inner edge on every side, so no row between them shows the
+/// track (the G5 G6 review's fixes, item 2).
 #[gpui::test]
 fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -303,9 +304,28 @@ fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
             fill.origin.x.0 + fill.size.width.0,
             fill.origin.y.0 + fill.size.height.0,
         ];
+        let rect = cx.update(|window, _| thumb.scale(window.scale_factor()));
         assert_eq!(
-            filled, inner,
-            "{content}: the fill {fill:?} meets the line {line:?} ({widths:?}) inside"
+            [
+                line.origin.x.0,
+                line.origin.y.0,
+                line.origin.x.0 + line.size.width.0,
+                line.origin.y.0 + line.size.height.0,
+            ],
+            [
+                rect.origin.x.0,
+                rect.origin.y.0,
+                rect.origin.x.0 + rect.size.width.0,
+                rect.origin.y.0 + rect.size.height.0,
+            ],
+            "{content}: the line {line:?} lies on the handle's rectangle"
+        );
+        assert!(
+            filled[0] <= inner[0]
+                && filled[1] <= inner[1]
+                && filled[2] >= inner[2]
+                && filled[3] >= inner[3],
+            "{content}: the fill {fill:?} reaches the line {line:?} ({widths:?}) inside"
         );
     }
 }
