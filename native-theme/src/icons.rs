@@ -265,6 +265,7 @@ pub struct FreedesktopLoader<'a> {
     fg_color: Option<[u8; 3]>,
     #[allow(dead_code)]
     theme: Option<&'a str>,
+    #[allow(dead_code)]
     scheme_colors: Option<IconColors>,
 }
 
@@ -321,6 +322,43 @@ impl IconColors {
             positive_text: colors.success.standalone,
             neutral_text: colors.warning.standalone,
             negative_text: colors.error.standalone,
+        }
+    }
+
+    /// The colours of a selected icon, as KDE's icon loader swaps them for
+    /// an icon in the selected state (KIconThemes v6.33.0
+    /// `src/kiconcolors.cpp`, `KIconColors::stylesheet`, `SelectedState`):
+    /// the text and the positive, neutral and negative text take the
+    /// highlighted text, the background the highlight, the highlight the
+    /// highlighted text and the highlighted text the highlight; the accent
+    /// is tinted towards the highlighted text, each of its sRGB channels
+    /// 85 % its own and 15 % the highlighted text's, its alpha kept. The
+    /// tinted accent is `None` where the accent or the highlighted text is.
+    #[must_use]
+    pub fn selected(&self) -> Self {
+        let tinted = |accent: Color, toward: Color| {
+            let mix = |own: f32, other: f32| {
+                own * SELECTED_ACCENT_OWN + other * (1.0 - SELECTED_ACCENT_OWN)
+            };
+            Color::new(
+                mix(accent.r, toward.r),
+                mix(accent.g, toward.g),
+                mix(accent.b, toward.b),
+                accent.a,
+            )
+        };
+        Self {
+            text: self.highlighted_text,
+            background: self.highlight,
+            highlight: self.highlighted_text,
+            highlighted_text: self.highlight,
+            accent: self
+                .accent
+                .zip(self.highlighted_text)
+                .map(|(accent, toward)| tinted(accent, toward)),
+            positive_text: self.highlighted_text,
+            neutral_text: self.highlighted_text,
+            negative_text: self.highlighted_text,
         }
     }
 
@@ -393,6 +431,11 @@ impl IconColors {
 
 /// The `id` of the style sheet whose classes [`IconColors`] colours.
 const SCHEME_SHEET_ID: &str = "current-color-scheme";
+
+/// The share of its own channels a selected icon's accent keeps, the rest
+/// the highlighted text's: `tintRatio` of KIconThemes v6.33.0
+/// `src/kiconcolors.cpp`, `KIconColors::stylesheet`.
+const SELECTED_ACCENT_OWN: f32 = 0.85;
 
 /// `data` with `colors` written into its style sheet
 /// ([`IconColors::write_into`]) where it is an SVG that has one; else as it
@@ -695,10 +738,13 @@ impl<'a> FreedesktopLoader<'a> {
     /// without the sheet, or a raster, loads as it is. [`Self::load_where`]'s
     /// `accept` sees the icon in these colours.
     ///
-    /// The sheet is written whatever the icon theme's `FollowsColorScheme`
-    /// says, and in the colours of an icon at rest: KDE's own loader writes
-    /// it only for a theme that follows the colour scheme, and swaps the
-    /// colours for a selected icon.
+    /// As KDE's own loader, it writes the sheet only where the icon theme
+    /// searched (the one [set](Self::theme), else the system's) follows the
+    /// colour scheme: its `index.theme` sets `FollowsColorScheme` true, as
+    /// Breeze's do. That theme decides, whichever theme it inherits from the
+    /// icon is found in; in any other the icon loads as it is. The colours
+    /// are written as given: for a selected icon, give
+    /// [`IconColors::selected`], the swapped set KDE's loader draws it in.
     pub fn scheme_colors(mut self, colors: IconColors) -> Self {
         self.scheme_colors = Some(colors);
         self
@@ -734,25 +780,62 @@ impl<'a> FreedesktopLoader<'a> {
     /// [`Self::load`], with `detect` giving the system's icon theme where no
     /// theme is set.
     fn load_with(self, detect: impl FnOnce() -> crate::Result<String>) -> Option<IconData> {
-        let colors = self.scheme_colors;
-        self.find_with(detect)
+        let theme = self.searched_theme(detect);
+        let colors = self.colors_in(theme.as_deref());
+        self.find_in(theme.as_deref())
             .map(|data| in_scheme_colors(data, colors.as_ref()))
     }
 
-    /// The icon [`Self::load_with`] loads, before the scheme's colours are
-    /// written into it.
+    /// The icon theme the loader searches: the one [set](Self::theme), else
+    /// the system's, as `detect` gives it; `None` where none is set and
+    /// detection fails, and without freedesktop lookup (`system-icons`, on
+    /// Linux).
     #[allow(unused_variables)]
-    fn find_with(self, detect: impl FnOnce() -> crate::Result<String>) -> Option<IconData> {
+    fn searched_theme(
+        &self,
+        detect: impl FnOnce() -> crate::Result<String>,
+    ) -> Option<Cow<'a, str>> {
         #[cfg(all(target_os = "linux", feature = "system-icons"))]
         {
-            let detected;
-            let theme: Option<&str> = match self.theme {
-                Some(t) => Some(t),
-                None => {
-                    detected = detect().ok();
-                    detected.as_deref()
-                }
-            };
+            match self.theme {
+                Some(theme) => Some(Cow::Borrowed(theme)),
+                None => detect().ok().map(Cow::Owned),
+            }
+        }
+        #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+        {
+            None
+        }
+    }
+
+    /// The [scheme colours](Self::scheme_colors) to write into an icon the
+    /// loader finds when it searches `theme`: none unless `theme` follows
+    /// the colour scheme (its `index.theme` sets `FollowsColorScheme`). KDE's
+    /// icon loader rewrites an SVG's sheet only where the icon theme it was
+    /// made for follows it (KIconThemes v6.33.0 `src/kiconloader.cpp`,
+    /// `KIconLoaderPrivate::createIconImage`), and that theme is the root of
+    /// its theme tree, the user's icon theme (`KIconLoader::theme`,
+    /// `KIconLoaderPrivate::initIconThemes`), whichever theme of its
+    /// `Inherits=` chain the icon is found in.
+    #[allow(unused_variables)]
+    fn colors_in(&self, theme: Option<&str>) -> Option<IconColors> {
+        #[cfg(all(target_os = "linux", feature = "system-icons"))]
+        {
+            self.scheme_colors
+                .filter(|_| theme.is_some_and(crate::freedesktop::follows_color_scheme))
+        }
+        #[cfg(not(all(target_os = "linux", feature = "system-icons")))]
+        {
+            None
+        }
+    }
+
+    /// The icon the loader finds in `theme` and the themes it inherits from,
+    /// before the scheme's colours are written into it.
+    #[allow(unused_variables)]
+    fn find_in(self, theme: Option<&str>) -> Option<IconData> {
+        #[cfg(all(target_os = "linux", feature = "system-icons"))]
+        {
             match self.wanted {
                 Wanted::AnyOf(names) => crate::freedesktop::load_freedesktop_icon_by_names(
                     names,
@@ -824,30 +907,28 @@ impl<'a> FreedesktopLoader<'a> {
     /// Requires the `system-icons` feature, and Linux; `None` otherwise.
     #[must_use]
     pub fn load_where(self, accept: impl FnMut(&IconData) -> bool) -> Option<IconData> {
-        let colors = self.scheme_colors;
+        let theme = self.searched_theme(system_icon_theme);
+        let colors = self.colors_in(theme.as_deref());
         let mut accept = accept;
-        self.find_where(|data: &IconData| match colors.as_ref() {
+        self.find_where_in(theme.as_deref(), |data: &IconData| match colors.as_ref() {
             Some(colors) => accept(&in_scheme_colors(data.clone(), Some(colors))),
             None => accept(data),
         })
         .map(|data| in_scheme_colors(data, colors.as_ref()))
     }
 
-    /// The icon [`Self::load_where`] loads, before the scheme's colours are
-    /// written into it; `accept` is given each icon as it is found.
+    /// The icon [`Self::load_where`] loads from `theme` and the themes it
+    /// inherits from, before the scheme's colours are written into it;
+    /// `accept` is given each icon as it is found.
     #[allow(unused_variables)]
-    fn find_where(self, accept: impl FnMut(&IconData) -> bool) -> Option<IconData> {
+    fn find_where_in(
+        self,
+        theme: Option<&str>,
+        accept: impl FnMut(&IconData) -> bool,
+    ) -> Option<IconData> {
         #[cfg(all(target_os = "linux", feature = "system-icons"))]
         {
             let mut accept = accept;
-            let detected;
-            let theme: Option<&str> = match self.theme {
-                Some(t) => Some(t),
-                None => {
-                    detected = system_icon_theme().ok();
-                    detected.as_deref()
-                }
-            };
             match self.wanted {
                 Wanted::AnyOf(names) => crate::freedesktop::load_freedesktop_icon_by_names_where(
                     names,
@@ -1283,7 +1364,7 @@ pub fn load_icon_indicator(set: IconSet, theme: Option<&str>) -> Option<Animated
 /// `color` for ([`fill_current_color`]) are drawn in it. An icon whose own
 /// stylesheet sets the `color` its `currentColor` takes (Breeze's
 /// `current-color-scheme`) keeps that colour, as this function takes no
-/// scheme colours ([`FreedesktopLoader::scheme_colors`] writes them into that
+/// scheme colours ([`load_custom_icon_with_scheme`] writes them into that
 /// sheet as KDE's own icon loader does), and a full-colour icon keeps its
 /// palette. `None` leaves each icon in the colour it loads in. A freedesktop
 /// icon comes from the system's icon theme; [`load_custom_icon_in`] takes
@@ -1334,7 +1415,29 @@ pub fn load_custom_icon_in(
     color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
-    load_provider_icon(provider, set, icon_theme, color, size)
+    load_custom_icon_with_scheme(provider, set, icon_theme, None, color, size)
+}
+
+/// [`load_custom_icon_in`], with `scheme_colors` written into a freedesktop
+/// icon's `current-color-scheme` style sheet where they are `Some`
+/// ([`FreedesktopLoader::scheme_colors`]): Breeze's icons in the user's
+/// colour scheme, as KDE's own icon loader draws them, where the icon theme
+/// searched follows the colour scheme. Give
+/// [`IconColors::from_theme`] of the theme the icon is drawn in, or its
+/// [`IconColors::selected`] for an icon on a selected row. `color` is then
+/// taken only where the icon leaves its foreground to the caller (see
+/// [`load_custom_icon`]). The provider's own SVG and the other sets do not
+/// use `scheme_colors`; with `None` this is [`load_custom_icon_in`].
+#[must_use]
+pub fn load_custom_icon_with_scheme(
+    provider: &(impl IconProvider + ?Sized),
+    set: IconSet,
+    icon_theme: Option<&str>,
+    scheme_colors: Option<IconColors>,
+    color: Option<Color>,
+    size: Option<u32>,
+) -> Option<IconData> {
+    load_provider_icon(provider, set, icon_theme, scheme_colors, color, size)
 }
 
 /// A provider's icon: its name for `set` through the set's loader, else its
@@ -1343,11 +1446,13 @@ fn load_provider_icon(
     provider: &(impl IconProvider + ?Sized),
     set: IconSet,
     theme: Option<&str>,
+    scheme_colors: Option<IconColors>,
     color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
     if let Some(name) = provider.icon_name(set)
-        && let Some(data) = load_set_icon(IconId::Name(name), set, theme, color, size)
+        && let Some(data) =
+            load_set_icon(IconId::Name(name), set, theme, scheme_colors, color, size)
     {
         return Some(data);
     }
@@ -1358,11 +1463,12 @@ fn load_provider_icon(
 
 /// A role or a name from `set`'s loader, in `color`, at `size` where the
 /// loader takes one; each system loader's `size` clamps it to
-/// `1..=MAX_ICON_SIZE`.
+/// `1..=MAX_ICON_SIZE`. A freedesktop icon takes `scheme_colors` too.
 fn load_set_icon<'a>(
     id: IconId<'a>,
     set: IconSet,
     theme: Option<&'a str>,
+    scheme_colors: Option<IconColors>,
     color: Option<Color>,
     size: Option<u32>,
 ) -> Option<IconData> {
@@ -1371,6 +1477,10 @@ fn load_set_icon<'a>(
             let loader = FreedesktopLoader::new(id).color_opt(color);
             let loader = match size {
                 Some(size) => loader.size(size),
+                None => loader,
+            };
+            let loader = match scheme_colors {
+                Some(colors) => loader.scheme_colors(colors),
                 None => loader,
             };
             match theme {
@@ -2186,6 +2296,53 @@ mod icon_colors_tests {
         );
     }
 
+    /// A selected icon's classes: the text and the status colours in the
+    /// highlighted text, the background in the highlight, the highlight and
+    /// the highlighted text swapped, and the accent 15 % of the way to the
+    /// highlighted text (Breeze's `#3daee9` and white: `#5abaec`).
+    #[test]
+    fn a_selected_icon_s_colours_are_swapped() {
+        let hex = |hex: &str| Color::from_hex(hex).ok();
+        let at_rest = IconColors {
+            text: hex("#232629"),
+            background: hex("#eff0f1"),
+            highlight: hex("#3daee9"),
+            highlighted_text: hex("#ffffff"),
+            accent: hex("#3daee9"),
+            positive_text: hex("#27ae60"),
+            neutral_text: hex("#f67400"),
+            negative_text: hex("#da4453"),
+        };
+        assert_eq!(
+            at_rest.selected(),
+            IconColors {
+                text: hex("#ffffff"),
+                background: hex("#3daee9"),
+                highlight: hex("#ffffff"),
+                highlighted_text: hex("#3daee9"),
+                accent: hex("#5abaec"),
+                positive_text: hex("#ffffff"),
+                neutral_text: hex("#ffffff"),
+                negative_text: hex("#ffffff"),
+            }
+        );
+        let accent_alone = IconColors {
+            accent: hex("#3daee9"),
+            ..IconColors::default()
+        };
+        assert_eq!(accent_alone.selected(), IconColors::default());
+        let half = Color::from_srgb8(0, 0, 0, 0x80);
+        let tinted = IconColors {
+            accent: Some(half),
+            highlighted_text: hex("#ffffff"),
+            ..IconColors::default()
+        }
+        .selected()
+        .accent
+        .map(Color::to_srgb8);
+        assert_eq!(tinted, Some([0x26, 0x26, 0x26, 0x80]));
+    }
+
     /// resvg draws the icon in the colour written: the class's `currentColor`
     /// takes it.
     #[cfg(feature = "svg-rasterize")]
@@ -2210,45 +2367,155 @@ mod icon_colors_tests {
         Ok(())
     }
 
-    /// The loader writes the colours into the icon it loads, and `accept`
-    /// sees them; without them the icon loads as it is. The icon theme is a
-    /// fixture in a child process ([`native_theme_test_fixtures`]).
+    /// Writes the fixture's icon themes into `icons`, each scalable, with
+    /// its `index.theme`'s `[Icon Theme]` lines past the fixture's own:
+    /// `schemed` (`FollowsColorScheme=true`), `plain` (no such key), `off`
+    /// (`FollowsColorScheme=Off`) and `yes` (`FollowsColorScheme=Yes`), each
+    /// with `edit-copy` in Breeze's form; `follower` (`FollowsColorScheme=true`,
+    /// `Inherits=plain`) and `inheritor` (`Inherits=schemed`), with no icons.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    fn write_scheme_themes(icons: &std::path::Path) -> std::io::Result<()> {
+        let copy: &[(&str, &str)] = &[("edit-copy", BREEZE_SYMBOLIC)];
+        for (name, lines, files) in [
+            ("schemed", "FollowsColorScheme=true\n", copy),
+            ("plain", "", copy),
+            ("off", "FollowsColorScheme=Off\n", copy),
+            ("yes", "FollowsColorScheme=Yes\n", copy),
+            ("follower", "FollowsColorScheme=true\nInherits=plain\n", &[]),
+            ("inheritor", "Inherits=schemed\n", &[]),
+        ] {
+            native_theme_test_fixtures::write_scalable_theme(icons, name, files)?;
+            let index = icons.join(name).join("index.theme");
+            let text = std::fs::read_to_string(&index)?;
+            std::fs::write(
+                &index,
+                text.replacen("[Icon Theme]\n", &format!("[Icon Theme]\n{lines}"), 1),
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The SVG `data` holds, as text.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    fn svg_text(data: Option<IconData>) -> String {
+        match data {
+            Some(IconData::Svg(svg)) => String::from_utf8_lossy(&svg).into_owned(),
+            other => panic!("not an SVG: {other:?}"),
+        }
+    }
+
+    /// The loader writes the colours into the icon it loads where the icon
+    /// theme searched follows the colour scheme, and `accept` sees them;
+    /// without them, or in a theme that does not follow it, the icon loads as
+    /// it is. The theme searched decides, not the one of its chain the icon
+    /// is found in, and its `FollowsColorScheme` is a KConfig boolean. The
+    /// icon themes are a fixture in a child process
+    /// ([`native_theme_test_fixtures`]), whose system icon theme is
+    /// `schemed`.
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
     #[test]
     fn the_loader_writes_the_scheme_colours() -> Result<(), Box<dyn std::error::Error>> {
         const NAME: &str = "icons::icon_colors_tests::the_loader_writes_the_scheme_colours";
         if !native_theme_test_fixtures::in_child() {
             let child = native_theme_test_fixtures::Child::kde("schemed");
-            native_theme_test_fixtures::run(NAME, child, |icons| {
-                native_theme_test_fixtures::write_scalable_theme(
-                    icons,
-                    "schemed",
-                    &[("edit-copy", BREEZE_SYMBOLIC)],
-                )
-            })?;
+            native_theme_test_fixtures::run(NAME, child, write_scheme_themes)?;
             return Ok(());
         }
-        let svg = |data: Option<IconData>| match data {
-            Some(IconData::Svg(svg)) => String::from_utf8_lossy(&svg).into_owned(),
-            other => panic!("not an SVG: {other:?}"),
-        };
         let theme = Theme::preset(Preset::KdeBreeze).resolve(&crate::ThemeContext::dark());
         let colors = IconColors::from_theme(&theme);
         let want = written(&colors, BREEZE_SYMBOLIC).ok_or("the fixture has the sheet")?;
         assert_ne!(want, BREEZE_SYMBOLIC);
-        let loader = || FreedesktopLoader::new("edit-copy").theme("schemed");
-        assert_eq!(svg(loader().load()), BREEZE_SYMBOLIC);
-        assert_eq!(svg(loader().scheme_colors(colors).load()), want);
-        let mut seen = Vec::new();
-        let accepted = loader().scheme_colors(colors).load_where(|data| {
-            seen.push(data.clone());
-            true
-        });
-        assert_eq!(svg(accepted), want);
+        let loader = |theme| FreedesktopLoader::new("edit-copy").theme(theme);
+        assert_eq!(svg_text(loader("schemed").load()), BREEZE_SYMBOLIC);
+        for theme in ["schemed", "yes", "follower"] {
+            assert_eq!(
+                svg_text(loader(theme).scheme_colors(colors).load()),
+                want,
+                "{theme}"
+            );
+        }
+        for theme in ["plain", "off", "inheritor"] {
+            assert_eq!(
+                svg_text(loader(theme).scheme_colors(colors).load()),
+                BREEZE_SYMBOLIC,
+                "{theme}"
+            );
+        }
         assert_eq!(
-            seen.into_iter().map(Some).map(svg).collect::<Vec<_>>(),
-            [want]
+            svg_text(
+                FreedesktopLoader::new("edit-copy")
+                    .scheme_colors(colors)
+                    .load()
+            ),
+            want
         );
+        for (theme, expected) in [("schemed", want.as_str()), ("plain", BREEZE_SYMBOLIC)] {
+            let mut seen = Vec::new();
+            let accepted = loader(theme).scheme_colors(colors).load_where(|data| {
+                seen.push(data.clone());
+                true
+            });
+            assert_eq!(svg_text(accepted), expected, "{theme}");
+            assert_eq!(
+                seen.into_iter().map(Some).map(svg_text).collect::<Vec<_>>(),
+                [expected],
+                "{theme}"
+            );
+        }
+        Ok(())
+    }
+
+    /// [`load_custom_icon_with_scheme`] writes the colours into a
+    /// freedesktop icon as the loader does, only in a theme that follows the
+    /// colour scheme; with `None` it loads what [`load_custom_icon_in`]
+    /// loads. The fixture is [`write_scheme_themes`]'s.
+    #[cfg(all(target_os = "linux", feature = "system-icons"))]
+    #[test]
+    fn a_custom_icon_takes_the_scheme_colours() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str = "icons::icon_colors_tests::a_custom_icon_takes_the_scheme_colours";
+        if !native_theme_test_fixtures::in_child() {
+            let child = native_theme_test_fixtures::Child::kde("schemed");
+            native_theme_test_fixtures::run(NAME, child, write_scheme_themes)?;
+            return Ok(());
+        }
+        #[derive(Debug)]
+        struct EditCopyName;
+        impl IconProvider for EditCopyName {
+            fn icon_name(&self, _set: IconSet) -> Option<&str> {
+                Some("edit-copy")
+            }
+            fn icon_svg(&self, _set: IconSet) -> Option<Cow<'static, [u8]>> {
+                None
+            }
+        }
+        let theme = Theme::preset(Preset::KdeBreeze).resolve(&crate::ThemeContext::dark());
+        let colors = IconColors::from_theme(&theme);
+        let want = written(&colors, BREEZE_SYMBOLIC).ok_or("the fixture has the sheet")?;
+        let load = |theme, colors| {
+            svg_text(load_custom_icon_with_scheme(
+                &EditCopyName,
+                IconSet::Freedesktop,
+                theme,
+                colors,
+                None,
+                None,
+            ))
+        };
+        assert_eq!(load(Some("schemed"), Some(colors)), want);
+        assert_eq!(load(None, Some(colors)), want);
+        assert_eq!(load(Some("plain"), Some(colors)), BREEZE_SYMBOLIC);
+        for theme in [Some("schemed"), Some("plain"), None] {
+            assert_eq!(
+                load(theme, None),
+                svg_text(load_custom_icon_in(
+                    &EditCopyName,
+                    IconSet::Freedesktop,
+                    theme,
+                    None,
+                    None
+                ))
+            );
+        }
         Ok(())
     }
 }

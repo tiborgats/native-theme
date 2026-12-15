@@ -107,6 +107,44 @@ fn cached_theme_chain(theme: &str) -> Option<Vec<String>> {
     chain
 }
 
+/// Whether the `index.theme` text `index` sets `FollowsColorScheme` in its
+/// `[Icon Theme]` group, read as KIconThemes v6.33.0 reads it
+/// (`src/kicontheme.cpp`, `KIconTheme::KIconTheme`: a KConfig boolean,
+/// false where it is missing): false for `false`, `no`, `off` and `0` in
+/// any case, true for every other value (KConfig v6.33.0
+/// `src/core/kconfiggroup.cpp`, `KConfigGroup::convertToQVariant`). An empty
+/// value counts as a missing one; how KConfig reads an empty value was not
+/// checked.
+fn follows_color_scheme_in(index: &str) -> bool {
+    ini_value(index, "Icon Theme", "FollowsColorScheme").is_some_and(|value| {
+        !["false", "no", "off", "0"]
+            .iter()
+            .any(|negative| value.eq_ignore_ascii_case(negative))
+    })
+}
+
+/// Whether the icon theme `theme` follows the colour scheme: its
+/// [`theme_index`] in [`icon_base_dirs`] sets `FollowsColorScheme`
+/// ([`follows_color_scheme_in`]); false where it has none. Read at the
+/// theme's first lookup and kept for the life of the process, as its
+/// `Inherits=` chain is ([`cached_theme_chain`]).
+pub(crate) fn follows_color_scheme(theme: &str) -> bool {
+    type Follows = Mutex<HashMap<String, bool>>;
+    static FOLLOWS: OnceLock<Follows> = OnceLock::new();
+    let known = FOLLOWS.get_or_init(Follows::default);
+    if let Ok(known) = known.lock()
+        && let Some(follows) = known.get(theme)
+    {
+        return *follows;
+    }
+    let follows =
+        theme_index(theme, icon_base_dirs()).is_some_and(|index| follows_color_scheme_in(&index));
+    if let Ok(mut known) = known.lock() {
+        known.insert(theme.to_string(), follows);
+    }
+    follows
+}
+
 /// Whether `path` lies inside `theme`'s own directory under one of
 /// `bases`, compared by path component, so `breeze` does not take a file
 /// of `breeze-dark`. The path is not canonicalized: the theme directory
@@ -872,6 +910,25 @@ fn normalize_gtk_symbolic(svg_bytes: Vec<u8>, replacement: &str) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::{IconRole, IconSet, icon_name};
+
+    /// `FollowsColorScheme` is a KConfig boolean of the `[Icon Theme]`
+    /// group: its four negative words are false in any case, every other
+    /// value true, and a missing or empty key, or one in another group,
+    /// false.
+    #[test]
+    fn follows_color_scheme_is_a_kconfig_boolean() {
+        let index = |value: &str| format!("[Icon Theme]\nName=t\nFollowsColorScheme={value}\n");
+        for value in ["true", "True", "yes", "on", "1", "anything"] {
+            assert!(follows_color_scheme_in(&index(value)), "{value}");
+        }
+        for value in ["false", "FALSE", "No", "off", "0", ""] {
+            assert!(!follows_color_scheme_in(&index(value)), "{value}");
+        }
+        assert!(!follows_color_scheme_in("[Icon Theme]\nName=t\n"));
+        assert!(!follows_color_scheme_in(
+            "[Icon Theme]\nName=t\n\n[scalable]\nFollowsColorScheme=true\n"
+        ));
+    }
 
     #[test]
     fn lookup_size_clamps_to_i16() {
