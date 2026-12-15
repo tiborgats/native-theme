@@ -24,6 +24,7 @@ use super::*;
 mod scene_read;
 use scene_read::scene_quads;
 
+mod diff_rem;
 mod expander;
 mod line_height;
 mod link;
