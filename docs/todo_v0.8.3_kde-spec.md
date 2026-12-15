@@ -288,18 +288,26 @@ function gets its source (C7, checks 2 and 3).
 | KDE R1, R3 to R9, D11, D30, D39, B2, B3, B9, B16 | their rows |
 | the segmented control, K21 to K24 and K32 | the Window set |
 | arrows K43, K44; stripes K56; the sidebar's line S2; the card's second shadow K14 | their rows' formulas |
+| the pressed check box and radio button, which no row names | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp) |
 
 Each is computed by the same function the preset uses for Breeze's own colours. The reader has to read more
 for it: `[Colors:Button] DecorationHover` (D39), `[Colors:Header][Inactive]` (R1, B17), `[Colors:Window]
-BackgroundAlternate` (K21), the amounts of `[ColorEffects:Disabled]` (R3, R5), and `kwinrc`, which is also
-watched (R9). Two tests: Breeze through the reader gives exactly the preset; and under a second scheme, in which
+BackgroundAlternate` (K21), `[Colors:Window] DecorationFocus` and `DecorationHover` (K24, K32; the tag's hovered
+line, K122), the amounts of `[ColorEffects:Disabled]` (R3, R5), and from `kwinrc`, which is also watched,
+`[org.kde.kdecoration2]` `BorderSizeAuto` and `BorderSize` as written (R9). A key the file lacks is unstated. For
+the two `kwinrc` keys the builder takes Breeze's own defaults, true and `Normal` (`Helper::shouldDrawToolsArea`),
+and under R9's rule only the tools area's fill becomes the window's: its line stays (`Style::drawWidgetPrimitive`).
+The new settings are public fields of `OsColors` and `SystemOverrides`; `OsColors::new` keeps its arguments, and a
+field added after 0.8.2 is set on the value. Two tests: Breeze through the reader gives exactly the preset; and under a second scheme, in which
 every colour differs from Breeze's, none of these values is Breeze's.
 
 **A background window under a scheme that recolours it** (backlog 604): where
 `[ColorEffects:Inactive]` is enabled the reader keeps its three effects (intensity, colour,
 contrast, each with its amount), and a theme resolved with `window_active: false` applies them to every
 colour set before anything is derived from it, in the order KColorScheme applies them. Where the
-group is off, as in Breeze's own schemes, nothing changes. The arithmetic is the one the disabled
+group is off, as in Breeze's own schemes, nothing changes. The inactive title bar takes the effects too: KWin
+reads it as the Header set in the inactive state, and KColorScheme applies them to a set read from its
+`[Inactive]` subgroup as well (kwin decorationpalette.cpp at v6.8.4, kcolorscheme.cpp at v6.33.0). The arithmetic is the one the disabled
 effects use already; no code is taken from KColorScheme (its licence).
 
 ### 3.3 Other reader and detection errors
@@ -319,9 +327,12 @@ By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 529
 everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. Backlog 5727 is a unit
 of its own, as it holds several unlike things.
 
-**Font rendering** (backlog 31): KDE writes the user's choice to `kdeglobals` `[General]`
-(`XftAntialias`, `XftHintStyle`, `XftSubPixel`) and hands it to fontconfig. The reader fills
-`typography.rendering` from these keys; a missing key is `None`. What a toolkit can obey is in its
+**Font rendering** (backlog 31): on every Apply of its Fonts page KDE writes to `kdeglobals` `[General]`
+what the page shows (`XftAntialias`, `XftHintStyle`, `XftSubPixel`), and X11 programs get exactly these values.
+The reader fills `typography.rendering` from these keys as written; a missing key is `None`. `XftSubPixel=none`
+and `XftHintStyle=hintnone` are also what the page shows and writes where no fontconfig file, the system's or
+the user's, sets the value; a native Wayland program then draws by fontconfig's own defaults, which the reader
+does not read (fontsaasettings.cpp, kxftconfig.cpp at plasma-workspace v6.8.4). What a toolkit can obey is in its
 lane's document.
 
 ### 3.4 Icons in the user's colours (backlog 493)
