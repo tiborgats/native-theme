@@ -348,9 +348,10 @@ impl ThemeAtlas {
     /// The source [`ResolvedTheme`] the window whose pass runs is drawn in: of the colour
     /// scheme egui draws (`ctx.theme()`), and for an active window or, where the window has
     /// no keyboard focus (`RawInput::focused`), for one that is not active. The install plugin
-    /// sets the base styles of the same pair before egui builds the pass's root `Ui`. Outside
-    /// a pass it answers for the last pass's window, and before the first pass for an active
-    /// one. Always returns `Some` for any atlas built with [`to_theme`](crate::to_theme) or
+    /// sets the base styles of the same pair before egui builds the pass's root `Ui`. Between
+    /// passes it answers for the root viewport, whose input `ctx.input` reads once egui's
+    /// `end_pass` has popped the viewport stack, whichever window ran last; before the first pass
+    /// for an active window. Always returns `Some` for any atlas built with [`to_theme`](crate::to_theme) or
     /// [`Builder`].
     #[must_use]
     pub fn resolved(&self, ctx: &egui::Context) -> Option<&ResolvedTheme> {

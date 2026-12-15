@@ -927,6 +927,8 @@ fn toolbar(
         notes,
     );
     panel(s, own, &tb.panel, None, tb.button_text, cx, notes);
+    // a tool button's padding where stated, inside its line (§5 intro), the scope's own where not
+    s.spacing.button_padding = padding_of(&tb.button_padding, &tb.button_outline, own, notes);
     // D7: a flat tool button's hovered and pressed states, each field where stated and as
     // stated, not composited; the rest is the button's own
     let w = &mut s.visuals.widgets;
@@ -2904,6 +2906,11 @@ mod tests {
             let bw = &base.visuals.widgets;
             let [rest, hover, press] = [S::NONE, S::HOVER, S::PRESSED].map(|s| tb.button(s));
             assert_eq!(
+                c.spacing.button_padding,
+                padding_inside(&rest, &rest, base.spacing.button_padding),
+                "{at}: a tool button's padding inside its line, the base's where unstated"
+            );
+            assert_eq!(
                 w.inactive.weak_bg_fill,
                 fill_of(&rest, "toolbar.button(NONE).fill")?.unwrap_or(bw.inactive.weak_bg_fill),
                 "{at}"
@@ -3093,6 +3100,39 @@ mod tests {
             );
         }
         Ok(())
+    }
+
+    /// A tool button's padding stated by a rule is the toolbar cell's `button_padding`, its
+    /// resting line's width inside each side (§5 intro), not the push button's: kde-breeze with
+    /// a padding and a line laid over its tool button. Test data, no platform's value.
+    #[test]
+    fn a_tool_buttons_stated_padding_is_the_toolbar_cells() {
+        use native_theme::{ToolbarPatch, ToolbarRule, WidgetPatchMap};
+        let line = Stroke::uniform(2.0, native_theme::Color::rgb(0.1, 0.2, 0.3));
+        let padding = Edges::new(3.0, 7.0, 5.0, 9.0);
+        let patch =
+            ThemePatch::new().widget_rules(WidgetPatchMap::new().toolbar(
+                ToolbarPatch::new().rule(
+                    ToolbarRule::new().button(PartPatch::new().padding(padding).stroke(line)),
+                ),
+            ));
+        for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+            let mut r = resolved(Preset::KdeBreeze, scheme);
+            r.apply_patch(&patch);
+            let (c, base, _) = cell(&r, scheme, Role::Toolbar);
+            // the mean of each pair (§5's pair rule), with the 2 px line inside each side
+            assert_eq!(
+                c.spacing.button_padding,
+                egui::vec2(f32::midpoint(7.0, 9.0) + 2.0, f32::midpoint(3.0, 5.0) + 2.0),
+                "{scheme:?}"
+            );
+            let (push, _, _) = cell(&r, scheme, Role::Button);
+            assert_ne!(
+                c.spacing.button_padding, push.spacing.button_padding,
+                "{scheme:?}: the test proves nothing"
+            );
+            assert_ne!(c.spacing.button_padding, base.spacing.button_padding);
+        }
     }
 
     /// The table's cell margin under every bundled preset, kde-breeze among them, whose padding

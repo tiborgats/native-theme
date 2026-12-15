@@ -4968,6 +4968,45 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has its hovered, pressed and checked fills and none at rest; where stated, egui fills a resting Button from inactive's weak_bg_fill (style::roles, the toolbar cell)"
 sinks   = [{ path = "visuals.widgets.inactive.weak_bg_fill", scope = "toolbar" }]
 
+["toolbar.button(NONE).padding.bottom"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell)"
+sinks   = [{ path = "spacing.button_padding.y", scope = "toolbar" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["toolbar.button(NONE).padding.left"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell)"
+sinks   = [{ path = "spacing.button_padding.x", scope = "toolbar" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["toolbar.button(NONE).padding.right"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell)"
+sinks   = [{ path = "spacing.button_padding.x", scope = "toolbar" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["toolbar.button(NONE).padding.top"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no padding of its buttons; where stated, a tool button's padding inside its line, the pair rule over the scope's own (§5 intro; style::roles, the toolbar cell)"
+sinks   = [{ path = "spacing.button_padding.y", scope = "toolbar" }]
+probe   = { top = 5.0, right = 5.0, bottom = 5.0, left = 5.0 }
+
+["toolbar.button(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no resting line of its buttons; the line a tool button at rest is outlined in"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Button (ButtonKind::Tool, button::Look::of): the toolbar's scope holds one inactive bg_stroke, whose colour a resting tool button's hidden frame does not draw, and which the toolbar's hovered and pressed outlines take as their unstated rest (style::roles::toolbar)"
+
+["toolbar.button(NONE).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no line of its buttons; the padding lies inside it (§5 intro; style::roles, the toolbar cell)"
+sinks   = [
+  { path = "spacing.button_padding.x", scope = "toolbar", when = "a side of the pair is stated, §5 intro" },
+  { path = "spacing.button_padding.y", scope = "toolbar", when = "a side of the pair is stated, §5 intro" },
+]
+probe   = { width = 2.0, color = "#ff000080" }
+
 ["toolbar.button(PRESSED).fill"]
 leaf    = "toolbar.button_active_background"
 verdict = "scoped"

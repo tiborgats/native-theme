@@ -183,6 +183,9 @@ pub(crate) struct ToolbarCell {
     /// A tool button's hovered and pressed label.
     pub button_text: [Option<Rgba>; 2],
     pub padding: Sides,
+    /// A tool button's padding at rest, inside its resting line (`button_outline`).
+    pub button_padding: Sides,
+    pub button_outline: Outline,
 }
 
 pub(crate) struct ListCell {

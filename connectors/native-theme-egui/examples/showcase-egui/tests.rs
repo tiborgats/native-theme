@@ -18901,17 +18901,23 @@ fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
 }
 
 /// A fill the theme states as layers that are all gradients, at a home a showcase drawing site
-/// reads (`tab.indicator(SELECTED).fill`, the selected tab's line) and at one a companion
-/// widget reads (`switch.track(CHECKED).fill`, the switch), is listed under the Theme tab's
-/// Notes as `Unmapped` at its home (`demo::drawn_fills_unmapped`,
-/// `native_theme_egui_widgets::fills_unmapped`); the unpatched preset lists neither.
+/// reads (`tab.indicator(SELECTED).fill`, the selected tab's line), at one a companion
+/// widget reads (`switch.track(CHECKED).fill`, the switch), and at one both read
+/// (`toolbar.button(CHECKED).fill`, the tool button that is on, which `demo::DRAWN_FILLS` and the
+/// widgets crate's `Button` both read), is listed under the Theme tab's Notes as `Unmapped` at
+/// its home, once (`demo::drawn_fills_unmapped`, `native_theme_egui_widgets::fills_unmapped`);
+/// the unpatched preset lists none.
 #[test]
 fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> {
     use native_theme::{
         Color, GradientStop, Paint, PaintLayer, PartPatch, SwitchRule, TabRule, ThemePatch,
-        WidgetState,
+        ToolbarRule, WidgetState,
     };
-    let homes = ["tab.indicator(SELECTED).fill", "switch.track(CHECKED).fill"];
+    let homes = [
+        "tab.indicator(SELECTED).fill",
+        "switch.track(CHECKED).fill",
+        "toolbar.button(CHECKED).fill",
+    ];
     let noted = |harness: &Harness<'static, App>, home: &str| {
         let line = format!("{home}: stated in a form egui cannot draw");
         harness
@@ -18954,6 +18960,11 @@ fn the_theme_tab_lists_an_all_gradient_fill_at_its_home() -> Result<(), String> 
                     SwitchRule::new()
                         .states(WidgetState::CHECKED)
                         .track(fill.clone()),
+                )
+                .toolbar(
+                    ToolbarRule::new()
+                        .states(WidgetState::CHECKED)
+                        .button(fill.clone()),
                 ),
         )
     };

@@ -72,6 +72,7 @@ const EXPECTED_PATCHED: &[(&str, &str)] = &[
     ("Unmapped", "popover.panel.stroke.width"),
     ("Unmapped", "segmented_control.track(NONE).stroke.width"),
     ("Unmapped", "tab.tab(SELECTED).stroke.width"),
+    ("Unmapped", "toolbar.button(NONE).stroke.width"),
     ("Unmapped", "tooltip.panel.stroke.width"),
     ("ValueSaturated", "card.container(NONE).shadows"),
     ("ValueSaturated", "dialog.panel.shadows"),

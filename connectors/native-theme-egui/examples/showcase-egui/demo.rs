@@ -2017,8 +2017,9 @@ pub(crate) fn metric(
 /// the tab row's page menu: Ghost ([`ghost`]), and with no minimum height, so it is its icon and
 /// its padding. The padding is the scope's own `spacing.button_padding`, as the widgets crate's
 /// tool button (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`) is padded: the
-/// connector writes it from `button.body(NONE).padding`, measured from the line's inner edge
-/// (0.8.0 spec §2, `PartStyle::padding`), so with the line's width added, each pair's mean
+/// connector writes it from `button.body(NONE).padding`, and in a «toolbar» scope from
+/// `toolbar.button(NONE).padding` where the theme states it, each measured from its line's inner
+/// edge (0.8.0 spec §2, `PartStyle::padding`), so with the line's width added, each pair's mean
 /// (`native-theme-egui` style/base.rs, `button_padding_of`). Its outline under the pointer and
 /// while pressed is the scope's: in a «toolbar» scope the connector writes
 /// `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke where a rule states it, and

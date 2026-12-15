@@ -286,7 +286,8 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// its corners where those lie outside, the left and right ones between them, so no two
 /// overlap. Each rectangle's edges are rounded to the painter's physical pixels
 /// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
-/// into its neighbour's, and two that meet share their edge. The sides are straight: a box's
+/// into its neighbour's, and two that meet share their edge; a line thinner than a pixel that
+/// rounding would empty keeps one physical pixel. The sides are straight: a box's
 /// corner radius is not followed. For a box whose stroke egui cannot draw as one, so that
 /// egui's frame or widget is given none: a line on one side of a field, a panel or a frame the
 /// application paints itself.
@@ -336,12 +337,29 @@ pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) 
         ),
     ];
     let pixels_per_point = painter.pixels_per_point();
-    for (stroke, band) in sides {
-        let band = band.round_to_pixels(pixels_per_point);
+    let pixel = 1.0 / pixels_per_point;
+    for (across_x, (stroke, band)) in [false, false, true, true].into_iter().zip(sides) {
+        let mut drawn = band.round_to_pixels(pixels_per_point);
+        // a line thinner than a pixel that rounding has emptied keeps one physical pixel, on
+        // the side of the pixel edge where most of it lay
+        if band.is_positive() {
+            let (lo, hi, centre) = if across_x {
+                (&mut drawn.min.x, &mut drawn.max.x, band.center().x)
+            } else {
+                (&mut drawn.min.y, &mut drawn.max.y, band.center().y)
+            };
+            if *hi <= *lo {
+                if centre >= *lo {
+                    *hi = *lo + pixel;
+                } else {
+                    *lo = *hi - pixel;
+                }
+            }
+        }
         if let Some(stroke) = stroke
-            && band.is_positive()
+            && drawn.is_positive()
         {
-            painter.rect_filled(band, 0.0, stroke.color);
+            painter.rect_filled(drawn, 0.0, stroke.color);
         }
     }
 }

@@ -3261,13 +3261,56 @@ fn paint_edges_puts_each_band_on_whole_pixels() -> Result<(), Box<dyn std::error
     Ok(())
 }
 
+/// `paint_edges` at 1 pixel per point keeps a line thinner than a pixel that rounding would
+/// empty: each side of a 0.4 px line inside a box on the grid is one physical pixel wide, on
+/// the edge's inner side. Test data, no platform's value.
+#[test]
+fn paint_edges_keeps_a_line_thinner_than_a_pixel() -> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::{InputRule, WidgetPatchMap};
+    let field = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 50.0));
+    let line = Stroke::uniform(0.4, LINE);
+    let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+        native_theme::InputPatch::new().rule(InputRule::new().field(PartPatch::new().stroke(line))),
+    ));
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let part = r.input.field(WidgetState::NONE);
+    let ctx = egui::Context::default();
+    let mut input = egui::RawInput::default();
+    if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+        viewport.native_pixels_per_point = Some(1.0);
+    }
+    let out = crate::install_tests::pass(&ctx, input, |ui| {
+        super::paint_edges(ui.painter(), field, &part);
+    });
+    let mut painted: Vec<[f32; 4]> = out
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(rect) => Some(rect.rect),
+            _ => None,
+        })
+        .map(|b| [b.min.x, b.min.y, b.max.x, b.max.y])
+        .collect();
+    painted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mut want = vec![
+        [10.0, 20.0, 110.0, 21.0],
+        [10.0, 49.0, 110.0, 50.0],
+        [10.0, 20.0, 11.0, 50.0],
+        [109.0, 20.0, 110.0, 50.0],
+    ];
+    want.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    assert_eq!(painted, want);
+    Ok(())
+}
+
 /// A disabled text field is outlined in the line a rule states for `input.field(DISABLED)`, not
 /// in the resting field's: the `Input` role's `Disabled` cell writes it into the entry a disabled
 /// `TextEdit` outlines from, `inactive.bg_stroke`, at the width the rule states. kde-breeze with
-/// the rule laid over it, as the preset states none yet.
+/// the rule laid over it, and kde-breeze's own (its disabled field's frame, N3) unpatched.
 #[test]
 fn a_disabled_field_takes_the_disabled_line() -> Result<(), Box<dyn std::error::Error>> {
-    use crate::{Role, RoleVariant};
     use native_theme::{InputRule, RuleSelector, WidgetPatchMap};
     let mut disabled = RuleSelector::default();
     disabled.required_states = WidgetState::DISABLED;
@@ -3280,8 +3323,14 @@ fn a_disabled_field_takes_the_disabled_line() -> Result<(), Box<dyn std::error::
             ),
         ),
     );
-    let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
-    let atlas = atlas_of(&theme)?;
+    disabled_line_holds(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
+    disabled_line_holds(&Theme::preset(Preset::KdeBreeze))
+}
+
+/// [`a_disabled_field_takes_the_disabled_line`] on `theme`, in both schemes.
+fn disabled_line_holds(theme: &Theme) -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    let atlas = atlas_of(theme)?;
     for (scheme, ctx) in [
         (egui::Theme::Light, ThemeContext::light()),
         (egui::Theme::Dark, ThemeContext::dark()),

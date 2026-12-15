@@ -2848,12 +2848,20 @@ pub(crate) fn theme_tab(
     section(ui, "Notes");
     // The companion crate's widgets and the showcase's own drawing sites report a fill they
     // draw egui's own in place of on the atlas's channel
-    // (`native_theme_egui_widgets::fills_unmapped`, `demo::drawn_fills_unmapped`); one
-    // the atlas holds too, a fill its own styles take, is listed once.
+    // (`native_theme_egui_widgets::fills_unmapped`, `demo::drawn_fills_unmapped`); each note
+    // is listed once, the atlas's first, then the widgets crate's, then the drawing sites': a
+    // fill the atlas's own styles take, or one both a widget and a drawing site read, is one
+    // note.
     let widget_notes = r.map(|r| {
-        let mut notes = native_theme_egui_widgets::fills_unmapped(r);
-        notes.extend(crate::demo::drawn_fills_unmapped(r));
-        notes.retain(|n| !atlas.notes().contains(n));
+        let mut notes: Vec<native_theme_egui::Note> = Vec::new();
+        for n in native_theme_egui_widgets::fills_unmapped(r)
+            .into_iter()
+            .chain(crate::demo::drawn_fills_unmapped(r))
+        {
+            if !atlas.notes().contains(&n) && !notes.contains(&n) {
+                notes.push(n);
+            }
+        }
         notes
     });
     let widget_notes = widget_notes.as_deref().unwrap_or_default();

@@ -1042,6 +1042,23 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     "toolbar.bar(NONE).padding.left",
                 ],
             ),
+            button_padding: sides(
+                &tool.button(S::NONE),
+                [
+                    "toolbar.button(NONE).padding.top",
+                    "toolbar.button(NONE).padding.right",
+                    "toolbar.button(NONE).padding.bottom",
+                    "toolbar.button(NONE).padding.left",
+                ],
+            ),
+            button_outline: outline(
+                &tool.button(S::NONE),
+                [
+                    "toolbar.button(NONE).corners",
+                    "toolbar.button(NONE).stroke.width",
+                ],
+                notes,
+            ),
         },
         status_bar: PanelCell {
             fill: fill(&r.status_bar.bar, "status_bar.bar.fill", notes),

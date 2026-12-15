@@ -28,7 +28,8 @@ pub enum ButtonKind {
     /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, its frame
     /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
     /// order where the theme says (`toolbar.button_takes_focus`). It is padded by the toolbar
-    /// scope's own `spacing.button_padding`, and as tall as the calling `Ui` makes a button: the
+    /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line where the
+    /// theme states it), and as tall as the calling `Ui` makes a button: the
     /// toolbar cell's height is the bar's (`toolbar.bar(NONE).min_size[1]`), not its buttons'.
     Tool,
 }
@@ -235,7 +236,7 @@ pub(crate) struct Look {
     pub(crate) stroke_width: Option<f32>,
     corners: Option<f32>,
     pub(crate) label: Option<egui::Color32>,
-    icon: Option<egui::Color32>,
+    pub(crate) icon: Option<egui::Color32>,
 }
 
 /// A pen as the theme states it: its colour and width; no colour where its width is not

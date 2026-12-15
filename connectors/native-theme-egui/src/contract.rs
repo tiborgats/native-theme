@@ -974,6 +974,7 @@ fn padded_part(scope: Option<&str>) -> Option<(&'static str, &'static str)> {
         ),
         Some("input") => ("input.field(NONE)", "input.field(NONE).stroke.width"),
         Some("tab") => ("tab.tab(NONE)", "tab.tab(SELECTED).stroke.width"),
+        Some("toolbar") => ("toolbar.button(NONE)", "toolbar.button(NONE).stroke.width"),
         Some("segmented_control") => (
             "segmented_control.segment(NONE)",
             "segmented_control.track(NONE).stroke.width",

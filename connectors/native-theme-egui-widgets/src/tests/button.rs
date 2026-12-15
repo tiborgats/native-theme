@@ -569,6 +569,37 @@ fn a_tool_button_is_as_tall_as_the_calling_ui_makes_a_button() -> TestResult {
     Ok(())
 }
 
+/// A tool button is padded by `toolbar.button(NONE).padding` inside its line where the theme
+/// states it, not by the push button's: kde-breeze with a padding of 5 inside a 1 px line laid
+/// over its tool button (Breeze's toolbar button, 0.8.3's E4b review item 4) round a 22 px
+/// image is 34 wide, and 34 tall in a row with no minimum height. The push button beside it
+/// keeps its own padding.
+#[test]
+fn a_tool_button_takes_the_toolbars_stated_padding() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.toolbar.rules]]\nbutton.padding = { top = 5.0, right = 5.0, bottom = 5.0, \
+         left = 5.0 }\nbutton.stroke = { width = 1.0, color = \"#202020\" }\n",
+    );
+    let ctx = installed(&theme);
+    let sized = egui::load::SizedTexture::new(egui::TextureId::User(3), [22.0, 22.0]);
+    let mut sizes = Vec::new();
+    let _ = pass(&ctx, idle(), |ui| {
+        ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+            ui.spacing_mut().interact_size.y = 0.0;
+            let tool = ui.add(Button::new(egui::Image::from_texture(sized)).kind(ButtonKind::Tool));
+            let push = ui.add(Button::new(egui::Image::from_texture(sized)));
+            sizes.push((tool.rect.size(), push.rect.size()));
+        });
+    });
+    let [(tool, push)] = sizes[..] else {
+        return Err("one pass".into());
+    };
+    assert_eq!(tool, egui::vec2(34.0, 34.0));
+    assert_ne!(tool, push, "the push button's padding is its own");
+    Ok(())
+}
+
 /// Tab skips a tool button where the theme says it takes no focus
 /// (`toolbar.button_takes_focus = false`, kde-breeze's own), and stops on it where it says it
 /// takes one.
@@ -601,6 +632,46 @@ fn tab_skips_a_tool_button_where_the_theme_says_so() {
         let want = if skips { save } else { bold };
         assert_eq!(ctx.memory(|m| m.focused()), Some(want), "skips {skips}");
     }
+}
+
+/// With `image_tint_follows_icon_color` on, an image loaded white takes the state's icon colour
+/// as its tint, and an image tinted otherwise keeps its tint; with it off, a white image stays
+/// white. The image is a texture of its own, painted as a textured rectangle whose fill is the
+/// tint (`egui/src/widgets/image.rs`, `paint_texture_at`); kde-breeze with an icon colour laid
+/// over its button, as no bundled preset states one.
+#[test]
+fn image_tint_follows_icon_color() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.button.rules]]\nicon.color = \"#2050a0\"\n",
+    );
+    let icon = Look::of(&light(&theme), ButtonKind::Push, S::NONE, &mut Vec::new())
+        .icon
+        .ok_or("the patch states the button's icon colour")?;
+    let texture = egui::TextureId::User(7);
+    let sized = egui::load::SizedTexture::new(texture, [16.0, 16.0]);
+    // test data: a tint of the application's own
+    let own = egui::Color32::from_rgb(200, 30, 60);
+    let white = egui::Color32::WHITE;
+    assert_ne!(icon, white, "the test proves nothing");
+    for (follows, tint, want) in [(true, white, icon), (true, own, own), (false, white, white)] {
+        let ctx = installed(&theme);
+        let out = pass(&ctx, idle(), |ui| {
+            let image = egui::Image::from_texture(sized).tint(tint);
+            ui.add(Button::new(image).image_tint_follows_icon_color(follows));
+        });
+        let painted: Vec<egui::Color32> = rects(&out)
+            .into_iter()
+            .filter(|r| {
+                r.brush
+                    .as_ref()
+                    .is_some_and(|b| b.fill_texture_id == texture)
+            })
+            .map(|r| r.fill)
+            .collect();
+        assert_eq!(painted, [want], "follows {follows}, tint {tint:?}");
+    }
+    Ok(())
 }
 
 /// A button's node is a `Button` with its label, whether it is enabled, and whether it is on
