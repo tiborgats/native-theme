@@ -211,6 +211,14 @@ let controls: Column<'_, Message> = column![
   `splitter.handle(NONE).fill`, where iced draws a split only while it is
   hovered or dragged; give each pane's `Content` `styles::pane`, the
   window's fill, so the line shows in the gaps alone.
+- `widgets::TextField` / `widgets::TextArea` — iced's `TextInput` and
+  `TextEditor` with the theme's caret (`colors.caret`, `caret.width`, and its
+  blink: `blink_on_ms`, `blink_off_ms`, and `blink_timeout_ms`, after which the
+  caret stays shown), the selected text in `colors.text_selection.foreground`,
+  a selection kept in the inactive selection colours while the window is in
+  the background, and the focus ring of the field's own part. Their builders
+  pass through to iced's; an application that gives the area a highlighter of
+  its own uses iced's `TextEditor` in `styles::text_editor` instead.
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).
 - `part_box` — any content on a part's box (`popover.panel`,
@@ -646,9 +654,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   drawn side meets a rounded corner, and an opacity other than 1, return
   `Unmapped` from `part_box`.
 - **Focus & interaction:** iced buttons and sliders do not take keyboard focus,
-  `ComboBox` does not expose `Focusable` to `focus_ring`, and iced blinks the
-  caret 500 ms on and 500 ms off and never stops, so the theme's `caret`
-  timings reach nothing. `focus_ring` supports `Ring` indicators only
+  `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
+  `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
+  never stop, so the theme's `caret` reaches only `widgets::TextField` and
+  `widgets::TextArea`. On `tiny-skia` the area's text is faded by the alpha
+  of `colors.caret` (iced draws a text editor's glyphs times its value's
+  alpha), so a translucent caret colour fades it. `focus_ring` supports `Ring` indicators only
   (`Fill`/`Underline` return `Unmapped`), and draws a ring one width and
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
