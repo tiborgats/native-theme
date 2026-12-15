@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use gpui::{Hsla, Pixels};
 use gpui_component::{Colorize as _, theme::Theme};
-use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme::{ResolvedTheme as NtTheme, WidgetState, WindowState};
 use native_theme_gpui::{self, fill_of, state_fill_of, state_text_color_of, text_color_of};
 
 use super::{
@@ -148,9 +148,10 @@ pub fn menu_row_window(os: &str) -> String {
 /// they inherit (gpui-component/title_bar.rs, `RenderOnce for TitleBar`):
 /// upstream's `foreground`, claimed, where nothing refines the bar's text;
 /// where `native_theme_gpui::geometry::title_bar` refines it under the
-/// installed 0.8.0 theme `native`, `window.title(normal)`'s colour, and the
-/// inactive theme's where that refined it in turn, which a config line
-/// names: the colour gate reads no window query's home.
+/// installed 0.8.0 theme `native`, `window.title(normal)`'s colour, claimed;
+/// and the inactive theme's where that refined it in turn, which a config
+/// line names: the claim's value would read another theme than the one the
+/// gate resolves.
 fn title_bar_colours(
     t: &Theme,
     controls: bool,
@@ -158,15 +159,6 @@ fn title_bar_colours(
     inactive: Option<&NtTheme>,
 ) -> WidgetInfo {
     let title_refined = native.is_some_and(|r| native_theme_gpui::geometry::title_bar(r).is_ok());
-    let at_rest = match (inactive.is_some(), title_refined) {
-        (true, _) => Some(
-            "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
-        ),
-        (false, true) => Some(
-            "at rest in the bar's text colour, which they inherit: window.title(normal)'s colour, which native_theme_gpui::geometry::title_bar gives the bar in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
-        ),
-        (false, false) => None,
-    };
     let inactive = inactive.is_some();
     let info = WidgetInfo::new("TitleBar");
     let info = if inactive {
@@ -188,9 +180,18 @@ fn title_bar_colours(
     if !controls {
         return info;
     }
-    let info = match at_rest {
-        Some(text) => info.config("window control icons", text),
-        None => info.color(claim(
+    let info = match (inactive, native.filter(|_| title_refined)) {
+        (true, _) => info.config(
+            "window control icons",
+            "at rest in the bar's text colour, which they inherit: the window.title(normal).color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives the bar while the window is not the active one, in place of upstream's foreground (title_bar.rs, RenderOnce for TitleBar)",
+        ),
+        (false, Some(r)) => info.colors(stated_claim(
+            "window control icon at rest, the bar's text colour",
+            "window.title(normal).color",
+            text_color_of(&r.window.title(WindowState::default())),
+            "showcase",
+        )),
+        (false, None) => info.color(claim(
             "window control icon at rest, the bar's text colour",
             "foreground",
             t.foreground,

@@ -2506,11 +2506,18 @@ fn is_home(field: &str) -> bool {
     field.contains('.')
 }
 
+/// The state of a window's part in a normal window as a home names it
+/// (`window.title(normal).color`), the default `WindowState`, which a claim's
+/// value queries as `WindowState::default()`.
+const NORMAL_WINDOW: &str = "normal";
+
 /// The widget, the part, the state's `WidgetState` bits and the property of
 /// a query home, `<widget>.<part>(<state>).<property>`, its state the bits
-/// joined by `|` (`NONE` at rest); `None` for a home of another form, a
-/// global's path or a query with axis values (`NONE; variant=Primary`),
-/// which no claim reads yet.
+/// joined by `|` (`NONE` at rest), or the window's part in a normal window,
+/// `window.<part>(normal).<property>`, its state `normal`, the default
+/// `WindowState`; `None` for a home of another form, a global's path or a
+/// query with axis values (`NONE; variant=Primary`), which no claim reads
+/// yet.
 fn query_home(field: &str) -> Option<(&str, &str, Vec<&str>, &str)> {
     let (head, rest) = field.split_once('(')?;
     let (query, property) = rest.split_once(").")?;
@@ -2522,7 +2529,8 @@ fn query_home(field: &str) -> Option<(&str, &str, Vec<&str>, &str)> {
     };
     let bit = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_uppercase() || c == '_');
     let states: Vec<&str> = query.split('|').collect();
-    (name(widget) && name(part) && states.iter().all(|s| bit(s)))
+    let window = widget == "window" && states == [NORMAL_WINDOW];
+    (name(widget) && name(part) && (window || states.iter().all(|s| bit(s))))
         .then_some((widget, part, states, property))
 }
 
@@ -2621,7 +2629,11 @@ fn home_value_finding(value: &str, field: &str) -> Option<String> {
     if helpers.is_empty() {
         return Some(format!("no helper of HOME_PROPERTIES reads `{property}`"));
     }
-    let mut wanted: Vec<String> = states.iter().map(|s| format!("WidgetState::{s}")).collect();
+    let mut wanted: Vec<String> = if states == [NORMAL_WINDOW] {
+        vec!["WindowState::default()".to_string()]
+    } else {
+        states.iter().map(|s| format!("WidgetState::{s}")).collect()
+    };
     wanted.sort();
     let read = helpers.iter().any(|helper| {
         calls_of(&code, helper)
