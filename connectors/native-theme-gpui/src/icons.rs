@@ -12,6 +12,7 @@
 //! | [`to_image_source`] | Convert [`IconData`] → [`ImageSource`] with optional color/size |
 //! | [`into_image_source`] | Consuming variant of [`to_image_source`] (an RGBA icon's buffer is not copied) |
 //! | [`custom_icon_to_image_source`] | Load + convert via [`IconProvider`] |
+//! | [`themed_icon_to_image_source`] | Load + convert via [`IconProvider`] as a resolved theme draws it, its icons' style sheets in the theme's colours |
 //! | [`bundled_icon_to_image_source`] | Convert [`IconName`] + [`native_theme::icons::IconSet`] → [`ImageSource`] in one call |
 //! | [`bundled_svg_to_image_source`] | Convert raw SVG bytes → [`ImageSource`] with optional color/size |
 //! | [`animated_frames_to_image_sources`] | Convert animation frames → [`AnimatedImageSources`] |
@@ -23,43 +24,57 @@
 //!
 //! # Role icons
 //!
-//! An icon by its role, in the theme's icon set and text colour:
-//! an `IconRole` is an `IconProvider`, so
-//! [`load_custom_icon_in`] loads it
-//! from the set the theme names (a freedesktop icon from that scheme's icon
-//! theme) and colours it, a freedesktop icon only where its foreground is
-//! left to the caller (a symbolic icon, a `currentColor` the icon sets no
-//! colour for), so a full-colour one keeps its own palette; [`to_image_source`]
-//! then converts it, given no colour of its own. An icon the set does not
-//! have is `None`; nothing is substituted. [`icon_name`] is another thing: the
-//! [`IconName`] of gpui-component's bundled Lucide glyph, drawn in the
-//! theme's set instead where an installed `WidgetIcons` handle serves it.
+//! An icon by its role, in the theme's icon set and colours: an `IconRole`
+//! is an `IconProvider`, so [`themed_icon_to_image_source`] loads it from
+//! the set the theme names (a freedesktop icon from that scheme's icon
+//! theme), writes the theme's colours into a freedesktop icon's
+//! `current-color-scheme` style sheet (Breeze's icons in the user's colour
+//! scheme), and colours an icon in the theme's text colour only where its
+//! foreground is left to the caller (a symbolic icon, a `currentColor` the
+//! icon sets no colour for), so a full-colour one keeps its own palette. An
+//! icon the set does not have is `None`; nothing is substituted.
+//! [`icon_name`] is another thing: the [`IconName`] of gpui-component's
+//! bundled Lucide glyph, drawn in the theme's set instead where an
+//! installed `WidgetIcons` handle serves it.
 //!
 //! ```no_run
 //! use gpui_kit::{Styled, img, px};
-//! use native_theme_gpui::icons::to_image_source;
+//! use native_theme_gpui::icons::themed_icon_to_image_source;
 //! use native_theme_gpui::native_theme::ResolvedTheme;
-//! use native_theme_gpui::native_theme::icons::{IconRole, load_custom_icon_in};
+//! use native_theme_gpui::native_theme::icons::IconRole;
 //!
 //! # fn f(window: &gpui_kit::Window, resolved: &ResolvedTheme) {
-//! let Some(fg) = resolved.colors.window.foreground else {
-//!     return;
-//! };
 //! let Some(logical) = resolved.icons.sizes.toolbar else {
 //!     return;
 //! };
 //! let physical = (logical * window.scale_factor()).round() as u32;
-//! let icon = load_custom_icon_in(
+//! if let Some(source) =
+//!     themed_icon_to_image_source(resolved, &IconRole::ActionCopy, Some(physical))
+//! {
+//!     let icon = img(source).size(px(logical));
+//! }
+//! # }
+//! ```
+//!
+//! An icon on a selected row is loaded with the selection's colours, as
+//! KDE's own loader loads it:
+//!
+//! ```no_run
+//! use native_theme_gpui::icons::into_image_source;
+//! use native_theme_gpui::native_theme::ResolvedTheme;
+//! use native_theme_gpui::native_theme::icons::{IconColors, IconRole, load_custom_icon_with_scheme};
+//!
+//! # fn f(resolved: &ResolvedTheme, physical: u32) {
+//! let colors = IconColors::from_theme(resolved).selected();
+//! let icon = load_custom_icon_with_scheme(
 //!     &IconRole::ActionCopy,
 //!     resolved.icons.set,
 //!     resolved.icons.theme.as_deref(),
-//!     Some(fg),
+//!     Some(colors),
+//!     Some(resolved.colors.selection.foreground),
 //!     Some(physical),
 //! );
-//! // `None`: the load has coloured the icon already.
-//! if let Some(source) = icon.and_then(|data| to_image_source(&data, None, Some(physical))) {
-//!     let icon = img(source).size(px(logical));
-//! }
+//! let source = icon.and_then(|data| into_image_source(data, None, Some(physical)));
 //! # }
 //! ```
 //!
@@ -107,8 +122,8 @@ use gpui::{
 use gpui_component::IconName;
 use native_theme::icons::IconSet;
 use native_theme::icons::{
-    AnimatedIcon, IconData, IconProvider, IconRole, colorize_monochrome_svg, fill_current_color,
-    load_custom_icon_in, load_icon,
+    AnimatedIcon, IconColors, IconData, IconProvider, IconRole, colorize_monochrome_svg,
+    fill_current_color, load_custom_icon_in, load_custom_icon_with_scheme, load_icon,
 };
 use std::borrow::Cow;
 use std::num::NonZeroU32;
@@ -121,8 +136,8 @@ mod widget;
 pub(crate) use widget::tell_installed;
 #[cfg(feature = "svg-rasterize")]
 pub use widget::{
-    ESSENTIAL_ICONS, IconAnswer, LoadedSet, ModeIcons, ThemeIcons, WidgetIconAssets, WidgetIcons,
-    WidgetIconsReport,
+    ESSENTIAL_ICONS, IconAnswer, LoadedSet, ModeIcons, ThemeIcons, WidgetIcon, WidgetIconAssets,
+    WidgetIcons, WidgetIconsReport,
 };
 
 /// Converted animation frames with timing metadata.
@@ -880,6 +895,42 @@ pub fn custom_icon_to_image_source(
     into_image_source(data, None, size)
 }
 
+/// Load a provider's icon (a role's, an application's own) as the theme `r`
+/// draws it, and convert it to a gpui [`ImageSource`]: from `r`'s icon set
+/// and icon theme (`icons.set`, `icons.theme`), a freedesktop icon's
+/// `current-color-scheme` style sheet in `r`'s colours
+/// ([`IconColors::from_theme`], shared spec §3.4: Breeze's icons in the
+/// user's colour scheme, as KDE's own loader draws them), and an icon that
+/// leaves its foreground to the caller in `r`'s text colour
+/// (`colors.window.foreground`), at `size` as
+/// [`custom_icon_to_image_source`] takes it. [`custom_icon_to_image_source`]
+/// stays, and cannot know the theme.
+///
+/// An icon on a selected row takes the colours of
+/// [`IconColors::selected`]: load it through the core's
+/// [`load_custom_icon_with_scheme`] with
+/// `Some(IconColors::from_theme(r).selected())`, then convert it with
+/// [`into_image_source`].
+///
+/// Returns `None` where the set has no icon for the provider, or the
+/// conversion fails.
+#[must_use]
+pub fn themed_icon_to_image_source(
+    r: &native_theme::ResolvedTheme,
+    provider: &(impl IconProvider + ?Sized),
+    size: Option<u32>,
+) -> Option<ImageSource> {
+    let data = load_custom_icon_with_scheme(
+        provider,
+        r.icons.set,
+        r.icons.theme.as_deref(),
+        Some(IconColors::from_theme(r)),
+        r.colors.window.foreground,
+        size,
+    )?;
+    into_image_source(data, None, size)
+}
+
 /// Load a gpui-component icon from a bundled icon set and convert to an [`ImageSource`].
 ///
 /// Combines the icon-name mapping and loading steps into a single call for
@@ -1289,8 +1340,10 @@ pub struct GpuiIcon {
 /// is served. The result's [`GpuiIcon::mask`] is the judgement.
 ///
 /// This is the lookup the `WidgetIcons` handle serves gpui-component's widgets
-/// from, with `Some(16)`, no colour and `IconUse::Mask`; an application's own
-/// icons for the same names take their size and colour. Under SF Symbols and
+/// from, with `Some(16)`, no colour and `IconUse::Mask`, a freedesktop icon's
+/// style sheet in the told theme's colours (`IconColors::from_theme`), and
+/// `WidgetIcons::icon` at the size it draws at; an application's own icons
+/// for the same names take their size and colour. Under SF Symbols and
 /// Segoe Fluent the connector has no table from a name to an icon, so there is
 /// none. Without `svg-rasterize` no SVG is judged, and `IconUse::Mask` finds
 /// none.
@@ -1303,8 +1356,24 @@ pub fn load_gpui_icon(
     color: Option<native_theme::Color>,
     usage: IconUse,
 ) -> Option<GpuiIcon> {
+    load_gpui_icon_with(icon, set, icon_theme, size, color, None, usage)
+}
+
+/// [`load_gpui_icon`], with `scheme_colors` written into a freedesktop
+/// icon's `current-color-scheme` style sheet where they are `Some`
+/// ([`FreedesktopLoader::scheme_colors`](native_theme::icons::FreedesktopLoader::scheme_colors),
+/// shared spec §3.4); the bundled sets have no style sheets.
+pub(crate) fn load_gpui_icon_with(
+    icon: IconName,
+    set: IconSet,
+    icon_theme: Option<&str>,
+    size: Option<u32>,
+    color: Option<native_theme::Color>,
+    scheme_colors: Option<IconColors>,
+    usage: IconUse,
+) -> Option<GpuiIcon> {
     #[cfg(not(target_os = "linux"))]
-    let _ = (icon_theme, size, color);
+    let _ = (icon_theme, size, color, scheme_colors);
     let bundled = |data: Option<IconData>| {
         let data = data?;
         let mask = mask_drawable(&data);
@@ -1327,6 +1396,9 @@ pub fn load_gpui_icon(
             }
             if let Some(theme) = icon_theme {
                 loader = loader.theme(theme);
+            }
+            if let Some(colors) = scheme_colors {
+                loader = loader.scheme_colors(colors);
             }
             match usage {
                 IconUse::Any => {

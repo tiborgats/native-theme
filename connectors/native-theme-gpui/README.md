@@ -424,7 +424,17 @@ resolver of its own sets it after `install` and asks `icons.lookup(path, cx)`
 for the paths it leaves to the handle. `icons.report()` says what is served,
 or why nothing is: `NotInstalled`, `Off`, `NoAssetSource`, `NotTold`,
 `NotServed`, or `Loaded`, which lists for each mode the names the set has no
-icon for.
+icon for, and among them those it has in several colours only.
+
+Told a theme through `apply`, the handle loads a freedesktop icon theme that
+follows the colour scheme (Breeze) in the theme's colours, as KDE's own icon
+loader does. `WidgetIcons::icon(name, size)` is an element for an
+application's own widgets: the theme's drawing for that size (looked up at the
+logical size, rasterized at the window's scale), a one-colour icon as a mask
+in its `.text_color(...)`, an icon of several colours as an image in its own
+colours, `.selected(true)` in the selection's colours. `icons.reload(cx)`
+loads the icons again; `apply` does it where the icon theme's `index.theme` or
+`icon-theme.cache` changed since they were loaded.
 
 What the handle leaves as it is:
 
@@ -435,16 +445,20 @@ What the handle leaves as it is:
   list). SF Symbols and Segoe Fluent are not served either; load them by role
   ([Role icons & custom icons](#role-icons--custom-icons)).
 - In a served set, an icon the set lacks is drawn empty, and so is one the set
-  has only in several colours, since gpui-component draws icons as one-colour
-  masks; under Lucide, `StarFill` keeps gpui-component's glyph. A freedesktop
-  icon is looked up at 16 px.
+  has only in several colours in gpui-component's own widgets, since they draw
+  icons as one-colour masks (`WidgetIcons::icon` draws it in its colours);
+  under Lucide, `StarFill` keeps gpui-component's glyph. gpui-component's
+  resolver is given a path and no size, so its widgets' freedesktop icons are
+  looked up at 16 px; `WidgetIcons::icon` looks up the size it draws at.
 - Native menus on macOS and Windows, a `gpui_kit_assets::IconName` rendered by
   itself, the Markdown task box's mark and an `Icon` built from bytes do not go
   through the resolver.
-- The handle keeps the drawings it loaded until the set changes, so an icon
-  theme's files changed while the application runs show only after another
-  set and then that one are chosen, and only where a window has not drawn
-  that icon at that size yet.
+- A reload sees the new bytes of the icon files native-theme's lookup already
+  knows: the installed themes, the themes one inherits from, their icons and
+  whether a theme follows the colour scheme are read once per process, so an
+  icon added or removed, or a changed `Inherits=` or `FollowsColorScheme`,
+  show in a new process. The drawings of earlier loads stay in gpui's atlas
+  until gpui evicts them.
 
 ## Features & backends
 
