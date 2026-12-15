@@ -331,6 +331,94 @@ fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
     Ok(())
 }
 
+/// A range slider's marks are the slider's: one for each value, at the knob's centre for the
+/// value, `margin.top` (1, K130) below the rail; the passed ones, `slider.tick(CHECKED)`'s fill,
+/// those from the low value to the high one, with both ends; the others `slider.tick(NONE)`'s.
+#[test]
+fn a_range_sliders_passed_marks_lie_between_its_values() -> TestResult {
+    let theme = kde(false);
+    let (sl, g, t) = kde_parts(&theme)?;
+    let thumb = g.thumb.ok_or("no knob size")?;
+    let ctx = installed(&theme);
+    let (mut low, mut high) = (25.0, 60.0);
+    let values = [0.0, 25.0, 50.0, 60.0, 75.0, 100.0];
+    let (out, r) = response(&ctx, at(0.0), |ui| {
+        ui.add(RangeSlider::new(&mut low, &mut high, 0.0..=100.0).ticks(values, TickSide::Below))
+    });
+    let parts = Parts::of(&r).ok_or("no parts")?;
+    let rail = parts.get("track").ok_or("no rail")?;
+    let mut drawn = marks(&out, t);
+    drawn.sort_by(|a, b| a.rect.center().x.total_cmp(&b.rect.center().x));
+    assert_eq!(drawn.len(), values.len(), "{drawn:?}");
+    for (mark, v) in drawn.iter().zip(values) {
+        let x = centre_of(r.rect, thumb, v, (0.0, 100.0));
+        assert!((mark.rect.center().x - x).abs() < 1e-4, "{v}: {mark:?}");
+        assert!(
+            (mark.rect.top() - (rail.bottom() + 1.0)).abs() < 1e-4,
+            "{v}: {mark:?}"
+        );
+        let want = if (25.0..=60.0).contains(&v) {
+            sl.tick_passed_color
+        } else {
+            sl.tick_color
+        };
+        assert_eq!(Some(mark.fill), want, "{v}");
+    }
+    for (knob, v) in [("thumb_low", 25.0), ("thumb_high", 60.0)] {
+        let centre = parts.get(knob).ok_or("no knob")?.center().x;
+        assert!(
+            drawn
+                .iter()
+                .any(|m| (m.rect.center().x - centre).abs() < 1e-4),
+            "a mark at the {knob} for {v}"
+        );
+    }
+    Ok(())
+}
+
+/// The pointer on the rail lights the knob a press there would grab, the nearer one, in
+/// `slider.thumb(HOVER)`'s fill; the other keeps the rest fill. kde-breeze's hovered knob keeps
+/// its rest fill, so the hovered one is patched (test data).
+#[test]
+fn the_knob_a_press_would_grab_takes_the_hovered_fill() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(
+        native_theme_egui::native_theme::ThemePatch::from_toml(
+            "[[widgets.slider.rules]]\nstates = [\"hover\"]\nthumb.fill = \"#f0a014\"\n",
+        )
+        .map_err(|e| e.to_string())?,
+    );
+    let r = light(&theme);
+    let sl = Look::of(&r);
+    let (rest, lit) = (
+        sl.thumb_color.ok_or("no knob fill")?,
+        sl.thumb_hover_color.ok_or("no hovered knob fill")?,
+    );
+    assert_ne!(rest, lit, "the case: two fills");
+    let ctx = installed(&theme);
+    let (mut low, mut high) = (20.0, 80.0);
+    let ([a, b], resp) = range_knobs(&ctx, at(0.0), (&mut low, &mut high), true)?;
+    let y = a.center.y;
+    // a quarter of the way from each knob towards the other: that knob is the nearer
+    for (pointer, want) in [
+        (egui::lerp(a.center.x..=b.center.x, 0.25), [lit, rest]),
+        (egui::lerp(a.center.x..=b.center.x, 0.75), [rest, lit]),
+    ] {
+        let at_pointer = moved(egui::pos2(pointer, y));
+        let _ = range_knobs(&ctx, at_pointer.clone(), (&mut low, &mut high), true)?;
+        let ([lo, hi], _) = range_knobs(&ctx, at_pointer, (&mut low, &mut high), true)?;
+        assert_eq!([lo.fill, hi.fill], want, "the pointer at {pointer}");
+    }
+    let away = egui::pos2(resp.rect.right() + 50.0, resp.rect.bottom() + 50.0);
+    let _ = range_knobs(&ctx, moved(away), (&mut low, &mut high), true)?;
+    let ([lo, hi], _) = range_knobs(&ctx, moved(away), (&mut low, &mut high), true)?;
+    assert_eq!(
+        [lo.fill, hi.fill],
+        [rest, rest],
+        "the pointer off the slider"
+    );
+    Ok(())
+}
+
 /// A drag of the low knob past the high one stops at it, or `min_separation` before it; the
 /// knob grabbed stays the one dragged.
 #[test]
