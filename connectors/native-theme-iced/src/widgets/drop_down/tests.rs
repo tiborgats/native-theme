@@ -91,7 +91,11 @@ pub(crate) fn send(window: &mut Window<'_>, event: Event, cursor: mouse::Cursor)
 
 /// [`send`], and how many messages the list and the window's widgets
 /// published.
-fn send_told(window: &mut Window<'_>, event: Event, cursor: mouse::Cursor) -> (bool, usize) {
+pub(crate) fn send_told(
+    window: &mut Window<'_>,
+    event: Event,
+    cursor: mouse::Cursor,
+) -> (bool, usize) {
     let viewport = Rectangle::with_size(window.size);
     let mut messages: Vec<()> = Vec::new();
     let mut shell = Shell::new(&mut messages);

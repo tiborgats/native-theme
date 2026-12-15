@@ -755,50 +755,14 @@ where
             return;
         };
         let bounds = indicator.bounds();
-        paint_part(renderer, bounds, &look.indicator);
-        match (self.control, self.check) {
-            (Control::Checkbox, 1) => {
-                let color = look.mark.color.unwrap_or(style.text_color);
-                match self.look.marks.first().and_then(Option::as_ref) {
-                    Some(mark) => {
-                        mark.draw(
-                            renderer,
-                            bounds.center(),
-                            color,
-                            look.mark.opacity,
-                            *viewport,
-                        );
-                    }
-                    None => iced_check(renderer, bounds, color, viewport),
-                }
-            }
-            (Control::Checkbox, 2) => {
-                if let Some(mark) = self.look.marks.get(1).and_then(Option::as_ref) {
-                    let color = look.mark.color.unwrap_or(style.text_color);
-                    mark.draw(
-                        renderer,
-                        bounds.center(),
-                        color,
-                        look.mark.opacity,
-                        *viewport,
-                    );
-                }
-            }
-            (Control::Radio, 1) => {
-                if let Some(dot) = &look.dot {
-                    let side = self.look.dot;
-                    let centre = bounds.center();
-                    let at = Rectangle {
-                        x: centre.x - side / 2.0,
-                        y: centre.y - side / 2.0,
-                        width: side,
-                        height: side,
-                    };
-                    paint_part(renderer, at, dot);
-                }
-            }
-            _ => {}
-        }
+        draw_indicator(
+            renderer,
+            bounds,
+            (&self.look, self.control, self.check),
+            &look,
+            style.text_color,
+            viewport,
+        );
         if let (Some(child), Some(label)) = (tree.children.first(), layout.children().nth(1)) {
             self.label.as_widget().draw(
                 child,
@@ -855,6 +819,65 @@ where
         self.label
             .as_widget_mut()
             .overlay(child, label, renderer, viewport, translation)
+    }
+}
+
+/// The indicator of `control` in check state `check` (an index of
+/// [`Control::checks`]) drawn on `bounds` in the state `look` of the
+/// control's `toggle`: the box or the circle, then the check box's mark
+/// (iced's own where the theme states no shape for the checked one) in the
+/// mark's colour, else `text_color`, or the radio button's dot.
+pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    (toggle, control, check): (&ToggleLook, Control, usize),
+    look: &StateLook,
+    text_color: Color,
+    viewport: &Rectangle,
+) {
+    paint_part(renderer, bounds, &look.indicator);
+    match (control, check) {
+        (Control::Checkbox, 1) => {
+            let color = look.mark.color.unwrap_or(text_color);
+            match toggle.marks.first().and_then(Option::as_ref) {
+                Some(mark) => {
+                    mark.draw(
+                        renderer,
+                        bounds.center(),
+                        color,
+                        look.mark.opacity,
+                        *viewport,
+                    );
+                }
+                None => iced_check(renderer, bounds, color, viewport),
+            }
+        }
+        (Control::Checkbox, 2) => {
+            if let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref) {
+                let color = look.mark.color.unwrap_or(text_color);
+                mark.draw(
+                    renderer,
+                    bounds.center(),
+                    color,
+                    look.mark.opacity,
+                    *viewport,
+                );
+            }
+        }
+        (Control::Radio, 1) => {
+            if let Some(dot) = &look.dot {
+                let side = toggle.dot;
+                let centre = bounds.center();
+                let at = Rectangle {
+                    x: centre.x - side / 2.0,
+                    y: centre.y - side / 2.0,
+                    width: side,
+                    height: side,
+                };
+                paint_part(renderer, at, dot);
+            }
+        }
+        _ => {}
     }
 }
 

@@ -19,6 +19,8 @@ mod checkbox;
 mod combo_box;
 mod drop_down;
 mod mark;
+#[cfg(feature = "iced_aw")]
+pub mod menu;
 mod row;
 mod scroll;
 mod slider;

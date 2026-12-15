@@ -154,6 +154,12 @@ impl Look {
         !self.shadows.is_empty()
     }
 
+    /// Whether the look holds a shadow.
+    #[cfg(feature = "iced_aw")]
+    pub(crate) fn has_shadows(&self) -> bool {
+        !self.shadows.is_empty()
+    }
+
     /// Whether a line is drawn: none where the part states none, one of no
     /// width, or one [`Look::of`] draws as none.
     pub(crate) fn draws_line(&self) -> bool {

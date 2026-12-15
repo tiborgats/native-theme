@@ -1,0 +1,469 @@
+use iced::advanced::renderer::Headless as _;
+use iced_core::Renderer as _;
+use native_theme::{Preset, ThemeContext};
+
+use super::*;
+use crate::toolkit::styles::composite_over;
+use crate::widgets::drop_down::tests::{framed, send, send_told};
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(500.0, 400.0);
+
+/// Every preset maps its menu, in light and dark (C10).
+#[test]
+fn every_preset_maps_its_menu() -> TestResult {
+    for preset in Preset::ALL {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(*preset).resolve(&ctx);
+            if let Err(error) = menu_look(&r) {
+                return Err(format!("{preset:?}: {error:?}").into());
+            }
+            if let Err(error) = style(&r) {
+                return Err(format!("{preset:?}: {error:?}").into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A title's label, on a line of whole pixels, as the theme's stated
+/// lines are, so the menus below it stand on whole pixels.
+fn title(text: &str) -> El<'_> {
+    iced_widget::text(text)
+        .line_height(text::LineHeight::Absolute(Pixels(20.0)))
+        .into()
+}
+
+/// A bar of a File menu of `entries` and a View menu of one row.
+fn bar_of<'a>(
+    r: &ResolvedTheme,
+    entries: Vec<Entry<'a, (), iced::Renderer>>,
+) -> Result<Window<'a>, Box<dyn std::error::Error>> {
+    let view = vec![Entry::new(r, "Zoom").on_press_maybe(Some(()))];
+    let element = bar(r, vec![(title("File"), entries), (title("View"), view)])?;
+    Ok(Window::new(framed(element, None), SIZE)?)
+}
+
+/// The bar's titles.
+fn titles(window: &Window<'_>) -> Vec<Rectangle> {
+    Layout::new(&window.node)
+        .children()
+        .next()
+        .and_then(|bar| bar.children().next())
+        .map(|slice| slice.children().map(|title| title.bounds()).collect())
+        .unwrap_or_default()
+}
+
+/// An open menu: its rows' box and each row.
+struct Open {
+    items: Rectangle,
+    rows: Vec<Rectangle>,
+}
+
+/// The open menus, outermost first.
+fn open(window: &mut Window<'_>) -> Vec<Open> {
+    let viewport = Rectangle::with_size(window.size);
+    let Some(mut overlay) = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    ) else {
+        return Vec::new();
+    };
+    let node = overlay
+        .as_overlay_mut()
+        .layout(&window.renderer, window.size);
+    let Some(menus) = Layout::new(&node).children().nth(2) else {
+        return Vec::new();
+    };
+    menus
+        .children()
+        .filter_map(|menu| {
+            let mut parts = menu.children();
+            let slice = parts.next()?;
+            let items = parts.next()?.bounds();
+            Some(Open {
+                items,
+                rows: slice.children().map(|row| row.bounds()).collect(),
+            })
+        })
+        .collect()
+}
+
+fn at(point: Point) -> mouse::Cursor {
+    mouse::Cursor::Available(point)
+}
+
+/// The pointer moved to `point` and the window redrawn.
+fn hover(window: &mut Window<'_>, point: Point) {
+    let _ = send(
+        window,
+        Event::Mouse(mouse::Event::CursorMoved { position: point }),
+        at(point),
+    );
+    let _ = send(
+        window,
+        Event::Window(window::Event::RedrawRequested(
+            iced_core::time::Instant::now(),
+        )),
+        at(point),
+    );
+}
+
+/// A click at `point`; how many messages it published.
+fn click(window: &mut Window<'_>, point: Point) -> usize {
+    hover(window, point);
+    let (_, pressed) = send_told(
+        window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(point),
+    );
+    let (_, released) = send_told(
+        window,
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        at(point),
+    );
+    pressed + released
+}
+
+/// The window drawn with its menus over it, the pointer at `cursor`, at
+/// scale 1 over white.
+fn shot(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    let viewport = Rectangle::with_size(window.size);
+    window.renderer.reset(viewport);
+    let style = renderer::Style {
+        text_color: Color::BLACK,
+    };
+    window.element.as_widget().draw(
+        &window.tree,
+        &mut window.renderer,
+        &Theme::Light,
+        &style,
+        Layout::new(&window.node),
+        cursor,
+        &viewport,
+    );
+    if let Some(mut overlay) = window.element.as_widget_mut().overlay(
+        &mut window.tree,
+        Layout::new(&window.node),
+        &window.renderer,
+        &viewport,
+        Vector::ZERO,
+    ) {
+        let node = overlay
+            .as_overlay_mut()
+            .layout(&window.renderer, window.size);
+        window.renderer.with_layer(viewport, |renderer| {
+            overlay
+                .as_overlay()
+                .draw(renderer, &Theme::Light, &style, Layout::new(&node), cursor);
+        });
+    }
+    let physical = Size::new(window.size.width as u32, window.size.height as u32);
+    window.renderer.screenshot(physical, 1.0, Color::WHITE)
+}
+
+fn rgb(color: Color) -> [u8; 3] {
+    let [r, g, b, _] = color.into_rgba8();
+    [r, g, b]
+}
+
+fn near(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 2)
+}
+
+fn file_rows(r: &ResolvedTheme) -> Vec<Entry<'static, (), iced::Renderer>> {
+    vec![
+        Entry::new(r, "Open").on_press_maybe(Some(())),
+        Entry::new(r, "A much longer label").on_press_maybe(Some(())),
+        separator(r),
+        Entry::new(r, "Quit")
+            .shortcut("Ctrl+Q")
+            .on_press_maybe(Some(())),
+        Entry::new(r, "Gone"),
+    ]
+}
+
+/// File opened by a click on its title.
+fn opened(r: &ResolvedTheme) -> Result<(Window<'static>, Vec<Rectangle>, Open), String> {
+    let mut window = bar_of(r, file_rows(r)).map_err(|error| error.to_string())?;
+    let titles = titles(&window);
+    let file = *titles.first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let mut menus = open(&mut window);
+    if menus.len() != 1 {
+        return Err(format!(
+            "{} menus open; titles {titles:?}, node {:?}",
+            menus.len(),
+            window.node.bounds()
+        ));
+    }
+    let menu = menus.remove(0);
+    Ok((window, titles, menu))
+}
+
+/// The panel starts at its title's foot and its left edge (spec I9): its
+/// top padding and line lie between the title and the first row.
+#[test]
+fn panel_starts_under_its_title() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let (_, titles, menu) = opened(&r)?;
+    let file = titles.first().ok_or("no title")?;
+    assert_eq!(menu.items.x, file.x, "the panel's left edge");
+    assert_eq!(
+        menu.items.y - look.vertical[0],
+        file.y + file.height,
+        "the panel's top"
+    );
+    Ok(())
+}
+
+/// Every row is as wide as the widest, which holds its label at
+/// kde-breeze's 16 (`label_inset`), its trailing padding 27 and the
+/// panel's padding and line, 4, at each side; the highlight of each lies
+/// 4 in from the panel's edges (K88).
+#[test]
+fn panel_as_wide_as_its_widest_row_and_every_highlight_too() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let (mut window, _, menu) = opened(&r)?;
+    assert_eq!(look.inset, [4.0, 4.0], "kde-breeze's panel inset");
+    let long = look.label.width(&window.renderer, "A much longer label");
+    let shortcut = look.label.width(&window.renderer, "Quit")
+        + look.gap.ok_or("no gap")?
+        + look.label.width(&window.renderer, "Ctrl+Q");
+    let widest = long.max(shortcut);
+    assert_eq!(
+        menu.items.width,
+        4.0 + (16.0 + widest + 27.0).ceil() + 4.0,
+        "the menu's width"
+    );
+    for row in &menu.rows {
+        assert_eq!(row.width, menu.items.width, "{row:?}");
+    }
+    let hover_fill =
+        crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "fill")?.ok_or("no hover fill")?;
+    let panel = crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
+    let lit = rgb(composite_over(hover_fill, panel));
+    for row in [0, 1] {
+        let bounds = *menu.rows.get(row).ok_or("no row")?;
+        let point = Point::new(bounds.x + 20.0, bounds.center_y());
+        hover(&mut window, point);
+        let shot = shot(&mut window, at(point));
+        let y = bounds.center_y() as u32;
+        let inside = window
+            .pixel(&shot, 1.0, (bounds.x + 4.0 + 3.0) as u32, y)
+            .ok_or("no pixel")?;
+        let right = window
+            .pixel(&shot, 1.0, (bounds.x + bounds.width - 4.0 - 3.0) as u32, y)
+            .ok_or("no pixel")?;
+        let outside = window
+            .pixel(&shot, 1.0, (bounds.x + 2.0) as u32, y)
+            .ok_or("no pixel")?;
+        assert!(near(inside, lit), "row {row}: {inside:?} not {lit:?}");
+        assert!(near(right, lit), "row {row}: {right:?} not {lit:?}");
+        assert!(near(outside, rgb(panel)), "row {row}: {outside:?} at 2");
+    }
+    Ok(())
+}
+
+/// kde-breeze's separator takes five pixels, its 1 px line in
+/// `menu.separator`'s fill 2 below its top, from 8 in from the panel's edge
+/// (4 inset and the margin's 4) to 8 in from the other (K86, K87).
+#[test]
+fn separator_takes_five_with_the_line_inset_eight() -> TestResult {
+    let r = kde();
+    let (mut window, _, menu) = opened(&r)?;
+    let row = *menu.rows.get(2).ok_or("no separator")?;
+    assert_eq!(row.height, 5.0, "the separator's room");
+    let fill = crate::fill_of(&r.menu.separator(WidgetState::NONE), "fill")?.ok_or("no fill")?;
+    let panel = crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
+    let shot = shot(&mut window, mouse::Cursor::Unavailable);
+    // One row of the line's colour, 2 below the separator's top.
+    let line = rgb(composite_over(fill, panel));
+    let column = (row.x + 8.0) as u32;
+    let lined: Vec<u32> = (row.y.floor() as u32..(row.y + row.height).ceil() as u32)
+        .filter(|&y| {
+            window
+                .pixel(&shot, 1.0, column, y)
+                .is_some_and(|pixel| near(pixel, line))
+        })
+        .collect();
+    let [y] = lined[..] else {
+        return Err(format!("the line's rows: {lined:?} in {row:?}").into());
+    };
+    assert_eq!(y as f32, row.y + 2.0, "the line's row");
+    let pixel = |x: f32| window.pixel(&shot, 1.0, x as u32, y).ok_or("no pixel");
+    assert!(near(pixel(row.x + 7.0)?, rgb(panel)));
+    assert!(near(
+        pixel(row.x + row.width - 9.0)?,
+        rgb(composite_over(fill, panel))
+    ));
+    assert!(near(pixel(row.x + row.width - 8.0)?, rgb(panel)));
+    Ok(())
+}
+
+/// kde-breeze's columns: the label at 16 in a menu with no icon or check
+/// (`label_inset`), the box at 6 and every label 19 further, 35, in a menu
+/// with one (K40, K41); the submenu arrow centred in the column 4 to 24
+/// from the trailing edge (K43).
+#[test]
+fn indicator_column_moves_every_row() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let renderer = crate::widgets::text_field::tests::renderer()?;
+    let plain = look.columns(&renderer, false, false);
+    assert_eq!(plain.text, 16.0);
+    let checked = look.columns(&renderer, false, true);
+    assert_eq!((checked.indicator, checked.text), (6.0, 35.0));
+    assert_eq!(look.arrow_column, Some([4.0, 20.0]));
+    assert_eq!(look.arrow_room(&renderer, true), 0.0, "over the padding");
+    Ok(())
+}
+
+/// A submenu lies over its parent by 4 (`submenu_offset`, K84) and its
+/// panel's top 4 above the row that opened it (K85): its first row level
+/// with that row.
+#[test]
+fn submenu_overlaps_four_and_aligns_its_first_row() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let entries = vec![
+        Entry::new(&r, "Open").on_press_maybe(Some(())),
+        Entry::new(&r, "Recent").submenu(vec![
+            Entry::new(&r, "one").on_press_maybe(Some(())),
+            Entry::new(&r, "two").on_press_maybe(Some(())),
+        ]),
+    ];
+    let mut window = bar_of(&r, entries)?;
+    let file = *titles(&window).first().ok_or("no title")?;
+    let _ = click(&mut window, file.center());
+    let parent = open(&mut window).into_iter().next().ok_or("not open")?;
+    let recent = *parent.rows.get(1).ok_or("no row")?;
+    hover(&mut window, recent.center());
+    hover(&mut window, recent.center());
+    let menus = open(&mut window);
+    let sub = menus.get(1).ok_or("the submenu is not open")?;
+    assert_eq!(sub.items.x, parent.items.x + parent.items.width - 4.0);
+    assert_eq!(sub.items.y - look.vertical[0], recent.y - 4.0);
+    Ok(())
+}
+
+/// No title is a Tab stop, and a title with no message looks enabled: it
+/// is drawn in the label's colour at rest.
+#[test]
+fn tab_stops_at_no_title() -> TestResult {
+    let r = kde();
+    let mut window = bar_of(&r, file_rows(&r))?;
+    window.operate_chained(iced_core::widget::operation::focusable::focus_next());
+    assert_eq!(window.focused(), None);
+    let style = title_style(&r, 0, Rc::new(Cell::new(None)))?;
+    let label = text_color_of(&r.menu.item_label(WidgetState::NONE)).ok_or("no label")?;
+    assert_eq!(
+        style(&Theme::Light, iced_widget::button::Status::Active).text_color,
+        label
+    );
+    Ok(())
+}
+
+/// The open title is drawn in `menu_bar.item(OPEN).fill` with its menu
+/// open, the pointer gone; a hovered one in `(HOVER).fill`.
+#[test]
+fn open_title_fill_beside_a_hovered_one() -> TestResult {
+    let r = kde();
+    let (mut window, titles, _) = opened(&r)?;
+    let open_fill =
+        crate::state_fill_of(&r.menu_bar.item(WidgetState::OPEN), "fill")?.ok_or("no open fill")?;
+    let hover_fill = crate::state_fill_of(&r.menu_bar.item(WidgetState::HOVER), "fill")?
+        .ok_or("no hover fill")?;
+    let shot = shot(&mut window, mouse::Cursor::Unavailable);
+    let file = titles.first().ok_or("no title")?;
+    let pixel = window
+        .pixel(&shot, 1.0, (file.x + 3.0) as u32, file.center_y() as u32)
+        .ok_or("no pixel")?;
+    let iced_core::Background::Color(under) =
+        style(&r)?(&Theme::Light, iced_aw::style::Status::Active).bar_background
+    else {
+        return Err("a gradient bar".into());
+    };
+    assert!(
+        near(pixel, rgb(composite_over(open_fill, under))),
+        "{pixel:?}"
+    );
+    let style = title_style(&r, 1, Rc::new(Cell::new(Some(0))))?;
+    assert_eq!(
+        style(&Theme::Light, iced_widget::button::Status::Hovered).background,
+        Some(iced_core::Background::Color(hover_fill))
+    );
+    Ok(())
+}
+
+/// A row at rest, hovered, pressed and disabled: its fill, its label's
+/// and its shortcut's colours as `menu.item`, `menu.item_label` and
+/// `menu.shortcut` state them in that state.
+#[test]
+fn row_states_and_shortcut() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let m = &r.menu;
+    for (i, state) in STATES.into_iter().enumerate() {
+        assert_eq!(
+            look.labels.get(i).copied().flatten(),
+            text_color_of(&m.item_label(state))
+        );
+        assert_eq!(
+            look.shortcuts.get(i).copied().flatten(),
+            text_color_of(&m.shortcut(state))
+        );
+    }
+    let pressed = crate::state_fill_of(&m.item(WidgetState::PRESSED), "fill")?.ok_or("none")?;
+    let (mut window, _, menu) = opened(&r)?;
+    let quit = *menu.rows.get(3).ok_or("no row")?;
+    let point = Point::new(quit.x + 20.0, quit.center_y());
+    hover(&mut window, point);
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(point),
+    );
+    let shot = shot(&mut window, at(point));
+    let panel = crate::fill_of(&m.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
+    let pixel = window
+        .pixel(&shot, 1.0, (quit.x + 8.0) as u32, quit.center_y() as u32)
+        .ok_or("no pixel")?;
+    assert!(
+        near(pixel, rgb(composite_over(pressed, panel))),
+        "{pixel:?}"
+    );
+    let gone = menu.rows.get(4).ok_or("no row")?;
+    let pixel = window
+        .pixel(&shot, 1.0, (gone.x + 8.0) as u32, gone.center_y() as u32)
+        .ok_or("no pixel")?;
+    assert!(near(pixel, rgb(panel)), "the disabled row: {pixel:?}");
+    Ok(())
+}
+
+/// The theme's shadow is drawn outside the panel, and fades to nothing
+/// within its reach.
+#[test]
+fn shadow_outside_the_panel() -> TestResult {
+    let r = kde();
+    let look = menu_look(&r)?;
+    let (mut window, _, menu) = opened(&r)?;
+    assert!(look.shadow.is_some(), "kde-breeze states the menu's shadow");
+    let shot = shot(&mut window, mouse::Cursor::Unavailable);
+    let bottom = menu.items.y + menu.items.height + look.vertical[1];
+    let x = menu.items.center_x() as u32;
+    let near_edge = window
+        .pixel(&shot, 1.0, x, (bottom + 2.0) as u32)
+        .ok_or("no pixel")?;
+    let far = window
+        .pixel(&shot, 1.0, x, (bottom + 60.0) as u32)
+        .ok_or("no pixel")?;
+    assert_ne!(near_edge, [255, 255, 255], "no shadow under the panel");
+    assert_eq!(far, [255, 255, 255], "a shadow 60 px out");
+    Ok(())
+}

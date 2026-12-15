@@ -186,7 +186,7 @@ pub fn menu(
 }
 
 /// [`MenuSource`] of the 0.8.0 model.
-pub(super) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
+pub(crate) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
     let m = &r.menu;
     let panel = m.panel(WidgetState::NONE);
     let popover = &r.popover.panel;

@@ -317,8 +317,8 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
 /// drawn in one colour, or in its own colours.
 #[derive(Clone, Debug)]
 pub struct Icon {
-    handle: svg::Handle,
-    own_colors: bool,
+    pub(super) handle: svg::Handle,
+    pub(super) own_colors: bool,
 }
 
 impl Icon {
