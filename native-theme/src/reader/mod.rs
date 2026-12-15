@@ -693,7 +693,7 @@ pub(crate) fn os_version_diagnostic(
 /// The source of [`os_version_diagnostic`]'s entry.
 pub(crate) const OS_VERSION_SOURCE: &str = "OS version";
 
-#[cfg(test)]
+#[cfg(any(test, feature = "__reader-cases"))]
 pub(crate) mod cases;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(super) mod kde;

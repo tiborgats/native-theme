@@ -2,7 +2,8 @@
 //! dev-dependency of native-theme and the connectors, so their tests and the
 //! showcases' share one fixture and one reading of their own sources. The
 //! crate root holds the freedesktop icon-theme fixtures; [`sources`] reads a
-//! crate's source text for the tests that check what its docs say.
+//! crate's source text for the tests that check what its docs say; [`shadow`]
+//! is the formula the connectors' drawn shadows are compared with.
 //!
 //! native-theme reads the icon dirs once per process, so a test that needs
 //! an icon theme of its own runs itself again in a child process ([`run`])
@@ -37,6 +38,7 @@
 #![deny(clippy::unwrap_used)]
 #![deny(clippy::expect_used)]
 
+pub mod shadow;
 pub mod sources;
 
 use std::fmt;
