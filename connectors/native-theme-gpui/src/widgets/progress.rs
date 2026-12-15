@@ -14,8 +14,16 @@ use gpui_base::{
 };
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
-use super::{Part, PartBounds, ThemeSource, finite, length, part_bounds};
-use crate::{Mapped, fill, radius, stated, stroke_color, stroke_width};
+use super::{Part, PartBounds, ThemeSource, edged, finite, length, line_widths, part_bounds};
+use crate::{Mapped, control_line, fill, radius};
+
+/// The bar's height where the theme states none: gpui-component's own at
+/// its default `Size::Medium`, 8 (progress/progress.rs:106).
+const UPSTREAM_HEIGHT: f32 = 8.;
+
+/// The bar's least width where the theme states none: gpui-component's
+/// `Progress` sets none (progress/progress.rs, `RenderOnce for Progress`).
+const UPSTREAM_MIN_WIDTH: f32 = 0.;
 
 /// The period of an indeterminate bar's sweep, which the model does not
 /// state: gpui-component's `Animation::new(Duration::from_secs(1)).repeat()`
@@ -47,14 +55,21 @@ fn loading_span(delta: f32) -> (f32, f32) {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ProgressBarLook {
-    /// `progress_bar.track(NONE).min_size[1]`: the bar's height, frame included.
+    /// `progress_bar.track(NONE).min_size[1]`: the bar's height, frame
+    /// included; gpui-component's own, 8, where the theme states none.
     pub height: Pixels,
-    /// `progress_bar.track(NONE).min_size[0]`.
+    /// `progress_bar.track(NONE).min_size[0]`; none, 0, where the theme
+    /// states none, as gpui-component's.
     pub min_width: Pixels,
     /// `progress_bar.track(NONE).corners`.
     pub radius: Pixels,
-    /// `progress_bar.track(NONE).stroke.width`.
+    /// `progress_bar.track(NONE).stroke.width`; the widest side's where the
+    /// theme states the line on some sides only (`border_sides`).
     pub border_width: Pixels,
+    /// The line's width on each side, top, right, bottom, left, where the
+    /// theme states it per side and the sides differ; `None` where
+    /// `border_width` is every side's.
+    pub border_sides: Option<[Pixels; 4]>,
     /// `progress_bar.track(NONE).stroke.color`.
     pub border: Hsla,
     /// `progress_bar.track(NONE).fill`.
@@ -70,22 +85,26 @@ impl ProgressBarLook {
     /// width, corners, stroke and fill) and the fill's
     /// `progress_bar.fill(NONE).fill`.
     ///
+    /// A size the theme leaves unstated is gpui-component's own.
+    ///
     /// # Errors
     ///
-    /// [`Unmapped`](crate::Unmapped) where the theme leaves one of them
-    /// unstated, states it in a form gpui cannot draw, or gives a length that
-    /// is not finite.
+    /// [`Unmapped`](crate::Unmapped) where the theme leaves one of the
+    /// others unstated, states it in a form gpui cannot draw, or gives a
+    /// length that is not finite.
     pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
         use native_theme::WidgetState;
         let p = &r.progress_bar;
         let track = p.track(WidgetState::NONE);
+        let (border, border_widths) =
+            control_line(&track, "progress_bar.track(NONE).stroke.color")?;
         finite(
             Self::from_reads(&ProgressBarReads {
-                height: stated(track.min_size[1], "progress_bar.track(NONE).min_size[1]")?,
-                min_width: stated(track.min_size[0], "progress_bar.track(NONE).min_size[0]")?,
+                height: track.min_size[1],
+                min_width: track.min_size[0],
                 radius: radius(&track, "progress_bar.track(NONE).corners")?,
-                border_width: stroke_width(&track, "progress_bar.track(NONE).stroke.width")?,
-                border: stroke_color(&track, "progress_bar.track(NONE).stroke.color")?,
+                border_widths,
+                border,
                 track: fill(&track, "progress_bar.track(NONE).fill")?,
                 fill: fill(&p.fill(WidgetState::NONE), "progress_bar.fill(NONE).fill")?,
             }),
@@ -94,11 +113,13 @@ impl ProgressBarLook {
     }
 
     fn from_reads(p: &ProgressBarReads) -> Option<Self> {
+        let (border_width, border_sides) = line_widths(p.border_widths)?;
         Some(Self {
-            height: length(p.height)?,
-            min_width: length(p.min_width)?,
+            height: length(p.height.unwrap_or(UPSTREAM_HEIGHT))?,
+            min_width: length(p.min_width.unwrap_or(UPSTREAM_MIN_WIDTH))?,
             radius: length(p.radius)?,
-            border_width: length(p.border_width)?,
+            border_width,
+            border_sides,
             border: p.border,
             track: p.track,
             fill: p.fill,
@@ -106,12 +127,13 @@ impl ProgressBarLook {
     }
 }
 
-/// The values [`ProgressBarLook::of`] builds the look from.
+/// The values [`ProgressBarLook::of`] builds the look from; a size `None`
+/// where the theme states none.
 struct ProgressBarReads {
-    height: f32,
-    min_width: f32,
+    height: Option<f32>,
+    min_width: Option<f32>,
     radius: f32,
-    border_width: f32,
+    border_widths: [f32; 4],
     border: Hsla,
     track: Hsla,
     fill: Hsla,
@@ -293,12 +315,12 @@ impl RenderOnce for ProgressBar {
                     .child(indicator),
             )
             .child(
-                div()
-                    .absolute()
-                    .size_full()
-                    .rounded(look.radius)
-                    .border(look.border_width)
-                    .border_color(look.border),
+                edged(
+                    div().absolute().size_full().rounded(look.radius),
+                    look.border_width,
+                    look.border_sides,
+                )
+                .border_color(look.border),
             )
             .into_any_element()
     }

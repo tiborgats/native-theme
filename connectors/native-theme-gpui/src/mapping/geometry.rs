@@ -715,8 +715,8 @@ builders! {
     /// [`table`] sets.
     list_header_height -> Option<Pixels>;
     /// `Icon::with_size` for toolbar icons:
-    /// `toolbar.button_icon(NONE).size`, reported not mapped where the theme
-    /// leaves it unstated.
+    /// `toolbar.button_icon(NONE).size`; gpui-component's own default,
+    /// `Size::Medium`, where the theme leaves it unstated.
     icon_size_toolbar -> Size;
     /// `Icon::with_size` for small icons (`icons.sizes.small`).
     icon_size_small -> Size;

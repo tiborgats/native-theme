@@ -48,8 +48,13 @@ pub struct TabLook {
     pub active_text: Hsla,
     /// `tab.tab(SELECTED).stroke.color`: the selected tab's outline.
     pub border: Hsla,
-    /// `tab.tab(SELECTED).stroke.width`.
+    /// `tab.tab(SELECTED).stroke.width`; the widest side's where the theme
+    /// states the line on some sides only (`border_sides`).
     pub border_width: Pixels,
+    /// The selected tab's outline on each side, top, right, bottom, left,
+    /// where the theme states it per side and the sides differ; `None` where
+    /// `border_width` is every side's.
+    pub border_sides: Option<[Pixels; 4]>,
     /// `tab.tab(SELECTED).corners`, on the selected tab's top corners.
     pub radius: Pixels,
     /// `tab.tab(NONE).min_size[0]`.
@@ -231,7 +236,7 @@ impl TabLook {
         let tab = t.tab(WidgetState::NONE);
         let selected = t.tab(WidgetState::SELECTED);
         let line = t.indicator(WidgetState::SELECTED);
-        let (border, border_width) = selected_outline(&selected)?;
+        let (border, border_widths) = selected_outline(&selected)?;
         super::finite(
             Self::from_reads(&TabReads {
                 bar: fill(&t.bar(WidgetState::NONE), "tab.bar(NONE).fill")?,
@@ -245,7 +250,7 @@ impl TabLook {
                     "tab.label(SELECTED).color",
                 )?,
                 border,
-                border_width,
+                border_widths,
                 radius: if selected.stated.contains(PartStated::CORNERS) {
                     radius(&selected, "tab.tab(SELECTED).corners")?
                 } else {
@@ -271,6 +276,7 @@ impl TabLook {
     fn from_reads(t: &TabReads) -> Option<Self> {
         let unstated = px(TAB_PADDING);
         let [top, right, bottom, left] = t.padding;
+        let (border_width, border_sides) = super::line_widths(t.border_widths)?;
         Some(Self {
             bar: t.bar,
             idle: t.idle,
@@ -280,7 +286,8 @@ impl TabLook {
             active: t.active,
             active_text: t.active_text,
             border: t.border,
-            border_width: length(t.border_width)?,
+            border_width,
+            border_sides,
             radius: length(t.radius)?,
             min_width: length(t.min_width)?,
             min_height: length(t.min_height)?,
@@ -340,23 +347,19 @@ impl TabLook {
 /// (gpui-component 0.10.0 tab/tab.rs:410-419, `TabVariant::radius`).
 const TAB_RADIUS: f32 = 0.;
 
-/// The selected tab's outline of a 0.8.0 theme, as its colour and width: the
-/// stroke of `tab.tab(SELECTED)` where stated as one; none where the theme
-/// states no stroke or states that it has none, a width of 0 and a colour no
-/// border of no width paints, transparent.
-fn selected_outline(part: &native_theme::PartStyle) -> Mapped<(Hsla, f32)> {
+/// The selected tab's outline of a 0.8.0 theme, as its colour and width on
+/// each side, top, right, bottom, left: the stroke of `tab.tab(SELECTED)`
+/// where stated as one, or as a line of one colour on some sides
+/// ([`crate::control_line`]); none where the theme states no stroke or
+/// states that it has none, a width of 0 and a colour no border of no width
+/// paints, transparent.
+fn selected_outline(part: &native_theme::PartStyle) -> Mapped<(Hsla, [f32; 4])> {
     use native_theme::{PartStated, Stroke};
-    if !part.stated.contains(PartStated::STROKE) {
-        return Ok((transparent_black(), 0.));
+    if !part.stated.contains(PartStated::STROKE) || matches!(part.stroke.prevailing(), Stroke::None)
+    {
+        return Ok((transparent_black(), [0.; 4]));
     }
-    match &part.stroke.prevailing() {
-        Stroke::None => Ok((transparent_black(), 0.)),
-        Stroke::Uniform { width, .. } => Ok((
-            crate::stroke_color(part, "tab.tab(SELECTED).stroke.color")?,
-            *width,
-        )),
-        _ => Err(Unmapped("tab.tab(SELECTED).stroke")),
-    }
+    crate::control_line(part, "tab.tab(SELECTED).stroke.color")
 }
 
 /// A hovered tab's label colour of the tab bar `t`, its home `home`: where a
@@ -383,7 +386,7 @@ struct TabReads {
     active: Hsla,
     active_text: Hsla,
     border: Hsla,
-    border_width: f32,
+    border_widths: [f32; 4],
     radius: f32,
     min_width: f32,
     min_height: f32,
@@ -761,7 +764,7 @@ impl RenderOnce for TabBar {
                 // Every tab keeps the outline's width, so a label sits where
                 // it sits whichever tab is selected; only the selected one's
                 // shows.
-                .border(look.border_width)
+                .map(|tab| super::edged(tab, look.border_width, look.border_sides))
                 .map(|tab| {
                     if is_selected {
                         tab.bg(look.active)

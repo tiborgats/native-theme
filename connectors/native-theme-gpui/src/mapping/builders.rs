@@ -17,9 +17,10 @@ use native_theme::{
 };
 
 use super::{
-    Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, normal_window, padding_of,
-    radius, scrollbar_geometry, state_fill_of, state_stroke_color, state_text_color, stated,
-    stroke_color, stroke_width, stroke_width_of, text_color, text_size, uncoloured_font,
+    Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, line_of, normal_window,
+    padding_of, radius, scrollbar_geometry, shadows_of, state_fill_of, state_stroke_color,
+    state_text_color, stated, stroke_sides, stroke_width_of, text_color, text_size,
+    uncoloured_font,
 };
 use crate::toolkit::geometry;
 use crate::toolkit::variants::{DefaultButtonStates, ToolbarButtonStates};
@@ -42,12 +43,11 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::button_from(&geometry::ButtonFrame {
         line_height: line_height(r),
         text_scale: r.context.text_scale,
-        min_width: stated(body.min_size[0], "button.body(NONE).min_size[0]")?,
+        min_width: body.min_size[0],
         min_height: body.min_size[1],
         padding: padding_of(&body),
         radius: radius(&body, "button.body(NONE).corners")?,
-        border_width: stroke_width(&body, "button.body(NONE).stroke.width")?,
-        border_color: stroke_color(&body, "button.body(NONE).stroke.color")?,
+        border: line_of(&body, "button.body(NONE).stroke.color"),
         weight: label.weight,
     }))
 }
@@ -85,7 +85,7 @@ pub(crate) fn button_disabled(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         stated(b.disabled_opacity, "button.disabled_opacity")?,
     );
     Ok(
-        match state_stroke_color(&disabled, "button.body(DISABLED).stroke.color")? {
+        match state_stroke_color(&disabled, "button.body(DISABLED).stroke.color") {
             Some(pen) => style.border_color(pen),
             None => style,
         },
@@ -125,7 +125,7 @@ pub(crate) fn button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         None,
     );
     Ok(
-        match state_stroke_color(&checked, "button.body(CHECKED).stroke.color")? {
+        match state_stroke_color(&checked, "button.body(CHECKED).stroke.color") {
             Some(pen) => style.border_color(pen),
             None => style,
         },
@@ -138,8 +138,9 @@ pub(crate) fn default_button_rest(r: &ResolvedTheme) -> Mapped<Option<StyleRefin
     let default = b.body(WidgetState::DEFAULT);
     Ok(geometry::default_button_rest_from(
         state_fill_of(&default, "button.body(DEFAULT).fill")?,
-        state_stroke_color(&default, "button.body(DEFAULT).stroke.color")?,
-        stroke_color(&b.body(WidgetState::NONE), "button.body(NONE).stroke.color")?,
+        state_stroke_color(&default, "button.body(DEFAULT).stroke.color"),
+        line_of(&b.body(WidgetState::NONE), "button.body(NONE).stroke.color")
+            .map(|(_, color)| color),
     ))
 }
 
@@ -168,8 +169,7 @@ pub(crate) fn radio(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn list(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.list.container(WidgetState::NONE);
     Ok(geometry::list_from(
-        stroke_width(&container, "list.container(NONE).stroke.width")?,
-        stroke_color(&container, "list.container(NONE).stroke.color")?,
+        line_of(&container, "list.container(NONE).stroke.color"),
         radius(&container, "list.container(NONE).corners")?,
         fill(&container, "list.container(NONE).fill")?,
     ))
@@ -238,27 +238,23 @@ pub(crate) fn list_header_height(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     ))
 }
 
-/// [`super::geometry::tooltip`]. `tooltip.border.shadow_enabled` is the
-/// panel's `SHADOWS` bit unstated (true) or stated with no shadows (false);
-/// stated shadow layers are a geometry the builder has no form for.
+/// [`super::geometry::tooltip`]. The panel's shadow is its stated layers
+/// ([`shadows_of`]), none where it states that there is none, and
+/// upstream's own `shadow_md` in `colors.shadow` where it states nothing
+/// (`tooltip.border.shadow_enabled`'s home is the `SHADOWS` bit).
 pub(crate) fn tooltip(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let t = &r.tooltip;
     let panel = &t.panel;
-    let shadow = match (panel.stated.contains(PartStated::SHADOWS), &panel.shadows) {
-        (false, _) => Some(hsla(r.colors.shadow)),
-        (true, None) => None,
-        (true, Some(_)) => return Err(Unmapped("tooltip.panel.shadows")),
-    };
     let frame = geometry::tooltip_frame(&geometry::TooltipFrame {
         padding: padding_of(panel),
         radius: radius(panel, "tooltip.panel.corners")?,
         background: fill(panel, "tooltip.panel.fill")?,
-        border_width: stroke_width(panel, "tooltip.panel.stroke.width")?,
-        border_color: stroke_color(panel, "tooltip.panel.stroke.color")?,
+        border: line_of(panel, "tooltip.panel.stroke.color"),
     });
-    Ok(geometry::with_tooltip_shadow(
+    Ok(geometry::with_shadows(
         geometry::coloured_text(frame, &font(&t.text, "tooltip.text")?, line_height(r)),
-        shadow,
+        shadows_of(panel),
+        Some(hsla(r.colors.shadow)),
     ))
 }
 
@@ -267,43 +263,31 @@ pub(crate) fn tooltip_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.tooltip.panel;
     let [_, right, _, left] = padding_of(panel);
     Ok(geometry::tooltip_content_from(
-        stated(panel.max_size[0], "tooltip.panel.max_size[0]")?,
+        panel.max_size[0],
         [left, right],
-        stroke_width(panel, "tooltip.panel.stroke.width")?,
+        line_of(panel, "tooltip.panel.stroke.color").map(|(width, _)| width),
         text_size(&r.typography.body, "typography.body.size_px")?,
     ))
 }
 
 /// [`super::geometry::icon_size_small`].
 pub(crate) fn icon_size_small(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.small,
-        "icons.sizes.small",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.small))
 }
 
 /// [`super::geometry::icon_size_large`].
 pub(crate) fn icon_size_large(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.large,
-        "icons.sizes.large",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.large))
 }
 
 /// [`super::geometry::icon_size_dialog`].
 pub(crate) fn icon_size_dialog(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.dialog,
-        "icons.sizes.dialog",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.dialog))
 }
 
 /// [`super::geometry::icon_size_panel`].
 pub(crate) fn icon_size_panel(r: &ResolvedTheme) -> Mapped<Size> {
-    Ok(geometry::icon_size(stated(
-        r.icons.sizes.panel,
-        "icons.sizes.panel",
-    )?))
+    Ok(geometry::icon_size(r.icons.sizes.panel))
 }
 
 /// [`super::geometry::scrollbar_gutter`].
@@ -358,7 +342,7 @@ pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
             min_height: field.min_size[1],
             padding: padding_of(&field),
             radius: radius(&field, "input.field(NONE).corners")?,
-            border_width: stroke_width(&field, "input.field(NONE).stroke.width")?,
+            border_width: stroke_width_of(&field),
         },
         &font(&r.input.text(WidgetState::NONE), "input.text(NONE)")?,
         line_height(r),
@@ -375,7 +359,7 @@ pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
             min_height: None,
             padding: padding_of(&field),
             radius: radius(&field, "text_area.field(NONE).corners")?,
-            border_width: stroke_width(&field, "text_area.field(NONE).stroke.width")?,
+            border_width: stroke_width_of(&field),
         },
         &font(&r.input.text(WidgetState::NONE), "input.text(NONE)")?,
         line_height(r),
@@ -423,10 +407,10 @@ fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
             min_height: field.min_size[1],
             padding: padding_of(&field),
             radius: radius(&field, "combo_box.field(NONE).corners")?,
-            border_width: stroke_width(&field, "combo_box.field(NONE).stroke.width")?,
+            border_width: stroke_width_of(&field),
         },
         arrow_area: c.arrow_area_width.is_some(),
-        min_width: stated(field.min_size[0], "combo_box.field(NONE).min_size[0]")?,
+        min_width: field.min_size[0],
     })
 }
 
@@ -500,11 +484,14 @@ pub(crate) fn menu_item(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::popover`].
 pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.popover.panel;
-    Ok(geometry::popover_from(
-        padding_of(panel),
-        radius(panel, "popover.panel.corners")?,
-        stroke_width(panel, "popover.panel.stroke.width")?,
-        stroke_color(panel, "popover.panel.stroke.color")?,
+    Ok(geometry::with_shadows(
+        geometry::popover_from(
+            padding_of(panel),
+            radius(panel, "popover.panel.corners")?,
+            line_of(panel, "popover.panel.stroke.color"),
+        ),
+        shadows_of(panel),
+        None,
     ))
 }
 
@@ -520,8 +507,7 @@ pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         max_height: panel.max_size[1],
         radius: radius(panel, "dialog.panel.corners")?,
         background: fill(panel, "dialog.panel.fill")?,
-        border_color: stroke_color(panel, "dialog.panel.stroke.color")?,
-        border_width: Some(stroke_width(panel, "dialog.panel.stroke.width")?),
+        border: line_of(panel, "dialog.panel.stroke.color"),
     }))
 }
 
@@ -635,8 +621,7 @@ pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
             item_gap: t.item_gap,
             padding: padding_of(&bar),
             background: fill(&bar, "toolbar.bar(NONE).fill")?,
-            border_width: stroke_width(&bar, "toolbar.bar(NONE).stroke.width")?,
-            border_color: stroke_color(&bar, "toolbar.bar(NONE).stroke.color")?,
+            border: bottom_line(&bar),
         },
         &font(
             &t.button_label(WidgetState::NONE),
@@ -646,13 +631,29 @@ pub(crate) fn toolbar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
+/// The bar's line at its bottom, the one side [`super::geometry::toolbar`]
+/// draws: one stroke's ([`line_of`]), or the bottom side's of a per-side
+/// stroke, its width and colour, none where it draws no line. `None` where
+/// the theme states no stroke, or a bottom side in gradients alone, and the
+/// bar draws no line, as upstream's (`src/toolbar.rs`).
+fn bottom_line(bar: &PartStyle) -> Option<(f32, Hsla)> {
+    if let Some(line) = line_of(bar, "toolbar.bar(NONE).stroke.color") {
+        return Some(line);
+    }
+    let [_, _, bottom, _] = stroke_sides(bar, "toolbar.bar(NONE).stroke").ok()??;
+    Some(
+        bottom.map_or((0.0, Hsla::transparent_black()), |(color, width)| {
+            (width, color)
+        }),
+    )
+}
+
 /// [`super::geometry::icon_size_toolbar`].
 pub(crate) fn icon_size_toolbar(r: &ResolvedTheme) -> Mapped<Size> {
     let icon = r.toolbar.button_icon(WidgetState::NONE);
-    if !icon.stated.contains(IconStated::SIZE) {
-        return Err(Unmapped("toolbar.button_icon(NONE).size"));
-    }
-    Ok(geometry::icon_size(icon.size))
+    Ok(geometry::icon_size(
+        icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+    ))
 }
 
 /// [`super::geometry::toolbar_button_rest`]: `toolbar.button_hover_border_color` at the
@@ -660,15 +661,18 @@ pub(crate) fn icon_size_toolbar(r: &ResolvedTheme) -> Mapped<Size> {
 /// doc of `next`); the push button's stroke width and padding; in [`toolbar_capsule`].
 pub(crate) fn toolbar_button_rest(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let body = r.button.body(WidgetState::NONE);
-    let style = geometry::toolbar_button_rest_from(
-        state_stroke_color(
-            &r.toolbar.button(WidgetState::HOVER),
-            "toolbar.button(HOVER).stroke.color",
-        )?
-        .is_some(),
-        stroke_width(&body, "button.body(NONE).stroke.width")?,
-        padding_of(&body),
-    );
+    let style = match stroke_width_of(&body) {
+        Some(width) => geometry::toolbar_button_rest_from(
+            state_stroke_color(
+                &r.toolbar.button(WidgetState::HOVER),
+                "toolbar.button(HOVER).stroke.color",
+            )
+            .is_some(),
+            width,
+            padding_of(&body),
+        ),
+        None => StyleRefinement::default(),
+    };
     toolbar_capsule(r, style)
 }
 
@@ -698,7 +702,7 @@ pub(crate) fn toolbar_button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinemen
             button_checked_border_color: state_stroke_color(
                 &checked,
                 "toolbar.button(CHECKED).stroke.color",
-            )?,
+            ),
             checked_text_color,
             active_text_color: None,
             active_background: Some(own_selected),
@@ -715,7 +719,7 @@ pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonSt
     let hovered = t.button(WidgetState::HOVER);
     Ok(ToolbarButtonStates {
         hover: state_fill_of(&hovered, "toolbar.button(HOVER).fill")?,
-        hover_border: state_stroke_color(&hovered, "toolbar.button(HOVER).stroke.color")?,
+        hover_border: state_stroke_color(&hovered, "toolbar.button(HOVER).stroke.color"),
         active: state_fill_of(
             &t.button(WidgetState::PRESSED),
             "toolbar.button(PRESSED).fill",
@@ -728,13 +732,14 @@ pub(crate) fn toolbar_button_states(r: &ResolvedTheme) -> Mapped<ToolbarButtonSt
 }
 
 /// [`super::geometry::progress`]: `progress_bar.track_height` at the track's
-/// minimum height, an exact height being stated as its minimum and maximum.
+/// minimum height, an exact height being stated as its minimum and maximum;
+/// a size the theme leaves unstated is the bar's own.
 pub(crate) fn progress(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let track = r.progress_bar.track(WidgetState::NONE);
     Ok(geometry::progress_from(
-        stated(track.min_size[1], "progress_bar.track(NONE).min_size[1]")?,
+        track.min_size[1],
         radius(&track, "progress_bar.track(NONE).corners")?,
-        stated(track.min_size[0], "progress_bar.track(NONE).min_size[0]")?,
+        track.min_size[0],
     ))
 }
 
@@ -743,21 +748,21 @@ pub(crate) fn progress(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// refinement, and the group box keeps gpui-component's own.
 pub(crate) fn group_box_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.card.container(WidgetState::NONE);
-    let stroked = container.stated.contains(PartStated::STROKE);
     let rounded = container.stated.contains(PartStated::CORNERS);
-    Ok(geometry::group_box_content_from(&geometry::CardFrame {
-        padding: padding_of(&container),
-        radius: rounded
-            .then(|| radius(&container, "card.container(NONE).corners"))
-            .transpose()?,
-        border_width: stroked
-            .then(|| stroke_width(&container, "card.container(NONE).stroke.width"))
-            .transpose()?,
-        border_color: stroked
-            .then(|| stroke_color(&container, "card.container(NONE).stroke.color"))
-            .transpose()?,
-        background: fill(&container, "card.container(NONE).fill")?,
-    }))
+    let line = line_of(&container, "card.container(NONE).stroke.color");
+    Ok(geometry::with_shadows(
+        geometry::group_box_content_from(&geometry::CardFrame {
+            padding: padding_of(&container),
+            radius: rounded
+                .then(|| radius(&container, "card.container(NONE).corners"))
+                .transpose()?,
+            border_width: line.map(|(width, _)| width),
+            border_color: line.map(|(_, color)| color),
+            background: fill(&container, "card.container(NONE).fill")?,
+        }),
+        shadows_of(&container),
+        None,
+    ))
 }
 
 /// [`super::geometry::accordion_title`].
@@ -785,7 +790,7 @@ pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn accordion(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.expander.container(WidgetState::NONE);
     Ok(geometry::accordion_from(
-        stroke_color(&container, "expander.container(NONE).stroke.color")?,
+        line_of(&container, "expander.container(NONE).stroke.color").map(|(_, color)| color),
         no_line_width(&container),
     ))
 }
@@ -840,10 +845,10 @@ pub(crate) fn switch_color(r: &ResolvedTheme) -> Mapped<Hsla> {
 /// there is no such variant (`crate::toolkit::variants::bordered_button_from`
 /// returns none).
 pub(crate) fn hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
-    state_stroke_color(
+    Ok(state_stroke_color(
         &r.button.body(WidgetState::HOVER),
         "button.body(HOVER).stroke.color",
-    )
+    ))
 }
 
 /// The hovered label of [`super::variants::bordered_button`]'s variant:
@@ -860,12 +865,14 @@ pub(crate) fn hover_label(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
 /// The default button's frame hovered and pressed: the hovered body's stroke
 /// where a rule states it for the state (`button.hover_border_color`), else
 /// the default body's stroke (`button.default_button_border_color`, else
-/// `button.border.color`, 0.7.2's fallback).
-fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Mapped<Hsla> {
-    match state_stroke_color(hovered, "button.body(HOVER).stroke.color")? {
-        Some(frame) => Ok(frame),
-        None => stroke_color(default, "button.body(DEFAULT).stroke.color"),
-    }
+/// `button.border.color`, 0.7.2's fallback); `None` where neither is one
+/// line gpui's border of one colour draws, and the variant takes its own
+/// colour, the theme's `transparent` (gpui-component 1.0.0
+/// `src/button/button.rs`, `ButtonCustomVariant::new`), which is
+/// `Hsla::transparent_black()` (`src/theme/mod.rs:806`).
+fn default_hover_frame(hovered: &PartStyle, default: &PartStyle) -> Option<Hsla> {
+    state_stroke_color(hovered, "button.body(HOVER).stroke.color")
+        .or_else(|| line_of(default, "button.body(DEFAULT).stroke.color").map(|(_, color)| color))
 }
 
 /// The states [`super::variants::default_button`] gives its variant
@@ -900,7 +907,8 @@ pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultB
             &b.label(WidgetState::DEFAULT),
             "button.label(DEFAULT).color",
         )?,
-        hover_frame: default_hover_frame(&b.body(WidgetState::HOVER), &default)?,
+        hover_frame: default_hover_frame(&b.body(WidgetState::HOVER), &default)
+            .unwrap_or(Hsla::transparent_black()),
         hover_foreground: state_text_color(
             &b.label(ButtonQuery::new(both).asking(both)),
             "button.label(DEFAULT|HOVER).color",
@@ -916,10 +924,10 @@ pub(crate) fn default_button_states(r: &ResolvedTheme) -> Mapped<Option<DefaultB
 /// without data"), so a theme that states no flat rule gives it the push
 /// button's hovered stroke.
 pub(crate) fn ghost_hover_border(r: &ResolvedTheme) -> Mapped<Option<Hsla>> {
-    state_stroke_color(
+    Ok(state_stroke_color(
         &r.button.body(ButtonQuery::flat().state(WidgetState::HOVER)),
         "button.body(HOVER; variant=Flat).stroke.color",
-    )
+    ))
 }
 
 /// The flat button's hovered label, that of
@@ -961,11 +969,10 @@ fn ghost_rest_within(r: &ResolvedTheme, padding: [Option<f32>; 4]) -> Mapped<Sty
         return Ok(StyleRefinement::default());
     }
     let hovered = r.button.body(ButtonQuery::flat().state(WidgetState::HOVER));
-    Ok(geometry::toolbar_button_rest_from(
-        true,
-        stroke_width(&hovered, "button.body(HOVER; variant=Flat).stroke.width")?,
-        padding,
-    ))
+    Ok(match stroke_width_of(&hovered) {
+        Some(width) => geometry::toolbar_button_rest_from(true, width, padding),
+        None => StyleRefinement::default(),
+    })
 }
 
 /// [`super::geometry::ghost_button_checked`]: where a rule states the
@@ -978,14 +985,15 @@ pub(crate) fn ghost_button_checked(r: &ResolvedTheme) -> Mapped<StyleRefinement>
     let checked = r
         .button
         .body(ButtonQuery::flat().state(WidgetState::CHECKED));
-    let Some(color) =
-        state_stroke_color(&checked, "button.body(CHECKED; variant=Flat).stroke.color")?
-    else {
+    let (Some(color), Some(width)) = (
+        state_stroke_color(&checked, "button.body(CHECKED; variant=Flat).stroke.color"),
+        stroke_width_of(&checked),
+    ) else {
         return Ok(StyleRefinement::default());
     };
     let mut style = geometry::toolbar_button_rest_from(
         true,
-        stroke_width(&checked, "button.body(CHECKED; variant=Flat).stroke.width")?,
+        width,
         padding_of(&r.button.body(WidgetState::NONE)),
     );
     style.background = None;
@@ -1113,12 +1121,12 @@ mod tests {
         let blue = Color::rgb(0.0, 0.0, 1.0);
         let default = stroked(blue, PartStated::default());
         assert_eq!(
-            default_hover_frame(&stroked(red, PartStated::default()), &default)?,
-            hsla(blue)
+            default_hover_frame(&stroked(red, PartStated::default()), &default),
+            Some(hsla(blue))
         );
         assert_eq!(
-            default_hover_frame(&stroked(red, PartStated::STROKE), &default)?,
-            hsla(red)
+            default_hover_frame(&stroked(red, PartStated::STROKE), &default),
+            Some(hsla(red))
         );
         Ok(())
     }

@@ -125,7 +125,9 @@ pub(crate) struct ThemeScalars {
     pub(crate) is_dark: bool,
     pub(crate) font_family: SharedString,
     pub(crate) font_size: f32,
-    pub(crate) mono_font_family: SharedString,
+    /// The monospace family, `None` where the theme states none: the
+    /// theme's own default family stays.
+    pub(crate) mono_font_family: Option<SharedString>,
     pub(crate) mono_font_size: f32,
     pub(crate) radius: f32,
     pub(crate) radius_lg: f32,
@@ -166,7 +168,9 @@ pub(crate) fn apply_scalars(theme: &mut GpuiTheme, s: &ThemeScalars) {
     // to font_size (gpui-component 0.10.0 src/root.rs:725), so scaling these two sizes scales every rem-relative
     // size in gpui-component, as the platform toolkit scales its own text.
     theme.font_size = px(s.font_size);
-    theme.mono_font_family = s.mono_font_family.clone();
+    if let Some(family) = &s.mono_font_family {
+        theme.mono_font_family = family.clone();
+    }
     theme.mono_font_size = px(s.mono_font_size);
     theme.radius = px(s.radius);
     theme.radius_lg = px(s.radius_lg);

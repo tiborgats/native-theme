@@ -72,8 +72,12 @@ pub struct ScrollbarGeometry {
 /// model by the connector's `next` module and made into the geometry by
 /// [`geometry_of`].
 pub(crate) struct ScrollbarSource {
-    pub(crate) groove_width: f32,
-    pub(crate) thumb_width: f32,
+    /// `None` where the theme states none: gpui-base's own,
+    /// [`UPSTREAM_TRACK_WIDTH`].
+    pub(crate) groove_width: Option<f32>,
+    /// `None` where the theme states none: gpui-base's own,
+    /// [`UPSTREAM_THUMB_WIDTH`].
+    pub(crate) thumb_width: Option<f32>,
     pub(crate) corner_radius: f32,
     pub(crate) min_thumb_length: f32,
     pub(crate) track: Hsla,
@@ -84,13 +88,34 @@ pub(crate) struct ScrollbarSource {
     pub(crate) thumb_active: Option<Hsla>,
 }
 
+/// gpui-base's own track width, `WIDTH` (gpui-base 1.0.0
+/// `src/scrollbar.rs:22`), the scroll bar's where the theme states none.
+pub(crate) const UPSTREAM_TRACK_WIDTH: f32 = 16.0;
+
+/// gpui-base's own thumb width, `THUMB_WIDTH` (gpui-base 1.0.0
+/// `src/scrollbar.rs:25`), which gpui-component's projection keeps on a
+/// desktop (gpui-component 1.0.0 `src/theme/mod.rs:449-458`).
+const UPSTREAM_THUMB_WIDTH: f32 = 6.0;
+
+/// gpui-base's own thumb inset, `THUMB_INSET` (gpui-base 1.0.0
+/// `src/scrollbar.rs:27`), where the theme states neither width.
+const UPSTREAM_THUMB_INSET: f32 = 4.0;
+
 /// The geometry of `s`: [`ScrollbarGeometry`]'s fields, as its field docs
-/// say.
+/// say; where the theme states neither width, gpui-base's own widths and
+/// inset.
 pub(crate) fn geometry_of(s: &ScrollbarSource) -> ScrollbarGeometry {
+    let groove = s.groove_width.unwrap_or(UPSTREAM_TRACK_WIDTH);
+    let thumb = s.thumb_width.unwrap_or(UPSTREAM_THUMB_WIDTH);
+    let inset = if s.groove_width.is_none() && s.thumb_width.is_none() {
+        UPSTREAM_THUMB_INSET
+    } else {
+        ((groove - thumb) / 2.0).max(0.0)
+    };
     ScrollbarGeometry {
-        track_width: px(s.groove_width),
-        thumb_width: px(s.thumb_width),
-        thumb_inset: px(((s.groove_width - s.thumb_width) / 2.0).max(0.0)),
+        track_width: px(groove),
+        thumb_width: px(thumb),
+        thumb_inset: px(inset),
         thumb_radius: px(s.corner_radius),
         min_thumb_length: px(s.min_thumb_length),
         track: s.track,

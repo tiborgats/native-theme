@@ -22,7 +22,7 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
     // scaled sizes.
     config.font_family = Some(s.font_family.clone());
     config.font_size = Some(s.font_size);
-    config.mono_font_family = Some(s.mono_font_family.clone());
+    config.mono_font_family = s.mono_font_family.clone();
     config.mono_font_size = Some(s.mono_font_size);
 
     config.radius = Some(s.radius.round() as usize);

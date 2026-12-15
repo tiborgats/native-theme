@@ -76,6 +76,24 @@ pub(crate) fn coloured_text(
     text(r, font, line_height).text_color(font.color)
 }
 
+/// `r` with the line `border`, its width and colour, on every side; `None`,
+/// where the theme states no line gpui's border of one colour draws, leaves
+/// the receiving widget's own line in place.
+pub(crate) fn bordered(r: StyleRefinement, border: Option<(f32, Hsla)>) -> StyleRefinement {
+    match border {
+        Some((width, color)) => r.border(px(width)).border_color(color),
+        None => r,
+    }
+}
+
+/// `r` with the line `width` wide on every side, where the theme states it.
+fn border_width(r: StyleRefinement, width: Option<f32>) -> StyleRefinement {
+    match width {
+        Some(width) => r.border(px(width)),
+        None => r,
+    }
+}
+
 /// Each side the theme states of the four sides top, right, bottom, left,
 /// and no other: an unstated side leaves the receiving widget's own padding
 /// in place.
@@ -133,13 +151,14 @@ pub(crate) fn height_rule(
 pub(crate) struct ButtonFrame {
     pub(crate) line_height: f32,
     pub(crate) text_scale: f32,
-    pub(crate) min_width: f32,
+    /// The least width, `None` where the theme states none.
+    pub(crate) min_width: Option<f32>,
     /// The stated height, `None` where the theme states none.
     pub(crate) min_height: Option<f32>,
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) radius: f32,
-    pub(crate) border_width: f32,
-    pub(crate) border_color: Hsla,
+    /// The line's width and colour ([`bordered`]).
+    pub(crate) border: Option<(f32, Hsla)>,
     pub(crate) weight: u16,
 }
 
@@ -162,10 +181,11 @@ pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
     } else {
         r
     };
-    padding(r.min_w(px(b.min_width)), b.padding)
-        .rounded(px(b.radius))
-        .border(px(b.border_width))
-        .border_color(b.border_color)
+    let r = match b.min_width {
+        Some(w) => r.min_w(px(w)),
+        None => r,
+    };
+    bordered(padding(r, b.padding).rounded(px(b.radius)), b.border)
         // The weight, and deliberately not the size. This refinement lands on
         // the button's outer element (`button/button.rs:828`), and GPUI
         // cascades text style to descendants: the label is a child that sets
@@ -191,15 +211,18 @@ pub(crate) struct FieldFrame {
     pub(crate) min_height: Option<f32>,
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) radius: f32,
-    pub(crate) border_width: f32,
+    /// `None` where the theme states no line gpui's border draws
+    /// ([`bordered`]).
+    pub(crate) border_width: Option<f32>,
 }
 
 /// `r` with the frame `f`, its height by the control-height rule at the
 /// text-scaling factor `text_scale`.
 fn field_frame(r: StyleRefinement, f: &FieldFrame, text_scale: f32) -> StyleRefinement {
-    padding(height_rule(r, f.min_height, text_scale), f.padding)
-        .rounded(px(f.radius))
-        .border(px(f.border_width))
+    border_width(
+        padding(height_rule(r, f.min_height, text_scale), f.padding).rounded(px(f.radius)),
+        f.border_width,
+    )
 }
 
 /// [`crate::geometry::input`] of the frame `f` and the font `font`.
@@ -232,9 +255,10 @@ pub(crate) fn text_area_from(f: &FieldFrame, font: &Font<'_>, line_height: f32) 
         rest(left, across),
     ];
     coloured_text(
-        padding(StyleRefinement::default(), root)
-            .rounded(px(f.radius))
-            .border(px(f.border_width)),
+        border_width(
+            padding(StyleRefinement::default(), root).rounded(px(f.radius)),
+            f.border_width,
+        ),
         font,
         line_height,
     )
@@ -283,36 +307,45 @@ pub(crate) struct TooltipFrame {
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) radius: f32,
     pub(crate) background: Hsla,
-    pub(crate) border_width: f32,
-    pub(crate) border_color: Hsla,
+    /// The line's width and colour ([`bordered`]).
+    pub(crate) border: Option<(f32, Hsla)>,
 }
 
 /// [`crate::geometry::tooltip`]'s bubble of `t`, before its text and
 /// shadow.
 pub(crate) fn tooltip_frame(t: &TooltipFrame) -> StyleRefinement {
-    padding(StyleRefinement::default(), t.padding)
-        .rounded(px(t.radius))
-        .bg(t.background)
-        .border(px(t.border_width))
-        .border_color(t.border_color)
+    bordered(
+        padding(StyleRefinement::default(), t.padding)
+            .rounded(px(t.radius))
+            .bg(t.background),
+        t.border,
+    )
 }
 
-/// `r` with [`crate::geometry::tooltip`]'s shadow in the colour `ink`,
-/// where the theme gives
-/// the tooltip a shadow, and with no shadow where `ink` is `None`.
-pub(crate) fn with_tooltip_shadow(mut r: StyleRefinement, ink: Option<Hsla>) -> StyleRefinement {
-    let shadow = match ink {
-        Some(ink) => TOOLTIP_SHADOW
-            .iter()
-            .map(|&(y, blur, spread)| {
-                BoxShadow::new(px(0.), px(y), ink)
-                    .blur_radius(px(blur))
-                    .spread_radius(px(spread))
-            })
-            .collect(),
-        None => Vec::new(),
+/// The shadow a part's refinement takes: `shadows`, the layers as gpui
+/// paints them ([`crate::shadows_of`]), where the theme states its own list,
+/// an empty one included; else, where `ink` is given, upstream's own layers
+/// in that colour ([`TOOLTIP_SHADOW`]); else none set, and the widget's own
+/// stays.
+pub(crate) fn with_shadows(
+    mut r: StyleRefinement,
+    shadows: Option<Vec<BoxShadow>>,
+    ink: Option<Hsla>,
+) -> StyleRefinement {
+    r.box_shadow = match (shadows, ink) {
+        (Some(shadows), _) => Some(shadows),
+        (None, Some(ink)) => Some(
+            TOOLTIP_SHADOW
+                .iter()
+                .map(|&(y, blur, spread)| {
+                    BoxShadow::new(px(0.), px(y), ink)
+                        .blur_radius(px(blur))
+                        .spread_radius(px(spread))
+                })
+                .collect(),
+        ),
+        (None, None) => r.box_shadow,
     };
-    r.box_shadow = Some(shadow);
     r
 }
 
@@ -323,19 +356,29 @@ const TOOLTIP_SHADOW: [(f32, f32, f32); 2] = [(4., 6., -1.), (2., 4., -2.)];
 
 /// [`crate::geometry::tooltip_content`] of a tooltip `max_width` wide
 /// with the given left and right paddings and an edge `border_width` wide,
-/// under the rem `rem`, the installed theme's font size.
+/// under the rem `rem`, the installed theme's font size. No greatest width,
+/// where the theme states none: upstream's tooltip sets none
+/// (`src/tooltip.rs`, `Tooltip::render`), and none is set. An edge the
+/// theme states no width for is upstream's, [`TOOLTIP_UPSTREAM_BORDER`].
 pub(crate) fn tooltip_content_from(
-    max_width: f32,
+    max_width: Option<f32>,
     [left, right]: [Option<f32>; 2],
-    border_width: f32,
+    border_width: Option<f32>,
     rem: f32,
 ) -> StyleRefinement {
+    let Some(max_width) = max_width else {
+        return StyleRefinement::default();
+    };
     let upstream_side = TOOLTIP_UPSTREAM_PX_REM * rem;
     let left = left.unwrap_or(upstream_side);
     let right = right.unwrap_or(upstream_side);
+    let border_width = border_width.unwrap_or(TOOLTIP_UPSTREAM_BORDER);
     let inner = max_width - left - right - 2.0 * border_width;
     StyleRefinement::default().max_w(px(inner.max(0.0)))
 }
+
+/// Upstream's tooltip edge, `border_1` (`src/tooltip.rs:123`), in pixels.
+const TOOLTIP_UPSTREAM_BORDER: f32 = 1.0;
 
 /// Upstream's horizontal tooltip padding, `px_2` (`src/tooltip.rs:129`), in
 /// rem: gpui's spacing suffix `2` is `rems(0.5)` (gpui-macros
@@ -346,13 +389,12 @@ const TOOLTIP_UPSTREAM_PX_REM: f32 = 0.5;
 pub(crate) fn popover_from(
     sides: [Option<f32>; 4],
     radius: f32,
-    border_width: f32,
-    border_color: Hsla,
+    border: Option<(f32, Hsla)>,
 ) -> StyleRefinement {
-    padding(StyleRefinement::default(), sides)
-        .rounded(px(radius))
-        .border(px(border_width))
-        .border_color(border_color)
+    bordered(
+        padding(StyleRefinement::default(), sides).rounded(px(radius)),
+        border,
+    )
 }
 
 /// [`crate::geometry::status_bar`] of the padding sides and the font it is made of.
@@ -377,21 +419,19 @@ pub(crate) struct DialogFrame {
     pub(crate) max_height: Option<f32>,
     pub(crate) radius: f32,
     pub(crate) background: Hsla,
-    pub(crate) border_color: Hsla,
-    /// The edge's width where the theme states it (0 where it draws no
-    /// line); `None` keeps upstream's.
-    pub(crate) border_width: Option<f32>,
+    /// The edge's width (0 where it draws no line) and colour where the
+    /// theme states them; `None` keeps upstream's.
+    pub(crate) border: Option<(f32, Hsla)>,
 }
 
 /// [`crate::geometry::dialog`] of the frame `d`.
 pub(crate) fn dialog_from(d: &DialogFrame) -> StyleRefinement {
-    let mut r = padding(StyleRefinement::default(), d.padding)
-        .rounded(px(d.radius))
-        .bg(d.background)
-        .border_color(d.border_color);
-    if let Some(w) = d.border_width {
-        r = r.border(px(w));
-    }
+    let mut r = bordered(
+        padding(StyleRefinement::default(), d.padding)
+            .rounded(px(d.radius))
+            .bg(d.background),
+        d.border,
+    );
     if let Some(w) = d.min_width {
         r = r.min_w(px(w));
     }
@@ -416,28 +456,36 @@ pub(crate) fn dialog_footer_from(gap: f32) -> StyleRefinement {
     StyleRefinement::default().gap(px(gap))
 }
 
-/// [`crate::geometry::list`] of an edge `border_width` wide in `border_color`, corners of
+/// [`crate::geometry::list`] of the edge `border` ([`bordered`]), corners of
 /// `radius` and the fill `background`.
 pub(crate) fn list_from(
-    border_width: f32,
-    border_color: Hsla,
+    border: Option<(f32, Hsla)>,
     radius: f32,
     background: Hsla,
 ) -> StyleRefinement {
-    StyleRefinement::default()
-        .border(px(border_width))
-        .border_color(border_color)
+    bordered(StyleRefinement::default(), border)
         .rounded(px(radius))
         .bg(background)
         .overflow_hidden()
 }
 
-/// [`crate::geometry::progress`] of the track's height, corner radius and minimum width.
-pub(crate) fn progress_from(height: f32, radius: f32, min_width: f32) -> StyleRefinement {
-    StyleRefinement::default()
-        .h(px(height))
-        .rounded(px(radius))
-        .min_w(px(min_width))
+/// [`crate::geometry::progress`] of the track's height, corner radius and
+/// least width, a size the theme does not state left unset, so the bar's own
+/// stands.
+pub(crate) fn progress_from(
+    height: Option<f32>,
+    radius: f32,
+    min_width: Option<f32>,
+) -> StyleRefinement {
+    let r = StyleRefinement::default().rounded(px(radius));
+    let r = match height {
+        Some(h) => r.h(px(h)),
+        None => r,
+    };
+    match min_width {
+        Some(w) => r.min_w(px(w)),
+        None => r,
+    }
 }
 
 /// The theme's values [`crate::geometry::group_box_content`] is made
@@ -469,13 +517,13 @@ pub(crate) fn accordion_title_from(height: f32, text: Hsla) -> StyleRefinement {
 
 /// [`crate::geometry::accordion`] of the expander's border colour, and
 /// of its edge's width where the theme draws no line, 0 (`None` keeps
-/// upstream's).
-pub(crate) fn accordion_from(border: Hsla, width: Option<f32>) -> StyleRefinement {
-    let style = StyleRefinement::default().border_color(border);
-    match width {
-        Some(width) => style.border(px(width)),
-        None => style,
-    }
+/// upstream's of each).
+pub(crate) fn accordion_from(border: Option<Hsla>, width: Option<f32>) -> StyleRefinement {
+    let style = match border {
+        Some(border) => StyleRefinement::default().border_color(border),
+        None => StyleRefinement::default(),
+    };
+    border_width(style, width)
 }
 
 /// [`crate::geometry::accordion_hover`] of the hovered header's fill,
@@ -501,7 +549,8 @@ pub(crate) fn label_gap(gap: f32) -> StyleRefinement {
 pub(crate) struct ComboFrame {
     pub(crate) field: FieldFrame,
     pub(crate) arrow_area: bool,
-    pub(crate) min_width: f32,
+    /// The least width, `None` where the theme states none.
+    pub(crate) min_width: Option<f32>,
 }
 
 /// The refinement of the trigger's frame `c`.
@@ -512,7 +561,11 @@ fn combo_frame(c: &ComboFrame, text_scale: f32) -> StyleRefinement {
         padding: [top, right, bottom, left],
         ..c.field
     };
-    field_frame(StyleRefinement::default(), &f, text_scale).min_w(px(c.min_width))
+    let r = field_frame(StyleRefinement::default(), &f, text_scale);
+    match c.min_width {
+        Some(w) => r.min_w(px(w)),
+        None => r,
+    }
 }
 
 /// [`crate::geometry::select`] of the frame `c` and the font `font`.
@@ -576,8 +629,9 @@ pub(crate) struct ToolbarFrame {
     pub(crate) item_gap: Option<f32>,
     pub(crate) padding: [Option<f32>; 4],
     pub(crate) background: Hsla,
-    pub(crate) border_width: f32,
-    pub(crate) border_color: Hsla,
+    /// The bottom line's width and colour, `None` where the theme states no
+    /// line gpui's border of one colour draws, and the bar draws none.
+    pub(crate) border: Option<(f32, Hsla)>,
 }
 
 /// [`crate::geometry::toolbar`] of the bar `t` and the font `font`.
@@ -591,10 +645,11 @@ pub(crate) fn toolbar_from(t: &ToolbarFrame, font: &Font<'_>, line_height: f32) 
         Some(g) => r.gap(px(g)),
         None => r,
     };
-    padding(r, t.padding)
-        .bg(t.background)
-        .border_b(px(t.border_width))
-        .border_color(t.border_color)
+    let r = padding(r, t.padding).bg(t.background);
+    match t.border {
+        Some((width, color)) => r.border_b(px(width)).border_color(color),
+        None => r,
+    }
 }
 
 // --- Size helpers (v0.5.8 spec §9.3) ------------------------------------------
@@ -651,9 +706,11 @@ fn row_height_fit(stated: Pixels, font_size: f32, line_height: f32, text_scale: 
     px(f32::from(stated).max(fit))
 }
 
-/// The `Size` of an icon `size` pixels square.
-pub(crate) fn icon_size(size: f32) -> Size {
-    Size::Size(px(size))
+/// The `Size` of an icon `size` pixels square; where the theme states no
+/// size, gpui-component's own default `Size`, `Medium` (`src/sizing.rs`,
+/// `#[default]`).
+pub(crate) fn icon_size(size: Option<f32>) -> Size {
+    size.map_or_else(Size::default, |size| Size::Size(px(size)))
 }
 
 // --- Scroll containers --------------------------------------------------------
@@ -812,18 +869,18 @@ pub(crate) fn toolbar_button_checked_from(t: &ToolbarChecked) -> StyleRefinement
 
 /// [`crate::geometry::default_button_rest`] of the default button's fill and frame, each
 /// `None` where the theme states none, and the ordinary button's frame
-/// `border`, which stands in for the default one there.
+/// `border`, which stands in for the default one there; where neither is
+/// stated, the Button's own.
 pub(crate) fn default_button_rest_from(
     fill: Option<Hsla>,
     frame: Option<Hsla>,
-    border: Hsla,
+    border: Option<Hsla>,
 ) -> Option<StyleRefinement> {
-    let fill = fill?;
-    Some(
-        StyleRefinement::default()
-            .bg(fill)
-            .border_color(frame.unwrap_or(border)),
-    )
+    let r = StyleRefinement::default().bg(fill?);
+    Some(match frame.or(border) {
+        Some(color) => r.border_color(color),
+        None => r,
+    })
 }
 
 /// A row's height for [`crate::geometry::menu_item`]: `stated`, a fixed
@@ -1645,7 +1702,7 @@ mod tests {
             );
             assert_eq!(
                 out.border_color,
-                crate::state_stroke_color(&body, "button.body(DISABLED).stroke.color")?,
+                crate::state_stroke_color(&body, "button.body(DISABLED).stroke.color"),
                 "{at}: disabled edge"
             );
             stated_fill += usize::from(ruled.is_some());
@@ -1691,7 +1748,7 @@ mod tests {
             );
             assert_eq!(
                 out.border_color,
-                crate::state_stroke_color(&body, "button.body(CHECKED).stroke.color")?,
+                crate::state_stroke_color(&body, "button.body(CHECKED).stroke.color"),
                 "{at}: checked edge"
             );
             stated += usize::from(fill.is_some());
@@ -1728,7 +1785,7 @@ mod tests {
         };
         let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         let body = r.button.body(WidgetState::NONE);
-        assert!(hover_outline(&r)?.is_some());
+        assert!(hover_outline(&r).is_some());
         assert_eq!(
             crate::padding_of(&body),
             [Some(6.0); 4],
@@ -1758,7 +1815,7 @@ mod tests {
         assert_eq!(out.background, Some(Hsla::transparent_black().into()));
 
         let r = NtTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
-        assert!(hover_outline(&r)?.is_none());
+        assert!(hover_outline(&r).is_none());
         let out = crate::geometry::toolbar_button_rest(&r)?;
         assert_eq!(out.padding, StyleRefinement::default().padding);
         assert_eq!(out.border_widths, StyleRefinement::default().border_widths);
@@ -1868,12 +1925,12 @@ mod tests {
         };
         let breeze = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
         assert!(
-            pen_of(&breeze)?.is_some(),
+            pen_of(&breeze).is_some(),
             "kde-breeze states the checked pen"
         );
         let (mut penned, mut bare) = (0usize, 0usize);
         for (at, r) in unscaled() {
-            let pen = pen_of(&r)?;
+            let pen = pen_of(&r);
             assert_eq!(
                 crate::geometry::toolbar_button_checked(&r)?.border_color,
                 pen,
@@ -1901,7 +1958,7 @@ mod tests {
             if crate::state_stroke_color(
                 &r.toolbar.button(WidgetState::HOVER),
                 "toolbar.button(HOVER).stroke.color",
-            )?
+            )
             .is_none()
             {
                 continue;
@@ -1935,7 +1992,7 @@ mod tests {
             let b = &r.button;
             let default = b.body(WidgetState::DEFAULT);
             let fill = crate::state_fill_of(&default, "button.body(DEFAULT).fill")?;
-            let frame = crate::state_stroke_color(&default, "button.body(DEFAULT).stroke.color")?;
+            let frame = crate::state_stroke_color(&default, "button.body(DEFAULT).stroke.color");
             let border =
                 crate::stroke_color(&b.body(WidgetState::NONE), "button.body(NONE).stroke.color")?;
             let out = crate::geometry::default_button_rest(&r)?;
@@ -1979,7 +2036,7 @@ mod tests {
         // The frame's fallback, where no bundled preset reaches it.
         if unframed == 0 {
             assert_eq!(
-                default_button_rest_from(Some(Hsla::red()), None, Hsla::blue()),
+                default_button_rest_from(Some(Hsla::red()), None, Some(Hsla::blue())),
                 Some(
                     StyleRefinement::default()
                         .bg(Hsla::red())
@@ -1987,6 +2044,11 @@ mod tests {
                 )
             );
         }
+        assert_eq!(
+            default_button_rest_from(Some(Hsla::red()), None, None),
+            Some(StyleRefinement::default().bg(Hsla::red())),
+            "no line the theme states leaves the Button's own"
+        );
         Ok(())
     }
 
@@ -2233,17 +2295,21 @@ mod tests {
             let shadow = out.box_shadow.clone().unwrap_or_default();
             let upstreams = !panel.stated.contains(PartStated::SHADOWS);
             shadowed[usize::from(upstreams)] = true;
-            assert_eq!(
-                shadow.len(),
-                if upstreams { TOOLTIP_SHADOW.len() } else { 0 },
-                "{at}: the panel's shadows unstated, upstream's; stated as none, none"
-            );
-            assert!(
-                shadow
-                    .iter()
-                    .all(|l| l.color == crate::hsla(r.colors.shadow)),
-                "{at}: the tooltip's shadow is not colors.shadow"
-            );
+            if upstreams {
+                assert_eq!(shadow.len(), TOOLTIP_SHADOW.len(), "{at}: upstream's");
+                assert!(
+                    shadow
+                        .iter()
+                        .all(|l| l.color == crate::hsla(r.colors.shadow)),
+                    "{at}: the tooltip's shadow is not colors.shadow"
+                );
+            } else {
+                assert_eq!(
+                    Some(shadow),
+                    crate::shadows_of(panel),
+                    "{at}: the panel's own layers"
+                );
+            }
 
             let p = &r.popover.panel;
             let out = crate::geometry::popover(&r)?;
@@ -2273,10 +2339,15 @@ mod tests {
         // Each arm of the shadow, where no bundled preset reaches it.
         if !shadowed[0] {
             assert_eq!(
-                with_tooltip_shadow(StyleRefinement::default(), None).box_shadow,
+                with_shadows(StyleRefinement::default(), Some(Vec::new()), None).box_shadow,
                 Some(Vec::new())
             );
         }
+        assert_eq!(
+            with_shadows(StyleRefinement::default(), None, None).box_shadow,
+            None,
+            "no list and no ink leaves the widget's own"
+        );
         assert!(
             shadowed[1],
             "no preset leaves the tooltip's shadows to upstream"
@@ -3069,6 +3140,56 @@ mod tests {
     /// `menu_item`, `list_item`, `group_box_content`, `select`, `combobox`,
     /// `toolbar`) are checked at the `_from` half each hands
     /// [`crate::padding_of`]'s sides to.
+    /// A least width or a line the theme does not state (KDE U79, a line on
+    /// one edge) sets none: the button's, the drop-downs' and the field's own
+    /// hold (0.8.3 spec, the gpui part, G1's first step).
+    #[test]
+    fn an_unstated_least_width_or_line_leaves_the_widgets_own() -> Mapped<()> {
+        let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let label = r.button.label(WidgetState::NONE);
+        let font = crate::uncoloured_font(&label, "button.label(NONE)")?;
+        let lh = r.typography.line_height_multiplier;
+        let button = button_from(&ButtonFrame {
+            line_height: lh,
+            text_scale: 1.0,
+            min_width: None,
+            min_height: None,
+            padding: [None; 4],
+            radius: 1.0,
+            border: None,
+            weight: label.weight,
+        });
+        assert_eq!(button.min_size.width, None, "button");
+        assert_eq!(
+            button.border_widths,
+            StyleRefinement::default().border_widths
+        );
+        assert_eq!(button.border_color, None, "button");
+        let combo = ComboFrame {
+            field: FieldFrame {
+                min_height: None,
+                padding: [None; 4],
+                radius: 1.0,
+                border_width: None,
+            },
+            arrow_area: false,
+            min_width: None,
+        };
+        for (what, out) in [
+            ("select", select_from(&combo, &font, lh, 1.0)),
+            ("combobox", combobox_from(&combo, &font, lh, 1.0)),
+            ("input", input_from(&combo.field, &font, lh, 1.0)),
+        ] {
+            assert_eq!(out.min_size.width, None, "{what}");
+            assert_eq!(
+                out.border_widths,
+                StyleRefinement::default().border_widths,
+                "{what}"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn each_padding_builder_leaves_unstated_sides_unset() -> Mapped<()> {
         use native_theme::{PartStated, PartStyle};
@@ -3114,12 +3235,12 @@ mod tests {
             min_height: None,
             padding: sides,
             radius: 1.0,
-            border_width: 1.0,
+            border_width: Some(1.0),
         };
         let combo = ComboFrame {
             field: FieldFrame { ..field },
             arrow_area: false,
-            min_width: 1.0,
+            min_width: Some(1.0),
         };
         for (what, out) in [
             (
@@ -3127,12 +3248,11 @@ mod tests {
                 button_from(&ButtonFrame {
                     line_height: lh,
                     text_scale: 1.0,
-                    min_width: 1.0,
+                    min_width: Some(1.0),
                     min_height: None,
                     padding: sides,
                     radius: 1.0,
-                    border_width: 1.0,
-                    border_color: ink,
+                    border: Some((1.0, ink)),
                     weight: label.weight,
                 }),
             ),
@@ -3172,8 +3292,7 @@ mod tests {
                         item_gap: None,
                         padding: sides,
                         background: ink,
-                        border_width: 1.0,
-                        border_color: ink,
+                        border: Some((1.0, ink)),
                     },
                     &font,
                     lh,
@@ -3198,7 +3317,7 @@ mod tests {
                 min_height: None,
                 padding: [Some(5.0), None, Some(9.0), Some(12.0)],
                 radius: crate::radius(&field, "text_area.field(NONE).corners")?,
-                border_width: crate::stroke_width(&field, "text_area.field(NONE).stroke.width")?,
+                border_width: crate::stroke_width_of(&field),
             },
             &crate::uncoloured_font(&text, "input.text(NONE)")?,
             r.typography.line_height_multiplier,

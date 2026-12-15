@@ -114,7 +114,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.buttons.dialog_default",
         &["button.body(HOVER).stroke.color"],
-        "gpui: native_theme_gpui::variants::default_button's color, the border under the pointer and pressed, where the theme states button.body(DEFAULT).fill; elsewhere the Button is .primary(), whose hover and press border is the primary token (gpui-component 1.0.0 button/button.rs:1174, primary) and whose rest border is native_theme_gpui::geometry::button's button.body(NONE).stroke.color (native-theme-gpui/mapping/builders.rs:50, border_color)",
+        "gpui: native_theme_gpui::variants::default_button's color, the border under the pointer and pressed, where the theme states button.body(DEFAULT).fill; elsewhere the Button is .primary(), whose hover and press border is the primary token (gpui-component 1.0.0 button/button.rs:1174, primary) and whose rest border is native_theme_gpui::geometry::button's button.body(NONE).stroke.color (native-theme-gpui/mapping/builders.rs:50, line_of)",
     ),
     (
         "basic.buttons.dialog_default",
@@ -168,7 +168,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "button.body(HOVER).stroke.color",
             "button.body(PRESSED).stroke.color",
         ],
-        "not reachable: a Primary Button's hover and press border is the primary token (gpui-component 1.0.0 button/button.rs:1174, primary); at rest it is native_theme_gpui::geometry::button's button.body(NONE).stroke.color (native-theme-gpui/mapping/builders.rs:50, border_color)",
+        "not reachable: a Primary Button's hover and press border is the primary token (gpui-component 1.0.0 button/button.rs:1174, primary); at rest it is native_theme_gpui::geometry::button's button.body(NONE).stroke.color (native-theme-gpui/mapping/builders.rs:50, line_of)",
     ),
     (
         "basic.buttons.primary",

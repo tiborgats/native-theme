@@ -1587,67 +1587,67 @@ fn native_indicator(
             "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
             "checkbox.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:223",
+            "native-theme-gpui/widgets/checkbox.rs:228",
         ),
         (true, false, true) if dimmed => claim(
             "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
             "radio.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:224",
+            "native-theme-gpui/widgets/checkbox.rs:229",
         ),
         (true, false, false) if dimmed => claim(
             "fill, disabled, none stated: the enabled fill at half alpha, gpui-component's own",
             "radio.indicator(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:217",
+            "native-theme-gpui/widgets/checkbox.rs:222",
         ),
         (false, true, false) => claim(
             "fill",
             "checkbox.indicator(DISABLED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:168",
+            "native-theme-gpui/widgets/checkbox.rs:173",
         ),
         (false, true, true) => claim(
             "fill",
             "checkbox.indicator(DISABLED|CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:169",
+            "native-theme-gpui/widgets/checkbox.rs:174",
         ),
         (true, true, false) => claim(
             "fill",
             "radio.indicator(DISABLED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:170",
+            "native-theme-gpui/widgets/checkbox.rs:175",
         ),
         (true, true, true) => claim(
             "fill",
             "radio.indicator(DISABLED|CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:171",
+            "native-theme-gpui/widgets/checkbox.rs:176",
         ),
         (false, false, true) => claim(
             "fill",
             "checkbox.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:223",
+            "native-theme-gpui/widgets/checkbox.rs:228",
         ),
         (true, false, true) => claim(
             "fill",
             "radio.indicator(CHECKED).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:224",
+            "native-theme-gpui/widgets/checkbox.rs:229",
         ),
         (false, false, false) => claim(
             "fill",
             "checkbox.indicator(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:216",
+            "native-theme-gpui/widgets/checkbox.rs:221",
         ),
         (true, false, false) => claim(
             "fill",
             "radio.indicator(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/checkbox.rs:217",
+            "native-theme-gpui/widgets/checkbox.rs:222",
         ),
     });
     // An unset hover is the box at rest (CheckboxLook::of); the swatch
@@ -1661,37 +1661,37 @@ fn native_indicator(
             "hover, checkbox.indicator(HOVER|CHECKED).fill in place of the fill",
             "checkbox.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:714",
+            "native-theme-gpui/widgets/checkbox.rs:722",
         ),
         (true, true) if checked => stated_claim(
             "hover, radio.indicator(HOVER|CHECKED).fill in place of the fill",
             "radio.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:716",
+            "native-theme-gpui/widgets/checkbox.rs:724",
         ),
         (false, true) => stated_claim(
             "hover, checkbox.indicator(HOVER).fill over the fill",
             "checkbox.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:713",
+            "native-theme-gpui/widgets/checkbox.rs:721",
         ),
         (true, true) => stated_claim(
             "hover, radio.indicator(HOVER).fill over the fill",
             "radio.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:715",
+            "native-theme-gpui/widgets/checkbox.rs:723",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the fill at rest",
             "checkbox.indicator(NONE).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:216",
+            "native-theme-gpui/widgets/checkbox.rs:221",
         ),
         (true, false) => stated_claim(
             "hover, none stated: the fill at rest",
             "radio.indicator(NONE).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:217",
+            "native-theme-gpui/widgets/checkbox.rs:222",
         ),
     });
     let width = Some(f32::from(look.border_width));
@@ -1701,28 +1701,28 @@ fn native_indicator(
             "checkbox.indicator(HOVER).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:181",
+            "native-theme-gpui/widgets/checkbox.rs:186",
         ),
         (false, true) => edge_claim(
             "hovered edge",
             "checkbox.indicator(HOVER|CHECKED).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:182",
+            "native-theme-gpui/widgets/checkbox.rs:187",
         ),
         (true, false) => edge_claim(
             "hovered edge",
             "radio.indicator(HOVER).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:183",
+            "native-theme-gpui/widgets/checkbox.rs:188",
         ),
         (true, true) => edge_claim(
             "hovered edge",
             "radio.indicator(HOVER|CHECKED).stroke.color",
             look.hover_border,
             width,
-            "native-theme-gpui/widgets/checkbox.rs:184",
+            "native-theme-gpui/widgets/checkbox.rs:189",
         ),
     });
     // Disabled, the stroke a rule states for `DISABLED`; with none
@@ -1735,84 +1735,84 @@ fn native_indicator(
             "checkbox.indicator(DISABLED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:322",
+            "native-theme-gpui/widgets/checkbox.rs:328",
         ),
         (false, true, _, true) => edge_claim(
             "border",
             "checkbox.indicator(DISABLED|CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:324",
+            "native-theme-gpui/widgets/checkbox.rs:330",
         ),
         (true, false, _, true) => edge_claim(
             "border",
             "radio.indicator(DISABLED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:326",
+            "native-theme-gpui/widgets/checkbox.rs:332",
         ),
         (true, true, _, true) => edge_claim(
             "border",
             "radio.indicator(DISABLED|CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:327",
+            "native-theme-gpui/widgets/checkbox.rs:333",
         ),
         (false, true, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "checkbox.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:238",
+            "native-theme-gpui/widgets/checkbox.rs:243",
         ),
         (true, true, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "radio.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:239",
+            "native-theme-gpui/widgets/checkbox.rs:244",
         ),
         (false, false, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "checkbox.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:245",
+            "native-theme-gpui/widgets/checkbox.rs:250",
         ),
         (true, false, true, false) => edge_claim(
             "border, disabled, none stated: the enabled border at half alpha, gpui-component's own",
             "radio.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:246",
+            "native-theme-gpui/widgets/checkbox.rs:251",
         ),
         (false, true, false, _) => edge_claim(
             "border",
             "checkbox.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:238",
+            "native-theme-gpui/widgets/checkbox.rs:243",
         ),
         (true, true, false, _) => edge_claim(
             "border",
             "radio.indicator(CHECKED).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:239",
+            "native-theme-gpui/widgets/checkbox.rs:244",
         ),
         (false, false, false, _) => edge_claim(
             "border",
             "checkbox.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:245",
+            "native-theme-gpui/widgets/checkbox.rs:250",
         ),
         (true, false, false, _) => edge_claim(
             "border",
             "radio.indicator(NONE).stroke.color",
             Some(look.border),
             width,
-            "native-theme-gpui/widgets/checkbox.rs:246",
+            "native-theme-gpui/widgets/checkbox.rs:251",
         ),
     });
     // Disabled, the mark a rule states for `DISABLED`; with none,
@@ -1839,37 +1839,37 @@ fn native_indicator(
             "mark",
             "checkbox.checkmark(DISABLED|CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:656",
+            "native-theme-gpui/widgets/checkbox.rs:664",
         ),
         (true, true, true) => stated_claim(
             "mark",
             "radio.dot(DISABLED|CHECKED).fill",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:305",
+            "native-theme-gpui/widgets/checkbox.rs:311",
         ),
         (false, true, false) => stated_claim(
             "mark, disabled, none stated: the enabled mark at half alpha, gpui-component's own",
             "checkbox.checkmark(CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:198",
+            "native-theme-gpui/widgets/checkbox.rs:203",
         ),
         (true, true, false) => stated_claim(
             "mark, disabled, none stated: the enabled mark at half alpha, gpui-component's own",
             "radio.dot(CHECKED).fill",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:193",
+            "native-theme-gpui/widgets/checkbox.rs:198",
         ),
         (false, false, _) => stated_claim(
             "mark",
             "checkbox.checkmark(CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:198",
+            "native-theme-gpui/widgets/checkbox.rs:203",
         ),
         (true, false, _) => stated_claim(
             "mark",
             "radio.dot(CHECKED).fill",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:193",
+            "native-theme-gpui/widgets/checkbox.rs:198",
         ),
     });
     // Disabled, the label a rule states for `DISABLED`; with none,
@@ -1890,43 +1890,43 @@ fn native_indicator(
             "label, disabled, none stated: gpui-component's own muted_foreground",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:693",
+            "native-theme-gpui/widgets/checkbox.rs:701",
         ),
         (false, true, true, false) => claim(
             "label",
             "checkbox.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:266",
+            "native-theme-gpui/widgets/checkbox.rs:271",
         ),
         (false, true, true, true) => claim(
             "label",
             "checkbox.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:267",
+            "native-theme-gpui/widgets/checkbox.rs:272",
         ),
         (true, true, true, false) => claim(
             "label",
             "radio.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:268",
+            "native-theme-gpui/widgets/checkbox.rs:273",
         ),
         (true, true, true, true) => claim(
             "label",
             "radio.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:269",
+            "native-theme-gpui/widgets/checkbox.rs:274",
         ),
         (false, false, _, _) => claim(
             "label",
             "checkbox.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:253",
+            "native-theme-gpui/widgets/checkbox.rs:258",
         ),
         (true, false, _, _) => claim(
             "label",
             "radio.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:253",
+            "native-theme-gpui/widgets/checkbox.rs:258",
         ),
     })
 }
@@ -1978,7 +1978,7 @@ pub fn native_radio_column(
         "unselected fill",
         "radio.indicator(NONE).fill",
         unselected.fill,
-        "native-theme-gpui/widgets/checkbox.rs:217",
+        "native-theme-gpui/widgets/checkbox.rs:222",
     ));
     let width = Some(f32::from(unselected.border_width));
     let info = info.colors(edge_claim(
@@ -1986,7 +1986,7 @@ pub fn native_radio_column(
         "radio.indicator(NONE).stroke.color",
         Some(unselected.border),
         width,
-        "native-theme-gpui/widgets/checkbox.rs:246",
+        "native-theme-gpui/widgets/checkbox.rs:251",
     ));
     let info = info.colors(
         if drawn_state_fill(&r.radio.indicator(WidgetState::HOVER)).is_some() {
@@ -1994,14 +1994,14 @@ pub fn native_radio_column(
                 "unselected hover, radio.indicator(HOVER).fill over an unselected fill",
                 "radio.indicator(HOVER).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:715",
+                "native-theme-gpui/widgets/checkbox.rs:723",
             )
         } else {
             stated_claim(
                 "unselected hover, none stated: an unselected fill at rest",
                 "radio.indicator(NONE).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:217",
+                "native-theme-gpui/widgets/checkbox.rs:222",
             )
         },
     );
@@ -2102,37 +2102,37 @@ pub fn native_switch(
             "track, disabled, none stated: the enabled track at half alpha, gpui-component's own",
             "switch.track(NONE).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:167",
+            "native-theme-gpui/widgets/switch.rs:177",
         ),
         (true, true, _) => claim(
             "track, disabled, none stated: the enabled track at half alpha, gpui-component's own",
             "switch.track(CHECKED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:168",
+            "native-theme-gpui/widgets/switch.rs:178",
         ),
         (false, false, false) => claim(
             "track",
             "switch.track(NONE).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:167",
+            "native-theme-gpui/widgets/switch.rs:177",
         ),
         (true, false, false) => claim(
             "track",
             "switch.track(CHECKED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:168",
+            "native-theme-gpui/widgets/switch.rs:178",
         ),
         (false, false, true) => claim(
             "track",
             "switch.track(DISABLED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:169",
+            "native-theme-gpui/widgets/switch.rs:179",
         ),
         (true, false, true) => claim(
             "track",
             "switch.track(DISABLED|CHECKED).fill",
             look.track,
-            "native-theme-gpui/widgets/switch.rs:170",
+            "native-theme-gpui/widgets/switch.rs:180",
         ),
     });
     // The swatch is the track drawn under the pointer, the layer composited
@@ -2143,25 +2143,25 @@ pub fn native_switch(
             "hover, switch.track(HOVER).fill over the track",
             "switch.track(HOVER).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:151",
+            "native-theme-gpui/widgets/switch.rs:161",
         ),
         (true, true) => stated_claim(
             "hover, switch.track(HOVER|CHECKED).fill over the track",
             "switch.track(HOVER|CHECKED).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:146",
+            "native-theme-gpui/widgets/switch.rs:156",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the track at rest",
             "switch.track(NONE).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:138",
+            "native-theme-gpui/widgets/switch.rs:148",
         ),
         (true, false) => stated_claim(
             "hover, none stated: the track at rest",
             "switch.track(CHECKED).fill",
             look.hover_track,
-            "native-theme-gpui/widgets/switch.rs:138",
+            "native-theme-gpui/widgets/switch.rs:148",
         ),
     });
     // The track's outline and the thumb's, where the theme states the colour
@@ -2173,28 +2173,28 @@ pub fn native_switch(
             "switch.track(NONE).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:186",
+            "native-theme-gpui/widgets/switch.rs:196",
         ),
         (true, false) => edge_claim(
             "track outline",
             "switch.track(CHECKED).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:187",
+            "native-theme-gpui/widgets/switch.rs:197",
         ),
         (false, true) => edge_claim(
             "track outline",
             "switch.track(DISABLED).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:188",
+            "native-theme-gpui/widgets/switch.rs:198",
         ),
         (true, true) => edge_claim(
             "track outline",
             "switch.track(DISABLED|CHECKED).stroke.color",
             look.track_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:189",
+            "native-theme-gpui/widgets/switch.rs:199",
         ),
     });
     let width = Some(f32::from(look.thumb_border_width));
@@ -2204,7 +2204,7 @@ pub fn native_switch(
             "switch.thumb(CHECKED).stroke.color",
             look.thumb_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:197",
+            "native-theme-gpui/widgets/switch.rs:207",
         )
     } else {
         edge_claim(
@@ -2212,7 +2212,7 @@ pub fn native_switch(
             "switch.thumb(NONE).stroke.color",
             look.thumb_border,
             width,
-            "native-theme-gpui/widgets/switch.rs:196",
+            "native-theme-gpui/widgets/switch.rs:206",
         )
     });
     // While focused the track draws the theme's focus ring; a disabled switch
@@ -2240,25 +2240,25 @@ pub fn native_switch(
             "thumb",
             "switch.thumb(NONE).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:177",
+            "native-theme-gpui/widgets/switch.rs:187",
         ),
         (true, false) => claim(
             "thumb",
             "switch.thumb(CHECKED).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:178",
+            "native-theme-gpui/widgets/switch.rs:188",
         ),
         (false, true) => claim(
             "thumb",
             "switch.thumb(DISABLED).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:179",
+            "native-theme-gpui/widgets/switch.rs:189",
         ),
         (true, true) => claim(
             "thumb",
             "switch.thumb(DISABLED|CHECKED).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/switch.rs:180",
+            "native-theme-gpui/widgets/switch.rs:190",
         ),
     });
     // The label at the switch's own home where the theme states its colour,
@@ -2270,37 +2270,37 @@ pub fn native_switch(
             "label",
             "switch.label(NONE).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:341",
+            "native-theme-gpui/widgets/switch.rs:352",
         ),
         Ok(SwitchLabelHome::Checked) => claim(
             "label",
             "switch.label(CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:342",
+            "native-theme-gpui/widgets/switch.rs:353",
         ),
         Ok(SwitchLabelHome::Disabled) => claim(
             "label",
             "switch.label(DISABLED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:343",
+            "native-theme-gpui/widgets/switch.rs:354",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => claim(
             "label",
             "switch.label(DISABLED|CHECKED).color",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:344",
+            "native-theme-gpui/widgets/switch.rs:355",
         ),
         Ok(SwitchLabelHome::WindowForegroundMuted) => claim(
             "label",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:397",
+            "native-theme-gpui/widgets/switch.rs:409",
         ),
         _ => claim(
             "label",
             "colors.window.foreground",
             look.label,
-            "native-theme-gpui/widgets/switch.rs:391",
+            "native-theme-gpui/widgets/switch.rs:403",
         ),
     });
     let thumb_home = if checked {
@@ -2425,19 +2425,19 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
             "rail",
             "slider.track(NONE).fill",
             look.track,
-            "native-theme-gpui/widgets/slider.rs:238",
+            "native-theme-gpui/widgets/slider.rs:244",
         ))
         .color(claim(
             "filled part",
             "slider.active_track(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/slider.rs:243",
+            "native-theme-gpui/widgets/slider.rs:249",
         ))
         .color(claim(
             "thumb",
             "slider.thumb(NONE).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/slider.rs:249",
+            "native-theme-gpui/widgets/slider.rs:255",
         ));
     let info = info.colors(
         if drawn_state_fill(&r.slider.thumb(WidgetState::HOVER)).is_some() {
@@ -2445,14 +2445,14 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
                 "hover, slider.thumb(HOVER).fill over the thumb",
                 "slider.thumb(HOVER).fill",
                 look.hover_thumb,
-                "native-theme-gpui/widgets/slider.rs:252",
+                "native-theme-gpui/widgets/slider.rs:258",
             )
         } else {
             stated_claim(
                 "hover, none stated: the thumb at rest",
                 "slider.thumb(NONE).fill",
                 look.hover_thumb,
-                "native-theme-gpui/widgets/slider.rs:251",
+                "native-theme-gpui/widgets/slider.rs:257",
             )
         },
     );
@@ -2515,9 +2515,9 @@ fn native_thumb_outline(
     }
     let width = Some(f32::from(outline.width));
     let ruled = |state| state_stroke_color_of(&r.slider.thumb(state)).is_some();
-    info.colors(edge_claim("thumb outline", "slider.thumb(NONE).stroke.color", outline.rest, width, "native-theme-gpui/widgets/slider.rs:146"))
-        .colors(edge_claim("thumb outline, hovered", "slider.thumb(HOVER).stroke.color", outline.hover.filter(|_| ruled(WidgetState::HOVER)), width, "native-theme-gpui/widgets/slider.rs:156"))
-        .colors(edge_claim("thumb outline, focused", "slider.thumb(FOCUSED).stroke.color", outline.focus.filter(|_| ruled(WidgetState::FOCUSED)), width, "native-theme-gpui/widgets/slider.rs:160"))
+    info.colors(edge_claim("thumb outline", "slider.thumb(NONE).stroke.color", outline.rest, width, "native-theme-gpui/widgets/slider.rs:151"))
+        .colors(edge_claim("thumb outline, hovered", "slider.thumb(HOVER).stroke.color", outline.hover.filter(|_| ruled(WidgetState::HOVER)), width, "native-theme-gpui/widgets/slider.rs:161"))
+        .colors(edge_claim("thumb outline, focused", "slider.thumb(FOCUSED).stroke.color", outline.focus.filter(|_| ruled(WidgetState::FOCUSED)), width, "native-theme-gpui/widgets/slider.rs:165"))
         .config("thumb outline", format!("slider.thumb(NONE).stroke.width, {}, a band inside the thumb (widgets::ThumbOutline): slider.thumb(NONE).stroke.color at rest; slider.thumb(HOVER).stroke.color with the pointer on the thumb, though not while it is dragged, gpui applying no hover style during a drag (gpui/elements/div.rs, Interactivity::compute_style_internal); slider.thumb(FOCUSED).stroke.color on the end thumb while the slider has the focus, from a key or a press on the rail (a press on a thumb gives none: gpui-base/slider.rs, SliderThumb), the pointer's winning; each a rule does not state the rest colour (widgets/slider.rs, thumb)", length_text(outline.width)))
 }
 

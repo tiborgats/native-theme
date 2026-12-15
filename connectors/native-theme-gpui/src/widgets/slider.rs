@@ -14,9 +14,7 @@ use gpui_base::{
 use gpui_component::{ActiveTheme as _, StyledExt as _};
 
 use super::{A11yDisabled, Part, PartBounds, ThemeSource, faded, length, over, part_bounds};
-use crate::{
-    Mapped, Unmapped, fill, state_fill_of, state_stroke_color, stated, stroke_color, stroke_width,
-};
+use crate::{Mapped, control_line, fill, state_fill_of, state_stroke_color, stated};
 
 /// The alpha of the thumb's outline, which `SliderWidget` does not state:
 /// gpui-component's own, its fill colour at half alpha round the thumb
@@ -107,8 +105,13 @@ impl SliderLook {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ThumbOutline {
-    /// `slider.thumb(NONE).stroke.width`: the band's width.
+    /// `slider.thumb(NONE).stroke.width`: the band's width; the widest
+    /// side's where the theme states the line on some sides only (`sides`).
     pub width: Pixels,
+    /// The band's width on each side, top, right, bottom, left, where the
+    /// theme states the line per side and the sides differ; `None` where
+    /// `width` is every side's.
+    pub sides: Option<[Pixels; 4]>,
     /// `slider.thumb(NONE).stroke.color`: the band at rest.
     pub rest: Option<Hsla>,
     /// `slider.thumb(HOVER).stroke.color`, else `rest`: the band with the
@@ -128,10 +131,13 @@ impl ThumbOutline {
     /// [`SliderLook::outline`]'s ring. A disabled thumb keeps its rest
     /// colour, with no hover or focus.
     ///
+    /// A stroke stated per side whose sides draw one colour is a band of
+    /// that colour on the sides that draw a line ([`crate::control_line`]).
+    ///
     /// # Errors
     ///
-    /// [`Unmapped`] where a stroke is stated per side and not reduced
-    /// ([`native_theme::Stroke::prevailing`]) or its width is not finite.
+    /// [`Unmapped`] where a stroke is stated per side in different colours
+    /// or in gradients alone, or its width is not finite.
     pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Option<Self>> {
         use native_theme::{PartStated, Stroke, WidgetState};
         let s = &r.slider;
@@ -139,26 +145,25 @@ impl ThumbOutline {
         if !rest.stated.contains(PartStated::STROKE) {
             return Ok(None);
         }
-        let (width, colour) = match &rest.stroke.prevailing() {
-            Stroke::None => (0.0, None),
-            Stroke::Uniform { .. } => (
-                stroke_width(&rest, "slider.thumb(NONE).stroke.width")?,
-                Some(stroke_color(&rest, "slider.thumb(NONE).stroke.color")?),
-            ),
-            _ => return Err(Unmapped("slider.thumb(NONE).stroke")),
+        let (widths, colour) = match &rest.stroke.prevailing() {
+            Stroke::None => ([0.0; 4], None),
+            _ => {
+                let (colour, widths) = control_line(&rest, "slider.thumb(NONE).stroke.color")?;
+                (widths, Some(colour))
+            }
         };
         super::finite(
             Self::from_reads(
-                width,
+                widths,
                 colour,
                 state_stroke_color(
                     &s.thumb(WidgetState::HOVER),
                     "slider.thumb(HOVER).stroke.color",
-                )?,
+                ),
                 state_stroke_color(
                     &s.thumb(WidgetState::FOCUSED),
                     "slider.thumb(FOCUSED).stroke.color",
-                )?,
+                ),
                 disabled,
             ),
             "slider.thumb(NONE).stroke.width",
@@ -167,19 +172,20 @@ impl ThumbOutline {
     }
 
     fn from_reads(
-        width: f32,
+        widths: [f32; 4],
         rest: Option<Hsla>,
         hover: Option<Hsla>,
         focus: Option<Hsla>,
         disabled: bool,
     ) -> Option<Self> {
-        let width = length(width)?;
+        let (width, sides) = super::line_widths(widths)?;
         let drawn = |c: Option<Hsla>| c.filter(|_| width > px(0.));
         let rest = drawn(rest);
         let hover = drawn(hover).or(rest);
         let focus = drawn(focus).or(rest);
         Some(Self {
             width,
+            sides,
             rest,
             hover: hover.filter(|_| !disabled),
             focus: focus.filter(|_| !disabled),
@@ -510,12 +516,14 @@ fn thumb(
         .size(look.thumb)
         .rounded_full()
         .map(|thumb| match outline {
-            Some(o) => thumb
-                .bg(if focused { o.focus } else { o.rest }.unwrap_or(look.thumb_color))
-                .p(o.width)
-                .when_some(o.hover.or(look.hover_thumb), |thumb, hover| {
-                    thumb.hover(move |s| s.bg(hover))
-                }),
+            Some(o) => match o.sides {
+                Some([top, right, bottom, left]) => thumb.pt(top).pr(right).pb(bottom).pl(left),
+                None => thumb.p(o.width),
+            }
+            .bg(if focused { o.focus } else { o.rest }.unwrap_or(look.thumb_color))
+            .when_some(o.hover.or(look.hover_thumb), |thumb, hover| {
+                thumb.hover(move |s| s.bg(hover))
+            }),
             None => thumb.bg(look.outline).p(THUMB_OUTLINE_WIDTH),
         })
         .child(

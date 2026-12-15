@@ -698,8 +698,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width
   with at least three solid sides of one colour is drawn as that uniform
-  stroke (`Stroke::prevailing`), the fourth side's colour not drawn, and any
-  other per-side stroke is `Unmapped`. Continuous (squircle) corners render
+  stroke (`Stroke::prevailing`), the fourth side's colour not drawn. Another
+  per-side stroke leaves gpui-component's own line on its widgets (the status
+  bar's and the sidebar's take the stated side's colour, the toolbar draws its
+  bottom side); the theme-drawn controls draw one whose sides share one
+  colour on those sides, and report one of several colours `Unmapped`.
+  Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
   solid colour, and an all-gradient one is `Unmapped`.

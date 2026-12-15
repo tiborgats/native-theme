@@ -183,7 +183,7 @@ fn a_checkbox_paints_checkbox_theme() -> crate::Mapped<()> {
             state_stroke_color(
                 &k.indicator(WidgetState::HOVER),
                 "checkbox.indicator(HOVER).stroke.color"
-            )?,
+            ),
             "{preset:?}"
         );
         assert_eq!(idle.opacity, 1., "{preset:?}");

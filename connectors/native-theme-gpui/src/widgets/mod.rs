@@ -791,6 +791,33 @@ fn length(v: f32) -> Option<Pixels> {
     (v.is_finite() && v >= 0.0).then(|| px(v))
 }
 
+/// A line's widths, top, right, bottom, left
+/// ([`control_line`](crate::control_line)), as a look holds them: the one
+/// width where all four are equal, and the four as `Some` where they
+/// differ, a line on some sides only; `None` where one is not a finite,
+/// non-negative number.
+fn line_widths(widths: [f32; 4]) -> Option<(Pixels, Option<[Pixels; 4]>)> {
+    let [top, right, bottom, left] = widths;
+    let sides = [length(top)?, length(right)?, length(bottom)?, length(left)?];
+    let widest = sides.into_iter().fold(Pixels::ZERO, Pixels::max);
+    let even = sides.iter().all(|&side| side == widest);
+    Some((widest, (!even).then_some(sides)))
+}
+
+/// `el` edged `width` wide on every side, or, where the theme states the
+/// line on some sides only, `sides` wide, top, right, bottom, left: gpui's
+/// border, of one colour, in either.
+fn edged<E: gpui::Styled>(el: E, width: Pixels, sides: Option<[Pixels; 4]>) -> E {
+    match sides {
+        Some([top, right, bottom, left]) => el
+            .border_t(top)
+            .border_r(right)
+            .border_b(bottom)
+            .border_l(left),
+        None => el.border(width),
+    }
+}
+
 /// A look a 0.8.0 constructor builds, or `Unmapped(home)` where a length the
 /// theme gives at `home` is not a finite, non-negative number: the
 /// counterpart of the 0.7.2 constructor's `None`.

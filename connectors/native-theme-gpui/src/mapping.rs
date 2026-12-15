@@ -30,6 +30,8 @@
 
 pub mod base_layer;
 pub(crate) mod builders;
+#[cfg(test)]
+mod every_theme;
 pub mod geometry;
 #[cfg(test)]
 mod observer_tests;
@@ -39,7 +41,7 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{App, Hsla, SharedString};
+use gpui::{App, Hsla, SharedString, px};
 use gpui_base::ResizableTheme;
 use gpui_base::input::CursorBlink;
 use gpui_component::theme::{Theme as GpuiTheme, ThemeColor, ThemeConfig, ThemeMode};
@@ -158,12 +160,42 @@ fn fill_color_of(part: &PartStyle) -> Option<Color> {
 /// part as one style refinement, which gpui paints as one quad, so gpui's
 /// extent stays and the connector's README records the limit (0.8.0 spec §10,
 /// rule 4).
+///
+/// A per-side stroke [`Stroke::prevailing`] does not reduce whose sides draw
+/// one colour gives that colour, as [`control_line`] reads it.
 pub(crate) fn stroke_color(part: &PartStyle, home: &'static str) -> Mapped<Hsla> {
-    if part.stated.contains(PartStated::STROKE) && matches!(part.stroke.prevailing(), Stroke::None)
-    {
-        return Ok(hsla(Color::TRANSPARENT));
+    control_line(part, home).map(|(color, _)| color)
+}
+
+/// A part's line as a theme-drawn control draws it, gpui's border of one
+/// colour: the colour, and the width on each side, top, right, bottom, left.
+/// One stroke is its colour and width on every side; a stroke stated as
+/// none, transparent, no width; a per-side stroke [`Stroke::prevailing`]
+/// does not reduce, the one colour its sides draw (a layered paint's
+/// fallback, 0.8.0 spec §10, rule 2) and each side's width, none on a side
+/// that draws no line (0.8.3 spec, the gpui part, G1's first step: a line on
+/// one edge does not stop the control).
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the theme states no stroke, a side in
+/// gradients alone, or sides of different colours, which gpui's border of
+/// one colour cannot draw.
+pub(crate) fn control_line(part: &PartStyle, home: &'static str) -> Mapped<(Hsla, [f32; 4])> {
+    if let Some((width, color)) = drawn_line(part) {
+        return Ok((color, [width; 4]));
     }
-    stated(stroke_color_of(part), home)
+    let sides = stated(stroke_sides(part, home)?, home)?;
+    let mut colours = sides.iter().flatten().map(|(color, _)| *color);
+    let first = colours.next();
+    if colours.any(|other| Some(other) != first) {
+        return Err(Unmapped(home));
+    }
+    let width = |side: Option<(Hsla, f32)>| match side {
+        Some((_, width)) => width,
+        None => 0.0,
+    };
+    Ok((first.unwrap_or(hsla(Color::TRANSPARENT)), sides.map(width)))
 }
 
 /// A part's stroke colour as `stroke_color` reads one stroke, `None` where
@@ -182,7 +214,9 @@ pub fn stroke_color_of(part: &PartStyle) -> Option<Hsla> {
 
 /// A part's stroke width, where stated as one stroke, in any alignment (the
 /// band lies inside the part's box in each, 0.8.0 spec §2), or as none, which is
-/// no width.
+/// no width. The tests' read: the builders and the controls read
+/// [`stroke_width_of`] and [`control_line`].
+#[cfg(test)]
 pub(crate) fn stroke_width(part: &PartStyle, home: &'static str) -> Mapped<f32> {
     stated(stroke_width_of(part), home)
 }
@@ -199,6 +233,128 @@ pub fn stroke_width_of(part: &PartStyle) -> Option<f32> {
         Stroke::Uniform { width, .. } => Some(*width),
         _ => None,
     }
+}
+
+/// A part's line as gpui's border of one colour draws it, its width and
+/// colour, a stroke stated as none no width and transparent; `None` where
+/// the theme states no stroke, or a per-side stroke [`Stroke::prevailing`]
+/// does not reduce.
+fn drawn_line(part: &PartStyle) -> Option<(f32, Hsla)> {
+    let width = stroke_width_of(part)?;
+    if matches!(part.stroke.prevailing(), Stroke::None) {
+        return Some((width, hsla(Color::TRANSPARENT)));
+    }
+    stroke_color_of(part).map(|color| (width, color))
+}
+
+/// A part's line as a builder sets it on gpui's border of one colour, its
+/// width and its colour, the colour read at `home` ([`stroke_color`]);
+/// `None` where the theme states no stroke, or a per-side stroke
+/// [`Stroke::prevailing`] does not reduce: the builder then leaves the
+/// widget's own line in place (0.8.3 spec, the gpui part, G1's first step),
+/// until a part frame draws the part.
+pub(crate) fn line_of(part: &PartStyle, home: &'static str) -> Option<(f32, Hsla)> {
+    stroke_width_of(part).zip(stroke_color(part, home).ok())
+}
+
+/// The colour of a part's line on the side `side` (0 top, 1 right, 2 bottom,
+/// 3 left), for a token gpui-component draws on that side alone: one
+/// stroke's colour as [`drawn_line`] reads it, else that side's of a per-side
+/// stroke: its solid colour, a layered paint's fallback colour (0.8.0 spec
+/// §10, rule 2), transparent where the side draws no line. `None` where the
+/// theme states no stroke, or the side is painted in gradients alone.
+pub(crate) fn side_color(part: &PartStyle, side: usize) -> Option<Hsla> {
+    if let Some((_, color)) = drawn_line(part) {
+        return Some(color);
+    }
+    let Stroke::Complex(sides) = &part.stroke else {
+        return None;
+    };
+    if !part.stated.contains(PartStated::STROKE) {
+        return None;
+    }
+    let side = [&sides.top, &sides.right, &sides.bottom, &sides.left]
+        .get(side)
+        .copied()?;
+    match &side.paint {
+        _ if side.width <= 0.0 => Some(hsla(Color::TRANSPARENT)),
+        Paint::None => Some(hsla(Color::TRANSPARENT)),
+        Paint::Solid(c) => Some(hsla(*c)),
+        paint @ Paint::Complex(_) => paint.fallback_color().map(hsla),
+    }
+}
+
+/// A stroke's four sides, top, right, bottom, left: each side's colour and
+/// width where it draws a line, `None` on a side that draws none.
+pub(crate) type StrokeSides = [Option<(Hsla, f32)>; 4];
+
+/// A part's stroke side by side ([`StrokeSides`]). A side painted in layers
+/// draws its fallback colour (0.8.0 spec §10, rule 2). `None` in place of
+/// the four where the theme states no stroke.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where a side is painted in gradients alone, which
+/// have no single colour for gpui to paint.
+pub(crate) fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<Option<StrokeSides>> {
+    if !part.stated.contains(PartStated::STROKE) {
+        return Ok(None);
+    }
+    let side = |width: f32, paint: &Paint| -> Mapped<Option<(Hsla, f32)>> {
+        if width <= 0.0 {
+            return Ok(None);
+        }
+        match paint {
+            Paint::None => Ok(None),
+            Paint::Solid(c) => Ok(Some((hsla(*c), width))),
+            paint @ Paint::Complex(_) => paint
+                .fallback_color()
+                .map(|c| Some((hsla(c), width)))
+                .ok_or(Unmapped(home)),
+        }
+    };
+    Ok(Some(match &part.stroke {
+        Stroke::None => [None; 4],
+        Stroke::Uniform { width, color, .. } => [side(*width, &Paint::Solid(*color))?; 4],
+        Stroke::Complex(s) => [
+            side(s.top.width, &s.top.paint)?,
+            side(s.right.width, &s.right.paint)?,
+            side(s.bottom.width, &s.bottom.paint)?,
+            side(s.left.width, &s.left.paint)?,
+        ],
+    }))
+}
+
+/// `part`'s shadow layers as gpui takes them, the back one first. `None`:
+/// the theme says nothing (`SHADOWS` unset), the toolkit's own stays. Empty:
+/// the theme states that there is none (the bit set, no list).
+///
+/// The model's list starts at the front (CSS `box-shadow`) and gpui paints a
+/// later entry over an earlier one, so the list is turned round. gpui's blur
+/// radius is the Gaussian's sigma (`Window::paint_drop_shadows`), and the
+/// model's `blur` twice it, as CSS's, so half of it goes in. gpui grows the
+/// box by the spread but not its corners: a layer with a spread and round
+/// corners is rounded by the spread too much (0.8.3 spec, the gpui part,
+/// G1).
+#[must_use]
+pub(crate) fn shadows_of(part: &PartStyle) -> Option<Vec<gpui::BoxShadow>> {
+    if !part.stated.contains(PartStated::SHADOWS) {
+        return None;
+    }
+    let layers = part.shadows.as_deref().unwrap_or_default();
+    Some(
+        layers
+            .iter()
+            .rev()
+            .map(|layer| {
+                let shadow =
+                    gpui::BoxShadow::new(px(layer.offset_x), px(layer.offset_y), hsla(layer.color))
+                        .blur_radius(px(layer.blur / 2.0))
+                        .spread_radius(px(layer.spread));
+                if layer.inset { shadow.inset() } else { shadow }
+            })
+            .collect(),
+    )
 }
 
 /// A part's corner radius as [`radius_of`] reads it, where it is one radius.
@@ -328,13 +484,14 @@ pub fn state_text_color_of(text: &TextStyle) -> Option<Hsla> {
 }
 
 /// A part's stroke colour where a rule states it for the queried state, as
-/// [`stroke_color`] reads it, a stroke stated as none transparent; `None`
-/// where none does.
-pub(crate) fn state_stroke_color(part: &PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
+/// [`line_of`] reads it at `home`, a stroke stated as none transparent;
+/// `None` where none does, or it states a per-side stroke that does not
+/// reduce to one, and the widget's own colour for the state stays.
+pub(crate) fn state_stroke_color(part: &PartStyle, home: &'static str) -> Option<Hsla> {
     if part.from_state.contains(PartStated::STROKE) {
-        stroke_color(part, home).map(Some)
+        line_of(part, home).map(|(_, color)| color)
     } else {
-        Ok(None)
+        None
     }
 }
 
@@ -645,11 +802,31 @@ fn normal_window() -> WindowState {
 }
 
 /// The colours outside the slice of a 0.8.0 resolved theme.
+///
+/// The four line colours gpui-component draws as tokens are the theme's
+/// where it states one line ([`line_of`]); the status bar's and the
+/// sidebar's, which gpui-component draws on one side only, are that side's
+/// of a per-side stroke ([`side_color`]): the status bar's top
+/// (`status_bar.rs`, `border_t_1`), the sidebar's right, or its left where
+/// the right draws no line (`sidebar/mod.rs`: `border_r_1` for
+/// `Side::Left`, `border_l_1` for `Side::Right`). Where the theme states none,
+/// or a per-side stroke of a field or the window, gpui-component's own
+/// colour stays (0.8.0 spec §10, rule 0; 0.8.3 spec, the gpui part, G1's
+/// first step).
 pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
     let frame = r.window.frame(normal_window());
     let sidebar = r.sidebar.container(WidgetState::NONE);
     let tab = &r.tab;
     let link = &r.link;
+    let upstream = upstream_colors(r);
+    let line = |part: &PartStyle, own: Hsla| drawn_line(part).map_or(own, |(_, color)| color);
+    let transparent = hsla(Color::TRANSPARENT);
+    let sidebar_border = match (side_color(&sidebar, 1), side_color(&sidebar, 3)) {
+        (Some(right), Some(left)) if right == transparent => left,
+        (Some(right), _) => right,
+        (None, Some(left)) => left,
+        (None, None) => upstream.sidebar_border,
+    };
     Ok(WidgetColors {
         bg: fill(&frame, "window.frame(normal).fill")?,
         menu_hover_bg: menu_hover_fill(r)?,
@@ -669,16 +846,13 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
         )?,
         selection: hsla(r.colors.text_selection.background),
         link: text_color(&link.label(WidgetState::NONE), "link.label(NONE).color")?,
-        input: stroke_color(
-            &r.input.field(WidgetState::NONE),
-            "input.field(NONE).stroke.color",
-        )?,
+        input: line(&r.input.field(WidgetState::NONE), upstream.input),
         sidebar: fill(&sidebar, "sidebar.container(NONE).fill")?,
         sidebar_fg: text_color(
             &r.sidebar.item_label(WidgetState::NONE),
             "sidebar.item_label(NONE).color",
         )?,
-        sidebar_border: stroke_color(&sidebar, "sidebar.container(NONE).stroke.color")?,
+        sidebar_border,
         popover: fill(&r.popover.panel, "popover.panel.fill")?,
         popover_fg: text_color(&r.popover.text, "popover.text.color")?,
         tab_bg: fill(&tab.tab(WidgetState::NONE), "tab.tab(NONE).fill")?,
@@ -697,7 +871,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
             &r.window.title_bar(normal_window()),
             "window.title_bar(normal).fill",
         )?,
-        window_border: stroke_color(&frame, "window.frame(normal).stroke.color")?,
+        window_border: line(&frame, upstream.window_border),
         slider_fill: fill(
             &r.slider.active_track(WidgetState::NONE),
             "slider.active_track(NONE).fill",
@@ -731,7 +905,7 @@ pub(crate) fn widget_colors(r: &ResolvedTheme) -> Mapped<WidgetColors> {
         )?,
         separator: hsla(r.separator.color),
         status_bar: fill(&r.status_bar.bar, "status_bar.bar.fill")?,
-        status_bar_border: stroke_color(&r.status_bar.bar, "status_bar.bar.stroke.color")?,
+        status_bar_border: side_color(&r.status_bar.bar, 0).unwrap_or(upstream.status_bar_border),
     })
 }
 
@@ -804,7 +978,8 @@ fn button_states(tc: &mut ThemeColor) {
 /// which its text scale has already scaled. The window's corner radius is
 /// its frame's; the caret's blink, `None` where the theme states none, the
 /// caret's; the highlighter style fills the code editor from the text
-/// field's fill, over the window's.
+/// field's fill, over the window's. A monospace family the theme does not
+/// state leaves gpui-component's own (0.8.0 spec §10, rule 0).
 pub(crate) fn theme_scalars(r: &ResolvedTheme) -> Mapped<ThemeScalars> {
     let frame = r.window.frame(normal_window());
     let t = &r.typography;
@@ -813,14 +988,14 @@ pub(crate) fn theme_scalars(r: &ResolvedTheme) -> Mapped<ThemeScalars> {
     if !body.stated.contains(TextStated::FAMILY) {
         return Err(Unmapped("typography.body.family"));
     }
-    if !mono.stated.contains(TextStated::FAMILY) {
-        return Err(Unmapped("typography.monospace.family"));
-    }
     Ok(ThemeScalars {
         is_dark: r.is_dark(),
         font_family: font_family(&body.family),
         font_size: text_size(body, "typography.body.size_px")?,
-        mono_font_family: font_family(&mono.family),
+        mono_font_family: mono
+            .stated
+            .contains(TextStated::FAMILY)
+            .then(|| font_family(&mono.family)),
         mono_font_size: text_size(mono, "typography.monospace.size_px")?,
         radius: r.layout.corner_radius,
         radius_lg: r.layout.corner_radius_lg,
@@ -1272,17 +1447,16 @@ pub fn dialog_button_gap(r: &ResolvedTheme) -> f32 {
 
 /// The vertical scroll bar's groove width,
 /// in logical pixels (`scrollbar.track(NONE; orientation=Vertical)
-/// .min_size[0]`).
+/// .min_size[0]`); where the theme states none, gpui-base's own (gpui-base
+/// 1.0.0 `src/scrollbar.rs:22`, `WIDTH`, 16).
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no groove width.
+/// None since 0.8.3: a theme that states no groove width gets gpui-base's.
 pub fn scrollbar_groove_width(r: &ResolvedTheme) -> Mapped<f32> {
     let vertical = StyleQuery::<()>::new(WidgetState::NONE).orientation(Orientation::Vertical);
-    stated(
-        r.scrollbar.track(vertical).min_size[0],
-        "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
-    )
+    Ok(r.scrollbar.track(vertical).min_size[0]
+        .unwrap_or(crate::toolkit::base_layer::UPSTREAM_TRACK_WIDTH))
 }
 
 /// The text colour of selected content
@@ -1403,14 +1577,8 @@ pub(crate) fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry>
     let s = &r.scrollbar;
     let vertical = StyleQuery::<()>::new(WidgetState::NONE).orientation(Orientation::Vertical);
     Ok(geometry_of(&ScrollbarSource {
-        groove_width: stated(
-            s.track(vertical).min_size[0],
-            "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
-        )?,
-        thumb_width: stated(
-            s.thumb(vertical).min_size[0],
-            "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]",
-        )?,
+        groove_width: s.track(vertical).min_size[0],
+        thumb_width: s.thumb(vertical).min_size[0],
         corner_radius: r.layout.corner_radius,
         min_thumb_length: s.min_thumb_length,
         track: fill(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill")?,
@@ -1710,8 +1878,8 @@ mod tests {
     fn a_pressed_thumb_without_a_state_rule_falls_back_to_the_hover_colour() -> Mapped<()> {
         let source = |pressed: &PartStyle| -> Mapped<ScrollbarSource> {
             Ok(ScrollbarSource {
-                groove_width: 10.0,
-                thumb_width: 6.0,
+                groove_width: Some(10.0),
+                thumb_width: Some(6.0),
                 corner_radius: 3.0,
                 min_thumb_length: 20.0,
                 track: hsla(BLUE),
@@ -1852,6 +2020,44 @@ mod tests {
         assert_eq!(stroke_color(&none, "home"), Ok(hsla(Color::TRANSPARENT)));
     }
 
+    /// `shadows_of`: unstated, none, the toolkit's own stays; stated as
+    /// none, an empty list; two layers, turned round, the blur halved, the
+    /// offsets, spread, colour and insetness kept. Test data, no platform's
+    /// value.
+    #[test]
+    fn shadows_of_turns_the_list_round_and_halves_the_blur() {
+        use native_theme::ShadowLayer;
+        let mut part = PartStyle::default();
+        assert_eq!(shadows_of(&part), None);
+        part.stated = PartStated::SHADOWS;
+        assert_eq!(shadows_of(&part), Some(Vec::new()));
+        let layer = |offset_y, blur, spread, color, inset| ShadowLayer {
+            offset_x: 0.5,
+            offset_y,
+            blur,
+            spread,
+            color,
+            inset,
+        };
+        part.shadows = Some(std::sync::Arc::from([
+            layer(2.0, 10.0, -2.0, RED, false),
+            layer(5.0, 4.0, 1.0, GREEN, true),
+        ]));
+        let expected = |offset_y, sigma, spread, color, inset| {
+            let shadow = gpui::BoxShadow::new(px(0.5), px(offset_y), hsla(color))
+                .blur_radius(px(sigma))
+                .spread_radius(px(spread));
+            if inset { shadow.inset() } else { shadow }
+        };
+        assert_eq!(
+            shadows_of(&part),
+            Some(vec![
+                expected(5.0, 2.0, 1.0, GREEN, true),
+                expected(2.0, 5.0, -2.0, RED, false),
+            ])
+        );
+    }
+
     /// 0.8.0 spec §10 rule 2, for every stroke colour a builder or a colour token
     /// reads: a stroke stated as none is transparent, no line; one stroke its
     /// colour; the home lacked an unstated stroke or one per side not reduced.
@@ -1861,11 +2067,11 @@ mod tests {
         none.stated = PartStated::STROKE;
         assert_eq!(stroke_color(&none, "home")?, hsla(Color::TRANSPARENT));
         assert_eq!(stroke_color_of(&none), None);
-        assert_eq!(state_stroke_color(&none, "home")?, None);
+        assert_eq!(state_stroke_color(&none, "home"), None);
         assert_eq!(state_stroke_color_of(&none), None);
         none.from_state = PartStated::STROKE;
         assert_eq!(
-            state_stroke_color(&none, "home")?,
+            state_stroke_color(&none, "home"),
             Some(hsla(Color::TRANSPARENT))
         );
         assert_eq!(state_stroke_color_of(&none), Some(hsla(Color::TRANSPARENT)));
@@ -1912,9 +2118,9 @@ mod tests {
         let mut hovered = PartStyle::default();
         hovered.stroke = Stroke::uniform(1.0, RED);
         hovered.stated = PartStated::STROKE;
-        assert_eq!(state_stroke_color(&hovered, "hover")?, None);
+        assert_eq!(state_stroke_color(&hovered, "hover"), None);
         hovered.from_state = PartStated::STROKE;
-        assert_eq!(state_stroke_color(&hovered, "hover")?, Some(hsla(RED)));
+        assert_eq!(state_stroke_color(&hovered, "hover"), Some(hsla(RED)));
         Ok(())
     }
 
@@ -1939,7 +2145,8 @@ mod tests {
     /// of the three sides' colour (0.8.0 spec §10, rule 2): on every preset and
     /// scheme the button builder and the theme's colours are what a uniform
     /// stroke of that colour, width and alignment gives, and the part reads
-    /// give that colour and width; a 2 + 2 stays unmapped.
+    /// give that colour and width; a 2 + 2 leaves gpui-component's own line
+    /// (0.8.3 spec, the gpui part, G1's first step).
     #[test]
     fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> Mapped<()> {
         use native_theme::{ButtonRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch};
@@ -1971,10 +2178,11 @@ mod tests {
                 assert_eq!(stroke_color_of(&part), Some(hsla(RED)), "{at}");
                 assert_eq!(stroke_width_of(&part), Some(1.0), "{at}");
                 let unreduced = resolve(per_side(GREEN, RED));
+                let built = builders::button(&unreduced)?;
                 assert_eq!(
-                    builders::button(&unreduced),
-                    Err(Unmapped("button.body(NONE).stroke.width")),
-                    "{at}"
+                    (built.border_widths.top, built.border_color),
+                    (None, None),
+                    "{at}: gpui-component's own line stays"
                 );
                 assert_eq!(
                     stroke_width_of(&unreduced.button.body(WidgetState::NONE)),
@@ -2386,363 +2594,6 @@ mod tests {
             builders::button(&patched(Corners::uniform(4.0)))?
         );
         Ok(())
-    }
-
-    /// The 0.8.0 theme of `preset` for `is_dark`, resolved for an inactive
-    /// window, where the table of homes places 0.7.2's `window.inactive_*`
-    /// fields (their rows' `context`).
-    fn resolve_inactive(
-        preset: native_theme::Preset,
-        is_dark: bool,
-    ) -> native_theme::ResolvedTheme {
-        use native_theme::ThemeContext;
-        let mut ctx = if is_dark {
-            ThemeContext::dark()
-        } else {
-            ThemeContext::light()
-        };
-        ctx.window_active = false;
-        native_theme::Theme::preset(preset).resolve(&ctx)
-    }
-
-    /// The names of the top-level `pub fn`s of the source `src` that take a
-    /// resolved theme, `r`, and return a [`super::Mapped`], each after
-    /// `module::`. The readers of one part's fill, `fill_of` and
-    /// `state_fill_of`, are asked of every fill a preset states instead
-    /// (`no_bundled_preset_states_a_fill_gpui_cannot_paint`).
-    fn mapped_fns(module: &str, src: &str) -> Vec<String> {
-        src.lines()
-            .filter(|line| line.contains("-> Mapped<") && line.contains("(r: &ResolvedTheme"))
-            .filter_map(|line| line.strip_prefix("pub fn "))
-            .filter_map(|rest| rest.split(['(', '<']).next())
-            .map(|name| format!("{module}::{name}"))
-            .collect()
-    }
-
-    /// The `crate::geometry` builders that return a [`super::Mapped`], each
-    /// after `geometry::`: each entry `name -> Type;` of the source `src`'s
-    /// `builders!` invocation, which declares one apiece, the entries' doc
-    /// comments aside, and each of its [`mapped_fns`].
-    fn geometry_fns(src: &str) -> Vec<String> {
-        let invoked = src
-            .split_once("\nbuilders! {\n")
-            .and_then(|(_, rest)| rest.split_once("\n}\n"))
-            .map_or("", |(entries, _)| entries);
-        invoked
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.starts_with("//"))
-            .filter_map(|line| line.split_once(" -> "))
-            .map(|(name, _)| format!("geometry::{name}"))
-            .chain(mapped_fns("geometry", src))
-            .collect()
-    }
-
-    /// How many builders [`geometry_fns`] finds in mapping/geometry.rs: its 51
-    /// `builders!` entries and the nine `pub fn`s that return a
-    /// [`super::Mapped`]. A count below it is a reader that lost some, and a
-    /// test that would no longer call them.
-    const GEOMETRY_FNS: usize = 60;
-
-    /// Call each `crate::` function that returns a [`super::Mapped`], recording
-    /// its name, and its error as a failure.
-    macro_rules! succeeds {
-        ($called:expr, $failures:expr, $label:expr, $name:expr, $result:expr) => {{
-            $called.push(String::from($name));
-            if let Err(e) = $result {
-                $failures.push(format!("{}: {}: {e}", $label, $name));
-            }
-        }};
-    }
-
-    /// [`succeeds`] for each `crate::geometry` builder of the form
-    /// `fn(&ResolvedTheme) -> Mapped<T>`.
-    macro_rules! geometry_succeeds {
-        ($called:expr, $failures:expr, $label:expr, $r:expr, [$($name:ident),* $(,)?]) => {
-            $(
-                succeeds!(
-                    $called,
-                    $failures,
-                    $label,
-                    concat!("geometry::", stringify!($name)),
-                    super::geometry::$name($r)
-                );
-            )*
-        };
-    }
-
-    /// Every `crate::` function that can report an [`super::Unmapped`] source
-    /// succeeds on every bundled preset, light and dark: a value the preset
-    /// leaves unstated keeps the toolkit's own (docs/archive/v0.8.0-spec.md §10, rule 0)
-    /// rather than failing the call.
-    #[gpui::test]
-    fn every_next_function_succeeds_on_every_covered_preset(cx: &mut gpui::TestAppContext) {
-        use native_theme::{Preset, ThemeContext};
-        let mut called: Vec<String> = Vec::new();
-        let mut failures: Vec<String> = Vec::new();
-        cx.update(gpui_component::init);
-        for &preset in Preset::ALL {
-            for is_dark in [false, true] {
-                let label = format!("{preset:?}/{}", if is_dark { "dark" } else { "light" });
-                let ctx = if is_dark {
-                    ThemeContext::dark()
-                } else {
-                    ThemeContext::light()
-                };
-                let r = native_theme::Theme::preset(preset).resolve(&ctx);
-                let inactive = resolve_inactive(preset, is_dark);
-                let (c, f, l) = (&mut called, &mut failures, &label);
-                succeeds!(c, f, l, "root::to_theme", super::to_theme(&r));
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::is_dark_resolved",
-                    super::is_dark_resolved(&r)
-                );
-                succeeds!(c, f, l, "root::font_weight", super::font_weight(&r));
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::mono_font_weight",
-                    super::mono_font_weight(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::dialog_button_order",
-                    super::dialog_button_order(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::scrollbar_groove_width",
-                    super::scrollbar_groove_width(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::selection_inactive_background",
-                    super::selection_inactive_background(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::selection_inactive_text_color",
-                    super::selection_inactive_text_color(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::list_header_hover_background",
-                    super::list_header_hover_background(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::list_header_active_background",
-                    super::list_header_active_background(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "root::focus_ring_width",
-                    super::focus_ring_width(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "base_layer::scrollbar_geometry",
-                    super::base_layer::scrollbar_geometry(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "base_layer::resizable_theme",
-                    super::base_layer::resizable_theme(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "variants::switch_color",
-                    super::variants::switch_color(&r)
-                );
-                geometry_succeeds!(
-                    c,
-                    f,
-                    l,
-                    &r,
-                    [
-                        button,
-                        button_label,
-                        toggle,
-                        input,
-                        text_area,
-                        editor,
-                        menu_item,
-                        list_item,
-                        tooltip,
-                        tooltip_content,
-                        popover,
-                        status_bar,
-                        dialog,
-                        dialog_entrance,
-                        input_group_button,
-                        dialog_footer,
-                        dialog_title,
-                        dialog_description,
-                        list,
-                        table,
-                        progress,
-                        group_box_content,
-                        accordion_title,
-                        accordion,
-                        accordion_hover,
-                        checkbox,
-                        radio,
-                        select,
-                        combobox,
-                        title_bar,
-                        toolbar,
-                        spinner_size,
-                        data_table_size,
-                        list_header_height,
-                        icon_size_toolbar,
-                        icon_size_small,
-                        icon_size_large,
-                        icon_size_dialog,
-                        icon_size_panel,
-                        scrollbar_gutter,
-                        dialog_max_width,
-                        input_height,
-                        button_disabled,
-                        button_checked,
-                        toolbar_button_rest,
-                        toolbar_button_checked,
-                        default_button_rest,
-                        list_item_selected,
-                        link,
-                        widget_gap,
-                        container_margin,
-                        window_margin,
-                        section_gap,
-                    ]
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "geometry::title_bar_inactive",
-                    super::geometry::title_bar_inactive(&r, &inactive)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "geometry::ghost_button_rest",
-                    super::geometry::ghost_button_rest(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "geometry::ghost_button_rest_own_padding",
-                    super::geometry::ghost_button_rest_own_padding(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "geometry::ghost_button_checked",
-                    super::geometry::ghost_button_checked(&r)
-                );
-                succeeds!(
-                    c,
-                    f,
-                    l,
-                    "geometry::toolbar_button_disabled",
-                    super::geometry::toolbar_button_disabled(&r)
-                );
-                for disabled in [false, true] {
-                    succeeds!(
-                        c,
-                        f,
-                        l,
-                        "geometry::input_fill",
-                        super::geometry::input_fill(&r, disabled)
-                    );
-                    succeeds!(
-                        c,
-                        f,
-                        l,
-                        "geometry::combo_box_fill",
-                        super::geometry::combo_box_fill(&r, disabled)
-                    );
-                }
-                cx.update(|cx| {
-                    succeeds!(
-                        c,
-                        f,
-                        l,
-                        "variants::bordered_button",
-                        super::variants::bordered_button(&r, cx)
-                    );
-                    succeeds!(
-                        c,
-                        f,
-                        l,
-                        "variants::toolbar_button",
-                        super::variants::toolbar_button(&r, cx)
-                    );
-                    succeeds!(
-                        c,
-                        f,
-                        l,
-                        "variants::default_button",
-                        super::variants::default_button(&r, cx)
-                    );
-                    succeeds!(
-                        c,
-                        f,
-                        l,
-                        "variants::ghost_button",
-                        super::variants::ghost_button(&r, cx)
-                    );
-                    succeeds!(c, f, l, "root::apply", super::apply(&r, cx));
-                });
-            }
-        }
-        let geometry = geometry_fns(include_str!("mapping/geometry.rs"));
-        assert!(
-            geometry.len() >= GEOMETRY_FNS,
-            "mapping/geometry.rs's builders could not all be read: {geometry:?}"
-        );
-        let public: Vec<String> = mapped_fns("root", include_str!("mapping.rs"))
-            .into_iter()
-            .chain(mapped_fns(
-                "base_layer",
-                include_str!("mapping/base_layer.rs"),
-            ))
-            .chain(mapped_fns("variants", include_str!("mapping/variants.rs")))
-            .chain(geometry)
-            .collect();
-        let missing: Vec<&String> = public.iter().filter(|n| !called.contains(n)).collect();
-        assert!(
-            !public.is_empty() && missing.is_empty(),
-            "crate:: functions not called: {missing:?}"
-        );
-        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     /// The bundled preset `preset` resolved for the scheme `is_dark`.

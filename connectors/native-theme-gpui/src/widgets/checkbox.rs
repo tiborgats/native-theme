@@ -38,8 +38,13 @@ pub struct CheckboxLook {
     pub dot: Option<Pixels>,
     /// `checkbox.indicator(NONE).corners` (a radio is round instead).
     pub radius: Pixels,
-    /// `checkbox.indicator(NONE).stroke.width`.
+    /// `checkbox.indicator(NONE).stroke.width`; the widest side's where the
+    /// theme states the line on some sides only (`border_sides`).
     pub border_width: Pixels,
+    /// The line's width on each side, top, right, bottom, left, where the
+    /// theme states it per side and the sides differ, a line on some sides
+    /// only; `None` where `border_width` is every side's.
+    pub border_sides: Option<[Pixels; 4]>,
     /// The indicator's fill in this state.
     pub fill: Hsla,
     /// The fill while the pointer is over an enabled control: `hover_background` composited over
@@ -126,7 +131,7 @@ impl CheckboxLook {
         disabled: bool,
     ) -> Mapped<Self> {
         use crate::{
-            fill as part_fill, hsla, padding_of, radius, stated, stroke_color, stroke_width,
+            control_line, fill as part_fill, hsla, padding_of, radius, stated, stroke_color,
             text_color,
         };
         use native_theme::{IconStated, PartStated, StyleQuery, WidgetState};
@@ -274,13 +279,14 @@ impl CheckboxLook {
                     } else {
                         r.checkbox.disabled_opacity
                     },
-                    border_width: stroke_width(
+                    border_widths: control_line(
                         &rest,
                         at(
                             "checkbox.indicator(NONE).stroke.width",
                             "radio.indicator(NONE).stroke.width",
                         ),
-                    )?,
+                    )?
+                    .1,
                     padding: padding_of(&rest),
                     dot: r.radio.dot(WidgetState::NONE).min_size[0],
                     radius: radius(
@@ -372,14 +378,14 @@ impl CheckboxLook {
         let opacity = super::disabled_opacity_of(disabled, c.disabled_opacity);
         let hover_border = c.hover_border.filter(|_| !disabled);
         let indicator = length(c.indicator_width)?;
-        let border_width = length(c.border_width)?;
+        let (border_width, border_sides) = super::line_widths(c.border_widths)?;
         let [top, right, bottom, left] = c.padding;
-        let inset = |side: Option<f32>| {
-            side.filter(|v| v.is_finite() && *v >= 0.0)
-                .unwrap_or(c.border_width)
+        let [top_line, right_line, bottom_line, left_line] = c.border_widths;
+        let inset = |side: Option<f32>, line: f32| {
+            side.filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(line)
         };
-        let across = c.indicator_width - inset(left) - inset(right);
-        let down = c.indicator_width - inset(top) - inset(bottom);
+        let across = c.indicator_width - inset(left, left_line) - inset(right, right_line);
+        let down = c.indicator_width - inset(top, top_line) - inset(bottom, bottom_line);
         let mark_size = length(across.min(down).max(0.0))?;
         let mark_padded = c.padding.iter().any(Option::is_some);
         Some(Self {
@@ -387,6 +393,7 @@ impl CheckboxLook {
             dot: c.dot.and_then(length),
             radius: length(c.radius)?,
             border_width,
+            border_sides,
             fill,
             hover_fill,
             hover_border,
@@ -461,7 +468,8 @@ struct CheckboxReads {
     label: Hsla,
     disabled_text: Hsla,
     disabled_opacity: Option<f32>,
-    border_width: f32,
+    /// The line's width on each side, top, right, bottom, left.
+    border_widths: [f32; 4],
     padding: [Option<f32>; 4],
     dot: Option<f32>,
     radius: f32,
@@ -958,16 +966,19 @@ fn indicator_and_label(
     // draws over its own fill (gpui_renderer_wgpu src/shaders.wgsl:905, `fs_quad`)
     // shows no fill through it.
     let indicator = rounded(
-        div()
-            .relative()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .size(look.indicator)
-            .border(look.border_width)
-            .border_color(look.border)
-            .bg(look.fill),
+        super::edged(
+            div()
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .size(look.indicator),
+            look.border_width,
+            look.border_sides,
+        )
+        .border_color(look.border)
+        .bg(look.fill),
         look.radius,
     )
     .when(
