@@ -320,6 +320,33 @@ fn the_icon_theme_is_dropped_with_its_sizes_where_the_system_was_in_the_other_sc
     assert_eq!(other.icons, light.icons);
 }
 
+/// A push button's focus band is the theme's ring with its inner edge rounded by
+/// `Frame_FrameRadius` 5, the outer edge concentric (breezestyle.cpp `Style::drawFocusFrame`,
+/// breezemetrics.h at breeze v6.8.4).
+#[test]
+fn a_push_button_s_focus_band_has_corners_of_5() {
+    for theme in both_schemes() {
+        for state in [WidgetState::NONE, WidgetState::FOCUS_VISIBLE] {
+            let body = theme.button.body(ButtonQuery::new(state));
+            let focus = body
+                .focus
+                .as_deref()
+                .ok_or("no focus")
+                .map_err(|e| e.to_owned());
+            assert_eq!(
+                focus.map(|f| (f.corners, f.offset, f.stroke.clone(), f.trigger)),
+                Ok((
+                    Some(Corners::uniform(5.0)),
+                    theme.focus_ring.offset,
+                    theme.focus_ring.stroke.clone(),
+                    theme.focus_ring.trigger,
+                )),
+                "{state:?}"
+            );
+        }
+    }
+}
+
 /// A push button's icon is the small icon size, the system's where it states one
 /// (kstyle.cpp `KStyle::pixelMetric` `PM_ButtonIconSize` at frameworkintegration v6.33.0).
 #[test]

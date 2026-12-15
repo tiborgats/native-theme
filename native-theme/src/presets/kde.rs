@@ -1708,6 +1708,12 @@ const INDICATOR_FOCUS_OFFSET: f32 = 0.0;
 // 5, the outer edge 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4)
 const CHECKBOX_FOCUS_RADIUS: f32 = 5.0;
 
+/// The radius of the focus band's inner edge round a push button.
+// `button.body` focus corners: `drawFocusFrame` rounds the inner edge of a `QPushButton`'s band,
+// the widget's rectangle less 1 a side, by `innerRadius = Metrics::Frame_FrameRadius` 5, the outer
+// edge by 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4)
+const BUTTON_FOCUS_RADIUS: f32 = 5.0;
+
 /// The focus band's offset from a slider's 18 px handle: its inner edge on
 /// the outline's centre line.
 // `slider.thumb` focus: backlog 558, 5875; kde-more.md K139; S §2.3: `pathForSliderHandleFocusFrame` insets the 20 px
@@ -4411,6 +4417,7 @@ fn button(
             PartProp::MinSize([Some(BUTTON_MIN_WIDTH), None]),
             button_shadow(window_active),
             fade(CONTROL_TRANSITION, motion),
+            part_focus(roles, FOCUS_RING_OFFSET, BUTTON_FOCUS_RADIUS),
         ])
         // `button.hover_background`: platform-facts.md (§2.3), "← background_color, no hover
         // fill: a non-flat button's fill is palette.button() unless it is down, checked or the
