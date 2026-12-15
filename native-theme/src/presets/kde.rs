@@ -3992,7 +3992,8 @@ fn stated_surface(surface: SurfaceColors) -> Option<SurfaceColors> {
 /// palette's `border` (`palette_border`), which states the five lines a
 /// derivation would mix from the window's colours, passes through the
 /// effects as a decoration of the Window set and is not derived again (S
-/// §3.2).
+/// §3.2); where `title_bar_from_wm`, both title bars' frames keep their
+/// value as laid, palette or not.
 fn lay_inactive_effects_over(
     c: &mut SchemeColors,
     effects: &KdeStateEffects,
@@ -4079,6 +4080,10 @@ fn lay_inactive_effects_over(
         ] {
             *slot = border;
         }
+    }
+    if title_bar_from_wm {
+        c.title_bar_frame = raw.title_bar_frame;
+        c.title_bar_inactive_frame = raw.title_bar_inactive_frame;
     }
     if raw.change_selection_color {
         let tinted = kde_selection_inactive(

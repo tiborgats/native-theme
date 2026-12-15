@@ -4874,6 +4874,32 @@ fn a_palette_s_border_passes_through_a_background_window_s_effects() {
     }
 }
 
+/// The legacy title bar takes no inactive effect under a palette either: its frames keep the
+/// palette's border as laid, while the window's other lines take it through the effects (S §3.2;
+/// kwin decorationpalette.cpp `DecorationPalette::color`).
+#[test]
+fn the_legacy_title_bar_s_frames_take_no_inactive_effect_under_a_palette() {
+    let p = distinct_palette();
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    lay_layer_3_over(&mut c, Some(&p), None);
+    let laid = c;
+    lay_inactive_effects_over(&mut c, &INACTIVE_EFFECTS, true, Some(p.border));
+    assert_eq!(c.title_bar_frame, laid.title_bar_frame);
+    assert_eq!(c.title_bar_inactive_frame, laid.title_bar_inactive_frame);
+    assert_eq!(laid.title_bar_frame, p.border);
+    assert_eq!(laid.title_bar_inactive_frame, p.border);
+    let effected = eight_bit(kde_effects(
+        rgba(p.border),
+        rgba(p.window_bg),
+        KdeGroup::Inactive,
+        KdeRoleKind::Decoration,
+        &INACTIVE_EFFECTS,
+    ));
+    assert_ne!(effected, p.border);
+    assert_eq!(c.window_border, effected);
+}
+
 /// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,
 /// Fade 0.2.
 const INACTIVE_EFFECTS: KdeStateEffects = KdeStateEffects {

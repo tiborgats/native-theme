@@ -338,7 +338,8 @@ pass through the effects as every other colour of the window does, and no deriva
 states: its `border`, which states the five lines Breeze would mix from the window's colours (the window's, the tab's,
 the tooltip's and both title bars' frames), is one colour taken through the effects as a decoration of the Window set,
 against the palette's window colour, not those mixes made again from the dimmed colours (decided 2026-12-15, review of
-N9). The arithmetic is the one the disabled
+N9). The legacy title bar (`[WM]`'s colours, which KWin takes through no effect) is the exception: there both title
+bars' frames keep their value as laid, palette or not (review of N11). The arithmetic is the one the disabled
 effects use already; no code is taken from KColorScheme (its licence).
 
 ### 3.3 Other reader and detection errors
