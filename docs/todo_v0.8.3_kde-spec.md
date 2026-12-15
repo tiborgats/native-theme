@@ -216,7 +216,9 @@ the popover's (its own, K17, is a little stronger).
 Not taken, each with a line that says so in `docs/value-findings.toml` (§5): a modal drawer's edge shadow (K16),
 which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do otherwise than Qt Widgets'
 (K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
-takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look; what KWin does to a
+takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look, and so the user's
+choice that a press on a scroll bar's track pages (`ScrollbarLeftClickNavigatesByPage`) and the middle button's jump;
+what KWin does to a
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
 first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132); the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),

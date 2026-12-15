@@ -339,14 +339,25 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
   line on the inner edge (`scrollbar.track`'s stroke), handle at its full share of the track (3266), its looks for
   hovered, hovered within the bar, pressed, and for a view with and without the focus (`.focused(bool)`). Base's bar
   has one inset for both directions, no line of this kind and no such state (`scrollbar.rs`, `ThumbGeometry`,
-  `ScrollbarStyles`), so a setting does not do it. An auto-hiding bar keeps `ScrollbarMode`.
+  `ScrollbarStyles`), so a setting does not do it. An auto-hiding bar keeps `ScrollbarMode`. A press on the track
+  moves the handle's middle to the press, as base does, and then holds the handle: the drag goes on and the handle is
+  drawn pressed (`QScrollBar::mousePressEvent`; KStyle's `SH_ScrollBar_LeftClickAbsolutePosition`).
 - It is used where component lets its own be switched off: `DataTable::scrollbar_visible(false, false)` with the
   public `vertical_scroll_handle` and `horizontal_scroll_handle` of `TableState` (this ends the 16 px box),
-  `List::scrollbar_visible`, `MessageScroller::scrollbar`, the code editor through `set_scrollbar_renderer`, and any
-  area of an application through `widgets::scroll_area`.
+  `List::scrollbar_visible`, `MessageScroller::scrollbar`, the code editor through `set_scrollbar_renderer`. The bars
+  round such content are placed by `widgets::ScrollBars::new(id, content)` with `.vertical(&handle)`,
+  `.horizontal(&handle)`, `.focused(bool)` and `.mode(ScrollbarMode)`; any area of an application is
+  `widgets::scroll_area(id, &handle, content)`, a builder with `.axis`, `.focused`, `.mode` and `.chain(&outer)`,
+  which is a `div` tracking the handle inside `ScrollBars` and base's `ScrollBounce`.
+- **Where a bar stands** (Qt: `layoutChildren_helper`). Where the bar does not float, `ScrollBars` gives it a strip
+  beside the content, the vertical one over the whole height, a table's header included, the horizontal one below up
+  to it, each only while its handle has something to scroll; the content is laid out smaller by the strip, which is
+  the bar's room there. Where the bar floats, it lies over its handle's viewport, for a table the rows below the
+  header.
 - **Room for it:** `geometry::scrollbar_gutter` on the rows or the content we or the application pass, where the bar
-  does not float: sheet, sidebar, message scroller, tree, settings groups (the showcase does the last two). A command
-  palette's rows take it through `CommandItem::child`.
+  does not float and component draws the bar; `ScrollBars` makes the room itself: sheet, sidebar, message scroller,
+  tree, settings groups (the showcase does the last two). A command palette's rows take it through
+  `CommandItem::child`.
 - **4741:** in Qt Widgets the wheel goes on to the page at an area's end, and at once where the area has nothing to
   scroll (K127). Since 1.0.0 base passes the wheel to the surrounding scroll area at an area's end (#4441), as Qt
   does. `widgets::WheelChain::new(outer, inner, child)` listens in the capture phase before its child does. Where
@@ -366,7 +377,9 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
 
 **Tests.** The handle's length against view / content for four ratios, on 21 and 12 px tracks; the line's side in both
 directions and right to left; a table whose bar is 21 px; the wheel at an inner area's end moves the page, before it
-does not; with `Some(false)` the page stays; unstated, base's chain moves it.
+does not; with `Some(false)` the page stays; unstated, base's chain moves it; a table's vertical bar starts at the
+table's top beside the header where the bar does not float, and below the header where it floats; no strip while
+nothing scrolls; a press on the track, then a move, drags the handle.
 
 ### G7. List rows and tables
 
