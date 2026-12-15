@@ -204,24 +204,6 @@ impl Glyph {
             raster @ Self::Raster(..) => raster,
         }
     }
-
-    /// The glyph turned by `turn`: an `Icon` through its transformation; an
-    /// image as it is, since `gpui::img` takes no transformation.
-    fn rotate(self, turn: impl Into<gpui::Radians>) -> Self {
-        match self {
-            Self::Svg(icon) => Self::svg(icon.rotate(turn)),
-            raster @ Self::Raster(..) => raster,
-        }
-    }
-
-    /// The icon's name where the glyph is pixels.
-    #[cfg(test)]
-    fn raster_name(&self) -> Option<&'static str> {
-        match self {
-            Self::Svg(_) => None,
-            Self::Raster(name, ..) => Some(name),
-        }
-    }
 }
 
 impl RenderOnce for Glyph {
@@ -2532,6 +2514,7 @@ pub(crate) fn tab_bar(
 type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
 /// What a click on an expander's title runs, with the items' next state.
+#[cfg(feature = "widgets")]
 type ExpanderToggle = Rc<dyn Fn(&[bool; 2], &mut Window, &mut App)>;
 
 /// `tabs`, each `(label, debug selector)`, as `widgets::Tab`s.
@@ -9390,8 +9373,11 @@ pub(crate) fn expander(
     spec: ExpanderSpec,
     on_toggle: impl Fn(&[bool; 2], &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    if let Some(r) = resolved(cx) {
-        return native_expander(ui, cx, r, spec, Rc::new(on_toggle));
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx)
+        && let Ok(look) = native_theme_gpui::widgets::ExpanderLook::of(r)
+    {
+        return native_expander(ui, cx, r, &look, spec, Rc::new(on_toggle));
     }
     let ExpanderSpec {
         id,
@@ -9426,426 +9412,75 @@ pub(crate) fn expander(
 }
 
 /// What [`expander`] draws: the expander `id`, its two items as (title,
-/// body id, body), whether each is open, its width, `layout.widget_gap`,
+/// body id, body), whether each is open, its width, and `layout.widget_gap`,
 /// which parts a theme-drawn expander's items and a title from its body
-/// where the theme states its frame, and the chevrons of the chosen icon
-/// theme its arrows are drawn with.
+/// where the theme states its frame.
 pub(crate) struct ExpanderSpec {
     pub id: &'static str,
     pub items: [(&'static str, &'static str, &'static str); 2],
     pub open: [bool; 2],
     pub width: Pixels,
     pub gap: Option<Pixels>,
-    pub arrows: ExpanderArrows,
 }
 
-/// The chevrons a theme-drawn expander's arrow is drawn with, of the chosen
-/// icon theme: ChevronRight for an arrow before the title, ChevronDown for
-/// one after it.
-pub(crate) struct ExpanderArrows {
-    pub leading: SampleIcon,
-    pub trailing: SampleIcon,
-    /// The arrows of an open item where the set gives its chevrons as
-    /// pixels, or SVGs in several colours, drawn as images, which do not
-    /// turn (`gpui::img` takes no transformation):
-    /// ChevronDown for a leading arrow, ChevronUp for a trailing one, the
-    /// directions a turned chevron points in.
-    pub leading_open: SampleIcon,
-    pub trailing_open: SampleIcon,
-}
-
-/// An expander row's side and top-and-bottom padding where
-/// `expander.header(NONE)` states no side, the space between its title and
-/// its arrow where `arrow_gap` is unstated, its body's side and bottom
-/// padding in a frame the theme does not state, and its title's size where
-/// `expander.header_label(NONE)` gives no font gpui can letter it in:
-/// upstream's `AccordionItem`'s at the default Size (accordion.rs,
-/// `RenderOnce for AccordionItem`: the trigger's `px_3`, `py_2` and `gap_3`,
-/// the panel's `pb_2` and `px_3`, the item's `text_size`).
-const EXPANDER_PADDING_X: Rems = rems(0.75);
-const EXPANDER_PADDING_Y: Rems = rems(0.5);
-const EXPANDER_ARROW_GAP: Rems = rems(0.75);
-const EXPANDER_BODY_BOTTOM: Rems = rems(0.5);
-pub(crate) const EXPANDER_TITLE_SIZE: Rems = rems(0.875);
-
-/// An expander frame's line width where `expander.container(NONE)` states
-/// no stroke: upstream's bordered Accordion's `border_1` (accordion.rs,
-/// `RenderOnce for Accordion`).
-pub(crate) const EXPANDER_LINE_WIDTH: Pixels = px(1.);
-
-/// What [`native_expander`] draws under an installed 0.8.0 theme, each value
-/// read at its home, `None` where the theme states none; the expander then
-/// takes upstream's Accordion's own for that property alone (0.8.0 spec §10, rule
-/// 0), as each field says.
-#[derive(Clone)]
-pub(crate) struct ExpanderLook {
-    /// `expander.container(NONE).stroke.color`; else upstream's `border`.
-    pub line: Option<Hsla>,
-    /// `expander.container(NONE).stroke.width`; else
-    /// [`EXPANDER_LINE_WIDTH`].
-    pub line_width: Option<f32>,
-    /// `expander.container(NONE).corners`; else upstream's `radius_lg`.
-    pub radius: Option<f32>,
-    /// `expander.container(NONE).fill`, the frame's fill under its items;
-    /// else each item filled with upstream's `accordion` colour, as its
-    /// AccordionItem fills itself (accordion.rs, `RenderOnce for
-    /// AccordionItem`).
-    pub fill: Option<Hsla>,
-    /// `expander.container(NONE).shadows`, every layer the frame casts, in
-    /// gpui's paint order, the theme's last first ([`drawn_shadows`]); else none, as upstream's Accordion casts none
-    /// (accordion.rs, `RenderOnce for Accordion`).
-    pub shadows: Option<Vec<gpui::BoxShadow>>,
-    /// `expander.header_label(NONE)`, the title's font where it gives one
-    /// gpui can letter it in (`text_in`); else upstream's `font_medium`
-    /// at [`EXPANDER_TITLE_SIZE`].
-    pub font: native_theme::TextStyle,
-    /// `expander.header_label(NONE).color`; else upstream's: `foreground` on
-    /// an open item's title row, none on a closed one's.
-    pub text: Option<Hsla>,
-    /// `expander.arrow(NONE).color`; else upstream's `muted_foreground`.
-    pub arrow: Option<Hsla>,
-    /// `expander.arrow(NONE).size`; else upstream's `xsmall` arrow.
-    pub arrow_size: Option<f32>,
-    /// `expander.header(HOVER).fill` where a rule states it for `HOVER`;
-    /// else none, as upstream's title row has no hover style of its own.
-    pub hover: Option<Hsla>,
-    /// `expander.header(NONE).min_size[1]`; else a title row as tall as its
-    /// content and padding, as upstream's, which sets no height.
-    pub header_height: Option<f32>,
-    /// `expander.header(NONE)`'s padding, top, right, bottom, left
-    /// (`native_theme_gpui::padding_of`); else upstream's `px_3` and `py_2`.
-    pub padding: [Option<f32>; 4],
-    pub arrow_side: Option<native_theme::ArrowSide>,
-    pub arrow_gap: Option<f32>,
-    pub content_indent: Option<f32>,
-    pub frame_enabled: Option<bool>,
-}
-
-impl ExpanderLook {
-    /// The expander's look under `r`.
-    pub(crate) fn of(r: &native_theme::ResolvedTheme) -> Self {
-        let e = &r.expander;
-        let container = e.container(WidgetState::NONE);
-        let header = e.header(WidgetState::NONE);
-        let font = e.header_label(WidgetState::NONE);
-        let arrow = e.arrow(WidgetState::NONE);
-        Self {
-            line: native_theme_gpui::stroke_color_of(&container),
-            line_width: native_theme_gpui::stroke_width_of(&container),
-            radius: native_theme_gpui::radius_of(&container),
-            fill: drawn_fill(&container),
-            shadows: drawn_shadows(&container),
-            text: native_theme_gpui::text_color_of(&font),
-            arrow: info::icon_color_of(&arrow),
-            arrow_size: arrow
-                .stated
-                .contains(native_theme::IconStated::SIZE)
-                .then_some(arrow.size),
-            hover: drawn_state_fill(&e.header(WidgetState::HOVER)),
-            header_height: header.min_size[1],
-            padding: native_theme_gpui::padding_of(&header),
-            arrow_side: e.arrow_side,
-            arrow_gap: e.arrow_gap,
-            content_indent: e.content_indent,
-            frame_enabled: e.frame_enabled,
-            font,
-        }
-    }
-}
-
-/// How far an expander item's arrow is turned, of a whole turn: an open
-/// item's `open_turn` where its arrow is the closed one's chevron turned, none
-/// where it is closed or where the closed chevron is pixels, which do not
-/// turn: there an open item shows the set's chevron of the direction a turned
-/// one points in, already pointing so, whether that is pixels or an SVG (a set
-/// that gives one chevron as pixels and the other as an SVG).
-pub(crate) fn expander_arrow_turn(closed_is_raster: bool, is_open: bool, open_turn: f32) -> f32 {
-    if is_open && !closed_is_raster {
-        open_turn
-    } else {
-        0.
-    }
-}
-
-/// `part`'s shadows as gpui draws them, where the theme states the part's
-/// shadows: every layer, with its offset, blur, spread, colour and whether
-/// it is inset, the five a `gpui::BoxShadow` holds (gpui-pre 0.3.12
-/// src/style.rs, `BoxShadow`; `Style::paint` casts the outset ones under
-/// the fill and the inset ones over it), in the reverse of the theme's
-/// order: the theme's first layer is on top (CSS `box-shadow`), and gpui
-/// paints the list in its order, each layer over the one before (gpui-pre
-/// 0.3.12 src/window.rs, `Window::paint_drop_shadows` and
-/// `paint_inset_shadows`, each layer's draw order one above the layers it
-/// overlaps, src/bounds_tree.rs, `BoundsTree::insert`); none where it
-/// states none; `None` where it states nothing, upstream's own then.
-pub(crate) fn drawn_shadows(part: &native_theme::PartStyle) -> Option<Vec<gpui::BoxShadow>> {
-    if !part.stated.contains(native_theme::PartStated::SHADOWS) {
-        return None;
-    }
-    Some(
-        part.shadows
-            .iter()
-            .flat_map(|layers| layers.iter().rev())
-            .map(|layer| gpui::BoxShadow {
-                color: info::stated(layer.color),
-                offset: gpui::point(px(layer.offset_x), px(layer.offset_y)),
-                blur_radius: px(layer.blur),
-                spread_radius: px(layer.spread),
-                inset: layer.inset,
-            })
-            .collect(),
-    )
-}
-
-/// [`expander`] under an installed 0.8.0 theme, drawn by the showcase as
-/// `expander.*` states it ([`ExpanderLook`], ISSUES D8): where
-/// `frame_enabled` is true, each item framed by `expander.container(NONE)`'s
-/// stroke on its own, filled with its fill and casting every layer of its
-/// shadows where the theme states them, `layout.widget_gap` from the next;
-/// where it is
-/// unstated, the whole framed and the items parted by its line, as
-/// upstream's bordered `Accordion` frames them; and none of either where it
-/// is false (KDE's `KCollapsibleGroupBox` draws neither,
-/// docs/platform-facts.md §2.27); where the theme states no fill, each item
-/// filled with upstream's `accordion`, framed or not; each title row
-/// `expander.header(NONE).min_size[1]` tall in `expander.header_label(NONE)`,
-/// `expander.header(HOVER).fill` under the pointer; its arrow
-/// `expander.arrow(NONE)`'s size and colour, on the `arrow_side` the theme
-/// states, `arrow_gap` from the title; the body `content_indent` in from the
-/// leading edge. Where the theme states no side the arrow is upstream's,
-/// after the title; any other value it leaves unstated is upstream's own
-/// (0.8.0 spec §10, rule 0). The arrow is a chevron of the chosen icon theme, none
-/// where that theme has none: a trailing arrow ChevronDown, turned while the
-/// item is open, as upstream's, and a leading one ChevronRight turned down
-/// while it is open, as Breeze and the HIG draw a leading arrow (§2.27).
-/// Upstream builds its arrow, its glyph, size and colour, inline, where no
-/// caller reaches them (accordion.rs, `RenderOnce for AccordionItem`).
+/// [`expander`] under an installed 0.8.0 theme: the connector's
+/// `widgets::Expander`, which draws it as `expander.*` states it
+/// (`widgets::ExpanderLook`), its items, title rows, arrows and titles
+/// recorded as the list's elements (`elements::part_observer`), the whole
+/// reporting itself.
+#[cfg(feature = "widgets")]
 fn native_expander(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     r: &native_theme::ResolvedTheme,
+    look: &native_theme_gpui::widgets::ExpanderLook,
     spec: ExpanderSpec,
     on_toggle: ExpanderToggle,
 ) -> Stateful<Div> {
+    use native_theme_gpui::widgets::{Expander, ExpanderItem};
     let ExpanderSpec {
         id,
         items,
         open,
         width,
         gap,
-        arrows,
     } = spec;
-    let look = ExpanderLook::of(r);
-    let t = cx.theme();
-    let line = look.line.unwrap_or(t.border);
-    let line_width = look.line_width.map_or(EXPANDER_LINE_WIDTH, px);
-    let text = look.text;
-    let open_text = text.unwrap_or(t.foreground);
-    let arrow = look.arrow.unwrap_or(t.muted_foreground);
-    let arrow_size = look
-        .arrow_size
-        .map_or(Size::XSmall, |size| Size::Size(px(size)));
-    let hover = look.hover;
-    let leading = look.arrow_side == Some(native_theme::ArrowSide::Leading);
-    // A leading arrow points at the title while closed and down while open;
-    // a trailing one down while closed and up while open (§2.27,
-    // `arrow_side`).
-    let (chevron, turned, open_turn) = if leading {
-        (&arrows.leading, &arrows.leading_open, 0.25)
-    } else {
-        (&arrows.trailing, &arrows.trailing_open, 0.5)
-    };
-    let sized = |icon: &SampleIcon| {
-        icon.glyph()
-            .map(|glyph| glyph.with_size(arrow_size).text_color(arrow))
-    };
-    let glyph = sized(chevron);
-    // Pixels do not turn: an open item's arrow is then the set's chevron of
-    // the direction a turned one points in.
-    let open_glyph = if chevron.is_raster() {
-        sized(turned)
-    } else {
-        glyph.clone()
-    };
     let expander_info = info::layout::native_expander(
         r,
-        t,
+        cx.theme(),
+        look,
         items.map(|(title, _, _)| title),
         open,
-        [chevron, turned],
         gap,
     );
-    // KDE's expander has no frame and no line between items (§2.27); where
-    // the theme states nothing the frame stays, as upstream's.
-    let framed = look.frame_enabled != Some(false);
-    let arrow_gap: DefiniteLength = match look.arrow_gap {
-        Some(gap) => px(gap).into(),
-        None => EXPANDER_ARROW_GAP.into(),
+    let expander = Expander::new(id).on_toggle(move |ix, now, window, cx| {
+        let mut next = open;
+        if let Some(item) = next.get_mut(ix) {
+            *item = now;
+        }
+        on_toggle(&next, window, cx);
+    });
+    let expander = match gap {
+        Some(gap) => expander.gap(gap),
+        None => expander,
     };
-    let body_indent: DefiniteLength = match look.content_indent {
-        Some(indent) => px(indent).into(),
-        None => EXPANDER_PADDING_X.into(),
+    let expander = match elements::part_observer(ui, id) {
+        Some(observer) => expander.parts(observer),
+        None => expander,
     };
-    let radius = look
-        .radius
-        .map_or(t.radius_lg, |radius| px(radius.max(0.0)));
-    let last = items.len().saturating_sub(1);
-    // Framed where the theme states the frame, each item is an expander of
-    // its own, framed on its own and `layout.widget_gap` from the next, as
-    // the rows of a layout stand. Framed where it states nothing, the frame
-    // is upstream's Accordion's, one for all items, drawn by the items: each
-    // its sides and its bottom edge, the first its top, the first's top
-    // corners and the last's bottom ones rounded -- so an item's box is its
-    // part of the frame, its line included, and the line between two items
-    // the one above's bottom edge.
-    let own_frames = look.frame_enabled == Some(true);
-    let shared_frame = framed && !own_frames;
-    // A frame's fill and shadows, where the theme states them, are drawn
-    // with the frame: on each item's own, or on the one all items share.
-    // Where it states no fill, each item is filled as upstream's
-    // AccordionItem fills itself, with `accordion` (accordion.rs,
-    // `RenderOnce for AccordionItem`). The items' own frames cast their
-    // shadows past the expander's bounds, so it clips its items only where
-    // they have none.
-    let fill = look.fill.filter(|_| framed);
-    let upstream_fill = look.fill.is_none().then_some(t.accordion);
-    let shadows = look.shadows.clone().filter(|_| framed);
-    with_gap(v_flex(), if shared_frame { None } else { gap })
-        .w(width)
-        .when(!own_frames, |frame| frame.overflow_hidden())
-        .when(shared_frame, |frame| {
-            frame
-                .rounded(radius)
-                .when_some(fill, |frame, fill| frame.bg(fill))
-                .when_some(shadows.clone(), |frame, shadows| frame.shadow(shadows))
+    items
+        .into_iter()
+        .zip(open)
+        .fold(expander, |expander, ((title, body_id, body), open)| {
+            expander.item(
+                ExpanderItem::new(title)
+                    .open(open)
+                    .child(body_label(ui, cx, body_id, body)),
+            )
         })
-        .children(items.into_iter().zip(open).enumerate().map(
-            |(ix, ((title, body_id, body), is_open))| {
-                let on_toggle = on_toggle.clone();
-                let turn = expander_arrow_turn(chevron.is_raster(), is_open, open_turn);
-                let listed = elements::expander_item(id, ix);
-                let shown = if is_open { &open_glyph } else { &glyph };
-                let arrow = shown.clone().map(|glyph| {
-                    // Which set's image the arrow's glyph is, for the
-                    // self-tests alone: an image's own selector names its
-                    // icon alone, which the Number input's steps show too.
-                    #[cfg(test)]
-                    let shows = glyph.raster_name().map(|name| {
-                        div()
-                            .absolute()
-                            .inset_0()
-                            .debug_selector(move || format!("{id}-arrow-{ix}-{name}"))
-                    });
-                    #[cfg(not(test))]
-                    let shows: Option<Div> = None;
-                    div()
-                        .relative()
-                        .flex_none()
-                        .debug_selector(move || format!("{id}-arrow-{ix}"))
-                        .child(glyph.rotate(gpui::percentage(turn)))
-                        .children(shows)
-                        .children(listed.map(|[_, _, arrow, _]| elements::record(ui, arrow)))
-                });
-                let title = text_in(
-                    &r.typography,
-                    &look.font,
-                    "expander.header_label(NONE)",
-                    title,
-                )
-                .unwrap_or_else(|| {
-                    div()
-                        .font_medium()
-                        .text_size(EXPANDER_TITLE_SIZE)
-                        .child(title)
-                })
-                .relative()
-                .children(listed.map(|[_, _, _, title]| elements::record(ui, title)));
-                let header = padded(
-                    h_flex().id((id, ix)).w_full().items_center().gap(arrow_gap),
-                    look.padding,
-                    Some(EXPANDER_PADDING_X),
-                    Some(EXPANDER_PADDING_Y),
-                )
-                .when_some(look.header_height, |header, height| header.h(px(height)))
-                .when_some(text.or(is_open.then_some(open_text)), |header, text| {
-                    header.text_color(text)
-                })
-                .when_some(hover, |header, hover| {
-                    header.hover(move |style| style.bg(hover))
-                })
-                .debug_selector(move || format!("{id}-header-{ix}"))
-                .children(listed.map(|[_, header, _, _]| elements::record(ui, header)))
-                .map(|header| {
-                    if leading {
-                        header.children(arrow).child(title)
-                    } else {
-                        header.justify_between().child(title).children(arrow)
-                    }
-                })
-                .on_click(move |_, window, cx| {
-                    let mut next = open;
-                    if let Some(item) = next.get_mut(ix) {
-                        *item = !*item;
-                    }
-                    on_toggle(&next, window, cx);
-                });
-                // Unframed, the items stand apart as a layout's rows do,
-                // `layout.widget_gap` from each other and a title from its
-                // body, with no padding of their own. Framed where the theme
-                // states the frame, they fill it, a title `layout.widget_gap`
-                // above its body, as a layout spaces rows; framed where it
-                // states nothing, they pad their body as upstream's
-                // AccordionItem does.
-                let spaced = match look.frame_enabled {
-                    Some(true) | Some(false) => gap,
-                    None => None,
-                };
-                with_gap(v_flex(), spaced)
-                    .w_full()
-                    .when_some(upstream_fill, |item, fill| item.bg(fill))
-                    .when(own_frames, |item| {
-                        item.border(line_width)
-                            .border_color(line)
-                            .rounded(radius)
-                            .overflow_hidden()
-                            .when_some(fill, |item, fill| item.bg(fill))
-                            .when_some(shadows.clone(), |item, shadows| item.shadow(shadows))
-                    })
-                    .when(shared_frame, |item| {
-                        item.border_l(line_width)
-                            .border_r(line_width)
-                            .border_b(line_width)
-                            .border_color(line)
-                            .when(ix == 0, |item| item.border_t(line_width).rounded_t(radius))
-                            .when(ix == last, |item| item.rounded_b(radius))
-                    })
-                    .child(header)
-                    .when(is_open, |item| {
-                        let body = h_flex()
-                            .pl(body_indent)
-                            .debug_selector(move || format!("{id}-body-{ix}"))
-                            .child(body_label(ui, cx, body_id, body));
-                        item.child(match spaced {
-                            Some(_) => body,
-                            None => body.pr(EXPANDER_PADDING_X).pb(EXPANDER_BODY_BOTTOM),
-                        })
-                    })
-                    // An item the list names reports itself as that
-                    // element, as the whole expander reports itself.
-                    .map(|item| match listed {
-                        Some([element, ..]) => item
-                            .info(
-                                ui,
-                                SharedString::from(format!("{id}-item-{ix}")),
-                                expander_info.clone().listed(element),
-                            )
-                            .w_full()
-                            .into_any_element(),
-                        None => item.into_any_element(),
-                    })
-            },
-        ))
+        .w_full()
         .info(ui, id, expander_info)
+        .w(width)
         .debug_selector(move || id.into())
 }
 

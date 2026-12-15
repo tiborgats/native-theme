@@ -1,0 +1,195 @@
+//! The expander (0.8.3 spec, the gpui part, G10): its title row's height at
+//! three text scales, no line under kde-breeze, the arrow on its side in
+//! both directions, and a click that asks an item open.
+
+use std::collections::HashMap;
+
+use native_theme::{ArrowSide, WidgetState};
+
+use super::*;
+
+/// Where an [`Expander`]'s parts were laid out, by part.
+type Laid = Rc<RefCell<HashMap<Part, Bounds<Pixels>>>>;
+
+/// An observer that keeps each part's bounds in `laid`.
+fn keeping(laid: &Laid) -> PartBounds {
+    let laid = laid.clone();
+    Rc::new(move |part, bounds, _, _| {
+        laid.borrow_mut().insert(part, bounds);
+    })
+}
+
+/// An expander of two items, the first open, reporting its parts to `laid`
+/// and its toggles to `toggled`.
+fn two_items(laid: &Laid, toggled: &Rc<RefCell<Vec<(usize, bool)>>>) -> Build {
+    let (laid, toggled) = (laid.clone(), toggled.clone());
+    Box::new(move |_, _| {
+        let toggled = toggled.clone();
+        Expander::new("expander")
+            .parts(keeping(&laid))
+            .on_toggle(move |ix, open, _, _| toggled.borrow_mut().push((ix, open)))
+            .item(
+                ExpanderItem::new("Details")
+                    .open(true)
+                    .child("Expanded content"),
+            )
+            .item(ExpanderItem::new("More").child("More content"))
+            .into_any_element()
+    })
+}
+
+/// The bounds `laid` holds for `part`; a zero box where it holds none,
+/// which the callers' assertions then fail on.
+fn laid_at(laid: &Laid, part: Part) -> Bounds<Pixels> {
+    laid.borrow().get(&part).copied().unwrap_or_default()
+}
+
+/// The title row grows with its text: at text scales 1, 1.5 and 2.25 under
+/// kde-breeze, which states the header at least 20 tall and padded 2 above
+/// and below (kde.md D24), the row is its title's line and 4, and at least
+/// 20; at scale 1 with KDE's default font that is 22.
+#[gpui::test]
+fn the_header_grows_with_the_text(cx: &mut TestAppContext) {
+    for scale in [1.0, 1.5, 2.25] {
+        let ctx = ThemeContext::light().with_text_scale(scale);
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let header = r.expander.header(WidgetState::NONE);
+        assert_eq!(header.min_size[1], Some(20.0), "kde-breeze's header height");
+        assert_eq!(
+            [header.padding.top, header.padding.bottom],
+            [2.0, 2.0],
+            "kde-breeze's header padding"
+        );
+        let laid: Laid = Rc::default();
+        let toggled = Rc::default();
+        let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+        redraw(cx);
+        let row = laid_at(&laid, Part::ExpanderHeader(0));
+        let title = laid_at(&laid, Part::ExpanderTitle(0));
+        let (row, line) = (f32::from(row.size.height), f32::from(title.size.height));
+        assert!(line > 0.0, "{scale}: no title was laid out");
+        let want = (line + 4.0).max(20.0);
+        assert!(
+            (row - want).abs() <= 0.5,
+            "{scale}: the row is {row}, its title's line {line}: not the line and 4, at least 20"
+        );
+        if scale == 1.0 {
+            assert!(
+                (row - 22.0).abs() <= 0.5,
+                "the row at scale 1 is {row}, not kde.md D24's 22"
+            );
+        }
+    }
+}
+
+/// kde-breeze states the container's stroke and `frame_enabled` false:
+/// the expander paints no line, neither round its items nor between them.
+#[gpui::test]
+fn no_line_under_kde_breeze(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(
+        r.expander.frame_enabled,
+        Some(false),
+        "the case this covers"
+    );
+    let laid: Laid = Rc::default();
+    let toggled = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    redraw(cx);
+    let first = laid_at(&laid, Part::ExpanderItem(0));
+    let second = laid_at(&laid, Part::ExpanderItem(1));
+    assert!(first.size.height > px(0.0) && second.size.height > px(0.0));
+    let around = first.union(&second);
+    let lines: Vec<gpui::Quad> = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let around = around.scale(scale);
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.intersects(&around))
+            .filter(|q| {
+                let w = &q.border_widths;
+                [w.top, w.right, w.bottom, w.left]
+                    .into_iter()
+                    .any(|w| w > gpui::ScaledPixels::from(0.0))
+            })
+            .collect()
+    });
+    assert!(lines.is_empty(), "lines painted: {lines:?}");
+}
+
+/// The arrow stands on the side the theme states: before its title where
+/// it leads (kde-breeze), after it where it trails, the start and the end
+/// swapped right to left.
+#[gpui::test]
+fn the_arrow_stands_at_its_side(cx: &mut TestAppContext) {
+    for side in [ArrowSide::Leading, ArrowSide::Trailing] {
+        for rtl in [false, true] {
+            let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+            r.expander.arrow_side = Some(side);
+            cx.update(|cx| {
+                let direction = if rtl {
+                    gpui_base::LayoutDirection::Rtl
+                } else {
+                    gpui_base::LayoutDirection::Ltr
+                };
+                direction.set_global(cx);
+            });
+            let laid: Laid = Rc::default();
+            let toggled = Rc::default();
+            let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+            redraw(cx);
+            let arrow = laid_at(&laid, Part::ExpanderArrow(1));
+            let title = laid_at(&laid, Part::ExpanderTitle(1));
+            assert!(
+                arrow.size.width > px(0.0) && title.size.width > px(0.0),
+                "{side:?}, rtl {rtl}: the arrow {arrow:?} or the title {title:?} was not laid out"
+            );
+            let left_of_title = arrow.right() <= title.left();
+            let right_of_title = arrow.left() >= title.right();
+            let before = side == ArrowSide::Leading;
+            assert!(
+                if before != rtl {
+                    left_of_title
+                } else {
+                    right_of_title
+                },
+                "{side:?}, rtl {rtl}: the arrow at {arrow:?}, the title at {title:?}"
+            );
+        }
+    }
+    cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
+}
+
+/// kde-breeze's arrow is the theme's mark: `marks.arrow` at
+/// `expander.arrow`'s size and line (kde-more.md K42), coloured as stated
+/// at rest and hovered.
+#[test]
+fn kde_breezes_arrow_is_its_mark() {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let look = ExpanderLook::of(&r).map(|look| {
+        (
+            look.mark.is_some(),
+            look.arrow_size,
+            look.arrow_stroke,
+            look.arrow.is_some(),
+            look.arrow_hovered.is_some(),
+        )
+    });
+    assert_eq!(look, Ok((true, Some(10.0), Some(1.0), true, true)));
+}
+
+/// A click on a closed item's title row asks it open, and on the open
+/// one's asks it closed.
+#[gpui::test]
+fn a_click_on_a_title_row_asks_its_item_to_turn(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let laid: Laid = Rc::default();
+    let toggled: Rc<RefCell<Vec<(usize, bool)>>> = Rc::default();
+    let cx = window_with_preset_resolved(cx, &r, two_items(&laid, &toggled));
+    redraw(cx);
+    let more = laid_at(&laid, Part::ExpanderTitle(1));
+    let details = laid_at(&laid, Part::ExpanderTitle(0));
+    cx.simulate_click(more.center(), Modifiers::default());
+    cx.simulate_click(details.center(), Modifiers::default());
+    assert_eq!(*toggled.borrow(), vec![(1, true), (0, false)]);
+}

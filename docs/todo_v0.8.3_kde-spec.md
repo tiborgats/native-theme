@@ -408,6 +408,12 @@ theme's roles by `IconColors::from_theme(&ResolvedTheme)`; the loader writes the
 sheet and changes nothing else in the file. An SVG without the sheet stays as it is. The connectors
 pass the theme's colours and key their icon caches by them.
 
+The core also gives `icons::freedesktop_theme_stamp(theme) -> IconThemeStamp`, the modification times of the
+`index.theme` and `icon-theme.cache` of the icon theme and of every theme it inherits from, so that a connector loads
+its icons again when the theme on disk changed; and the twins of its two indicator functions,
+`load_icon_indicator_with_scheme` and `FreedesktopLoader::load_indicator_with_scheme`, which take the colours as well
+(`None` is the result of the functions without them; the other sets ignore the colours).
+
 ## 4. Shadows (C11)
 
 **What the model says.** A `ShadowLayer` is CSS's: the part's box grown by `spread`, moved by the

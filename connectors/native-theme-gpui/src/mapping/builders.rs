@@ -768,11 +768,10 @@ pub(crate) fn group_box_content(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::accordion_title`].
 pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let e = &r.expander;
+    let header = e.header(WidgetState::NONE);
     Ok(geometry::accordion_title_from(
-        stated(
-            e.header(WidgetState::NONE).min_size[1],
-            "expander.header(NONE).min_size[1]",
-        )?,
+        stated(header.min_size[1], "expander.header(NONE).min_size[1]")?,
+        crate::padding_of(&header),
         text_color(
             &e.header_label(WidgetState::NONE),
             "expander.header_label(NONE).color",
@@ -789,9 +788,10 @@ pub(crate) fn accordion_title(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// `border_1` and `border_b_1` stand.
 pub(crate) fn accordion(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.expander.container(WidgetState::NONE);
+    let unframed = (r.expander.frame_enabled == Some(false)).then_some(0.0);
     Ok(geometry::accordion_from(
         line_of(&container, "expander.container(NONE).stroke.color").map(|(_, color)| color),
-        no_line_width(&container),
+        unframed.or_else(|| no_line_width(&container)),
     ))
 }
 
@@ -1098,9 +1098,9 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
     use native_theme::{
-        ButtonRule, CardRule, Color, DialogPatch, ExpanderRule, ListRule, PartPatch, PopoverPatch,
-        Preset, Scheme, Stroke, Theme, ThemeContext, ThemePatch, ToolbarRule, TooltipPatch,
-        WidgetPatchMap,
+        ButtonRule, CardRule, Color, DialogPatch, ExpanderPatch, ExpanderRule, ListRule, PartPatch,
+        PopoverPatch, Preset, Scheme, Stroke, Theme, ThemeContext, ThemePatch, ToolbarRule,
+        TooltipPatch, WidgetPatchMap,
     };
 
     use super::*;
@@ -1290,19 +1290,33 @@ mod tests {
     }
 
     /// An expander container stroked as none: the accordion's edge
-    /// transparent and 0 wide; a stroked one keeps upstream's width.
+    /// transparent and 0 wide; a stroked one keeps upstream's width where
+    /// the expander is framed, and is 0 wide where `frame_enabled` is
+    /// `Some(false)`, as under kde-breeze (5605).
     #[gpui::test]
     fn an_accordion_stroked_as_none_is_built_with_no_line(cx: &mut TestAppContext) {
         let patch = ThemePatch::new().expander(ExpanderRule::new().container(none()));
         built_with_no_line(cx, &patch, |r| Ok(vec![accordion(r)?]));
         let built = installed(cx, &patch).and_then(|r| accordion(&r));
         assert!(built.as_ref().is_ok_and(sets_every_width_to_0), "{built:?}");
-        let stroked = installed(cx, &ThemePatch::new()).and_then(|r| accordion(&r));
+        let framed = ThemePatch::new()
+            .widget_rules(WidgetPatchMap::new().expander(ExpanderPatch::new().frame_enabled(true)));
+        let stroked = installed(cx, &framed).and_then(|r| accordion(&r));
         assert!(
             stroked
                 .as_ref()
                 .is_ok_and(|style| style.border_widths.top.is_none()),
             "{stroked:?}"
+        );
+        let breeze = installed(cx, &ThemePatch::new());
+        assert_eq!(
+            breeze.as_ref().map(|r| r.expander.frame_enabled),
+            Ok(Some(false))
+        );
+        let unframed = breeze.and_then(|r| accordion(&r));
+        assert!(
+            unframed.as_ref().is_ok_and(sets_every_width_to_0),
+            "{unframed:?}"
         );
     }
 }

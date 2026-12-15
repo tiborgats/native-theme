@@ -767,6 +767,10 @@ pub(crate) struct IconLoad {
     /// (`icon_tint`); `None` for a bundled set, whose icons are coloured
     /// where they are drawn.
     tint: Option<native_theme::Color>,
+    /// The installed theme's colours a freedesktop icon's style sheet is
+    /// written in (`IconColors::from_theme`); `None` for another set, or
+    /// with no native theme installed.
+    colors: Option<native_theme::icons::IconColors>,
 }
 
 /// The icon-theme Select's rows for a theme of `icon_set` naming
@@ -1248,11 +1252,17 @@ impl Showcase {
             .effective_icon_set(self.current_icon_set);
         let theme = self.freedesktop_theme().map(str::to_string);
         let fg_color = icon_tint(cx.native_theme().is_some(), &self.original_font);
+        let colors = cx
+            .native_theme()
+            .and_then(|native| native.resolved(cx))
+            .map(native_theme::icons::IconColors::from_theme)
+            .filter(|_| effective == IconSet::Freedesktop);
         let load = IconLoad {
             set: self.icon_set_enum,
             effective,
             theme,
             tint: fg_color.filter(|_| crate::support::is_system_set(effective)),
+            colors,
         };
         let fg = cx.theme().foreground;
         if self.icon_load.as_ref() == Some(&load) {
@@ -1266,7 +1276,8 @@ impl Showcase {
         }
         // gpui-builtin draws gpui-component's own icons: nothing to load.
         if self.icon_set_enum.is_some() {
-            self.loaded_icons = load_all_icons(effective, load.theme.as_deref(), fg_color);
+            self.loaded_icons =
+                load_all_icons(effective, load.theme.as_deref(), fg_color, load.colors);
             self.loaded_icon_masks = self
                 .loaded_icons
                 .iter()

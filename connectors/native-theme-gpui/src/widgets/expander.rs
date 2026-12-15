@@ -1,0 +1,673 @@
+//! `Expander`: items whose title row opens and closes their content, drawn
+//! as `expander.*` states them (0.8.3 spec, the gpui part, G10).
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Div, Hsla, InteractiveElement as _, IntoElement, ParentElement, Pixels, Rems,
+    RenderOnce, SharedString, StyleRefinement, Styled, Window, div, percentage, prelude::*, px,
+    rems,
+};
+use gpui_base::{
+    Accordion as BaseAccordion, AccordionHeader, AccordionItem as BaseItem, AccordionPanel,
+    AccordionTrigger, LayoutDirection, LogicalStyledExt as _, Placement,
+};
+use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _};
+use native_theme::{ArrowSide, IconStated, IconStyle, MarkShape, TextStyle, WidgetState};
+
+use super::{
+    FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds, part_bounds_above,
+};
+use crate::{Mapped, hsla};
+
+/// A title row's side padding where `expander.header(NONE)` states no
+/// side, and its body's: gpui-component's `AccordionItem` at the default
+/// Size (accordion.rs, `RenderOnce for AccordionItem`: the trigger's `px_3`,
+/// the panel's `px_3`).
+const PADDING_X: Rems = rems(0.75);
+/// A title row's top and bottom padding where `expander.header(NONE)`
+/// states none: the trigger's `py_2` (accordion.rs, `RenderOnce for
+/// AccordionItem`).
+const PADDING_Y: Rems = rems(0.5);
+/// The space between a title and its arrow where `expander.arrow_gap` is
+/// unstated: the trigger's `gap_3` (accordion.rs, `RenderOnce for
+/// AccordionItem`).
+const ARROW_GAP: Rems = rems(0.75);
+/// A body's bottom padding in a frame the theme does not state: the panel's
+/// `pb_2` (accordion.rs, `RenderOnce for AccordionItem`).
+const BODY_BOTTOM: Rems = rems(0.5);
+/// A title's size where `expander.header_label(NONE)` gives no font gpui
+/// can letter it in: the item's `text_size` at the default Size
+/// (accordion.rs, `RenderOnce for AccordionItem`).
+pub const EXPANDER_TITLE_SIZE: Rems = rems(0.875);
+/// An expander frame's line width where `expander.container(NONE)` states
+/// no stroke: the bordered `Accordion`'s `border_1` (accordion.rs,
+/// `RenderOnce for Accordion`).
+pub const EXPANDER_LINE_WIDTH: Pixels = px(1.);
+
+/// What an [`Expander`] draws, each value read at its home, `None` where
+/// the theme states none; the expander then takes gpui-component's
+/// `Accordion`'s own for that property alone (0.8.0 spec §10, rule 0), as
+/// each field says.
+#[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
+pub struct ExpanderLook {
+    /// `expander.container(NONE).stroke.color`; else gpui-component's
+    /// `border`.
+    pub line: Option<Hsla>,
+    /// `expander.container(NONE).stroke.width`; else
+    /// [`EXPANDER_LINE_WIDTH`].
+    pub line_width: Option<f32>,
+    /// `expander.container(NONE).corners`; else gpui-component's
+    /// `radius_lg`.
+    pub radius: Option<f32>,
+    /// `expander.container(NONE).fill`, the frame's fill under its items;
+    /// else each item filled with gpui-component's `accordion` colour, as
+    /// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
+    /// AccordionItem`).
+    pub fill: Option<Hsla>,
+    /// `expander.container(NONE).shadows` as gpui takes them
+    /// ([`shadows_of`](super::shadows_of)); else none, as gpui-component's
+    /// `Accordion` casts none. The frame paints the layers as the theme
+    /// states them ([`PartFrame`]).
+    pub shadows: Option<Vec<gpui::BoxShadow>>,
+    /// `expander.header_label(NONE)`, the title's font where it gives one
+    /// gpui can letter it in; else gpui-component's `font_medium` at
+    /// [`EXPANDER_TITLE_SIZE`].
+    pub font: TextStyle,
+    /// `expander.header_label(NONE).color`; else gpui-component's:
+    /// `foreground` on an open item's title row, none on a closed one's.
+    pub text: Option<Hsla>,
+    /// `expander.arrow(NONE).color`; else gpui-component's
+    /// `muted_foreground`.
+    pub arrow: Option<Hsla>,
+    /// `expander.arrow(HOVER).color` where a rule states it for `HOVER`;
+    /// else the arrow keeps [`arrow`](Self::arrow) under the pointer.
+    pub arrow_hovered: Option<Hsla>,
+    /// `expander.arrow(NONE).size`; else gpui-component's `xsmall` arrow.
+    pub arrow_size: Option<f32>,
+    /// `expander.arrow(NONE).stroke_width`, the mark's line.
+    pub arrow_stroke: Option<f32>,
+    /// `marks.arrow`, the arrow's shape, pointing down. With its size, line
+    /// and colour stated the arrow is this mark ([`Mark`]); else
+    /// gpui-component's `ChevronDown`, turned.
+    pub mark: Option<MarkShape>,
+    /// `expander.header(HOVER).fill` where a rule states it for `HOVER`;
+    /// else none, as gpui-component's title row has no hover style of its
+    /// own. The row draws `expander.header` at rest, hovered and pressed
+    /// ([`PartFrame::answering`]).
+    pub hover: Option<Hsla>,
+    /// `expander.header(NONE).min_size[1]`, the title row's least height at
+    /// every text scale; it grows with its text. Else a title row as tall
+    /// as its content and padding, as gpui-component's.
+    pub header_height: Option<f32>,
+    /// `expander.header(NONE)`'s padding, top, right, bottom, left
+    /// ([`padding_of`](crate::padding_of)); else gpui-component's `px_3`
+    /// and `py_2`.
+    pub padding: [Option<f32>; 4],
+    /// `expander.arrow_side`; else after the title, as gpui-component's.
+    pub arrow_side: Option<ArrowSide>,
+    /// `expander.arrow_gap`; else gpui-component's `gap_3`.
+    pub arrow_gap: Option<f32>,
+    /// `expander.content_indent`, the body's indent from the title row's
+    /// leading edge; else gpui-component's `px_3`.
+    pub content_indent: Option<f32>,
+    /// `expander.frame_enabled`: each item framed on its own where true,
+    /// nothing framed where false, and where unstated all items in one
+    /// frame, parted by its line, as gpui-component's bordered `Accordion`.
+    pub frame_enabled: Option<bool>,
+}
+
+impl ExpanderLook {
+    /// The expander's look under `r`.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped) where `expander.container(NONE)` or
+    /// `expander.header` at rest, hovered or pressed states what a
+    /// [`PartFrame`] cannot draw.
+    pub fn of(r: &native_theme::ResolvedTheme) -> Mapped<Self> {
+        let e = &r.expander;
+        let container = e.container(WidgetState::NONE);
+        let header = e.header(WidgetState::NONE);
+        PartFrame::new(&container, "expander.container")?;
+        PartFrame::answering(
+            "expander",
+            &FrameParts::of(WidgetState::NONE, |s| e.header(s)),
+            "expander.header",
+        )?;
+        let font = e.header_label(WidgetState::NONE);
+        let arrow = e.arrow(WidgetState::NONE);
+        let hovered = e.arrow(WidgetState::HOVER);
+        Ok(Self {
+            line: stated(
+                crate::stroke_color_of(&container),
+                "expander.container(NONE).stroke.color",
+            ),
+            line_width: crate::stroke_width_of(&container),
+            radius: crate::radius_of(&container),
+            fill: crate::fill_of(&container, "expander.container(NONE).fill")?,
+            shadows: crate::shadows_of(&container),
+            text: crate::text_color(&font, "expander.header_label(NONE).color").ok(),
+            arrow: stated(icon_color(&arrow), "expander.arrow(NONE).color"),
+            arrow_hovered: stated(
+                hovered
+                    .from_state
+                    .contains(IconStated::COLOR)
+                    .then(|| hsla(hovered.color)),
+                "expander.arrow(HOVER).color",
+            ),
+            arrow_size: arrow
+                .stated
+                .contains(IconStated::SIZE)
+                .then_some(arrow.size),
+            arrow_stroke: arrow
+                .stated
+                .contains(IconStated::STROKE_WIDTH)
+                .then_some(arrow.stroke_width)
+                .flatten(),
+            mark: r.marks.arrow.clone(),
+            hover: crate::state_fill_of(
+                &e.header(WidgetState::HOVER),
+                "expander.header(HOVER).fill",
+            )?,
+            header_height: header.min_size[1],
+            padding: crate::padding_of(&header),
+            arrow_side: e.arrow_side,
+            arrow_gap: e.arrow_gap,
+            content_indent: e.content_indent,
+            frame_enabled: e.frame_enabled,
+            font,
+        })
+    }
+}
+
+/// `value`, read at the theme's `home`: the expander draws upstream's own
+/// where it is unstated, so an unstated home is no error.
+fn stated<T>(value: Option<T>, home: &'static str) -> Option<T> {
+    crate::stated(value, home).ok()
+}
+
+/// An icon's colour, where stated.
+fn icon_color(icon: &IconStyle) -> Option<Hsla> {
+    icon.stated
+        .contains(IconStated::COLOR)
+        .then(|| hsla(icon.color))
+}
+
+/// Where an arrow points: `leading` (before its title) or not, its item
+/// `open` or not. A leading arrow points at its title while closed and down
+/// while open; a trailing one down while closed and up while open
+/// (docs/platform-facts.md §2.27, `arrow_side`). The way to the title is
+/// stated for a left-to-right layout; [`Mark`] mirrors it in a right-to-left
+/// one.
+fn arrow_way(leading: bool, open: bool) -> Placement {
+    match (leading, open) {
+        (true, false) => Placement::Right,
+        (true, true) | (false, false) => Placement::Bottom,
+        (false, true) => Placement::Top,
+    }
+}
+
+/// gpui-component's chevron, `ChevronDown`, turned to point `to` (a turn
+/// of gpui's `rotate` is clockwise): a quarter turn points it left, three
+/// quarters right.
+fn chevron_turn(to: Placement) -> f32 {
+    match to {
+        Placement::Bottom => 0.0,
+        Placement::Left => 0.25,
+        Placement::Top => 0.5,
+        Placement::Right => 0.75,
+    }
+}
+
+/// One item of an [`Expander`]: its title, whether it is open, and its
+/// content, shown while it is open.
+pub struct ExpanderItem {
+    title: SharedString,
+    open: bool,
+    children: Vec<AnyElement>,
+}
+
+impl ExpanderItem {
+    /// A closed item titled `title`.
+    #[must_use]
+    pub fn new(title: impl Into<SharedString>) -> Self {
+        Self {
+            title: title.into(),
+            open: false,
+            children: Vec::new(),
+        }
+    }
+
+    /// Open, its content shown, or closed.
+    #[must_use]
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+}
+
+impl ParentElement for ExpanderItem {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.children.extend(elements);
+    }
+}
+
+/// What an [`Expander`] tells its owner when a title row is clicked: the
+/// item's index and whether it asks to be open.
+type OnToggle = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
+
+/// Items whose title rows open and close their content, on gpui-base's
+/// accordion parts (`AccordionItem`, `AccordionHeader`,
+/// `AccordionTrigger`, `AccordionPanel`), drawn as `expander.*` states them
+/// ([`ExpanderLook`]):
+///
+/// * each title row `expander.header` at rest, hovered and pressed
+///   ([`PartFrame::answering`]), its least height
+///   `expander.header(NONE).min_size[1]`, growing with its text, padded by
+///   `expander.header(NONE).padding`, its title in
+///   `expander.header_label(NONE)`;
+/// * its arrow `marks.arrow` at `expander.arrow`'s size, line and colour, on
+///   the `arrow_side` the theme states, `arrow_gap` from the title, pointing
+///   at the title while closed and down while open where it leads, down
+///   while closed and up while open where it trails;
+/// * the content `content_indent` in from the leading edge;
+/// * where `frame_enabled` is true each item framed on its own by
+///   `expander.container(NONE)` ([`PartFrame::new`]) and the gap given to
+///   [`Expander::gap`] from the next; where it is unstated the items in one
+///   frame, parted by its line, as gpui-component's bordered `Accordion`;
+///   and no frame and no line where it is false (KDE's
+///   `KCollapsibleGroupBox`, docs/platform-facts.md §2.27).
+///
+/// The caller keeps which items are open: a click on a title row hands
+/// [`Expander::on_toggle`] the item and whether it asks to be open.
+///
+/// Without a native theme, or where the theme states what a [`PartFrame`]
+/// cannot draw, it renders gpui-component's `Accordion`.
+pub struct Expander {
+    id: SharedString,
+    items: Vec<ExpanderItem>,
+    gap: Option<Pixels>,
+    on_toggle: Option<OnToggle>,
+    parts: Option<PartBounds>,
+    style: StyleRefinement,
+}
+
+impl Expander {
+    /// An expander with no item; `id` names it, its rows and its arrows.
+    #[must_use]
+    pub fn new(id: impl Into<SharedString>) -> Self {
+        Self {
+            id: id.into(),
+            items: Vec::new(),
+            gap: None,
+            on_toggle: None,
+            parts: None,
+            style: StyleRefinement::default(),
+        }
+    }
+
+    /// Adds `item`.
+    #[must_use]
+    pub fn item(mut self, item: ExpanderItem) -> Self {
+        self.items.push(item);
+        self
+    }
+
+    /// The space between items that stand apart, framed each on its own or
+    /// not framed, and between a title and its content there: the
+    /// application's layout gap (`layout.widget_gap`). Without it they
+    /// touch.
+    #[must_use]
+    pub fn gap(mut self, gap: Pixels) -> Self {
+        self.gap = Some(gap);
+        self
+    }
+
+    /// Called when a title row is clicked, with the item's index and
+    /// whether it asks to be open.
+    #[must_use]
+    pub fn on_toggle(mut self, f: impl Fn(usize, bool, &mut Window, &mut App) + 'static) -> Self {
+        self.on_toggle = Some(Rc::new(f));
+        self
+    }
+
+    /// Reports where each item ([`Part::ExpanderItem`]), title row
+    /// ([`Part::ExpanderHeader`]), arrow ([`Part::ExpanderArrow`]) and title
+    /// ([`Part::ExpanderTitle`]) is laid out ([`PartBounds`]).
+    #[must_use]
+    pub fn parts(mut self, observer: PartBounds) -> Self {
+        self.parts = Some(observer);
+        self
+    }
+
+    /// gpui-component's `Accordion` of the items, one open or more: it hands
+    /// its toggle the items open after the click, of which the one whose
+    /// state changed is told.
+    fn fallback(self) -> AnyElement {
+        let on_toggle = self.on_toggle.clone();
+        let was: Vec<bool> = self.items.iter().map(|item| item.open).collect();
+        let accordion = gpui_component::accordion::Accordion::new(self.id.clone())
+            .multiple(true)
+            .on_toggle_click(move |open: &[usize], window, cx| {
+                let changed = was
+                    .iter()
+                    .enumerate()
+                    .find(|(ix, was)| open.contains(ix) != **was);
+                if let (Some(on_toggle), Some((ix, was))) = (&on_toggle, changed) {
+                    on_toggle(ix, !*was, window, cx);
+                }
+            });
+        self.items
+            .into_iter()
+            .fold(accordion, |accordion, item| {
+                accordion
+                    .item(move |it| it.title(item.title).open(item.open).children(item.children))
+            })
+            .refine_style(&self.style)
+            .into_any_element()
+    }
+}
+
+impl Styled for Expander {
+    fn style(&mut self) -> &mut StyleRefinement {
+        &mut self.style
+    }
+}
+
+impl RenderOnce for Expander {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Some(source) = ThemeSource::of(cx) else {
+            return self.fallback();
+        };
+        let Some(look) = source.look(ExpanderLook::of) else {
+            return self.fallback();
+        };
+        let ThemeSource::Next(r) = source;
+        let header_parts = FrameParts::of(WidgetState::NONE, |s| r.expander.header(s));
+        let container = r.expander.container(WidgetState::NONE);
+        let font = source.label_font(
+            |r| r.expander.header_label(WidgetState::NONE),
+            "expander.header_label(NONE)",
+        );
+        let t = cx.theme();
+        let (border, muted, foreground, accordion, radius_lg) = (
+            t.border,
+            t.muted_foreground,
+            t.foreground,
+            t.accordion,
+            t.radius_lg,
+        );
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let line = look.line.unwrap_or(border);
+        let line_width = look.line_width.map_or(EXPANDER_LINE_WIDTH, px);
+        let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
+        let leading = look.arrow_side == Some(ArrowSide::Leading);
+        let framed = look.frame_enabled != Some(false);
+        let own_frames = look.frame_enabled == Some(true);
+        let shared_frame = framed && !own_frames;
+        let upstream_fill = look.fill.is_none().then_some(accordion);
+        let spaced = look.frame_enabled.and(self.gap);
+        let last = self.items.len().saturating_sub(1);
+        let Self {
+            id,
+            items,
+            gap,
+            on_toggle,
+            parts,
+            style,
+        } = self;
+        let hover_key = SharedString::from(format!("{id}-hovered"));
+        let items: Vec<AnyElement> = items
+            .into_iter()
+            .enumerate()
+            .map(|(ix, item)| {
+                let open = item.open;
+                let hovered = window
+                    .use_keyed_state((hover_key.clone(), ix), cx, |_, _| false)
+                    .clone();
+                let is_hovered = *hovered.read(cx);
+                let colour = match look.arrow_hovered {
+                    Some(hover) if is_hovered => hover,
+                    _ => look.arrow.unwrap_or(muted),
+                };
+                let to = arrow_way(leading, open);
+                let mark = match (&look.mark, look.arrow_size, look.arrow_stroke) {
+                    (Some(shape), Some(size), Some(stroke)) => Some(
+                        Mark::new(shape, px(size), px(stroke), colour)
+                            .pointing(to)
+                            .into_any_element(),
+                    ),
+                    _ => None,
+                };
+                let arrow = mark.unwrap_or_else(|| {
+                    // Mark mirrors a side arrow itself; the chevron is
+                    // turned here.
+                    let to = match (to, rtl) {
+                        (Placement::Right, true) => Placement::Left,
+                        (to, _) => to,
+                    };
+                    let icon = Icon::new(IconName::ChevronDown);
+                    match look.arrow_size {
+                        Some(size) => icon.with_size(px(size)),
+                        None => icon.xsmall(),
+                    }
+                    .flex_none()
+                    .text_color(colour)
+                    .rotate(percentage(chevron_turn(to)))
+                    .into_any_element()
+                });
+                let arrow = div()
+                    .relative()
+                    .flex_none()
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("{id}-arrow-{ix}")
+                    })
+                    .child(arrow)
+                    .children(observed(&parts, Part::ExpanderArrow(ix)));
+                let title = match &font {
+                    Some(font) => font.text(),
+                    None => div().font_medium().text_size(EXPANDER_TITLE_SIZE),
+                }
+                .relative()
+                .child(item.title)
+                .children(observed(&parts, Part::ExpanderTitle(ix)));
+                let row = PartFrame::answering((id.clone(), ix), &header_parts, "expander.header")
+                    .map(|frame| {
+                        let frame = padded(frame, look.padding)
+                            .w_full()
+                            .flex_row_dir(cx)
+                            .items_center()
+                            .gap(match look.arrow_gap {
+                                Some(gap) => gpui::DefiniteLength::from(px(gap)),
+                                None => ARROW_GAP.into(),
+                            })
+                            .when_some(look.header_height, |row, height| {
+                                row.min_h(px(height)).h_auto()
+                            })
+                            .when_some(look.text.or(open.then_some(foreground)), |row, text| {
+                                row.text_color(text)
+                            })
+                            .children(observed(&parts, Part::ExpanderHeader(ix)));
+                        if leading {
+                            frame.child(arrow).child(title)
+                        } else {
+                            frame.justify_between().child(title).child(arrow)
+                        }
+                    });
+                let row = match row {
+                    Ok(row) => row.into_any_element(),
+                    Err(_) => div().into_any_element(),
+                };
+                let on_toggle = on_toggle.clone();
+                let trigger = AccordionTrigger::new((id.clone(), ix))
+                    .open(open)
+                    .w_full()
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("{id}-header-{ix}")
+                    })
+                    .on_hover(move |entered, _, cx| {
+                        let entered = *entered;
+                        hovered.update(cx, |hovered, cx| {
+                            if *hovered != entered {
+                                *hovered = entered;
+                                cx.notify();
+                            }
+                        });
+                    })
+                    .on_change(move |next, _, window, cx| {
+                        if let Some(on_toggle) = &on_toggle {
+                            on_toggle(ix, next, window, cx);
+                        }
+                    })
+                    .child(row);
+                let indent: gpui::DefiniteLength = match look.content_indent {
+                    Some(indent) => px(indent).into(),
+                    None => PADDING_X.into(),
+                };
+                let body = div()
+                    .flex()
+                    .map(|body| {
+                        if rtl {
+                            body.pr(indent)
+                        } else {
+                            body.pl(indent)
+                        }
+                    })
+                    .debug_selector({
+                        let id = id.clone();
+                        move || format!("{id}-body-{ix}")
+                    })
+                    .children(item.children);
+                let body = match spaced {
+                    Some(_) => body,
+                    None => body
+                        .map(|body| {
+                            if rtl {
+                                body.pl(PADDING_X)
+                            } else {
+                                body.pr(PADDING_X)
+                            }
+                        })
+                        .pb(BODY_BOTTOM),
+                };
+                let base = BaseItem::new()
+                    .open(open)
+                    .header(AccordionHeader::new(trigger).id(("header", ix)).w_full())
+                    .panel(AccordionPanel::new().id(("panel", ix)).w_full().child(body))
+                    .flex()
+                    .flex_col()
+                    .w_full()
+                    .when_some(spaced.filter(|_| open), |item, gap| item.gap(gap));
+                let parted = shared_frame && ix < last;
+                let item = div()
+                    .w_full()
+                    .relative()
+                    .when_some(upstream_fill, |item, fill| item.bg(fill))
+                    .when(shared_frame, |item| {
+                        item.when(parted, |item| item.border_b(line_width).border_color(line))
+                            .when(ix == 0, |item| item.rounded_t(radius))
+                            .when(ix == last, |item| item.rounded_b(radius))
+                    })
+                    .child(base)
+                    .children(parts.as_ref().map(|observer| {
+                        // The item's box reaches to the outer edge of the
+                        // line it draws: upstream's round its own frame,
+                        // or the one under it in the shared frame.
+                        let side = if own_frames && look.line.is_none() {
+                            line_width
+                        } else {
+                            px(0.)
+                        };
+                        let bottom = if parted { line_width } else { side };
+                        part_bounds_above(Part::ExpanderItem(ix), observer, side, bottom)
+                    }));
+                if own_frames {
+                    framed_by(
+                        &container,
+                        item,
+                        line,
+                        line_width,
+                        radius,
+                        look.line.is_none(),
+                    )
+                } else {
+                    item.into_any_element()
+                }
+            })
+            .collect();
+        let column = div()
+            .flex()
+            .flex_col()
+            .when_some(gap.filter(|_| !shared_frame), |column, gap| column.gap(gap))
+            .size_full()
+            .children(items);
+        let root = BaseAccordion::new(id.clone()).flex().flex_col();
+        let root = if shared_frame {
+            root.child(framed_by(
+                &container,
+                column,
+                line,
+                line_width,
+                radius,
+                look.line.is_none(),
+            ))
+        } else {
+            root.child(column)
+        };
+        root.refine_style(&style).into_any_element()
+    }
+}
+
+/// `content` framed by `container` ([`PartFrame::new`]); where the theme
+/// states no line, gpui-component's bordered `Accordion`'s, `line` at
+/// `width` with corners of `radius`, drawn round the content.
+fn framed_by(
+    container: &native_theme::PartStyle,
+    content: Div,
+    line: Hsla,
+    width: Pixels,
+    radius: Pixels,
+    upstream_line: bool,
+) -> AnyElement {
+    let content = if upstream_line {
+        content.border(width).border_color(line).rounded(radius)
+    } else {
+        content
+    };
+    match PartFrame::new(container, "expander.container") {
+        Ok(frame) => frame.w_full().child(content).into_any_element(),
+        Err(_) => content.into_any_element(),
+    }
+}
+
+/// `frame` padded by each side `padding` states, top, right, bottom, left,
+/// and gpui-component's `px_3` and `py_2` on a side it leaves unstated.
+fn padded(frame: PartFrame, [top, right, bottom, left]: [Option<f32>; 4]) -> PartFrame {
+    let frame = match top {
+        Some(v) => frame.pt(px(v)),
+        None => frame.pt(PADDING_Y),
+    };
+    let frame = match right {
+        Some(v) => frame.pr(px(v)),
+        None => frame.pr(PADDING_X),
+    };
+    let frame = match bottom {
+        Some(v) => frame.pb(px(v)),
+        None => frame.pb(PADDING_Y),
+    };
+    match left {
+        Some(v) => frame.pl(px(v)),
+        None => frame.pl(PADDING_X),
+    }
+}
+
+/// The box that reports `part`'s bounds to `parts`, where one is given.
+fn observed(parts: &Option<PartBounds>, part: Part) -> Option<impl IntoElement + use<>> {
+    parts
+        .as_ref()
+        .map(|observer| part_bounds(part, observer, px(0.)))
+}

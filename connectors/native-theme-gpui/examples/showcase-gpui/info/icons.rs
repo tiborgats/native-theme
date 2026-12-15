@@ -115,6 +115,37 @@ fn cell_spacing(t: &Theme) -> String {
     )
 }
 
+/// The row of the alerts' four icons drawn by the connector's
+/// `WidgetIcons::icon` at 16, 22 and 32 px (0.8.3 spec, the gpui part, G11:
+/// L46, L48, 493), in the installed theme's icons.
+#[cfg(feature = "svg-rasterize")]
+pub fn widget_icon_row(t: &Theme) -> WidgetInfo {
+    WidgetInfo::new("WidgetIcon")
+        .variant("Info, CircleCheck, TriangleAlert, CircleX at 16, 22 and 32 px")
+        .color(claim(
+            "a mask's colour",
+            "foreground",
+            t.foreground,
+            "gpui-component/root.rs:994",
+        ))
+        .config(
+            "set",
+            "icons.set and icons.theme of the installed theme, as the widget icons are told them (native-theme-gpui/icons/widget.rs, ThemeIcons::from)",
+        )
+        .config(
+            "colours",
+            "a freedesktop icon's current-color-scheme style sheet in colors.window.foreground, colors.window.background, colors.selection.background, colors.selection.foreground, colors.accent.fill, colors.success.standalone, colors.warning.standalone and colors.error.standalone (native-theme/icons.rs, IconColors::from_theme), where the icon theme follows the colour scheme",
+        )
+        .instance(
+            "lookup",
+            "each name looked up at the size it is drawn at, logical, in one colour first and its -symbolic form first: a mask in the text colour; else any icon the set has, rasterized at the size times the window's scale, in its own colours; a raster file on a scaled display looked up again at the device size (native-theme-gpui/icons/widget.rs, WidgetIcons::icon)",
+        )
+        .not_themeable(
+            "sizes",
+            "16, 22 and 32 px: the sizes Breeze's status icons are drawn at, the showcase's choice for the row",
+        )
+}
+
 /// A cell of the Native Theme Icons grid: native-theme's icon for `role` in
 /// `set`, which calls it `name` where the showcase knows the name. Where
 /// the set is gpui-component's own (`builtin`), `name` is the asset of the

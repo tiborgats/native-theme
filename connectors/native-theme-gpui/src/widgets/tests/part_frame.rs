@@ -154,6 +154,19 @@ fn a_shadow_past_the_meshs_bound_is_unmapped() {
     assert!(PartFrame::new(&k6, "test.part").is_ok(), "K6 maps");
 }
 
+/// A part whose corners are infinite is `Unmapped` (the G5 G6 review's
+/// fixes, item 8): no box can be drawn round them.
+#[test]
+fn infinite_corners_are_unmapped() {
+    let mut part = filled(WHITE);
+    part.corners.radius = CornerRadius::Uniform(f32::INFINITY);
+    part.stated |= PartStated::CORNERS;
+    assert_eq!(
+        PartFrame::new(&part, "test.part").err(),
+        Some(crate::Unmapped("test.part"))
+    );
+}
+
 /// Only what the window shows of a shadow is computed: a spread of 400 px
 /// round the harness's 100 by 40 part, 20 px from the window's left and
 /// top, reaches past them, and is painted up to them, not beyond; to the
@@ -203,6 +216,47 @@ fn a_shadow_is_computed_only_within_the_window(cx: &mut TestAppContext) {
             b.origin.y.0 + b.size.height.0 + spread * s
         ],
         "cut at the window's left and top"
+    );
+}
+
+/// A shadow that maps, whose mesh passes the budget only where it is
+/// painted, is left out there and reported ([`crate::widgets::dropped_shadows`],
+/// the G5 G6 review's fixes, item 1): a spread of 700 px fits at scale 1,
+/// and at scale 2 spans more pixels than the budget allows (its least
+/// nine-slice 2801 px square, and within the window from its corner to
+/// past the part's far edges); the part's fill is drawn all the same.
+#[gpui::test]
+fn a_shadow_left_out_while_painting_is_reported(cx: &mut TestAppContext) {
+    let part = shadowed(
+        filled(GREEN),
+        vec![ShadowLayer {
+            spread: 700.0,
+            color: RED,
+            ..ShadowLayer::default()
+        }],
+    );
+    // Each scale draws the part at a home of its own: the report keeps
+    // every home it was given.
+    let home = std::rc::Rc::new(std::cell::Cell::new("test.first"));
+    let drawn_at = home.clone();
+    let cx = frame_window(cx, move || {
+        PartFrame::new(&part, drawn_at.get()).expect("maps")
+    });
+    for (scale, at, dropped) in [(1.0, "test.one", false), (2.0, "test.two", true)] {
+        home.set(at);
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        assert_eq!(
+            crate::widgets::dropped_shadows().contains(&crate::Unmapped(at)),
+            dropped,
+            "scale {scale}: left out and reported"
+        );
+    }
+    let b = device_box(cx);
+    let centre = b.center();
+    assert!(
+        colour_at(cx, centre.x.0, centre.y.0).is_some_and(|c| same(c, GREEN)),
+        "the fill is drawn"
     );
 }
 

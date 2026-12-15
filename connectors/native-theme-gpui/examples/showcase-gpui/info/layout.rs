@@ -14,14 +14,17 @@ use native_theme_gpui::{fill_of, padding_of, state_fill_of, state_text_color_of,
 use super::{
     ColorClaim, WidgetInfo,
     chrome::{GhostContent, chrome_icon_note, ghost_colours},
-    claim, edge_claim, icon_color_of, px_text, stated_claim, stroke_color_of, stroke_width_of,
+    claim, edge_claim, icon_color_of, px_text, state_icon_color_of, stated_claim, stroke_color_of,
+    stroke_width_of,
 };
 use crate::Page;
 use crate::demo::{
-    ExpanderLook, FOLDER_TAB_HEIGHT, GroupBoxKind, SEGMENT_PADDING, SegmentedLook, SeparatorKind,
-    SpacingBox, StepperKind,
+    FOLDER_TAB_HEIGHT, GroupBoxKind, SEGMENT_PADDING, SegmentedLook, SeparatorKind, SpacingBox,
+    StepperKind,
 };
 use crate::support::{ChromeIcon, GRID_LAYOUT_ITEMS, SampleIcon, layout_value};
+#[cfg(feature = "widgets")]
+use native_theme_gpui::widgets::{EXPANDER_LINE_WIDTH, EXPANDER_TITLE_SIZE, ExpanderLook};
 
 /// One of the Layout page's two spacing boxes, `kind`, padded by `padding`
 /// and spacing its children by `gap`, each `None` where the platform states
@@ -772,32 +775,28 @@ pub fn folder_tab_size(min_size: [Option<f32>; 2]) -> String {
     )
 }
 
-/// The expanders the showcase draws as `r`'s `expander.*` states them
-/// (`demo::native_expander`, `demo::ExpanderLook`), on `t`, the
-/// gpui-component theme whose own values stand where `r` states none,
-/// reading `titles`, each `open` or not, their arrow `arrow`, of the chosen
-/// icon theme -- `turned`, the chevron an open item shows where the set
-/// gives `arrow` as pixels, or as an SVG in several colours, drawn as an
-/// image, which does not turn -- and `gap`, the `layout.widget_gap` that
-/// parts the items where the theme states the frame.
+/// The expanders the connector's `widgets::Expander` draws as `r`'s
+/// `expander.*` states them (`demo::expander`,
+/// `widgets::ExpanderLook`), on `t`, the gpui-component theme whose own
+/// values stand where `r` states none, reading `titles`, each `open` or
+/// not, and `gap`, the `layout.widget_gap` that parts the items where the
+/// theme states the frame; `e` is the look, which the expander is drawn
+/// with only where it maps (`demo::expander`).
+#[cfg(feature = "widgets")]
 pub fn native_expander(
     r: &NtTheme,
     t: &Theme,
+    e: &ExpanderLook,
     titles: [&'static str; 2],
     open: [bool; 2],
-    [arrow, turned]: [&SampleIcon; 2],
     gap: Option<Pixels>,
 ) -> WidgetInfo {
-    let look = ExpanderLook::of(r);
-    let e = &look;
     // The frame is drawn at the stated stroke's width, upstream's border_1
     // where it states none, unless frame_enabled is false: KDE's expander
     // draws none (§2.27).
     let frame_width = Some(match e.frame_enabled {
         Some(false) => 0.0,
-        _ => e
-            .line_width
-            .unwrap_or(f32::from(crate::demo::EXPANDER_LINE_WIDTH)),
+        _ => e.line_width.unwrap_or(f32::from(EXPANDER_LINE_WIDTH)),
     });
     let edge = match (e.frame_enabled == Some(true), e.line.is_some()) {
         (true, true) => edge_claim(
@@ -805,89 +804,94 @@ pub fn native_expander(
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "showcase",
+            "native-theme-gpui/widgets/expander.rs:145",
         ),
         (true, false) => edge_claim(
             "each item's frame",
             "border",
             Some(t.border),
             frame_width,
-            "showcase",
+            "native-theme-gpui/widgets/expander.rs:396",
         ),
         (false, true) => edge_claim(
             "frame and the line between items",
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "showcase",
+            "native-theme-gpui/widgets/expander.rs:145",
         ),
         (false, false) => edge_claim(
             "frame and the line between items",
             "border",
             Some(t.border),
             frame_width,
-            "showcase",
+            "native-theme-gpui/widgets/expander.rs:396",
         ),
     };
     let title = stated_claim(
         "title",
         "expander.header_label(NONE).color",
         text_color_of(&r.expander.header_label(WidgetState::NONE)),
-        "showcase",
+        "native-theme-gpui/widgets/expander.rs:151",
     )
-    .unwrap_or_else(|| claim("open title", "foreground", t.foreground, "showcase"));
+    .unwrap_or_else(|| {
+        claim(
+            "open title",
+            "foreground",
+            t.foreground,
+            "native-theme-gpui/widgets/expander.rs:398",
+        )
+    });
     let info = WidgetInfo::new("Expander")
-        .variant("drawn by the showcase")
+        .variant("drawn by native-theme-gpui's widgets::Expander")
         .colors(edge)
         .color(title);
     let leading = e.arrow_side == Some(native_theme::ArrowSide::Leading);
-    let glyph = match (leading, arrow.is_raster()) {
-        (true, false) => {
-            "ChevronRight, before the title and turned down while open, as Breeze and the HIG draw a leading arrow"
-        }
-        (false, false) => {
-            "ChevronDown, after the title and turned while open, as upstream's Accordion draws it (gpui-component/accordion.rs, AccordionItem::render)"
-        }
-        (true, true) => {
-            "ChevronRight, before the title, as Breeze and the HIG draw a leading arrow; pixels, or an SVG in several colours, are drawn as an image, which does not turn (gpui::img takes no transformation), so an open item shows the set's ChevronDown instead"
-        }
-        (false, true) => {
-            "ChevronDown, after the title, as upstream's Accordion draws it (gpui-component/accordion.rs, AccordionItem::render); pixels, or an SVG in several colours, are drawn as an image, which does not turn (gpui::img takes no transformation), so an open item shows the set's ChevronUp instead"
-        }
-    };
-    let info = info.instance(
-        "arrow glyph",
-        format!(
-            "{glyph}: {}",
-            arrow.note("the title row shows its title alone")
-        ),
-    );
-    let info = if arrow.is_raster() {
-        info.instance(
-            "open arrow glyph",
-            turned.note("an open item's title row shows its title alone"),
-        )
+    let way = if leading {
+        "before the title, pointing at it while closed and down while open, as Breeze and the HIG draw a leading arrow"
     } else {
-        info
+        "after the title, pointing down while closed and up while open, as upstream's Accordion turns its own"
     };
-    let info = if arrow.shown() {
-        // A raster arrow keeps its own colours (`arrow.note`).
-        let info = if arrow.is_raster() {
-            info
-        } else {
-            info.color(
-                stated_claim(
-                    "arrow",
-                    "expander.arrow(NONE).color",
-                    icon_color_of(&r.expander.arrow(WidgetState::NONE)),
-                    "showcase",
-                )
-                .unwrap_or_else(|| {
-                    claim("arrow", "muted_foreground", t.muted_foreground, "showcase")
-                }),
+    let glyph = match (&e.mark, e.arrow_size, e.arrow_stroke) {
+        (Some(_), Some(_), Some(stroke)) => format!(
+            "marks.arrow, the theme's arrow, its line expander.arrow(NONE).stroke_width, {}px, {way}, a side arrow mirrored right to left (native-theme-gpui/widgets/mark.rs, Mark::pointing)",
+            px_text(stroke)
+        ),
+        _ => format!(
+            "gpui-component's ChevronDown, turned, {way}: the theme states no marks.arrow, or no expander.arrow(NONE).size or stroke_width, to draw its own with"
+        ),
+    };
+    let info = info.instance("arrow glyph", glyph).color(
+        stated_claim(
+            "arrow",
+            "expander.arrow(NONE).color",
+            icon_color_of(&r.expander.arrow(WidgetState::NONE)),
+            "native-theme-gpui/widgets/expander.rs:152",
+        )
+        .unwrap_or_else(|| {
+            claim(
+                "arrow",
+                "muted_foreground",
+                t.muted_foreground,
+                "native-theme-gpui/widgets/expander.rs:397",
             )
-        };
-        info.config("arrow", match e.arrow_size {
+        }),
+    );
+    let hovered = stated_claim(
+        "arrow, hovered",
+        "expander.arrow(HOVER).color",
+        state_icon_color_of(&r.expander.arrow(WidgetState::HOVER)),
+        "native-theme-gpui/widgets/expander.rs:158",
+    );
+    let info = match hovered {
+        Some(hovered) => info.color(hovered),
+        None => info.not_themeable(
+            "arrow, hovered",
+            "as at rest: no rule states expander.arrow(HOVER).color",
+        ),
+    };
+    let info = info
+        .config("arrow", match e.arrow_size {
             Some(size) => format!("expander.arrow(NONE).size, {}px", px_text(size)),
             None => "not stated: upstream's xsmall arrow (gpui-component/accordion.rs, AccordionItem::render)".to_string(),
         })
@@ -898,10 +902,7 @@ pub fn native_expander(
         .config("arrow gap", match e.arrow_gap {
             Some(gap) => format!("expander.arrow_gap, {}px", px_text(gap)),
             None => "not stated: upstream's AccordionItem's gap_3 (gpui-component/accordion.rs, AccordionItem::render)".to_string(),
-        })
-    } else {
-        info
-    };
+        });
     let hover = stated_claim(
         "hovered title",
         "expander.header(HOVER).fill",
@@ -909,7 +910,7 @@ pub fn native_expander(
             &r.expander.header(WidgetState::HOVER),
             "expander.header(HOVER).fill",
         ),
-        "showcase",
+        "native-theme-gpui/widgets/expander.rs:172",
     );
     let info = match hover.read {
         Ok(Some(hover)) => info.color(hover),
@@ -929,11 +930,11 @@ pub fn native_expander(
         info,
         &r.expander.header(WidgetState::FOCUSED),
         "expander.header(FOCUSED).focus",
-        "which the showcase's own header does not draw",
+        "which the Expander's title row does not draw",
     )
     .not_themeable(
         "focus look",
-        "none: the showcase's own header is no Tab stop and takes no focus, a click alone opening it (demo::native_expander: on_click, no focus handle), so it draws no focus look",
+        "none: the Expander's title row is no Tab stop and takes no focus, a click alone opening it (native-theme-gpui/widgets/expander.rs, Expander: gpui-base's AccordionTrigger with no focus handle), so it draws no focus look",
     );
     let fill = stated_claim(
         "fill",
@@ -942,7 +943,7 @@ pub fn native_expander(
             &r.expander.container(WidgetState::NONE),
             "expander.container(NONE).fill",
         ),
-        "showcase",
+        "native-theme-gpui/widgets/expander.rs:149",
     );
     let info = match fill.read {
         Ok(Some(fill)) if e.frame_enabled != Some(false) => info.color(fill),
@@ -986,17 +987,22 @@ pub fn native_expander(
 }
 
 /// The title row line of the theme-drawn expander `e`, lettered over
-/// `typography`, on `t`: its height, `expander.header(NONE).min_size[1]`
-/// where stated, else upstream's, which sets none; and its title's font,
+/// `typography`, on `t`: its height, at least
+/// `expander.header(NONE).min_size[1]` where stated and growing with its
+/// text, else upstream's, which sets none; and its title's font,
 /// `expander.header_label(NONE)` where it gives one gpui can letter it in,
 /// else upstream's.
+#[cfg(feature = "widgets")]
 pub(crate) fn expander_title_row(
     e: &ExpanderLook,
     typography: &native_theme::Typography,
     t: &Theme,
 ) -> String {
     let height = match e.header_height {
-        Some(height) => format!("expander.header(NONE).min_size[1], {}px", px_text(height)),
+        Some(height) => format!(
+            "at least expander.header(NONE).min_size[1], {}px, growing with its text (native-theme-gpui/widgets/expander.rs, Expander)",
+            px_text(height)
+        ),
         None => "as tall as its content and padding: the theme states no expander.header(NONE).min_size[1], and upstream's sets no height (gpui-component/accordion.rs, AccordionItem::render)".to_string(),
     };
     let font = match native_theme_gpui::label_font_unmapped(&e.font, "expander.header_label(NONE)")
@@ -1010,7 +1016,7 @@ pub(crate) fn expander_title_row(
         ),
         Some(unstated) => format!(
             "the title upstream's, font_medium at {}: the theme states no value gpui can take at {} (gpui-component/accordion.rs, AccordionItem::render; 0.8.0 spec §10, rule 0)",
-            super::rems_text(crate::demo::EXPANDER_TITLE_SIZE, t),
+            super::rems_text(EXPANDER_TITLE_SIZE, t),
             unstated.home()
         ),
     };
@@ -1019,6 +1025,7 @@ pub(crate) fn expander_title_row(
 
 /// What frames the theme-drawn expander `e` and parts its items, the
 /// items `gap` (`layout.widget_gap`) apart where each is framed on its own.
+#[cfg(feature = "widgets")]
 pub(crate) fn expander_edge(e: &ExpanderLook, t: &Theme, gap: Option<Pixels>) -> String {
     let colour = match e.line {
         Some(_) => "expander.container(NONE).stroke.color",
@@ -1031,7 +1038,7 @@ pub(crate) fn expander_edge(e: &ExpanderLook, t: &Theme, gap: Option<Pixels>) ->
         ),
         None => format!(
             "upstream's border_1, {}px, as the theme states no expander.container(NONE).stroke.width",
-            px_text(f32::from(crate::demo::EXPANDER_LINE_WIDTH))
+            px_text(f32::from(EXPANDER_LINE_WIDTH))
         ),
     };
     let radius = match e.radius {
@@ -1066,11 +1073,13 @@ pub(crate) fn expander_edge(e: &ExpanderLook, t: &Theme, gap: Option<Pixels>) ->
 }
 
 /// The shadows the theme-drawn expander `e`'s frame casts
-/// (`demo::drawn_shadows`): every layer `expander.container(NONE).shadows`
-/// states, its offset, blur and spread, in the theme's order (`e`'s is
-/// gpui's paint order, its reverse), where the frame is drawn; none
-/// where it states none, or the expander is unframed; none where it states
-/// nothing, as upstream's Accordion casts none.
+/// (`native_theme_gpui::widgets::shadows_of`): every layer
+/// `expander.container(NONE).shadows` states, its offset, blur and spread,
+/// in the theme's order (`e`'s is the back one first, its reverse), where
+/// the frame is drawn; none where it states none, or the expander is
+/// unframed; none where it states nothing, as upstream's Accordion casts
+/// none.
+#[cfg(feature = "widgets")]
 pub(crate) fn expander_shadows(e: &ExpanderLook) -> String {
     match (&e.shadows, e.frame_enabled) {
         (_, Some(false)) => {
@@ -1081,7 +1090,7 @@ pub(crate) fn expander_shadows(e: &ExpanderLook) -> String {
             "none: expander.container(NONE).shadows states none".to_string()
         }
         (Some(layers), _) => format!(
-            "expander.container(NONE).shadows, every layer as gpui's BoxShadow draws it, in the theme's order, the first on top (x y blur spread): {}",
+            "expander.container(NONE).shadows, every layer as the frame draws it (native-theme-gpui/widgets/frame.rs, PartFrame), in the theme's order, the first on top (x y blur spread; the blur as gpui's sigma, half the theme's): {}",
             layers
                 .iter()
                 .rev()
@@ -1102,18 +1111,18 @@ pub(crate) fn expander_shadows(e: &ExpanderLook) -> String {
 /// How the theme-drawn expander `e` pads its title rows, side by side, and
 /// its body: a stated `expander.header(NONE)` padding side as it states it,
 /// an unstated left or right by upstream's px_3, an unstated top or bottom
-/// by upstream's py_2 (`demo::native_expander`, through
-/// `demo::padded`); the body right
-/// and below as upstream's AccordionItem pads it wherever no `gap`
-/// (`layout.widget_gap`) parts it from its title: inside the frame
+/// by upstream's py_2 (native-theme-gpui/widgets/expander.rs, `padded`);
+/// the body right and below as upstream's AccordionItem pads it wherever no
+/// `gap` (`layout.widget_gap`) parts it from its title: inside the frame
 /// upstream's draws, where `frame_enabled` is unstated, and where the
 /// layout states no gap.
+#[cfg(feature = "widgets")]
 pub(crate) fn expander_padding(e: &ExpanderLook, gap: Option<Pixels>) -> String {
     let [top, right, bottom, left] = e.padding;
     let side = |name: &str, value: Option<f32>, across: bool| match (value, across) {
         (Some(v), _) => format!("{name} {}px", px_text(v)),
-        (None, true) => format!("{name} upstream's px_3 (EXPANDER_PADDING_X)"),
-        (None, false) => format!("{name} upstream's py_2 (EXPANDER_PADDING_Y)"),
+        (None, true) => format!("{name} upstream's px_3 (expander.rs, PADDING_X)"),
+        (None, false) => format!("{name} upstream's py_2 (expander.rs, PADDING_Y)"),
     };
     let body = match (e.frame_enabled, gap) {
         (Some(_), Some(_)) => {
@@ -1394,14 +1403,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:504",
+            "native-theme-gpui/widgets/mod.rs:513",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:505",
+                "native-theme-gpui/widgets/mod.rs:514",
             )
         }))
     } else {

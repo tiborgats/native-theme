@@ -149,9 +149,15 @@ front:
    as CSS §6.1.1, moved by its offset, blurred by a Gaussian of half its `blur`; the layers are laid from the back
    to the front, the model's list turned round. A pixel inside the part gets nothing; one its edge crosses, which
    the box covers by a share `c`, holds the shadow times `1 − c`, or `(1 − c) / (1 − c·f)` under a fill of alpha
-   `f` below 1, and the whole shadow under an opaque fill (iced's painter's rule). Only the pixels within the
-   window's content mask are computed; a mesh past 8 MiB (iced's budget) is not built, and a part whose shadow
-   numbers are not finite or whose mesh passes it round an empty box at scale 1 is `Unmapped`. K11 to K13 are
+   `f` below 1, and the whole shadow under an opaque fill (iced's painter's rule). The mesh is a nine-slice
+   as iced's (four corners and four strips, cut by the part's radii and each layer's grown radius and reach, built on
+   the least box whose strips are one pixel long, keyed by the look and the edges' phases on a 1/1024 grid, never the
+   size, and the fill's alpha on 1/255 steps); where the box is too small for strips, only the pixels within the
+   window's content mask are computed. A mesh whose tables and patches pass 8 MiB (iced's budget) is not built; the
+   meshes kept between frames are at most 8 MiB, those of frames before the last dropped first, the last frame's
+   next, the frame's own never. A part whose shadow numbers are not finite or whose mesh passes the bound round an
+   empty box at scale 1 is `Unmapped`; one that passes it while painting is drawn without its outer shadows and named
+   by `widgets::dropped_shadows() -> Vec<Unmapped>`. K11 to K13 are
    tested at the shared part's fitted blurs (S §4: 4.2, 5.1, 10.7).
 2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
    showcase's `faded_surface` does. So Windows' edge is right as well.
@@ -350,7 +356,7 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
   `List::scrollbar_visible`, `MessageScroller::scrollbar`, the code editor through `set_scrollbar_renderer`. The bars
   round such content are placed by `widgets::ScrollBars::new(id, content)` with `.vertical(&handle)`,
   `.horizontal(&handle)`, `.focused(bool)` and `.mode(ScrollbarMode)`; any area of an application is
-  `widgets::scroll_area(id, &handle, content)`, a builder with `.axis`, `.focused`, `.mode` and `.chain(&outer)`,
+  `widgets::scroll_area(id, &handle, content)`, a builder with `.axis`, `.focused` and `.mode`,
   which is a `div` tracking the handle inside `ScrollBars` and base's `ScrollBounce`.
 - **Where a bar stands** (Qt: `layoutChildren_helper`). Where the bar does not float, `ScrollBars` gives it a strip
   beside the content, the vertical one over the whole height, a table's header included, the horizontal one below up
@@ -363,11 +369,15 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
   `CommandItem::child`.
 - **4741:** in Qt Widgets the wheel goes on to the page at an area's end, and at once where the area has nothing to
   scroll (K127). Since 1.0.0 base passes the wheel to the surrounding scroll area at an area's end (#4441), as Qt
-  does. `widgets::WheelChain::new(outer, inner, child)` listens in the capture phase before its child does. Where
-  `layout.scroll_chaining` is `Some(false)`, it stops the event where `inner` stands at its end in the event's
-  direction, so the page does not move (whether it can stop base's claim is *Open* 14). Where it is `Some(true)` it adds only what base does not do: the test first
-  checks whether base passes the wheel on at once where the area has nothing to scroll, and `WheelChain` moves `outer`
-  there only if base does not. Unstated, it is only its child, and base's chain holds. Keyboard focus moved by Tab, the
+  does. `widgets::WheelChain::new(inner, child)` listens in the capture phase, where base moves the area that takes
+  the wheel, and as base does, after its child's listeners: an area nested in an inner area at its end still scrolls,
+  and the page's listener, which comes after, never has the wheel. Where `layout.scroll_chaining` is `Some(false)`, it
+  stops the event where `inner` stands at its end in the event's direction, so the page does not move (whether it can
+  stop base's claim is *Open* 14). Where it is `Some(true)` or unstated, it is only its child, and base's chain holds:
+  base passes the wheel on at once where the area has nothing to scroll (measured:
+  `an_inner_area_with_nothing_to_scroll_passes_the_wheel_on`), so nothing moves the area round it here. The wheel over
+  a bar moves its handle and stops there only where the handle moved: at its end the page has it, as Qt's
+  `QScrollBar::wheelEvent` ignores a wheel that moved nothing. Keyboard focus moved by Tab, the
   arrows, Home/End or the page keys now scrolls every base scroll area to show the control (#4759), with no way to turn
   it off; the tests below take it into account.
 - **A faded edge** (`layout.scroll_edge_fade`, K91): component draws one nowhere but in `MessageScroller`, and there
@@ -546,8 +556,9 @@ Ends 5605, 5634, the accordion's arrow of 4718 and L169, exceptions 951, 972.
 (`accordion.rs`), from the showcase's `demo::expander`: header height as a least height that grows with the text, its
 padding (KDE D24), G1's `Mark` with `marks.arrow` at `expander.arrow`, `arrow_side`, `arrow_gap`, `content_indent`,
 the frame only where `frame_enabled` is not `Some(false)`. For an application that keeps component's `Accordion`:
-`geometry::accordion` gives a line 0 wide where `frame_enabled` is `Some(false)`, and `accordion_title` uses
-`height_rule` in place of the fixed height.
+`geometry::accordion` gives a line 0 wide where `frame_enabled` is `Some(false)`, and `accordion_title` sets the
+header's height as a least height at every text scale, with the header's stated padding (D24: the text's height and 2
+above and below, at least 20), in place of the fixed height.
 
 **Tests.** Heights at text scales 1, 1.5 and 2.25; no line under kde-breeze; the arrow's place in both directions.
 
@@ -557,13 +568,16 @@ Ends 493, 4626, 5295, L46, L48, L50.
 
 - **5295:** `WindowMaximize` and `WindowRestore` become Lucide's `square` and `copy`, both in the repository's folder,
   in `lucide_name_for_gpui_icon`. native-theme's own role table is the core's unit N6. Material is 0.8.5's.
-- **L48:** a path served by `WidgetIcons` names the size as well. `WidgetIcons::icon(name, size, cx) -> AnyElement`
-  gives our widgets the drawing the theme has for the size they draw at. component's resolver receives a path and no
+- **L48:** a path served by `WidgetIcons` names the size as well. `WidgetIcons::icon(name, size) -> WidgetIcon`, an
+  element of ours with `.text_color` and `.selected(bool)`, gives our widgets the drawing the theme has for the size
+  they draw at: looked up at the logical size and rasterized at the window's scale, and for a raster file on a scaled
+  display looked up once more at the device size. component's resolver receives a path and no
   size (`icon.rs`, `set_icon_resolver`), so the glyphs it draws itself are looked up at 16, which is right for all but
   `Size::Large`.
 - **4626, L50:** the path names a generation. `WidgetIcons::reload(cx)` loads the set again under the next one, so
-  that gpui's atlas, which keeps a drawing by path and size, draws it anew. `apply` calls it when the icon theme's
-  `index.theme` or `icon-theme.cache` has another time than at loading. Drawings of older generations stay in the
+  that gpui's atlas, which keeps a drawing by path and size, draws it anew. `apply` calls it when the core's
+  `icons::freedesktop_theme_stamp` (the times of `index.theme` and `icon-theme.cache` of the theme and of those it
+  inherits from) differs from the one taken at loading. Drawings of older generations stay in the
   atlas; the doc says so.
 - **L46:** gpui draws an `svg()` as a mask of one colour. `WidgetIcons::icon` gives an `img` for an icon of several
   colours, and our widgets take any element. component's own glyphs are loaded as masks (`IconUse::Mask`), and an icon
@@ -575,15 +589,18 @@ Ends 493, 4626, 5295, L46, L48, L50.
   `-symbolic` form where the theme has it, one colour, as KDE's own symbolic icons are; where the theme has no form of
   one colour, the answer stays empty and the report (`WidgetIcons::report()`) names it, `[toolkit]`. Never a name of
   another theme. `WidgetIcons::icon` keeps the icon of several colours, so G17's `Message` draws Breeze's own colours.
-- **493:** role icons and widget icons are loaded through the method of shared §3.4 with `IconColors::from_theme`; the
-  colours join the keys of both caches (`icons.rs`, `icons/widget.rs`). The test that holds the old colour is turned
-  round.
+- **493:** widget icons are loaded through the method of shared §3.4 with `IconColors::from_theme`, and the colours
+  join the keys of `icons/widget.rs`'s cache; `icons::themed_icon_to_image_source(r, provider, size)` does the same for
+  role icons and an application's own, beside `custom_icon_to_image_source`, which stays and cannot know the theme;
+  the showcase's cache keys by the colours. `WidgetIcon::selected` loads with `IconColors::selected()`. The busy
+  indicator takes the colours in G14, through the core's `load_icon_indicator_with_scheme`; its test is turned round
+  there.
 
 **Tests.** A theme on disk whose file changes between two frames; the served paths of one name at 16, 22 and 32; an
 icon of several colours from `WidgetIcons::icon`; Breeze's icon under a scheme of other colours; a theme on disk whose
 `dialog-error` has several colours and whose `dialog-error-symbolic` has one: the mask answer is the symbolic file, and
-without it the answer is empty and the report names it. In the showcase's capture check under kde-breeze, the Feedback
-page's four alerts draw their icons, as its heading says.
+without it the answer is empty and the report names it. The report under `breeze` and `breeze-dark` names `Info`,
+`TriangleAlert` and `CircleX`; the page's four alerts are checked in G17.
 
 ### G12. Dialog, sheet, toast, and the flat buttons inside component's widgets
 
@@ -708,7 +725,8 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
   (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134) at
   `Size::Medium`; the icon comes from the `Spinner`'s own icon set and theme; turned once
   per `period_ms` by gpui's `svg` transformation and still under reduced motion (K68); the arc where the icon theme has
-  none. `Arc` and `None`: as today. Where `states(SpinnerStrokeWidth)` or
+  none. Its frames and its icon are loaded with `IconColors::from_theme` through `load_icon_indicator_with_scheme`
+  (493). `Arc` and `None`: as today. Where `states(SpinnerStrokeWidth)` or
   `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are the crate's defaults (shared §2.1):
   component has no arc.
 - **Progress bar:** `indeterminate_stripes` `Some`: upright bands (Breeze's tile is one pixel high,
@@ -810,7 +828,9 @@ what is drawn today.
   today. component's `Alert` takes fill, line and text from its
   caller's style, but its icon is an `Icon`, drawn in one colour. It keeps `Alert`'s role; the close button is G3's
   flat one. In the showcase, the Feedback page's alert with `on_close` (GPUI Kit 1.0.0's U4) stays component's
-  `Alert` wherever `Message` takes the other alerts' place: it is the sample of component's close button.
+  `Alert` wherever `Message` takes the other alerts' place: it is the sample of component's close button. It is the
+  Success alert, whose glyph Breeze has in one colour. Test: in the capture check under kde-breeze the Feedback page's
+  four alerts draw their icons, as its heading says.
 - **Tag** (4148; K122): `geometry::tag(r)` for component's `Tag`, which applies the caller's style last (`tag.rs`):
   `tag.container` and `tag.label` at rest. `Tag` does not answer the pointer. One that does is `widgets::Tag`, on
   base's `Button` with `PartFrame::answering`, `selected` (the part at CHECKED) and `on_remove`.
@@ -978,4 +998,8 @@ already.
 14. **G6, stopping base's chain.** base claims the wheel for the area under the pointer in the capture phase through a
     global (`scroll_bounce.rs`, `claim_scroll`, `ScrollOwner`). *Trial:* does `WheelChain`'s capture listener, on the
     element around the area, run before base's claim and stop the event so the page does not move, on both engines?
-    If not, `Some(false)` cannot be honoured, and it is `[toolkit]`.
+    If not, `Some(false)` cannot be honoured, and it is `[toolkit]`. *Answered (G5 G6 review, item 4):* base moves
+    the area that takes the wheel in a capture listener laid after its children, so a listener laid after
+    `WheelChain`'s child, in the capture phase, runs after the areas inside and before the page's, on both engines
+    (`with_no_chaining_the_page_stays_at_an_inner_end`, `with_no_chaining_an_area_inside_an_inner_end_scrolls`); in
+    the bubble phase it runs after the page has moved.

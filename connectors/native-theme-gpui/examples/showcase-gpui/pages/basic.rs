@@ -22,8 +22,8 @@ use native_theme::icons::IconRole;
 
 use crate::app::Showcase;
 use crate::demo::{
-    self, ButtonKind, ButtonState, DemoButton, ExpanderArrows, ExpanderSpec, InputField,
-    SeparatorKind, SpinnerKind, StepIcons, TypeRole,
+    self, ButtonKind, ButtonState, DemoButton, ExpanderSpec, InputField, SeparatorKind,
+    SpinnerKind, StepIcons, TypeRole,
 };
 use crate::elements;
 use crate::support::{metric, value, with_gap, with_padding};
@@ -869,12 +869,6 @@ impl Showcase {
                         open: self.basic_expanded,
                         width: wide,
                         gap: widget_gap,
-                        arrows: ExpanderArrows {
-                            leading: self.sample_icon(IconName::ChevronRight),
-                            trailing: self.sample_icon(IconName::ChevronDown),
-                            leading_open: self.sample_icon(IconName::ChevronDown),
-                            trailing_open: self.sample_icon(IconName::ChevronUp),
-                        },
                     },
                     on_expander,
                 )

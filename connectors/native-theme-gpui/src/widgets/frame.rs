@@ -229,7 +229,7 @@ impl PartFrame {
     /// # Errors
     ///
     /// As [`PartFrame::new`], for any of the three.
-    pub fn told(
+    pub(crate) fn told(
         id: impl Into<ElementId>,
         parts: &FrameParts,
         look: FrameLook,
@@ -491,6 +491,9 @@ struct Look {
     shadows: Vec<ShadowLayer>,
     opacity: f32,
     motion: Option<Motion>,
+    /// The part's place in the theme model, which a shadow left out while
+    /// painting is reported at ([`dropped_shadows`]).
+    home: &'static str,
 }
 
 impl Look {
@@ -500,6 +503,9 @@ impl Look {
         } else {
             [0.0; 4]
         };
+        if !radii.iter().all(|radius| radius.is_finite()) {
+            return Err(Unmapped(home));
+        }
         let (sides, stroke) = Self::sides_of(part, radii, home)?;
         if !part.opacity.is_finite() {
             return Err(Unmapped(home));
@@ -509,7 +515,7 @@ impl Look {
         } else {
             Vec::new()
         };
-        if !shadows_fit(&shadows) {
+        if !shadows_fit(radii, &shadows) {
             return Err(Unmapped(home));
         }
         Ok(Self {
@@ -524,6 +530,7 @@ impl Look {
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::of(part.transition).ok_or(Unmapped(home))?,
+            home,
         })
     }
 
@@ -593,15 +600,24 @@ impl Look {
         let inner_radii = adjusted(radii, inward);
         let border = border_colour(&self.sides);
         let combined = border.is_some() && matches!(self.align, StrokeAlign::Inside);
-        let fill_box = if combined || matches!(self.align, StrokeAlign::Outside) {
+        let edge_filled = combined || matches!(self.align, StrokeAlign::Outside);
+        // Inside the line, the fill meets the line's inner edge as gpui
+        // draws them: the line's box and widths put on device pixels
+        // (`Window::paint_quad`, `snap_bounds`, `snap_border_widths`), so no
+        // row is left between them where the line's middle lies on a pixel's
+        // edge (the G5 G6 review's fixes, item 2).
+        let fill_box = if edge_filled {
             bounds
         } else {
-            inner
+            let scale = window.scale_factor();
+            let line_box = snapped(moved(bounds, grow), scale);
+            moved(
+                line_box,
+                widths.map(|width| width.map(|width| -snapped_stroke(width, scale))),
+            )
         };
         let under = edge_cover(
-            self.fill
-                .filter(|_| fill_box == bounds)
-                .map(|fill| fill.a * fade),
+            self.fill.filter(|_| edge_filled).map(|fill| fill.a * fade),
             border.map(|(colour, width)| (colour.a * fade, width)),
             self.align,
             window.scale_factor(),
@@ -611,6 +627,7 @@ impl Look {
             &self.shadows,
             under,
             fade,
+            self.home,
             window,
         );
         match (border, combined) {
@@ -887,20 +904,6 @@ impl RoundBox {
         self
     }
 
-    /// The box grown by `growth` on every side (shrunk where negative), its
-    /// corners grown as CSS §6.1.1 grows a shadow's, then moved by
-    /// `(dx, dy)`.
-    fn shadow(&self, growth: f32, dx: f32, dy: f32) -> Self {
-        Self {
-            left: self.left - growth + dx,
-            top: self.top - growth + dy,
-            right: self.right + growth + dx,
-            bottom: self.bottom + growth + dy,
-            radii: self.radii.map(|radius| grown_radius(radius, growth)),
-        }
-        .fitted()
-    }
-
     /// The box in device pixels of `scale`, moved by `-origin` device
     /// pixels.
     fn device(&self, scale: f32, origin: [f64; 2]) -> DeviceBox {
@@ -916,19 +919,57 @@ impl RoundBox {
     }
 }
 
-/// A corner's radius when its box grows by `growth` (shrinks where
-/// negative): CSS §6.1.1.
-fn grown_radius(radius: f32, growth: f32) -> f32 {
-    if growth <= 0.0 {
-        return (radius + growth).max(0.0);
-    }
-    let growth = if radius < growth {
-        let ratio = radius / growth;
-        growth * (1.0 + (ratio - 1.0).powi(3))
-    } else {
-        growth
+/// `bounds` as gpui puts a quad on the device pixels of `scale`, in
+/// logical pixels: each edge rounded to the nearest device pixel, a half
+/// toward zero (gpui `Window::snap_bounds`, `round_half_toward_zero`, the
+/// same in GPUI Fast).
+fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
+    let round = |logical: f32| {
+        let device = logical * scale;
+        (device.abs() - 0.5).ceil().copysign(device) / scale
     };
-    radius + growth
+    let [l, t, r, b] = sides_of(bounds).map(round);
+    from_sides(l, t, r.max(l), b.max(t))
+}
+
+/// A line's `width` as gpui puts a quad's border on the device pixels of
+/// `scale`, in logical pixels: rounded as [`snapped`] rounds an edge, at
+/// least one device pixel where the width is not 0 (gpui
+/// `Window::snap_stroke`, `round_stroke_to_device_pixel`).
+fn snapped_stroke(width: f32, scale: f32) -> f32 {
+    if width == 0.0 {
+        return 0.0;
+    }
+    let device = width.max(0.0) * scale;
+    (device - 0.5).ceil().max(1.0) / scale
+}
+
+thread_local! {
+    /// The homes of the parts whose outer shadows a frame left out while
+    /// painting, each once ([`dropped_shadows`]).
+    static DROPPED: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The parts whose outer shadows were left out while painting on this
+/// thread, each once, as [`Unmapped`] at the part's home: their mesh, at
+/// the size and scale the part was drawn at, passed the connector's budget
+/// (8 MiB, as iced's painter's), though [`PartFrame`] mapped the part. The
+/// rest of the part is drawn. Read it, for instance, after a frame, as the
+/// report of what the theme states and the window does not show.
+#[must_use]
+pub fn dropped_shadows() -> Vec<Unmapped> {
+    DROPPED.with(|dropped| dropped.borrow().iter().map(|home| Unmapped(home)).collect())
+}
+
+/// Records that the outer shadows of the part at `home` were left out.
+fn drop_shadows(home: &'static str) {
+    DROPPED.with(|dropped| {
+        if let Ok(mut dropped) = dropped.try_borrow_mut()
+            && !dropped.contains(&home)
+        {
+            dropped.push(home);
+        }
+    });
 }
 
 /// Paints `layers` (the model's list, the front one first) outside `part`,
@@ -937,22 +978,31 @@ fn grown_radius(radius: f32, growth: f32) -> f32 {
 /// offset and blurred by a Gaussian of half its `blur`. A pixel the part's
 /// edge crosses holds the shadow by the share the box leaves of it, once
 /// what the part lays over its edge, if anything, is laid over it: `under`,
-/// the alpha of its fill and its line there composited ([`mesh::mesh`]). Only the pixels within the window's content mask are
-/// computed, and a mesh past [`mesh::BOUND`] is not drawn. Inner layers
-/// are left to `Window::paint_inset_shadows`.
+/// the alpha of its fill and its line there composited ([`mesh::mesh`]).
+/// Only the pixels within the window's content mask are computed, and a
+/// mesh past [`mesh::BOUND`] is not drawn but reported at `home`
+/// ([`dropped_shadows`]). Inner layers are left to
+/// `Window::paint_inset_shadows`. The window is asked to tell the end of
+/// the frame (`Window::on_next_frame`), which the mesh cache keeps its
+/// meshes by ([`mesh::frame_watch`]).
 pub(crate) fn paint_outer_shadows(
     part: RoundBox,
     layers: &[ShadowLayer],
     under: Option<f32>,
     fade: f32,
+    home: &'static str,
     window: &mut Window,
 ) {
     if layers.iter().all(|layer| layer.inset) {
         return;
     }
+    if let Some(end) = mesh::frame_watch() {
+        window.on_next_frame(move |_, _| drop(end));
+    }
     let scale = window.scale_factor();
     let mask = window.content_mask().bounds;
     let Ok((patches, [x, y])) = outer_mesh(part, layers, under, scale, mask) else {
+        drop_shadows(home);
         return;
     };
     let logical =
@@ -984,19 +1034,20 @@ fn outer_mesh(
     under: Option<f32>,
     scale: f32,
     mask: Bounds<Pixels>,
-) -> Result<(Rc<[mesh::Patch]>, [f64; 2]), mesh::TooLarge> {
+) -> Result<(Vec<mesh::Patch>, [f64; 2]), mesh::TooLarge> {
     let s = f64::from(scale);
     let origin = [
         (f64::from(part.left) * s).floor(),
         (f64::from(part.top) * s).floor(),
     ];
+    let [ox, oy] = origin;
     let clip = [
-        f64::from(f32::from(mask.left())) * s - origin[0],
-        f64::from(f32::from(mask.top())) * s - origin[1],
-        f64::from(f32::from(mask.right())) * s - origin[0],
-        f64::from(f32::from(mask.bottom())) * s - origin[1],
+        f64::from(f32::from(mask.left())) * s - ox,
+        f64::from(f32::from(mask.top())) * s - oy,
+        f64::from(f32::from(mask.right())) * s - ox,
+        f64::from(f32::from(mask.bottom())) * s - oy,
     ];
-    let outer = outer_layers(&part, layers, scale, origin);
+    let outer = outer_layers(layers, scale);
     let under = under.map(|alpha| f64::from(alpha.clamp(0.0, 1.0)));
     Ok((
         mesh::mesh(&part.device(scale, origin), &outer, under, clip)?,
@@ -1004,46 +1055,38 @@ fn outer_mesh(
     ))
 }
 
-/// The outer layers of `layers` (the back one first) round `part`, in the
-/// device pixels of `scale` less `origin`.
-fn outer_layers(
-    part: &RoundBox,
-    layers: &[ShadowLayer],
-    scale: f32,
-    origin: [f64; 2],
-) -> Vec<MeshLayer> {
+/// The outer layers of `layers` (the back one first), in the device pixels
+/// of `scale`.
+fn outer_layers(layers: &[ShadowLayer], scale: f32) -> Vec<MeshLayer> {
+    let s = f64::from(scale);
     layers
         .iter()
         .rev()
         .filter(|layer| !layer.inset)
         .map(|layer| MeshLayer {
-            shape: part
-                .shadow(layer.spread, layer.offset_x, layer.offset_y)
-                .device(scale, origin),
-            sigma: f64::from(layer.blur.max(0.0)) / 2.0 * f64::from(scale),
+            growth: f64::from(layer.spread) * s,
+            dx: f64::from(layer.offset_x) * s,
+            dy: f64::from(layer.offset_y) * s,
+            sigma: f64::from(layer.blur.max(0.0)) / 2.0 * s,
             color: [layer.color.r, layer.color.g, layer.color.b, layer.color.a],
         })
         .collect()
 }
 
-/// Whether the outer shadows `layers` can be drawn: their numbers finite,
-/// and their mesh within [`mesh::BOUND`] at scale 1 round an empty box, as
-/// iced's painter refuses the shadows that pass its bound at every size of
-/// the box. A larger box or scale may still pass the bound where it is
-/// painted, and its shadows are then left out.
-fn shadows_fit(layers: &[ShadowLayer]) -> bool {
+/// Whether the outer shadows `layers` of a part with the corner radii
+/// `radii` can be drawn: their numbers finite, and their mesh at scale 1
+/// within the connector's budget at every size of the box ([`mesh::fits`]),
+/// as iced's painter refuses the shadows that pass its bound with the
+/// part's stated radii (iced's I13 review, item 3). A larger scale may still
+/// pass it where it is painted; the shadows are then left out and reported
+/// ([`dropped_shadows`]).
+fn shadows_fit(radii: [f32; 4], layers: &[ShadowLayer]) -> bool {
     let finite = layers.iter().all(|layer| {
         [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
             .iter()
             .all(|n| n.is_finite())
     });
-    finite
-        && mesh::fits(&outer_layers(
-            &RoundBox::new(Bounds::default(), [0.0; 4]),
-            layers,
-            1.0,
-            [0.0; 2],
-        ))
+    finite && mesh::fits(radii.map(f64::from), &outer_layers(layers, 1.0))
 }
 
 #[cfg(test)]

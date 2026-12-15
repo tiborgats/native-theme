@@ -3,8 +3,11 @@
 //! the wheel at an inner area's end, read from the painted scene.
 
 use gpui::{Hsla, MouseButton, Point, Rgba, ScrollHandle};
+use std::sync::Arc;
+
 use native_theme::{
-    Color, Direction, Paint, PartPatch, ResolvedTheme, ScrollbarRule, ThemePatch, WidgetState,
+    Color, Direction, Paint, PartPatch, ResolvedTheme, ScrollbarRule, ShadowLayer, ThemePatch,
+    WidgetState,
 };
 
 use super::*;
@@ -231,6 +234,79 @@ fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
                      beyond the device pixel its side is rounded to"
             );
         }
+    }
+}
+
+/// kde-breeze's handle at scale 1, at the scroll's start, at its share of
+/// the track and at its least length: the fill meets the line's inner edge
+/// on every side, so no row between them shows the track (the G5 G6
+/// review's fixes, item 2: a centred line on a whole pixel's edge left one).
+#[gpui::test]
+fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let want = crate::fill_of(
+        &r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW),
+        "scrollbar.thumb(UNFOCUSED_VIEW).fill",
+    );
+    assert!(
+        matches!(want, Ok(Some(_))),
+        "kde-breeze states the handle's fill"
+    );
+    let Ok(Some(want)) = want else { return };
+    for content in [CONTENT, 100.0 * CONTENT] {
+        let (cx, _) = area_window(
+            cx,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            |_| {},
+            content,
+            false,
+        );
+        cx.simulate_scale_factor_change(1.0);
+        settle(cx);
+        let thumb = bounds(cx, "native-scroll-bar-vertical-thumb");
+        let quads: Vec<_> = cx.update(|window, _| {
+            let over = thumb
+                .scale(window.scale_factor())
+                .dilate(gpui::ScaledPixels(2.0));
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    over.contains(&q.bounds.origin) && over.contains(&q.bounds.bottom_right())
+                })
+                .collect()
+        });
+        let fill = quads
+            .iter()
+            .find(|q| q.background.as_solid() == Some(want))
+            .map(|q| q.bounds);
+        let line = quads
+            .iter()
+            .find(|q| q.border_widths.top.0 > 0.0)
+            .map(|q| (q.bounds, q.border_widths));
+        assert!(
+            fill.is_some() && line.is_some(),
+            "{content}: the handle's fill and line: {quads:?}"
+        );
+        let (Some(fill), Some((line, widths))) = (fill, line) else {
+            return;
+        };
+        let inner = [
+            line.origin.x.0 + widths.left.0,
+            line.origin.y.0 + widths.top.0,
+            line.origin.x.0 + line.size.width.0 - widths.right.0,
+            line.origin.y.0 + line.size.height.0 - widths.bottom.0,
+        ];
+        let filled = [
+            fill.origin.x.0,
+            fill.origin.y.0,
+            fill.origin.x.0 + fill.size.width.0,
+            fill.origin.y.0 + fill.size.height.0,
+        ];
+        assert_eq!(
+            filled, inner,
+            "{content}: the fill {fill:?} meets the line {line:?} ({widths:?}) inside"
+        );
     }
 }
 
@@ -514,10 +590,10 @@ fn nested_window(
         ThemeContext::light(),
         move |r| r.layout.scroll_chaining = chaining,
         Box::new(move |_, _| {
-            let inner_area =
+            let inner_area = div().debug_selector(|| "inner-area".into()).child(
                 crate::widgets::scroll_area("inner", &i, div().w_full().h(px(inner_content)))
-                    .chain(&o)
-                    .h(px(INNER));
+                    .h(px(INNER)),
+            );
             div()
                 .w(px(SIDE))
                 .h(px(SIDE))
@@ -581,6 +657,131 @@ fn with_no_chaining_the_page_stays_at_an_inner_end(cx: &mut TestAppContext) {
         Pixels::ZERO,
         "stated false: the page stays"
     );
+}
+
+/// The wheel over an inner area's bar moves the area, and at its end the
+/// page, as Qt's `QScrollBar::wheelEvent` leaves a wheel that moved nothing
+/// to the page (the G5 G6 review's fixes, item 3).
+#[gpui::test]
+fn the_wheel_over_a_bar_at_its_end_moves_the_page(cx: &mut TestAppContext) {
+    let (cx, outer, inner) = nested_window(cx, None, 2. * INNER);
+    let area = bounds(cx, "inner-area");
+    let on_bar = point(area.right() - px(2.), area.top() + px(INNER / 2.));
+    notch(cx, on_bar, 30.);
+    assert_eq!(inner.offset().y, px(-30.), "the inner area moves");
+    assert_eq!(outer.offset().y, Pixels::ZERO, "the page stays");
+    notch(cx, on_bar, 200.);
+    let page = outer.offset().y;
+    notch(cx, on_bar, 30.);
+    assert_eq!(inner.offset().y, px(-INNER), "the inner area at its end");
+    assert!(outer.offset().y < page, "at its end the page moves");
+}
+
+/// Stated `false`, an area inside an inner area that stands at its end
+/// still scrolls: the chain stops the wheel after the areas inside it have
+/// had it (the G5 G6 review's fixes, item 4).
+#[gpui::test]
+fn with_no_chaining_an_area_inside_an_inner_end_scrolls(cx: &mut TestAppContext) {
+    let outer = ScrollHandle::new();
+    let inner = ScrollHandle::new();
+    let deepest = ScrollHandle::new();
+    let (o, i, d) = (outer.clone(), inner.clone(), deepest.clone());
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |r| r.layout.scroll_chaining = Some(false),
+        Box::new(move |_, _| {
+            let deepest_area =
+                crate::widgets::scroll_area("deepest", &d, div().w_full().h(px(2. * INNER)))
+                    .h(px(INNER / 2.));
+            let inner_area = crate::widgets::scroll_area(
+                "inner",
+                &i,
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .child(div().w_full().h(px(INNER)))
+                    .child(deepest_area),
+            )
+            .h(px(INNER));
+            div()
+                .w(px(SIDE))
+                .h(px(SIDE))
+                .child(crate::widgets::scroll_area(
+                    "outer",
+                    &o,
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_col()
+                        .child(inner_area)
+                        .child(div().w_full().h(px(CONTENT))),
+                ))
+                .into_any_element()
+        }),
+    );
+    settle(cx);
+    notch(cx, point(px(50.), px(INNER / 4.)), 200.);
+    assert_eq!(
+        inner.offset().y,
+        px(-INNER / 2.),
+        "the inner area at its end"
+    );
+    notch(cx, point(px(50.), px(3. * INNER / 4.)), 30.);
+    assert_eq!(deepest.offset().y, px(-30.), "the area inside it moves");
+    assert_eq!(inner.offset().y, px(-INNER / 2.), "the inner area stays");
+    assert_eq!(outer.offset().y, Pixels::ZERO, "the page stays");
+}
+
+/// Where the theme's bar maps in one state the pointer gives it but not in
+/// another (here the hovered handle's shadow is past the mesh's bound, as
+/// in `a_shadow_past_the_meshs_bound_is_unmapped`), gpui-base's bar is
+/// drawn in its place, never a bar that takes presses and draws nothing
+/// (the G5 G6 review's fixes, item 6).
+#[gpui::test]
+fn a_bar_the_theme_maps_in_some_states_only_is_gpui_bases(cx: &mut TestAppContext) {
+    let past_the_bound = |r: &mut ResolvedTheme| {
+        let shadow = ShadowLayer {
+            spread: 1e4,
+            color: RED,
+            ..ShadowLayer::default()
+        };
+        r.apply_patch(
+            &ThemePatch::new().scrollbar(
+                ScrollbarRule::new()
+                    .states(WidgetState::HOVER)
+                    .thumb(PartPatch::new().shadows(Some(Arc::from([shadow])))),
+            ),
+        );
+    };
+    let (cx, _) = area_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        past_the_bound,
+        CONTENT,
+        false,
+    );
+    assert!(
+        cx.debug_bounds("native-scroll-bar-vertical-track")
+            .is_none(),
+        "the theme's bar is not drawn"
+    );
+    let strip = Bounds::new(
+        point(px(SIDE - 30.), Pixels::ZERO),
+        gpui::size(px(30.), px(SIDE)),
+    );
+    let drawn = cx.update(|window, _| {
+        let strip = strip.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            !q.background.is_transparent()
+                && strip.contains(&q.bounds.origin)
+                && strip.contains(&q.bounds.bottom_right())
+        })
+    });
+    assert!(drawn, "gpui-base's bar is drawn at the side");
 }
 
 /// Where the inner area has nothing to scroll, base passes the wheel on at

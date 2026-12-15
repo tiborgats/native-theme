@@ -260,7 +260,7 @@ named. A sample only the gpui showcase has gets no entry in `docs/showcase-eleme
   with a fixed error message. Claims: the icon (`CircleX`, extra small) and the text in `danger`, extra small text.
   Test: on GPUI Fast the error's glyphs are painted in the theme's `danger` under kde-breeze and adwaita (glyphs are
   read there alone); on both engines the error row is laid out under the field (its element's bounds).
-- **An alert with a close button** (`GC100 alert.rs:258-268`): one alert on Feedback gets `on_close`, which hides it
+- **An alert with a close button** (`GC100 alert.rs:258-268`): the Success alert on Feedback gets `on_close`, which hides it
   until the page is opened again. Claims: a ghost, extra small button; transparent at rest, hovered `accent` (at 0.5 in
   dark mode), pressed the `button_active` token, its icon in `secondary_foreground` (`GC100 button/button.rs`, the ghost
   arms of `ButtonVariant::bg_color`, `text_color`, `hovered`, `active`). Test (quads, both engines): the button is a
@@ -275,8 +275,8 @@ named. A sample only the gpui showcase has gets no entry in `docs/showcase-eleme
   app's asset source (a test window draws no upstream icon otherwise; if it cannot take one, the report says the
   colour is held by the claim gate alone). On GPUI Fast 0.1.23 a focus moved by Ctrl+F shows no focus ring (M7); the test asserts the ring per
   engine.
-- **The alerts' heading** on Feedback ("all 4 variants with icons") stays true once G11 has fixed the three blank
-  icons under Breeze (rationale §1.6); U4 changes no icon. The alert with `on_close` stays component's `Alert`
+- **The alerts' heading** on Feedback ("all 4 variants with icons") is true again once G17's `Message` draws the
+  three icons Breeze has only in several colours, through G11's `WidgetIcons::icon` (rationale §1.6); U4 changes no icon. The alert with `on_close` stays component's `Alert`
   whatever G17 does with the page's other alerts, so that component's close button stays shown; the KDE
   specification's G17 says so.
 - **Indent guides** (`GB100 input/base/element.rs:5073-5080`; the editor style takes `border` and `muted_foreground`

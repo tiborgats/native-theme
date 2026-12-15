@@ -511,9 +511,14 @@ builders! {
     /// leaves unstated gets no border or no radius from the refinement, and
     /// the group box keeps gpui-component's own.
     group_box_content -> StyleRefinement;
-    /// For `AccordionItem::title_style` (`src/accordion.rs:229`, applied
-    /// `:326-332`): `expander.header(NONE).min_size[1]` as the title row's
-    /// height and `expander.header_label(NONE).color` as its text.
+    /// For `AccordionItem::title_style` (`accordion.rs`,
+    /// `AccordionItem::title_style`, applied after the row's own `py` and
+    /// `px` by `refine_style`): `expander.header(NONE).min_size[1]` as the
+    /// title row's least height at every text scale, the height automatic,
+    /// so the row grows with its text (KDE: the text's height and 2 above and
+    /// below, at least 20, kde.md D24); `expander.header(NONE).padding`'s
+    /// stated sides, which displace the row's own; and
+    /// `expander.header_label(NONE).color` as its text.
     ///
     /// The title's colour is carried because upstream sets `foreground` on an
     /// open item's title row one line before the refinement (`:331` → `:332`)

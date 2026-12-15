@@ -361,6 +361,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
+| `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled` |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining` |
 
 ```rust,no_run
@@ -429,7 +430,17 @@ resolver of its own sets it after `install` and asks `icons.lookup(path, cx)`
 for the paths it leaves to the handle. `icons.report()` says what is served,
 or why nothing is: `NotInstalled`, `Off`, `NoAssetSource`, `NotTold`,
 `NotServed`, or `Loaded`, which lists for each mode the names the set has no
-icon for.
+icon for, and among them those it has in several colours only.
+
+Told a theme through `apply`, the handle loads a freedesktop icon theme that
+follows the colour scheme (Breeze) in the theme's colours, as KDE's own icon
+loader does. `WidgetIcons::icon(name, size)` is an element for an
+application's own widgets: the theme's drawing for that size (looked up at the
+logical size, rasterized at the window's scale), a one-colour icon as a mask
+in its `.text_color(...)`, an icon of several colours as an image in its own
+colours, `.selected(true)` in the selection's colours. `icons.reload(cx)`
+loads the icons again; `apply` does it where the icon theme's `index.theme` or
+`icon-theme.cache` changed since they were loaded.
 
 What the handle leaves as it is:
 
@@ -440,16 +451,20 @@ What the handle leaves as it is:
   list). SF Symbols and Segoe Fluent are not served either; load them by role
   ([Role icons & custom icons](#role-icons--custom-icons)).
 - In a served set, an icon the set lacks is drawn empty, and so is one the set
-  has only in several colours, since gpui-component draws icons as one-colour
-  masks; under Lucide, `StarFill` keeps gpui-component's glyph. A freedesktop
-  icon is looked up at 16 px.
+  has only in several colours in gpui-component's own widgets, since they draw
+  icons as one-colour masks (`WidgetIcons::icon` draws it in its colours);
+  under Lucide, `StarFill` keeps gpui-component's glyph. gpui-component's
+  resolver is given a path and no size, so its widgets' freedesktop icons are
+  looked up at 16 px; `WidgetIcons::icon` looks up the size it draws at.
 - Native menus on macOS and Windows, a `gpui_kit_assets::IconName` rendered by
   itself, the Markdown task box's mark and an `Icon` built from bytes do not go
   through the resolver.
-- The handle keeps the drawings it loaded until the set changes, so an icon
-  theme's files changed while the application runs show only after another
-  set and then that one are chosen, and only where a window has not drawn
-  that icon at that size yet.
+- A reload sees the new bytes of the icon files native-theme's lookup already
+  knows: the installed themes, the themes one inherits from, their icons and
+  whether a theme follows the colour scheme are read once per process, so an
+  icon added or removed, or a changed `Inherits=` or `FollowsColorScheme`,
+  show in a new process. The drawings of earlier loads stay in gpui's atlas
+  until gpui evicts them.
 
 ## Features & backends
 
@@ -741,11 +756,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
   solid colour, and an all-gradient one is `Unmapped`.
 - **A part's outer shadows:** `widgets::PartFrame` computes them per device
-  pixel within the window's content mask, at most 8 MiB a shadow (the budget
-  of the iced connector's painter); a part whose shadow numbers are not
-  finite, or whose shadow passes that round an empty box at scale 1, is
-  `Unmapped`, and a larger part or scale that passes it is drawn without its
-  outer shadows. A pixel the part's edge crosses holds the shadow by the
+  pixel as a nine-slice (its four corners and four strips, built once for a
+  look and the box's place within a device pixel, and laid out at any size),
+  or, where the box is too small for strips, within the window's content
+  mask; at most 8 MiB a shadow, its tables and its patches (the budget of
+  the iced connector's painter), and at most 8 MiB of them kept from one
+  frame to the next. A part whose shadow numbers are not finite, or whose
+  shadow passes that round an empty box at scale 1, is `Unmapped`; a larger
+  part or scale that passes it is drawn without its outer shadows, and
+  `widgets::dropped_shadows()` names it. A pixel the part's edge crosses holds the shadow by the
   share the box leaves of it, as the fill's anti-aliasing lays the fill over
   it; GPUI puts a quad's straight edges on device pixels, so off the device
   grid such a pixel shows the fill wholly or not at all, and the two mix by
@@ -782,10 +801,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   pointer moves. Its `Tab` and `Slider` keep rings of their own that
   `Theme::focus_ring` does not switch.
 - **Expander edge:** `geometry::accordion` gives the edge's colour (and a width
-  of 0 where the stroke is stated as none) but not a stated visible width: its
-  one refinement lands on the `Accordion`, edged on every side, and on each
-  `AccordionItem`, edged at the bottom, so upstream's 1 px stands where the
-  macOS presets and `ios-13` state 0.5 px.
+  of 0 where the stroke is stated as none or `frame_enabled` is false, as
+  under `kde-breeze`) but not a stated visible width: its one refinement lands
+  on the `Accordion`, edged on every side, and on each `AccordionItem`, edged
+  at the bottom, so upstream's 1 px stands where the macOS presets and
+  `ios-13` state 0.5 px. gpui-component's `Accordion` draws its arrow, a
+  `ChevronDown` after the title, itself; `widgets::Expander` draws the theme's
+  arrow, side and frame.
 - **Match highlight:** a `Select`, `Combobox` or `Command` with
   `highlight_matches(true)` draws the match in `list_highlight_foreground`,
   which `apply` fills with the resting text colour, since the model states no

@@ -132,6 +132,15 @@ pub enum Part {
     Segment(usize),
     /// The line before the segment at this index: its start edge, no width, where none is drawn.
     SegmentLine(usize),
+    /// The item at this index of an [`Expander`], its title row and its
+    /// open content.
+    ExpanderItem(usize),
+    /// The title row of an [`Expander`]'s item at this index.
+    ExpanderHeader(usize),
+    /// The arrow of an [`Expander`]'s item at this index.
+    ExpanderArrow(usize),
+    /// The title of an [`Expander`]'s item at this index.
+    ExpanderTitle(usize),
 }
 
 /// Where a theme-drawn control reports the bounds each of its parts was
@@ -979,7 +988,7 @@ impl<'a> ThemeSource<'a> {
 mod mark;
 mod tooltip;
 
-pub use frame::{FrameLook, FrameParts, PartFrame, shadows_of, stroke_sides_of};
+pub use frame::{FrameLook, FrameParts, PartFrame, dropped_shadows, shadows_of, stroke_sides_of};
 pub use mark::Mark;
 pub use tooltip::Tooltip;
 
@@ -1008,3 +1017,12 @@ mod segmented;
 pub use segmented::{Segment, SegmentedControl};
 
 into_element!(SegmentedControl);
+
+// The expander (0.8.3 spec, the gpui part, G10).
+mod expander;
+
+pub use expander::{
+    EXPANDER_LINE_WIDTH, EXPANDER_TITLE_SIZE, Expander, ExpanderItem, ExpanderLook,
+};
+
+into_element!(Expander);
