@@ -7176,21 +7176,20 @@ fn window_with_preset_resolved<'a>(
 /// `switch.label_gap` and `switch.label(NONE).size_px`, each unlike
 /// gpui-component's own (`gap_2`, `text_sm`): the row spaces the track and
 /// the label by the stated gap, and the label is one line of the stated
-/// size, `typography.line_height_multiplier` tall.
+/// size, as tall as the line `switch.label(NONE).line_height` states.
 #[gpui::test]
 fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
     use native_theme::{
         Preset, SwitchPatch, SwitchRule, TextPatch, ThemeContext, ThemePatch, WidgetPatchMap,
     };
-    let (gap, size) = (13.0, 23.0);
+    let (gap, size, line) = (13.0, 23.0, 29.0);
     let mut r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     assert_ne!(r.switch.label_gap, Some(gap));
     r.apply_patch(
         &ThemePatch::new()
             .widget_rules(WidgetPatchMap::new().switch(SwitchPatch::new().label_gap(gap)))
-            .switch(SwitchRule::new().label(TextPatch::new().size_px(size))),
+            .switch(SwitchRule::new().label(TextPatch::new().size_px(size).line_height(line))),
     );
-    let line = r.typography.line_height_multiplier;
     let cx = window_with_preset_resolved(
         cx,
         &r,
@@ -7213,8 +7212,8 @@ fn a_switch_draws_its_stated_label_gap_and_size(cx: &mut TestAppContext) {
     // The layout rounds each box to whole device pixels.
     assert_eq!(
         label.size.height,
-        px((size * line * scale).round() / scale),
-        "one line of the size"
+        px((line * scale).round() / scale),
+        "one line, the stated line"
     );
     assert_ne!(px(size), sm, "unlike text_sm");
     assert_ne!(px(gap), default_gap, "unlike gap_2");

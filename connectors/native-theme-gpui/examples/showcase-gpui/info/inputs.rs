@@ -1150,9 +1150,17 @@ fn switch_label_font_text(font: Option<&SwitchLabelFont>) -> String {
         || "the window's slant (none stated at switch.label(NONE).style)".to_owned(),
         |style| format!("switch.label(NONE).style {style:?}"),
     );
+    let line = font.line.map_or_else(
+        || {
+            format!(
+                "typography.line_height_multiplier {} times the size (none stated at switch.label(NONE).line_height)",
+                font.line_height
+            )
+        },
+        |line| format!("switch.label(NONE).line_height {}", length_text(line)),
+    );
     format!(
-        "{family}, {size}, {weight}, {style}, one line typography.line_height_multiplier {} tall (native-theme-gpui/widgets/switch.rs, SwitchLabelFont::of; gpui-component/switch.rs, Switch::render)",
-        font.line_height
+        "{family}, {size}, {weight}, {style}, one line tall, {line} (native-theme-gpui/widgets/switch.rs, SwitchLabelFont::of; gpui-component/switch.rs, Switch::render)"
     )
 }
 

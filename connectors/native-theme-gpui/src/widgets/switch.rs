@@ -497,9 +497,9 @@ impl SwitchLook {
 /// where `switch.label(NONE)` states it, else gpui-component's own (spec
 /// §10, rule 0): its switch's label sets no family, weight or slant, so
 /// the window's stand, and is `input_text_size(Size::Medium)`, `text_sm`
-/// (gpui-component 0.10.0 switch.rs, `Switch::render`). One line
-/// `typography.line_height_multiplier` tall, as the theme-drawn checkbox's
-/// label.
+/// (gpui-component 0.10.0 switch.rs, `Switch::render`). One line tall, as
+/// the theme-drawn checkbox's label: the line `switch.label(NONE)` states,
+/// else `typography.line_height_multiplier` times the size.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SwitchLabelFont {
@@ -511,8 +511,11 @@ pub struct SwitchLabelFont {
     pub weight: Option<gpui::FontWeight>,
     /// `switch.label(NONE).style`, where stated.
     pub style: Option<gpui::FontStyle>,
-    /// `typography.line_height_multiplier`, a multiple of the size.
+    /// `typography.line_height_multiplier`, a multiple of the size, where
+    /// [`line`](Self::line) is `None`.
     pub line_height: f32,
+    /// `switch.label(NONE).line_height`, in logical pixels, where stated.
+    pub line: Option<Pixels>,
 }
 
 impl SwitchLabelFont {
@@ -558,12 +561,16 @@ impl SwitchLabelFont {
             weight: has(TextStated::WEIGHT).then(|| gpui::FontWeight(f32::from(text.weight))),
             style,
             line_height,
+            line: crate::mapping::stated_line(text).map(px),
         })
     }
 
     /// The text of a label in this font, one line tall.
     fn text(&self) -> gpui::Div {
-        let text = div().line_height(gpui::relative(self.line_height));
+        let text = match self.line {
+            Some(line) => div().line_height(line),
+            None => div().line_height(gpui::relative(self.line_height)),
+        };
         let mut text = match self.size {
             Some(size) => text.text_size(size),
             None => text.text_sm(),
@@ -1021,6 +1028,21 @@ mod tests {
         r
     }
 
+    /// The label is one line tall at the line the theme states for it, in
+    /// logical pixels, as the other theme-drawn labels: kde-breeze states
+    /// its text lines.
+    #[test]
+    fn a_switch_label_takes_its_stated_line() -> Mapped<()> {
+        use native_theme::WidgetState;
+        let r = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+        let label = r.switch.label(WidgetState::NONE);
+        let stated = crate::mapping::stated_line(&label);
+        assert!(stated.is_some(), "kde-breeze states the label's line");
+        assert_eq!(SwitchLabelFont::of(&r)?.line, stated.map(px));
+        Ok(())
+    }
+
     /// Where the theme states no label, its colour is gpui-component's own:
     /// the window's text, disabled `muted_foreground`; no font property is
     /// taken. Every bundled preset states its switch label (M2.FS4), so the
@@ -1043,7 +1065,7 @@ mod tests {
             (font.family, font.size, font.weight, font.style),
             (None, None, None, None)
         );
-        assert_eq!(font.line_height, 1.25);
+        assert_eq!((font.line_height, font.line), (1.25, None));
         // ios-13 states its label, so its switch reads it at the switch's own homes.
         let r = unlabelled(&ThemePatch::new());
         for (checked, disabled, home) in [
