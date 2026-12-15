@@ -68,8 +68,10 @@ native-theme-showcase-support = { path = "../../tools/showcase-support" }
 eframe = "0.38.0"
 # The OS readers, so the showcase, install_tests.rs and every test build read
 # the OS theme without the `native` feature named; `ThemeWatcher` and the
-# showcase's watcher still need this crate's own `watch` feature.
-native-theme = { workspace = true, features = ["native", "watch", "toml"] }
+# showcase's watcher still need this crate's own `watch` feature. The private
+# `__reader-cases` gives `tests/every_theme_maps.rs` the readers' test data
+# (`native_theme::reader_cases`, 0.8.3 spec §7); it is a test's alone.
+native-theme = { workspace = true, features = ["native", "watch", "toml", "__reader-cases"] }
 # The showcase's palette is every widget egui_extras offers (§10.4): `svg` for
 # the icons, `datepicker` for `DatePickerButton`. Not `syntect`: without it
 # `code_view_ui` highlights with egui_extras's own fallback.
