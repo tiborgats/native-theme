@@ -3692,6 +3692,78 @@ fn a_badge_is_a_pill_in_its_kind_s_colours() {
     }
 }
 
+/// Kirigami's readability override (controls/Badge.qml at kirigami v6.33.0; colorutils.cpp
+/// `brightnessForColor`): where the fill and the theme's text are both light or both dark, the
+/// badge's text starts from black on a light fill, white on a dark one, before it moves 0.17
+/// towards the fill. A user scheme of light text on a light window.
+#[test]
+fn a_badge_on_a_fill_as_light_as_its_text_starts_from_black() {
+    let window = hex(0xf0f0f0);
+    let text = hex(0xd8d8d8);
+    let theme = light_with(unlike_breeze_with(window, text));
+    for kind in STATUS_KINDS {
+        let query = StatusQuery::from(kind);
+        let mut c = LIGHT;
+        lay_system_over(&mut c, &unlike_breeze_colors(window, text));
+        let fill = tint_stored(
+            window.to_srgb8(),
+            status_color(&c, kind).to_srgb8(),
+            f64::from(STATUS_FILL_ALPHA),
+        )
+        .map(|channel| f32::from(channel) / f32::from(u16::MAX));
+        let want = kirigami_lerp([0.0, 0.0, 0.0, 1.0], fill, BADGE_TEXT_BALANCE).map(eight_bit);
+        assert_eq!(Some(theme.badge.label(query).color), want, "{kind:?}");
+        assert_ne!(
+            Some(theme.badge.label(query).color),
+            kirigami_lerp(rgba(text), fill, BADGE_TEXT_BALANCE).map(eight_bit),
+            "{kind:?}"
+        );
+    }
+    // A dark text on the same window keeps the theme's text.
+    let dark = hex(0x303030);
+    let theme = light_with(unlike_breeze_with(window, dark));
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze_colors(window, dark));
+    let kind = StatusKind::Information;
+    let fill = tint_stored(
+        window.to_srgb8(),
+        status_color(&c, kind).to_srgb8(),
+        f64::from(STATUS_FILL_ALPHA),
+    )
+    .map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    assert_eq!(
+        Some(theme.badge.label(StatusQuery::from(kind)).color),
+        kirigami_lerp(rgba(dark), fill, BADGE_TEXT_BALANCE).map(eight_bit)
+    );
+}
+
+/// [`unlike_breeze`] with the Window set's background `window` and text `text`.
+fn unlike_breeze_colors(window: Color, text: Color) -> OsColors {
+    let mut os = unlike_breeze();
+    if let Some(surfaces) = os.surfaces.as_mut() {
+        surfaces.window = Some(SurfaceColors::new(
+            Some(window),
+            Some(text),
+            None,
+            None,
+            None,
+        ));
+    }
+    os
+}
+
+/// [`unlike_breeze_colors`] as a light system's.
+fn unlike_breeze_with(window: Color, text: Color) -> SystemOverrides {
+    SystemOverrides {
+        color_schemes: vec![(
+            (Scheme::Light, Contrast::Normal),
+            unlike_breeze_colors(window, text),
+        )],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    }
+}
+
 /// KUrlNavigator: the text field's frame filled with AlternateBase, at least 100 wide and 32 high;
 /// its parts 5 from their ends, nothing at rest, the flat button's hovered look under the pointer,
 /// with the focus or the menu open; their text the Text role, the last part bold; the arrow's room

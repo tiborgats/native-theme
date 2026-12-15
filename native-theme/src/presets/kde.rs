@@ -7963,16 +7963,35 @@ fn badge(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> B
 /// [`BADGE_TEXT_BALANCE`] towards Kirigami's `backgroundColor`, `ColorUtils.tintWithAlpha(window,
 /// status, 0.2)`, as `QColor` holds it, in 16 bits, never rounded to 8 (controls/Badge.qml,
 /// colorutils.cpp `tintWithAlpha` and `linearInterpolation` at kirigami v6.33.0; kde-more.md K123,
-/// whose eight measured colours it gives). The badge's own fill is drawn in 8 bits
+/// whose eight measured colours it gives). Where the fill and `text` are both light or both dark
+/// ([`kirigami_is_light`]), the text starts from black on a light fill and white on a dark one, as
+/// Badge.qml overrides the theme's text for readability. The badge's own fill is drawn in 8 bits
 /// ([`status_fill`]).
 fn badge_text(text: Color, window: Color, status: Color) -> Option<Color> {
-    let fill = tint_stored(
+    let stored = tint_stored(
         window.to_srgb8(),
         status.to_srgb8(),
         f64::from(STATUS_FILL_ALPHA),
-    )
-    .map(|channel| f32::from(channel) / f32::from(u16::MAX));
-    kirigami_lerp(rgba(text), fill, BADGE_TEXT_BALANCE).map(eight_bit)
+    );
+    let fill = stored.map(|channel| f32::from(channel) / f32::from(u16::MAX));
+    let fill_is_light = kirigami_is_light(stored.map(to_8bit));
+    let start = if fill_is_light != kirigami_is_light(text.to_srgb8()) {
+        rgba(text)
+    } else if fill_is_light {
+        [0.0, 0.0, 0.0, 1.0]
+    } else {
+        [1.0, 1.0, 1.0, 1.0]
+    };
+    kirigami_lerp(start, fill, BADGE_TEXT_BALANCE).map(eight_bit)
+}
+
+/// Whether Kirigami counts the colour of the 8-bit channels `[r, g, b, _]` as light:
+/// `ColorUtils::brightnessForColor`, its BT.601 luma `(0.299 r + 0.587 g + 0.114 b) / 255` above
+/// 0.5, in double precision on `QColor`'s `red()`, `green()` and `blue()` (colorutils.cpp at
+/// kirigami v6.33.0).
+fn kirigami_is_light([r, g, b, _]: [u8; 4]) -> bool {
+    let luma = (0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b)) / 255.0;
+    luma > 0.5
 }
 
 /// kio's `KUrlNavigator`: the bar is the text field's frame ([`field_frame`]), hovered as a whole,
