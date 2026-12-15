@@ -665,7 +665,9 @@ pub(crate) fn macos_cases() -> Vec<(
 }
 
 /// The theme of a reader's snapshot: its preset (or `pinned`) with its context and settings, as
-/// `Theme::from_system` makes it.
+/// `Theme::from_system` makes it, but for one diagnostic: where a preset is pinned,
+/// `Theme::from_system_with_preset` puts the pinned preset's OS-version diagnostic in place of the
+/// reader's, and this keeps the reader's. The resolved values are the same.
 #[cfg(any(
     feature = "__reader-cases",
     all(

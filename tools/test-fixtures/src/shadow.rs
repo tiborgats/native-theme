@@ -23,9 +23,14 @@
 //! compute ([`Place::Edge`]).
 //!
 //! The integral along the rows is exact (the Gaussian's integrals through
-//! `erfc`); the rows of a rounded corner are summed by Gauss–Legendre
-//! quadrature, within 1e-6 of the exact value in this module's tests, far
-//! below one step of 255.
+//! `erfc`), cut off where the Gaussian's share is below 1.3e-12; the rows of
+//! a rounded corner are summed by Gauss–Legendre quadrature, in pieces of
+//! half a standard deviation held between 1/16 and 1/2 of a pixel. Against
+//! the midpoint rule's reference, as measured: about 5e-8 at a blur of 0.3
+//! and more and at no blur, under about 1.5e-6 from a blur of 0.04 to 0.3,
+//! far below one step of 255. Below a blur of about 0.04 (a standard
+//! deviation of 0.02) the pieces no longer resolve the Gaussian: 5.9e-4 at a
+//! blur of 0.002.
 //!
 //! ```
 //! use native_theme_test_fixtures::shadow::{Layer, Place, RoundedBox, Shadow};
@@ -170,7 +175,8 @@ impl Shadow {
             bottom: part.y + part.height,
             radii: part.radii,
         }
-        .fitted();
+        .fitted()
+        .checked("x + width, y + height or radii")?;
         let layers = layers
             .iter()
             .map(|layer| {
@@ -192,7 +198,10 @@ impl Shadow {
                     layer.spread
                 };
                 Ok(Cast {
-                    shape: part.grown(growth).moved(layer.offset_x, layer.offset_y),
+                    shape: part
+                        .grown(growth)
+                        .moved(layer.offset_x, layer.offset_y)
+                        .checked("spread or offsets")?,
                     sigma: layer.blur / 2.0,
                     color: layer.color,
                     inset: layer.inset,
@@ -296,6 +305,29 @@ impl Shape {
     /// Whether the shape holds no area.
     fn is_empty(&self) -> bool {
         self.width() <= 0.0 || self.height() <= 0.0
+    }
+
+    /// The shape, where its edges, its width, its height and its radii's
+    /// squares are finite: the numbers the formula computes with.
+    fn checked(self, field: &'static str) -> Result<Self, ShadowError> {
+        let numbers = [
+            self.left,
+            self.top,
+            self.right,
+            self.bottom,
+            self.width(),
+            self.height(),
+        ];
+        let squares = self.radii.map(|radius| radius * radius);
+        if numbers
+            .iter()
+            .chain(&squares)
+            .all(|value| value.is_finite())
+        {
+            Ok(self)
+        } else {
+            Err(ShadowError::NotFinite(field))
+        }
     }
 
     /// The shape with its radii scaled to fit it: CSS's §4.5.
@@ -583,19 +615,25 @@ fn normal_pdf(z: f64) -> f64 {
 }
 
 /// `∫ Φ(t / σ) dt` from minus infinity to `z`: `σ·(zΦ(z) + φ(z))` with
-/// `z` over `σ`; without a blur, the ramp `max(z, 0)`.
+/// `z` over `σ`; without a blur, or with one so small that `z / σ` is not
+/// finite, the ramp `max(z, 0)`, its limit.
 fn ramp(sigma: f64, z: f64) -> f64 {
-    if sigma <= 0.0 {
+    let scaled = z / sigma;
+    if sigma <= 0.0 || !scaled.is_finite() {
         return z.max(0.0);
     }
-    let z = z / sigma;
-    sigma * (z * normal_cdf(z) + normal_pdf(z))
+    sigma * (scaled * normal_cdf(scaled) + normal_pdf(scaled))
 }
 
 /// The mean over the pixel centred on `c` (from `c − ½` to `c + ½`) of the
 /// Gaussian's share of the span from `a` to `b`; without a blur, the length
-/// of the span inside the pixel.
+/// of the span inside the pixel. The span is first cut to the blur's reach
+/// of the pixel, which changes the share by less than 1.3e-12 and keeps the
+/// differences of the ramps small where the span is far larger than the
+/// pixel.
 fn pixel_share(sigma: f64, c: f64, a: f64, b: f64) -> f64 {
+    let reach = 0.5 + REACH * sigma;
+    let (a, b) = (a.max(c - reach), b.min(c + reach));
     if b <= a {
         return 0.0;
     }
@@ -1022,5 +1060,115 @@ mod tests {
             ),
             Some(ShadowError::OutOfRange("color"))
         );
+    }
+
+    /// The blur is twice the standard deviation: under a straight edge with
+    /// a blur of 2 (sigma 1), the pixel just below holds
+    /// `∫₀¹ Φ(−t) dt = φ(0) + Φ(−1) − φ(1)`, 0.3156268; with sigma equal to
+    /// the blur it would hold 0.4022914.
+    #[test]
+    fn the_standard_deviation_is_half_the_blur() -> TestResult {
+        let part = RoundedBox {
+            x: 0.0,
+            y: 0.0,
+            width: 100.0,
+            height: 100.0,
+            radii: [0.0; 4],
+        };
+        let layer = Layer {
+            offset_x: 0.0,
+            offset_y: 0.0,
+            blur: 2.0,
+            spread: 0.0,
+            color: [0.0, 0.0, 0.0, 1.0],
+            inset: false,
+        };
+        let alphas = Shadow::new(part, &[layer])?
+            .alphas(50, 100)
+            .ok_or("the pixel below the box is on its edge")?;
+        let [alpha] = alphas.as_slice() else {
+            return Err("not one layer's alpha".into());
+        };
+        let expected = normal_pdf(0.0) + normal_cdf(-1.0) - normal_pdf(1.0);
+        assert!((expected - 0.315_626_8).abs() < 1e-7, "{expected}");
+        assert!(
+            (alpha - expected).abs() < 1e-9,
+            "{alpha} against {expected}"
+        );
+        Ok(())
+    }
+
+    /// Finite numbers whose sums are not, or a blur so small that dividing
+    /// by it overflows, are refused or computed as their limit, never NaN;
+    /// a spread far larger than the pixels covers them wholly.
+    #[test]
+    fn extreme_numbers_give_a_value_or_an_error() -> TestResult {
+        let part = RoundedBox {
+            x: 0.0,
+            y: 0.0,
+            width: 10.0,
+            height: 10.0,
+            radii: [0.0; 4],
+        };
+        let layer = Layer {
+            offset_x: 0.0,
+            offset_y: 0.0,
+            blur: 1e-310,
+            spread: 0.0,
+            color: [0.0, 0.0, 0.0, 1.0],
+            inset: false,
+        };
+        // The pixel below the box: no blur's share reaches it.
+        assert_eq!(Shadow::new(part, &[layer])?.alphas(5, 10), Some(vec![0.0]));
+        assert_eq!(
+            Shadow::new(
+                RoundedBox {
+                    x: 1e308,
+                    width: 1e308,
+                    ..part
+                },
+                &[layer]
+            )
+            .err(),
+            Some(ShadowError::NotFinite("x + width, y + height or radii"))
+        );
+        assert_eq!(
+            Shadow::new(
+                RoundedBox {
+                    width: 1e200,
+                    height: 1e200,
+                    radii: [1e200; 4],
+                    ..part
+                },
+                &[layer]
+            )
+            .err(),
+            Some(ShadowError::NotFinite("x + width, y + height or radii"))
+        );
+        let wide = Layer {
+            blur: 1.0,
+            spread: 1e300,
+            ..layer
+        };
+        let alphas = Shadow::new(part, &[wide])?
+            .alphas(5, 10)
+            .ok_or("the pixel below the box is on its edge")?;
+        assert_eq!(alphas.len(), 1);
+        assert!(
+            alphas.iter().all(|alpha| (alpha - 1.0).abs() < 1e-11),
+            "{alphas:?}"
+        );
+        assert_eq!(
+            Shadow::new(
+                part,
+                &[Layer {
+                    spread: f64::MAX,
+                    ..layer
+                }]
+            )
+            .err(),
+            Some(ShadowError::NotFinite("spread or offsets"))
+        );
+        Ok(())
     }
 }
