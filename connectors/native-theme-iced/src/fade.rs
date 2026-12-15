@@ -366,7 +366,8 @@ mod tests {
     /// (1/3, 1) and (2/3, 1), which is ease-out cubic 1 − (1 − t)³
     /// exactly, its `x` linear; a critically damped spring of mass 1,
     /// stiffness 100 and damping 20 over 400 ms, 1 − (1 + 10s) e^(−10s) at
-    /// s seconds, 1 at the end, where the run ends.
+    /// s seconds, read in real seconds and never stretched, and 1 from
+    /// `duration_ms` on, where every run ends.
     #[test]
     fn each_timing_at_five_points() {
         let duration = Duration::from_millis(400);
@@ -476,6 +477,51 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    /// A spring runs in real seconds from its own mass, stiffness and
+    /// damping, never stretched to the duration, and stands at 1 from
+    /// `duration_ms` on, where the run ends (the theme states as
+    /// `duration_ms` the time its platform ends the spring, libadwaita's
+    /// `estimated-duration`). Mass 1, stiffness 100, damping 20 is
+    /// 1 − (1 + 10s) e^(−10s) at s seconds: 0.26424 at 100 ms, 0.59399 at
+    /// 200 ms, 0.99197 at 689 ms.
+    #[test]
+    fn a_spring_ends_at_its_duration() {
+        let critical = Timing::Spring {
+            mass: 1.0,
+            stiffness: 100.0,
+            damping: 20.0,
+        };
+        let start = Instant::now();
+        let mut fade = Fade::new(0.0_f32, start);
+        fade.go(1.0, Some(motion(690, critical)), start);
+        for (at, want) in [(100, 0.26424), (200, 0.59399), (689, 0.99197)] {
+            let got = fade.look(start + ms(at));
+            assert!(
+                (got - want).abs() < 1e-4,
+                "at {at} ms: {got}, expected {want}"
+            );
+            assert!(fade.is_running(start + ms(at)));
+        }
+        assert_eq!(fade.look(start + ms(690)), 1.0);
+        assert!(!fade.is_running(start + ms(690)));
+
+        let mut short = Fade::new(0.0_f32, start);
+        short.go(1.0, Some(motion(400, critical)), start);
+        assert!((short.look(start + ms(100)) - 0.26424).abs() < 1e-4);
+        assert_eq!(short.look(start + ms(400)), 1.0);
+        assert!(!short.is_running(start + ms(400)));
+
+        let undamped = Timing::Spring {
+            mass: 1.0,
+            stiffness: 100.0,
+            damping: 0.0,
+        };
+        let mut endless = Fade::new(0.0_f32, start);
+        endless.go(1.0, Some(motion(300, undamped)), start);
+        assert!(!endless.is_running(start + ms(300)));
+        assert_eq!(endless.look(start + ms(300)), 1.0);
     }
 
     /// A hover that turns back half-way runs back from where it stands, at
