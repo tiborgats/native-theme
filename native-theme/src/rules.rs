@@ -510,13 +510,6 @@ impl<M> RuleSelector<M> {
     }
 
     /// This selector, limited to `position`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "called by the builders of presets with grouped controls (plan, M1)"
-        )
-    )]
     pub(crate) fn position(mut self, position: GroupPosition) -> Self {
         self.position = Some(position);
         self
