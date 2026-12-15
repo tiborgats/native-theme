@@ -727,7 +727,7 @@ const KDE_FIXTURES: [&str; 7] = [
     feature = "kde",
     any(feature = "__reader-cases", test)
 ))]
-fn kde_fixtures() -> std::path::PathBuf {
+pub(crate) fn kde_fixtures() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/kde")
 }
 
@@ -738,7 +738,9 @@ fn kde_fixtures() -> std::path::PathBuf {
     feature = "kde",
     any(feature = "__reader-cases", test)
 ))]
-fn kde_themes(dir: &std::path::Path) -> crate::Result<Vec<(String, crate::preset::Theme)>> {
+pub(crate) fn kde_themes(
+    dir: &std::path::Path,
+) -> crate::Result<Vec<(String, crate::preset::Theme)>> {
     KDE_FIXTURES
         .iter()
         .map(|name| {

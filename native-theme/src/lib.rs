@@ -180,6 +180,8 @@ mod style;
 #[cfg(feature = "toml")]
 mod theme_file;
 mod typography;
+#[cfg(all(test, feature = "toml"))]
+mod value_findings;
 mod widgets;
 mod window;
 
