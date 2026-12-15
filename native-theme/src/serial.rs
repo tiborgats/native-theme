@@ -1272,11 +1272,11 @@ ruled_widget! {
     MenuBarWidget { origin, item_gap; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
-        icon_text_gap, icon_size, icon_room;
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow
     }
     SidebarWidget {
-        origin, item_gap, width;
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room;
         container, item, item_label, item_icon, section_header
     }
     ToolbarWidget {
@@ -1284,11 +1284,11 @@ ruled_widget! {
         bar, button, button_label, button_icon, separator
     }
     ComboBoxWidget {
-        origin, arrow_area_width, disabled_opacity, row_padding, max_rows;
-        field, label, list, item, chevron, edit_chevron
+        origin, arrow_area_width, disabled_opacity, row_padding, max_rows, swatch;
+        field, label, list, item, item_label, chevron, edit_chevron
     }
     SegmentedControlWidget {
-        origin, separator_width, disabled_opacity, segment_gap;
+        origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square;
         track, segment, label, separator
     }
     ExpanderWidget {

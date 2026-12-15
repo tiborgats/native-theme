@@ -1611,6 +1611,8 @@
     "icon_text_gap": null,
     "icon_size": null,
     "icon_room": null,
+    "sort_arrow_gap": null,
+    "header_align": null,
     "container": {
       "base": {
         "fill": "#1e1e1e",
@@ -1746,6 +1748,9 @@
     "origin": "native",
     "item_gap": null,
     "width": null,
+    "icon_inset": null,
+    "icon_text_gap": null,
+    "icon_room": null,
     "container": {
       "base": {
         "fill": "#383838",
@@ -2029,6 +2034,7 @@
     "disabled_opacity": 1.0,
     "row_padding": null,
     "max_rows": null,
+    "swatch": null,
     "field": {
       "base": {
         "fill": "#ffffff14",
@@ -2116,6 +2122,9 @@
     "item": {
       "base": {}
     },
+    "item_label": {
+      "base": {}
+    },
     "chevron": {
       "base": {
         "size": 17.0
@@ -2130,6 +2139,7 @@
     "separator_width": 1.0,
     "disabled_opacity": 1.0,
     "segment_gap": null,
+    "segment_at_least_square": null,
     "track": {
       "base": {
         "fill": "#03cb06",

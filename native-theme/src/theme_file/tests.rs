@@ -15,7 +15,7 @@ use crate::query::{
 };
 use crate::roles::StatusKind;
 use crate::style::{DecorationKind, FocusIndicator, FocusKind, FontWidth, TextDecoration};
-use crate::widgets::{MenuSection, ProgressStripes, SpinnerKind};
+use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -760,6 +760,8 @@ icon_inset = 3.0
 icon_text_gap = 9.0
 icon_size = 20.0
 icon_room = 4.0
+sort_arrow_gap = 6.0
+header_align = "start"
 
 [[widgets.list.rules]]
 states = ["hover"]
@@ -767,6 +769,9 @@ sort_arrow.color = "#0000ff"
 
 [widgets.sidebar]
 width = 200.0
+icon_inset = 3.0
+icon_text_gap = 8.0
+icon_room = 3.0
 
 [widgets.toolbar]
 button_takes_focus = true
@@ -774,6 +779,7 @@ button_takes_focus = true
 [widgets.combo_box]
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
+swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0 }
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
@@ -781,9 +787,11 @@ list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
 [[widgets.combo_box.rules]]
 states = ["hover"]
 item.fill = "#00ff00"
+item_label.color = "#0000ff"
 
 [widgets.segmented_control]
 segment_gap = -2.0
+segment_at_least_square = false
 
 [widgets.tooltip]
 glides = true
@@ -916,7 +924,16 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.icon_size, Some(20.0));
     assert_eq!(resolved.list.icon_room, Some(4.0));
     assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
+    assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
+    assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
+    assert_eq!(resolved.sidebar.icon_text_gap, Some(8.0));
+    assert_eq!(resolved.sidebar.icon_room, Some(3.0));
+    assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
+    assert_eq!(
+        resolved.combo_box.swatch,
+        Some(ColorSwatch::new(Edges::new(1.0, -2.0, 1.0, 0.0), 4.0, 1.0))
+    );
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
         resolved.combo_box.row_padding,
@@ -931,6 +948,14 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Edges::new(-1.0, 0.0, -1.0, 0.0)
     );
     assert_eq!(resolved.segmented_control.segment_gap, Some(-2.0));
+    assert_eq!(
+        resolved.segmented_control.segment_at_least_square,
+        Some(false)
+    );
+    assert_eq!(
+        resolved.combo_box.item_label(WidgetState::HOVER).color,
+        BLUE
+    );
     assert_eq!(resolved.tooltip.glides, Some(true));
     assert_eq!(resolved.spinner.kind, Some(SpinnerKind::Arc));
     assert_eq!(resolved.spinner.room, Some(2.0));
@@ -1019,11 +1044,18 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.icon_text_gap);
     differs_from_base!(list.icon_size);
     differs_from_base!(list.icon_room);
+    differs_from_base!(list.sort_arrow_gap);
     differs_from_base!(sidebar.width);
+    differs_from_base!(sidebar.icon_inset);
+    differs_from_base!(sidebar.icon_text_gap);
+    differs_from_base!(sidebar.icon_room);
+    differs_from_base!(list.header_align);
+    differs_from_base!(combo_box.swatch);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(combo_box.row_padding);
     differs_from_base!(combo_box.max_rows);
     differs_from_base!(segmented_control.segment_gap);
+    differs_from_base!(segmented_control.segment_at_least_square);
     differs_from_base!(tooltip.glides);
     differs_from_base!(spinner.kind);
     differs_from_base!(spinner.room);
@@ -1094,6 +1126,18 @@ fn the_new_keys_are_checked() -> TestResult {
             "line 2, column 18",
         ),
         ("[widgets.sidebar]\nwidth = -1.0", "widgets.sidebar.width"),
+        (
+            "[widgets.sidebar]\nicon_inset = -1.0",
+            "widgets.sidebar.icon_inset",
+        ),
+        (
+            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = nan, bottom = 0.0, left = 0.0 }, row_inset = 3.0, radius = 2.0 }",
+            "widgets.combo_box.swatch.field_inset.right",
+        ),
+        (
+            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }, row_inset = -3.0, radius = 2.0 }",
+            "widgets.combo_box.swatch.row_inset",
+        ),
         (
             "[marks]\nmixed = { boxes = [[0.0, 0.0, -0.5, 0.1]], corner_radius = 0.0 }",
             "marks.mixed.boxes[0][2]",

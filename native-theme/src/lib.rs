@@ -328,9 +328,9 @@ pub use query::{
 #[doc(hidden)]
 pub use reader::cases::reader_cases;
 pub use reader::{
-    DiagnosticEntry, KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect,
-    KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides,
-    SystemOverrides, SystemSnapshot, WindowsAccentRamp,
+    DiagnosticEntry, FaceLineMetrics, KdeColorEffect, KdeColorEffects, KdeContrastEffect,
+    KdeIntensityEffect, KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors,
+    OsSurfaceOverrides, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
 };
 pub use required::RequiredValue;
 pub use roles::{
@@ -354,7 +354,7 @@ pub use widgets::{
     RadioWidget, ResolvedTheme, ScrollbarParts, ScrollbarWidget, TooltipWidget, WidgetOrigin,
 };
 pub use widgets::{
-    CardParts, CardWidget, ComboBoxParts, ComboBoxWidget, DialogWidget, ExpanderParts,
+    CardParts, CardWidget, ColorSwatch, ComboBoxParts, ComboBoxWidget, DialogWidget, ExpanderParts,
     ExpanderWidget, PopoverWidget, SegmentedControlParts, SegmentedControlWidget, SwitchParts,
     SwitchWidget,
 };

@@ -716,10 +716,16 @@ pub struct OsFont {
     /// the width of the face a font string's style name names, with
     /// `system-fonts`; no other reader reports one.
     pub width: Option<FontWidth>,
+    /// The line metrics of the face the font is drawn in: the KDE reader
+    /// reports them with `system-fonts`, from the face the system font
+    /// database finds for the family, weight and style, as Qt takes them;
+    /// `None` from every other reader and where the face cannot be read. The
+    /// KDE preset lays a line of text by them; where `None`, by its own face's.
+    pub line_metrics: Option<FaceLineMetrics>,
 }
 
 impl OsFont {
-    /// A system font of these fields.
+    /// A system font of these fields, without line metrics.
     #[must_use]
     pub fn new(
         family: Option<Arc<str>>,
@@ -734,6 +740,42 @@ impl OsFont {
             weight,
             style,
             width,
+            line_metrics: None,
+        }
+    }
+
+    /// This font with the line metrics `line_metrics`.
+    #[must_use]
+    pub fn with_line_metrics(mut self, line_metrics: FaceLineMetrics) -> Self {
+        self.line_metrics = Some(line_metrics);
+        self
+    }
+}
+
+/// A face's vertical metrics in font units, as Qt takes them to lay a line
+/// of text: the `hhea` table's ascender and descender, replaced by the OS/2
+/// table's typo values where its `fsSelection` has `USE_TYPO_METRICS` and by
+/// its win values where it has not (`QFontEngine::processHheaTable`,
+/// `processOS2Table` at qtbase v6.12.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct FaceLineMetrics {
+    /// The face's units per em, `head`'s `unitsPerEm`.
+    pub units_per_em: u16,
+    /// The ascent above the baseline, in font units.
+    pub ascent: i32,
+    /// The descent below the baseline, in font units, positive below it.
+    pub descent: i32,
+}
+
+impl FaceLineMetrics {
+    /// The line metrics of these fields.
+    #[must_use]
+    pub const fn new(units_per_em: u16, ascent: i32, descent: i32) -> Self {
+        Self {
+            units_per_em,
+            ascent,
+            descent,
         }
     }
 }

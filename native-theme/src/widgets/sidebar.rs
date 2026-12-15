@@ -19,6 +19,18 @@ pub struct SidebarWidget {
     /// The sidebar's width, in logical pixels; `None` where no source states
     /// it.
     pub width: Option<f32>,
+    /// An item's leading icon from the item's side, counted as the item's
+    /// padding is, in logical pixels; `None` where no source states it (the
+    /// icon stands at the item's padding).
+    pub icon_inset: Option<f32>,
+    /// The space between an item's leading icon and its text, in logical
+    /// pixels; `None` where no source states it.
+    pub icon_text_gap: Option<f32>,
+    /// The height a leading icon adds to its item, in logical pixels: the
+    /// content of an item with an icon is as high as the larger of the text's
+    /// line and the icon, plus this, and the item's padding comes on top;
+    /// `None` where no source states it (the larger of the two alone).
+    pub icon_room: Option<f32>,
     pub(crate) container: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -57,6 +69,9 @@ impl SidebarWidget {
             origin,
             item_gap,
             width: None,
+            icon_inset: None,
+            icon_text_gap: None,
+            icon_room: None,
             container,
             item,
             item_label,

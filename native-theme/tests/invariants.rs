@@ -48,10 +48,19 @@ const MIN_CONTRAST: f32 = 3.0;
 const ACCENT: Color = Color::rgb(0.2, 0.4, 0.8);
 
 /// Path segments of the numbers that may be negative: offsets and spreads,
-/// and the gap between segments (KDE spec §2, "Negative ones").
-const SIGNED: &[&str] = &["offset", "spread", "letter_spacing", "angle", "segment_gap"];
+/// the gap between segments and a colour swatch's field inset (KDE spec §2,
+/// "Negative ones").
+const SIGNED: &[&str] = &[
+    "offset",
+    "spread",
+    "letter_spacing",
+    "angle",
+    "segment_gap",
+    "field_inset",
+];
 
-/// The parts whose padding may be negative (KDE spec §2, "Negative ones").
+/// The parts whose padding and margin may be negative (KDE spec §2,
+/// "Negative ones").
 const SIGNED_PADDING: &[&str] = &["combo_box.list."];
 
 /// One leaf of a theme's serialized form.
@@ -381,7 +390,7 @@ fn leaf_violations(theme: &ResolvedTheme) -> Result<Vec<String>, WalkError> {
             Leaf::Number(n) => {
                 let signed = segments(&path).any(|s| SIGNED.iter().any(|w| s.contains(w)))
                     || (SIGNED_PADDING.iter().any(|p| path.starts_with(p))
-                        && segments(&path).any(|s| s == "padding"));
+                        && segments(&path).any(|s| s == "padding" || s == "margin"));
                 let opacity = segments(&path).any(|s| s.contains("opacity") || s == "alpha");
                 if !n.is_finite() {
                     found.push(format!("{path}: {n} is not finite"));
