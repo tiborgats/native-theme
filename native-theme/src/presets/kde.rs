@@ -3988,11 +3988,16 @@ fn stated_surface(surface: SurfaceColors) -> Option<SurfaceColors> {
 /// (breezedecoration.cpp `Decoration::recalculateBorders` at breeze v6.8.4);
 /// and where the selection changes colour, the unfocused selection is the
 /// Window set as read tinted by the Selection background as read, then
-/// taken through the effects, its text against the tinted background.
+/// taken through the effects, its text against the tinted background. A
+/// palette's `border` (`palette_border`), which states the five lines a
+/// derivation would mix from the window's colours, passes through the
+/// effects as a decoration of the Window set and is not derived again (S
+/// §3.2).
 fn lay_inactive_effects_over(
     c: &mut SchemeColors,
     effects: &KdeStateEffects,
     title_bar_from_wm: bool,
+    palette_border: Option<Color>,
 ) {
     let raw = *c;
     let (background, foreground, decoration) = (
@@ -4063,6 +4068,18 @@ fn lay_inactive_effects_over(
         ..Settings::in_force(c)
     };
     derive_enabled(c, &in_force, Recompute::WhereEveryInputIsLaid);
+    if let Some(border) = palette_border {
+        let border = inactive(border, window, decoration);
+        for slot in [
+            &mut c.window_border,
+            &mut c.tab_frame,
+            &mut c.tooltip_frame,
+            &mut c.title_bar_frame,
+            &mut c.title_bar_inactive_frame,
+        ] {
+            *slot = border;
+        }
+    }
     if raw.change_selection_color {
         let tinted = kde_selection_inactive(
             rgba(raw.window_background),
@@ -4893,7 +4910,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             .and_then(|e| e.inactive)
             .filter(|e| e.enabled);
         if let Some(effects) = inactive.filter(|_| !ctx.window_active) {
-            lay_inactive_effects_over(&mut scheme_colors, &effects, os.kde_title_bars_from_wm);
+            lay_inactive_effects_over(
+                &mut scheme_colors,
+                &effects,
+                os.kde_title_bars_from_wm,
+                palette.map(|p| p.border),
+            );
         }
     }
     let c = &scheme_colors;

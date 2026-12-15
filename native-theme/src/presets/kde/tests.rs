@@ -4732,7 +4732,7 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
     // set tinted by the Selection background, then taken through the effects, and the Disabled
     // group is the scheme's as read.
     let mut background = c;
-    lay_inactive_effects_over(&mut background, &INACTIVE_EFFECTS, false);
+    lay_inactive_effects_over(&mut background, &INACTIVE_EFFECTS, false, None);
     for (name, got, want) in [
         (
             "selection_unfocused_background",
@@ -4785,8 +4785,8 @@ fn the_legacy_title_bar_takes_no_inactive_effect() {
     let mut c = LIGHT;
     lay_system_over(&mut c, &unlike_breeze());
     let [mut legacy, mut header] = [c, c];
-    lay_inactive_effects_over(&mut legacy, &INACTIVE_EFFECTS, true);
-    lay_inactive_effects_over(&mut header, &INACTIVE_EFFECTS, false);
+    lay_inactive_effects_over(&mut legacy, &INACTIVE_EFFECTS, true, None);
+    lay_inactive_effects_over(&mut header, &INACTIVE_EFFECTS, false, None);
     assert_eq!(
         legacy.title_bar_inactive_background,
         c.title_bar_inactive_background
@@ -4800,6 +4800,52 @@ fn the_legacy_title_bar_takes_no_inactive_effect() {
         c.title_bar_inactive_background
     );
     assert_eq!(legacy.window_background, header.window_background);
+}
+
+/// A palette's border passes through a background window's effects as a decoration of the Window
+/// set, against the palette's window colour, and is not derived again from the dimmed window
+/// colours: the five lines it states are that one colour (S §3.2).
+#[test]
+fn a_palette_s_border_passes_through_a_background_window_s_effects() {
+    let resolve = |window_active: bool| {
+        let mut os = unlike_breeze();
+        os.kde_effects = os.kde_effects.map(|e| {
+            KdeColorEffects::new(Some(INACTIVE_EFFECTS), e.disabled, e.change_selection_color)
+        });
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+                scheme: Some(Scheme::Light),
+                ..SystemOverrides::default()
+            })
+            .with_palette(distinct_palette())
+            .resolve(&ThemeContext::light().with_window_active(window_active))
+    };
+    let p = distinct_palette();
+    assert_eq!(resolve(true).colors.window.border, Some(p.border));
+    let effected = eight_bit(kde_effects(
+        rgba(p.border),
+        rgba(p.window_bg),
+        KdeGroup::Inactive,
+        KdeRoleKind::Decoration,
+        &INACTIVE_EFFECTS,
+    ));
+    assert_ne!(effected, p.border);
+    assert_eq!(resolve(false).colors.window.border, Some(effected));
+
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    lay_layer_3_over(&mut c, Some(&p), None);
+    lay_inactive_effects_over(&mut c, &INACTIVE_EFFECTS, false, Some(p.border));
+    for (name, line) in [
+        ("window_border", c.window_border),
+        ("tab_frame", c.tab_frame),
+        ("tooltip_frame", c.tooltip_frame),
+        ("title_bar_frame", c.title_bar_frame),
+        ("title_bar_inactive_frame", c.title_bar_inactive_frame),
+    ] {
+        assert_eq!(line, effected, "{name}");
+    }
 }
 
 /// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,
@@ -5075,7 +5121,7 @@ fn a_background_window_takes_the_inactive_effects() {
         KdeRoleKind::Decoration,
     );
     let mut laid = c;
-    lay_inactive_effects_over(&mut laid, &effects, false);
+    lay_inactive_effects_over(&mut laid, &effects, false, None);
     for (name, got, own, set_bg, kind) in [
         (
             "view",

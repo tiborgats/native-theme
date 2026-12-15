@@ -333,7 +333,12 @@ contrast, each with its amount), and a theme resolved with `window_active: false
 colour set before anything is derived from it, in the order KColorScheme applies them. Where the
 group is off, as in Breeze's own schemes, nothing changes. The inactive title bar takes the effects too: KWin
 reads it as the Header set in the inactive state, and KColorScheme applies them to a set read from its
-`[Inactive]` subgroup as well (kwin decorationpalette.cpp at v6.8.4, kcolorscheme.cpp at v6.33.0). The arithmetic is the one the disabled
+`[Inactive]` subgroup as well (kwin decorationpalette.cpp at v6.8.4, kcolorscheme.cpp at v6.33.0). A palette's values
+pass through the effects as every other colour of the window does, and no derivation replaces a value the palette
+states: its `border`, which states the five lines Breeze would mix from the window's colours (the window's, the tab's,
+the tooltip's and both title bars' frames), is one colour taken through the effects as a decoration of the Window set,
+against the palette's window colour, not those mixes made again from the dimmed colours (decided 2026-12-15, review of
+N9). The arithmetic is the one the disabled
 effects use already; no code is taken from KColorScheme (its licence).
 
 ### 3.3 Other reader and detection errors
