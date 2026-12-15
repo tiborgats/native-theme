@@ -2660,6 +2660,8 @@
     "ascending_arrow_up": true,
     "icon_inset": 6.0,
     "icon_text_gap": 7.0,
+    "icon_size": 16.0,
+    "icon_room": 2.0,
     "container": {
       "base": {
         "fill": "#141618",
@@ -3030,6 +3032,9 @@
       "base": {
         "fill": "#eff0f133"
       }
+    },
+    "sort_arrow": {
+      "base": {}
     }
   },
   "sidebar": {

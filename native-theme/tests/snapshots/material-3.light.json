@@ -1654,6 +1654,8 @@
     "ascending_arrow_up": null,
     "icon_inset": null,
     "icon_text_gap": null,
+    "icon_size": null,
+    "icon_room": null,
     "container": {
       "base": {
         "fill": "#fef7ff",
@@ -1769,6 +1771,9 @@
       }
     },
     "header_separator": {
+      "base": {}
+    },
+    "sort_arrow": {
       "base": {}
     }
   },

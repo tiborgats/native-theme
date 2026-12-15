@@ -2231,6 +2231,15 @@ const LIST_ICON_INSET: f32 = 6.0;
 // 2026-12-15: 7 framed, 6 unframed)
 const LIST_ICON_TEXT_GAP: f32 = 7.0;
 
+/// The room a row's leading icon adds to its height.
+// `list.icon_room`: kde-more.md K154: for an icon at the side QCommonStyle's size hint is the
+// larger of the line and the icon plus 2 ("Prevent icons from overlapping": the icon's box is as
+// high as the row there, so the 2 always apply), then Breeze's margins and padding: 26 with a 16
+// px icon at the default font, a text-only row 24 (qcommonstyle.cpp
+// `QCommonStyle::sizeFromContents`, `CT_ItemViewItem`, at qtbase v6.12.1; breezestyle.cpp
+// `itemViewItemSizeFromContents` at breeze v6.8.4; computed, not measured)
+const LIST_ICON_ROOM: f32 = 2.0;
+
 /// A table cell's content inset above and below: Breeze's item margins
 /// doubled, with no item padding.
 // `list.row` in a table: kde-more.md K152: the padding above and below; a `QTableView` cell is its
@@ -5033,7 +5042,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         checkbox: checkbox(c, &colors, &typography, &layout, motion),
         radio: radio(c, &colors, &typography, &layout, motion),
         scrollbar: scrollbar(c, ctx.direction, motion),
-        list: list(c, &colors, &typography, &layout, motion),
+        list: list(
+            c,
+            &colors,
+            &typography,
+            &layout,
+            icon_size(|s| s.small, ICON_SMALL),
+            motion,
+        ),
         tab: tab(c, &colors, &typography, motion),
         menu: menu(
             c,
@@ -6081,12 +6097,16 @@ fn radio(
 /// the bottom edge and Breeze's margins round the label (kde.md B22). 0.7.2
 /// states no row or header height ("sizes to content"). A table shows its
 /// grid, no list stripes its rows by default, and the sort arrow points up
-/// for an ascending sort (kde-more.md K75, K76, K47).
+/// for an ascending sort (kde-more.md K75, K76, K47); a row's icon is
+/// `icon_size`, the small icon size, and makes its row 2 higher (K153, K154).
+/// The sort arrow's own look is not stated: K47's colour was read, not
+/// measured.
 fn list(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    icon_size: f32,
     motion: Motion,
 ) -> ListWidget {
     // `list.background_color`: platform-facts.md (§2.15), `[Colors:View]` BackgroundNormal;
@@ -6306,6 +6326,12 @@ fn list(
     list.ascending_arrow_up = Some(true);
     list.icon_inset = Some(LIST_ICON_INSET);
     list.icon_text_gap = Some(LIST_ICON_TEXT_GAP);
+    // `list.icon_size`: kde-more.md K153: the view's `iconSize`, else `PM_SmallIconSize`, the icon
+    // theme's small size (kde.md R8), 16 (qabstractitemview.cpp
+    // `QAbstractItemView::initViewItemOption` at qtbase v6.12.1; breezestyle.cpp `pixelMetric`,
+    // `PM_SmallIconSize` from the parent style, at breeze v6.8.4)
+    list.icon_size = Some(icon_size);
+    list.icon_room = Some(LIST_ICON_ROOM);
     list
 }
 

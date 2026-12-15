@@ -3635,14 +3635,18 @@ fn a_menu_s_section_arrow_column_and_label_inset_are_breeze_s() {
 }
 
 /// kde-more.md K152 to K154: in the default framed view a row's icon stands 1 before a text-only
-/// row's text and 7 before its own text; a table's cell has the padding (2, 6) and rows of 30; a
-/// list's rows keep theirs.
+/// row's text and 7 before its own text, is the small icon size 16 and makes its row 2 higher; a
+/// table's cell has the padding (2, 6) and rows of 30; a list's rows keep theirs. The sort arrow's
+/// own look is unstated (K47 not measured).
 #[test]
 fn a_list_row_s_icon_and_a_table_s_cells_are_breeze_s() {
     for theme in both_schemes() {
         let list = &theme.list;
         assert_eq!(list.icon_inset, Some(6.0));
         assert_eq!(list.icon_text_gap, Some(7.0));
+        assert_eq!(list.icon_size, Some(16.0));
+        assert_eq!(list.icon_room, Some(2.0));
+        assert!(list.sort_arrow(ListQuery::default()).stated.is_empty());
         let plain = list.row(ListQuery::default());
         assert_eq!(list.icon_inset.map(|i| i + 1.0), Some(plain.padding.left));
         let table = list.row(ListQuery::from(ListVariant::Table));

@@ -755,6 +755,12 @@ alternate_rows = true
 ascending_arrow_up = false
 icon_inset = 3.0
 icon_text_gap = 9.0
+icon_size = 20.0
+icon_room = 4.0
+
+[[widgets.list.rules]]
+states = ["hover"]
+sort_arrow.color = "#0000ff"
 
 [widgets.sidebar]
 width = 200.0
@@ -902,6 +908,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.ascending_arrow_up, Some(false));
     assert_eq!(resolved.list.icon_inset, Some(3.0));
     assert_eq!(resolved.list.icon_text_gap, Some(9.0));
+    assert_eq!(resolved.list.icon_size, Some(20.0));
+    assert_eq!(resolved.list.icon_room, Some(4.0));
+    assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
     assert_eq!(resolved.sidebar.width, Some(200.0));
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
@@ -998,6 +1007,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(list.ascending_arrow_up);
     differs_from_base!(list.icon_inset);
     differs_from_base!(list.icon_text_gap);
+    differs_from_base!(list.icon_size);
+    differs_from_base!(list.icon_room);
     differs_from_base!(sidebar.width);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(combo_box.row_padding);

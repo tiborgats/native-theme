@@ -1055,8 +1055,8 @@ fn spacing_scale_scales_the_title_padding_and_not_the_arrow_room() {
     assert_eq!(theme.breadcrumb.arrow_room, Some(room));
 }
 
-/// `spacing_scale` scales a list row's icon inset and icon-to-text gap, as it scales the row's
-/// padding.
+/// `spacing_scale` scales a list row's icon inset, icon-to-text gap and the room the icon adds, as
+/// it scales the row's padding, and not the icon's size.
 #[test]
 fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     let base = breeze();
@@ -1066,6 +1066,9 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     };
     assert_eq!(theme.list.icon_inset, Some(inset * SCALE));
     assert_eq!(theme.list.icon_text_gap, Some(gap * SCALE));
+    assert_eq!(base.list.icon_room, Some(2.0));
+    assert_eq!(theme.list.icon_room, Some(2.0 * SCALE));
+    assert_eq!(theme.list.icon_size, base.list.icon_size);
 }
 
 /// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's

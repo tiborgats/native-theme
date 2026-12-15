@@ -1200,6 +1200,7 @@ widget_patch! {
             header: PartPatch,
             header_label: TextPatch,
             header_separator: PartPatch,
+            sort_arrow: IconPatch,
         }
         set { grid_color: Color => color }
         opt {
@@ -1208,6 +1209,8 @@ widget_patch! {
             ascending_arrow_up: bool => none,
             icon_inset: f32 => size,
             icon_text_gap: f32 => size,
+            icon_size: f32 => size,
+            icon_room: f32 => size,
         }
     }
 }
@@ -2156,6 +2159,7 @@ impl Rescale {
         self.optional_gap(&mut theme.message.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_inset);
         self.optional_gap(&mut theme.list.icon_text_gap);
+        self.optional_gap(&mut theme.list.icon_room);
         self.optional_padding(&mut theme.dialog.header_padding);
         self.optional_padding(&mut theme.dialog.footer_padding);
         self.optional_padding(&mut theme.group_box.title_padding);
