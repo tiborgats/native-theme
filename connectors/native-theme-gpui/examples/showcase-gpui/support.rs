@@ -522,7 +522,7 @@ pub(crate) trait NativeStyled: Styled + Sized {
     /// `layout.border_width` — 0.5 px on macOS and iOS, 1 px
     /// elsewhere. It clips a child that paints its own background to the
     /// edge: on GPUI Fast to the rounded inside (gpui-fast 0.1.15
-    /// `src/fast/rounded_clip.rs:68-104`), on gpui-pre to the box's rectangle
+    /// `src/fast/rounded_clip.rs:68-104`), on official GPUI to the box's rectangle
     /// (gpui-pre 0.3.12 `src/window.rs:2453-2461`, `ContentMask`), where such a
     /// child's square corner shows past the rounded ones.
     ///
@@ -552,7 +552,7 @@ pub(crate) fn demo_border_width(cx: &App) -> Pixels {
 /// The connector returns decoded icons (`ImageSource::Render`), which is what
 /// keeps an animated icon from blinking through its first pass; each one takes
 /// a tile in the window's sprite atlas from the first frame that draws it.
-/// Since gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees an image's tiles once
+/// On official GPUI 0.3.0 and GPUI Fast 0.1.23 gpui frees an image's tiles once
 /// its last handle is dropped and no frame paints it (`src/window.rs`,
 /// `WindowImageAtlasCache`); where a handle is kept, `App::drop_image` frees
 /// them: at once where no frame paints the image, else once frames stop

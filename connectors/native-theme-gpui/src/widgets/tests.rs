@@ -1834,7 +1834,7 @@ fn the_selected_tab_curves_out_at_its_feet(cx: &mut TestAppContext) {
     );
 }
 
-/// On gpui-pre, whose `scene_quads` is the scene in paint order: every quad
+/// On official GPUI, whose `scene_quads` is the scene in paint order: every quad
 /// of a tab, its indicator's included, comes before the flares' first.
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]

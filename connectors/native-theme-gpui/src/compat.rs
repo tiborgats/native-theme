@@ -43,7 +43,7 @@ const REQUIRED: &[&str] = &["gpui", "gpui-base", "gpui-component", "gpui-kit"];
 const RUST_VERSION: &str = "rust-version";
 
 /// The feature that moves the crate to another GPUI core rather than adding
-/// to it, which docs.rs must leave off: the documentation is gpui-pre's.
+/// to it, which docs.rs must leave off: the documentation is official GPUI's.
 const BACKEND_SWITCH: &str = "gpui-fast";
 
 /// What this crate requires, by the key the README's table names each floor

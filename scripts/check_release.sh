@@ -806,7 +806,7 @@ declare -A CACHE_INPUTS=(
     ["clippy (native-theme, Linux features)"]="@rust:native-theme"
     ["clippy (native-theme-gpui, native, watch)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-gpui, gpui-fast, native, watch)"]="@rust:native-theme-gpui"
-    ["clippy (native-theme-gpui, gpui-pre alone)"]="@rust:native-theme-gpui"
+    ["clippy (native-theme-gpui, official GPUI alone)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-iced, iced_aw, watch, native)"]="@rust:native-theme-iced"
     ["clippy (native-theme-iced, the showcase's required features)"]="@rust:native-theme-iced"
     ["clippy (native-theme-egui, all features)"]="@rust:native-theme-egui"
@@ -1166,11 +1166,11 @@ done
 # features leave off, with `native` and `watch` as in the loop.
 run_check "clippy (native-theme-gpui, gpui-fast, native, watch)" \
     cargo clippy -p native-theme-gpui --all-targets --features gpui-fast,native,watch -- -D warnings
-# The gpui connector with no feature but its engine, `gpui-pre`, its showcase
-# included: the showcase builds without `widgets` and the bundled icon sets
-# (gpui-component's own widgets, and the connector's separator line drawn by
-# the showcase), and only this run compiles that code.
-run_check "clippy (native-theme-gpui, gpui-pre alone)" \
+# The gpui connector with no feature but its engine, official GPUI (the feature
+# `gpui-pre`), its showcase included: the showcase builds without `widgets` and
+# the bundled icon sets (gpui-component's own widgets, and the connector's
+# separator line drawn by the showcase), and only this run compiles that code.
+run_check "clippy (native-theme-gpui, official GPUI alone)" \
     cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre -- -D warnings
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1322,8 +1322,9 @@ else
 fi
 # The loop above runs the gpui connector with its default features, which
 # include `svg-rasterize`; its tests for the SVG path without rasterization only
-# compile without it, so they run with no feature but the engine, `gpui-pre`.
-run_tests "test (native-theme-gpui, gpui-pre alone)" \
+# compile without it, so they run with no feature but the engine, official
+# GPUI (the feature `gpui-pre`).
+run_tests "test (native-theme-gpui, official GPUI alone)" \
     cargo_tests -p native-theme-gpui --lib --no-default-features --features gpui-pre
 # The gpui connector on GPUI Fast, with `native` and `watch` as above: a
 # second GPUI core and platform layer to build, so the per-commit subset

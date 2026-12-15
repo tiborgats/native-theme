@@ -6,7 +6,7 @@
 //! view nothing changed for from what it drew in the last frame, copying
 //! its prepaint and paint (gpui-fast 0.1.15 src/fast/retained.rs:745-832,
 //! `reuse_retained_prepaint`; src/fast/splice.rs:749-919, `splice_prepaint`,
-//! for a view drawn around views built again), and gpui-pre does the same
+//! for a view drawn around views built again), and official GPUI does the same
 //! for a cached view (src/view.rs:552-568). A target inside such a view
 //! records nothing in that frame, yet it is drawn, at the bounds it was
 //! drawn at: a view is drawn from the last frame only where it is laid out

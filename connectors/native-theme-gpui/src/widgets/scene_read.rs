@@ -4,7 +4,7 @@
 //! (`examples/showcase-gpui/tests.rs`), each including it with `#[path]`,
 //! so a change to how a frame is read is made once.
 //!
-//! On gpui-pre the scene's primitives are `painted_quads()` and
+//! On official GPUI the scene's primitives are `painted_quads()` and
 //! `painted_underlines()`. On GPUI Fast `painted_quads()` (gpui-fast 0.1.15
 //! src/window.rs:3139) reads the scene's own quads only, and since 0.1.10
 //! what a rounded overflow clip holds is painted into a clip-group
@@ -29,7 +29,7 @@ use std::collections::{HashMap, HashSet};
 
 /// Every quad the window's last frame painted, on either core (module
 /// docs), each split quad rebuilt from its pieces ([`rebuild_quads`]). On
-/// gpui-pre the order is paint order, a rebuilt quad at its last piece's
+/// official GPUI the order is paint order, a rebuilt quad at its last piece's
 /// place; on GPUI Fast it is not paint order.
 pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
     #[cfg(feature = "gpui-fast")]
@@ -105,7 +105,7 @@ pub(super) fn scene_glyphs(
 }
 
 /// Every shadow the window's last frame painted, read as [`scene_quads`]
-/// reads the quads. GPUI Fast only: gpui-pre gives a test no read of its
+/// reads the quads. GPUI Fast only: official GPUI gives a test no read of its
 /// scene's shadows (gpui-pre 0.3.12 src/window.rs has `painted_quads` and
 /// `painted_underlines` alone).
 #[cfg(feature = "gpui-fast")]
@@ -175,7 +175,7 @@ pub(super) fn rebuild_quads(quads: &[gpui::Quad]) -> Vec<gpui::Quad> {
 /// filled one painted over it, or a top edge and a bottom edge painted
 /// apart) are read as one quad: the draw order does not tell them apart,
 /// since on either core the pieces of one quad can carry different orders
-/// (on gpui-pre each takes its own; on GPUI Fast a chart's hover halo was
+/// (on official GPUI each takes its own; on GPUI Fast a chart's hover halo was
 /// read with its five pieces at two orders). A quad whose fill is its opaque
 /// border colour and whose border has fewer than four sides is read with
 /// its interior as a strip: the same pixels, but its widths are not

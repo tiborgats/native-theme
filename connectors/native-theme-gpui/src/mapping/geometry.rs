@@ -482,7 +482,7 @@ builders! {
     /// corners depends on the core. GPUI Fast clips the children of a rounded
     /// box that clips both axes to its curved padding edge (gpui-fast 0.1.15
     /// `src/fast/rounded_clip.rs:68-104`), so a row's square fill is cut at
-    /// the curve. gpui-pre clips them to the frame's rectangle (gpui-pre
+    /// the curve. Official GPUI clips them to the frame's rectangle (gpui-pre
     /// 0.3.12 `src/window.rs:2453-2461`, `ContentMask`: "only rectangular
     /// content masks are supported"), so a square fill at a corner shows past
     /// the curve there. The application rounds a fill that meets the frame by

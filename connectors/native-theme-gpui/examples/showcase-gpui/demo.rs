@@ -3294,7 +3294,7 @@ pub(crate) fn splitter_reserve(cx: &App) -> Option<Pixels> {
 /// by `HANDLE_PADDING` each side, absolutely placed `HANDLE_PADDING` left of
 /// the boundary (gpui-base 0.9.1 resizable/resize_handle.rs:283, :298,
 /// :340-346). gpui lays boxes out border-box (taffy 0.15.1 style/mod.rs:882;
-/// gpui-pre's taffy.rs never sets it), so taffy's clamp of an absolute box's
+/// official GPUI's taffy.rs never sets it), so taffy's clamp of an absolute box's
 /// min size to its padding (compute/oof.rs:515-516) does not bite: 9px over 8.
 ///
 /// `handles` names the group's handles in order, as `(id, between)`. The
@@ -3658,7 +3658,7 @@ pub(crate) fn about(
                     div().debug_selector(|| OVERLAY_ABOUT_TEXT.into()).child(
                         DialogDescription::new()
                             .refine_style(&description_style)
-                            .child("The gpui-component, gpui-base and gpui-pre versions it requires, and those it was verified against, are in")
+                            .child("The gpui-component, gpui-base and gpui versions it requires, and those it was verified against, are in")
                             .child(link),
                     ),
                 )
@@ -7021,7 +7021,7 @@ impl ListRow {
     /// `geometry::list`'s frame, as the egui and iced Basic lists round
     /// theirs. GPUI Fast clips the frame's children to its curved padding
     /// edge (gpui-fast 0.1.15 src/fast/rounded_clip.rs:68-104), so a square
-    /// fill would be cut at the curve; gpui-pre clips them to its rectangle
+    /// fill would be cut at the curve; official GPUI clips them to its rectangle
     /// (gpui-pre 0.3.12 src/window.rs:2453-2461, ContentMask), so a square
     /// fill would show past the curve there. The List does not tell a row
     /// where its view is scrolled to, so a row cut by the view's edge
@@ -12991,7 +12991,7 @@ pub(crate) fn files_table(
     // top ones and the last row's bottom ones, as the egui and iced Basic
     // tables round theirs. GPUI Fast clips the frame's children to its curved
     // padding edge (gpui-fast 0.1.15 src/fast/rounded_clip.rs:68-104), so a
-    // square fill would be cut at the curve; gpui-pre clips them to its
+    // square fill would be cut at the curve; official GPUI clips them to its
     // rectangle (gpui-pre 0.3.12 src/window.rs:2453-2461, ContentMask), so a
     // square fill would show past the curve there.
     let inner = look.inner;

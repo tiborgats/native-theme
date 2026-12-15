@@ -3,9 +3,9 @@ name: Dependency canary
 # Nightly answer to "do the crates still build and test on the newest
 # dependency set?", on a throwaway lockfile that is never committed.
 #
-# gpui-pre publishes a snapshot of Zed's GPUI every week and the gpui-kit
-# crates follow. The connector's caret requirements let every consumer's
-# `cargo update` pick those up, so a breaking snapshot reaches applications
+# Official GPUI (`gpui`), GPUI Fast and the gpui-kit crates publish new
+# releases. The connector's caret requirements let every consumer's
+# `cargo update` pick those up, so a breaking release reaches applications
 # before it reaches this repository's committed Cargo.lock. This job runs
 # the same `cargo update` a consumer would, then CI's clippy, test and doc
 # commands on the result. A failure here means "the published crates no

@@ -9978,7 +9978,7 @@ fn the_markdown_sample_holds_a_task_list() {
 
 /// The Markdown's checked task box is painted in the colour its Widget Info
 /// claims, link (gpui-base text/node.rs, the task item's box): a square
-/// quad, within the one device pixel gpui-pre may move each of its edges
+/// quad, within the one device pixel gpui may move each of its edges
 /// by when it puts it on the pixel grid.
 #[gpui::test]
 fn the_checked_task_box_is_painted_in_its_claim(cx: &mut TestAppContext) {
@@ -10145,7 +10145,7 @@ fn the_layout_page_draws_the_folder_tab_bar(cx: &mut TestAppContext) {
 /// The Layout page shows a `GridLayout` that reports itself, its cards laid
 /// out as GRID_LAYOUT_ITEMS places them: the first two side by side a gap
 /// apart, the theme's spacing_tokens().md, and the third below both, as wide
-/// as the two. gpui-pre puts each element's outer edges on the device-pixel
+/// as the two. Official GPUI puts each element's outer edges on the device-pixel
 /// grid after layout (gpui-pre 0.3.12 src/taffy.rs:381-387), so an edge is
 /// compared within one device pixel.
 #[gpui::test]
@@ -21033,11 +21033,11 @@ fn twice(
 /// src/fast/retained.rs, `reuse_retained_prepaint`), runs none of the
 /// nested view's code: its target records nothing. It is still drawn, so
 /// it stays hovered and chosen over the larger target around it, and
-/// listed. On gpui-pre the frame builds both views, and the test holds as
-/// well. The render counts show which frames the test drew: the host built
-/// in the notified frame on both cores, the hosted view drawn from the last
-/// frame on GPUI Fast through the settle after it, and built again on
-/// gpui-pre.
+/// listed. On official GPUI the frame builds both views, and the test holds
+/// as well. The render counts show which frames the test drew: the host
+/// built in the notified frame on both cores, the hosted view drawn from the
+/// last frame on GPUI Fast through the settle after it, and built again on
+/// official GPUI.
 ///
 /// The hover and the settle come first, and a frame `draw` draws after
 /// them: in it GPUI Fast builds again a view whose hover changed, and one
@@ -21067,7 +21067,7 @@ fn a_reused_views_target_is_hovered_and_listed_after_a_partial_frame(cx: &mut Te
     } else {
         assert!(
             hosted_renders.get() > hosted_before,
-            "gpui-pre drew the hosted view from the last frame, so the frame is no full one"
+            "official GPUI drew the hosted view from the last frame, so the frame is no full one"
         );
     }
     settle(cx);
@@ -21156,7 +21156,7 @@ fn a_target_a_partial_frame_no_longer_draws_is_gone(cx: &mut TestAppContext) {
 /// not win over the larger target the pointer is still on, which the
 /// pointer never left, so no hover event comes between. On GPUI Fast the
 /// frame that takes it away builds the host only, which records nothing
-/// itself, and draws the sibling from the last frame; on gpui-pre the
+/// itself, and draws the sibling from the last frame; on official GPUI the
 /// sibling records in it, which already prunes the hover. A full frame,
 /// the test's own `window.refresh()` before `draw`, follows the first
 /// settle: after a frame `draw` alone draws there, GPUI Fast builds the
@@ -22377,7 +22377,7 @@ fn every_listed_leaf_has_a_route() {
 
 /// The Basic table's header and last row and the List's first and last rows
 /// round their own fills by the frame's inner radius where they meet the
-/// frame (demo::files_table, demo::ListRow), on either core: gpui-pre clips a
+/// frame (demo::files_table, demo::ListRow), on either core: official GPUI clips a
 /// rounded frame's children to a rectangle (gpui-pre 0.3.12
 /// src/window.rs:2453-2461, ContentMask), GPUI Fast to its curved inner edge
 /// (gpui-fast 0.1.15 src/fast/rounded_clip.rs:68-104), and a fill rounded

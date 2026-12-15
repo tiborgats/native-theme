@@ -604,7 +604,7 @@ if let Some(source) = icon.and_then(|data| to_image_source(&data, None, Some(phy
 # }
 ```
 
-> Since gpui-pre 0.3.16 and GPUI Fast 0.1.22, gpui frees an image's
+> On official GPUI 0.3.0 and GPUI Fast 0.1.23, gpui frees an image's
 > sprite-atlas tiles once its last handle is dropped and no frame paints it.
 > Where a rasterized `ImageSource::Render` handle is kept (e.g. one replaced on
 > an icon-theme switch but still held), `App::drop_image` frees its tiles: at

@@ -22,11 +22,11 @@ description = "gpui toolkit connector for native-theme"
 # No `targets` list (spec §4.1, D40): every platform-gated public item of this
 # crate is Linux-gated and appears on docs.rs's default target; the other two
 # targets would render the same page minus those items at the cost of the
-# first-ever cross-target docs build of gpui-pre's macOS and Windows platform
-# crates.
+# first-ever cross-target docs build of official GPUI's macOS and Windows
+# platform crates.
 # Every feature but `gpui-fast` (`all-features` would turn it on): the page
-# documents the crate on its default engine, gpui-pre. src/compat.rs holds the
-# list to the [features] table.
+# documents the crate on its default engine, official GPUI (the feature
+# `gpui-pre`). src/compat.rs holds the list to the [features] table.
 features = ["gpui-pre", "widgets", "material-icons", "lucide-icons", "system-icons", "svg-rasterize", "system-fonts", "native", "watch", "serde", "toml"]
 
 [features]

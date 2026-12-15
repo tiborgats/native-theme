@@ -71,8 +71,8 @@
 //! alternative, `ImageSource::Image`, hands gpui encoded bytes and is decoded
 //! in the background, so an element holding one paints nothing the first time
 //! it comes up (gpui-pre `src/elements/img.rs:530-549`) -- an animation
-//! flickers its way through its first pass, one blank frame at a time. Since
-//! gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees a [`gpui::RenderImage`]'s
+//! flickers its way through its first pass, one blank frame at a time. On
+//! official GPUI 0.3.0 and GPUI Fast 0.1.23 gpui frees a [`gpui::RenderImage`]'s
 //! tiles in the window's sprite atlas once its last handle is dropped and no
 //! frame paints it (`src/window.rs`, `WindowImageAtlasCache`); one the caller
 //! keeps holds them until it is handed to `App::drop_image`, or until gpui
@@ -770,8 +770,8 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 ///
 /// With `svg-rasterize`, and for RGBA icons always, the returned source
 /// carries a decoded [`gpui::RenderImage`], which takes a tile in each
-/// window's sprite atlas from the first frame that draws it. Since gpui-pre
-/// 0.3.16 and GPUI Fast 0.1.22 gpui frees an image's tiles once its last
+/// window's sprite atlas from the first frame that draws it. On official GPUI
+/// 0.3.0 and GPUI Fast 0.1.23 gpui frees an image's tiles once its last
 /// handle is dropped and no frame paints it (`src/window.rs`,
 /// `WindowImageAtlasCache`). Where a handle is kept, `App::drop_image` /
 /// `Window::drop_image` frees them: at once where no frame paints the image,
@@ -1197,7 +1197,7 @@ fn svg_to_render_source(svg_bytes: &[u8], _size: u32) -> Option<ImageSource> {
 /// `width × height × 4`, and for dimensions whose product overflows.
 ///
 /// A [`RenderImage`] takes a tile in each window's sprite atlas from the first
-/// frame that draws it. Since gpui-pre 0.3.16 and GPUI Fast 0.1.22 gpui frees
+/// frame that draws it. On official GPUI 0.3.0 and GPUI Fast 0.1.23 gpui frees
 /// an image's tiles once its last handle is dropped and no frame paints it
 /// (`src/window.rs`, `WindowImageAtlasCache`). Where a handle is kept,
 /// `App::drop_image` / `Window::drop_image` frees them, as gpui's own image
@@ -2294,7 +2294,7 @@ mod tests {
         assert!(rgba_to_render_source(2, 2, rgba).is_none());
     }
 
-    /// The HSL conversion gpui-pre does (`src/color.rs:194-221`), by hand:
+    /// The HSL conversion official GPUI does (`src/color.rs:194-221`), by hand:
     /// h 0, s 1, l 0.5 has chroma 1 and m 0, so (1, 0, 0); h 0.5 (sector 3,
     /// `(m, x + m, c + m)`), s 1, l 0.25 has chroma 0.5, x 0.5 and m 0, so
     /// (0, 0.5, 0.5), and 0.5 × 255 = 127.5 rounds to 128. The alpha goes:
