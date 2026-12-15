@@ -5196,167 +5196,20 @@ fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -> T {
     }
 }
 
-/// A flat button in the platform's button state colours, built from the
-/// homes the gpui connector's `variants::ghost_button` takes, each the flat
-/// button's ([`flat`], `variant=Flat`, as the gpui connector's
-/// `secondary_hover` and `secondary_active` read them): no fill and no
-/// frame at rest, its label `button.label(NONE;variant=Flat).color`;
-/// `button.body(HOVER;variant=Flat).fill` and
-/// `button.label(HOVER;variant=Flat).color` under the pointer,
-/// `button.body(PRESSED;variant=Flat).fill` and
-/// `button.label(PRESSED;variant=Flat).color` while pressed;
-/// `button.label(DISABLED;variant=Flat).color` disabled. While `selected`,
-/// a toggle that is on, the button is checked, a state iced's button has no
-/// status for (spec §10, rule 0a): filled in
-/// `button.body(CHECKED;variant=Flat).fill` where a rule states it,
-/// lettered in `button.label(CHECKED;variant=Flat).color` where a rule
-/// states it, else in the label at rest; where no rule states the fill, in
-/// the connector's primary button's fill and label in the same status
-/// (`native_theme_iced::styles::button_primary`, iced's own `button::primary` where
-/// the connector maps none), a stated checked label laid over; its corners
-/// and padding the unchecked button's in the same status. Where the theme
-/// states the checked fill for `CHECKED` by the spec's two queries (spec §2,
-/// `from_state`: `CHECKED` alone, or the status's own query asking
-/// `CHECKED`, [`flat_checked`]), the selected button under the pointer and
-/// pressed is filled in the theme's answer for `CHECKED | HOVER` and
-/// `CHECKED | PRESSED`, and where it states the checked label so, lettered
-/// in theirs (spec §10, rule 0:
-/// "what the theme states for the state is laid over"), the rule
-/// `native_theme_iced::styles::button_toggle` draws the plain button by, which the
-/// connector does not export for a flat one. Where the theme states
-/// `button.body(CHECKED;variant=Flat).stroke` so, the selected button is
-/// outlined by it at rest, and under the pointer and pressed by the theme's
-/// answer for `CHECKED | HOVER` and `CHECKED | PRESSED` (spec §10, rule 0:
-/// "what the theme states for the state is laid over"), each as iced draws
-/// it over the checked fill ([`part_border`]); where none does, as the
-/// unchecked button in the same status. Outlined hovered
-/// by `button.body(HOVER;variant=Flat).stroke` and pressed by
-/// `button.body(PRESSED;variant=Flat).stroke` where a rule states it for
-/// the state (Breeze's Highlight pen), as iced draws it over that state's
-/// fill ([`part_border`]), on the bounds, over the padding, so it moves
-/// nothing (iced_widget 0.14.2 `src/button.rs:379-385`); rounded by
-/// `button.body(NONE;variant=Flat).corners`. iced's button takes no
-/// keyboard focus, so `button.body(FOCUS_VISIBLE;variant=Flat)` has no
-/// status to be drawn in. A rule that names no variant
-/// answers the flat button's query too, so where no rule states the flat
-/// button it takes the button's own states. Each property the theme leaves
-/// unstated in a status is iced's own flat button's, `button::text`
-/// ([`in_state`]: iced's value where it changes the property in that
-/// status, else the theme's at rest). The toolbar's buttons take
+/// A flat button in the platform's button state colours, `selected` a
+/// toggle that is on: the connector's `native_theme_iced::styles::button_flat`,
+/// which reads the flat button's homes ([`flat`], `variant=Flat`), and
+/// iced's own flat button, `button::text`, where the connector maps none
+/// (spec §10, rule 0). The toolbar's buttons take
 /// `native_theme_iced::styles::toolbar_button`.
 fn ghost_button(
     r: &native_theme::ResolvedTheme,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let b = &r.button;
-    let label = native_theme_iced::text_color_of(&b.label(flat(WidgetState::NONE)));
-    let hover = drawn_state_fill(&b.body(flat(WidgetState::HOVER)));
-    let hover_label = native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::HOVER)));
-    let pressed = drawn_state_fill(&b.body(flat(WidgetState::PRESSED)));
-    let pressed_label =
-        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::PRESSED)));
-    let disabled_label =
-        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::DISABLED)));
-    let checked_part = b.body(flat(WidgetState::CHECKED));
-    let checked = drawn_state_fill(&checked_part);
-    let checked_label =
-        native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::CHECKED)));
-    let checked_stroke = checked_part.from_state.contains(PartStated::STROKE);
-    let checked_states =
-        [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
-            let part = b.body(flat_checked(state));
-            let text = b.label(flat_checked(state));
-            (
-                (checked.is_some() || part.from_state.contains(PartStated::FILL))
-                    .then(|| drawn_fill(&part).or(checked))
-                    .flatten(),
-                (checked_label.is_some() || text.from_state.contains(TextStated::COLOR))
-                    .then(|| native_theme_iced::text_color_of(&text).or(checked_label))
-                    .flatten(),
-                (checked_stroke || part.from_state.contains(PartStated::STROKE)).then_some(part),
-            )
-        });
-    let primary = native_theme_iced::styles::button_primary(r).ok();
-    let radius = native_theme_iced::radius_of(&b.body(flat(WidgetState::NONE)));
-    let edge = |state: WidgetState| {
-        let part = b.body(flat(state));
-        part.from_state
-            .contains(PartStated::STROKE)
-            .then(|| {
-                let under = drawn_state_fill(&part).unwrap_or(Color::TRANSPARENT);
-                part_border(&part, under)
-            })
-            .flatten()
-    };
-    let hover_edge = edge(WidgetState::HOVER);
-    let pressed_edge = edge(WidgetState::PRESSED);
-    move |theme, status| {
-        let rest = button::text(theme, button::Status::Active);
-        let own = button::text(theme, status);
-        let (fill, text, edge) = match status {
-            button::Status::Active => (None, None, None),
-            button::Status::Hovered => (hover, hover_label, hover_edge),
-            button::Status::Pressed => (pressed, pressed_label, pressed_edge),
-            button::Status::Disabled => (None, disabled_label, None),
-        };
-        let border = edge.map_or(own.border, |edge| iced::Border {
-            radius: own.border.radius,
-            ..edge
-        });
-        let border = radius.map_or(border, |radius| border.rounded(radius));
-        let unchecked = button::Style {
-            background: in_state(
-                fill.map(|fill| Some(iced::Background::Color(fill))),
-                None,
-                (rest.background, own.background),
-            ),
-            text_color: in_state(
-                text,
-                label.unwrap_or(rest.text_color),
-                (rest.text_color, own.text_color),
-            ),
-            border,
-            ..own
-        };
-        if !selected || status == button::Status::Disabled {
-            return unchecked;
-        }
-        let [at_rest, hovered, pressed] = &checked_states;
-        let (checked, checked_label, checked_part) = match status {
-            button::Status::Hovered => hovered,
-            button::Status::Pressed => pressed,
-            button::Status::Active | button::Status::Disabled => at_rest,
-        };
-        let (background, text_color) = match *checked {
-            Some(fill) => (
-                Some(iced::Background::Color(fill)),
-                checked_label.unwrap_or(label.unwrap_or(rest.text_color)),
-            ),
-            None => {
-                let shown = match &primary {
-                    Some(primary) => primary(theme, status),
-                    None => button::primary(theme, status),
-                };
-                (shown.background, checked_label.unwrap_or(shown.text_color))
-            }
-        };
-        let under = match background {
-            Some(iced::Background::Color(fill)) => fill,
-            _ => Color::TRANSPARENT,
-        };
-        let border = checked_part
-            .as_ref()
-            .and_then(|part| part_border(part, under))
-            .map_or(unchecked.border, |edge| iced::Border {
-                radius: unchecked.border.radius,
-                ..edge
-            });
-        button::Style {
-            background,
-            text_color,
-            border,
-            ..unchecked
-        }
+    let flat = native_theme_iced::styles::button_flat(r, selected).ok();
+    move |theme, status| match &flat {
+        Some(flat) => flat(theme, status),
+        None => button::text(theme, status),
     }
 }
 
@@ -6731,6 +6584,51 @@ struct IconButton<'a> {
     tip: tooltip::Position,
 }
 
+/// The tool button `spec` names, as the connector's `widgets::Button` of
+/// the toolbar draws it, where it can: its icon an svg, an OS icon theme's
+/// in its own colours, a bundled set's in the colour the theme states for
+/// the icon in each state (`toolbar.button_icon(<state>).color`), else in
+/// the label's in that state; at [`tool_icon_size`], padded by
+/// `spec.padding`. `None` for a flat button, an icon that is an image or
+/// that the set lacks, a size other than [`tool_icon_size`], and an OS
+/// icon on a disabled button drawn in the disabled colour the theme states
+/// (`os_tint`, [`disabled_tool_tint`]), which [`icon_button`] draws as
+/// before; and where the connector maps no tool button for the theme.
+fn tool_button_widget<'a>(
+    state: &State,
+    spec: &IconButton<'_>,
+    os_tint: bool,
+) -> Option<Element<'a, Message>> {
+    use native_theme_iced::widgets::{Button, ButtonKind, Icon};
+    let r = state.shown();
+    if !spec.toolbar || os_tint || spec.size != tool_icon_size(r) {
+        return None;
+    }
+    let handle = native_theme_iced::icons::to_svg_handle(spec.icon.as_ref()?, None)?;
+    let icon = if state.chrome_icons.system {
+        Icon::in_own_colors(handle)
+    } else {
+        Icon::in_text_color(handle)
+    };
+    let ours = Button::icon_only(r, ButtonKind::Toolbar, icon).ok()?;
+    Some(
+        ours.padding(spec.padding)
+            .checked(spec.selected)
+            .on_press_maybe(spec.action.clone())
+            .into(),
+    )
+}
+
+/// The innermost first node of `layout`: the content of a
+/// `widgets::Button` that shows an icon alone, its icon.
+fn first_leaf(layout: iced::advanced::Layout<'_>) -> iced::advanced::Layout<'_> {
+    let mut leaf = layout;
+    while let Some(child) = leaf.children().next() {
+        leaf = child;
+    }
+    leaf
+}
+
 fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Message> {
     let r = state.shown();
     let disabled_tool = spec.toolbar && spec.action.is_none();
@@ -6747,6 +6645,21 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         .then(|| disabled_tool_tint(r))
         .flatten()
         .filter(|_| state.chrome_icons.system);
+    if let Some(ours) = tool_button_widget(state, &spec, os_tint.is_some()) {
+        let ours: Element<'a, Message> = match spec.tags {
+            Some((button_id, icon_id)) => tagged(button_id, ours)
+                .part(icon_id, |layout| Some(first_leaf(layout).bounds()))
+                .into(),
+            None => ours,
+        };
+        return showcase_tooltip(
+            state,
+            ours,
+            chrome_tip(state, spec.label, spec.key),
+            spec.tip,
+            true,
+        );
+    }
     let button = match spec.icon.as_ref().and_then(|icon| match os_tint {
         Some(tint) => tinted_icon(icon, spec.size, tint),
         None => chrome_icon(icon, spec.size, state.chrome_icons.system, color),
@@ -7752,6 +7665,62 @@ fn button_floor(r: &native_theme::ResolvedTheme) -> iced::Size {
 /// reduced).
 fn button_padding(r: &native_theme::ResolvedTheme) -> Padding {
     native_theme_iced::button_padding(r).unwrap_or(button::DEFAULT_PADDING)
+}
+
+/// A push button of `kind` on the installed 0.8.0 theme showing `label`,
+/// `checked` a toggle that is on, pressed by `on_press`, disabled where it
+/// is none: the connector's `widgets::Button`, which takes the keyboard
+/// focus, draws the theme's focused line, ring and shadow, and gives its
+/// kind's padding and least size; its colours the kind's
+/// `native_theme_iced::styles` function's (`widgets::ButtonKind`).
+/// Where the connector maps no button for the theme, iced's own in that
+/// function, padded by [`button_padding`] round at least [`button_floor`].
+fn themed_button<'a>(
+    next: &native_theme::ResolvedTheme,
+    kind: native_theme_iced::widgets::ButtonKind,
+    checked: bool,
+    label: impl Fn() -> Element<'a, Message>,
+    on_press: Option<Message>,
+) -> Element<'a, Message> {
+    use native_theme_iced::widgets::{Button, ButtonKind};
+    match Button::new(next, kind, label()) {
+        Ok(ours) => ours.checked(checked).on_press_maybe(on_press).into(),
+        Err(_) => {
+            let own = button(at_least(label(), button_floor(next))).padding(button_padding(next));
+            let own = match kind {
+                ButtonKind::Primary => own
+                    .themed_style(native_theme_iced::styles::button_primary(next), |b, s| {
+                        b.style(s)
+                    }),
+                ButtonKind::Default => own
+                    .themed_style(native_theme_iced::styles::button_default(next), |b, s| {
+                        b.style(s)
+                    }),
+                ButtonKind::Danger => own
+                    .themed_style(native_theme_iced::styles::button_danger(next), |b, s| {
+                        b.style(s)
+                    }),
+                ButtonKind::Success => own
+                    .themed_style(native_theme_iced::styles::button_success(next), |b, s| {
+                        b.style(s)
+                    }),
+                ButtonKind::Warning => own
+                    .themed_style(native_theme_iced::styles::button_warning(next), |b, s| {
+                        b.style(s)
+                    }),
+                ButtonKind::Link => own
+                    .themed_style(native_theme_iced::styles::button_link(next), |b, s| {
+                        b.style(s)
+                    }),
+                _ if checked => own.themed_style(
+                    native_theme_iced::styles::button_toggle(next, true),
+                    |b, s| b.style(s),
+                ),
+                _ => own.themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s)),
+            };
+            own.on_press_maybe(on_press).into()
+        }
+    }
 }
 
 /// A Basic text field's padding on the installed 0.8.0 theme,
@@ -9381,7 +9350,101 @@ impl Drawing {
 }
 
 const BUTTON: &[&str] = &["styles::button."];
-const TOOLBAR_BUTTON: &[&str] = &["styles::toolbar_button."];
+
+/// The rows of a `widgets::Button` (the connector's push button) of a kind,
+/// checked or not, enabled: its style function's, and what the widget draws
+/// beside it at rest, hovered and pressed, the focused line and the shadow.
+macro_rules! push_rows {
+    ($style:literal, $kind:literal, $checked:literal) => {
+        &[
+            $style,
+            concat!(
+                "crate::widgets::Button (",
+                $kind,
+                ", checked ",
+                $checked,
+                ", rest, focused line)"
+            ),
+            concat!(
+                "crate::widgets::Button (",
+                $kind,
+                ", checked ",
+                $checked,
+                ", hovered, focused line)"
+            ),
+            concat!(
+                "crate::widgets::Button (",
+                $kind,
+                ", checked ",
+                $checked,
+                ", pressed, focused line)"
+            ),
+            concat!(
+                "crate::widgets::Button (",
+                $kind,
+                ", checked ",
+                $checked,
+                ", rest, shadow)"
+            ),
+            concat!(
+                "crate::widgets::Button (",
+                $kind,
+                ", checked ",
+                $checked,
+                ", hovered, shadow)"
+            ),
+            concat!(
+                "crate::widgets::Button (",
+                $kind,
+                ", checked ",
+                $checked,
+                ", pressed, shadow)"
+            ),
+        ]
+    };
+}
+const PLAIN_PUSH: &[&str] = push_rows!("styles::button.", "Plain", "false");
+const ON_PUSH: &[&str] = push_rows!("styles::button_toggle.", "Plain", "true");
+const PRIMARY_PUSH: &[&str] = push_rows!("styles::button_primary.", "Primary", "false");
+const DEFAULT_PUSH: &[&str] = push_rows!("styles::button_default.", "Default", "false");
+/// A disabled push button: its style function's rows and its shadow.
+const DISABLED_PUSH: &[&str] = &[
+    "styles::button.",
+    "crate::widgets::Button (Plain, checked false, disabled, shadow)",
+];
+
+/// The rows of a tool button the connector's `widgets::Button` draws, its
+/// icon in the state's colour ([`tool_button_widget`]), checked or not,
+/// enabled: `styles::toolbar_button`'s and its icon's at rest, hovered and
+/// pressed.
+macro_rules! tool_rows {
+    ($checked:literal) => {
+        &[
+            "styles::toolbar_button.",
+            concat!(
+                "crate::widgets::Button (Toolbar, checked ",
+                $checked,
+                ", rest, icon)"
+            ),
+            concat!(
+                "crate::widgets::Button (Toolbar, checked ",
+                $checked,
+                ", hovered, icon)"
+            ),
+            concat!(
+                "crate::widgets::Button (Toolbar, checked ",
+                $checked,
+                ", pressed, icon)"
+            ),
+        ]
+    };
+}
+const TOOL: &[&str] = tool_rows!("false");
+const TOOL_ON: &[&str] = tool_rows!("true");
+const TOOL_DISABLED: &[&str] = &[
+    "styles::toolbar_button.",
+    "crate::widgets::Button (Toolbar, checked false, disabled, icon)",
+];
 const TEXT_INPUT: &[&str] = &["styles::text_input."];
 const TOGGLER: &[&str] = &["styles::toggler."];
 const CHECKBOX: &[&str] = &["styles::checkbox."];
@@ -9495,11 +9558,14 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         return Some(Drawing::of(PALETTE));
     }
     Some(match id {
+        // The push buttons are the connector's `widgets::Button`
+        // ([`themed_button`]): their style function's rows, and the focused
+        // line and the shadow the widget draws beside them.
         _ if under("basic.buttons.toggle_on") => {
-            Drawing::only(&["styles::button_toggle."], &["(true, "], &["Disabled"])
+            Drawing::only(ON_PUSH, &["(true, "], &["Disabled"])
         }
-        _ if under("basic.buttons.primary") => Drawing::enabled(&["styles::button_primary."]),
-        _ if under("basic.buttons.disabled") => Drawing::only(BUTTON, &["Disabled"], &[]),
+        _ if under("basic.buttons.primary") => Drawing::enabled(PRIMARY_PUSH),
+        _ if under("basic.buttons.disabled") => Drawing::only(DISABLED_PUSH, &["Disabled"], &[]),
         _ if under("basic.buttons.tooltip.bubble") => Drawing::of(&["styles::tooltip."]),
         // Where the theme states the default button's fill, it is pressed in
         // `styles::button`'s pressed pair, which `styles::button_default`'s
@@ -9510,10 +9576,8 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         {
             Drawing::only(BUTTON, &["Pressed"], &[])
         }
-        _ if under("basic.buttons.dialog_default") => {
-            Drawing::enabled(&["styles::button_default."])
-        }
-        _ if under("basic.buttons") => Drawing::enabled(BUTTON),
+        _ if under("basic.buttons.dialog_default") => Drawing::enabled(DEFAULT_PUSH),
+        _ if under("basic.buttons") => Drawing::enabled(PLAIN_PUSH),
         // The check mark the theme states a line for is the showcase's
         // ([`CheckMark`]); where it states none, iced's glyph is drawn, in
         // `styles::checkbox`'s colour.
@@ -9652,11 +9716,13 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         _ if under("basic.card") => Drawing::of(&["styles::container_card."]),
         _ if under("basic.typography.link") => Drawing::enabled(&["styles::button_link."]),
         // Edit, the edit-mode switch, is checked while it is on; the other
-        // tool buttons are never checked. Their label colours are the
-        // label's; where an icon shows in the label's place, [`iced_route`]
-        // routes them ([`tool_icon_route`]).
+        // tool buttons are never checked. Each is the connector's
+        // `widgets::Button` with its icon in the state's colour
+        // ([`tool_button_widget`]); where the icon takes no colour (an OS
+        // icon theme's, an image, none), [`iced_route`] routes its colours
+        // ([`tool_icon_colour_route`], [`tool_icon_route`]).
         _ if id == "basic.icons.edit" && shown.basic_edit => {
-            Drawing::only(TOOLBAR_BUTTON, &["(true, "], &["Disabled"])
+            Drawing::only(TOOL_ON, &["(true, "], &["Disabled"])
         }
         // Save, the disabled tool button, is drawn in the Disabled status
         // alone; the muted colour gpui-component letters a disabled button in
@@ -9670,8 +9736,8 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         {
             return None;
         }
-        _ if id == DISABLED_TOOL => Drawing::only(TOOLBAR_BUTTON, &["(false, Disabled)"], &[]),
-        _ if tool_button(id) => Drawing::only(TOOLBAR_BUTTON, &["(false, "], &["Disabled"]),
+        _ if id == DISABLED_TOOL => Drawing::only(TOOL_DISABLED, &["(false, Disabled)"], &[]),
+        _ if tool_button(id) => Drawing::only(TOOL, &["(false, "], &["Disabled"]),
         // The toolbar's bar and its rule are the connector's.
         _ if id == "chrome.toolbar" => Drawing::of(&["styles::toolbar.", "styles::toolbar_rule."]),
         _ if under("basic.separator")
@@ -9852,11 +9918,11 @@ fn drawing_route(
 
 /// The route of a tool button's label colour home `home` on `element` where
 /// an icon shows in the label's place: an OS icon theme's (`os_icon`) keeps
-/// its own colours; the set's takes, as it loads, the label
-/// `native_theme_iced::styles::toolbar_button` gives the button at rest, `checked`
-/// or not ([`tool_icon_colour`]), so the route names the rows of the
-/// export's `styles::toolbar_button.text_color` at that status the home
-/// moves, or that the icon stands in for the label; where `icon` is an
+/// its own colours; the set's is drawn by the connector's `widgets::Button`
+/// in the label `native_theme_iced::styles::toolbar_button` gives the
+/// button in each status, `checked` or not ([`tool_button_widget`]), so the
+/// route names the rows of the export's `styles::toolbar_button.text_color`
+/// the home moves, or that the icon stands in for the label; where `icon` is an
 /// image, which takes no tint, [`IMAGE_FOR_LABEL`]; where the theme states
 /// the icon's own colour (`icon_stated`, [`tool_icon_stated`]), that the
 /// icon stands in for the label in that colour. `None` for a home that is
@@ -9896,79 +9962,45 @@ fn tool_icon_route(
     if !element.homes.iter().any(|listed| listed == home) || !export.homes.contains_key(home) {
         return None;
     }
-    let at_rest = Drawing::only(
+    let label = Drawing::only(
         &["styles::toolbar_button.text_color"],
-        if checked {
-            &["(true, Active)"]
-        } else {
-            &["(false, Active)"]
-        },
-        &[],
+        if checked { &["(true, "] } else { &["(false, "] },
+        &["Disabled"],
     );
-    let route = drawing_route(export, home, &at_rest, installed);
+    let route = drawing_route(export, home, &label, installed);
     Some(match route.strip_prefix("iced: ") {
-        Some(rows) => {
-            format!("icon_button: the icon's colour, set as it loads (tool_icon_colour): {rows}")
-        }
+        Some(rows) => format!("widgets::Button: the icon in the label's colour: {rows}"),
         None if route.starts_with("not drawn here") => ICON_FOR_LABEL.to_owned(),
         None => route,
     })
 }
 
 /// The route of a tool button's label colour where it shows the set's icon
-/// in the label's place, loaded in the colour the theme states for the icon
+/// in the label's place, drawn in the colour the theme states for the icon
 /// ([`tool_icon_stated`]).
 const ICON_IN_ITS_OWN_COLOUR: &str = "not drawn: the set's icon stands in for the label, \
-     loaded in the colour the theme states for the icon, toolbar.button_icon(<state>).color \
-     (tool_icon_colour)";
+     drawn in the colour the theme states for the icon, toolbar.button_icon(<state>).color \
+     (widgets::Button)";
 
 /// The route of a tool button's icon colour home `home` where its button
-/// shows `icon`, `checked` or not, an OS icon theme's (`os_icon`) keeping
-/// its own colours: at rest `toolbar.button_icon(NONE).color` and, checked,
-/// `(CHECKED)`'s, each where [`tool_icon_stated`] takes it; iced draws the
-/// icon in that one colour in every status. `None` for a home that is no
-/// icon colour.
-fn tool_icon_colour_route(
-    home: &str,
-    icon: Option<&IconData>,
-    (checked, os_icon): (bool, bool),
-) -> Option<String> {
-    let checked_home = match home {
-        "toolbar.button_icon(NONE).color" => false,
-        "toolbar.button_icon(CHECKED).color" => true,
-        "toolbar.button_icon(HOVER).color"
-        | "toolbar.button_icon(PRESSED).color"
-        | "toolbar.button_icon(HOVER|CHECKED).color"
-        | "toolbar.button_icon(PRESSED|CHECKED).color" => {
-            return Some(
-                "not reachable: iced draws a tool button's icon in the one colour it loads in, \
-                 in every status (the connector's README, Limits)"
-                    .to_owned(),
-            );
-        }
-        _ => return None,
-    };
-    if let Some(route) = untinted_icon_route(icon, os_icon) {
-        return Some(route.to_owned());
+/// shows `icon`, an OS icon theme's (`os_icon`) keeping its own colours,
+/// an image or no icon taking no colour ([`untinted_icon_route`]). `None`
+/// for a home that is no icon colour, and for a bundled set's svg, which
+/// the connector's `widgets::Button` draws in each state's colour
+/// ([`tool_button_widget`]) and the export routes.
+fn tool_icon_colour_route(home: &str, icon: Option<&IconData>, os_icon: bool) -> Option<String> {
+    if !matches!(
+        home,
+        "toolbar.button_icon(NONE).color"
+            | "toolbar.button_icon(CHECKED).color"
+            | "toolbar.button_icon(HOVER).color"
+            | "toolbar.button_icon(PRESSED).color"
+            | "toolbar.button_icon(HOVER|CHECKED).color"
+            | "toolbar.button_icon(PRESSED|CHECKED).color"
+    ) {
+        return None;
     }
-    let route = if checked_home != checked && checked {
-        "not drawn: the switch is on, and tool_icon_colour loads its icon in \
-         toolbar.button_icon(CHECKED).color where a rule states it for CHECKED, a colour \
-         stated at rest being no checked one, else in the checked label"
-    } else if checked_home != checked {
-        "not drawn: the switch is off, and tool_icon_colour loads its icon in \
-         toolbar.button_icon(NONE).color where stated, else in the label at rest"
-    } else if checked {
-        "tool_icon_colour: the icon's colour while checked, set as it loads, in every \
-         status, toolbar.button_icon(CHECKED).color where a rule states it for CHECKED, \
-         else the label native_theme_iced::styles::toolbar_button gives the checked button at rest \
-         (icon_button)"
-    } else {
-        "tool_icon_colour: the icon's colour, set as it loads, in every status, \
-         toolbar.button_icon(NONE).color where stated, else the label \
-         native_theme_iced::styles::toolbar_button gives the button at rest (icon_button)"
-    };
-    Some(route.to_owned())
+    untinted_icon_route(icon, os_icon).map(str::to_owned)
 }
 
 /// The route of a tool button's icon colour home where its icon takes no
@@ -10034,12 +10066,9 @@ fn disabled_tool_route(
              button.disabled_opacity, not by colors.disabled_opacity"
         }
         "toolbar.button_icon(DISABLED).color" if os_tinted => OS_DISABLED_TINT,
-        "toolbar.button_icon(DISABLED).color" => untinted_icon_route(icon, os_icon).unwrap_or(
-            "disabled_tool_icon_colour: the icon's colour, set as it loads, \
-                 toolbar.button_icon(DISABLED).color where a rule states it for DISABLED, else \
-                 the label native_theme_iced::styles::toolbar_button gives the button in the Disabled \
-                 status (icon_button)",
-        ),
+        // A bundled set's svg: the connector's `widgets::Button` draws it,
+        // which the export routes.
+        "toolbar.button_icon(DISABLED).color" => untinted_icon_route(icon, os_icon)?,
         // The icon's own line where the set has none: the label is the button's.
         "toolbar.button_label(NONE).color" | "toolbar.button_label(DISABLED).color"
             if element.id != DISABLED_TOOL && icon.is_none() =>
@@ -10061,23 +10090,22 @@ fn disabled_tool_route(
             } else if matches!(icon, Some(IconData::Rgba { .. })) {
                 IMAGE_FOR_LABEL
             } else if stated {
-                "not drawn: the set's icon stands in for the label, loaded in \
+                "not drawn: the set's icon stands in for the label, drawn in \
                  toolbar.button_icon(DISABLED).color, which a rule states for DISABLED \
-                 (disabled_tool_icon_colour)"
+                 (widgets::Button)"
             } else if home == "button.disabled_opacity" {
-                "disabled_tool_icon_colour: the icon's colour, set as it loads, the label \
+                "widgets::Button: the icon in the label \
                  native_theme_iced::styles::toolbar_button gives the button in the Disabled status: the \
                  label at rest faded by button.disabled_opacity where no rule states \
-                 toolbar.button_label(DISABLED).color, iced's own fade where unstated (icon_button)"
+                 toolbar.button_label(DISABLED).color, iced's own fade where unstated"
             } else {
                 // The icon takes the button's label: its rows are the button's.
                 let button = elements::element(DISABLED_TOOL).unwrap_or(element);
                 let route = colour_home_route(button, home, Shown::of(state), installed)?;
                 return Some(match route.strip_prefix("iced: ") {
-                    Some(rows) => format!(
-                        "icon_button: the icon's colour, set as it loads \
-                         (disabled_tool_icon_colour): {rows}"
-                    ),
+                    Some(rows) => {
+                        format!("widgets::Button: the icon in the label's colour: {rows}")
+                    }
                     None => route,
                 });
             }
@@ -13646,10 +13674,7 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         && let Some(line) = tool_icon_colour_route(
             home,
             ghost_icon(state, button_id),
-            (
-                button_id == "basic.icons.edit" && state.basic_edit,
-                state.chrome_icons.system,
-            ),
+            state.chrome_icons.system,
         )
     {
         return line;
@@ -15982,55 +16007,30 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         let heading = text(label).text(&section_title(next), &next.typography);
         Element::from(column![tagged(id, heading), controls].spacing(gap.widget))
     };
-    // The push buttons' label, `button.label(NONE)`, the floor under it and
-    // the padding round it, on the installed 0.8.0 theme.
+    // The push buttons' label, `button.label(NONE)`, on the installed 0.8.0
+    // theme.
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = button_floor(next);
-    let btn_pad = button_padding(next);
-    // A push button of the page: the label tagged `<id>.label`, the button
-    // `id`.
+    // A push button of the page ([`themed_button`]): the label tagged
+    // `<id>.label`, the button `id`.
     let push = |id: &'static str,
                 label_id: &'static str,
                 label: &'a str,
                 kind: Push,
                 on_press: Option<Message>| {
+        use native_theme_iced::widgets::ButtonKind;
         let typography = &next.typography;
+        let labelled = || tagged(label_id, text(label).text(&button_label, typography)).into();
         let pushed = match kind {
-            Push::Plain => button(at_least(
-                tagged(label_id, text(label).text(&button_label, typography)),
-                btn_min,
-            ))
-            .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
-            .padding(btn_pad),
-            Push::Primary => button(at_least(
-                tagged(label_id, text(label).text(&button_label, typography)),
-                btn_min,
-            ))
-            .themed_style(native_theme_iced::styles::button_primary(next), |b, s| {
-                b.style(s)
-            })
-            .padding(btn_pad),
-            Push::On => button(at_least(
-                tagged(label_id, text(label).text(&button_label, typography)),
-                btn_min,
-            ))
-            .themed_style(
-                native_theme_iced::styles::button_toggle(next, true),
-                |b, s| b.style(s),
-            )
-            .padding(btn_pad),
-            Push::DialogDefault => button(at_least(
-                tagged(label_id, text(label).text(&button_label, typography)),
-                btn_min,
-            ))
-            .themed_style(native_theme_iced::styles::button_default(next), |b, s| {
-                b.style(s)
-            })
-            .padding(btn_pad),
+            Push::Plain => themed_button(next, ButtonKind::Plain, false, labelled, on_press),
+            Push::Primary => themed_button(next, ButtonKind::Primary, false, labelled, on_press),
+            Push::On => themed_button(next, ButtonKind::Plain, true, labelled, on_press),
+            Push::DialogDefault => {
+                themed_button(next, ButtonKind::Default, false, labelled, on_press)
+            }
         };
         // At its own width even where its row runs past the column, as the
         // gpui and egui buttons are, rather than squeezed under its label.
-        tagged(id, pushed.on_press_maybe(on_press)).loose()
+        tagged(id, pushed).loose()
     };
     // The bubble is the tip padded as `showcase_tooltip` pads it.
     let tip_padding = bubble_padding(state.shown());
@@ -18526,7 +18526,18 @@ fn button_info(state: &State) -> String {
              side it leaves unstated, and on every side where the body's stroke is per side \
              and not reduced",
         ),
-        ("shadow", "iced's own — the model has no shadow geometry"),
+        (
+            "shadow",
+            "crate::widgets::Button (Primary, checked false, <state>, shadow) — every layer \
+             of button.body(<state>; variant=Primary).shadows, none where the state states none",
+        ),
+        (
+            "focus",
+            "crate::widgets::Button (Primary, checked false, <state>, focused line) — \
+             button.body(FOCUS_VISIBLE; variant=Primary).stroke while a key gave it the focus, \
+             where a rule states it for FOCUSED; its ring (Primary, ring) the body's own \
+             focus, else focus_ring, shown by focus_ring.trigger",
+        ),
         ("label", label.as_str()),
     ];
     let mut colours = status_paints(
@@ -18665,14 +18676,11 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
     let typography = &next.typography;
 
     // A push button of the page as the Basic page's are, on the installed
-    // 0.8.0 theme: its label in `button.label(NONE)` on at least
-    // [`button_floor`], `button.body(NONE).min_size` less the padding,
-    // as every Buttons-page button of the gpui showcase is
-    // (`geometry::button`), padded by [`button_padding`]; its class's
-    // colours its `native_theme_iced::styles` function's.
+    // 0.8.0 theme ([`themed_button`]): its label in `button.label(NONE)` on
+    // at least `button.body(NONE).min_size` less the padding, as every
+    // Buttons-page button of the gpui showcase is (`geometry::button`); its
+    // class's colours its `native_theme_iced::styles` function's.
     let button_label = next.button.label(WidgetState::NONE);
-    let btn_min = button_floor(next);
-    let btn_pad = button_padding(next);
     let title = |label: &'static str| text(label).text(&section_title(next), typography);
     let [
         primary,
@@ -18694,6 +18702,13 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
     );
     let pressed = Message::ButtonPressed;
 
+    // A button's label ([`themed_button`]).
+    let label = |label: &'static str| {
+        let button_label = &button_label;
+        move || text(label).text(button_label, typography).into()
+    };
+    use native_theme_iced::widgets::ButtonKind;
+
     let primary_row = hoverable(
         UnlistedKey::Button,
         column![
@@ -18702,73 +18717,68 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
                 probe(
                     primary,
                     Length::Shrink,
-                    button(at_least(
-                        text("Primary").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .on_press(pressed.clone())
-                    .themed_style(native_theme_iced::styles::button_primary(next), |b, s| b
-                        .style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Primary,
+                        false,
+                        label("Primary"),
+                        Some(pressed.clone()),
+                    ),
                 ),
                 probe(
                     secondary,
                     Length::Shrink,
-                    button(at_least(
-                        text("Secondary").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .on_press(pressed.clone())
-                    .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Plain,
+                        false,
+                        label("Secondary"),
+                        Some(pressed.clone()),
+                    ),
                 ),
                 probe(
                     success,
                     Length::Shrink,
-                    button(at_least(
-                        text("Success").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .on_press(pressed.clone())
-                    .themed_style(native_theme_iced::styles::button_success(next), |b, s| b
-                        .style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Success,
+                        false,
+                        label("Success"),
+                        Some(pressed.clone()),
+                    ),
                 ),
                 probe(
                     warning,
                     Length::Shrink,
-                    button(at_least(
-                        text("Warning").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .on_press(pressed.clone())
-                    .themed_style(native_theme_iced::styles::button_warning(next), |b, s| b
-                        .style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Warning,
+                        false,
+                        label("Warning"),
+                        Some(pressed.clone()),
+                    ),
                 ),
                 probe(
                     danger,
                     Length::Shrink,
-                    button(at_least(
-                        text("Danger").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .on_press(pressed.clone())
-                    .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
-                        .style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Danger,
+                        false,
+                        label("Danger"),
+                        Some(pressed.clone()),
+                    ),
                 ),
                 probe(
                     text_style,
                     Length::Shrink,
-                    button(at_least(
-                        text("Text Style").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .on_press(pressed.clone())
-                    .themed_style(native_theme_iced::styles::button_link(next), |b, s| b
-                        .style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Link,
+                        false,
+                        label("Text Style"),
+                        Some(pressed.clone()),
+                    ),
                 ),
             ]
             .spacing(gap.widget),
@@ -18786,34 +18796,35 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
                 probe(
                     disabled_primary,
                     Length::Shrink,
-                    button(at_least(
-                        text("Disabled Primary").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .themed_style(native_theme_iced::styles::button_primary(next), |b, s| b
-                        .style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Primary,
+                        false,
+                        label("Disabled Primary"),
+                        None,
+                    ),
                 ),
                 probe(
                     disabled_secondary,
                     Length::Shrink,
-                    button(at_least(
-                        text("Disabled Secondary").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Plain,
+                        false,
+                        label("Disabled Secondary"),
+                        None,
+                    ),
                 ),
                 probe(
                     disabled_danger,
                     Length::Shrink,
-                    button(at_least(
-                        text("Disabled Danger").text(&button_label, typography),
-                        btn_min
-                    ))
-                    .padding(btn_pad)
-                    .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
-                        .style(s)),
+                    themed_button(
+                        next,
+                        ButtonKind::Danger,
+                        false,
+                        label("Disabled Danger"),
+                        None,
+                    ),
                 ),
             ]
             .spacing(gap.widget),
@@ -18830,14 +18841,13 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
             probe(
                 click_me,
                 Length::Shrink,
-                button(at_least(
-                    text("Click me!").text(&button_label, typography),
-                    btn_min
-                ))
-                .padding(btn_pad)
-                .on_press(pressed)
-                .themed_style(native_theme_iced::styles::button_primary(next), |b, s| b
-                    .style(s)),
+                themed_button(
+                    next,
+                    ButtonKind::Primary,
+                    false,
+                    label("Click me!"),
+                    Some(pressed),
+                ),
             ),
             text(counter_text).body(next),
         ]
@@ -29066,27 +29076,27 @@ mod tests {
     const PAGE_STYLE_CALLS: &[(&str, &str, &str)] = &[
         (
             "basic.buttons",
-            "native_theme_iced::styles::button(next)",
+            "themed_button(next, ButtonKind::Plain, false,",
             "button",
         ),
         (
             "basic.buttons.primary",
-            "native_theme_iced::styles::button_primary(next)",
+            "themed_button(next, ButtonKind::Primary, false,",
             "button_primary",
         ),
         (
             "basic.buttons.toggle_on",
-            "native_theme_iced::styles::button_toggle(next, true)",
+            "themed_button(next, ButtonKind::Plain, true,",
             "button_toggle",
         ),
         (
             "basic.buttons.dialog_default",
-            "native_theme_iced::styles::button_default(next)",
+            "themed_button(next, ButtonKind::Default, false,",
             "button_default",
         ),
         (
             "basic.buttons.dialog_default",
-            "native_theme_iced::styles::button_default(next)",
+            "themed_button(next, ButtonKind::Default, false,",
             "button",
         ),
         (
@@ -29354,12 +29364,21 @@ mod tests {
                 failures.push(format!("{key}: the page has no call {call}"));
             }
             // The call applies the function it is walked as, or one walked
-            // under that name.
-            let applies = page_call(call).is_some_and(|(function, _)| {
+            // under that name; a [`themed_button`] call, its kind's
+            // ([`THEMED_BUTTON_STYLES`]).
+            let walked_as = |function: &str| {
                 function == *walked
                     || WALKED_AS
                         .iter()
                         .any(|(called, name)| *called == function && name == walked)
+            };
+            let applies = page_call(call).is_some_and(|(function, _)| {
+                walked_as(function)
+                    || (function == "themed_button"
+                        && THEMED_BUTTON_STYLES.iter().any(|(kind, style)| {
+                            tight(call).contains(kind)
+                                && style.strip_prefix("styles::").is_some_and(walked_as)
+                        }))
             });
             if !applies {
                 failures.push(format!("{key}: {call} is not walked as styles::{walked}"));
@@ -36793,6 +36812,22 @@ mod tests {
     /// drawn there.
     const DRAWN_IN_NO_BUNDLED_THEME: &[(&str, &str, &str)] = &[
         (
+            "basic.buttons.dialog_default",
+            "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
+            "the default button is native_theme_iced::widgets::Button of ButtonKind::Default, \
+             which draws its focused line in the plain body's answer for FOCUS_VISIBLE asked \
+             with DEFAULT (button.body(FOCUS_VISIBLE).stroke.color, contract-homes.toml); the \
+             primary body's focused line is a Primary button's alone",
+        ),
+        (
+            "basic.icons.edit",
+            "toolbar.button_icon(NONE).color",
+            "Edit opens checked, the edit mode on; native_theme_iced::widgets::Button draws a \
+             checked tool button's icon in toolbar.button_icon(CHECKED).color and its hovered \
+             and pressed answers, the icon at rest of a button that is off alone in \
+             toolbar.button_icon(NONE).color (contract-homes.toml)",
+        ),
+        (
             "basic.icons.save",
             "toolbar.button(NONE).fill",
             "Save is drawn in the Disabled status alone, filled in the theme's answer for \
@@ -38731,9 +38766,12 @@ mod tests {
     /// What `native_theme_iced::styles::toolbar_button` and the icon draw of a tool
     /// button under `r`, the 0.8.0 theme, `checked` or not, as text: the fill
     /// and the border colour in each status a pointer can give it, the
-    /// label's colour where the label shows, the icon's where `icon_button`
-    /// colours it ([`tool_icon_colour`]).
+    /// label's colour where the label shows, and the icon's where the
+    /// connector's `widgets::Button` colours it ([`tool_button_widget`]):
+    /// `toolbar.button_icon(<state>).color` where the theme states it, else
+    /// the label's in that status.
     fn toolbar_drawn(r: &native_theme::ResolvedTheme, checked: bool, shows: Shows) -> String {
+        use native_theme::IconStated;
         let theme = match native_theme_iced::to_theme(r) {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
@@ -38742,20 +38780,32 @@ mod tests {
             Ok(style) => style,
             Err(error) => return format!("unmapped: {error:?}"),
         };
+        let on = if checked {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        };
         let mut drawn = String::new();
-        for status in [
-            button::Status::Active,
-            button::Status::Hovered,
-            button::Status::Pressed,
+        for (status, state) in [
+            (button::Status::Active, WidgetState::NONE),
+            (button::Status::Hovered, WidgetState::HOVER),
+            (button::Status::Pressed, WidgetState::PRESSED),
         ] {
             let s = style(&theme, status);
             drawn.push_str(&format!("{:?};{:?};", s.background, s.border.color));
-            if shows == Shows::Label {
-                drawn.push_str(&format!("{:?};", s.text_color));
+            match shows {
+                Shows::Label => drawn.push_str(&format!("{:?};", s.text_color)),
+                Shows::BundledIcon => {
+                    let icon = r.toolbar.button_icon(state | on);
+                    let colour = if icon.stated.contains(IconStated::COLOR) {
+                        iced_colour(icon.color)
+                    } else {
+                        s.text_color
+                    };
+                    drawn.push_str(&format!("{colour:?};"));
+                }
+                Shows::OsIcon => {}
             }
-        }
-        if shows == Shows::BundledIcon {
-            drawn.push_str(&format!("{:?}", tool_icon_colour(r, &theme, checked)));
         }
         drawn
     }
@@ -38876,7 +38926,7 @@ mod tests {
             };
             let claims_text =
                 route.contains("Hovered text_color") || route.contains("Pressed text_color");
-            if shows != Shows::Label && claims_text {
+            if shows != Shows::Label && claims_text && !tool_button(id) {
                 fault("the icon's colour is set as it loads");
             }
             if shows == Shows::OsIcon
@@ -42272,6 +42322,21 @@ mod tests {
         ("themed_text_area", "styles::text_editor"),
     ];
 
+    /// The style function each kind of [`themed_button`] (the connector's
+    /// `widgets::Button`, or iced's button) wears, by the kind and, for the
+    /// plain kind, the `checked` argument written at its call
+    /// (`ButtonKind::Plain, true,`), the code's whitespace removed.
+    const THEMED_BUTTON_STYLES: &[(&str, &str)] = &[
+        ("ButtonKind::Plain,false", "styles::button"),
+        ("ButtonKind::Plain,true", "styles::button_toggle"),
+        ("ButtonKind::Primary,", "styles::button_primary"),
+        ("ButtonKind::Default,", "styles::button_default"),
+        ("ButtonKind::Danger,", "styles::button_danger"),
+        ("ButtonKind::Success,", "styles::button_success"),
+        ("ButtonKind::Warning,", "styles::button_warning"),
+        ("ButtonKind::Link,", "styles::button_link"),
+    ];
+
     /// The 0.8.0 style functions that paint another's colours, each with
     /// it: `native_theme_iced::styles::vertical_slider` is `styles::slider` with the
     /// rail as wide as the vertical track (`next/styles.rs`,
@@ -42281,7 +42346,8 @@ mod tests {
     /// The style functions (`styles::<fn>`) `text`, code with its comments and
     /// strings removed, calls, `native_theme_iced::styles::<fn>`, the same function on
     /// the 0.8.0 model, under the same name, those the widget functions
-    /// [`DRAWN_THROUGH`] lists that it calls draw with, and those whose
+    /// [`DRAWN_THROUGH`] lists that it calls draw with, the kinds' of the
+    /// [`themed_button`] calls ([`THEMED_BUTTON_STYLES`]), and those whose
     /// colours a called one paints ([`DRAWN_AS`]).
     fn styles_called(text: &str) -> BTreeSet<String> {
         let mut called = BTreeSet::new();
@@ -42302,6 +42368,14 @@ mod tests {
         for (function, style) in DRAWN_THROUGH {
             if !call_sites(text, function).is_empty() {
                 called.insert((*style).to_owned());
+            }
+        }
+        if !call_sites(text, "themed_button").is_empty() {
+            let squeezed: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+            for (kind, style) in THEMED_BUTTON_STYLES {
+                if squeezed.contains(kind) {
+                    called.insert((*style).to_owned());
+                }
             }
         }
         for (style, colours) in DRAWN_AS {
@@ -48846,6 +48920,9 @@ mod tests {
             // the page tabs' menu button's is its caret icon, or where the
             // icon theme has none a text the loop above sizes.
             let icon = label == "icon)" || label == "caret)";
+            // [`themed_button`]'s label is its caller's `text`, which the
+            // loop above sizes.
+            let handed = label.starts_with("label(),");
             // A Basic table header section's content is its cell
             // (`basic_table`'s `cell`), whose text the loop above sizes.
             let header_cell = label.starts_with("cell(");
@@ -48853,6 +48930,7 @@ mod tests {
                 && !label.starts_with("rich_text(")
                 && !composite
                 && !icon
+                && !handed
                 && !header_cell
             {
                 by_iced.push(format!("button at :{}", line_at(&source, site)));
