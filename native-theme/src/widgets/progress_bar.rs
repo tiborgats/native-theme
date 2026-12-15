@@ -14,7 +14,7 @@ use crate::style::PartStyle;
     serde(deny_unknown_fields)
 )]
 pub struct ProgressStripes {
-    /// The width of one stripe, in logical pixels.
+    /// The width of one stripe, in logical pixels, above zero.
     pub width: f32,
     /// The colour of every second stripe; the others are the fill's.
     pub color: Color,

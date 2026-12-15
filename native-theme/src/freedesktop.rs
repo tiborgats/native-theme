@@ -1724,6 +1724,13 @@ mod tests {
             let mut names: std::collections::BTreeSet<String> = IconRole::ALL
                 .iter()
                 .filter_map(|role| icon_name(*role, IconSet::Freedesktop))
+                .chain(
+                    IconRole::ALL
+                        .iter()
+                        .filter_map(|role| crate::icons::types::freedesktop_names(*role))
+                        .flatten()
+                        .copied(),
+                )
                 .chain(["process-working", "process-working-symbolic"])
                 .map(str::to_string)
                 .collect();

@@ -302,7 +302,7 @@ pub use paint::{
 pub use palette::Palette;
 pub use patch::{
     AccentPatch, ColorPatch, IconPatch, LayoutPatch, MarksPatch, PartPatch, SelectionPatch,
-    StatusPatch, SurfacePatch, TextPatch, ThemePatch, WidgetPatchMap,
+    StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,

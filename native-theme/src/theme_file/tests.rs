@@ -715,6 +715,10 @@ overscroll = false
 check = { lines = [[[0.25, 0.5], [0.4, 0.65], [0.75, 0.3]]], round_ends = false }
 mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 
+[timings]
+tooltip_reshow_delay_ms = 20
+tooltip_linger_ms = 300
+
 [widgets.dialog]
 entrance_distance = 8.0
 entrance_transition = { duration_ms = 200, delay_ms = 0, timing = "quad_in_out" }
@@ -793,6 +797,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
         })
     );
     assert_eq!(resolved.marks.arrow, None);
+    assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(20));
+    assert_eq!(resolved.timings.tooltip_linger_ms, Some(300));
 
     let dialog = &resolved.dialog;
     assert_eq!(dialog.entrance_distance, Some(8.0));
@@ -876,7 +882,11 @@ fn the_new_keys_are_checked() -> TestResult {
         ("[widgets.sidebar]\nwidth = -1.0", "widgets.sidebar.width"),
         (
             "[marks]\nmixed = { boxes = [[0.0, 0.0, -0.5, 0.1]], corner_radius = 0.0 }",
-            "marks.mixed.boxes[0]",
+            "marks.mixed.boxes[0][2]",
+        ),
+        (
+            "[marks]\ncheck = { lines = [[[0.0, 0.0], [0.5, nan]]], round_ends = true }",
+            "marks.check.lines[0][1][1]",
         ),
         (
             "[widgets.dialog]\nheader_padding = { top = -1.0, right = 0.0, bottom = 0.0, left = 0.0 }",
@@ -884,7 +894,19 @@ fn the_new_keys_are_checked() -> TestResult {
         ),
         (
             "[widgets.menu]\ncheck_column = [20.0, -4.0]",
-            "widgets.menu.check_column",
+            "widgets.menu.check_column[1]",
+        ),
+        (
+            "[widgets.menu]\nsubmenu_offset = [inf, 0.0]",
+            "widgets.menu.submenu_offset[0]",
+        ),
+        (
+            "[widgets.progress_bar]\nindeterminate_stripes = { width = 0.0, color = \"#ff0000\" }",
+            "widgets.progress_bar.indeterminate_stripes.width",
+        ),
+        (
+            "[widgets.combo_box]\nmax_rows = 0",
+            "widgets.combo_box.max_rows",
         ),
         (
             "[widgets.menu]\nsection_label.letter_spacing = nan",
@@ -904,6 +926,24 @@ fn the_new_keys_are_checked() -> TestResult {
         ),
     ] {
         assert_eq!(invalid(ThemePatch::from_toml(text))?, path, "{text}");
+    }
+    Ok(())
+}
+
+/// A key the new sections do not have, and a value of the wrong form, are
+/// refused where the TOML parser finds them.
+#[test]
+fn the_new_sections_refuse_what_they_do_not_hold() -> TestResult {
+    for text in [
+        "[timings]\ntooltip_show_ms = 500",
+        "[timings]\ntooltip_linger_ms = -1",
+        "[timings]\ntooltip_reshow_delay_ms = 20.5",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]], round_ends = true, width = 2.0 }",
+        "[marks]\ncheck = { lines = [[[0.0, 0.0], [1.0, 1.0]]] }",
+        "[marks]\nmixed = { boxes = [[0.0, 0.0, 1.0, 1.0]] }",
+    ] {
+        let path = invalid(ThemePatch::from_toml(text))?;
+        assert!(path.starts_with("line 2, column "), "{text}: {path}");
     }
     Ok(())
 }

@@ -711,10 +711,11 @@ fn themes() -> Vec<(String, crate::preset::Theme)> {
     feature = "kde",
     any(feature = "__reader-cases", test)
 ))]
-const KDE_FIXTURES: [&str; 7] = [
+const KDE_FIXTURES: [&str; 8] = [
     "breeze-dark",
     "breeze-light",
     "custom-accent",
+    "font-rendering",
     "high-dpi",
     "malformed-values",
     "minimal",
@@ -833,11 +834,11 @@ mod tests {
         assert_eq!(theme.system_overrides(), Some(&snapshot.overrides));
     }
 
-    /// KDE's cases are the seven kdeglobals files of `tests/fixtures/kde/`, each read through the KDE
+    /// KDE's cases are the eight kdeglobals files of `tests/fixtures/kde/`, each read through the KDE
     /// reader, named by its file.
     #[cfg(all(target_os = "linux", feature = "kde"))]
     #[test]
-    fn kde_s_cases_are_the_seven_fixtures() -> Result<(), Box<dyn std::error::Error>> {
+    fn kde_s_cases_are_the_eight_fixtures() -> Result<(), Box<dyn std::error::Error>> {
         let dir = kde_fixtures();
         let mut files = Vec::new();
         for entry in std::fs::read_dir(&dir)? {
@@ -853,7 +854,7 @@ mod tests {
         let cases = kde_themes(&dir)?;
         let names: Vec<String> = cases.iter().map(|(name, _)| name.clone()).collect();
         assert_eq!(names, files);
-        assert_eq!(names.len(), 7);
+        assert_eq!(names.len(), 8);
         for (name, theme) in &cases {
             assert_eq!(theme.preset_id(), crate::Preset::KdeBreeze, "{name}");
             let _ = theme.resolve_current();
@@ -878,7 +879,7 @@ mod tests {
     #[test]
     fn reader_cases_gives_every_case() -> Result<(), crate::Error> {
         let cases = reader_cases()?;
-        assert_eq!(cases.len(), 24 + 16 + 19 + 7);
+        assert_eq!(cases.len(), 24 + 16 + 19 + 8);
         Ok(())
     }
 }
