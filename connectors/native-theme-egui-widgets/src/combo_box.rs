@@ -183,16 +183,35 @@ impl ComboBox {
             let line = text_size.y;
             // The room the frame takes, as egui lays the button out by it
             // (`egui-0.37.0/src/atomics/container_atom.rs`, `ContainerAtom::measure` and
-            // `SizedContainerAtom::paint_at`): `ButtonStyle`'s frame, `button_padding` with the
-            // resting stroke and expansion applied without a layout shift
-            // (`egui-0.37.0/src/theme/default_style.rs`, `StyleProvider<ButtonStyle>`), whose
-            // total margin is not `button_padding` where the stroke's width is fractional.
-            let resting = ui.visuals().widgets.inactive;
-            let margin = egui::Frame {
-                inner_margin: egui::Margin::from(ui.spacing().button_padding),
-                ..Default::default()
+            // `SizedContainerAtom::paint_at`): `ButtonStyle`'s frame
+            // (`egui-0.38.0/src/theme/default_style.rs:32-111`,`StyleProvider<ButtonStyle>`),
+            // in the look egui chooses for this pass, the open one while the popup is open, else
+            // that of the state the drop-down's last response left
+            // (`egui-0.38.0/src/containers/combo_box.rs:368-373`, `egui-0.38.0/src/theme/mod.rs:26-48`):
+            // `button_padding` with that look's stroke and expansion applied without a layout
+            // shift, whose total margin is not `button_padding` where the stroke's width is
+            // fractional; none where `button_frame` is off, as no class of this drop-down asks
+            // for a frame.
+            // egui's id of the button: `from_id_salt` takes the salt it is given as the source
+            // of one of its own (`IdSalt::new`, `egui-0.38.0/src/id_salt.rs`), which
+            // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
+            let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
+            let look = if egui::ComboBox::is_open(ui.ctx(), button_id) {
+                ui.visuals().widgets.open
+            } else if let Some(last) = ui.ctx().read_response(button_id) {
+                *ui.visuals().widgets.state(last.widget_state())
+            } else {
+                ui.visuals().widgets.inactive
+            };
+            let margin = if ui.visuals().button_frame {
+                egui::Frame {
+                    inner_margin: egui::Margin::from(ui.spacing().button_padding),
+                    ..Default::default()
+                }
+                .apply_stroke_and_expansion_without_layout_shift(look.bg_stroke, look.expansion)
+            } else {
+                egui::Frame::new()
             }
-            .apply_stroke_and_expansion_without_layout_shift(resting.bg_stroke, resting.expansion)
             .total_margin();
             let arrow = ui.spacing().icon_width;
             let mut combo = egui::ComboBox::from_id_salt(id_salt)

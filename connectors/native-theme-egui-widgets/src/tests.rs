@@ -3412,6 +3412,98 @@ fn the_kde_drop_down_is_its_min_height_with_a_chevron() -> TestResult {
     Ok(())
 }
 
+/// E5 (the egui part of the 0.8.3 spec; backlog 2613): the drop-down measures its text in the
+/// frame egui draws it with, so its text's and its arrow's parts are where egui paints them and
+/// the arrow is centred in its stated column: at rest; hovered, on kde-breeze patched with a
+/// field outline 1.4 px wide under the pointer and 1 px at rest, whose frame's total margin is
+/// 0.4 px wider than at rest (`Frame::apply_stroke_and_expansion_without_layout_shift` takes
+/// the outline's width off a margin of whole points, rounded); and with `visuals.button_frame`
+/// off, where egui draws no frame and leaves no margin
+/// (`egui-0.38.0/src/theme/default_style.rs:74-87`). Test data, no platform's value.
+#[test]
+fn the_drop_down_measures_its_text_in_the_frame_egui_draws() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.combo_box.rules]]\nstates = []\n\
+         field.stroke = { width = 1.0, color = \"#202020\" }\n\n\
+         [[widgets.combo_box.rules]]\nstates = [\"hover\"]\n\
+         field.stroke = { width = 1.4, color = \"#202020\" }\n",
+    );
+    let c = crate::combo_box::Sides::of(&light(&theme)).ok_or("no sides")?;
+    let (Some(right), Some(column), Some(border)) = (c.right, c.column, c.border) else {
+        return Err(
+            format!("kde states the drop-down's right side and arrow column: {c:?}").into(),
+        );
+    };
+    let add = |ui: &mut egui::Ui| {
+        ComboBox::from_id_salt("fruit")
+            .selected_text("Apple")
+            .width(140.0)
+            .show_ui(ui, |ui| ui.label("Banana"))
+            .response
+    };
+    let outlined = |out: &egui::FullOutput, width: f32| {
+        flat(&out.shapes)
+            .into_iter()
+            .any(|s| matches!(s, egui::Shape::Rect(r) if (r.stroke.width - width).abs() < 1e-6))
+    };
+    let check = |tag: &str, out: &egui::FullOutput, combo: &egui::Response| -> TestResult {
+        let parts = Parts::of(combo).ok_or(format!("{tag}: no parts"))?;
+        let text = parts.get("text").ok_or(format!("{tag}: no text part"))?;
+        let painted = painted_text(out, "Apple")?;
+        let drawn = painted.galley.rect.translate(painted.pos.to_vec2());
+        assert!(
+            (text.min - drawn.min).length() < 1e-3 && (text.max - drawn.max).length() < 1e-3,
+            "{tag}: the text part {text:?} is not where egui paints the text, {drawn:?}"
+        );
+        let arrow = parts.get("arrow").ok_or(format!("{tag}: no arrow part"))?;
+        let chevron = chevron(out)?;
+        assert!(
+            (chevron.center() - arrow.center()).length() < 1e-3,
+            "{tag}: the arrow part {arrow:?} is not round the chevron, {chevron:?}"
+        );
+        // Within egui's own grid: the arrow's box egui hands the painter ends 7.4125 px inside
+        // the button under the 7.4 px margin, its content's width on the 1/32 grid egui lays
+        // a `Ui` out on (`emath::GUI_ROUNDING`; measured here, hovered).
+        let centre = combo.rect.right() - border - right - 0.5 * column;
+        assert!(
+            (chevron.center().x - centre).abs() <= egui::emath::GUI_ROUNDING,
+            "{tag}: {chevron:?}, centred at {}, is not centred at {centre}",
+            chevron.center().x
+        );
+        Ok(())
+    };
+    let ctx = installed(&theme);
+    let _ = response(&ctx, at(0.0), add);
+    let (out, combo) = response(&ctx, at(0.0), add);
+    assert!(outlined(&out, 1.0), "at rest, the 1 px outline");
+    check("at rest", &out, &combo)?;
+    let over = combo.rect.center();
+    let _ = response(&ctx, pointer(over, false), add);
+    let (out, combo) = response(&ctx, pointer(over, false), add);
+    assert!(combo.hovered(), "the case: the drop-down is hovered");
+    assert!(outlined(&out, 1.4), "the case: the hovered 1.4 px outline");
+    check("hovered", &out, &combo)?;
+    let [light, light_inactive, dark, dark_inactive] = [
+        ThemeContext::light(),
+        ThemeContext::light().with_window_active(false),
+        ThemeContext::dark(),
+        ThemeContext::dark().with_window_active(false),
+    ]
+    .map(|ctx| theme.resolve(&ctx));
+    let frameless = ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive)
+        .style_patch(|s| s.visuals.button_frame = false)
+        .build()?;
+    let ctx = installed_atlas(&frameless);
+    let _ = response(&ctx, at(0.0), add);
+    let (out, combo) = response(&ctx, at(0.0), add);
+    assert!(
+        !outlined(&out, 1.0),
+        "the case: no frame with `button_frame` off"
+    );
+    check("button_frame off", &out, &combo)
+}
+
 /// The `TEXT` shape a pass painted.
 fn painted_text(out: &egui::FullOutput, text: &str) -> Result<egui::epaint::TextShape, String> {
     flat(&out.shapes)
