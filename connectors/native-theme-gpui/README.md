@@ -49,10 +49,10 @@ each crate sits.
 
 | Crate | Required |
 |---|---|
-| `gpui-component` | 0.13.0 |
-| `gpui-base` | 0.13.0 |
-| `gpui-pre` (GPUI, named `gpui` in the manifest) | 0.3.16 |
-| `gpui-kit` (GPUI as the code names it; the showcase) | 0.13.0 |
+| `gpui-component` | 1.0.0 |
+| `gpui-base` | 1.0.0 |
+| `gpui` (official GPUI, named `gpui` in the manifest) | 0.3.0 |
+| `gpui-kit` (GPUI as the code names it; the showcase) | 1.0.0 |
 | `rust-version` | 1.100.0 |
 
 Each row is a floor. Cargo may resolve any later semver-compatible release,
@@ -60,8 +60,15 @@ but only the *Verified* line below claims the connector builds on one: patch
 releases of these crates have broken it before (gpui-component 0.6.2 removed
 `ThemeColor::tiles`, which the published 0.5.8 wrote).
 
-With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) 0.1.22+, which
-`gpui-kit` 0.13.0 requires.
+With feature `gpui-fast`, builds on GPUI Fast (`gpui-fast`) 0.1.23+, which
+`gpui-kit` 1.0.0 requires.
+
+**Known limitation:** an application that also uses egui 0.38 cannot resolve
+with GPUI Kit 1.0.0: `gpui_platform_web` 0.3.0, which official GPUI's platform
+crate requires exactly, pins `unicode-properties` at `=0.1.3`, and egui 0.38's
+`epaint` asks for 0.1.5 ([zed-industries/gpui#565](https://github.com/zed-industries/gpui/issues/565)).
+Upstream's fix, PR #567, lifts it once a `gpui_platform_web` with it is
+released.
 
 **Verified** — the versions `scripts/update_compatibility.sh run` last resolved
 and ran this connector's gates against:
@@ -79,7 +86,7 @@ CHANGELOG.
 ```toml
 [dependencies]
 native-theme-gpui = { version = "0.8", features = ["native"] }
-gpui-kit = "0.13.0"       # or gpui-component + gpui-base + gpui-pre directly
+gpui-kit = "1.0.0"        # or gpui-component + gpui-base + gpui directly
 ```
 
 Initialize `gpui-kit`, install `WidgetIcons` (optional, for themed built-in
@@ -163,8 +170,8 @@ builder applied to it ([Geometry & variants](#geometry--variants)).
 
 The examples name GPUI and gpui-component through gpui-kit
 (`gpui_kit::Window`, `gpui_kit::component`). An application that depends on
-gpui-component and GPUI directly, GPUI under the name gpui-component gives it
-(`gpui = { package = "gpui-pre", version = "0.3.16" }`), names them `gpui::…`
+gpui-component and GPUI directly, official GPUI as gpui-component takes it
+(`gpui = "0.3.0"`), names them `gpui::…`
 and `gpui_component::…`.
 
 ### Bundled preset (light + dark)
@@ -439,8 +446,8 @@ What the handle leaves as it is:
 | `system-icons` | yes | Platform icons (freedesktop, SF Symbols, Segoe Fluent; implies `material-icons`) |
 | `svg-rasterize` | yes | In-process SVG rasterization (`resvg`) and `icons::WidgetIcons` |
 | `system-fonts` | yes | Platform font substitution (`fontconfig` on Linux) |
-| `gpui-pre` | yes | Builds on upstream GPUI (`gpui-pre`) |
-| `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.22+) is the engine; with the default features off here and on gpui-kit, a desktop build holds no upstream GPUI engine crate |
+| `gpui-pre` | yes | Builds on official GPUI (`gpui` 0.3.0); the feature keeps the name gpui-kit gives it |
+| `gpui-fast` | no | GPUI Fast (`gpui-fast` 0.1.23+) is the engine; with the default features off here and on gpui-kit, a desktop build holds no official GPUI engine crate |
 | `native` | no | OS theme readers (`Theme::from_system`) |
 | `watch` | no | `on_theme_change(window, cx, ...)` live OS watcher (requires a reader feature) |
 | `serde`, `toml` | no | Forwarded to `native-theme` (`Theme::from_toml`, `ThemePatch::from_toml`, etc.) |
@@ -453,8 +460,9 @@ platform's preset. Without `svg-rasterize`, an SVG icon reaches GPUI as bytes it
 decodes in the background: an element paints nothing the first time it comes
 up, and GPUI picks the raster size (`icons::to_image_source` documents it).
 
-- **GPUI backends:** gpui-kit 0.13.0 builds on gpui-pre (the default) or GPUI
-  Fast, a fork of gpui-pre with retained rendering and layout. The engine is
+- **GPUI backends:** gpui-kit 1.0.0 builds on official GPUI 0.3.0 (the
+  default, through the feature that keeps its name, `gpui-pre`) or GPUI Fast
+  0.1.23, a fork of GPUI with retained rendering and layout. The engine is
   a feature of gpui-kit, gpui-component, gpui-base and this crate, and the two
   cores' types are distinct, so they must switch together: this crate's
   default `gpui-pre` feature turns on `gpui-kit/gpui-pre` and
@@ -464,20 +472,17 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   of the two, unless its own `gpui-kit` dependency already turns one on with
   gpui-kit's `component` feature (gpui-kit's default features do). With the
   default features off here and on gpui-kit, and `gpui-fast` named, the build
-  holds no upstream GPUI engine crate on Linux, macOS and Windows (GPUI Fast
-  keeps upstream's helper crates, such as `gpui-pre-util`; on iOS, GPUI Fast's own
-  platform crate builds on `gpui-pre-ios`). `gpui-kit/gpui-fast` with
+  holds no official GPUI engine crate on Linux, macOS and Windows (GPUI Fast
+  keeps official GPUI's helper crates, such as `gpui_util`). `gpui-kit/gpui-fast` with
   gpui-kit's `component` feature still switches every crate without this
   crate's feature; `gpui-component/gpui-fast` alone leaves gpui-kit on
-  gpui-pre, which then fails to compile. Linux's `x11` (since gpui-kit 0.11.0)
+  official GPUI, which then fails to compile. Linux's `x11` (since gpui-kit 0.11.0)
   and `web-threads` (since 0.12.0) are default features of gpui-kit, which this
   crate does not turn on: an application that turns gpui-kit's default
   features off asks for what it needs there. The documentation on docs.rs is
-  built on gpui-pre.
-- **gpui-pre** republishes snapshots of Zed's `main` as `0.3.N` patch releases,
-  so breaking changes arrive as patches. An application freezes one with
-  `gpui-pre = "=0.3.N"`; a library must not, as the exact pin would conflict
-  with any other dependency wanting a later snapshot.
+  built on official GPUI.
+- **gpui:** GPUI Kit 1.0.0 requires official GPUI at exactly `=0.3.0`, so
+  `gpui` moves with GPUI Kit.
 - **Accessibility:** the theme is resolved for a `ThemeContext`
   (`Theme::from_system()` reads the OS's into it). `text_scale` scales the
   theme's fonts and so GPUI's `rem`; a `motion` other than `Full` switches

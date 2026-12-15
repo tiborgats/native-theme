@@ -2247,8 +2247,8 @@ use std::path::{Path, PathBuf};
 const CITED_CRATES: &[&str] = &[
     "gpui-component",
     "gpui-base",
-    "gpui-pre",
-    "gpui-pre-wgpu",
+    "gpui",
+    "gpui_renderer_wgpu",
     "native-theme",
     "egui",
 ];
@@ -2256,7 +2256,7 @@ const CITED_CRATES: &[&str] = &[
 /// The cited crates a citation reaches only by naming them
 /// (`native-theme/icons.rs`): their `icons.rs`, `lib.rs` and the like would
 /// otherwise join every bare name's candidates, which say nothing about them.
-const NAMED_ONLY: &[&str] = &["gpui-pre-wgpu", "native-theme", "egui"];
+const NAMED_ONLY: &[&str] = &["gpui_renderer_wgpu", "native-theme", "egui"];
 
 /// Set once the citation pass has finished, so an uncited claim fails too
 /// (spec section 6.6). Until then the count is reported.

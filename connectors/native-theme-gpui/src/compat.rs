@@ -31,13 +31,13 @@ const STAMP: &str = include_str!("../../../docs/COMPATIBILITY.toml");
 const CRATE: &str = env!("CARGO_PKG_NAME");
 
 /// The upstream crates whose floor the README's Compatibility table states, by
-/// package name -- `gpui-pre` is named `gpui` in the manifest, and answers to
-/// its package name in both files.
+/// package name -- `gpui` is official GPUI, under its own package name in both
+/// files.
 ///
 /// `gpui-kit` is a dependency: the crate roots name GPUI through it, and it is
 /// what the showcase builds against and the version a consumer reads in the
 /// Quick start.
-const REQUIRED: &[&str] = &["gpui-base", "gpui-component", "gpui-kit", "gpui-pre"];
+const REQUIRED: &[&str] = &["gpui", "gpui-base", "gpui-component", "gpui-kit"];
 
 /// The row the table states for the toolchain, beside the crates.
 const RUST_VERSION: &str = "rust-version";
@@ -107,10 +107,11 @@ fn manifest_versions(manifest: &str) -> BTreeMap<String, BTreeSet<String>> {
 /// The package name and version a dependency line states, if it states a
 /// version of its own.
 ///
-/// Three shapes appear in this workspace: `iced_core = "0.14"`,
-/// `gpui-kit = { version = "0.13.0", features = [..] }` and
-/// `gpui = { package = "gpui-pre", version = "0.3.16" }`, whose package name is
-/// not its key. A dependency inherited from the workspace
+/// Three shapes: `iced_core = "0.14"`,
+/// `gpui-kit = { version = "1.0.0", features = [..] }` (and
+/// `gpui = { version = "0.3.0", optional = true }`), and one whose `package`
+/// key names a package other than its key, read under the package's name.
+/// A dependency inherited from the workspace
 /// (`native-theme = { workspace = true }`) states no version and is not one of
 /// these floors.
 fn dependency_on(line: &str) -> Option<(String, String)> {

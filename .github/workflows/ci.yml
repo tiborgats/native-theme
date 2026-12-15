@@ -52,7 +52,7 @@ jobs:
       - name: Clippy (gpui connector, gpui-fast, native, watch)
         if: matrix.package == 'native-theme-gpui'
         run: cargo clippy -p native-theme-gpui --all-targets --features gpui-fast,native,watch
-      - name: Clippy (gpui connector, gpui-pre alone)
+      - name: Clippy (gpui connector, official GPUI alone)
         if: matrix.package == 'native-theme-gpui'
         run: cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre
       - name: Clippy (iced connector, iced_aw, watch, native)
@@ -150,7 +150,7 @@ jobs:
           for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
             bash scripts/check_strict_panic.sh --target "$target" -p native-theme-iced --example showcase-iced --features iced_aw
           done
-      # One step per core, so a gpui-pre failure does not hide the GPUI Fast run.
+      # One step per core, so an official GPUI failure does not hide the GPUI Fast run.
       - name: Strict panic lints (gpui connector, native, watch)
         if: matrix.package == 'native-theme-gpui'
         run: bash scripts/check_strict_panic.sh -p native-theme-gpui --lib --features native,watch
@@ -345,8 +345,8 @@ jobs:
           cargo test -p native-theme-egui-widgets --all-features
       # Without `svg-rasterize` the gpui connector hands gpui the SVG itself;
       # the tests for that path compile only without the default features,
-      # so they run with no feature but the engine, `gpui-pre`.
-      - name: Test the gpui connector with gpui-pre alone
+      # so they run with no feature but the engine's, `gpui-pre` (official GPUI).
+      - name: Test the gpui connector with official GPUI alone
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --lib --no-default-features --features gpui-pre
       # `on_theme_change`'s tests and the showcase's `watch` code; the tests
@@ -355,7 +355,7 @@ jobs:
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features native,watch
       # On GPUI Fast, with native and watch. Doctests excluded: each is a
-      # crate of its own that names gpui-pre as `gpui`, not GPUI through gpui-kit.
+      # crate of its own that names official GPUI as `gpui`, not GPUI through gpui-kit.
       - name: Test the gpui connector on GPUI Fast
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
