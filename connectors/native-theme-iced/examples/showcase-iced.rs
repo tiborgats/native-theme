@@ -9351,6 +9351,16 @@ impl Drawing {
 
 const BUTTON: &[&str] = &["styles::button."];
 
+/// The rows of a horizontal `widgets::Slider` (the connector's slider),
+/// enabled and unmarked: its parts at rest, hovered and pressed, each
+/// unfocused, focused and focused by key, and its focus ring.
+const PLAIN_SLIDER: &[&str] = &[
+    "crate::widgets::Slider (Horizontal, track, ",
+    "crate::widgets::Slider (Horizontal, filled part, ",
+    "crate::widgets::Slider (Horizontal, handle, ",
+    "crate::widgets::Slider (Horizontal, ring)",
+];
+
 /// The rows of a `widgets::Button` (the connector's push button) of a kind,
 /// checked or not, enabled: its style function's, and what the widget draws
 /// beside it at rest, hovered and pressed, the focused line and the shadow.
@@ -9655,7 +9665,7 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
         {
             Drawing::of(&["styles::pick_list."])
         }
-        _ if under("basic.slider") => Drawing::of(&["styles::slider."]),
+        _ if under("basic.slider") => Drawing::of(PLAIN_SLIDER),
         _ if under("basic.progress_bar") => Drawing::of(&["styles::progress_bar."]),
         _ if under("basic.spinner") => Drawing::of(&["crate::Spinner"]),
         // iced_aw's `TabBar` asks for `Active` for the open tab, `Disabled`
@@ -12920,6 +12930,46 @@ fn text_area_route(home: &str) -> Option<String> {
 /// size and its outline width. `None` for a home none of them reads, the
 /// colours the export routes ([`colour_home_route`]) among them.
 fn slider_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
+    if widget_slider_maps(r) {
+        let route = match home {
+            "slider.track(NONE; orientation=Horizontal).min_size[1]" => {
+                "crate::widgets::Slider: the groove's thickness; slider_sizes: the groove the \
+                 parts lay out, slider.track(NONE; orientation=Horizontal).min_size[1], iced's \
+                 own 4 (ICED_SLIDER_RAIL) where unstated"
+            }
+            "slider.track(NONE; orientation=Horizontal).max_size[1]" => {
+                "not reachable: crate::widgets::Slider draws the groove at \
+                 slider.track(NONE; orientation=Horizontal).min_size[1], with no greatest width"
+            }
+            "slider.thumb(NONE).min_size[0]" => {
+                "crate::widgets::Slider: the handle's length along the slider; slider_sizes: \
+                 the thumb the parts lay out, slider.thumb(NONE).min_size[0], iced's own 14 \
+                 (ICED_SLIDER_HANDLE) where unstated"
+            }
+            "slider.thumb(NONE).min_size[1]" => {
+                "crate::widgets::Slider: the handle's thickness, the slider's where it is \
+                 thicker than the groove; slider_sizes: the thumb the parts lay out, iced's \
+                 own 14 (ICED_SLIDER_HANDLE) where unstated"
+            }
+            "slider.thumb(NONE).max_size[0]" | "slider.thumb(NONE).max_size[1]" => {
+                "not reachable: crate::widgets::Slider draws the handle at \
+                 slider.thumb(NONE).min_size, with no greatest size"
+            }
+            "slider.thumb(NONE).stroke.width"
+                if native_theme_iced::stroke_color_of(&r.slider.thumb(WidgetState::NONE))
+                    .is_none() =>
+            {
+                "not drawn: slider.thumb(NONE).stroke is unstated or none; \
+                 crate::widgets::Slider draws the handle at rest with no outline"
+            }
+            "slider.thumb(NONE).stroke.width" => {
+                "crate::widgets::Slider (Horizontal, handle, rest): the handle's outline, \
+                 slider.thumb(NONE).stroke"
+            }
+            _ => return None,
+        };
+        return Some(route.to_owned());
+    }
     let route = match home {
         "slider.track(NONE; orientation=Horizontal).min_size[1]" => {
             "styles::slider: the rail's width; slider_sizes: the rail the parts lay out, \
@@ -13931,10 +13981,13 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
                 .into(),
         ],
         "Expander" => vec!["arrow shape: a filled triangle on a canvas".into()],
+        // `widgets::Slider` draws the handle's shadow and outline as the
+        // theme states them ([`themed_slider`]). Where it draws iced's own:
         // iced's slider handle takes no shadow (iced_widget 0.14.2
         // `src/slider.rs`, `Handle`); its outline at rest is stated by some
         // themes only (`slider.thumb(NONE).stroke`), and where it is not,
         // iced's handle has no border (`native_theme_iced::styles::slider`).
+        "Slider" if widget_slider_maps(state.shown()) => Vec::new(),
         "Slider" if slider_rest_outline(state.shown()) => {
             vec!["thumb shadow: none, iced's slider handle takes no shadow".into()]
         }
@@ -16559,12 +16612,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         ),
     );
 
-    // The slider's rail and handle as iced draws them (iced_widget 0.14.2
-    // `src/slider.rs:446-515`): the rail [`slider_sizes`]' tall across
-    // the width, centred; the handle a circle its diameter across at the
-    // value's offset; the filled rail from the start to the handle's
+    // The slider's groove and handle as `widgets::Slider` draws them, as
+    // thick as its handle or its groove ([`themed_slider`]): the groove
+    // [`slider_sizes`]' tall across the width, centred; the handle at the
+    // value's offset; the filled groove from the start to the handle's
     // centre.
-    let (rail, handle) = slider_sizes(next);
+    let (rail, [handle, handle_across]) = slider_sizes(next);
     let slider_value = state.basic_slider / 100.0;
     let rail_rect = move |b: iced::Rectangle| {
         iced::Rectangle::new(
@@ -16578,15 +16631,14 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         "Slider",
         tagged(
             "basic.slider.control",
-            // As tall as what it paints: the thumb, or the track where that is
-            // taller; iced's own height (16) would leave a larger thumb
-            // outside the control.
-            slider(0.0..=100.0, state.basic_slider, Message::BasicSliderChanged)
-                .themed_style(native_theme_iced::styles::slider(next), |s, style| {
-                    s.style(style)
-                })
-                .height(handle.max(rail))
-                .width(Length::Fixed(BASIC_WIDTH)),
+            container(themed_slider(
+                next,
+                Orientation::Horizontal,
+                state.basic_slider,
+                Message::BasicSliderChanged,
+                RANGE_PLAIN,
+            ))
+            .width(Length::Fixed(BASIC_WIDTH)),
         )
         .part("basic.slider.control.track", move |l| {
             Some(rail_rect(l.bounds()))
@@ -16601,8 +16653,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .part("basic.slider.control.thumb", move |l| {
             let b = l.bounds();
             Some(iced::Rectangle::new(
-                iced::Point::new(b.x + handle_at(b), b.center_y() - handle / 2.0),
-                iced::Size::new(handle, handle),
+                iced::Point::new(b.x + handle_at(b), b.center_y() - handle_across / 2.0),
+                iced::Size::new(handle, handle_across),
             ))
         })
         .into(),
@@ -17977,55 +18029,72 @@ fn switch<'a>(
     }
 }
 
-/// The Basic slider's rail height and handle diameter on the installed
-/// 0.8.0 theme, `slider.track(NONE; orientation=Horizontal).min_size[1]`
-/// and `slider.thumb(NONE).min_size[0]`, as `native_theme_iced::styles::slider`
-/// sizes them; iced's own where unstated, or where that style is iced's own
-/// for a value the theme lacks ([`ICED_SLIDER_RAIL`], [`ICED_SLIDER_HANDLE`]).
-fn slider_sizes(r: &native_theme::ResolvedTheme) -> (f32, f32) {
+/// The Basic slider's groove height and its handle's width and height on
+/// the installed 0.8.0 theme, `slider.track(NONE;
+/// orientation=Horizontal).min_size[1]` and `slider.thumb(NONE;
+/// orientation=Horizontal).min_size`, as [`themed_slider`] draws them;
+/// iced's own where unstated, or where it draws iced's own slider for a
+/// value the theme lacks ([`ICED_SLIDER_RAIL`], [`ICED_SLIDER_HANDLE`]).
+fn slider_sizes(r: &native_theme::ResolvedTheme) -> (f32, [f32; 2]) {
     let (rail, handle) = stated_slider_sizes(r, Orientation::Horizontal);
     (
         rail.unwrap_or(ICED_SLIDER_RAIL),
-        handle.unwrap_or(ICED_SLIDER_HANDLE),
+        handle.map(|side| side.unwrap_or(ICED_SLIDER_HANDLE)),
     )
 }
 
-/// How thick a slider along `orientation` is laid out on the installed
-/// 0.8.0 theme, as the Basic page's is: as thick as what it paints, the
-/// handle or the rail where that is thicker ([`stated_slider_sizes`],
-/// iced's own where unstated); iced's own thickness (16,
-/// `Slider::DEFAULT_HEIGHT`, `VerticalSlider::DEFAULT_WIDTH`) would leave a
-/// larger handle outside the control.
+/// How thick iced's own slider along `orientation` is laid out where
+/// [`themed_slider`] draws it: as thick as what it paints, the handle or
+/// the rail where that is thicker ([`stated_slider_sizes`], iced's own
+/// where unstated); iced's own thickness (16, `Slider::DEFAULT_HEIGHT`,
+/// `VerticalSlider::DEFAULT_WIDTH`) would leave a larger handle outside
+/// the control.
 fn slider_girth(r: &native_theme::ResolvedTheme, orientation: Orientation) -> f32 {
-    let (rail, handle) = stated_slider_sizes(r, orientation);
+    let (rail, [_, handle]) = stated_slider_sizes(r, orientation);
     handle
         .unwrap_or(ICED_SLIDER_HANDLE)
         .max(rail.unwrap_or(ICED_SLIDER_RAIL))
 }
 
-/// The rail's thickness and the handle's diameter the 0.8.0 style of a
-/// slider along `orientation` gives iced on the installed 0.8.0 theme
-/// (`native_theme_iced::styles::slider` horizontal, `::vertical_slider` vertical):
-/// the track's height horizontal, its width vertical, each from that
-/// orientation's own query ([`slider_sizes`]); `None` for each it
-/// leaves to iced.
+/// Whether [`themed_slider`] draws the connector's `widgets::Slider` on
+/// the installed 0.8.0 theme, which it does wherever that maps the theme's
+/// slider.
+fn widget_slider_maps(r: &native_theme::ResolvedTheme) -> bool {
+    native_theme_iced::widgets::Slider::new(r, 0.0..=100.0, 0.0_f32, Message::SliderChanged).is_ok()
+}
+
+/// The groove's thickness and the handle's length along and across a
+/// slider along `orientation` as [`themed_slider`] draws it on the
+/// installed 0.8.0 theme: the track's height horizontal, its width
+/// vertical, and the thumb's size, each from that orientation's own query
+/// ([`slider_sizes`]); where it draws iced's own slider
+/// (`native_theme_iced::styles::slider` horizontal, `::vertical_slider`
+/// vertical), a circle handle `slider.thumb(NONE).min_size[0]` across.
+/// `None` for each it leaves to iced.
 fn stated_slider_sizes(
     r: &native_theme::ResolvedTheme,
     orientation: Orientation,
-) -> (Option<f32>, Option<f32>) {
-    if slider_unmapped(r, orientation) {
-        return (None, None);
-    }
+) -> (Option<f32>, [Option<f32>; 2]) {
     let s = &r.slider;
-    let [width, height] = s
-        .track(StyleQuery::new(WidgetState::NONE).orientation(orientation))
-        .min_size;
+    let query = StyleQuery::new(WidgetState::NONE).orientation(orientation);
+    let [width, height] = s.track(query).min_size;
     let rail = match orientation {
         Orientation::Vertical => width,
         Orientation::Horizontal => height,
     };
+    if widget_slider_maps(r) {
+        let [width, height] = s.thumb(query).min_size;
+        let handle = match orientation {
+            Orientation::Vertical => [height, width],
+            Orientation::Horizontal => [width, height],
+        };
+        return (rail, handle);
+    }
+    if slider_unmapped(r, orientation) {
+        return (None, [None, None]);
+    }
     let [handle, _] = s.thumb(WidgetState::NONE).min_size;
-    (rail, handle)
+    (rail, [handle, handle])
 }
 
 /// Whether the 0.8.0 style of a slider along `orientation` is iced's own
@@ -18043,7 +18112,8 @@ fn slider_unmapped(r: &native_theme::ResolvedTheme, orientation: Orientation) ->
 /// own where the theme leaves it to iced.
 fn slider_size_rows(r: &native_theme::ResolvedTheme, orientation: Orientation) -> [String; 2] {
     let (rail, handle) = stated_slider_sizes(r, orientation);
-    let unmapped = slider_unmapped(r, orientation);
+    let widget = widget_slider_maps(r);
+    let unmapped = !widget && slider_unmapped(r, orientation);
     let (style, rail_home) = match orientation {
         Orientation::Vertical => (
             "native_theme_iced::styles::vertical_slider",
@@ -18062,15 +18132,28 @@ fn slider_size_rows(r: &native_theme::ResolvedTheme, orientation: Orientation) -
         ),
         None => format!("{own:.0}px, iced's own {iced}: {home} unstated"),
     };
-    [
-        row(rail, ICED_SLIDER_RAIL, rail_home, "rail.width"),
+    let thumb = if widget {
+        let [along, across] = handle.map(|side| side.unwrap_or(ICED_SLIDER_HANDLE));
+        let home = match orientation {
+            Orientation::Vertical => "slider.thumb(NONE; orientation=Vertical).min_size",
+            Orientation::Horizontal => "slider.thumb(NONE; orientation=Horizontal).min_size",
+        };
+        let own = if handle.iter().all(Option::is_some) {
+            ""
+        } else {
+            ", iced's own HandleShape::Circle on a side unstated"
+        };
+        format!("{along:.0}×{across:.0}px along×across, crate::widgets::Slider: {home}{own}")
+    } else {
+        let [diameter, _] = handle;
         row(
-            handle,
+            diameter,
             ICED_SLIDER_HANDLE,
             "slider.thumb(NONE).min_size[0]",
             "HandleShape::Circle",
-        ),
-    ]
+        )
+    };
+    [row(rail, ICED_SLIDER_RAIL, rail_home, "rail.width"), thumb]
 }
 
 /// iced's own slider rail, 4 tall (iced_widget 0.14.2 `src/slider.rs`,
@@ -19976,17 +20059,110 @@ fn slider_paints(state: &State, hovered: bool) -> Vec<Paint> {
     paints
 }
 
-/// The Widget Info of the Range page's horizontal slider.
-fn slider_info(state: &State) -> String {
-    let [rail_s, thumb_s] = slider_size_rows(state.shown(), Orientation::Horizontal);
-    widget_tooltip(
-        "Horizontal Slider",
-        &slider_paints(state, true),
-        &[("rail width", &rail_s), ("thumb diameter", &thumb_s)],
+/// The Widget Info rows of what `widgets::Slider` along `orientation` reads
+/// beyond its colours, as [`themed_slider`] draws it with `specs`: its
+/// parts by state, its focus ring, its marks where a spec asks for them,
+/// its disabled look where a spec disables it, and its keys. Empty where
+/// [`themed_slider`] draws iced's own slider.
+fn slider_widget_rows(
+    r: &native_theme::ResolvedTheme,
+    orientation: Orientation,
+    specs: &[SliderSpec],
+) -> Vec<(&'static str, String)> {
+    if !widget_slider_maps(r) {
+        return Vec::new();
+    }
+    let o = format!("{orientation:?}");
+    let mut rows = vec![
+        (
+            "parts",
+            format!(
+                "crate::widgets::Slider ({o}, track | filled part | handle, <state>) — \
+                 slider.track, slider.active_track and slider.thumb(<state>; \
+                 orientation={o}), <state> rest, hovered or pressed, each unfocused, \
+                 focused or focused by key; the handle hovered while the pointer is over the \
+                 handle, the other parts while it is over the slider; the handle's every \
+                 shadow layer"
+            ),
+        ),
+        (
+            "focus",
+            format!(
+                "crate::widgets::Slider ({o}, ring) — round the handle where \
+                 slider.thumb(FOCUSED) states its own focus, else focus_ring round the slider, \
+                 shown by focus_ring.trigger; Tab and a press focus it"
+            ),
+        ),
+        (
+            "keys",
+            "the arrows by its step, Page Up and Page Down by its shift step (its step where \
+             none), Home and End to its ends"
+                .to_owned(),
+        ),
+    ];
+    if specs.iter().any(|spec| spec.marks.is_some()) {
+        rows.push((
+            "marks",
+            format!(
+                "crate::widgets::Slider ({o}, marks, <state>) — slider.tick(<state>|CHECKED) \
+                 up to the value, slider.tick(<state>) beyond it, slider.tick_length long, \
+                 slider.tick(NONE).min_size across (1 where unstated), slider.tick(NONE).margin \
+                 from the groove, the first and the last under the handle's centre at the ends"
+            ),
+        ));
+    }
+    if specs.iter().any(|spec| !spec.enabled) {
+        rows.push((
+            "disabled",
+            format!(
+                "crate::widgets::Slider ({o}, disabled, <part>) — each part at DISABLED, faded \
+                 by slider.disabled_opacity over colors.window.background where it is below 1; \
+                 it answers no event and is no Tab stop"
+            ),
+        ));
+    }
+    rows
+}
+
+/// The Widget Info of a Range page slider named `name` along `orientation`
+/// as [`themed_slider`] draws it with `specs`: the colours at rest and,
+/// where `hovered`, under the pointer, its sizes, and what
+/// [`slider_widget_rows`] names.
+fn range_slider_info(
+    state: &State,
+    name: &str,
+    orientation: Orientation,
+    specs: &[SliderSpec],
+    hovered: bool,
+    extra: &[(&str, &str)],
+) -> String {
+    let r = state.shown();
+    let [rail_s, thumb_s] = slider_size_rows(r, orientation);
+    let widget = slider_widget_rows(r, orientation, specs);
+    let mut config: Vec<(&str, &str)> = extra.to_vec();
+    config.push(("rail width", &rail_s));
+    config.push(("thumb size", &thumb_s));
+    config.extend(widget.iter().map(|(what, row)| (*what, row.as_str())));
+    let iced_own: &[(&str, &str)] = if widget.is_empty() {
         &[
             ("widget height", "no native source — iced's own"),
             ("dragged handle fill", "no native source — iced's own"),
-        ],
+        ]
+    } else {
+        &[]
+    };
+    widget_tooltip(name, &slider_paints(state, hovered), &config, iced_own)
+}
+
+/// The Widget Info of the Range page's horizontal slider.
+fn slider_info(state: &State) -> String {
+    range_slider_info(
+        state,
+        "Horizontal Slider",
+        Orientation::Horizontal,
+        &[RANGE_PLAIN],
+        true,
+        &[],
     )
 }
 
@@ -20034,29 +20210,152 @@ fn progress_bar_info(state: &State) -> String {
     )
 }
 
-/// The Widget Info of the Range page's stepped slider.
+/// The Widget Info of the Range page's stepped sliders, the marked one and
+/// the disabled one.
 fn stepped_slider_info(state: &State) -> String {
-    widget_tooltip(
+    range_slider_info(
+        state,
         "Slider (stepped)",
-        &slider_paints(state, false),
-        &[("step", "5.0")],
-        &[("snap behavior", "hardcoded step increments")],
+        Orientation::Horizontal,
+        &[RANGE_STEPPED, RANGE_DISABLED],
+        false,
+        &[("step", "5.0; Page Up and Page Down 20")],
     )
 }
 
 /// The Widget Info of the Range page's vertical slider.
 fn vertical_slider_info(state: &State) -> String {
-    let [rail_s, thumb_s] = slider_size_rows(state.shown(), Orientation::Vertical);
-    widget_tooltip(
+    range_slider_info(
+        state,
         "Vertical Slider",
-        &slider_paints(state, false),
-        &[
-            ("orientation", "vertical"),
-            ("rail width", &rail_s),
-            ("thumb diameter", &thumb_s),
-        ],
-        &[("widget width", "no native source — iced's own")],
+        Orientation::Vertical,
+        &[RANGE_VERTICAL],
+        false,
+        &[("orientation", "vertical")],
     )
+}
+
+/// The Basic page's slider and the Range page's plain ones: the step of
+/// one, no marks.
+const RANGE_PLAIN: SliderSpec = SliderSpec {
+    step: None,
+    page: None,
+    marks: None,
+    enabled: true,
+};
+
+/// The Range page's stepped slider: steps of 5, pages of 20, a mark every
+/// 10 below it.
+const RANGE_STEPPED: SliderSpec = SliderSpec {
+    step: Some(5.0),
+    page: Some(20.0),
+    marks: Some((10.0, native_theme_iced::widgets::TickSide::Below)),
+    enabled: true,
+};
+
+/// The Range page's disabled slider: the stepped one's value, marked on
+/// both sides.
+const RANGE_DISABLED: SliderSpec = SliderSpec {
+    step: Some(5.0),
+    page: None,
+    marks: Some((10.0, native_theme_iced::widgets::TickSide::Both)),
+    enabled: false,
+};
+
+/// The Range page's vertical slider: a mark every 25 on both sides.
+const RANGE_VERTICAL: SliderSpec = SliderSpec {
+    step: None,
+    page: None,
+    marks: Some((25.0, native_theme_iced::widgets::TickSide::Both)),
+    enabled: true,
+};
+
+/// What a Range page slider is besides its value: its step, its step on
+/// Page Up and Page Down, its marks (a mark every `.0` units on side `.1`)
+/// and whether it takes input.
+#[derive(Clone, Copy)]
+struct SliderSpec {
+    step: Option<f32>,
+    page: Option<f32>,
+    marks: Option<(f32, native_theme_iced::widgets::TickSide)>,
+    enabled: bool,
+}
+
+/// A slider from 0 to 100 at `value` along `orientation` on the installed
+/// 0.8.0 theme, sending `on_change`: the connector's `widgets::Slider`,
+/// which takes the keyboard focus, draws its parts as `slider.*` states
+/// them in each state (the handle hovered over the handle alone), the
+/// handle's focus ring, its disabled look and the marks `spec` asks for,
+/// and is as thick as its handle and marks. Where the connector maps no
+/// slider for the theme, iced's own in `native_theme_iced::styles::slider`
+/// (`vertical_slider` upright), [`slider_girth`] thick, without marks, and
+/// still taking input when `spec` disables it (iced's slider has no
+/// disabled state; it then sends the value it shows).
+fn themed_slider<'a>(
+    next: &native_theme::ResolvedTheme,
+    orientation: Orientation,
+    value: f32,
+    on_change: fn(f32) -> Message,
+    spec: SliderSpec,
+) -> Element<'a, Message> {
+    use native_theme_iced::widgets::Slider;
+    let ours = Slider::new(next, 0.0..=100.0, value, on_change).map(|ours| {
+        let ours = match spec.step {
+            Some(step) => ours.step(step),
+            None => ours,
+        };
+        let ours = match spec.page {
+            Some(page) => ours.shift_step(page),
+            None => ours,
+        };
+        let ours = match spec.marks {
+            Some((every, side)) => {
+                let count = (100.0 / every).round() as u16;
+                ours.ticks((0..=count).map(|i| f32::from(i) * every), side)
+            }
+            None => ours,
+        };
+        let ours = ours.enabled(spec.enabled);
+        match orientation {
+            Orientation::Vertical => ours.vertical(),
+            _ => ours,
+        }
+    });
+    let changed = move |v: f32| {
+        if spec.enabled {
+            on_change(v)
+        } else {
+            on_change(value)
+        }
+    };
+    let girth = slider_girth(next, orientation);
+    match (ours, orientation) {
+        (Ok(ours), _) => ours.into(),
+        (Err(_), Orientation::Vertical) => {
+            let own = vertical_slider(0.0..=100.0, value, changed)
+                .themed_style(
+                    native_theme_iced::styles::vertical_slider(next),
+                    |s, style| s.style(style),
+                )
+                .width(girth);
+            match spec.step {
+                Some(step) => own.step(step).into(),
+                None => own.into(),
+            }
+        }
+        (Err(_), _) => {
+            let own = slider(0.0..=100.0, value, changed)
+                .themed_style(native_theme_iced::styles::slider(next), |s, style| {
+                    s.style(style)
+                })
+                .height(girth)
+                .width(Fill);
+            match spec.step {
+                Some(step) => own.step(step).into(),
+                None => own.into(),
+            }
+        }
+    }
 }
 
 fn view_range(state: &State) -> Element<'_, Message> {
@@ -20071,13 +20370,11 @@ fn view_range(state: &State) -> Element<'_, Message> {
         state,
     );
 
-    // The sliders' rails and handles are `native_theme_iced::styles::slider`'s,
-    // which sizes them (iced's own where the theme leaves them unstated);
-    // their values in `typography.body`, `layout.widget_gap` from the
-    // slider, on the installed 0.8.0 theme. Each slider as thick as what it
-    // paints ([`slider_girth`]).
-    let across = slider_girth(next, Orientation::Horizontal);
-    let upright = slider_girth(next, Orientation::Vertical);
+    // The sliders are the connector's `widgets::Slider` ([`themed_slider`]),
+    // which reads their parts from `slider.*` (iced's own sizes where the
+    // theme leaves them unstated); their values in `typography.body`,
+    // `layout.widget_gap` from the slider, on the installed 0.8.0 theme.
+    let plain = RANGE_PLAIN;
     let horiz_slider = hoverable(
         UnlistedKey::Slider,
         column![
@@ -20086,11 +20383,13 @@ fn view_range(state: &State) -> Element<'_, Message> {
                 probe(
                     probes::SLIDER,
                     Fill,
-                    slider(0.0..=100.0, state.slider_value, Message::SliderChanged)
-                        .themed_style(native_theme_iced::styles::slider(next), |s, style| s
-                            .style(style))
-                        .height(across)
-                        .width(Fill)
+                    themed_slider(
+                        next,
+                        Orientation::Horizontal,
+                        state.slider_value,
+                        Message::SliderChanged,
+                        plain,
+                    ),
                 ),
                 text(format!("{:.1}", state.slider_value))
                     .body(next)
@@ -20107,17 +20406,35 @@ fn view_range(state: &State) -> Element<'_, Message> {
     let step_slider = hoverable(
         UnlistedKey::SteppedSlider,
         column![
-            title("Slider with Step (5-unit increments)"),
+            title("Slider with Step (5-unit increments) and Tick Marks"),
             row![
-                slider(0.0..=100.0, state.slider_step, Message::StepSliderChanged)
-                    .step(5.0_f32)
-                    .themed_style(native_theme_iced::styles::slider(next), |s, style| s
-                        .style(style))
-                    .height(across)
-                    .width(Fill),
+                themed_slider(
+                    next,
+                    Orientation::Horizontal,
+                    state.slider_step,
+                    Message::StepSliderChanged,
+                    RANGE_STEPPED,
+                ),
                 text(format!("{:.0}", state.slider_step))
                     .body(next)
                     .width(Length::Fixed(50.0)),
+            ]
+            .spacing(gap.widget)
+            .align_y(iced::Center),
+            caption(
+                "Tab to a slider: the arrows move it by its step, Page Up and Page Down \
+                 by 20, Home and End to its ends. The marks up to the value are drawn \
+                 in the passed marks' colour."
+            ),
+            row![
+                themed_slider(
+                    next,
+                    Orientation::Horizontal,
+                    state.slider_step,
+                    Message::StepSliderChanged,
+                    RANGE_DISABLED,
+                ),
+                text("Disabled").body(next).width(Length::Fixed(50.0)),
             ]
             .spacing(gap.widget)
             .align_y(iced::Center),
@@ -20134,15 +20451,14 @@ fn view_range(state: &State) -> Element<'_, Message> {
                 probe(
                     probes::VERTICAL_SLIDER,
                     Length::Shrink,
-                    container(
-                        vertical_slider(0.0..=100.0, state.vslider_value, Message::VSliderChanged)
-                            .themed_style(
-                                native_theme_iced::styles::vertical_slider(next),
-                                |s, style| { s.style(style) }
-                            )
-                            .width(upright)
-                            .height(Length::Fixed(200.0))
-                    )
+                    container(themed_slider(
+                        next,
+                        Orientation::Vertical,
+                        state.vslider_value,
+                        Message::VSliderChanged,
+                        RANGE_VERTICAL,
+                    ))
+                    .height(Length::Fixed(200.0))
                     .center_x(Length::Fixed(60.0))
                 ),
                 column![
@@ -20173,11 +20489,13 @@ fn view_range(state: &State) -> Element<'_, Message> {
                 ),
             text("Separate progress control:").body(next),
             row![
-                slider(0.0..=100.0, state.progress_value, Message::ProgressChanged)
-                    .themed_style(native_theme_iced::styles::slider(next), |s, style| s
-                        .style(style))
-                    .height(across)
-                    .width(Fill),
+                themed_slider(
+                    next,
+                    Orientation::Horizontal,
+                    state.progress_value,
+                    Message::ProgressChanged,
+                    plain,
+                ),
                 text(format!("{:.0}%", state.progress_value))
                     .body(next)
                     .width(Length::Fixed(50.0)),
@@ -39854,39 +40172,24 @@ mod tests {
         }
     }
 
-    /// M9x CI item I3 (M9-171): the Slider's Widget Info names what the
-    /// theme is silent on round the thumb, on the installed 0.8.0 theme.
-    /// iced's handle takes no shadow, and no border where the theme states
-    /// no thumb stroke (`native_theme_iced::styles::slider`), so under macos-tahoe
-    /// light, which states no `slider.thumb(NONE).stroke` above 0 wide, the
-    /// thumb is drawn with no outline; the info says so, as "Not
-    /// themeable". Under kde-breeze light, which outlines the thumb at rest
-    /// (E8), it names the shadow alone.
+    /// M9x CI item I3 (M9-171), I5: the Slider's Widget Info names nothing
+    /// round the thumb as "Not themeable" where `widgets::Slider` draws it,
+    /// which draws the thumb's outline and shadow as the theme states them:
+    /// under macos-tahoe light, which states no `slider.thumb(NONE).stroke`
+    /// above 0 wide, and under kde-breeze light, which outlines the thumb at
+    /// rest (E8) and gives it a shadow (K8).
     #[test]
-    fn the_sliders_info_names_the_thumbs_unstated_outline() {
+    fn the_sliders_info_names_nothing_round_the_thumb_it_draws() {
         let Some(slider) = elements::element("basic.slider.control") else {
             panic!("basic.slider.control is not in the list");
         };
-        let state = loaded("macos-tahoe", false);
-        assert!(!slider_rest_outline(state.shown()));
-        let lines = iced_not_themeable(&state, slider);
-        assert!(
-            lines
-                .iter()
-                .any(|l| l.starts_with("thumb outline and shadow")),
-            "macos-tahoe: {lines:?}"
-        );
-        let state = loaded("kde-breeze", false);
-        assert!(
-            slider_rest_outline(state.shown()),
-            "kde-breeze light states the thumb's outline at rest"
-        );
-        let lines = iced_not_themeable(&state, slider);
-        assert!(
-            lines.iter().any(|l| l.starts_with("thumb shadow: none"))
-                && !lines.iter().any(|l| l.contains("outline")),
-            "kde-breeze: {lines:?}"
-        );
+        for (theme, outlined) in [("macos-tahoe", false), ("kde-breeze", true)] {
+            let state = loaded(theme, false);
+            assert_eq!(slider_rest_outline(state.shown()), outlined, "{theme}");
+            assert!(widget_slider_maps(state.shown()), "{theme}");
+            let lines = iced_not_themeable(&state, slider);
+            assert!(lines.is_empty(), "{theme}: {lines:?}");
+        }
     }
 
     /// RV-iced3 S1: a switch's "Not themeable" names iced's toggler gap only
@@ -42320,6 +42623,8 @@ mod tests {
         ("showcase_tooltip", "styles::tooltip"),
         ("themed_text_field", "styles::text_input"),
         ("themed_text_area", "styles::text_editor"),
+        ("themed_slider", "styles::slider"),
+        ("themed_slider", "styles::vertical_slider"),
     ];
 
     /// The style function each kind of [`themed_button`] (the connector's
@@ -42436,8 +42741,9 @@ mod tests {
     /// The title of the info `info` builds, the text of a `hoverable`'s
     /// first argument at lines `lines` of `code`: for an [`UnlistedKey`],
     /// the title of what its arm of [`unlisted_info`] calls; else the first
-    /// string after a `widget_tooltip` call in those lines of the original
-    /// source, or in those of the function `info` calls.
+    /// string after a `widget_tooltip` or [`range_slider_info`] call in
+    /// those lines of the original source, or in those of the function
+    /// `info` calls.
     fn info_title(code: &str, info: &str, lines: (usize, usize)) -> Option<String> {
         if let Some(key) = info.trim().strip_prefix("UnlistedKey::") {
             let builder = code.find("\nfn unlisted_info(")?;
@@ -42464,7 +42770,11 @@ mod tests {
             )
         };
         let text = original.get(first.checked_sub(1)?..last)?.join("\n");
-        let after = &text[text.find("widget_tooltip")?..];
+        let builder = ["widget_tooltip", "range_slider_info"]
+            .iter()
+            .filter_map(|name| text.find(name))
+            .min()?;
+        let after = &text[builder..];
         let open = after.find('"')? + 1;
         let close = after[open..].find('"')? + open;
         Some(after[open..close].to_owned())
@@ -42674,10 +42984,10 @@ mod tests {
     }
 
     /// The slider's Widget Info sizes are what `native_theme_iced::styles::slider`
-    /// gives iced on the installed 0.8.0 theme: a stated rail and handle,
-    /// with their homes; the vertical slider's rail is the vertical track's
-    /// width, `native_theme_iced::styles::vertical_slider`'s, not the horizontal
-    /// track's height.
+    /// gives iced on the installed 0.8.0 theme, and `widgets::Slider` draws:
+    /// a stated rail and handle, with their homes; the vertical slider's
+    /// rail is the vertical track's width, `native_theme_iced::styles::vertical_slider`'s,
+    /// not the horizontal track's height.
     #[test]
     fn the_slider_info_sizes_are_the_0_8_0_slider_s() -> Result<(), String> {
         let stated = native_theme::ThemePatch::from_toml(
@@ -42716,12 +43026,20 @@ mod tests {
                 &rail,
                 "9px, slider.track(NONE; orientation=Horizontal).min_size[1]",
             ),
-            (&thumb, "23px, slider.thumb(NONE).min_size[0]"),
+            (
+                &thumb,
+                "23×23px along×across, crate::widgets::Slider: \
+                 slider.thumb(NONE; orientation=Horizontal).min_size",
+            ),
             (
                 &vertical_rail,
                 "13px, slider.track(NONE; orientation=Vertical).min_size[0]",
             ),
-            (&vertical_thumb, "23px, slider.thumb(NONE).min_size[0]"),
+            (
+                &vertical_thumb,
+                "23×23px along×across, crate::widgets::Slider: \
+                 slider.thumb(NONE; orientation=Vertical).min_size",
+            ),
         ] {
             if row != expected {
                 faults.push(format!("{row:?}, not {expected:?}"));
