@@ -33,6 +33,9 @@ pub(crate) struct Look {
     shadows: Arc<[ShadowLayer]>,
     /// The colour of the content's text; `None` where the part states none.
     text: Option<Color>,
+    /// The stroke's colour is the one iced is handed, already laid over the
+    /// fill ([`Look::of_style`]), so it is not laid over it again.
+    given: bool,
 }
 
 /// A part's stroke as the painter draws it.
@@ -84,22 +87,61 @@ impl Look {
         } else {
             None
         };
-        let shadows = match &part.shadows {
-            Some(layers) if part.stated.contains(PartStated::SHADOWS) => {
-                if !layers.iter().all(drawable) {
-                    return Err(Unmapped(home));
-                }
-                Arc::clone(layers)
-            }
-            _ => Arc::from([]),
-        };
         Ok(Self {
             fill: fill_of(part, home)?,
             radii,
             line,
-            shadows,
+            shadows: shadows_of(part, home)?,
             text: text.and_then(text_color_of),
+            given: false,
         })
+    }
+
+    /// The look of a style function's answer: its fill `background`, its
+    /// `border` as iced draws it, inside the bounds in the colour iced is
+    /// handed, and `shadows` under it (none where empty). A gradient fill,
+    /// which no style function of the crate gives, is drawn as none.
+    pub(crate) fn of_style(
+        background: Option<Background>,
+        border: Border,
+        shadows: Arc<[ShadowLayer]>,
+    ) -> Self {
+        let r = border.radius;
+        let line = (border.width.is_finite() && border.width > 0.0).then_some(Lines::Uniform {
+            width: border.width,
+            color: border.color,
+            align: LineAlign::Inside,
+        });
+        Self {
+            fill: match background {
+                Some(Background::Color(color)) => Some(color),
+                Some(Background::Gradient(_)) | None => None,
+            },
+            radii: [r.top_left, r.top_right, r.bottom_right, r.bottom_left],
+            line,
+            shadows,
+            text: None,
+            given: true,
+        }
+    }
+}
+
+/// The shadows `part` states, front to back; none where it states none.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where a layer is not one the painter draws: a
+/// number not finite, a negative blur, a colour channel outside 0 to 1.
+pub(crate) fn shadows_of(part: &PartStyle, home: &'static str) -> Mapped<Arc<[ShadowLayer]>> {
+    match &part.shadows {
+        Some(layers) if part.stated.contains(PartStated::SHADOWS) => {
+            if layers.iter().all(drawable) {
+                Ok(Arc::clone(layers))
+            } else {
+                Err(Unmapped(home))
+            }
+        }
+        _ => Ok(Arc::from([])),
     }
 }
 
@@ -271,7 +313,7 @@ pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
             }
             shadows(renderer, bounds, radii, &inner, scale);
             let color = match fill {
-                Some(fill) if !opaque => Line {
+                Some(fill) if !opaque && !look.given => Line {
                     color: *color,
                     align: *align,
                     drawn: true,

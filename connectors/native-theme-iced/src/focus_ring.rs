@@ -174,16 +174,40 @@ fn ring_quad(
 /// (iced_widget 0.14.2 `src/text_input.rs:1313-1317`, `:1501-1503`), where
 /// the platforms show no ring in a window that has lost it, as the egui
 /// connector's ring shows none (its `plugin.rs`, `paint_focus_ring`).
+///
+/// A widget of the crate that takes the focus itself keeps one in its tree
+/// state and hands it to iced's focus operations as its [`Focusable`]:
+/// `field` is then its own focus.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Focus {
-    field: bool,
-    window: bool,
+pub(crate) struct Focus {
+    pub(crate) field: bool,
+    pub(crate) window: bool,
     /// Whether the last key-or-pointer event the wrapper saw was a key
     /// press ([`key_or_pointer`]).
-    key_last: bool,
+    pub(crate) key_last: bool,
     /// `key_last` at the moment the field gained the focus, kept until it
     /// loses it.
-    by_key: bool,
+    pub(crate) by_key: bool,
+}
+
+impl Focusable for Focus {
+    fn is_focused(&self) -> bool {
+        self.field
+    }
+
+    /// Takes the focus, by a key where the last key-or-pointer event was
+    /// one, as [`FocusRing`] learns it of its field.
+    fn focus(&mut self) {
+        if !self.field {
+            self.by_key = self.key_last;
+        }
+        self.field = true;
+    }
+
+    fn unfocus(&mut self) {
+        self.field = false;
+        self.by_key = false;
+    }
 }
 
 impl Default for Focus {
@@ -212,7 +236,7 @@ impl Focus {
     /// The ring drawn: none where the field lacks the focus or the window
     /// the OS's; `key` for a focus that followed a key; else `look`, none
     /// where it shows for keyboard focus only.
-    fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
+    pub(crate) fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
         if !(self.field && self.window) {
             None
         } else if self.by_key {
@@ -232,7 +256,7 @@ impl Focus {
 /// name. A pointer move, a pointer button press and a touch are the pointer;
 /// every other event (a key release, a modifier change, a scroll, a button
 /// release, a window event) is neither.
-fn key_or_pointer(event: &Event) -> Option<bool> {
+pub(crate) fn key_or_pointer(event: &Event) -> Option<bool> {
     use keyboard::key::{Key, Named};
     match event {
         Event::Keyboard(keyboard::Event::KeyPressed {

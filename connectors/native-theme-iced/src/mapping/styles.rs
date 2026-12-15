@@ -767,6 +767,241 @@ pub fn button_link(
     Ok(old::button_link_from(&link_source(r)?))
 }
 
+/// The query of a flat button in `state`: `ButtonQuery::flat`, the
+/// `variant=Flat` button of the table of homes.
+pub(crate) fn flat(state: WidgetState) -> ButtonQuery {
+    ButtonQuery::flat().state(state)
+}
+
+/// The query of a flat button checked in `state`, `CHECKED | state`,
+/// asking `CHECKED` (`StyleQuery::asking`): the second of the spec's two
+/// queries for the checked look [`button_flat`] keeps its own way of
+/// showing, the first `flat(CHECKED)` (spec §2, `from_state`).
+fn flat_checked(state: WidgetState) -> ButtonQuery {
+    flat(WidgetState::CHECKED | state).asking(WidgetState::CHECKED)
+}
+
+/// The border iced is handed for `part`'s stroke, a state's own, on a
+/// button it paints `under` under: the stroke's colour laid over the fill
+/// as its alignment lays it ([`Line::over`]), at its width, a stated
+/// `Stroke::None` 0 wide; square, the caller rounds it.
+fn state_border(
+    part: &PartStyle,
+    under: iced_core::Color,
+    (color, width): (&'static str, &'static str),
+) -> Mapped<iced_core::Border> {
+    let line = line_or_none(part, color)?;
+    Ok(iced_core::Border {
+        color: line.over(under),
+        width: line.width(stroke_width(part, width)?),
+        ..iced_core::Border::default()
+    })
+}
+
+/// The platform's own flat button, for `button(..).style(..)`, as the gpui
+/// connector's `variants::ghost_button` reads its homes, each the flat
+/// button's (`variant=Flat`): no fill and no frame at rest, its label
+/// `button.label(NONE; variant=Flat).color`;
+/// `button.body(HOVER; variant=Flat).fill` and
+/// `button.label(HOVER; variant=Flat).color` under the pointer,
+/// `button.body(PRESSED; variant=Flat).fill` and
+/// `button.label(PRESSED; variant=Flat).color` while pressed;
+/// `button.label(DISABLED; variant=Flat).color` disabled. Outlined hovered
+/// by `button.body(HOVER; variant=Flat).stroke` and pressed by
+/// `button.body(PRESSED; variant=Flat).stroke` where a rule states it for
+/// the state (Breeze's Highlight pen), laid over that state's fill as its
+/// alignment lays it, on the bounds, over the padding, so it moves nothing
+/// (iced_widget 0.14.2 `src/button.rs`, `layout` and `draw`); rounded by
+/// `button.body(NONE; variant=Flat).corners`. A rule that names no variant
+/// answers the flat button's query too, so where no rule states the flat
+/// button it takes the button's own states.
+///
+/// While `checked`, a toggle that is on, a state iced's button has no
+/// status for (spec §10, rule 0a): filled in
+/// `button.body(CHECKED; variant=Flat).fill` where a rule states it,
+/// lettered in `button.label(CHECKED; variant=Flat).color` where a rule
+/// states it, else in the label at rest; where no rule states the fill, in
+/// [`button_primary`]'s fill and label in the same status, a stated checked
+/// label laid over. Where the theme states the checked fill, label or
+/// stroke for `CHECKED` by the spec's two queries (spec §2, `from_state`),
+/// the checked button under the pointer and pressed takes the theme's
+/// answer for `CHECKED | HOVER` and `CHECKED | PRESSED`, as
+/// [`button_toggle`] draws the plain button; where none states the stroke,
+/// it is outlined as the unchecked button in the same status. A disabled
+/// button is drawn unchecked. Each property the theme leaves unstated in a
+/// status is iced's own flat button's, `button::text` (spec §10, rule 0).
+/// iced's button takes no keyboard focus; [`crate::widgets::Button`] draws
+/// the focused look.
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where the theme states a value in a form iced cannot
+/// draw (a layered fill with no fallback colour, a concentric radius), or
+/// where [`button_primary`] maps none.
+pub fn button_flat(
+    r: &ResolvedTheme,
+    checked: bool,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
+> {
+    use iced_widget::button::{Status, Style};
+    let b = &r.button;
+    let label = text_color_of(&b.label(flat(WidgetState::NONE)));
+    let hover_part = b.body(flat(WidgetState::HOVER));
+    let hover = state_fill_of(&hover_part, "button.body(HOVER; variant=Flat).fill")?;
+    let hover_label = state_text_color(
+        &b.label(flat(WidgetState::HOVER)),
+        "button.label(HOVER; variant=Flat).color",
+    )?;
+    let pressed_part = b.body(flat(WidgetState::PRESSED));
+    let pressed = state_fill_of(&pressed_part, "button.body(PRESSED; variant=Flat).fill")?;
+    let pressed_label = state_text_color(
+        &b.label(flat(WidgetState::PRESSED)),
+        "button.label(PRESSED; variant=Flat).color",
+    )?;
+    let disabled_label = state_text_color(
+        &b.label(flat(WidgetState::DISABLED)),
+        "button.label(DISABLED; variant=Flat).color",
+    )?;
+    let checked_part = b.body(flat(WidgetState::CHECKED));
+    let checked_fill = state_fill_of(&checked_part, "button.body(CHECKED; variant=Flat).fill")?;
+    let checked_label = state_text_color(
+        &b.label(flat(WidgetState::CHECKED)),
+        "button.label(CHECKED; variant=Flat).color",
+    )?;
+    let checked_stroke = checked_part.from_state.contains(PartStated::STROKE);
+    let homes = [
+        (
+            "button.body(CHECKED; variant=Flat).fill",
+            "button.body(CHECKED; variant=Flat).stroke.color",
+            "button.body(CHECKED; variant=Flat).stroke.width",
+        ),
+        (
+            "button.body(HOVER|CHECKED; variant=Flat).fill",
+            "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
+            "button.body(HOVER|CHECKED; variant=Flat).stroke.width",
+        ),
+        (
+            "button.body(PRESSED|CHECKED; variant=Flat).fill",
+            "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
+            "button.body(PRESSED|CHECKED; variant=Flat).stroke.width",
+        ),
+    ];
+    let mut checked_states = [(None, None, None); 3];
+    for ((slot, state), (fill_home, color_home, width_home)) in checked_states
+        .iter_mut()
+        .zip([WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED])
+        .zip(homes)
+    {
+        let part = b.body(flat_checked(state));
+        let lettering = b.label(flat_checked(state));
+        let fill = if checked_fill.is_some() || part.from_state.contains(PartStated::FILL) {
+            fill_of(&part, fill_home)?.or(checked_fill)
+        } else {
+            None
+        };
+        let label = if checked_label.is_some() || lettering.from_state.contains(TextStated::COLOR) {
+            text_color_of(&lettering).or(checked_label)
+        } else {
+            None
+        };
+        let edge = if checked_stroke || part.from_state.contains(PartStated::STROKE) {
+            Some((
+                line_or_none(&part, color_home)?,
+                stroke_width(&part, width_home)?,
+            ))
+        } else {
+            None
+        };
+        *slot = (fill, label, edge);
+    }
+    let primary = button_primary(r)?;
+    let radius = super::radius_of(&b.body(flat(WidgetState::NONE)));
+    let edge = |part: &PartStyle, fill: Option<iced_core::Color>, homes| {
+        if part.from_state.contains(PartStated::STROKE) {
+            state_border(part, fill.unwrap_or(iced_core::Color::TRANSPARENT), homes).map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    let hover_edge = edge(
+        &hover_part,
+        hover,
+        (
+            "button.body(HOVER; variant=Flat).stroke.color",
+            "button.body(HOVER; variant=Flat).stroke.width",
+        ),
+    )?;
+    let pressed_edge = edge(
+        &pressed_part,
+        pressed,
+        (
+            "button.body(PRESSED; variant=Flat).stroke.color",
+            "button.body(PRESSED; variant=Flat).stroke.width",
+        ),
+    )?;
+    Ok(move |theme: &Theme, status: Status| {
+        let rest = iced_widget::button::text(theme, Status::Active);
+        let own = iced_widget::button::text(theme, status);
+        let (fill, stated_label, edge) = match status {
+            Status::Active => (None, None, None),
+            Status::Hovered => (hover, hover_label, hover_edge),
+            Status::Pressed => (pressed, pressed_label, pressed_edge),
+            Status::Disabled => (None, disabled_label, None),
+        };
+        let border = edge.map_or(own.border, |edge| iced_core::Border {
+            radius: own.border.radius,
+            ..edge
+        });
+        let border = radius.map_or(border, |radius| border.rounded(radius));
+        let unchecked = Style {
+            background: old::in_state(
+                fill.map(|fill| Some(iced_core::Background::Color(fill))),
+                None,
+                (rest.background, own.background),
+            ),
+            text_color: old::in_state(
+                stated_label,
+                label.unwrap_or(rest.text_color),
+                (rest.text_color, own.text_color),
+            ),
+            border,
+            ..own
+        };
+        if !checked || status == Status::Disabled {
+            return unchecked;
+        }
+        let [at_rest, hovered, held] = &checked_states;
+        let (fill, checked_text, edge) = match status {
+            Status::Hovered => hovered,
+            Status::Pressed => held,
+            Status::Active | Status::Disabled => at_rest,
+        };
+        let (background, text_color) = match *fill {
+            Some(fill) => (
+                Some(iced_core::Background::Color(fill)),
+                checked_text.unwrap_or(label.unwrap_or(rest.text_color)),
+            ),
+            None => {
+                let shown = primary(theme, status);
+                (shown.background, checked_text.unwrap_or(shown.text_color))
+            }
+        };
+        let under = old::painted(background);
+        let border = edge.map_or(unchecked.border, |(line, width)| iced_core::Border {
+            color: line.over(under),
+            width: line.width(width),
+            radius: unchecked.border.radius,
+        });
+        Style {
+            background,
+            text_color,
+            border,
+            ..unchecked
+        }
+    })
+}
+
 /// [`LinkSource`] of the 0.8.0 model.
 fn link_source(r: &ResolvedTheme) -> Mapped<LinkSource> {
     let l = &r.link;

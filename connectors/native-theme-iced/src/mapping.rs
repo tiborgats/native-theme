@@ -921,7 +921,11 @@ fn line_width(part: &PartStyle) -> f32 {
 
 /// A part's padding, each side the stated side plus `extra`, and
 /// `default`'s side where the theme states none.
-fn padding_with(part: &PartStyle, extra: f32, default: iced_core::Padding) -> iced_core::Padding {
+pub(crate) fn padding_with(
+    part: &PartStyle,
+    extra: f32,
+    default: iced_core::Padding,
+) -> iced_core::Padding {
     let side = |bit: PartStated, v: f32, own: f32| {
         if part.stated.contains(bit) {
             v + extra
@@ -1705,6 +1709,27 @@ impl RingHomes {
         stroke: "text_area.field(FOCUSED).focus.stroke",
         inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke",
         corners: "text_area.field(FOCUSED).focus.corners",
+    };
+    /// The push button's own, `button.body`.
+    pub const BUTTON: Self = Self {
+        kind: "button.body(FOCUSED).focus.kind",
+        stroke: "button.body(FOCUSED).focus.stroke",
+        inner_stroke: "button.body(FOCUSED).focus.inner_stroke",
+        corners: "button.body(FOCUSED).focus.corners",
+    };
+    /// The toolbar button's own, `toolbar.button`.
+    pub const TOOLBAR_BUTTON: Self = Self {
+        kind: "toolbar.button(FOCUSED).focus.kind",
+        stroke: "toolbar.button(FOCUSED).focus.stroke",
+        inner_stroke: "toolbar.button(FOCUSED).focus.inner_stroke",
+        corners: "toolbar.button(FOCUSED).focus.corners",
+    };
+    /// The slider handle's own, `slider.thumb`.
+    pub const SLIDER_THUMB: Self = Self {
+        kind: "slider.thumb(FOCUSED).focus.kind",
+        stroke: "slider.thumb(FOCUSED).focus.stroke",
+        inner_stroke: "slider.thumb(FOCUSED).focus.inner_stroke",
+        corners: "slider.thumb(FOCUSED).focus.corners",
     };
 }
 
