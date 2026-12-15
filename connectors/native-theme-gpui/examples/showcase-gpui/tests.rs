@@ -741,8 +741,13 @@ fn diff_lines_down_the_middle(cx: &mut VisualTestContext, showcase: &Entity<Show
 /// and stops it in the bubble phase, before the page's listener, an outer
 /// element's (`src/input/base/element.rs:770-787`,
 /// `src/input/base/state.rs:2919-2991`). There is no chaining: at its end the
-/// inner area keeps the wheel. An inner area whose content fits lets it go
-/// (`scroll_bounce.rs:570`), so a site here is one whose content overflows.
+/// inner area keeps the wheel, and gpui-base 1.0.0, which rewrote the claim
+/// (`src/scroll_bounce.rs`, `claim_scroll`), still has it stretch or stop
+/// there, never hand over (the same file's tests
+/// `the_innermost_area_takes_the_whole_gesture` and
+/// `a_disabled_inner_area_still_keeps_its_scroll`). An inner area whose
+/// content fits lets it go (`scroll_bounce.rs:570`), so a site here is one
+/// whose content overflows.
 ///
 /// Each site is centred in a 1280 x 720 window, its page scrolled to it, and
 /// turned once towards its end and once back. Neither turn may move the

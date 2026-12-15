@@ -426,9 +426,10 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
 /// line are replaced by the edge it draws, where `geometry::button` gives
 /// one: `button.body(CHECKED).stroke.color` where a rule states it, which
 /// `button_checked` sets at `geometry::button`'s width, else the border at
-/// rest. A selected Button takes no hover or press style (gpui-component
-/// 0.10.0 button/button.rs:733, :758), so no hovered or pressed edge is
-/// claimed.
+/// rest. A selected Button takes no hover style, and no press style but the
+/// caller's `Button::active_style`, which the showcase gives none
+/// (gpui-component/button/button.rs, RenderOnce for Button), so no hovered
+/// or pressed edge is claimed.
 pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
     let Some(r) = native else {
         return info;
@@ -453,7 +454,7 @@ pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NtTheme>) -> 
             ))
             .not_themeable(
                 "edge",
-                "button.body(CHECKED).stroke.color, which native_theme_gpui::geometry::button_checked sets on geometry::button's border at its width; it stays under the pointer and pressed: a selected Button takes no hover or press style (gpui-component 0.10.0 button/button.rs:733, :758)",
+                "button.body(CHECKED).stroke.color, which native_theme_gpui::geometry::button_checked sets on geometry::button's border at its width; it stays under the pointer and pressed: a selected Button takes no hover style, and no press style but the caller's Button::active_style, which the showcase gives none (gpui-component/button/button.rs, RenderOnce for Button)",
             )
     } else {
         info.colors(edge_claim(
@@ -465,7 +466,7 @@ pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NtTheme>) -> 
             ))
             .not_themeable(
                 "edge",
-                "button.body(NONE).stroke.color, geometry::button's border at rest, which upstream replays over its selected style: no rule states button.body(CHECKED).stroke.color, or native_theme_gpui::geometry::button_checked is not applied; it stays under the pointer and pressed: a selected Button takes no hover or press style (gpui-component 0.10.0 button/button.rs:733, :758)",
+                "button.body(NONE).stroke.color, geometry::button's border at rest, which upstream replays over its selected style: no rule states button.body(CHECKED).stroke.color, or native_theme_gpui::geometry::button_checked is not applied; it stays under the pointer and pressed: a selected Button takes no hover style, and no press style but the caller's Button::active_style, which the showcase gives none (gpui-component/button/button.rs, RenderOnce for Button)",
             )
     }
 }
@@ -1210,9 +1211,10 @@ pub(super) fn toolbar_fill(native: Option<&NtTheme>, from: ToolVariant) -> Strin
 /// Upstream fills a selected Button with its variant's selected style,
 /// which for a custom variant is the variant's active colour and its
 /// foreground (button/button.rs, ButtonVariant::selected), and gives it no
-/// hover or press style: it registers the hover on every Button, but paints
-/// it, as it paints the press, only while the Button is neither disabled,
-/// loading nor selected (button/button.rs:781-826, RenderOnce for Button).
+/// hover style, and no press style but the caller's `Button::active_style`,
+/// which the showcase gives none: it registers the hover on every Button, but
+/// paints it only while the Button is neither disabled, loading nor selected
+/// (gpui-component/button/button.rs, RenderOnce for Button).
 pub(super) fn native_ghost_selected(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     ghost_variant(
         info.color(claim(

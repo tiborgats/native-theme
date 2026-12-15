@@ -1253,8 +1253,8 @@ impl Render for MenuBar {
                     }))
                     // Placed as upstream's `AppMenu` popup on the default
                     // engine; with GPUI Fast upstream's extends beyond the
-                    // window (gpui-component/menu/app_menu_bar.rs:312) and
-                    // this one stays in it.
+                    // window while popups_beyond_window is on, its default
+                    // (gpui-base/beyond_window.rs), and this one stays in it.
                     .when_some(selected.then(|| popup.take()).flatten(), |menu, popup| {
                         menu.child(deferred(
                             anchored()
@@ -1271,7 +1271,9 @@ impl Render for MenuBar {
 /// `AppMenu` popup's (menu/app_menu_bar.rs, `AppMenu::render`,
 /// `snap_to_window_with_margin(px(8.))`). On the default engine the popup is
 /// placed as upstream's; with GPUI Fast upstream's extends beyond the window
-/// (gpui-component/menu/app_menu_bar.rs:312) and the showcase's stays in it.
+/// while gpui-base's `popups_beyond_window` is on, its default
+/// (gpui-component/menu/app_menu_bar.rs, `AppMenu::render`;
+/// gpui-base/beyond_window.rs), and the showcase's stays in it.
 const MENU_POPUP_WINDOW_MARGIN: Pixels = px(8.);
 
 /// The application's menus, `menus`, reporting themselves as the menus of

@@ -211,6 +211,7 @@ pub fn link(t: &Theme, underline: Option<bool>) -> WidgetInfo {
         None => info.not_themeable("underline", "always on, gpui-component's own: it sets it on the base style before the caller's refinement (gpui-component/link.rs, RenderOnce for Link), and no geometry::link refines it -- no 0.8.0 theme is installed, or the geometry line names the home it leaves without a value gpui can take --, which removes it at rest where link.label(NONE).decoration is none"),
     };
     link_states(info, "link.label(HOVER).color", "link.label(PRESSED).color")
+        .not_themeable("disabled", "gpui-component's own look, which the showcase shows on no Link: Link::disabled fades the whole Link to 50% and gives it the not-allowed cursor, with no hover or press style and no click (gpui-component/link.rs, RenderOnce for Link); geometry::link reads no link.label(DISABLED) for it")
 }
 
 /// A Link's colours, every one from the one `link` token; the resting
