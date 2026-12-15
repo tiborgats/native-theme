@@ -317,14 +317,32 @@ By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 529
 
 - **1090:** where the font string has a style name and the feature `system-fonts` finds a face of the family with
   exactly that name, the reader reports that face's weight, style and width; else the string's, as today (K100, K101).
+  The name is the one Qt gets from fontconfig, its first `FC_STYLE`: on the Microsoft platform's records first, the
+  WWS subfamily, else the typographic subfamily, else the subfamily, in English first; a variable font's named
+  instance counts as a face, with its own name, weight and width (fcfreetype.c at fontconfig 2.17.1,
+  qfontconfigdatabase.cpp at qtbase v6.11.0).
 - **L151:** the other scheme's colours are read from the day's and the night's global theme only where
   `AutomaticLookAndFeel` is on, with the user's accent laid in (K102 to K104). With it off the two keys say what would
-  be used, not what the user chose, and the other scheme stays Breeze's.
+  be used, not what the user chose, and the other scheme stays Breeze's. The other global theme's icon theme goes
+  with its colours (1671).
 - **L232:** closed for Breeze, which has no XPM (K137). An icon theme that has some gets them reported as not found,
   as today; the README says so.
+- **1100:** `detect` does not read `GTK_THEME`. The variable changes what GTK draws in a GTK program; libadwaita's
+  style manager goes on reporting the portal's scheme, and so do the reader and `detect`.
+- **1145:** a burst of changes is reported 300 ms after its last message and at the latest 2000 ms after its first,
+  on Linux, macOS and Windows. Both are values of ours: no platform states one.
+- **1180:** `refined_linux_desktop_sync` asks the portal as a system read does, bounded by the same deadline and
+  cached, so `Preset::detect` gives one answer before and after a read. Clearing the desktop clears what was detected
+  from it.
+- **1671:** on KDE the user's icon theme holds in both schemes. Where `AutomaticLookAndFeel` is on and the other
+  global theme names an icon theme, the other scheme has that one (K103).
+- **1922:** an icon theme's sizes, index and files come from one copy, found in the order the lookup searches: the
+  data dirs, the data home, `~/.icons` (freedesktop-icons 0.4.0).
 
  One rule decides dark or light
-everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. Backlog 5727 is a unit
+everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. On KDE its answer is final,
+light where `kdeglobals` holds no window colour; on another desktop `kdeglobals` is asked after gsettings and answers
+only where it holds the key. Backlog 5727 is a unit
 of its own, as it holds several unlike things.
 
 **Font rendering** (backlog 31): on every Apply of its Fonts page KDE writes to `kdeglobals` `[General]`
