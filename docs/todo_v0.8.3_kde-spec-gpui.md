@@ -665,7 +665,7 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
   `Change`, and `AccessibleAction::SetValue` by `on_a11y_action` on the thumb, with the same rounding and range rule
   as base's private handler.
 - **L74:** `Slider::ticks(every: f32)`: lines `slider.tick_length` long in `slider.tick`'s fill, the part's margin
-  away from the rail (K130: 2), off unless asked for; the first and the last stand under the handle's centre at the
+  away from the rail (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), off unless asked for; the first and the last stand under the handle's centre at the
   rail's ends. Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, none is drawn.
 - **385:** `widgets::Spinner` reads `kind`. `Icon`: the icon of the role `StatusBusy`, which on KDE is the cog
   (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134), turned once
@@ -757,9 +757,11 @@ what is drawn today.
 
 - **Group box** (829; K112 to K114): `geometry::group_box(r) -> Mapped<GroupBoxStyles>` with the styles of root, title
   and content for component's `GroupBox` without a variant of its own (`Normal`). It is `Styled` and has `title_style`
-  and `content_style` (`group_box.rs`). `group_box.container`'s fill, line, corners, padding and shadows go on the
-  root, which holds the title too, so the title stands inside the frame; `group_box.title` with `title_align` and `title_padding` goes on
-  the title; the content gets no surface. The showcase's card keeps `card.container`.
+  and `content_style` (`group_box.rs`). `group_box.container`'s fill, line, corners and shadows go on the
+  root, which holds the title too, so the title stands inside the frame; the container's padding goes on the content, not
+  on the root; `group_box.title` with `title_align` goes on the title, and `title_padding` places it from the line's inner
+  edge. With a title the content's top is `title_padding.bottom` below the title, in place of `padding.top`; without one
+  the padding goes on all four sides (shared §2.7). The content gets no surface. The showcase's card keeps `card.container`.
 - **Message** (4148; K117, K118): `widgets::Message::new(id, kind, text)`, with `title` and `on_close`:
   `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the status role's icon at its size
   through `WidgetIcons::icon`, which keeps its own colours. component's `Alert` takes fill, line and text from its

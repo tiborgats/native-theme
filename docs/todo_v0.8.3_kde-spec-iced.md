@@ -97,8 +97,36 @@ and in the crate one `paint_part(renderer, bounds, &look)`, which all our widget
   - *(b) four corner pictures* (`image::Renderer::draw_image`) with one picture pixel for each pixel of the screen, and the straight
     edges as strips of quads 1 px wide. Most of (a)'s cells lie in the corners.
 
-  The cheaper one that meets the shared part's §4 on both renderers is taken. What is drawn is kept in the widget's tree, by size,
-  corners, layers and, for (b), the scale.
+  The cheaper one that meets the shared part's §4 on both renderers is taken: T3 took (a), quads on cells of **physical**
+  pixels (O1, O2). Decided 2026-12-15 (the session and one `design` check):
+  - **How it is computed.** Not with the test reference of `tools/test-fixtures` (34 to 235 ms a frame for a resizing
+    dialog), but by a fast method of the connector's own, tested against that reference within 1/255: a nine-slice, the
+    corner patches computed once per (corner radii, layers, scale) and each straight edge as a 1D profile, laid out at any
+    size. It is exact within the reference's reach, since a pixel of an edge away from the corners depends only on its
+    distance from that edge.
+  - **Where it is kept.** One thread-local cache in the crate (`RefCell`, taken with `try_borrow_mut`; where that fails the
+    patch is computed uncached), keyed by corner radii, layers and the scale's bits, bounded at 8 MiB, least recently used
+    dropped, the entry in use kept. I1's test prints the real size of KDE's set at scales 1, 1.25 and 2; the bound stands
+    while that is under half of it. A fading shadow (I15) fades over cached geometry, not a new key each frame.
+  - **How the painter learns the scale.** iced 0.14 gives a widget none (no accessor on `Renderer`; `Limits`, `Layout` and
+    `Shell` are logical; X11 sends no `Rescaled` at the start), so the application supplies it:
+    `pub fn window_scale_changes() -> Subscription<window::Id>` (on `Opened` and `Rescaled`, through
+    `iced_futures::event::listen_with`; the feature `widgets` gains `dep:iced_futures`) and
+    `pub fn window_scale<'a>(scale: Option<f32>, content: impl Into<El<'a>>) -> El<'a>`, a wrapper transparent in the tree
+    (`tag`, `state`, `children`, `diff` are the content's) that sets a thread-local `Cell<Option<f32>>` while it draws its
+    content and each overlay, nested ones included, and restores the previous value after. The application asks
+    `iced::window::scale_factor(id)` for each id, multiplies it by its own `Program::scale_factor` where it sets one, keeps it
+    per window and wraps each `view`'s root; the README shows these lines and the showcase uses them. Unwrapped, `None`,
+    non-finite or not above 0: drawn as for scale 1 (exact at 1, coarser above; the README's *Limits* gives O2's figures).
+  - **Tests.** Headless: §4's cases through `window_scale(Some(s), ..)` at 1, 1.25 and 2 within 1/255; `None` at scale 1
+    within 1/255; `None` at scale 2 equals the scale-1 picture with every pixel doubled. Scope: an overlay's shadow meets §4
+    at 2; two trees at 1 and 2 drawn alternately each meet it; an unwrapped tree after a wrapped one gets scale 1. Real
+    windows: an example using only the README's lines takes `iced::window::screenshot(id)`, checks that its
+    `scale_factor` equals the scale passed and §4 on the pixels, under Xvfb with `WINIT_X11_SCALE_FACTOR` 1, 1.25 and 2 and
+    under a hidden `kwin_wayland` at 1.25, there also after `kscreen-doctor` changes the scale while the window is open; one
+    run with the application's `scale_factor` 1.5. **Not tried yet, so tried here:** a box off the physical grid (one at
+    logical x = 13 at scale 1.25, and one inside a scrolled `scrollable`); if it misses §4, that is a `[toolkit]` trial
+    (C13) with its numbers.
 - **What T3 has to look at.** `snap` acts in iced_wgpu only; iced_tiny_skia never reads it. So at a fractional scale or place each cell
   of (a) is smoothed at its edges there, and two neighbours can leave a seam: the test is made at scale 1.25 too and looks
   at it. For (b): a picture is drawn above all quads of its layer, so the test puts a neighbour within the shadow's reach; and a
@@ -244,7 +272,7 @@ pub struct Slider<'a, T, M>;   // new(r, range, value, on_change), vertical(), s
 - A mark is `slider.tick_length` long and as wide as `slider.tick`'s least width, 1 px where none is stated (U51: a 1 px line), in
   `slider.tick`'s fill. The marks up to and with the value are asked with `CHECKED` (K129: Highlight, the others the separator's
   colour, disabled all alike). Without a stated fill no mark is drawn. They stand beside the groove, away from it by
-  `slider.tick`'s margin (K130: 2 px), the first and the last under the handle's centre at the ends.
+  `slider.tick`'s margin (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), the first and the last under the handle's centre at the ends.
 - Without `ticks` there are none, as in KDE.
 - Keys: arrows by `step`, Page Up and Down by `shift_step` (both named as iced's slider names them), Home and End.
 
@@ -592,7 +620,9 @@ pub fn group_box<'a>(r, title: Option<&'a str>, content: impl Into<El<'a>>) -> M
 iced has none of §2.7's five; iced_aw has a badge and a frame with a title. So those two are drawn (shared §2.7). For a message, a tag and
 a breadcrumb the README names the parts, which an application hands to `part_box` (I1).
 
-- **Group box** (K112 to K114): `group_box.container` by I1, the title inside it at the top, placed by `title_align`, then the content. iced_aw's
+- **Group box** (K112 to K114): `group_box.container` by I1, the title inside it at the top, placed by `title_align` at `title_padding` from
+  the line's inner edge, then the content in the container's padding, its top `title_padding.bottom` below the title in place of
+  `padding.top`; without a title the padding on all four sides (shared §2.7). iced_aw's
   `LabeledFrame` puts the title into the line, which KDE does not do; it gets `styles::aw::labeled_frame` with the container's line
   and corners, and the README names ours.
 - **Badge** (K123): iced_aw's `Badge` gets `styles::aw::badge` from `badge.container` and `.label` asked with the kind: its `Style`
