@@ -2,7 +2,8 @@
 #
 # Each directory is covered by exactly one [[set]] rule: repository, git ref,
 # and the upstream path pattern with {name} = the file stem. A [[file]] entry
-# overrides the ref and path for one file. `scripts/update_icons.sh`
+# overrides the ref and path for one file, and names its licence text where that
+# differs from its set's. `scripts/update_icons.sh`
 # re-downloads everything from this manifest; native-theme/tests/icon_sources.rs
 # checks that every directory and exception is described here.
 
@@ -31,6 +32,7 @@ set = "lucide"
 file = "github.svg"
 ref = "0.577.0"
 path = "icons/github.svg"
+license = "LICENSE-LUCIDE-0.577.0.txt"
 reason = "Lucide removed every brand icon in 1.x (commit aa8f74eb) and offers no replacement; the file stays under Lucide's ISC licence from the last tag that carries it"
 
 [[file]]

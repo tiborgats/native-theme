@@ -33,6 +33,9 @@ struct FileRule {
     #[serde(rename = "ref")]
     git_ref: String,
     path: String,
+    /// The file's licence text, where it differs from its set's (Lucide's
+    /// `github.svg` is from 0.577.0, whose licence text differs from 1.41.0's).
+    license: Option<String>,
     reason: String,
 }
 
@@ -126,6 +129,13 @@ fn per_file_exceptions_point_at_existing_files() {
         assert!(!f.reason.is_empty(), "{} has no reason", f.file);
         assert!(!f.git_ref.is_empty(), "{} has no ref", f.file);
         assert!(f.path.ends_with(".svg"), "{} path is not an svg", f.file);
+        if let Some(license) = &f.license {
+            assert!(
+                icons_root().join(license).is_file(),
+                "{} names licence {license}, which is missing",
+                f.file
+            );
+        }
     }
 }
 
