@@ -3921,7 +3921,68 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         c.checkbox_pressed,
         darker(hex(0xe8e0f0), CHECK_PRESSED_DARKER)
     );
+    // KDE's own computation of the same scheme (KColorUtils and KColorScheme's effects on
+    // QColor's 16 bits, the decoration's outline as breezedecoration.cpp mixes it), one colour
+    // of each kind of derivation.
+    for (name, got, want) in [
+        ("window_border", c.window_border, 0xb2b0ae),
+        ("title_bar_frame", c.title_bar_frame, 0x959ba2),
+        (
+            "title_bar_inactive_frame",
+            c.title_bar_inactive_frame,
+            0xabac96,
+        ),
+        ("disabled_text", c.disabled_text, 0x000000),
+        (
+            "button_disabled_background",
+            c.button_disabled_background,
+            0xcec2da,
+        ),
+        ("disabled_frame", c.disabled_frame, 0x998875),
+        ("arrow_disabled", c.arrow_disabled, 0x211d19),
+    ] {
+        assert_eq!(got, hex(want), "{name}");
+    }
+    // A background window under the Inactive effects of
+    // `a_background_window_takes_the_inactive_effects`: the unfocused selection is the Window
+    // set tinted by the Selection background, then taken through the effects, and the Disabled
+    // group is the scheme's as read.
+    let mut background = c;
+    lay_inactive_effects_over(&mut background, &INACTIVE_EFFECTS);
+    for (name, got, want) in [
+        (
+            "selection_unfocused_background",
+            background.selection_unfocused_background,
+            0xbce6c4,
+        ),
+        (
+            "selection_unfocused_foreground",
+            background.selection_unfocused_foreground,
+            0x667f88,
+        ),
+        (
+            "button_disabled_background",
+            background.button_disabled_background,
+            0xcec2da,
+        ),
+        ("title_bar_frame", background.title_bar_frame, 0x959ba2),
+    ] {
+        assert_eq!(got, hex(want), "background window: {name}");
+    }
 }
+
+/// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,
+/// Fade 0.2.
+const INACTIVE_EFFECTS: KdeStateEffects = KdeStateEffects {
+    enabled: true,
+    intensity: KdeIntensityEffect::Shade,
+    intensity_amount: 0.1,
+    color: KdeColorEffect::Desaturate,
+    color_amount: 0.5,
+    color_color: srgb8(0x7070_70ff),
+    contrast: KdeContrastEffect::Fade,
+    contrast_amount: 0.2,
+};
 
 /// kde.md R3: the disabled text role is the Disabled group's WindowText, from the system's
 /// colours and its `[ColorEffects:Disabled]`.

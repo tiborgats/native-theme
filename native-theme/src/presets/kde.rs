@@ -3423,9 +3423,8 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
             tooltip_bg: Laid::stated(tooltip.background),
             tooltip_fg: Laid::stated(tooltip.foreground),
             title_bg: Laid::stated(title_bar.background),
-            title_fg: Laid::stated(title_bar.foreground),
             title_inactive_bg: Laid::stated(title_bar_inactive.background),
-            title_inactive_fg: Laid::stated(title_bar_inactive.foreground),
+            palette_text: Laid::stated(view_fg),
             link: Laid::stated(os.link),
         },
         Recompute::WhereEveryInputIsLaid,
@@ -3481,12 +3480,8 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
                 laid: by_palette,
                 ..in_force.title_bg
             },
-            title_fg: Laid {
-                laid: by_palette,
-                ..in_force.title_fg
-            },
             title_inactive_bg: laid(c.title_bar_inactive_background, by_palette),
-            title_inactive_fg: laid(c.title_bar_inactive_foreground, by_palette),
+            palette_text: laid(c.view_foreground, by_palette),
             link: laid(c.link, true),
         },
         Recompute::WhereAnInputIsLaid,
@@ -3586,8 +3581,17 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color) {
 /// and decorations against the set's background as read, before the
 /// background itself changes; the inactive title bar too, which KWin reads as
 /// the Header set in the inactive state (decorationpalette.cpp at kwin
-/// v6.8.4); then every derived colour from the settings in force.
+/// v6.8.4); then every derived colour from the settings in force, but three
+/// kinds, as KDE builds them (kcolorscheme.cpp `initFromConfig` at
+/// kcolorscheme v6.33.0): the colours of the Disabled group stay those of
+/// the scheme as read, which the Disabled group is built from; the
+/// decoration's outlines mix with the View set's text before any effect
+/// (breezedecoration.cpp `Decoration::recalculateBorders` at breeze v6.8.4);
+/// and where the selection changes colour, the unfocused selection is the
+/// Window set as read tinted by the Selection background as read, then
+/// taken through the effects, its text against the tinted background.
 fn lay_inactive_effects_over(c: &mut SchemeColors, effects: &KdeStateEffects) {
+    let raw = *c;
     let (background, foreground, decoration) = (
         KdeRoleKind::Background,
         KdeRoleKind::Foreground,
@@ -3644,8 +3648,37 @@ fn lay_inactive_effects_over(c: &mut SchemeColors, effects: &KdeStateEffects) {
     for slot in [&mut c.view_foreground_muted, &mut c.link_visited] {
         *slot = slot.map(|own| inactive(own, view, foreground));
     }
-    let in_force = Settings::in_force(c);
-    derive(c, &in_force, Recompute::WhereEveryInputIsLaid);
+    let in_force = Settings {
+        palette_text: Laid {
+            value: Some(raw.view_foreground),
+            laid: true,
+        },
+        ..Settings::in_force(c)
+    };
+    derive_enabled(c, &in_force, Recompute::WhereEveryInputIsLaid);
+    if raw.change_selection_color {
+        let tinted = kde_selection_inactive(
+            rgba(raw.window_background),
+            rgba(raw.window_background),
+            rgba(raw.selection_background),
+            background,
+            true,
+        );
+        c.selection_unfocused_background = eight_bit(kde_effects(
+            tinted,
+            tinted,
+            KdeGroup::Inactive,
+            background,
+            effects,
+        ));
+        c.selection_unfocused_foreground = eight_bit(kde_effects(
+            rgba(raw.window_foreground),
+            tinted,
+            KdeGroup::Inactive,
+            foreground,
+            effects,
+        ));
+    }
 }
 
 /// Whether Breeze draws the tools area under `system`'s window border size
@@ -3701,16 +3734,15 @@ struct Settings {
     tooltip_bg: Laid,
     tooltip_fg: Laid,
     title_bg: Laid,
-    title_fg: Laid,
     title_inactive_bg: Laid,
-    title_inactive_fg: Laid,
+    /// The text of KWin's decoration palette, the View set's of the Active
+    /// group, before any inactive effect.
+    palette_text: Laid,
     link: Laid,
 }
 
 impl Settings {
-    /// Every setting in force in `c`, each laid: the title bar's text where
-    /// unstated the window text, as the title is drawn
-    /// ([`SchemeColors::title_bar_foreground`]).
+    /// Every setting in force in `c`, each laid.
     fn in_force(c: &SchemeColors) -> Self {
         let laid = |value: Color| Laid {
             value: Some(value),
@@ -3735,9 +3767,8 @@ impl Settings {
             tooltip_bg: laid(c.tooltip_background),
             tooltip_fg: laid(c.tooltip_foreground),
             title_bg: laid(c.title_bar_background),
-            title_fg: laid(c.title_bar_foreground.unwrap_or(c.window_foreground)),
             title_inactive_bg: laid(c.title_bar_inactive_background),
-            title_inactive_fg: laid(c.title_bar_inactive_foreground),
+            palette_text: laid(c.view_foreground),
             link: laid(c.link),
         }
     }
@@ -3771,10 +3802,16 @@ impl Recompute {
     }
 }
 
-/// The colours 0.7.2's KDE reader derives, each derived from the settings
-/// `s` with the same kernel and arguments where `rule` runs it, else kept;
-/// the scalars are `c`'s.
+/// The colours 0.7.2's KDE reader derives and those S §3.2 derives, each
+/// derived from the settings `s` with the same kernel and arguments where
+/// `rule` runs it, else kept; the scalars are `c`'s.
 fn derive(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
+    derive_enabled(c, s, rule);
+    derive_disabled_group(c, s, rule);
+}
+
+/// The colours [`derive()`] derives but those of the Disabled group.
+fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     let (frame_contrast, contrast) = (c.frame_contrast, c.contrast);
     let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
     let (unfocused_background, unfocused_foreground) = if c.change_selection_color {
@@ -3972,13 +4009,10 @@ fn derive(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
 
 /// The colours S §3.2 derives from the user's scheme, each by the function
 /// its constant's citation states, from the settings `s` where `rule` runs
-/// it, else kept; a colour of the Disabled group through `c`'s
-/// `disabled_effects` in Qt's 16 bits ([`disabled_q`]) where it is mixed or
-/// overlaid further.
+/// it, else kept; those of the Disabled group [`derive_disabled_group`]
+/// derives.
 fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     let frame_contrast = c.frame_contrast;
-    let fx = c.disabled_effects;
-    let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
     // kde.md D1, U1, D30, R6, R7: frameOutlineColor() and the selected tab's line.
     let window_line = rule
         .given([s.window_bg, s.window_fg])
@@ -3991,15 +4025,17 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.tooltip_bg, s.tooltip_fg])
             .map(|[bg, fg]| mix(bg, fg, frame_contrast)),
     );
-    // kde.md B16: the decoration's outline, active and inactive.
+    // kde.md B16: the decoration's outline, active and inactive, the title bar mixed with
+    // `window()->palette().text()`, the View set's text of the Active group, in both states
+    // (breezedecoration.cpp `Decoration::recalculateBorders` at breeze v6.8.4).
     replace(
         &mut c.title_bar_frame,
-        rule.given([s.title_bg, s.title_fg])
+        rule.given([s.title_bg, s.palette_text])
             .map(|[bg, fg]| mix(bg, fg, frame_contrast)),
     );
     replace(
         &mut c.title_bar_inactive_frame,
-        rule.given([s.title_inactive_bg, s.title_inactive_fg])
+        rule.given([s.title_inactive_bg, s.palette_text])
             .map(|[bg, fg]| mix(bg, fg, frame_contrast)),
     );
     // kde.md D17, B1: WindowText at 0.2 × 0.7 overlaid on Window.
@@ -4008,7 +4044,67 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.window_bg, s.window_fg])
             .map(|[bg, fg]| overlay(bg, fg, GROOVE_ALPHA)),
     );
-    // kde.md D2, D3, U2, U16: the same on the Disabled Window and WindowText.
+    // kde.md R6: Window.darker(120), Window, WindowText.
+    replace(
+        &mut c.tab_background,
+        rule.given([s.window_bg]).map(|[bg]| darker(bg, TAB_DARKER)),
+    );
+    replace(
+        &mut c.tab_selected_background,
+        rule.given([s.window_bg]).map(|[bg]| bg),
+    );
+    replace(&mut c.tab_text, rule.given([s.window_fg]).map(|[fg]| fg));
+    // kde.md D11: Qt.darker(link).
+    replace(
+        &mut c.link_pressed,
+        rule.given([s.link])
+            .map(|[link]| darker(link, LINK_PRESSED_DARKER)),
+    );
+    // kde-more.md K43, K44, kde.md D9, U23: arrowColor(), mix(text, background, arrowShade).
+    replace(
+        &mut c.arrow,
+        rule.given([s.window_bg, s.window_fg])
+            .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
+    );
+    replace(
+        &mut c.combo_arrow,
+        rule.given([s.button_bg, s.button_fg])
+            .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
+    );
+    // kde.md U21, R7: a sidebar's hovered row, Highlight at 0.3 outlined at 0.8.
+    replace(
+        &mut c.sidebar_hover,
+        rule.given([s.highlight])
+            .map(|[hl]| translucent(hl, BLEND_VALUE)),
+    );
+    replace(
+        &mut c.sidebar_hover_frame,
+        rule.given([s.highlight])
+            .map(|[hl]| translucent(hl, LIST_HOVER_OUTLINE_ALPHA)),
+    );
+    // kde-more.md K14: Qt.darker(the View background at 0.6, 1.1).
+    replace(
+        &mut c.card_shade,
+        rule.given([s.view_bg])
+            .map(|[bg]| darker(bg.with_alpha(CARD_SHADE_ALPHA), CARD_SHADE_DARKER)),
+    );
+    // S §3.2: Button.darker(110), radioCheckSunkenDarkeningFactor.
+    replace(
+        &mut c.checkbox_pressed,
+        rule.given([s.button_bg])
+            .map(|[bg]| darker(bg, CHECK_PRESSED_DARKER)),
+    );
+}
+
+/// The colours of KColorScheme's Disabled group S §3.2 derives, from the
+/// settings `s` where `rule` runs it, else kept, through `c`'s
+/// `disabled_effects` in Qt's 16 bits ([`disabled_q`]) where a colour is
+/// mixed or overlaid further.
+fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
+    let frame_contrast = c.frame_contrast;
+    let fx = c.disabled_effects;
+    let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
+    // kde.md D2, D3, U2, U16: the groove on the Disabled Window and WindowText.
     replace(
         &mut c.groove_disabled,
         rule.given([s.window_bg, s.window_fg]).map(|[bg, fg]| {
@@ -4127,33 +4223,6 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.header_bg, s.header_fg])
             .map(|[bg, fg]| disabled(fg, bg, foreground, &fx)),
     );
-    // kde.md R6: Window.darker(120), Window, WindowText.
-    replace(
-        &mut c.tab_background,
-        rule.given([s.window_bg]).map(|[bg]| darker(bg, TAB_DARKER)),
-    );
-    replace(
-        &mut c.tab_selected_background,
-        rule.given([s.window_bg]).map(|[bg]| bg),
-    );
-    replace(&mut c.tab_text, rule.given([s.window_fg]).map(|[fg]| fg));
-    // kde.md D11: Qt.darker(link).
-    replace(
-        &mut c.link_pressed,
-        rule.given([s.link])
-            .map(|[link]| darker(link, LINK_PRESSED_DARKER)),
-    );
-    // kde-more.md K43, K44, kde.md D9, U23: arrowColor(), mix(text, background, arrowShade).
-    replace(
-        &mut c.arrow,
-        rule.given([s.window_bg, s.window_fg])
-            .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
-    );
-    replace(
-        &mut c.combo_arrow,
-        rule.given([s.button_bg, s.button_fg])
-            .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
-    );
     replace(
         &mut c.arrow_disabled,
         rule.given([s.window_bg, s.window_fg])
@@ -4190,29 +4259,6 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         &mut c.segment_disabled_foreground,
         rule.given([s.window_bg, s.window_fg_muted])
             .map(|[bg, muted]| disabled(muted, bg, foreground, &fx)),
-    );
-    // kde.md U21, R7: a sidebar's hovered row, Highlight at 0.3 outlined at 0.8.
-    replace(
-        &mut c.sidebar_hover,
-        rule.given([s.highlight])
-            .map(|[hl]| translucent(hl, BLEND_VALUE)),
-    );
-    replace(
-        &mut c.sidebar_hover_frame,
-        rule.given([s.highlight])
-            .map(|[hl]| translucent(hl, LIST_HOVER_OUTLINE_ALPHA)),
-    );
-    // kde-more.md K14: Qt.darker(the View background at 0.6, 1.1).
-    replace(
-        &mut c.card_shade,
-        rule.given([s.view_bg])
-            .map(|[bg]| darker(bg.with_alpha(CARD_SHADE_ALPHA), CARD_SHADE_DARKER)),
-    );
-    // S §3.2: Button.darker(110), radioCheckSunkenDarkeningFactor.
-    replace(
-        &mut c.checkbox_pressed,
-        rule.given([s.button_bg])
-            .map(|[bg]| darker(bg, CHECK_PRESSED_DARKER)),
     );
 }
 
