@@ -322,7 +322,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libxcb1-dev libxkbcommon-dev libxkbcommon-x11-dev libfontconfig1-dev libfreetype-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # The runner has no GPU adapter: NT_NO_GPU=1 skips the gpui connector's
+      # pixel tests, which read a frame back from the headless renderer, and
+      # says why (docs/todo_v0.8.3_kde-spec-gpui.md, G1's tests); without it
+      # a missing adapter fails them, as on a developer's machine and in
+      # scripts/check_release.sh, which never sets it.
       - run: cargo test -p ${{ matrix.package }}
+        env:
+          NT_NO_GPU: ${{ matrix.package == 'native-theme-gpui' && '1' || '' }}
       # The connector's other two supported configurations, gated by
       # scripts/check_release.sh as well so a release cannot pass on one CI never ran.
       - name: Test the iced connector's other configurations
@@ -354,11 +361,15 @@ jobs:
       - name: Test the gpui connector with native and watch
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features native,watch
+        env:
+          NT_NO_GPU: "1"
       # On GPUI Fast, with native and watch. Doctests excluded: each is a
       # crate of its own that names official GPUI as `gpui`, not GPUI through gpui-kit.
       - name: Test the gpui connector on GPUI Fast
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
+        env:
+          NT_NO_GPU: "1"
       # Reads the toolkits' sources through `cargo metadata` and fails when an
       # upstream release adds a widget that no showcase renders or
       # docs/showcase-exceptions.toml excepts. Runs here because this leg already
