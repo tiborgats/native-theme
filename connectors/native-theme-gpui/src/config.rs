@@ -9,10 +9,11 @@
 //! gpui-base 1.0.0 and gpui 0.3.0, but where one names its version.
 
 use gpui::SharedString;
-use gpui_component::highlighter::{HighlightTheme, HighlightThemeStyle};
+use gpui_component::highlighter::{HighlightTheme, HighlightThemeStyle, StatusColors};
 use gpui_component::theme::{ThemeConfig, ThemeConfigColors, ThemeMode as GpuiThemeMode};
 
 use crate::colors::{hsla_to_hex, over};
+use crate::{Mapped, Unmapped, hsla, stated};
 
 /// Write the values `s` onto `config`: its fonts, its radii rounded to whole
 /// pixels, `shadow`, and the highlighter style.
@@ -63,20 +64,13 @@ pub(crate) fn apply_config_scalars(config: &mut ThemeConfig, s: &crate::ThemeSca
 /// left unset, and the gutter is the editor's fill, halved with it.
 ///
 /// The current line, the line numbers, the invisibles and the syntax colours
-/// stay upstream's scheme: the model states none of them. So do the status
-/// colours the scheme states (gpui-component
-/// `src/theme/default-theme.json:113-128`, `:441-466`): a hint's in both
-/// modes, a warning's in light mode, several backgrounds and borders in dark
-/// mode, and the `created`, `modified` and `deleted` colours gpui-component
-/// 0.9 added. A status colour the scheme leaves unstated falls back to the
-/// `Theme`'s (gpui-component `src/highlighter/registry.rs:358-463`), which
-/// the connector maps from the platform's status colours. `docs/todo.md`
-/// records it, *gpui: the editor's status colours are partly upstream's
-/// scheme*.
+/// stay upstream's scheme: the model states none of them. The status
+/// colours are `status`, [`status_colors_of`]'s.
 pub(crate) fn highlight_style_of(
     fill: gpui::Hsla,
     background: gpui::Hsla,
     mode: GpuiThemeMode,
+    status: StatusColors,
 ) -> HighlightThemeStyle {
     let default = if mode.is_dark() {
         HighlightTheme::default_dark()
@@ -86,7 +80,43 @@ pub(crate) fn highlight_style_of(
     let mut style = default.style.clone();
     style.editor_background = Some(fill);
     style.editor_gutter_background = (fill.a < 1.0).then(|| over(background, fill));
+    style.status = status;
     style
+}
+
+/// The status colours of the code editor and the diff: the theme's error,
+/// warning, information and success (`colors.<role>.standalone`, the text
+/// colour on the window, where stated, else the role's fill); `deleted`,
+/// `modified` and `created` the error's, the warning's and the success's;
+/// `hint` the window's muted text, `colors.window.foreground_muted`, as no
+/// platform has a colour for a hint.
+///
+/// All ten tints and borders are left unset, so upstream derives each from
+/// these colours (gpui-component `src/highlighter/registry.rs`,
+/// `StatusColors`: the window's background blended with the colour, the
+/// border the colour), also those upstream's dark scheme states as fixed
+/// colours. The fields are private, so the value is built from its
+/// serialised form, eight keys of `#rrggbbaa` colours; where that fails the
+/// error is `colors.error.fill`'s.
+pub(crate) fn status_colors_of(r: &native_theme::ResolvedTheme) -> Mapped<StatusColors> {
+    let c = &r.colors;
+    let role = |s: &native_theme::StatusColors| hsla_to_hex(hsla(s.standalone.unwrap_or(s.fill)));
+    let (error, warning, success) = (role(&c.error), role(&c.warning), role(&c.success));
+    let hint = hsla_to_hex(hsla(stated(
+        c.window.foreground_muted,
+        "colors.window.foreground_muted",
+    )?));
+    let keys = serde_json::json!({
+        "error": error,
+        "warning": warning,
+        "info": role(&c.info),
+        "success": success,
+        "hint": hint,
+        "deleted": error,
+        "modified": warning,
+        "created": success,
+    });
+    serde_json::from_value(keys).map_err(|_| Unmapped("colors.error.fill"))
 }
 
 /// Convert the [`gpui_component::theme::ThemeColor`] fields to hex strings in a
@@ -301,12 +331,86 @@ mod tests {
             let mut rest = style.clone();
             rest.editor_background = default.style.editor_background;
             rest.editor_gutter_background = default.style.editor_gutter_background;
+            rest.status = default.style.status.clone();
             assert_eq!(
                 rest, default.style,
-                "dark {dark}: more than the editor's fills"
+                "dark {dark}: more than the editor's fills and the status colours"
             );
         }
         Ok(())
+    }
+
+    /// 5194: the code editor's status colours that `apply` installs are the
+    /// theme's, compared as 8-bit hex (the serialised route quantises):
+    /// error, warning, information and success their standalone text where
+    /// stated, else the fill; deleted, modified and created the error's, the
+    /// warning's and the success's; the hint the window's muted text. Only
+    /// these eight are set, so upstream derives all ten tints and borders
+    /// from them.
+    #[gpui::test]
+    fn the_editor_status_colours_are_the_themes(cx: &mut gpui::TestAppContext) {
+        use gpui_component::ActiveTheme as _;
+        for dark in [false, true] {
+            let r = resolved(Preset::KdeBreeze, dark);
+            let applied = cx.update(|cx| {
+                gpui_component::init(cx);
+                crate::apply(&r, cx)
+            });
+            assert_eq!(applied, Ok(()), "dark {dark}: the theme maps");
+            let c = &r.colors;
+            let role = |s: &native_theme::StatusColors| {
+                hsla_to_hex(crate::hsla(s.standalone.unwrap_or(s.fill)))
+            };
+            let muted = c.window.foreground_muted.map(crate::hsla).map(hsla_to_hex);
+            cx.update(|cx| {
+                let status = cx.theme().highlight_theme.style.status.clone();
+                let got = [
+                    status.error(cx),
+                    status.warning(cx),
+                    status.info(cx),
+                    status.success(cx),
+                    status.deleted(cx),
+                    status.modified(cx),
+                    status.created(cx),
+                ]
+                .map(hsla_to_hex);
+                let want = [
+                    role(&c.error),
+                    role(&c.warning),
+                    role(&c.info),
+                    role(&c.success),
+                    role(&c.error),
+                    role(&c.warning),
+                    role(&c.success),
+                ];
+                assert_eq!(got, want, "dark {dark}");
+                assert_eq!(
+                    Some(hsla_to_hex(status.hint(cx))),
+                    muted,
+                    "dark {dark}: hint"
+                );
+                let set: Vec<String> = serde_json::to_value(&status)
+                    .ok()
+                    .and_then(|v| v.as_object().cloned())
+                    .map(|o| {
+                        o.into_iter()
+                            .filter(|(_, v)| !v.is_null())
+                            .map(|(k, _)| k)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut set = set;
+                set.sort();
+                assert_eq!(
+                    set,
+                    [
+                        "created", "deleted", "error", "hint", "info", "modified", "success",
+                        "warning"
+                    ],
+                    "dark {dark}: the tints and borders are upstream's derivation"
+                );
+            });
+        }
     }
 
     /// The config carries the theme's name and mode, its families, its sizes

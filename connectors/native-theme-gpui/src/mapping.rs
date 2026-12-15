@@ -1021,6 +1021,7 @@ pub(crate) fn theme_scalars(r: &ResolvedTheme) -> Mapped<ThemeScalars> {
             fill(&r.input.field(WidgetState::NONE), "input.field(NONE).fill")?,
             fill(&frame, "window.frame(normal).fill")?,
             theme_mode(r),
+            crate::config::status_colors_of(r)?,
         ),
     })
 }

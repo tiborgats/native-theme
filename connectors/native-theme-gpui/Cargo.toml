@@ -108,6 +108,12 @@ native-theme = { workspace = true }
 # on gpui's foreground. Already in Cargo.lock as gpui's dependency
 # (`futures = "0.3.34"`); `std` holds the `mpsc` channel.
 futures = { version = "0.3.34", optional = true, default-features = false, features = ["std"] }
+# The code editor's status colours are built from their serialised form, as
+# gpui-component's `StatusColors` keeps its fields private
+# (`config::status_colors_of`); the tests' field-by-field check of
+# ThemeColor and the showcase's layout dump use it too. Already in Cargo.lock
+# as gpui-component's and gpui's dependency.
+serde_json = "1.0.151"
 
 [dev-dependencies]
 # The freedesktop icon-theme fixture the tests run in a child process
@@ -131,9 +137,6 @@ gpui-kit = { version = "1.0.0", features = ["tree-sitter-rust", "test-support"] 
 # `__reader-cases` gives `src/mapping/every_theme.rs` the readers' test data
 # (`native_theme::reader_cases`, 0.8.3 spec §7); it is a test's alone.
 native-theme = { workspace = true, features = ["native", "watch", "toml", "__reader-cases"] }
-# Field-by-field completeness check of ThemeColor via its Serialize impl,
-# and the showcase's layout dump (`--dump-layout`).
-serde_json = "1.0.151"
 # The showcase reads docs/showcase-elements.toml, the elements the three
 # showcases share. Already in Cargo.lock as native-theme's dependency.
 toml = { workspace = true }
