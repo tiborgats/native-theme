@@ -432,36 +432,73 @@ never wider than the box's shorter side. It paints the whole box under the part.
 *Built,* in the connector:
 
 ```rust
-pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer], inset: bool) -> egui::Shape;
+pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer], inset: bool, under: Under)
+    -> egui::Shape;
+
+/// What a part's shadows are drawn with besides their layers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Under {
+    /// Physical pixels per point: `FullOutput::pixels_per_point` in the plugin, `Ui::pixels_per_point` in a widget.
+    pub pixels_per_point: f32,
+    /// The width of epaint's soft edge in physical pixels (`TessellationOptions::feathering_size_in_pixels`);
+    /// 0 where it is off.
+    pub feather: f32,
+    /// The alpha of what the part draws over its own edge: the fill's, under a stroke `1 − (1 − f)(1 − s)`,
+    /// 0 with neither.
+    pub cover: f32,
+}
 ```
 
-`inset` picks the inner layers, which are painted over the fill, or the outer ones, painted under it.
+`corners` are top left, top right, bottom right, bottom left, as `CornerRadius::PerCorner` lists them. `inset`
+picks the inner layers, which are painted over the fill, or the outer ones, painted under it.
 
-- **An outset layer is a mesh of our own** (`Shape::Mesh`, coloured vertices). Its inner ring of vertices is the part's outline,
-  the next rings lie outside it, out to three sigma beyond the shadow's own box (the part moved by the offset and grown by the
-  spread), not beyond the part. So nothing is painted inside the part. Each vertex has the colour the
+- **An outset layer is a mesh of our own** (`Shape::Mesh`, coloured vertices). Its inner ring is the part's outline grown by half
+  of epaint's soft edge, the next rings lie outside it, out to three sigma beyond the shadow's own box (the part moved by the
+  offset and grown by the spread), not beyond the part. So no pixel inside the part is painted. Rings are for a sigma of two
+  physical pixels and more, the range T2 measured. Each vertex has the colour the
   Gaussian's formula gives at its place: along one axis in closed form, across the rounded corners summed. The rings stand
   0.09 sigma apart: T2 measured 0.18 sigma at up to 1.12/255 (the mesh alone 0.26 to 0.39 steps off, the vertices' and the
   pixel's 8 bits adding the rest) and 0.09 sigma at most 0.97/255 (O2). Along the straight sides the vertices may stand
   farther apart than the rings, as the colour does not change along them. A negative spread (K3: -2, K6:
-  -3) and a fractional offset (K8: 0.71) need nothing more, as only the formula changes.
-- **A layer without blur** is the band between the part's outline and the moved, grown box, with epaint's 1 px soft edge.
-- **An inner layer** is the same mesh, inwards. Meshes are kept by size, corners and layers, so a still window computes none.
-- **Our widgets** paint it under themselves: button, drop-down, the handles of slider and switch, expander and card here; a
-  widget of a later unit (table, segmented control, dialog) when it is built. A part's layers are drawn in the states they are stated in
-  (K7: none flat, pressed, checked, disabled or in a background window; K8: none on a pressed handle; K31: none on a pressed
-  or disabled segment).
+  -3) and a fractional offset (K8: 0.71) need nothing more, as only the formula changes. A part's layers are one mesh, each
+  vertex and cell holding them laid over each other, so a pixel is rounded to 8 bits once, as Breeze's shadow is one composited
+  image: drawn and rounded layer by layer, K1, K6, K13 and K14 were 1.02 to 1.61 steps off (measured).
+- **A layer whose sigma is under two physical pixels,** one without blur among them (K7, K8, K14, K31), is drawn in cells:
+  flat quads on whole physical pixels, each holding the formula's mean over its pixel, equal neighbours of a row joined. A cell
+  is read at its pixel's centre, so it is the formula's value but for its 8 bits. epaint's soft edge is not used for it: a ramp
+  along the edge's normal is 0.043 of the layer's contrast off the pixel's mean where the edge runs at 45 degrees (computed: 1.4
+  steps for K7 and K8).
+- **The pixels the part's own edge crosses** (their centre less than half the soft edge from the outline) are cells for every
+  layer: one cell holds the outset layers laid over each other, its alpha times `(1 − c) / (1 − c·O)`, where `c` is the share
+  epaint's soft edge gives the part at that centre and `O` is `Under::cover`. With the part drawn over it, the pixel holds the
+  part and the shadow mixed by `c`. An inner layer leaves these pixels clear.
+- **An inner layer** is the same mesh, inwards. Meshes are kept in a cache of the thread's, by
+  size, corners, layers and `Under`, the least recently used dropped beyond 8 MiB (the iced lane's bound), so a still window
+  computes none.
+- **Our widgets** paint it under themselves: button, drop-down, the handles of slider and switch, and the expander here (the
+  card is a frame, `Surface::Card`, and gets its layers from the plugin); a widget of a later unit (table, segmented control,
+  dialog) when it is built. A part's layers are drawn in the states they are stated in (K7: none flat, pressed, checked, disabled
+  or in a background window; K8: none on a pressed handle; K31: none on a pressed or disabled segment). An inner layer of a part
+  whose label egui draws in the same call (button, drop-down, the expander's header) cannot lie between fill and label: it is not
+  drawn and is noted `Unmapped`; on a handle and on a frame it is drawn. No bundled preset states one.
 - **Frames egui draws** (`Window`, `Modal`, `Popup`, `Tooltip`, menus, lists) carry one `epaint::Shadow`. `Frame::paint` writes it as
   `Shape::Vec([shadow, box])`, but writes the box alone where the shadow is `Shadow::NONE`. So no frame and no style of the
   atlas has `NONE`:
-  - where layers are stated, the carrier is the nearest single layer (its `spread` cannot be negative, so it is never the picture
-    itself);
+  - where layers are stated, the carrier is the list's first outset layer as `epaint::Shadow` holds it, in whole points and with
+    a spread not below 0. It is never the picture itself, and no note is given for what it cannot hold, since the plugin draws the
+    list. Where two parts of one theme would get the same carrier and differ in their layers or in their sides' lines, the later
+    one's `blur` is one more, until it is its own;
   - where the theme states that there is none, or states nothing and egui's own frame has none, the carrier is transparent with an
-    `offset` that is not zero. It paints nothing, and a frame's margins do not count a shadow (`Frame::total_margin`). The offset is
-    the surface's number, so the plugin knows whose box it is.
+    `offset` that is not zero. It paints nothing, and a frame's margins do not count a shadow (`Frame::total_margin`). Its offset is
+    `[n, t]`: `n`, from 1, the part's number in a list of the connector's own, `t` the compiled theme's, so the plugin knows whose
+    box it is and of which theme. Neither is a platform's value.
 - **The plugin's `output_hook`,** which gets `FullOutput::shapes`, finds exactly that pair, the first being the carrier's own rectangle
   for the second. It puts our layers in the carrier's place where some are stated, and paints `paint_edges`' sides over the box where
-  the part states a line on single sides. Both are faded as the pair is: by the carrier's opacity, or where that is transparent by the
+  the part states a line on single sides and every corner between two sides whose lines differ is square: such a frame has no
+  stroke of egui's, and its inner margin holds each side's line besides the padding, as a field's does (E8). A round corner
+  between two differing sides stays `Unmapped`, as in the other two connectors. A stated carrier is sought in the pass's theme
+  first, then in the other three, since `surface_frame` keeps meaning the active window (E9); a transparent one names its
+  theme. Both are faded as the pair is: by the carrier's opacity, or where that is transparent by the
   box's fill against the recipe's. Where the pair is not found, the carrier is what shows. A frame an application builds
   itself calls `paint_edges`.
 - The cells `Role::Menu` and `Role::ComboBoxList` write their own panel's carrier into `visuals.popup_shadow`, which
@@ -471,7 +508,8 @@ pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer],
 container should have the right shadow too. *Stays:* where a theme states no shadow (`SHADOWS` not set), egui's own; where the bit is set
 and there is no list, none is drawn.
 
-*Tests:* §4's test on the mesh. It is read back on the CPU: the triangles interpolated at each pixel's centre in 8 bits, as
+*Tests:* §4's test on the mesh. It runs at 1, 1.25 and 2 pixels per point. The pixels the part's edge crosses are within one
+step of the mix above, under an opaque stroke without a fill and under a translucent fill. It is read back on the CPU: the triangles interpolated at each pixel's centre in 8 bits, as
 egui's renderers do. (eframe dithers by default, so a window's pixels differ by one more step.) Then: the carrier is replaced in a
 window, a menu, a tooltip and a list, at rest and half faded, and in a nested viewport; a frame without a shadow gets its one line, half
 faded too, and the transparent carrier changes no pixel and no size; a frame of the application's own with another shadow is left
