@@ -2930,3 +2930,176 @@ fn unstated_least_widths_and_a_two_layer_window_shadow_map()
     }
     Ok(())
 }
+
+/// A stroke `width` wide on side `side` (top, right, bottom, left) alone, in [`LINE`], laid
+/// `align`. Test data, no platform's value.
+fn one_side(side: usize, width: f32, align: StrokeAlign) -> Stroke {
+    let line = |i: usize| {
+        if i == side {
+            StrokeSide {
+                width,
+                paint: Paint::Solid(LINE),
+            }
+        } else {
+            StrokeSide::default()
+        }
+    };
+    Stroke::sides(line(0), line(1), line(2), line(3), align)
+}
+
+/// The colour of [`one_side`]'s line: opaque, so egui takes it as stated.
+const LINE: Color = Color::rgb(0.5, 0.25, 0.75);
+
+/// A line on one side of a panel (0.8.3 spec, the egui part, E8), 1 and 2 px wide: on the side
+/// egui paints the panel's separator on, the edge that faces the content (the status bar's top,
+/// the toolbar's bottom, the sidebar's right or left), it is that separator, in its width and
+/// colour, noted nowhere, and the panel's frame strokes no other side; on another side it is
+/// noted at its home and egui's own separator stays.
+#[test]
+fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Note, PanelSide, Role, RoleVariant, Surface};
+    use native_theme::{
+        SidebarPatch, SidebarRule, StatusBarPatch, ToolbarPatch, ToolbarRule, WidgetPatchMap,
+    };
+    let panels: [(Role, PanelSide, &str, &[usize]); 3] = [
+        (
+            Role::StatusBar,
+            PanelSide::Bottom,
+            "status_bar.bar.stroke.width",
+            &[0],
+        ),
+        (
+            Role::Toolbar,
+            PanelSide::Top,
+            "toolbar.bar(NONE).stroke.width",
+            &[2],
+        ),
+        (
+            Role::Sidebar,
+            PanelSide::Left,
+            "sidebar.container(NONE).stroke.width",
+            &[1, 3],
+        ),
+    ];
+    let drawn = egui::Stroke::new(1.0, super::to_color32(LINE));
+    for side in 0..4 {
+        for width in [1.0, 2.0] {
+            let line = || PartPatch::new().stroke(one_side(side, width, StrokeAlign::Inside));
+            let patch = ThemePatch::new().widget_rules(
+                WidgetPatchMap::new()
+                    .status_bar(StatusBarPatch::new().bar(line()))
+                    .toolbar(ToolbarPatch::new().rule(ToolbarRule::new().bar(line())))
+                    .sidebar(SidebarPatch::new().rule(SidebarRule::new().container(line()))),
+            );
+            let atlas = atlas_of(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
+            for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+                for &(role, panel, home, facing) in &panels {
+                    let at = format!("{role:?}, {width} px on side {side}, {scheme:?}");
+                    let noted = atlas
+                        .notes()
+                        .iter()
+                        .any(|n| matches!(n, Note::Unmapped { path } if *path == home));
+                    let mut cell = egui::Style::default();
+                    atlas
+                        .role_modifier(scheme, role, RoleVariant::Normal)
+                        .apply(&mut cell);
+                    let separator = cell.visuals.widgets.noninteractive.bg_stroke;
+                    if facing.contains(&side) {
+                        assert!(!noted, "{at}: noted");
+                        assert_eq!(separator, egui::Stroke { width, ..drawn }, "{at}");
+                        assert_eq!(
+                            atlas.surface_frame(scheme, Surface::Panel(panel)).stroke,
+                            egui::Stroke::NONE,
+                            "{at}: the frame strokes a side"
+                        );
+                    } else {
+                        assert!(noted, "{at}: not noted");
+                        assert_ne!(separator.color, drawn.color, "{at}");
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `paint_edges` on a field (0.8.3 spec, the egui part, E8): a line on one side at a time,
+/// 1 and 2 px wide, inside the edge, centred on it or outside it, is one rectangle of the
+/// line's colour along that side, in that band, and nothing is painted on the other three;
+/// `edge_strokes_of` gives that side alone.
+#[test]
+fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::{InputRule, WidgetPatchMap};
+    let field = egui::Rect::from_min_max(egui::pos2(10.0, 20.0), egui::pos2(110.0, 50.0));
+    let colour = super::to_color32(LINE);
+    for side in 0..4 {
+        for width in [1.0_f32, 2.0] {
+            for align in [
+                StrokeAlign::Inside,
+                StrokeAlign::Center,
+                StrokeAlign::Outside,
+            ] {
+                let at = format!("{width} px on side {side}, {align:?}");
+                let patch = ThemePatch::new().widget_rules(
+                    WidgetPatchMap::new().input(
+                        native_theme::InputPatch::new().rule(
+                            InputRule::new()
+                                .field(PartPatch::new().stroke(one_side(side, width, align))),
+                        ),
+                    ),
+                );
+                let r = Theme::preset(Preset::KdeBreeze)
+                    .with_patch(patch)
+                    .resolve(&ThemeContext::light());
+                let part = r.input.field(WidgetState::NONE);
+                let strokes = super::edge_strokes_of(&part);
+                for (i, stroke) in strokes.iter().enumerate() {
+                    let expected = (i == side).then(|| egui::Stroke::new(width, colour));
+                    assert_eq!(*stroke, expected, "{at}: side {i}");
+                }
+                let (beyond, within) = match align {
+                    StrokeAlign::Inside => (0.0, width),
+                    StrokeAlign::Center => (0.5 * width, 0.5 * width),
+                    _ => (width, 0.0),
+                };
+                let (x, y) = (field.x_range(), field.y_range());
+                let band = match side {
+                    0 => {
+                        egui::Rect::from_x_y_ranges(x, field.top() - beyond..=field.top() + within)
+                    }
+                    1 => egui::Rect::from_x_y_ranges(
+                        field.right() - within..=field.right() + beyond,
+                        y,
+                    ),
+                    2 => egui::Rect::from_x_y_ranges(
+                        x,
+                        field.bottom() - within..=field.bottom() + beyond,
+                    ),
+                    _ => egui::Rect::from_x_y_ranges(
+                        field.left() - beyond..=field.left() + within,
+                        y,
+                    ),
+                };
+                let ctx = egui::Context::default();
+                let out = crate::install_tests::pass(&ctx, egui::RawInput::default(), |ui| {
+                    super::paint_edges(ui.painter(), field, &part);
+                });
+                let painted: Vec<&egui::epaint::RectShape> = out
+                    .shapes
+                    .iter()
+                    .filter_map(|clipped| match &clipped.shape {
+                        egui::Shape::Rect(rect) => Some(rect),
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(painted.len(), 1, "{at}: {painted:?}");
+                let rect = painted.first().ok_or("nothing painted")?;
+                assert_eq!(rect.rect, band, "{at}");
+                assert_eq!(rect.fill, colour, "{at}");
+                assert_eq!(rect.stroke, egui::Stroke::NONE, "{at}");
+            }
+        }
+    }
+    Ok(())
+}

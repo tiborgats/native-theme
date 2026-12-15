@@ -252,6 +252,30 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 where the theme states none). Text sizes are already scaled by
 `ThemeContext::text_scale`.
 
+A stroke on some sides only, which no one `egui::Stroke` holds, is read side
+by side with `edge_strokes_of` and drawn with `paint_edges`, a line per side
+the theme states one on, over a box the application frames itself. A side
+panel's width is the application's in egui (`Panel::default_size`); open it at
+the theme's where it states one:
+
+```rust,no_run
+use native_theme_egui::egui;
+use native_theme_egui::native_theme::{ResolvedTheme, WidgetState};
+
+fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme) {
+    let panel = egui::Panel::left("sidebar").resizable(true);
+    let panel = match t.sidebar.width {
+        Some(width) => panel.default_size(width),
+        None => panel,
+    };
+    panel.show_inside(ui, |ui| {
+        let card = t.card.container(WidgetState::NONE);
+        let response = ui.label("A card the application frames itself");
+        native_theme_egui::paint_edges(ui.painter(), response.rect, &card);
+    });
+}
+```
+
 A button in `Role::Toolbar` is a flat tool button: make it flat with
 `Button::frame_when_inactive(false)`, or in a scope whose resting fill and
 border colour are transparent; both keep its size.
@@ -514,10 +538,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Strokes & borders:** egui draws one uniform stroke per rect and ends the
   fill at the stroke's inner edge. A per-side stroke whose four sides have one
   width and solid colours, at least three of them one colour, is drawn as that
-  uniform stroke (`Stroke::prevailing`); any other keeps egui's own and is
-  reported as a `Note::Unmapped`. A translucent `Inside` or `Center` stroke is
-  composited over the fill (`stroke_color_over` does the same for a stroke the
-  application hands a widget).
+  uniform stroke (`Stroke::prevailing`). A line on one side of a panel, on the
+  edge that faces the content (a status bar's top, a toolbar's bottom, a side
+  bar's right or left), is drawn as the panel's separator line. Any other
+  per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
+  the application paints itself, and the progress bar of
+  `native-theme-egui-widgets`, draw it side by side with `paint_edges`. A
+  translucent `Inside` or `Center` stroke is composited over the fill
+  (`stroke_color_over` does the same for a stroke the application hands a
+  widget).
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. Radii that differ per corner, or are concentric with a

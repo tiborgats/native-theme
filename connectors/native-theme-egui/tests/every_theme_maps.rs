@@ -50,10 +50,7 @@ const EXPECTED_PATCHED: &[(&str, &str)] = &[
     ("Unmapped", "menu.item(NONE).stroke.width"),
     ("Unmapped", "popover.panel.stroke.width"),
     ("Unmapped", "segmented_control.track(NONE).stroke.width"),
-    ("Unmapped", "sidebar.container(NONE).stroke.width"),
-    ("Unmapped", "status_bar.bar.stroke.width"),
     ("Unmapped", "tab.tab(SELECTED).stroke.width"),
-    ("Unmapped", "toolbar.bar(NONE).stroke.width"),
     ("Unmapped", "tooltip.panel.stroke.width"),
     ("ValueSaturated", "card.container(NONE).shadows"),
     ("ValueSaturated", "dialog.panel.shadows"),
@@ -61,6 +58,25 @@ const EXPECTED_PATCHED: &[(&str, &str)] = &[
     ("ValueSaturated", "popover.panel.shadows"),
     ("ValueSaturated", "tooltip.panel.shadows"),
 ];
+
+/// The panels' separator lines, each with the sides egui paints it on (top, right, bottom,
+/// left), the panel's edge that faces the content (E8): a line [`patch`] states on another
+/// side is the panel's note.
+const PANEL_LINES: &[(&str, &[usize])] = &[
+    ("sidebar.container(NONE).stroke.width", &[1, 3]),
+    ("status_bar.bar.stroke.width", &[0]),
+    ("toolbar.bar(NONE).stroke.width", &[2]),
+];
+
+/// The notes [`patch`]`(edge)` adds for the panels' lines: one on each panel whose line egui
+/// paints on another side.
+fn panel_lines_off(edge: usize) -> Vec<(&'static str, &'static str)> {
+    PANEL_LINES
+        .iter()
+        .filter(|(_, sides)| !sides.contains(&edge))
+        .map(|&(path, _)| ("Unmapped", path))
+        .collect()
+}
 
 /// Whether `note` is in one of `allowed`, or one of the host's faces (a font note depends on the
 /// faces installed, not on the theme's mapping).
@@ -256,7 +272,7 @@ fn every_preset_maps_with_lines_on_one_edge_and_shadows_of_two_layers() {
             map_all(
                 &format!("{} with a line on the {side}", preset.as_str()),
                 &theme,
-                &[EXPECTED, EXPECTED_PATCHED],
+                &[EXPECTED, EXPECTED_PATCHED, &panel_lines_off(edge)],
                 &mut faults,
             );
         }

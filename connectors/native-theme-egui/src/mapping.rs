@@ -248,6 +248,98 @@ pub fn stroke_width_of(part: &PartStyle) -> Option<f32> {
     }
 }
 
+/// A part's stroke side by side, top, right, bottom and left: each side's width and colour
+/// where the theme states a line there, `None` on a side it states none on (width 0, or no
+/// paint). One stroke on every side gives it on all four. A side painted as layers gives its
+/// fallback colour (0.8.0 spec §10, rule 2), and `None` where those are all gradients. All four
+/// are `None` where the stroke is not stated, or lies in an alignment the connector does not
+/// know. These are the sides [`paint_edges`] draws, which egui's one `egui::Stroke` per box
+/// cannot hold where they differ ([`stroke_width_of`] gives `None` then).
+#[must_use]
+pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
+    if !part.stated.contains(PartStated::STROKE) {
+        return [None; 4];
+    }
+    let side = |width: f32, color: Option<native_theme::Color>| {
+        color
+            .filter(|_| width.is_finite() && width > 0.0)
+            .map(|c| egui::Stroke::new(crate::convert::clamp_length(width), to_color32(c)))
+    };
+    match &part.stroke {
+        Stroke::Uniform {
+            width,
+            color,
+            align,
+        } if crate::style::line::LineAlign::of(*align).is_some() => [side(*width, Some(*color)); 4],
+        Stroke::Complex(sides) if crate::style::line::LineAlign::of(sides.align).is_some() => {
+            [&sides.top, &sides.right, &sides.bottom, &sides.left]
+                .map(|s| side(s.width, s.paint.fallback_color()))
+        }
+        _ => [None; 4],
+    }
+}
+
+/// Paints `part`'s stroke on `rect` side by side ([`edge_strokes_of`]): one filled rectangle
+/// per side the theme states a line on, as wide as that side's stroke, inside the edge, centred
+/// on it or outside it as the stroke lies; the sides the theme states none on get nothing. The
+/// top and bottom lines run the whole length of the box with their neighbours' widths beyond
+/// its corners where those lie outside, the left and right ones between them, so no two
+/// overlap. The sides are straight: a box's corner radius is not followed. For a box whose
+/// stroke egui cannot draw as one, so that egui's frame or widget is given none: a line on
+/// one side of a field, a panel or a frame the application paints itself.
+pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
+    use crate::style::line::LineAlign;
+    let align = match &part.stroke {
+        Stroke::Uniform { align, .. } => LineAlign::of(*align),
+        Stroke::Complex(sides) => LineAlign::of(sides.align),
+        _ => None,
+    };
+    let Some(align) = align else {
+        return;
+    };
+    let strokes = edge_strokes_of(part);
+    // How far each side's band reaches beyond the edge and how far within it; a side with no
+    // line has no band.
+    let [(out_t, in_t), (out_r, in_r), (out_b, in_b), (out_l, in_l)] = strokes.map(|stroke| {
+        let Some(egui::Stroke { width: w, .. }) = stroke else {
+            return (0.0, 0.0);
+        };
+        match align {
+            LineAlign::Inside => (0.0, w),
+            LineAlign::Center => (0.5 * w, 0.5 * w),
+            LineAlign::Outside => (w, 0.0),
+        }
+    });
+    let [top, right, bottom, left] = strokes;
+    let (x0, x1) = (rect.min.x - out_l, rect.max.x + out_r);
+    let (y0, y1) = (rect.min.y + in_t, rect.max.y - in_b);
+    let sides = [
+        (
+            top,
+            egui::Rect::from_x_y_ranges(x0..=x1, rect.min.y - out_t..=y0),
+        ),
+        (
+            bottom,
+            egui::Rect::from_x_y_ranges(x0..=x1, y1..=rect.max.y + out_b),
+        ),
+        (
+            left,
+            egui::Rect::from_x_y_ranges(rect.min.x - out_l..=rect.min.x + in_l, y0..=y1),
+        ),
+        (
+            right,
+            egui::Rect::from_x_y_ranges(rect.max.x - in_r..=rect.max.x + out_r, y0..=y1),
+        ),
+    ];
+    for (stroke, band) in sides {
+        if let Some(stroke) = stroke
+            && band.is_positive()
+        {
+            painter.rect_filled(band, 0.0, stroke.color);
+        }
+    }
+}
+
 /// A part's corner radius as one radius: one radius stated for every
 /// corner, square corners, which are no radius, or a pill, the largest
 /// radius egui's `CornerRadius` holds (`u8::MAX`), which epaint clamps to

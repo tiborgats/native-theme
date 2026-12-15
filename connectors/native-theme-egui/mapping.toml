@@ -4430,11 +4430,13 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["sidebar.container(NONE).stroke.color"]
 leaf    = "sidebar.border.color"
 verdict = "scoped"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "sidebar" }]
 
 ["sidebar.container(NONE).stroke.width"]
 leaf    = "sidebar.border.line_width"
 verdict = "scoped"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the right or left side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "sidebar" }]
 
 ["sidebar.item(HOVER).fill"]
@@ -4553,11 +4555,13 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["status_bar.bar.stroke.color"]
 leaf    = "status_bar.border.color"
 verdict = "scoped"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "status_bar" }]
 
 ["status_bar.bar.stroke.width"]
 leaf    = "status_bar.border.line_width"
 verdict = "scoped"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "status_bar" }]
 
 ["status_bar.label.color"]
@@ -4883,11 +4887,13 @@ probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = 
 ["toolbar.bar(NONE).stroke.color"]
 leaf    = "toolbar.border.color"
 verdict = "scoped"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [{ path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "toolbar" }]
 
 ["toolbar.bar(NONE).stroke.width"]
 leaf    = "toolbar.border.line_width"
 verdict = "scoped"
+note    = "one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the bottom side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home"
 sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "toolbar" },
   { path = "spacing.interact_size.y", scope = "toolbar", when = "toolbar.bar(NONE).min_size[1] is stated, §6.10" },

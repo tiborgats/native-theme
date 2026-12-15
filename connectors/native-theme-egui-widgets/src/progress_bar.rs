@@ -15,7 +15,9 @@ use crate::{reads, scope};
 /// **Tier W.** Wraps `egui::ProgressBar` in `Role::ProgressBar` (which
 /// carries the fill, track colour, and track height) and applies
 /// `progress_bar.track(NONE)`'s minimum width, corner radius, and inset stroke
-/// (egui's built-in `ProgressBar` paints no outline on its own). Layout, fill,
+/// (egui's built-in `ProgressBar` paints no outline on its own), or, where the
+/// stroke is stated per side and no one outline holds it, each side's line as
+/// `native_theme_egui::paint_edges` draws it. Layout, fill,
 /// and accessibility (`Role::ProgressIndicator`) remain egui's.
 ///
 /// As wide as the `Ui`'s available width, at least `progress_bar.track(NONE)`'s
@@ -115,6 +117,17 @@ impl egui::Widget for ProgressBar {
             return ui.add(bar);
         };
         let stated = radius.map(|r| to_corner_radius(egui::CornerRadius::default(), r));
+        // The track where its stroke is stated per side and not reduced to one outline.
+        let sided = atlas
+            .as_ref()
+            .and_then(|a| a.resolved_for(theme))
+            .map(|r| r.progress_bar.track(WidgetState::NONE))
+            .filter(|track| {
+                reads::stroke_width_of(track).is_none()
+                    && native_theme_egui::edge_strokes_of(track)
+                        .iter()
+                        .any(Option::is_some)
+            });
         scope::open(ui, Role::ProgressBar, true, |ui| {
             let bar = sized(bar, ui, desired_width, min_width);
             let response = match stated {
@@ -135,15 +148,19 @@ impl egui::Widget for ProgressBar {
                 egui::Rect::from_min_size(outer.min, egui::vec2(filled, outer.height())),
             );
             parts.store(ui.ctx(), response.id);
-            if let Some((width, color)) = outline
-                && ui.is_rect_visible(response.rect)
-            {
+            if !ui.is_rect_visible(response.rect) {
+                return response;
+            }
+            if let Some((width, color)) = outline {
                 ui.painter().rect_stroke(
                     response.rect,
                     radius,
                     egui::Stroke::new(width, color),
                     egui::StrokeKind::Inside,
                 );
+            } else if let Some(track) = sided {
+                // A line on some sides only, which no one outline holds: each side as stated.
+                native_theme_egui::paint_edges(ui.painter(), response.rect, &track);
             }
             response
         })

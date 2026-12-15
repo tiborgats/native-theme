@@ -9731,6 +9731,37 @@ fn no_widget_changes_size_when_hovered_on(
     Ok(())
 }
 
+/// The side panel opens at the theme's `sidebar.width` (0.8.3 spec, the egui part, E8): Breeze's
+/// settings list's 300 (K116), and 260, test data no platform states, which tells the theme's
+/// width from `LEFT_PANEL_WIDTH`. A resizable panel keeps the width it opened at, so the panel's
+/// stored state is cleared for it to open again under the patched theme.
+#[test]
+fn the_side_panel_opens_at_the_themes_sidebar_width() -> Result<(), String> {
+    use native_theme::{SidebarPatch, ThemePatch, WidgetPatchMap};
+    for width in [300.0, 260.0] {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+            Some(
+                ThemePatch::new()
+                    .widget_rules(WidgetPatchMap::new().sidebar(SidebarPatch::new().width(width))),
+            )
+        })?;
+        assert_eq!(r.sidebar.width, Some(width));
+        harness
+            .ctx
+            .data_mut(|d| d.remove_by_type::<egui::PanelState>());
+        harness.run_steps(4);
+        let panel = harness
+            .state()
+            .registry
+            .places()
+            .get("chrome.side_panel")
+            .copied()
+            .ok_or("the side panel is not placed")?;
+        assert_eq!(panel.width(), width, "the side panel as it opens");
+    }
+    Ok(())
+}
+
 /// The side panel keeps `LEFT_PANEL_WIDTH` whatever Widget Info shows: hovering each widget of
 /// the Basic page in turn shows infos short enough to fit and long enough to scroll, and the
 /// panel is as wide after each as it opened. Stepped at 60 passes a second, as a display

@@ -939,6 +939,55 @@ fn a_progress_bar_without_corners_or_outline_takes_the_themes_fill() -> TestResu
     Ok(())
 }
 
+/// A progress bar's track stroked on one side alone, 1 and 2 px wide, is that line along that
+/// side inside the bar and no outline round it (0.8.3 spec, the egui part, E8).
+#[test]
+fn a_progress_bar_track_lined_on_one_side_has_that_line_alone() -> TestResult {
+    let magenta = egui::Color32::from_rgb(255, 0, 255);
+    for (i, side) in ["top", "right", "bottom", "left"].into_iter().enumerate() {
+        for width in [1.0_f32, 2.0] {
+            let sides = ["top", "right", "bottom", "left"].map(|s| {
+                if s == side {
+                    format!("{s} = {{ width = {width:.1}, paint = \"#ff00ff\" }}")
+                } else {
+                    format!("{s} = {{ width = 0.0, paint = \"none\" }}")
+                }
+            });
+            let patch = format!(
+                "[[widgets.progress_bar.rules]]\nstates = []\ntrack.stroke = {{ {} }}\n",
+                sides.join(", ")
+            );
+            let ctx = patched_installed(Preset::KdeBreeze, &patch)?;
+            let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(0.4).desired_width(200.0));
+            let _ = response(&ctx, at(1.0), add);
+            let (out, r) = response(&ctx, at(1.0), add);
+            let lines: Vec<egui::Rect> = flat(&out.shapes)
+                .into_iter()
+                .filter_map(|s| match s {
+                    egui::Shape::Rect(rect) if rect.fill == magenta => Some(rect.rect),
+                    _ => None,
+                })
+                .collect();
+            let bar = r.rect;
+            let (x, y) = (bar.x_range(), bar.y_range());
+            let band = match i {
+                0 => egui::Rect::from_x_y_ranges(x, bar.top()..=bar.top() + width),
+                1 => egui::Rect::from_x_y_ranges(bar.right() - width..=bar.right(), y),
+                2 => egui::Rect::from_x_y_ranges(x, bar.bottom() - width..=bar.bottom()),
+                _ => egui::Rect::from_x_y_ranges(bar.left()..=bar.left() + width, y),
+            };
+            assert_eq!(lines, vec![band], "{width} px on the {side}");
+            assert!(
+                !flat(&out.shapes)
+                    .into_iter()
+                    .any(|s| matches!(s, egui::Shape::Rect(rect) if rect.stroke.color == magenta)),
+                "{width} px on the {side}: an outline round the bar"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// A link's stated underline underlines it at rest, and a hover fill a rule for `HOVER`
 /// states is the layer laid over its background under the pointer.
 #[test]

@@ -7,8 +7,9 @@
 
 use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
-    IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, PartStated, PartStyle,
-    Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState, WindowState,
+    IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
+    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
+    WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -525,9 +526,66 @@ fn menu_outline(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Outline {
     outline
 }
 
-/// A panel part's separator line, with the home of its width, noted where stated per side
-/// and not reduced ([`meet_stroke`]).
-fn panel_edge(part: &PartStyle, width_path: &'static str, notes: &mut Vec<Note>) -> PanelEdge {
+/// The sides, top, right, bottom and left, a panel's separator line may lie on: the side egui
+/// paints it on, the panel's edge that faces the content (`egui/src/containers/panel.rs`,
+/// `Panel::show_separator_line`). A status bar lies at the bottom, so its line faces the content
+/// on its top; a toolbar at the top, on its bottom; a side bar on its right where it lies on the
+/// left, on its left where it lies on the right, the side a theme resolved for that direction
+/// states.
+#[derive(Clone, Copy)]
+enum Facing {
+    Top,
+    Bottom,
+    Beside,
+}
+
+impl Facing {
+    fn holds(self, side: usize) -> bool {
+        match self {
+            Self::Top => side == 0,
+            Self::Bottom => side == 2,
+            Self::Beside => side == 1 || side == 3,
+        }
+    }
+}
+
+/// The width and colour of the one side `part`'s per-side stroke draws a line on, where that is
+/// a side `facing` holds; `None` where the stroke is not per side, draws on no side or on more
+/// than one, or on another side, or in a paint with no single colour or an alignment the
+/// connector does not know.
+fn facing_line(part: &PartStyle, facing: Facing) -> Option<(f32, Rgba)> {
+    let Stroke::Complex(sides) = &part.stroke else {
+        return None;
+    };
+    if !part.stated.contains(PartStated::STROKE) || LineAlign::of(sides.align).is_none() {
+        return None;
+    }
+    let mut drawn = [&sides.top, &sides.right, &sides.bottom, &sides.left]
+        .into_iter()
+        .enumerate()
+        .filter(|(_, s)| s.width != 0.0 && !matches!(s.paint, Paint::None));
+    let (side, line) = drawn.next()?;
+    if drawn.next().is_some() || !facing.holds(side) {
+        return None;
+    }
+    line.paint.fallback_color().map(|c| (line.width, rgba(c)))
+}
+
+/// A panel part's separator line, with the home of its width: a stroke on every side as one
+/// line, or a line the theme states on the one side `facing` holds ([`facing_line`]); noted
+/// where stated per side otherwise and not reduced ([`meet_stroke`]).
+fn panel_edge(
+    part: &PartStyle,
+    width_path: &'static str,
+    facing: Facing,
+    notes: &mut Vec<Note>,
+) -> PanelEdge {
+    if let Some((width, color)) = facing_line(part, facing) {
+        return PanelEdge {
+            color: Some(color),
+            width: Some((width, width_path)),
+        };
+    }
     meet_stroke(part, width_path, notes);
     PanelEdge {
         color: line(part),
@@ -884,7 +942,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     &side.item_label(S::NONE),
                     "sidebar.item_label(NONE).size_px",
                 ),
-                edge: panel_edge(&side_box, "sidebar.container(NONE).stroke.width", notes),
+                edge: panel_edge(
+                    &side_box,
+                    "sidebar.container(NONE).stroke.width",
+                    Facing::Beside,
+                    notes,
+                ),
             },
             selection: state_fill(
                 &side.item(S::SELECTED),
@@ -905,7 +968,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     &tool.button_label(S::NONE),
                     "toolbar.button_label(NONE).size_px",
                 ),
-                edge: panel_edge(&bar, "toolbar.bar(NONE).stroke.width", notes),
+                edge: panel_edge(
+                    &bar,
+                    "toolbar.bar(NONE).stroke.width",
+                    Facing::Bottom,
+                    notes,
+                ),
             },
             bar_height: bar.min_size[1].map(|v| (v, "toolbar.bar(NONE).min_size[1]")),
             item_gap: tool.item_gap.map(|v| (v, "toolbar.item_gap")),
@@ -947,7 +1015,12 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
         status_bar: PanelCell {
             fill: fill(&r.status_bar.bar, "status_bar.bar.fill", notes),
             text: text(&r.status_bar.label, "status_bar.label.size_px"),
-            edge: panel_edge(&r.status_bar.bar, "status_bar.bar.stroke.width", notes),
+            edge: panel_edge(
+                &r.status_bar.bar,
+                "status_bar.bar.stroke.width",
+                Facing::Top,
+                notes,
+            ),
         },
         list: ListCell {
             selection: state_fill(
@@ -1512,8 +1585,34 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
 /// A surface's frame reads from its part, each with its home: `<home>.fill`,
 /// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`.
 fn surface(part: &PartStyle, homes: [&'static str; 8], notes: &mut Vec<Note>) -> SurfaceSource {
+    surface_noting(part, homes, true, notes)
+}
+
+/// [`surface`] of a panel, whose stroke is its separator line ([`panel_edge`]): a line on the
+/// one side `facing` holds is drawn there, so it is no note of the panel's frame
+/// (`style::frames::panel_like` strokes none).
+fn panel_surface(
+    part: &PartStyle,
+    homes: [&'static str; 8],
+    facing: Facing,
+    notes: &mut Vec<Note>,
+) -> SurfaceSource {
+    surface_noting(part, homes, facing_line(part, facing).is_none(), notes)
+}
+
+/// [`surface`], its stroke noted where egui cannot draw it only where `stroke_noted`.
+fn surface_noting(
+    part: &PartStyle,
+    homes: [&'static str; 8],
+    stroke_noted: bool,
+    notes: &mut Vec<Note>,
+) -> SurfaceSource {
     let [fill_home, width, corners, top, right, bottom, left, shadows] = homes;
-    let (edge, align) = edge_at(part, [corners, width], notes);
+    meet_corners(part, corners, notes);
+    if stroke_noted {
+        meet_stroke(part, width, notes);
+    }
+    let (edge, align) = edge(part);
     SurfaceSource {
         fill: fill(part, fill_home, notes),
         stroke: edge.color,
@@ -1572,13 +1671,24 @@ pub(crate) fn frame_source(
             homes!("card.container(NONE)"),
             notes,
         ),
-        sidebar: surface(
+        sidebar: panel_surface(
             &r.sidebar.container(S::NONE),
             homes!("sidebar.container(NONE)"),
+            Facing::Beside,
             notes,
         ),
-        toolbar: surface(&r.toolbar.bar(S::NONE), homes!("toolbar.bar(NONE)"), notes),
-        status_bar: surface(&r.status_bar.bar, homes!("status_bar.bar"), notes),
+        toolbar: panel_surface(
+            &r.toolbar.bar(S::NONE),
+            homes!("toolbar.bar(NONE)"),
+            Facing::Bottom,
+            notes,
+        ),
+        status_bar: panel_surface(
+            &r.status_bar.bar,
+            homes!("status_bar.bar"),
+            Facing::Top,
+            notes,
+        ),
         shadow_color: rgba(r.colors.shadow),
         window_margin: r.layout.window_margin,
     }

@@ -20,7 +20,7 @@ that no `Style` reaches, this crate draws it:
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
 | `combo_box::ComboBox` | Theme height, side padding, and stroked open chevron (egui uses a filled triangle in a square box) |
 | `radio_button::RadioButton` | Independent indicator width and dot diameter (egui ties dot size to the checkbox checkmark box) |
-| `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline (egui draws no outline) |
+| `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline) |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, and outer frame (egui's `CollapsingHeader` shares one indent and frames only the header) |
 
 Every widget reads the `ResolvedTheme` of the installed `ThemeAtlas` in the
@@ -72,7 +72,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 |---|---|---|
 | `switch::Switch` | `switch.track` & `switch.thumb` (fills, outlines, sizes, track corners; at rest, checked, hovered, disabled), `switch.label` colour (else `typography.body.color`) and size, `switch.label_gap`, `switch.label_side`, `switch.label_gap_stretches` | `egui::Checkbox` where the track size, checked thumb size, track or checked thumb fill, or one-radius track corners are unstated, or the label size is not a positive finite number |
 | `radio_button::RadioButton` | `radio.indicator` width, fill and stroke (rest, hovered, pressed), `radio.dot` diameter and checked fill, `radio.label` colour, `radio.label_gap`, `radio.disabled_opacity`, laid over its `Role::Checkbox` cell | the `Role::Checkbox` cell's circle, dot, label colour and `icon_spacing` |
-| `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke | egui's minimum width, pill radius, no outline |
+| `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side | egui's minimum width, pill radius, no outline |
 | `spinner::Spinner` | `spinner.color`, `diameter`, `stroke_width`, plus `colors.window.foreground` for freedesktop `currentColor` indicators | egui's text colour |
 | `slider::Slider` | `slider.track`, `active_track`, and `thumb` fills, sizes, and thumb rest/hover/focus outlines | egui's slider dimensions and colours |
 | `segmented_control::SegmentedControl` | `segmented_control.track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, `colors.window.background` as the ground a disabled control fades over | no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |

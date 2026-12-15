@@ -38,15 +38,15 @@ pub(crate) const WINDOW_TITLE: &str = concat!(
     " showcase"
 );
 
-/// The side panel's initial width. The model states no side-panel width (spec §10.4); this
-/// is the gpui showcase's `LEFT_PANEL_WIDTH_PX`
+/// The side panel's initial width where the theme states no `sidebar.width`; this is the gpui
+/// showcase's `LEFT_PANEL_WIDTH_PX`
 /// (`connectors/native-theme-gpui/examples/showcase-gpui/main.rs:342`).
 pub(crate) const LEFT_PANEL_WIDTH: f32 = 300.0;
 
 /// The initial window size: the shared crate's `WINDOW_SIZE_PX`, 1280 × 720 logical pixels,
 /// the maintainer's default for every showcase, which the gpui and iced showcases open at too.
-/// The model states no such value (spec §10.4). The side panel opens `LEFT_PANEL_WIDTH` wide and
-/// the page takes the rest.
+/// The model states no such value (spec §10.4). The side panel opens at the theme's
+/// `sidebar.width`, else `LEFT_PANEL_WIDTH` wide, and the page takes the rest.
 pub(crate) const WINDOW_SIZE: egui::Vec2 =
     egui::Vec2::new(WINDOW_SIZE_PX.0 as f32, WINDOW_SIZE_PX.1 as f32);
 

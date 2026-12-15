@@ -393,6 +393,30 @@ name = "stroke_color_over"
 kind = "absent"
 reason = "egui's per-call stroke: egui ends a rect's fill at the stroke's inner edge (epaint 0.37.0 src/tessellator.rs, `stroke_and_fill_path`), so a translucent stroke an application hands `Button::stroke` per call is composited over the fill as the atlas composites its own (connectors/native-theme-egui/src/mapping.rs, `stroke_color_over`'s doc). iced's style functions take a stroke with its alignment and composite it over the fill each state paints themselves (connectors/native-theme-iced/src/mapping/borders.rs, the module's doc, `Line::over`), and an iced application hands a style function, not a stroke, per call"
 
+[[exception]]
+connector = "gpui"
+name = "edge_strokes_of"
+kind = "absent"
+reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). A gpui quad takes a border width per side in one colour (gpui-pre 0.3.16 src/scene.rs, `Quad::border_widths`), so a line on one side alone is a border of its own there, drawn by the element that takes the style"
+
+[[exception]]
+connector = "gpui"
+name = "paint_edges"
+kind = "absent"
+reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). A gpui quad takes a border width per side in one colour (gpui-pre 0.3.16 src/scene.rs, `Quad::border_widths`), so a line on one side alone is a border of its own there, drawn by the element that takes the style"
+
+[[exception]]
+connector = "iced"
+name = "edge_strokes_of"
+kind = "absent"
+reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). iced's `Border` takes one width and colour (iced_core 0.14.0 src/border.rs), and the iced connector draws a line on one side as one quad per stated side inside the widget it styles (docs/todo_v0.8.3_kde-spec-iced.md, its I1), with no function the application calls"
+
+[[exception]]
+connector = "iced"
+name = "paint_edges"
+kind = "absent"
+reason = "egui's frames and widgets take one `egui::Stroke` per box (epaint 0.38.0 src/shapes/rect_shape.rs, `RectShape::stroke`), so a stroke on some sides only is read side by side and painted as a filled band per side over a box the application or a widget of ours frames (connectors/native-theme-egui/src/mapping.rs, `edge_strokes_of` and `paint_edges`' docs). iced's `Border` takes one width and colour (iced_core 0.14.0 src/border.rs), and the iced connector draws a line on one side as one quad per stated side inside the widget it styles (docs/todo_v0.8.3_kde-spec-iced.md, its I1), with no function the application calls"
+
 # ── the mapping's functions at the crate root ───────────────────────────────
 # Each connector's mapping module is re-exported at its crate root, so a
 # mapping function that hands the theme on whole is a crate-root function the

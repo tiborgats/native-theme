@@ -1252,9 +1252,13 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     // The splitter's line lies after the panel, in room the panel's frame reserves for it in its
     // outer margin (`egui/src/containers/panel.rs:917-925`), which the panel's size holds.
     let splitter = ui.visuals().widgets.noninteractive.bg_stroke.width;
+    // The width the theme states for a side bar (`sidebar.width`), which egui's panel takes from
+    // the application; `LEFT_PANEL_WIDTH` where it states none.
+    let stated_width = demo::value(ui, |r| r.sidebar.width).flatten();
+    let width = stated_width.unwrap_or(LEFT_PANEL_WIDTH);
     let out = egui::Panel::left("side-panel")
         .resizable(true)
-        .default_size(LEFT_PANEL_WIDTH + splitter)
+        .default_size(width + splitter)
         .frame(seams.frame)
         .show_collapsible(ui, &mut visible, |ui| {
             let Some(body) = seams.enter(ui) else {
@@ -1348,6 +1352,17 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
     if let Some(out) = out {
         seams.record(&mut app.registry, &out.response, "Side panel");
         app.registry.name("chrome.side_panel", &out.response);
+        let opened = match stated_width {
+            Some(w) => format!(
+                "sidebar.width, {w}px, handed to egui's Panel::default_size; the user resizes it"
+            ),
+            None => format!(
+                "not stated by the theme (sidebar.width): LEFT_PANEL_WIDTH, {LEFT_PANEL_WIDTH}px, \
+                 the gpui showcase's own constant; the user resizes it"
+            ),
+        };
+        app.registry
+            .note_element("chrome.side_panel", "the width it opens at", &opened);
         if let Some(sides) = demo::unstated_sides(padding).filter(|_| stated) {
             let note = match container_margin {
                 Some(margin) => format!(
