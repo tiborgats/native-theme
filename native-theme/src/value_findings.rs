@@ -1380,7 +1380,7 @@ mod tests {
                 entry(
                     "unstated, so",
                     "light",
-                    "layout.overscroll",
+                    "layout.section_gap",
                     text("unstated"),
                 ),
                 "match",
@@ -1389,7 +1389,7 @@ mod tests {
                 entry(
                     "a property a part leaves unstated",
                     "light",
-                    "combo_box.list(NONE).fill",
+                    "toolbar.separator(NONE).fill",
                     text("unstated"),
                 ),
                 "match",
@@ -1398,19 +1398,28 @@ mod tests {
                 entry(
                     "unstated, but stated",
                     "light",
-                    "spinner.stroke_width",
+                    "spinner.diameter",
                     text("unstated"),
                 ),
                 "mismatch",
             ),
             (
                 entry(
-                    "a required value, stated",
+                    "a required value the preset leaves unstated",
+                    "light",
+                    "spinner.stroke_width",
+                    text("unstated"),
+                ),
+                "match",
+            ),
+            (
+                entry(
+                    "a required value written as its default, unstated",
                     "light",
                     "spinner.stroke_width",
                     toml::Value::Float(f64::from(light.spinner.stroke_width)),
                 ),
-                "match",
+                "mismatch",
             ),
             (
                 with(
@@ -1719,6 +1728,7 @@ mod tests {
         ));
 
         let mut theme = breeze(&ThemeContext::light());
+        theme.unstated.remove(RequiredValue::SpinnerStrokeWidth);
         theme.spinner.stroke_width = RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH;
         assert!(theme.states(RequiredValue::SpinnerStrokeWidth));
         let root = serde_json::to_value(&theme)?;

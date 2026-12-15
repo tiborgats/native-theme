@@ -1898,11 +1898,16 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
 /// without motion and is scaled by the animation scale.
 #[test]
 fn no_motion_or_an_animation_scale_of_0_removes_the_dialog_s_entrance() {
-    let fast = |duration_ms| MotionTokens {
+    let fast = |duration_ms: u32| MotionTokens {
         fast: Some(Transition {
             duration_ms,
             delay_ms: 0,
             timing: Timing::Linear,
+        }),
+        standard: Some(Transition {
+            duration_ms: duration_ms * 2,
+            delay_ms: 0,
+            timing: Timing::QuadInOut,
         }),
         ..MotionTokens::default()
     };
@@ -2725,20 +2730,45 @@ fn the_least_sizes_kde_does_not_state_are_zero() {
     }
 }
 
-/// A card casts its fill's shade one row down: #e8e8e8 / #121416 at 0.6 (kde-more.md K14).
+/// One black CSS layer of `offset_y`, `blur` and `alpha`.
+fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
+    ShadowLayer {
+        offset_x: 0.0,
+        offset_y,
+        blur,
+        spread: 0.0,
+        color: Color::new(0.0, 0.0, 0.0, alpha),
+        inset: false,
+    }
+}
+
+/// Kirigami's shadows are one CSS layer each, the blur `fit_shadows.py` fitted (kde-more.md
+/// K11-K13), and a card's is in front of its fill's shade one row down, #e8e8e8 / #121416 at 0.6
+/// (K14; core-N4 facts Q6).
 #[test]
-fn a_card_casts_its_fill_s_shade_one_row_down() {
+fn kirigami_s_shadows_are_one_fitted_layer_each() {
     for (theme, shade) in both_schemes().iter().zip([0xe8e8_e899, 0x1214_1699]) {
-        let layers = theme.card.container(WidgetState::NONE).shadows;
-        let want = [ShadowLayer {
-            offset_x: 0.0,
-            offset_y: 1.0,
-            blur: 0.0,
-            spread: 0.0,
-            color: srgb8(shade),
-            inset: false,
-        }];
-        assert_eq!(layers.as_deref(), Some(&want[..]));
+        assert_eq!(
+            theme.popover.panel.shadows.as_deref(),
+            Some(&[black(4.0, 4.2, 0.3)][..])
+        );
+        assert_eq!(
+            theme.dialog.panel.shadows.as_deref(),
+            Some(&[black(1.0, 5.1, 0.3)][..])
+        );
+        let card = [
+            black(2.0, 10.7, 0.05),
+            ShadowLayer {
+                offset_y: 1.0,
+                blur: 0.0,
+                color: srgb8(shade),
+                ..black(0.0, 0.0, 0.0)
+            },
+        ];
+        assert_eq!(
+            theme.card.container(WidgetState::NONE).shadows.as_deref(),
+            Some(&card[..])
+        );
     }
 }
 
@@ -2802,4 +2832,257 @@ fn sidebar_rows_change_at_once() {
             Some(NO_TRANSITION)
         );
     }
+}
+
+/// kde-breeze states neither the spinner's ring nor the status text: both hold the crate's
+/// defaults, reported as unstated; its spinner is Breeze's icon, 32 in a room of 36 (KDE spec
+/// §2.1; kde-more.md K69, K121, K134).
+#[test]
+fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
+    for theme in both_schemes() {
+        for value in [
+            RequiredValue::SpinnerStrokeWidth,
+            RequiredValue::SpinnerMinDiameter,
+            RequiredValue::StatusForeground(StatusKind::Error),
+            RequiredValue::StatusForeground(StatusKind::Warning),
+            RequiredValue::StatusForeground(StatusKind::Success),
+            RequiredValue::StatusForeground(StatusKind::Information),
+        ] {
+            assert!(!theme.states(value), "{value:?}");
+        }
+        assert_eq!(theme.spinner.kind, Some(SpinnerKind::Icon));
+        assert_eq!(theme.spinner.diameter, 32.0);
+        assert_eq!(theme.spinner.room, Some(36.0));
+    }
+}
+
+/// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.5 round,
+/// the handle's ring half a pixel inside its edge (core-N4 facts Q1).
+#[test]
+fn the_focus_rings_the_indicator_and_the_handle() {
+    for theme in both_schemes() {
+        let state = WidgetState::FOCUS_VISIBLE;
+        for (part, offset, radius) in [
+            (theme.checkbox.indicator(state), 0.0, 5.0),
+            (theme.radio.indicator(state), 0.0, 8.0),
+            (theme.slider.thumb(state), -0.5, 8.5),
+        ] {
+            let ring = part.focus.as_deref().cloned();
+            let want = FocusIndicator::new(
+                FocusKind::Ring,
+                Stroke::uniform(FOCUS_RING_WIDTH, theme.colors.focus_ring),
+                Stroke::None,
+                offset,
+                Some(Corners::uniform(radius)),
+                Some(FocusTrigger::KeyboardOnly),
+            );
+            assert_eq!(ring, Some(want), "{radius}");
+        }
+    }
+}
+
+/// Breeze's marks, and a menu's checkable items with the whole check box in a column of their
+/// own, submenus over the menu's edge and bold section titles at 0.7 (kde-more.md K36, K37, K40,
+/// K41, K42, K84, K85, K89).
+#[test]
+fn breeze_s_marks_and_menu_checks() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let lines = |shape: &Option<MarkShape>| match shape {
+            Some(MarkShape::Lines { lines, round_ends }) => Some((
+                lines.iter().map(|l| l.to_vec()).collect::<Vec<_>>(),
+                *round_ends,
+            )),
+            _ => None,
+        };
+        assert_eq!(
+            lines(&theme.marks.check),
+            Some((vec![CHECK_MARK_LINE.to_vec()], false))
+        );
+        assert_eq!(
+            lines(&theme.marks.arrow),
+            Some((vec![ARROW_MARK_LINE.to_vec()], false))
+        );
+        assert!(matches!(
+            &theme.marks.mixed,
+            Some(MarkShape::Boxes { boxes, corner_radius })
+                if boxes[..] == MIXED_MARK_BOXES[..] && *corner_radius == 0.0
+        ));
+        assert_eq!(theme.menu.check_style, Some(MenuCheckStyle::Indicator));
+        assert_eq!(theme.menu.check_column, Some([6.0, 19.0]));
+        assert_eq!(theme.menu.submenu_offset, Some([-4.0, -4.0]));
+        assert_eq!(theme.menu.section_label.weight, 700);
+        assert_eq!(
+            theme.menu.section_label.color,
+            translucent(c.window_foreground, 0.7)
+        );
+    }
+}
+
+/// kde-breeze resolved under `motion` and `animation_scale`.
+fn under_motion(motion: MotionPreference, animation_scale: Option<f32>) -> ResolvedTheme {
+    Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(SystemOverrides {
+            animation_scale,
+            ..SystemOverrides::default()
+        })
+        .resolve(&ThemeContext::light().with_motion(motion))
+}
+
+/// Kirigami's parts take its 200 ms in/out curve, the switch's handle 90 ms, a dialog rises 36
+/// px; each scaled by the animation speed and none without motion (kde-more.md K54, K60, K62);
+/// the tool tip's own times (K82, K98) do not scale.
+#[test]
+fn kirigami_s_parts_take_kirigami_s_durations() {
+    let quad = |duration_ms| {
+        Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::QuadInOut,
+        })
+    };
+    for (motion, scale, factor) in [
+        (MotionPreference::Full, None, 1.0),
+        (MotionPreference::Full, Some(0.5), 0.5),
+        (MotionPreference::None, None, 0.0),
+    ] {
+        let theme = under_motion(motion, scale);
+        let ms = |base: f32| (base * factor) as u32;
+        assert_eq!(
+            theme.popover.panel.transition,
+            quad(ms(200.0)),
+            "{motion:?}"
+        );
+        assert_eq!(
+            theme.dialog.entrance_transition,
+            quad(ms(200.0)),
+            "{motion:?}"
+        );
+        assert_eq!(theme.motion_tokens.standard, quad(ms(200.0)), "{motion:?}");
+        assert_eq!(
+            theme.switch.thumb(WidgetState::CHECKED).transition,
+            quad(ms(90.0)),
+            "{motion:?}"
+        );
+        assert_eq!(
+            theme.switch.track(WidgetState::CHECKED).transition,
+            Some(NO_TRANSITION),
+            "{motion:?}"
+        );
+        assert_eq!(theme.dialog.entrance_distance, Some(36.0));
+        assert_eq!(theme.timings.tooltip_reshow_delay_ms, Some(20));
+        assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
+    }
+}
+
+/// The dialog drawn in the window: header 8 with one more below for its line, footer 8, the
+/// lines in the Window set's interpolation, centred, icons on its buttons and a close button
+/// (kde-more.md K65, K67, K136; core-N4 facts Q7).
+#[test]
+fn kirigami_s_dialog_has_its_header_and_footer() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let dialog = &theme.dialog;
+        assert_eq!(dialog.header_padding, Some(Edges::new(8.0, 8.0, 9.0, 8.0)));
+        assert_eq!(dialog.footer_padding, Some(Edges::all(8.0)));
+        assert_eq!(dialog.panel.padding, Edges::all(8.0));
+        assert_eq!(
+            dialog.area_line,
+            Some(Stroke::uniform(1.0, c.popover_border))
+        );
+        assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
+        assert_eq!(dialog.button_icons, Some(true));
+        assert_eq!(dialog.close_button, Some(true));
+    }
+}
+
+/// The open list of a combo box is the menu's panel without padding, its rows 30 with the text 3
+/// from the side and 6 above and below, at most 10 (kde-more.md K131, K132).
+#[test]
+fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let list = theme.combo_box.list(WidgetState::NONE);
+        let menu = theme.menu.panel(WidgetState::NONE);
+        assert_eq!(list.fill, Paint::Solid(c.menu_background));
+        assert_eq!(list.stroke, menu.stroke);
+        assert_eq!(list.corners, menu.corners);
+        assert_eq!(list.shadows, menu.shadows);
+        assert_eq!(list.padding, Edges::all(-1.0));
+        assert_eq!(
+            theme.combo_box.row_padding,
+            Some(Edges::symmetric(6.0, 3.0))
+        );
+        assert_eq!(theme.combo_box.max_rows, Some(10));
+    }
+}
+
+/// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
+/// K92, K94, K96, K97, K116, K127; backlog 2214, core-N4 facts Q3).
+#[test]
+fn the_small_fields_are_kde_s() {
+    for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
+        assert_eq!(theme.toolbar.button_takes_focus, Some(false));
+        assert_eq!(theme.list.grid_shown, Some(true));
+        assert_eq!(theme.list.alternate_rows, Some(false));
+        assert_eq!(theme.list.ascending_arrow_up, Some(true));
+        assert_eq!(theme.tooltip.glides, Some(false));
+        assert_eq!(theme.sidebar.width, Some(300.0));
+        assert_eq!(theme.segmented_control.segment_gap, Some(-1.0));
+        assert_eq!(
+            theme.colors.spelling_error,
+            Some(Color::new(1.0, 0.0, 0.0, 1.0))
+        );
+        assert_eq!(
+            theme.typography.composition_underline,
+            Some(TextDecoration {
+                kind: DecorationKind::Underline,
+                color: None,
+                thickness: None,
+            })
+        );
+        assert_eq!(theme.layout.scroll_edge_fade, Some(false));
+        assert_eq!(theme.layout.scroll_chaining, Some(true));
+        assert_eq!(theme.layout.overscroll, Some(false));
+        assert_eq!(theme.progress_bar.indeterminate_period_ms, Some(800));
+        let stripes = theme.progress_bar.indeterminate_stripes;
+        assert_eq!(stripes.map(|s| s.width), Some(14.0));
+        assert_eq!(
+            stripes.map(|s| s.color.to_srgb8()),
+            Some(srgb8(stripe).to_srgb8())
+        );
+    }
+}
+
+/// The tool bar's line is on its bottom edge alone, inside the 6 px margin: padding 6, 6, 5, 6,
+/// a bar of 46 round a 34 px button (kde.md B21).
+#[test]
+fn the_toolbar_s_line_lies_inside_its_bottom_margin() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let bar = theme.toolbar.bar(WidgetState::NONE);
+        assert_eq!(bar.stroke, bottom_line_of(c.toolbar_border));
+        assert_eq!(bar.padding, Edges::new(6.0, 6.0, 5.0, 6.0));
+    }
+}
+
+/// A column header has its line on its bottom edge alone and Breeze's margins of 6, the line in
+/// the bottom one (kde.md B22).
+#[test]
+fn a_column_header_has_its_line_below_and_margins_of_6() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let header = theme.list.header(ListQuery::default());
+        assert_eq!(header.stroke, bottom_line_of(c.list_header_separator));
+        assert_eq!(header.padding, Edges::new(6.0, 6.0, 5.0, 6.0));
+    }
+}
+
+/// A 1 px line in `color` on a part's bottom edge alone, inside it.
+fn bottom_line_of(color: Color) -> Stroke {
+    Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(color),
+        },
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    )
 }

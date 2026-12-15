@@ -225,8 +225,11 @@ use crate::IconSet;
 use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
-use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
-use crate::marks::Marks;
+use crate::layout::{
+    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
+    TabIndicatorSide,
+};
+use crate::marks::{MarkShape, Marks};
 use crate::motion::{
     CaretShape, CaretSpec, DialogEntranceStyle, MotionTokens, Timing, Transition, UiTimings,
 };
@@ -254,9 +257,9 @@ use crate::query::{
     ThemeContext, WidgetState,
 };
 use crate::reader::{OsColors, OsFont, SystemOverrides};
-use crate::required::Unstated;
+use crate::required::{RequiredValue, Unstated};
 use crate::roles::{
-    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
+    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 use crate::rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleBuilder, RuleSelector, RuleSet,
@@ -276,8 +279,8 @@ use crate::widgets::{
     SegmentedControlWidget, SwitchWidget,
 };
 use crate::widgets::{
-    InputWidget, LinkWidget, ProgressBarWidget, SeparatorWidget, SliderWidget, SpinnerWidget,
-    SplitterWidget,
+    InputWidget, LinkWidget, ProgressBarWidget, ProgressStripes, SeparatorWidget, SliderWidget,
+    SpinnerKind, SpinnerWidget, SplitterWidget,
 };
 use crate::widgets::{
     MenuBarWidget, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget, ToolbarWidget,
@@ -455,9 +458,6 @@ const LIGHT: SchemeColors = SchemeColors {
     window_background: srgb8(0xeff0_f1ff),
     // `defaults.text_color`: platform-facts.md (§2.1.3): [Colors:Window] ForegroundNormal
     // 35,38,41 (BreezeLight.colors:137, breeze v6.7.5)
-    // `defaults.danger_text_color`, `warning_text_color`, `success_text_color`,
-    // `info_text_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundNormal 35,38,41
-    // (BreezeLight.colors:137, breeze v6.7.5)
     // `menu.font.color`: platform-facts.md (§2.6): [Colors:Window] ForegroundNormal 35,38,41
     // (BreezeLight.colors:137, breeze v6.7.5)
     // `menu.hover_text_color`: platform-facts.md (§2.6): [Colors:Window] ForegroundNormal
@@ -1027,9 +1027,6 @@ const DARK: SchemeColors = SchemeColors {
     window_background: srgb8(0x2023_26ff),
     // `defaults.text_color`: platform-facts.md (§2.1.3): [Colors:Window] ForegroundNormal
     // 252,252,252 (BreezeDark.colors:138, breeze v6.7.5)
-    // `defaults.danger_text_color`, `warning_text_color`, `success_text_color`,
-    // `info_text_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundNormal 252,252,252
-    // (BreezeDark.colors:138, breeze v6.7.5)
     // `menu.font.color`: platform-facts.md (§2.6): [Colors:Window] ForegroundNormal 252,252,252
     // (BreezeDark.colors:138, breeze v6.7.5)
     // `menu.hover_text_color`: platform-facts.md (§2.6): [Colors:Window] ForegroundNormal
@@ -1696,6 +1693,29 @@ const FOCUS_RING_OFFSET: f32 = -1.0;
 // only after a focus change from the keyboard (breezestyle.cpp:1649-1652 at breeze f0b1d75)
 const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 
+/// The focus band's offset from a check box's box and a radio button's
+/// circle: none, the band lies outside them.
+// `checkbox.indicator`, `radio.indicator` focus: backlog 558, 5875; S §2.3: `drawFocusFrame` takes
+// `SE_CheckBoxIndicator` / `SE_RadioButtonIndicator`, the 20 px cell, `adjust(2, 2, -2, -2)` for
+// its inner edge, the 16 px box, and `PM_FocusFrameHMargin` 2 outside it (breezestyle.cpp
+// `Style::drawFocusFrame`, `pixelMetric` at breeze v6.8.4; qcommonstyle.cpp `subElementRect` at
+// qtbase v6.12.1)
+const INDICATOR_FOCUS_OFFSET: f32 = 0.0;
+
+/// The radius of the focus band's inner edge round a check box's box.
+// `checkbox.indicator` focus corners: `drawFocusFrame`'s `innerRadius = Metrics::Frame_FrameRadius`
+// 5, the outer edge 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4)
+const CHECKBOX_FOCUS_RADIUS: f32 = 5.0;
+
+/// The focus band's offset from a slider's 18 px handle: its inner edge on
+/// the outline's centre line.
+// `slider.thumb` focus: backlog 558, 5875; S §2.3: `pathForSliderHandleFocusFrame` insets the 20 px
+// handle cell by 1 and then by half `PenWidth::Frame` 1.001 for the inner circle, 16.999, and adds
+// `PM_FocusFrameHMargin` 2 for the outer: -0.5005 from the 18 px handle, held as -0.5 as the pen
+// is held as 1 (breezehelper.cpp `Helper::pathForSliderHandleFocusFrame`, breezestyle.cpp
+// `Style::drawFocusFrame` at breeze v6.8.4)
+const SLIDER_THUMB_FOCUS_OFFSET: f32 = -0.5;
+
 /// The icon set.
 // `icon_set`: Breeze Icons, a freedesktop.org icon theme (README.md:3, breeze-icons v6.31.0)
 const ICON_SET: IconSet = IconSet::Freedesktop;
@@ -1827,10 +1847,54 @@ const SEGMENT_TRANSITION: Transition = Transition {
     timing: Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0),
 };
 
+/// Kirigami's popover and dialog: 200 ms, ease-in-out quad, under the
+/// user's `AnimationDurationFactor`.
+// `motion_tokens.standard`, `popover.panel` transition, `dialog.entrance_transition`: kde-more.md
+// K60, K62: `Kirigami.Units.longDuration` 200, Easing.InOutQuad, the same both ways (Popup.qml
+// `enter`, `exit` at qqc2-desktop-style v6.33.0; Dialog.qml at kirigami v6.33.0; units.cpp at
+// kirigami v6.33.0)
+const KIRIGAMI_TRANSITION: Transition = Transition {
+    duration_ms: 200,
+    delay_ms: 0,
+    timing: Timing::QuadInOut,
+};
+
+/// A switch's handle sliding: about 90 ms, speeding up to the half and
+/// slowing down after it.
+// `switch.thumb` transition: kde-more.md K54; S §2.5: at most 100 ms and at least 200 px a second
+// over 18 px, so about 90 ms (computed in the row), ease-in-out quad (`QSmoothedAnimation::recalc`
+// from rest) (SwitchIndicator.qml at qqc2-desktop-style v6.33.0; qquicksmoothedanimation.cpp at
+// qtdeclarative v6.12.1)
+const SWITCH_TRANSITION: Transition = Transition {
+    duration_ms: 90,
+    delay_ms: 0,
+    timing: Timing::QuadInOut,
+};
+
+/// How far a dialog in the window rises as it enters.
+// `dialog.entrance_distance`: kde-more.md K62: 36 px upwards, 2 x `gridUnit` 18 (Dialog.qml at
+// kirigami v6.33.0)
+const DIALOG_ENTRANCE_DISTANCE: f32 = 36.0;
+
+/// The time within which the next tooltip shows quickly, and its delay then.
+// `timings.tooltip_reshow_delay_ms`: kde-more.md K82, K98: within the 2000 ms window the next
+// tooltip comes after 20 ms (qtooltip.cpp; qapplication.cpp `timerEvent`'s wake-up branch,
+// `toolTipWakeUp` at qtbase v6.12.1)
+const TOOLTIP_RESHOW_DELAY_MS: u32 = 20;
+
+/// How long a tooltip stays after the pointer has left.
+// `timings.tooltip_linger_ms`: kde-more.md K98: 300 ms (qtooltip.cpp `hideTip` at qtbase v6.12.1)
+const TOOLTIP_LINGER_MS: u32 = 300;
+
 /// The scrim behind a modal dialog drawn in the window.
 // `colors.scrim`: kde-more.md K63: black at 0.3 over the window, Kirigami's and qqc2's dialog
 // (Dialog.qml `QQC2.Overlay.modal` at kirigami v6.33.0 and qqc2-desktop-style v6.33.0)
 const SCRIM: Color = Color::new(0.0, 0.0, 0.0, 0.3);
+
+/// The colour of a misspelt word's wave.
+// `colors.spelling_error`: kde-more.md K96; S §2.6: Sonnet in Qt Widgets, `Qt::red` #ff0000 unless
+// the application sets one, in both schemes (sonnet highlighter.cpp)
+const SPELLING_ERROR: Color = Color::new(1.0, 0.0, 0.0, 1.0);
 
 /// One layer of black at `alpha`, `offset_y` down, `blur` wide, grown by
 /// `spread`.
@@ -1921,6 +1985,32 @@ const WINDOW_INACTIVE_SHADOW: [ShadowLayer; 2] = [
 // or disabled (the inner `ShadowedRectangle` of SegmentedButton.qml at kirigami-addons v1.16.2)
 const SEGMENT_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 0.0, 0.0, 0.1)];
 
+/// A popover's shadow: Kirigami's, fitted as one CSS layer.
+// `popover.panel` shadows: kde-more.md K11: y 4, size 8, black 0.3 (Popup.qml `background` at
+// qqc2-desktop-style v6.33.0), Kirigami's smooth step of width T 8.96 at 300 x 200 fitted by
+// `docs/todo_v0.8.3_correct-values-facts/fit_shadows.py` (S §4): blur 4.21 at 1.56 steps of 255,
+// stated 4.2 at 1.59; spread 0, as both curves are at half alpha on the edge
+const POPOVER_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 4.0, 4.2, 0.0, 0.3)];
+
+/// A dialog's shadow, drawn in the window: Kirigami's, fitted as one CSS
+/// layer.
+// `dialog.panel` shadows: kde-more.md K12: y 1, size 10, black 0.3 (Dialog.qml `background` at
+// kirigami v6.33.0), T 10.88 at 400 x 250 fitted by
+// `docs/todo_v0.8.3_correct-values-facts/fit_shadows.py` (S §4): blur 5.11 at 1.56 steps of 255,
+// stated 5.1 at 1.59; spread 0
+const DIALOG_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 5.1, 0.0, 0.3)];
+
+/// A card's own shadow, in front of its fill's shade: Kirigami's, fitted as
+/// one CSS layer.
+// `card.container` shadows, the first layer: kde-more.md K13: y 2, size 18 (`gridUnit`), black
+// 0.05 (DefaultCardBackground.qml `shadow` at kirigami v6.33.0), T 22.80 at 300 x 150 fitted by
+// `docs/todo_v0.8.3_correct-values-facts/fit_shadows.py` (S §4): blur 10.71 at 0.26 steps of 255,
+// stated 10.7 at 0.26; spread 0. In front of K14's layer: the inner rectangle has `z: -1`, drawn
+// under its parent's content, whose one shader pass draws the shadow, then the line and the fill
+// (core-N4 facts Q6: DefaultCardBackground.qml, shadowedrectangle.frag at kirigami v6.33.0;
+// qquickitem.cpp `Item::z` at qtdeclarative v6.12.1)
+const CARD_SHADOW: ShadowLayer = black_layer(0.0, 2.0, 10.7, 0.0, 0.05);
+
 /// A button's least width.
 // `button.min_width`: platform-facts.md (§2.3): min_width, Button_MinWidth 80 plus the frame's 2 a
 // side less the 1 px shadow inset a side, the visible box (breezestyle.cpp:3555-3564,
@@ -2009,6 +2099,25 @@ const LIST_ITEM_PADDING_HEIGHT: f32 = 2.0;
 // `list.row` padding: qcommonstyle.cpp:1002-1007 at qtbase v6.11.0 (`viewItemDrawText`),
 // breezestyle.cpp:737-739 at breeze f0b1d75
 const LIST_TEXT_MARGIN: f32 = 3.0;
+
+/// The width of a column header's line, on its bottom edge alone.
+// `list.header` stroke: kde.md B22: `drawLine(rect.bottomLeft(), rect.bottomRight())`, the
+// section's own last row (breezestyle.cpp `Style::drawHeaderSectionControl` at breeze v6.8.4;
+// measured 2026-12-15, `widgets_{light,dark}.png`: line row 333)
+const LIST_HEADER_LINE_WIDTH: f32 = 1.0;
+
+/// A column header's padding above, left and right.
+// `list.header` padding: kde.md B22: `Header_MarginWidth` 6 round the contents, the label 6 from
+// each side (breezemetrics.h, breezestyle.cpp `Style::headerSectionSizeFromContents`,
+// `headerLabelRect` at breeze v6.8.4)
+const LIST_HEADER_PADDING: f32 = 6.0;
+
+/// A column header's padding below, from its line's inner edge: the line
+/// lies in the 6 px margin.
+// `list.header` padding bottom: kde.md B22: 6 - 1, a header of 6 + 18 + 5 + 1 = 30 at Noto Sans 10
+// (breezestyle.cpp `Style::headerSectionSizeFromContents`, `drawHeaderSectionControl` at breeze
+// v6.8.4; measured 2026-12-15, `widgets_{light,dark}.png`: fill rows 304-332, line row 333)
+const LIST_HEADER_PADDING_BOTTOM: f32 = 5.0;
 
 /// The groove's thickness across the bar.
 // `scrollbar.groove_width`: kde.md U38: 21 (breezemetrics.h:97, breezestyle.cpp:831 at breeze
@@ -2172,27 +2281,44 @@ const PROGRESS_BAR_PADDING_HORIZONTAL: f32 = 0.0;
 // (breezestyle.cpp:2333 at breeze v6.8.2)
 const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 
+/// The time a busy bar's stripes take to move one pair, 28 px.
+// `progress_bar.indeterminate_period_ms`: kde-more.md K56: 28 px in 800 ms, linear, endless, in
+// reading direction, not changed by the speed setting (breeze.kcfg `ProgressBarBusyStepDuration`,
+// breezebusyindicatorengine.cpp at breeze v6.8.4), so not scaled by `AnimationDurationFactor`.
+// Under `MotionPreference::None` the connectors stop them although Breeze's would go on: `None`
+// may be an application's or another system's wish, and a still striped bar is still understood
+// (S §2.5).
+const PROGRESS_BUSY_PERIOD_MS: u32 = 800;
+
+/// The width of each of a busy bar's stripes.
+// `progress_bar.indeterminate_stripes` width: kde-more.md K56: `ProgressBar_BusyIndicatorSize` 14
+// (breezemetrics.h, breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4)
+const PROGRESS_BUSY_STRIPE_WIDTH: f32 = 14.0;
+
+/// How far a busy bar's second stripe is mixed from the accent towards the
+/// window.
+// `progress_bar.indeterminate_stripes` colour: kde-more.md K56: the accent mixed 70 % towards the
+// window, computed #badcef / #294d61 (breezehelper.cpp `renderProgressBarBusyContents` at breeze
+// v6.8.4)
+const PROGRESS_BUSY_STRIPE_MIX: f64 = 0.7;
+
 /// The width of a splitter's divider.
 // `splitter.divider_width`: kde.md U57: 1 (breezemetrics.h:169, breezestyle.cpp:874 at breeze
 // v6.8.2; measured)
 const SPLITTER_DIVIDER_WIDTH: f32 = 1.0;
 
-/// A spinner's diameter.
-// `spinner.diameter`: kde.md U58: 2 x gridUnit 18, the control's size (BusyIndicator.qml:43-44 at
-// qqc2-desktop-style v6.31.0; units.cpp:36 at kirigami v6.31.0)
-const SPINNER_DIAMETER: f32 = 36.0;
+/// A spinner's drawn diameter: the icon's.
+// `spinner.diameter`: kde-more.md K69: the control is 36, the icon in it is drawn at 32, centred,
+// as `Kirigami.Icon` rounds down to the next icon size (BusyIndicator.qml at qqc2-desktop-style
+// v6.33.0; icon.cpp `updatePaintedGeometry`, `roundToIconSize`, units.cpp `roundedIconSize` at
+// kirigami v6.33.0); S §2.2 "32 px"; supersedes kde.md U58's 36, the control's size
+const SPINNER_DIAMETER: f32 = 32.0;
 
-/// A spinner's least diameter.
-// `spinner.min_diameter`: kde.md D22, U59: NO SOURCE, BusyIndicator states no floor; the model's
-// field is a plain number, so 0.7.2's value stays until the model can leave it unstated
-// (`docs/todo_v0.8.3_kde-spec.md` §2.1)
-const SPINNER_MIN_DIAMETER: f32 = 16.0;
-
-/// The width of a spinner's stroke.
-// `spinner.stroke_width`: kde.md D21, U60: NO SOURCE, KDE's spinner is the filled icon
-// `process-working-symbolic`; the model's field is a plain number, so 0.7.2's value stays until
-// the model can leave it unstated (`docs/todo_v0.8.3_kde-spec.md` §2.1)
-const SPINNER_STROKE_WIDTH: f32 = 2.0;
+/// The square a spinner's icon stands in.
+// `spinner.room`: kde-more.md K69, K134: 2 x gridUnit 18, the control's size, the 32 px icon
+// centred in it (BusyIndicator.qml `implicitWidth`, `anchors.centerIn` at qqc2-desktop-style
+// v6.33.0; units.cpp at kirigami v6.33.0)
+const SPINNER_ROOM: f32 = 36.0;
 
 /// A spinner's turn.
 // `spinner.period_ms`: kde.md B10, kde-more.md K68: one turn in 2000 ms, linear, clockwise, not
@@ -2279,6 +2405,61 @@ const MENU_SUBMENU_ARROW_SIZE: f32 = 10.0;
 // (1.001), square ends, mitred corner (breezehelper.cpp `renderArrow` at breeze v6.8.4)
 const ARROW_STROKE_WIDTH: f32 = 1.0;
 
+/// The check mark: one open line in the box of 16, normalised.
+// `marks.check`: kde-more.md K36: one line through (4, 8), (7, 11), (12.5, 5.5), square ends,
+// mitred, the pen 2 (breezehelper.cpp `renderCheckBox` at breeze v6.8.4; qpen.cpp's default cap)
+const CHECK_MARK_LINE: [[f32; 2]; 3] = [
+    [4.0 / 16.0, 8.0 / 16.0],
+    [7.0 / 16.0, 11.0 / 16.0],
+    [12.5 / 16.0, 5.5 / 16.0],
+];
+
+/// The half-checked mark: three squares of 2 in the box of 16, normalised.
+// `marks.mixed`: kde-more.md K37: left edges at x 3, 7, 11, all from y 7 to 9, square
+// (breezehelper.cpp `renderCheckBox`, `CheckPartial` at breeze v6.8.4)
+const MIXED_MARK_BOXES: [[f32; 4]; 3] = [
+    [3.0 / 16.0, 7.0 / 16.0, 2.0 / 16.0, 2.0 / 16.0],
+    [7.0 / 16.0, 7.0 / 16.0, 2.0 / 16.0, 2.0 / 16.0],
+    [11.0 / 16.0, 7.0 / 16.0, 2.0 / 16.0, 2.0 / 16.0],
+];
+
+/// The arrow, pointing down: an open angle in the square of 10, normalised.
+// `marks.arrow`: kde-more.md K42: (0.5, 3.5), (5, 8), (9.5, 3.5) in `ArrowSize` 10, square ends,
+// mitred (breezehelper.cpp `renderArrow` at breeze v6.8.4)
+const ARROW_MARK_LINE: [[f32; 2]; 3] = [
+    [0.5 / 10.0, 3.5 / 10.0],
+    [5.0 / 10.0, 8.0 / 10.0],
+    [9.5 / 10.0, 3.5 / 10.0],
+];
+
+/// A checkable menu item shows the whole check box or radio button.
+// `menu.check_style`: kde-more.md K40: the whole 16 px check box, unchecked an empty box; a radio
+// button for an exclusive group (breezestyle.cpp `drawMenuItemControl` at breeze v6.8.4)
+const MENU_CHECK_STYLE: MenuCheckStyle = MenuCheckStyle::Indicator;
+
+/// Where a menu's check box stands, and the room it adds to every item.
+// `menu.check_column`: kde-more.md K41: the 20 px cell 4 from the item's left edge, the box at 6;
+// the icon column at 31 instead of 12, so 19 more (breezestyle.cpp `drawMenuItemControl`,
+// breezemetrics.h `MenuItem_*`, `CheckBox_Size` at breeze v6.8.4)
+const MENU_CHECK_COLUMN: [f32; 2] = [6.0, 19.0];
+
+/// Where a submenu opens: over its menu's edge, its first item level with
+/// the item.
+// `menu.submenu_offset`: kde-more.md K84, K85; S §2.6: an overlap of 4 (Wayland; 5 on X11), the
+// panel 4 higher than the item (qmenu.cpp `QMenu::internalDelayedPopup` at qtbase v6.12.1;
+// breezestyle.cpp `pixelMetric`, `PM_MenuHMargin` 4, at breeze v6.8.4)
+const MENU_SUBMENU_OFFSET: [f32; 2] = [-4.0, -4.0];
+
+/// The alpha of a menu section's text.
+// `menu.section_label`: kde-more.md K89: bold, the text colour at 0.7 (breezestyle.cpp
+// `drawMenuItemControl`, `SH_Menu_SupportsSections` at breeze v6.8.4)
+const MENU_SECTION_ALPHA: f32 = 0.7;
+
+/// The weight of a menu section's text.
+// `menu.section_label`: kde-more.md K89: bold (breezestyle.cpp `drawMenuItemControl` at breeze
+// v6.8.4)
+const MENU_SECTION_WEIGHT: u16 = 700;
+
 /// A menu-bar title's padding left and right.
 // `menu.bar_padding_horizontal`: platform-facts.md (§2.6): bar_padding_horizontal,
 // bar_padding_vertical, MenuBarItem_MarginWidth = 10; MenuBarItem_MarginHeight = 6
@@ -2345,9 +2526,11 @@ const TAB_INDICATOR_SIDE: TabIndicatorSide = TabIndicatorSide::Top;
 // `toolbar.item_gap`: platform-facts.md (§2.13): ToolBar_ItemSpacing = 0
 const TOOLBAR_ITEM_GAP: f32 = 0.0;
 
-/// The width of the toolbar's line.
+/// The width of the toolbar's line, on its bottom edge alone.
 // `toolbar.border.line_width`: kde.md U69: 1, the bottom edge (breezestyle.cpp:1349-1350 at
-// breeze v6.8.2; measured)
+// breeze v6.8.2; measured); kde.md B21: the bottom edge alone, the tools area's last row
+// (breezestyle.cpp `Style::drawWidgetPrimitive`, breezetoolsareamanager.cpp `toolsAreaRect` at
+// breeze v6.8.4; measured 2026-12-15, `widgets_{light,dark}.png`: line row 75)
 const TOOLBAR_BORDER_WIDTH: f32 = 1.0;
 
 /// The toolbar's padding left and right.
@@ -2359,6 +2542,15 @@ const TOOLBAR_PADDING_HORIZONTAL: f32 = 6.0;
 // `toolbar.border.padding.top`: kde.md U70: `ToolBar_ItemMargin` 6 (breezemetrics.h:110,
 // breezestyle.cpp:808 at breeze v6.8.2)
 const TOOLBAR_PADDING_VERTICAL: f32 = 6.0;
+
+/// The toolbar's padding below, from its line's inner edge: the line lies
+/// in the 6 px margin.
+// `toolbar.bar` padding bottom: kde.md B21: `ToolBar_ItemMargin` 6 on all sides, the tools area
+// ending on the lowest tool bar's last row, where the line is drawn: 6 - 1, a bar of 6 + 34 + 5 +
+// 1 = 46 (qtoolbarlayout.cpp `QToolBarLayout::updateMarginAndSpacing` at qtbase v6.10.1;
+// breezemetrics.h, breezetoolsareamanager.cpp `toolsAreaRect` at breeze v6.8.4; measured
+// 2026-12-15, `widgets_{light,dark}.png`: fill rows 30-74, line row 75)
+const TOOLBAR_PADDING_BOTTOM: f32 = 5.0;
 
 /// The radius of a toolbar button's corners.
 // `toolbar.button` corners: Breeze draws a tool button's frame through the push button's
@@ -2483,13 +2675,32 @@ const DIALOG_BUTTON_ORDER: DialogButtonOrder = DialogButtonOrder::PrimaryLeft;
 // units into place (Dialog.qml:303, :306-311)
 const DIALOG_ENTRANCE: DialogEntranceStyle = DialogEntranceStyle::FadeRise;
 
-/// A dialog's padding on every side: the one padding round the whole dialog
-/// while the model has no header and footer padding of its own.
-// `dialog.panel` padding: kde-more.md K136: Kirigami's dialog drawn in the window, header 8 on all
-// sides, footer 8, the content of a text dialog (`PromptDialog`) 8, all beside the 1 px line
-// (Dialog.qml `padding`, PromptDialog.qml at kirigami v6.33.0); `docs/todo_v0.8.3_kde-spec.md`
-// §3.1 takes the dialog from Kirigami, not U78's Qt Widgets 10
+/// A dialog content's padding on every side, the header's and the footer's
+/// being their own (S §2.6).
+// `dialog.panel` padding: kde-more.md K136: the content of a text dialog (`PromptDialog`) 8 beside
+// the 1 px line (Dialog.qml `padding`, PromptDialog.qml at kirigami v6.33.0);
+// `docs/todo_v0.8.3_kde-spec.md` §3.1 takes the dialog from Kirigami, not U78's Qt Widgets 10
 const DIALOG_PADDING: f32 = 8.0;
+
+/// A dialog header's padding: `largeSpacing` 8, and one row more below for
+/// its line.
+// `dialog.header_padding`: kde-more.md K136; core-N4 facts Q7: `padding:
+// Platform.Units.largeSpacing` and `bottomPadding: verticalPadding + headerSeparator.implicitHeight`,
+// the separator's `implicitHeight: 1`, kept whether the line shows or not (DialogHeader.qml,
+// Separator.qml at kirigami v6.33.0)
+const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
+
+/// A dialog footer's padding: `largeSpacing` 8, its line inside it.
+// `dialog.footer_padding`: kde-more.md K136; core-N4 facts Q7: `footerToolBar`'s `padding:
+// !bufferMode ? Platform.Units.largeSpacing : 0`, its separator anchored to its top inside the 8
+// (Dialog.qml at kirigami v6.33.0)
+const DIALOG_FOOTER_PADDING: f32 = 8.0;
+
+/// The width of the line under a dialog's header and above its footer.
+// `dialog.area_line`: kde-more.md K136 (settled 2026-12-15): 1 px Kirigami `Separator`s, the whole
+// width, only while the content scrolls, in the Window set (Separator.qml's interpolation at
+// `frameContrast`, kirigami v6.33.0)
+const DIALOG_AREA_LINE_WIDTH: f32 = 1.0;
 
 /// The radius of a dialog's corners.
 // `dialog.panel` corners: kde-more.md K135: `Kirigami.Units.cornerRadius` 5 (Dialog.qml
@@ -2511,6 +2722,27 @@ const COMBO_BOX_MIN_HEIGHT: f32 = 30.0;
 // 20 + 2 + 4: breezestyle.cpp:3367-3371 at breeze v6.8.2; qcombobox.cpp:594-606 at qtbase
 // v6.11.0), stated as none (S §2, C5)
 const COMBO_BOX_MIN_WIDTH: f32 = 0.0;
+
+/// The padding of a combo box's open list: minus its line, so the rows
+/// reach the outer edge and a highlight lies over the line.
+// `combo_box.list` padding: kde-more.md K131; S §2.6: no padding at all, the rows lie over the
+// 1 px line, and the model's padding counts from the line's inner edge (breezestyle.cpp
+// `eventFilterComboBoxContainer`, `polish` at breeze v6.8.4; qcombobox.cpp
+// `QComboBoxPrivateContainer` at qtbase v6.12.1)
+const COMBO_LIST_PADDING: f32 = -1.0;
+
+/// The padding of a row of a combo box's open list, from its outer edge to
+/// its text.
+// `combo_box.row_padding`: kde-more.md K132: rows of 30, the text 3 px from the edge: the line 18 +
+// 6 of the list row + 2 x `ComboBox_ItemMarginWidth` 3 (breezestyle.cpp `ComboBoxItemDelegate`,
+// `itemViewItemSizeFromContents` at breeze v6.8.4; measured,
+// `docs/evidence/breeze-offscreen/2026-12-14`)
+const COMBO_ROW_PADDING: Edges = Edges::symmetric(6.0, 3.0);
+
+/// How many rows a combo box's open list shows before it scrolls.
+// `combo_box.max_rows`: kde-more.md K131: at most 10 rows, then it scrolls (qcombobox.cpp
+// `QComboBoxPrivateContainer`, `showPopup` at qtbase v6.12.1)
+const COMBO_MAX_ROWS: u32 = 10;
 
 /// The size of a combo box's arrow.
 // `combo_box.arrow_icon_size`: platform-facts.md (§2.24): renderArrow draws min(w, h, ArrowSize =
@@ -2544,6 +2776,16 @@ const COMBO_BOX_PADDING_LEFT: f32 = 5.0;
 // line included, so 5 from the line's inner edge (SegmentedButton.qml `padding` at kirigami-addons
 // v1.16.2)
 const SEGMENT_PADDING: f32 = 5.0;
+
+/// The space between two segments: minus one line, so neighbours share it.
+// `segmented_control.segment_gap`: kde-more.md K19, K25; S §2.6: `spacing` -1, the highlighted
+// segment on top (templates/SegmentedButton.qml `spacing`, `z` at kirigami-addons v1.16.2)
+const SEGMENT_GAP: f32 = -1.0;
+
+/// A side panel's width.
+// `sidebar.width`: kde-more.md K116; S §2.6: KPageView's flat list, 300, fixed, as the sidebar is
+// Qt Widgets' (kpageview_p.cpp `viewWidth`, `updateWidth` at kwidgetsaddons v6.33.0)
+const SIDEBAR_WIDTH: f32 = 300.0;
 
 /// A segment's least height: none.
 // `segmented_control.segment` least height: kde-more.md K28: "No fixed least height", the content
@@ -3489,9 +3731,16 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         border_width: BORDER_WIDTH,
         border_opacity: BORDER_OPACITY,
         shadow_enabled: SHADOW_ENABLED,
-        scroll_edge_fade: None,
-        scroll_chaining: None,
-        overscroll: None,
+        // kde-more.md K91: no fade or shadow at a scrolled area's edge in Qt Widgets, qqc2 and
+        // Kirigami (breezeframeshadow.cpp at breeze v6.8.4; ScrollView.qml at qqc2-desktop-style
+        // v6.33.0)
+        scroll_edge_fade: Some(false),
+        // kde-more.md K127: an inner area at its end hands the wheel to the outer one at once
+        // (qabstractslider.cpp `wheelEvent`, qabstractscrollarea.cpp `wheelEvent` at qtbase v6.12.1)
+        scroll_chaining: Some(true),
+        // kde-more.md K80: none with wheel or touch pad, the position is bounded (wheelhandler.cpp
+        // at kirigami v6.33.0)
+        overscroll: Some(false),
         cursor_size_px: system.and_then(|s| s.cursor_size_px),
         cursor_theme: system.and_then(|s| s.cursor_theme.clone()),
     };
@@ -3504,6 +3753,19 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     let icon_size = |pick: fn(&IconSizes) -> Option<f32>, preset: f32| {
         icon_sizes.as_ref().and_then(pick).unwrap_or(preset)
     };
+    // S §2.1: the spinner's ring (kde.md D21, D22, U59, U60) and the text on a solid status colour
+    // (kde-more.md K121): KDE states none, so the crate's defaults, unstated.
+    let mut unstated = Unstated::default();
+    for value in [
+        RequiredValue::SpinnerStrokeWidth,
+        RequiredValue::SpinnerMinDiameter,
+        RequiredValue::StatusForeground(StatusKind::Error),
+        RequiredValue::StatusForeground(StatusKind::Warning),
+        RequiredValue::StatusForeground(StatusKind::Success),
+        RequiredValue::StatusForeground(StatusKind::Information),
+    ] {
+        unstated.insert(value);
+    }
     ResolvedTheme {
         name: Arc::from(Preset::KdeBreeze.display_name()),
         preset: Preset::KdeBreeze,
@@ -3526,8 +3788,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: Some(TOOLTIP_HIDE_MS),
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
-            tooltip_reshow_delay_ms: None,
-            tooltip_linger_ms: None,
+            tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
+            tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
             double_click_ms: system
                 .and_then(|s| s.double_click_ms)
                 .or(Some(DOUBLE_CLICK_MS)),
@@ -3542,7 +3804,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         motion_tokens: motion_tokens(
             MotionTokens {
                 fast: Some(CONTROL_TRANSITION),
-                standard: None,
+                standard: Some(KIRIGAMI_TRANSITION),
+                // kde-more.md K58: Kirigami's `veryLongDuration` 400 has no use and no curve that
+                // would make it one: unstated (S §2.5).
                 emphasized: None,
                 spring_spatial: None,
                 spring_effects: None,
@@ -3575,8 +3839,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             shape: Some(CaretShape::Bar),
         },
         elevations: Arc::from([]),
-        marks: Marks::default(),
-        unstated: Unstated::default(),
+        marks: marks(),
+        unstated,
         button: button(c, &colors, &typography, &layout, ctx.window_active, motion),
         checkbox: checkbox(c, &colors, &typography, &layout, motion),
         radio: radio(c, &colors, &typography, &layout, motion),
@@ -3621,8 +3885,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         splitter: splitter(c),
         separator: separator(c, &layout),
         spinner: spinner(c),
-        popover: popover(c, &colors, &typography, &layout),
-        switch: switch(c, &colors, &typography),
+        popover: popover(c, &colors, &typography, &layout, motion),
+        switch: switch(c, &colors, &typography, motion),
         dialog: dialog(c, &colors, &typography, motion),
         combo_box: combo_box(
             c,
@@ -3641,6 +3905,23 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         colors,
         typography,
         layout,
+    }
+}
+
+/// Breeze's marks: the check (kde-more.md K36), the half-checked squares
+/// (K37) and the arrow (K42), each in its unit square.
+fn marks() -> Marks {
+    let line = |points: &[[f32; 2]]| MarkShape::Lines {
+        lines: Arc::from([Arc::from(points)]),
+        round_ends: false,
+    };
+    Marks {
+        check: Some(line(&CHECK_MARK_LINE)),
+        mixed: Some(MarkShape::Boxes {
+            boxes: Arc::from(MIXED_MARK_BOXES),
+            corner_radius: 0.0,
+        }),
+        arrow: Some(line(&ARROW_MARK_LINE)),
     }
 }
 
@@ -3677,14 +3958,14 @@ fn roles(
     } else {
         RoleOrigin::Native
     };
-    // `defaults.{danger,warning,success,info}_text_color`: platform-facts.md (§2.1.4), each
-    // [Colors:Window] ForegroundNormal, the window's foreground.
     // `standalone`: kde-more.md K121: KDE's status colour is a text and line colour, drawn as
     // itself on the window and the view (InlineMessage.qml at kirigami v6.33.0; breezebutton.cpp
     // `foregroundColor` at breeze v6.8.4).
-    let status = |fill| StatusColors {
+    // `foreground`: kde-more.md K121: NO SOURCE, KDE writes no text on a solid status colour, so the
+    // crate's default, left unstated by `resolve` (S §2.1).
+    let status = |fill, foreground| StatusColors {
         fill,
-        foreground: c.window_foreground,
+        foreground,
         standalone: Some(fill),
         origin,
     };
@@ -3745,7 +4026,7 @@ fn roles(
         ),
         find_highlight: Some(c.find_highlight),
         scrim: Some(SCRIM),
-        spelling_error: None,
+        spelling_error: Some(SPELLING_ERROR),
         // `defaults.accent_text_color`: platform-facts.md (§2.1.3), [Colors:Selection]
         // ForegroundNormal, the selection's foreground.
         accent: AccentColors {
@@ -3762,10 +4043,10 @@ fn roles(
         disabled_text: c.view_foreground_muted.unwrap_or(c.disabled_text),
         shadow: c.shadow,
         disabled_opacity: DISABLED_OPACITY,
-        error: status(c.error),
-        warning: status(c.warning),
-        success: status(c.success),
-        info: status(c.info),
+        error: status(c.error, RequiredValue::DEFAULT_ERROR_FOREGROUND),
+        warning: status(c.warning, RequiredValue::DEFAULT_WARNING_FOREGROUND),
+        success: status(c.success, RequiredValue::DEFAULT_SUCCESS_FOREGROUND),
+        info: status(c.info, RequiredValue::DEFAULT_INFORMATION_FOREGROUND),
     }
 }
 
@@ -3962,7 +4243,14 @@ fn typography(
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: system.and_then(|s| s.text_rendering).unwrap_or_default(),
-        composition_underline: None,
+        // kde-more.md K92, K94: one solid line, in the text's own colour, the font's own
+        // underline thickness (qwaylandinputmethodeventbuilder.cpp `addPreeditStyling` at qtbase
+        // v6.12.1; qpainter.cpp `drawTextItemDecoration` at qtbase v6.12.1)
+        composition_underline: Some(TextDecoration {
+            kind: DecorationKind::Underline,
+            color: None,
+            thickness: None,
+        }),
         font_dpi: dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),
     }
@@ -3984,6 +4272,20 @@ fn outline(layout: &LayoutMetrics, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform(layout.border_width, color))
 }
 
+/// A line `width` wide in `color` along a part's bottom edge alone, inside it.
+fn bottom_line(width: f32, color: Color) -> PartProp {
+    PartProp::Stroke(Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            width,
+            paint: Paint::Solid(color),
+        },
+        StrokeSide::default(),
+        StrokeAlign::Inside,
+    ))
+}
+
 /// A part's transition, `t` under `motion` (spec §6, resolution step 2).
 fn fade(t: Transition, motion: Motion) -> PartProp {
     PartProp::Transition(Some(transition(t, motion)))
@@ -3992,6 +4294,20 @@ fn fade(t: Transition, motion: Motion) -> PartProp {
 /// A part's shadows, the layers `layers` from the front to the back.
 fn shadows(layers: &[ShadowLayer]) -> PartProp {
     PartProp::Shadows(Some(Arc::from(layers)))
+}
+
+/// Breeze's keyboard focus band round a part alone: the theme's ring, its
+/// width, colour and trigger (platform-facts.md §2.1.5), `offset` from the
+/// part's edge, the ring's rectangle (its inner edge) rounded by `radius`.
+fn part_focus(roles: &ColorRoles, offset: f32, radius: f32) -> PartProp {
+    PartProp::Focus(Some(Arc::new(FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(FOCUS_RING_WIDTH, roles.focus_ring),
+        Stroke::None,
+        offset,
+        Some(Corners::uniform(radius)),
+        Some(FocusTrigger::KeyboardOnly),
+    ))))
 }
 
 /// The push button's and the combo box's shadow where the window is active
@@ -4392,7 +4708,10 @@ fn checkbox(
         &[WidgetState::CHECKED, WidgetState::INDETERMINATE],
         motion,
     )
-    .base([PartProp::Corners(Corners::uniform(CHECKBOX_RADIUS))])
+    .base([
+        PartProp::Corners(Corners::uniform(CHECKBOX_RADIUS)),
+        part_focus(roles, INDICATOR_FOCUS_OFFSET, CHECKBOX_FOCUS_RADIUS),
+    ])
     .rule(
         RuleSelector::on(WidgetState::HOVER).except(on | WidgetState::DISABLED),
         [fill(c.button_background)],
@@ -4448,9 +4767,19 @@ fn radio(
             [fill(c.view_disabled_foreground)],
         )
         .build();
+    // The focus band round the circle, its inner edge the circle's: `drawFocusFrame`'s
+    // `innerRadius = innerRect.height() / 2.0` (breezestyle.cpp `Style::drawFocusFrame` at breeze
+    // v6.8.4).
+    let focus = part_focus(
+        roles,
+        INDICATOR_FOCUS_OFFSET,
+        CHECKBOX_INDICATOR_SIZE / 2.0 + INDICATOR_FOCUS_OFFSET,
+    );
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, layout, &[WidgetState::CHECKED], motion).build(),
+        indicator(c, layout, &[WidgetState::CHECKED], motion)
+            .base([focus])
+            .build(),
         dot,
         check_label(c, typography),
         CHECKBOX_LABEL_GAP,
@@ -4470,8 +4799,11 @@ fn radio(
 /// are the selection's where unstated), lighter under the pointer, in a view
 /// without the focus the inactive selection with its text; the view's
 /// text, which a hovered row keeps (`list.hover_text_color`: "←
-/// item_font.color"); headers in Button's colours. 0.7.2 states no row or
-/// header height ("sizes to content").
+/// item_font.color"); headers in Button's colours with their line along
+/// the bottom edge and Breeze's margins round the label (kde.md B22). 0.7.2
+/// states no row or header height ("sizes to content"). A table shows its
+/// grid, no list stripes its rows by default, and the sort arrow points up
+/// for an ascending sort (kde-more.md K75, K76, K47).
 fn list(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -4620,7 +4952,17 @@ fn list(
         )
         .build();
     let header = RuleBuilder::with_exclusive(PartStyle::default(), PRESSED_HOVER)
-        .base([fill(c.button_background), fade(CONTROL_TRANSITION, motion)])
+        .base([
+            fill(c.button_background),
+            bottom_line(LIST_HEADER_LINE_WIDTH, c.list_header_separator),
+            PartProp::Padding(Edges::new(
+                LIST_HEADER_PADDING,
+                LIST_HEADER_PADDING,
+                LIST_HEADER_PADDING_BOTTOM,
+                LIST_HEADER_PADDING,
+            )),
+            fade(CONTROL_TRANSITION, motion),
+        ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
             [fill(c.list_header_hover)],
@@ -4634,7 +4976,7 @@ fn list(
     let header_separator = RuleBuilder::new(PartStyle::default())
         .base([fill(c.list_header_separator)])
         .build();
-    ListWidget::new(
+    let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
         row,
@@ -4644,7 +4986,19 @@ fn list(
         header_label,
         header_separator,
         c.list_grid,
-    )
+    );
+    // kde-more.md K75: a table's grid is shown by default (qtableview_p.h `showGrid` at qtbase
+    // v6.12.1)
+    list.grid_shown = Some(true);
+    // kde-more.md K76: alternate rows are off by default, in Qt Widgets and Kirigami
+    // (qabstractitemview.cpp `alternatingColors` at qtbase v6.12.1; DefaultListItemBackground.qml
+    // at qqc2-desktop-style v6.33.0)
+    list.alternate_rows = Some(false);
+    // kde-more.md K47: the sort arrow points up for an ascending sort, `ViewInvertSortIndicator`
+    // true by default (breeze.kcfg, breezestyle.cpp `drawIndicatorHeaderArrowPrimitive` at breeze
+    // v6.8.4)
+    list.ascending_arrow_up = Some(true);
+    list
 }
 
 /// The scroll bar: a groove without fill and a handle of exact thicknesses
@@ -4794,11 +5148,15 @@ fn tooltip(
     ]) {
         panel.apply(&prop);
     }
-    TooltipWidget::new(
+    let mut tooltip = TooltipWidget::new(
         WidgetOrigin::Native,
         panel,
         label(&typography.body, roles.tooltip.foreground),
-    )
+    );
+    // kde-more.md K97: it jumps to the next control, the same tip window moved at once
+    // (qtooltip.cpp `showText`, `reuseTip`, `placeTip` at qtbase v6.12.1)
+    tooltip.glides = Some(false);
+    tooltip
 }
 
 /// The window's chrome, in the active window or, where `active` is false,
@@ -5106,6 +5464,13 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             PartProp::MaxSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             shadows(&SLIDER_HANDLE_SHADOW),
             fade(CONTROL_TRANSITION, motion),
+            // The focus band round the handle, its inner circle `pathForSliderHandleFocusFrame`'s
+            // (breezehelper.cpp at breeze v6.8.4).
+            part_focus(
+                roles,
+                SLIDER_THUMB_FOCUS_OFFSET,
+                SLIDER_THUMB_DIAMETER / 2.0 + SLIDER_THUMB_FOCUS_OFFSET,
+            ),
         ])
         .rule(
             RuleSelector::on(WidgetState::FOCUSED),
@@ -5187,8 +5552,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
 /// to a new value at once (kde-more.md K55). The outline is centred on the
 /// groove's fill, as Breeze draws the groove with one path of a translucent
 /// pen and a brush (`Helper::renderProgressBarGroove`, breezehelper.cpp:1215
-/// at breeze f0b1d75). No indeterminate period is stated: Breeze's stripes
-/// (K56) wait for the model's.
+/// at breeze f0b1d75). Busy, Breeze's stripes move one pair in
+/// [`PROGRESS_BUSY_PERIOD_MS`] (K56).
 fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
@@ -5223,7 +5588,24 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
             PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .build();
-    ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None)
+    let mut bar = ProgressBarWidget::new(
+        WidgetOrigin::Native,
+        track,
+        progress,
+        Some(PROGRESS_BUSY_PERIOD_MS),
+    );
+    // kde-more.md K56: 14 px in the accent, 14 px in the accent mixed 70 % towards the window
+    // (breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4; computed #badcef /
+    // #294d61)
+    bar.indeterminate_stripes = Some(ProgressStripes::new(
+        PROGRESS_BUSY_STRIPE_WIDTH,
+        mix(
+            c.selection_background,
+            c.window_background,
+            PROGRESS_BUSY_STRIPE_MIX,
+        ),
+    ));
+    bar
 }
 
 /// The separator: a line in the default border's colour and width (0.7.2:
@@ -5263,17 +5645,26 @@ fn splitter(c: &SchemeColors) -> SplitterWidget {
 
 /// Kirigami's spinner: the symbolic icon in the window's text colour
 /// (kde.md B9: BusyIndicator.qml:75-84 at qqc2-desktop-style v6.31.0, the
-/// icon's `ColorScheme-Text` at breeze-icons v6.31.0), one turn in
-/// [`SPINNER_PERIOD_MS`].
+/// icon's `ColorScheme-Text` at breeze-icons v6.31.0), drawn at 32 px in a
+/// room of 36, one turn in [`SPINNER_PERIOD_MS`]; its ring's width and least
+/// diameter unstated (S §2.1, §2.2).
 fn spinner(c: &SchemeColors) -> SpinnerWidget {
-    SpinnerWidget::new(
+    // `spinner.min_diameter`, `spinner.stroke_width`: kde.md D21, D22, U59, U60: NO SOURCE,
+    // BusyIndicator states no floor and KDE's spinner is the filled icon `process-working-symbolic`,
+    // so the crate's defaults, left unstated by `resolve` (S §2.1).
+    let mut spinner = SpinnerWidget::new(
         WidgetOrigin::Native,
         c.window_foreground,
         SPINNER_DIAMETER,
-        SPINNER_MIN_DIAMETER,
-        SPINNER_STROKE_WIDTH,
+        RequiredValue::DEFAULT_SPINNER_MIN_DIAMETER,
+        RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH,
         Some(SPINNER_PERIOD_MS),
-    )
+    );
+    // `spinner.kind`: S §2.2; kde.md B9, D21; kde-more.md K68: the icon theme's
+    // `process-working-symbolic`, turned (BusyIndicator.qml at qqc2-desktop-style v6.33.0)
+    spinner.kind = Some(SpinnerKind::Icon);
+    spinner.room = Some(SPINNER_ROOM);
+    spinner
 }
 
 /// The menu: Breeze's panel colour with its padding, in separatorColor's
@@ -5294,7 +5685,9 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
 /// Breeze's arrow colour, HighlightedText on a pressed item, the Disabled
 /// group's arrow colour on a disabled one (kde-more.md K43), Breeze's 1 px pen
 /// (K42); separators in `separatorColor()` with Breeze's room round them
-/// ([`MENU_SEPARATOR_MARGIN`]). Items change at once (kde-more.md K51). The
+/// ([`MENU_SEPARATOR_MARGIN`]); a checkable item shows the whole check box or
+/// radio button in its column (K40, K41); a submenu overlaps its menu (K84,
+/// K85); a section's text is bold at 0.7 (K89). Items change at once (kde-more.md K51). The
 /// item's padding is on the physical sides of `direction`.
 fn menu(
     c: &SchemeColors,
@@ -5403,7 +5796,7 @@ fn menu(
             [IconProp::Color(c.arrow_disabled)],
         )
         .build();
-    MenuWidget::new(
+    let mut menu = MenuWidget::new(
         WidgetOrigin::Native,
         panel,
         item,
@@ -5413,7 +5806,18 @@ fn menu(
         submenu_arrow,
         separator,
         MENU_ICON_TEXT_GAP,
-    )
+    );
+    menu.check_style = Some(MENU_CHECK_STYLE);
+    menu.check_column = Some(MENU_CHECK_COLUMN);
+    menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
+    let mut section_label = label(
+        font,
+        Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),
+    );
+    section_label.weight = MENU_SECTION_WEIGHT;
+    section_label.stated |= TextStated::WEIGHT;
+    menu.section_label = section_label;
+    menu
 }
 
 /// The fill of the tool bar and the menu bar: the Header set's background,
@@ -5563,7 +5967,8 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, motion: Mo
 
 /// The toolbar: Breeze's tools area in the Header set's colour
 /// ([`bar_background`], the inactive one in an inactive window) with its line
-/// at its own width, no corners stated (Breeze draws no frame round the tool
+/// at its own width along its bottom edge, inside the bottom margin (kde.md
+/// B21), no corners stated (Breeze draws no frame round the tool
 /// bar, platform-facts.md (§2.13), where 0.7.2 took
 /// `defaults.border.corner_radius`), no shadow and
 /// ToolBar_ItemMargin's padding; its items edge to edge. Its buttons are
@@ -5589,15 +5994,17 @@ fn toolbar(
     let bar = RuleBuilder::new(PartStyle::default())
         .base([
             fill(bar_background(c, window_active)),
-            PartProp::Stroke(Stroke::uniform(TOOLBAR_BORDER_WIDTH, c.toolbar_border)),
+            bottom_line(TOOLBAR_BORDER_WIDTH, c.toolbar_border),
             // `toolbar.border.corner_radius`: platform-facts.md (§2.13): none, Breeze draws no
             // frame round the tool bar (CE_ToolBar is emptyControl, breezestyle.cpp:1466-1467 at
             // breeze f0b1d75): unstated
             // `toolbar.border.shadow_enabled`: platform-facts.md §2.13 border.shadow_enabled:
             // CE_ToolBar paints nothing, no shadow
             PartProp::Shadows(None),
-            PartProp::Padding(Edges::symmetric(
+            PartProp::Padding(Edges::new(
                 TOOLBAR_PADDING_VERTICAL,
+                TOOLBAR_PADDING_HORIZONTAL,
+                TOOLBAR_PADDING_BOTTOM,
                 TOOLBAR_PADDING_HORIZONTAL,
             )),
         ])
@@ -5642,7 +6049,7 @@ fn toolbar(
     let button_label = label(font, None);
     let (selectors, color) =
         rest_color_rules(&button_label, [WidgetState::HOVER, WidgetState::PRESSED]);
-    ToolbarWidget::new(
+    let mut toolbar = ToolbarWidget::new(
         WidgetOrigin::Native,
         bar,
         button,
@@ -5656,7 +6063,14 @@ fn toolbar(
         button_icon,
         RuleBuilder::new(PartStyle::default()).build(),
         Some(TOOLBAR_ITEM_GAP),
-    )
+    );
+    // backlog 2214; core-N4 facts Q3: Qt Widgets makes every tool bar button with
+    // `button->setFocusPolicy(Qt::NoFocus)`, the overflow button too, and KToolBar keeps it
+    // (qtoolbarlayout.cpp `QToolBarLayout::createItem` at qtbase v6.12.1; ktoolbar.cpp at kxmlgui
+    // v6.33.0). Kirigami's tool buttons do take the focus (qquickabstractbutton.cpp at qtdeclarative
+    // v6.12.1): the toolkits differ, the preset follows Qt Widgets (S §3.1).
+    toolbar.button_takes_focus = Some(false);
+    toolbar
 }
 
 /// The status bar: the window's background (0.7.2:
@@ -5802,7 +6216,7 @@ fn sidebar(
             [TextProp::Color(roles.selection.foreground)],
         )
         .build();
-    SidebarWidget::new(
+    let mut sidebar = SidebarWidget::new(
         WidgetOrigin::Native,
         container,
         item,
@@ -5810,7 +6224,9 @@ fn sidebar(
         RuleBuilder::new(IconStyle::default()).build(),
         RuleBuilder::new(TextStyle::default()).build(),
         None,
-    )
+    );
+    sidebar.width = Some(SIDEBAR_WIDTH);
+    sidebar
 }
 
 /// The popover: the popover's background where a palette states it, else the
@@ -5819,13 +6235,15 @@ fn sidebar(
 /// the Popup's line at the default width (0.7.2: `popover.border`'s width
 /// is `defaults.border`'s line width where unstated) with the Popup's own
 /// radius, [`POPOVER_CORNER_RADIUS`] (0.7.2's `corner_radius_lg`, 8, has no
-/// source), and the Popup's padding; the UI
+/// source), and the Popup's padding, its shadow ([`POPOVER_SHADOW`]) and its
+/// fade ([`KIRIGAMI_TRANSITION`], kde-more.md K60); the UI
 /// font (0.7.2: `popover.font` is `defaults.font` where unstated).
 fn popover(
     c: &SchemeColors,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    motion: Motion,
 ) -> PopoverWidget {
     let mut panel = PartStyle::default();
     let background = roles.popover.background.or(roles.window.background);
@@ -5836,6 +6254,8 @@ fn popover(
             POPOVER_PADDING_VERTICAL,
             POPOVER_PADDING_HORIZONTAL,
         )),
+        shadows(&POPOVER_SHADOW),
+        fade(KIRIGAMI_TRANSITION, motion),
     ]) {
         panel.apply(&prop);
     }
@@ -5884,9 +6304,16 @@ fn switch_label(c: &SchemeColors, typography: &Typography) -> RuleSet<TextStyle,
 /// `defaults.disabled_opacity` where unstated). No fill reads the pointer;
 /// the off track's line and the handle's turn DecorationHover under the
 /// pointer or with the keyboard focus (kde.md D39), and a disabled handle's
-/// line is the Disabled group's (D40). Its label [`switch_label`], after the track at
+/// line is the Disabled group's (D40). The handle slides in
+/// [`SWITCH_TRANSITION`], the track's colours change at once (kde-more.md
+/// K54). Its label [`switch_label`], after the track at
 /// [`SWITCH_LABEL_GAP`], keeping to it.
-fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> SwitchWidget {
+fn switch(
+    c: &SchemeColors,
+    roles: &ColorRoles,
+    typography: &Typography,
+    motion: Motion,
+) -> SwitchWidget {
     let track_outline = |color| PartProp::Stroke(Stroke::uniform(SWITCH_TRACK_BORDER_WIDTH, color));
     let track = RuleBuilder::new(PartStyle::default())
         .base([
@@ -5895,6 +6322,9 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
             PartProp::Corners(Corners::uniform(SWITCH_TRACK_RADIUS)),
             PartProp::MinSize([Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)]),
             PartProp::MaxSize([Some(SWITCH_TRACK_WIDTH), Some(SWITCH_TRACK_HEIGHT)]),
+            // kde-more.md K54: the line and track colours change at once (SwitchIndicator.qml at
+            // qqc2-desktop-style v6.33.0)
+            fade(NO_TRANSITION, motion),
         ])
         // `switch.hover_unchecked_background`: platform-facts.md (§2.21), no fill reads `hovered`,
         // "the same, the rest fill", stated for `HOVER` (spec §2, `from_state`), before the rules of
@@ -5945,6 +6375,7 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
             thumb_outline.clone(),
             PartProp::MinSize([Some(SWITCH_THUMB_DIAMETER), Some(SWITCH_THUMB_DIAMETER)]),
             PartProp::MaxSize([Some(SWITCH_THUMB_DIAMETER), Some(SWITCH_THUMB_DIAMETER)]),
+            fade(SWITCH_TRANSITION, motion),
         ])
         // The on thumb: `switch.thumb_background`, platform-facts.md (§2.21), `[Colors:Button]`
         // BackgroundNormal, `thumb_border_color`, platform-facts.md (§2.21), handleBorderColor,
@@ -6008,14 +6439,17 @@ fn switch(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Swit
 /// §3.1): the View set's background where a palette states it, else
 /// Breeze's (kde-more.md K135: `Dialog.qml` `background` at kirigami
 /// v6.33.0), in a card's line, 1 px inside its edge, rounded by
-/// [`DIALOG_CORNER_RADIUS`], with [`DIALOG_PADDING`], with no size limits
+/// [`DIALOG_CORNER_RADIUS`], with [`DIALOG_PADDING`] round the content and
+/// the header's and the footer's own, their lines in the Window set's
+/// interpolation (K136), its shadow ([`DIALOG_SHADOW`]), centred, with icons
+/// on its buttons and a close button (K65, K67, K136), with no size limits
 /// (spec §5, `Z2`: no source gives KDE's; 0.7.2's 320 / 560 / 140 / 600 are
 /// uncited, a listed difference of the parity tests); the title a heading
 /// of level 1, the UI font × 1.35 at normal weight (K136), the body in the
 /// UI font (0.7.2: `dialog.body_font` is `defaults.font` where unstated);
 /// KStyle's message box icon size; the buttons' gap and order and
-/// Kirigami's entrance, none under `motion` collapsed (spec §6, resolution
-/// step 2). It states no shadow: unstated, the toolkit's own.
+/// Kirigami's entrance, 36 px upwards in [`KIRIGAMI_TRANSITION`] (K62), none
+/// under `motion` collapsed (spec §6, resolution step 2).
 fn dialog(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -6033,6 +6467,7 @@ fn dialog(
             PartProp::Stroke(Stroke::uniform(DIALOG_BORDER_WIDTH, c.card_border)),
             PartProp::Corners(Corners::uniform(DIALOG_CORNER_RADIUS)),
             PartProp::Padding(Edges::all(DIALOG_PADDING)),
+            shadows(&DIALOG_SHADOW),
         ])
     {
         panel.apply(&prop);
@@ -6045,7 +6480,7 @@ fn dialog(
         title.defined_size = title1.defined_size;
         title.weight = title1.weight;
     }
-    DialogWidget::new(
+    let mut dialog = DialogWidget::new(
         WidgetOrigin::Native,
         panel,
         title,
@@ -6054,7 +6489,22 @@ fn dialog(
         DIALOG_BUTTON_GAP,
         Some(DIALOG_BUTTON_ORDER),
         dialog_entrance(Some(DIALOG_ENTRANCE), motion),
-    )
+    );
+    dialog.entrance_distance = Some(DIALOG_ENTRANCE_DISTANCE);
+    dialog.entrance_transition = Some(transition(KIRIGAMI_TRANSITION, motion));
+    // kde-more.md K65: in the window, centred both ways (Dialog.qml at kirigami v6.33.0)
+    dialog.placement = Some(DialogPlacement::Centered);
+    // kde-more.md K67: OK `dialog-ok`, Cancel `dialog-cancel` (kstyle.cpp `standardIcon`,
+    // breezestyle.cpp `styleHint` at breeze v6.8.4; DialogButtonBox.qml at qqc2-desktop-style
+    // v6.33.0)
+    dialog.button_icons = Some(true);
+    dialog.header_padding = Some(DIALOG_HEADER_PADDING);
+    dialog.footer_padding = Some(Edges::all(DIALOG_FOOTER_PADDING));
+    dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
+    // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
+    // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
+    dialog.close_button = Some(true);
+    dialog
 }
 
 /// The combo box: a field of a least height and no least width (kde.md
@@ -6072,7 +6522,9 @@ fn dialog(
 /// pointer on it, the Disabled group's mix when disabled (kde-more.md K44:
 /// breezestyle.cpp `drawComboBoxComplexControl` at breeze v6.8.4) (0.7.2:
 /// `combo_box.disabled_opacity` is `defaults.disabled_opacity` where
-/// unstated). The field's padding is on the physical sides of `direction`.
+/// unstated). The open list is the menu's panel without padding, its rows
+/// over the line, at most 10 of them (kde-more.md K131, K132). The field's
+/// padding is on the physical sides of `direction`.
 fn combo_box(
     c: &SchemeColors,
     roles: &ColorRoles,
@@ -6165,7 +6617,19 @@ fn combo_box(
             [IconProp::Color(c.combo_arrow_disabled)],
         )
         .build();
-    ComboBoxWidget::new(
+    // kde-more.md K131, K2, K59: the menu's panel, its fill, line, corners, shadow and KWin's fade,
+    // without padding.
+    let list = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.menu_background),
+            outline(layout, c.window_border),
+            PartProp::Corners(Corners::uniform(MENU_PANEL_RADIUS)),
+            shadows(&MENU_SHADOW),
+            PartProp::Padding(Edges::all(COMBO_LIST_PADDING)),
+            fade(POPUP_TRANSITION, motion),
+        ])
+        .build();
+    let mut combo_box = ComboBoxWidget::new(
         WidgetOrigin::Native,
         field,
         label,
@@ -6173,7 +6637,11 @@ fn combo_box(
         Some(COMBO_BOX_ARROW_AREA_WIDTH),
         // 0.7.2: `combo_box.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
-    )
+    );
+    combo_box.list = list;
+    combo_box.row_padding = Some(COMBO_ROW_PADDING);
+    combo_box.max_rows = Some(COMBO_MAX_ROWS);
+    combo_box
 }
 
 /// The segmented control, kirigami-addons' `SegmentedButton` whole
@@ -6192,7 +6660,8 @@ fn combo_box(
 /// disabled, the Disabled group's colours (K32). The label in the UI font
 /// in the Window set's text in every enabled state, the selected one too
 /// (K30), the Disabled group's ForegroundInactive when disabled (K32).
-/// No line between segments: their own lines meet (K19) (0.7.2:
+/// No line between segments: their own lines overlap by one, the highlighted
+/// one on top (K19, K25) (0.7.2:
 /// `segmented_control.disabled_opacity` is `defaults.disabled_opacity`
 /// where unstated).
 fn segmented_control(
@@ -6302,7 +6771,7 @@ fn segmented_control(
             [TextProp::Color(c.segment_disabled_foreground)],
         )
         .build();
-    SegmentedControlWidget::new(
+    let mut control = SegmentedControlWidget::new(
         WidgetOrigin::Native,
         track,
         segment,
@@ -6312,14 +6781,16 @@ fn segmented_control(
         // 0.7.2: `segmented_control.disabled_opacity` is `defaults.disabled_opacity` where
         // unstated.
         Some(roles.disabled_opacity),
-    )
+    );
+    control.segment_gap = Some(SEGMENT_GAP);
+    control
 }
 
 /// The card: Kirigami's card in the card's background where a palette
 /// states it, else the view's (0.7.2: `card.background_color` is
 /// `defaults.surface_color` where unstated) with its own line, radius and
-/// padding, and its shadow: the card's fill darker, one row below it
-/// (kde-more.md K14).
+/// padding, and its shadows: Kirigami's faint halo ([`CARD_SHADOW`], K13) in
+/// front of the card's fill darker, one row below it (K14).
 fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base(roles.card.background.or(roles.view.background).map(fill))
@@ -6331,10 +6802,13 @@ fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
                 CARD_PADDING_HORIZONTAL,
             )),
         ])
-        // kde-more.md K14: the card's fill darker by 1.1 at 0.6, a rectangle of the card's size
-        // and radius 1 px lower, behind the card (DefaultCardBackground.qml, the inner rectangle,
-        // at kirigami v6.33.0)
-        .base([shadows(&[layer(0.0, 1.0, 0.0, 0.0, c.card_shade)])])
+        // kde-more.md K13 in front ([`CARD_SHADOW`]), then K14: the card's fill darker by 1.1 at
+        // 0.6, a rectangle of the card's size and radius 1 px lower, behind the card
+        // (DefaultCardBackground.qml, the inner rectangle, at kirigami v6.33.0)
+        .base([shadows(&[
+            CARD_SHADOW,
+            layer(0.0, 1.0, 0.0, 0.0, c.card_shade),
+        ])])
         .build();
     CardWidget::new(WidgetOrigin::Native, container)
 }

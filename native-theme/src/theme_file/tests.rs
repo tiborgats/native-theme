@@ -796,7 +796,13 @@ fn every_new_key_reads_and_applies() -> TestResult {
             corner_radius: 0.0,
         })
     );
-    assert_eq!(resolved.marks.arrow, None);
+    assert_eq!(
+        resolved.marks.arrow,
+        Theme::preset(Preset::KdeBreeze)
+            .resolve_current()
+            .marks
+            .arrow
+    );
     assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(20));
     assert_eq!(resolved.timings.tooltip_linger_ms, Some(300));
 
