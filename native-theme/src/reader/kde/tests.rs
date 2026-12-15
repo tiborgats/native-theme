@@ -1264,6 +1264,33 @@ fn a_package_without_colors_names_its_scheme_in_defaults() -> TestResult {
     Ok(())
 }
 
+/// The scheme in use is `color-schemes/<ColorScheme>.colors` exactly, the data home first
+/// (colors.cpp, plasma-apply-colorscheme.cpp at plasma-workspace v6.8.4): a name with a space is
+/// found, a file whose name only ends with the name is not taken; the global theme's name rule
+/// (K103) leaves hidden files out, as Qt's listing does.
+#[test]
+fn the_scheme_in_use_is_its_name_s_own_file() -> TestResult {
+    let home = TempDataDir::new("in-use-home")?;
+    let system = TempDataDir::new("in-use-system")?;
+    home.write("color-schemes/Catppuccin Mocha.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/Catppuccin Mocha.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/MyBreezeDark.colors", NIGHT_COLORS)?;
+    system.write("color-schemes/.Hidden.colors", NIGHT_COLORS)?;
+    let dirs = [home.0.clone(), system.0.clone()];
+    assert_eq!(
+        scheme_file_of("Catppuccin Mocha", &dirs),
+        Some(home.0.join("color-schemes/Catppuccin Mocha.colors"))
+    );
+    assert_eq!(
+        scheme_file_of("Catppuccin Mocha", &dirs[1..]),
+        Some(system.0.join("color-schemes/Catppuccin Mocha.colors"))
+    );
+    assert_eq!(scheme_file_of("BreezeDark", &dirs), None);
+    assert_eq!(scheme_file_of("", &dirs), None);
+    assert_eq!(scheme_file_named("Hidden", &dirs), None);
+    Ok(())
+}
+
 /// kde-more.md K104 (3), K156: kdeglobals' `[General] AccentColor` is laid into the other scheme
 /// as Plasma lays it when it switches: the decorations and the active text are the accent, the
 /// selection the accent over the View set's background; the scheme file itself keeps its colours.
