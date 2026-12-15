@@ -459,7 +459,7 @@ fn edge_cover(look: &Look, fill: Option<Color>, scale: f32) -> Option<f32> {
         return fill.map(|fill| fill.a);
     };
     let inside = (width - outward(*width, *align)) * scale;
-    if !(inside >= 1.0) {
+    if inside.is_nan() || inside < 1.0 {
         return fill.map(|fill| fill.a);
     }
     Some(match fill {

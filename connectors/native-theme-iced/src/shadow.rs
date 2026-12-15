@@ -524,11 +524,13 @@ fn grid_bytes(part: &Shape, layers: &[Layer]) -> f64 {
     let (width, height) = (right - left, bottom - top);
     let lines = width.max(0.0) + height.max(0.0);
     let cells = width.max(0.0) * height.max(0.0) * size_of::<Rgba>() as f64;
-    let row = width.max(0.0) * (size_of::<[f64; 4]>() + size_of::<Place>()) as f64;
+    let bytes_of = |size: usize| size as f64;
+    let row = width.max(0.0) * (bytes_of(size_of::<[f64; 4]>()) + bytes_of(size_of::<Place>()));
     let count = casts.len() as f64;
-    let per_line = size_of::<i32>() as f64 + count * size_of::<f64>() as f64;
-    let per_cast =
-        (size_of::<Cast>() + size_of::<(&Cast, Coverage)>()) as f64 + 4.0 * size_of::<Cut>() as f64;
+    let per_line = bytes_of(size_of::<i32>()) + count * bytes_of(size_of::<f64>());
+    let per_cast = bytes_of(size_of::<Cast>())
+        + bytes_of(size_of::<(&Cast, Coverage)>())
+        + 4.0 * bytes_of(size_of::<Cut>());
     let tables: f64 = casts
         .iter()
         .filter(|cast| !cast.shape.is_empty() && cast.sigma >= FINE)
