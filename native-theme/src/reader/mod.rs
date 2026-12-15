@@ -90,7 +90,8 @@ pub struct SystemOverrides {
     pub tooltip_font: Option<OsFont>, // macOS `NSFont.toolTipsFontOfSize`
     /// The font DPI.
     pub font_dpi: Option<f32>,
-    /// How text is rendered.
+    /// How text is rendered (KDE `[General] XftAntialias`, `XftHintStyle`,
+    /// `XftSubPixel`); `typography.rendering`.
     pub text_rendering: Option<TextRendering>,
     /// The icon theme.
     pub icon_theme: Option<Arc<str>>,

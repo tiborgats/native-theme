@@ -25,8 +25,8 @@ pub struct ComboBoxWidget {
     /// its text, in logical pixels; such a row has no margin. `None` where no
     /// source states it (the list row's own padding).
     pub row_padding: Option<Edges>,
-    /// How many rows the open list shows before it scrolls; `None` where no
-    /// source states it.
+    /// How many rows the open list shows before it scrolls, at least one;
+    /// `None` where no source states it.
     pub max_rows: Option<u32>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,

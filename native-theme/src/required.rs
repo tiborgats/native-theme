@@ -16,26 +16,20 @@ use super::widgets::ResolvedTheme;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum RequiredValue {
-    /// `spinner.stroke_width`. Its default, 2, is libadwaita's, whose
-    /// spinner of 16 px has a ring of 2.
+    /// `spinner.stroke_width`. Its default is
+    /// [`DEFAULT_SPINNER_STROKE_WIDTH`](Self::DEFAULT_SPINNER_STROKE_WIDTH).
     SpinnerStrokeWidth,
-    /// `spinner.min_diameter`. Its default, 16, is libadwaita's.
+    /// `spinner.min_diameter`. Its default is
+    /// [`DEFAULT_SPINNER_MIN_DIAMETER`](Self::DEFAULT_SPINNER_MIN_DIAMETER).
     SpinnerMinDiameter,
     /// The `foreground` of a status role: text on that solid status colour,
     /// asked and stated for each of the four by itself. Its default is
-    /// libadwaita's: `destructive_fg_color` white for an error,
-    /// `warning_fg_color` RGB(0 0 0 / 80%) for a warning, `success_fg_color`
-    /// white for a success (libadwaita 1.10.0 `_colors.scss:13`, `:20`,
-    /// `:17`), and `accent_fg_color` white for information
-    /// (`adw-style-manager.c:161`).
+    /// [`DEFAULT_ERROR_FOREGROUND`](Self::DEFAULT_ERROR_FOREGROUND),
+    /// [`DEFAULT_WARNING_FOREGROUND`](Self::DEFAULT_WARNING_FOREGROUND),
+    /// [`DEFAULT_SUCCESS_FOREGROUND`](Self::DEFAULT_SUCCESS_FOREGROUND) or
+    /// [`DEFAULT_INFORMATION_FOREGROUND`](Self::DEFAULT_INFORMATION_FOREGROUND).
     StatusForeground(StatusKind),
 }
-
-/// libadwaita's spinner ring at its least size (KDE spec §2.1).
-const SPINNER_STROKE_WIDTH: f32 = 2.0;
-
-/// libadwaita's spinner's least size (KDE spec §2.1).
-const SPINNER_MIN_DIAMETER: f32 = 16.0;
 
 /// A required value as the theme holds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,18 +39,54 @@ enum Held {
 }
 
 impl RequiredValue {
+    /// The default of [`SpinnerStrokeWidth`](Self::SpinnerStrokeWidth): 2,
+    /// the ring of libadwaita's spinner at its least size, 16 px (KDE spec
+    /// §2.1). libadwaita 1.10.0 `src/adw-spinner-paintable.c:318`, in
+    /// `calculate_line_width`: `double stroke = radius / 8.0; /* 2px for
+    /// 16px */`, called with the diameter (`calculate_line_width (radius *
+    /// 2, weight)`, `:344`).
+    pub const DEFAULT_SPINNER_STROKE_WIDTH: f32 = 2.0;
+
+    /// The default of [`SpinnerMinDiameter`](Self::SpinnerMinDiameter): 16,
+    /// the least size of libadwaita's spinner (KDE spec §2.1). libadwaita
+    /// 1.10.0 `src/adw-spinner-paintable.c:18`: `MIN_RADIUS 8`, a least
+    /// diameter of 16.
+    pub const DEFAULT_SPINNER_MIN_DIAMETER: f32 = 16.0;
+
+    /// The default foreground of an error: `destructive_fg_color`, white
+    /// (libadwaita 1.10.0 `src/stylesheet/_colors.scss:13`).
+    pub const DEFAULT_ERROR_FOREGROUND: Color = Color::WHITE;
+
+    /// The default foreground of a warning: `warning_fg_color`, #000000cc
+    /// (libadwaita 1.10.0 `src/stylesheet/_colors.scss:20`: `@define-color
+    /// warning_fg_color RGB(0 0 0 / 80%);`).
+    pub const DEFAULT_WARNING_FOREGROUND: Color = Color::new(0.0, 0.0, 0.0, 0.8);
+
+    /// The default foreground of a success: `success_fg_color`, white
+    /// (libadwaita 1.10.0 `src/stylesheet/_colors.scss:17`).
+    pub const DEFAULT_SUCCESS_FOREGROUND: Color = Color::WHITE;
+
+    /// The default foreground of information: `accent_fg_color`, white
+    /// (libadwaita 1.10.0 `adw-style-manager.c:161`).
+    pub const DEFAULT_INFORMATION_FOREGROUND: Color = Color::WHITE;
+
     /// The crate's named default of this value.
     fn default_value(self) -> Held {
         match self {
-            Self::SpinnerStrokeWidth => Held::Number(SPINNER_STROKE_WIDTH),
-            Self::SpinnerMinDiameter => Held::Number(SPINNER_MIN_DIAMETER),
-            // libadwaita 1.10.0 `_colors.scss:20`: RGB(0 0 0 / 80%), 204 of 255.
-            Self::StatusForeground(StatusKind::Warning) => {
-                Held::Colour(Color::from_srgb8(0, 0, 0, 204))
+            Self::SpinnerStrokeWidth => Held::Number(Self::DEFAULT_SPINNER_STROKE_WIDTH),
+            Self::SpinnerMinDiameter => Held::Number(Self::DEFAULT_SPINNER_MIN_DIAMETER),
+            Self::StatusForeground(StatusKind::Error) => {
+                Held::Colour(Self::DEFAULT_ERROR_FOREGROUND)
             }
-            Self::StatusForeground(
-                StatusKind::Error | StatusKind::Success | StatusKind::Information,
-            ) => Held::Colour(Color::WHITE),
+            Self::StatusForeground(StatusKind::Warning) => {
+                Held::Colour(Self::DEFAULT_WARNING_FOREGROUND)
+            }
+            Self::StatusForeground(StatusKind::Success) => {
+                Held::Colour(Self::DEFAULT_SUCCESS_FOREGROUND)
+            }
+            Self::StatusForeground(StatusKind::Information) => {
+                Held::Colour(Self::DEFAULT_INFORMATION_FOREGROUND)
+            }
         }
     }
 
@@ -145,13 +175,25 @@ mod tests {
         for value in ALL {
             theme.unstated.insert(value);
         }
-        theme.spinner.stroke_width = SPINNER_STROKE_WIDTH;
-        theme.spinner.min_diameter = SPINNER_MIN_DIAMETER;
-        theme.colors.error.foreground = Color::WHITE;
-        theme.colors.warning.foreground = Color::from_srgb8(0, 0, 0, 204);
-        theme.colors.success.foreground = Color::WHITE;
-        theme.colors.info.foreground = Color::WHITE;
+        theme.spinner.stroke_width = RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH;
+        theme.spinner.min_diameter = RequiredValue::DEFAULT_SPINNER_MIN_DIAMETER;
+        theme.colors.error.foreground = RequiredValue::DEFAULT_ERROR_FOREGROUND;
+        theme.colors.warning.foreground = RequiredValue::DEFAULT_WARNING_FOREGROUND;
+        theme.colors.success.foreground = RequiredValue::DEFAULT_SUCCESS_FOREGROUND;
+        theme.colors.info.foreground = RequiredValue::DEFAULT_INFORMATION_FOREGROUND;
         theme
+    }
+
+    #[test]
+    fn the_warning_s_default_is_black_at_80_percent() {
+        assert_eq!(
+            RequiredValue::DEFAULT_WARNING_FOREGROUND.to_srgb8(),
+            [0, 0, 0, 0xcc]
+        );
+        assert_eq!(
+            RequiredValue::DEFAULT_WARNING_FOREGROUND,
+            Color::from_srgb8(0, 0, 0, 0xcc)
+        );
     }
 
     #[test]
@@ -198,8 +240,10 @@ mod tests {
         let mut theme = all_unstated();
         let patch = ThemePatch::new()
             .widget_rules(
-                crate::WidgetPatchMap::new()
-                    .spinner(crate::SpinnerPatch::new().stroke_width(SPINNER_STROKE_WIDTH)),
+                crate::WidgetPatchMap::new().spinner(
+                    crate::SpinnerPatch::new()
+                        .stroke_width(RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH),
+                ),
             )
             .color_overrides(
                 crate::ColorPatch::new().info(crate::StatusPatch::new().foreground(Color::WHITE)),

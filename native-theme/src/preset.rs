@@ -1298,9 +1298,9 @@ mod tests {
     }
 
     /// The kdeglobals files of `tests/fixtures/kde/`: breeze-dark, breeze-light, custom-accent,
-    /// high-dpi, malformed-values, minimal, missing-groups.
+    /// font-rendering, high-dpi, malformed-values, minimal, missing-groups.
     #[cfg(all(target_os = "linux", feature = "kde"))]
-    const KDE_KDEGLOBALS_FIXTURES: usize = 7;
+    const KDE_KDEGLOBALS_FIXTURES: usize = 8;
 
     /// On every KDE fixture, the theme of the KDE reader's snapshot (`from_system`'s pure part) is
     /// the snapshot's preset with its context and settings, and resolves as that preset given

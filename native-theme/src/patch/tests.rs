@@ -924,6 +924,7 @@ fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
             thickness: None,
         })
         .layout(LayoutPatch::new().overscroll(false))
+        .timings(TimingsPatch::new().tooltip_linger_ms(300))
         .marks(MarksPatch::new().arrow(MarkShape::Boxes {
             boxes: Arc::from([[0.0, 0.0, f32::INFINITY, 1.0]]),
             corner_radius: 0.0,
@@ -936,6 +937,8 @@ fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
     assert_eq!(theme.typography.composition_underline, None);
     assert_eq!(theme.layout.overscroll, Some(false));
     assert_eq!(theme.layout.scroll_chaining, None);
+    assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
+    assert_eq!(theme.timings.tooltip_reshow_delay_ms, None);
     assert_eq!(theme.marks.arrow, None);
     assert_eq!(theme.tooltip.glides, Some(false));
     assert_eq!(theme.spinner.room, None);

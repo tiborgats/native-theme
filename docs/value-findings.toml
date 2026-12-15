@@ -1,0 +1,36 @@
+# value-findings.toml, KDE part (native-theme 0.8.3, unit N2 of docs/todo_v0.8.3_kde-plan.md)
+#
+# A second reading of KDE's sources, made without seeing the preset's new values, for the comparing test of
+# docs/todo_v0.8.3_kde-spec.md (S) §5 item 1: one [[entry]] per final value of kde-breeze, one [[not_taken]] per
+# row in scope that gets no value. Rows: docs/todo_v0.8.3_correct-values-facts/kde.md (D, U, R, B), kde-more.md
+# (K, S), and backlog.md, exceptions.md, limits.md by their line. Written 2026-12-15 by hand from the rows; every
+# computed number was computed by a script (python3 -I), and its formula is in its `source`.
+#
+# Conventions of this file (S leaves them open; the test's author may change them):
+# - `at`: a global or a static part's property as the serialised form names it (`colors.window.border`,
+#   `tooltip.panel.stroke.color`); a ruled part as `<widget>.<part>(<query>).<property>`, the query as
+#   tools/showcase-support/src/values.rs parses it (`NONE`, `HOVER|CHECKED`, `NONE; variant=Flat`, `NONE;
+#   position=First`); the window as `window.<part>(<state>)` with the states normal, maximized, tiled, fullscreen;
+#   an item of a list by its index (`min_size[1]`). Fields S §2 adds are named as S names them; the query axis of
+#   §2.7's StatusKind is written `kind=Error` (an assumption: S names no axis).
+# - `value`: the serialised form's spelling (colours `#rrggbb[aa]`, enums in snake_case, square corners and absent
+#   strokes, shadows and fills "none"); a shadow list as tables of ShadowLayer's fields; a transition as
+#   { duration_ms, delay_ms, timing }, `timing` "linear", "quad_in_out" (S §2.5's new QuadInOut) or { cubic_bezier
+#   = [x1, y1, x2, y2] }; "unstated" where the theme states nothing (an S §2.1 RequiredValue answering false, or an
+#   Option left None). TOML has no null: an Option field inside a value that is None is written "unstated".
+# - `context`: the ThemeContext fields that differ from the scheme's default (`window_active`, `motion`), or
+#   `reader_fixture`, a file of native-theme/tests/fixtures/kde/ read through the KDE reader instead of the preset.
+# - An alpha a in 0..1 is written as the 8-bit floor(a * 255 + 0.5).
+#
+# Rows of backlog.md, exceptions.md and limits.md (release 0.8.3) whose KDE value is an entry under a fact row:
+# backlog 55 (K111), 191 (K36), 385 (D21, D22), 1005 (K121), 1649 (K73), 2074 (none open for KDE), 2102 (D30),
+# 2229 (K65), 2254 (D31, D33-D35, R1, R3, R4), 2445 (K42, K43), 2461 (K71), 2478 (K37), 2502 (K96), 2521 (K50),
+# 2540 (K97), 2589 (K80), 2600 (K84, K85), 3737 (K18), 3815 and 5858 (K49-K60), 4148 (K117-K126), 4220 (K116),
+# 4741 (K127), 5605 (K22, K24, D9), 5936 (K1-K14, K31); exceptions 189, 196, 203, 209, 221, 227, 236 (K86, K87),
+# 843 (K27), 951 and 972 (D24); limits L96 (K91), L97 (K92-K94), L151 (K102), L175 (K82, K98), L177 (K112-K126),
+# L214 (K105-K107), L218 (K109). Rows with their own entries below: backlog 177, 558, 2214, 2530, 5875;
+# exceptions 670, 862.
+
+# kde.md, table 1: disputed values
+
+# The entries are committed part by part, each after the values it tests (docs/todo_v0.8.3_kde-plan.md, N2).

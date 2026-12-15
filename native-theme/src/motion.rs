@@ -101,8 +101,10 @@ pub struct UiTimings {
     pub tooltip_show_ms: Option<u32>,
     /// How long a tooltip stays, in milliseconds.
     pub tooltip_hide_ms: Option<u32>,
-    /// The time within which a further tooltip shows at once, in
-    /// milliseconds.
+    /// The window within which a further tooltip shows after
+    /// [`tooltip_reshow_delay_ms`](Self::tooltip_reshow_delay_ms) in place of
+    /// [`tooltip_show_ms`](Self::tooltip_show_ms), counted from the moment
+    /// the last tooltip was shown, in milliseconds.
     pub tooltip_reshow_ms: Option<u32>,
     /// Within [`tooltip_reshow_ms`](Self::tooltip_reshow_ms), the delay
     /// after which a further tooltip shows, in milliseconds.

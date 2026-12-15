@@ -247,7 +247,7 @@ use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{TextRendering, Typography};
+use crate::typography::Typography;
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
     TooltipWidget, WidgetOrigin,
@@ -3347,7 +3347,7 @@ fn typography(
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
         emoji_family: None,
-        rendering: TextRendering::default(),
+        rendering: system.and_then(|s| s.text_rendering).unwrap_or_default(),
         composition_underline: None,
         font_dpi: dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),

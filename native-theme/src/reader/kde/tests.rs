@@ -47,6 +47,7 @@ const BREEZE_INDEX: &str = include_str!("../../../tests/fixtures/kde/breeze-inde
 const MINIMAL: &str = include_str!("../../../tests/fixtures/kde/minimal.ini");
 const MISSING_GROUPS: &str = include_str!("../../../tests/fixtures/kde/missing-groups.ini");
 const MALFORMED: &str = include_str!("../../../tests/fixtures/kde/malformed-values.ini");
+const FONT_RENDERING: &str = include_str!("../../../tests/fixtures/kde/font-rendering.ini");
 
 // The expected values below are read from the fixtures by eye.
 
@@ -266,6 +267,7 @@ const FIXTURE_CONTEXTS: &[(&str, Scheme, MotionPreference)] = &[
     ("breeze-index.theme", Scheme::Light, MotionPreference::Full),
     ("breeze-light.ini", Scheme::Light, MotionPreference::Full),
     ("custom-accent.ini", Scheme::Dark, MotionPreference::None),
+    ("font-rendering.ini", Scheme::Light, MotionPreference::Full),
     ("high-dpi.ini", Scheme::Dark, MotionPreference::Full),
     ("malformed-values.ini", Scheme::Dark, MotionPreference::Full),
     ("minimal.ini", Scheme::Dark, MotionPreference::Full),
@@ -543,9 +545,9 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
         }
         files = files.saturating_add(1);
     }
-    // breeze-dark, breeze-index.theme, breeze-light, custom-accent, high-dpi,
-    // malformed-values, minimal, missing-groups.
-    assert_eq!(files, 8, "the fixtures of tests/fixtures/kde/");
+    // breeze-dark, breeze-index.theme, breeze-light, custom-accent,
+    // font-rendering, high-dpi, malformed-values, minimal, missing-groups.
+    assert_eq!(files, 9, "the fixtures of tests/fixtures/kde/");
     Ok(())
 }
 
@@ -603,4 +605,89 @@ fn scheme_by_the_clean_room_rule() {
     // A leading `#` is read as unset too, by the rule's own description
     // (the table's header lists the value among those left out).
     assert_eq!(scheme_of("BackgroundNormal=#232629"), Scheme::Light);
+}
+
+/// `[General] XftAntialias`, `XftHintStyle` and `XftSubPixel` in the
+/// spellings Plasma's font settings write (plasma-workspace v6.8.4
+/// `kcms/fonts/fontsaasettings.cpp` `FontAASettingsStore::save`,
+/// `kcms/fonts/kxftconfig.cpp` `KXftConfig::toStr`); a key that is missing,
+/// empty (the settings' "vendor default") or spelt otherwise states nothing.
+#[test]
+fn font_rendering_as_plasma_writes_it() {
+    let rendering =
+        |content: &str| overrides_from_kdeglobals(&parsed(content), None, None).text_rendering;
+    let general = |keys: &str| rendering(&format!("[General]\n{keys}\n"));
+    let stated = |antialiasing, hinting, subpixel_order| {
+        Some(TextRendering::new(
+            antialiasing,
+            hinting,
+            subpixel_order,
+            None,
+        ))
+    };
+    assert_eq!(
+        rendering(FONT_RENDERING),
+        stated(
+            Some(Antialiasing::Subpixel),
+            Some(FontHinting::Slight),
+            Some(SubpixelOrder::Rgb)
+        )
+    );
+    assert_eq!(
+        general("XftAntialias=false\nXftHintStyle=hintnone\nXftSubPixel=vbgr"),
+        stated(
+            Some(Antialiasing::None),
+            Some(FontHinting::None),
+            Some(SubpixelOrder::Vbgr)
+        )
+    );
+    assert_eq!(
+        general("XftAntialias=true\nXftHintStyle=hintfull\nXftSubPixel=none"),
+        stated(
+            Some(Antialiasing::Grayscale),
+            Some(FontHinting::Full),
+            Some(SubpixelOrder::None)
+        )
+    );
+    assert_eq!(
+        general("XftAntialias=true\nXftHintStyle=hintmedium\nXftSubPixel=bgr"),
+        stated(
+            Some(Antialiasing::Subpixel),
+            Some(FontHinting::Medium),
+            Some(SubpixelOrder::Bgr)
+        )
+    );
+    // Antialiased, but whether in grey or by subpixel is fontconfig's own
+    // default where the subpixel key states none.
+    assert_eq!(general("XftAntialias=true\nXftSubPixel="), None);
+    assert_eq!(
+        general("XftAntialias=true\nXftHintStyle=hintslight"),
+        stated(None, Some(FontHinting::Slight), None)
+    );
+    assert_eq!(
+        general("XftSubPixel=vrgb"),
+        stated(None, None, Some(SubpixelOrder::Vrgb))
+    );
+    assert_eq!(
+        general("XftAntialias=maybe\nXftHintStyle=hintsome\nXftSubPixel=RGB"),
+        None
+    );
+    assert_eq!(rendering(BREEZE_LIGHT), None);
+    assert_eq!(rendering(""), None);
+}
+
+/// The builder lays the font rendering the reader read over the preset's,
+/// which states none.
+#[test]
+fn the_theme_renders_text_as_the_fixture_says() {
+    let snapshot = snapshot_from_kdeglobals(&parsed(FONT_RENDERING), None, None);
+    let theme = crate::preset::Theme::preset(snapshot.preset)
+        .with_system_overrides(snapshot.overrides.clone())
+        .resolve(&snapshot.context);
+    assert_eq!(
+        Some(theme.typography.rendering),
+        snapshot.overrides.text_rendering
+    );
+    let preset = crate::preset::Theme::preset(Preset::KdeBreeze).resolve(&snapshot.context);
+    assert_eq!(preset.typography.rendering, TextRendering::default());
 }
