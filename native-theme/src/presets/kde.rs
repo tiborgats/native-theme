@@ -6033,7 +6033,7 @@ fn list(
         // A table's cell: Breeze's item margins doubled and no item padding, the text 6 from the
         // cell's side, the vertical header's rows of 30 (kde-more.md K152).
         .rule(
-            table.clone(),
+            table,
             [
                 PartProp::Padding(Edges::symmetric(
                     TABLE_CELL_PADDING_VERTICAL,
