@@ -30,7 +30,8 @@
 //! only records it and queues the callback on a private serial
 //! `NSOperationQueue`, so the callback never runs on the main thread and
 //! never twice at once. The callback fires once per burst of notifications,
-//! 300ms after the last of them, should one change post more than one.
+//! 300ms after the last of them, should one change post more than one, and at
+//! the latest 2000ms after the first ([`super::burst_wait`]).
 //! There is no watcher thread: dropping the `ThemeSubscription` removes the
 //! observer.
 
@@ -117,9 +118,9 @@ pub(super) fn registrations() -> [Registration; 4] {
 /// Whether a callback is queued, and since when it waits.
 #[derive(Default)]
 struct Pending {
-    /// When the last notification not yet fired arrived; `None` while no
-    /// callback is queued.
-    last: Option<Instant>,
+    /// When the first and the last notification not yet fired arrived;
+    /// `None` while no callback is queued.
+    burst: Option<(Instant, Instant)>,
     /// Set by the guard's drop: no callback is queued or fired after it.
     closed: bool,
 }
@@ -147,7 +148,11 @@ impl Delivery {
         if pending.closed {
             return;
         }
-        if pending.last.replace(Instant::now()).is_none() {
+        let now = Instant::now();
+        let queued = pending.burst.is_some();
+        let first = pending.burst.map_or(now, |(first, _)| first);
+        pending.burst = Some((first, now));
+        if !queued {
             let delivery = Arc::clone(self);
             let block = RcBlock::new(move || delivery.run());
             // SAFETY: The block is sendable: it captures only an `Arc` of a
@@ -157,9 +162,10 @@ impl Delivery {
     }
 
     /// Wait until [`super::DEBOUNCE`] has passed since the last
-    /// notification, then fire the callback, unless the guard dropped
-    /// meanwhile. Runs on the queue. The window is T20's KDE one reused to
-    /// keep one user action one event, not a macOS value.
+    /// notification, or [`super::MAX_WAIT`] since the first
+    /// ([`super::burst_wait`]), then fire the callback, unless the guard
+    /// dropped meanwhile. Runs on the queue. The windows are values of ours,
+    /// not macOS values.
     fn run(&self) {
         {
             let Ok(mut pending) = self.pending.lock() else {
@@ -169,12 +175,12 @@ impl Delivery {
                 if pending.closed {
                     return;
                 }
-                let Some(last) = pending.last else {
+                let Some((first, last)) = pending.burst else {
                     return;
                 };
-                let wait = super::DEBOUNCE.saturating_sub(last.elapsed());
+                let wait = super::burst_wait(first.elapsed(), last.elapsed());
                 if wait.is_zero() {
-                    pending.last = None;
+                    pending.burst = None;
                     break;
                 }
                 pending = match self.wake.wait_timeout(pending, wait) {

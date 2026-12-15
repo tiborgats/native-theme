@@ -68,7 +68,9 @@ pub(crate) fn de_key_to_qualified_variant(key: &str, crate_path: &str) -> Option
 /// on `{crate_path}::detect::system().refined_linux_desktop_sync()`, the desktop
 /// native-theme's platform readers use (`XDG_CURRENT_DESKTOP`, refined by the
 /// portal or `kdeglobals` where it names none), whose cache
-/// `detect::invalidate_caches()` clears. On non-Linux, the default value is used.
+/// `detect::invalidate_caches()` clears. The first call on a desktop
+/// `XDG_CURRENT_DESKTOP` does not name can block until the portal answers, at
+/// most its 2-second deadline. On non-Linux, the default value is used.
 pub(crate) fn generate_code(
     config: &MasterConfig,
     mappings: &BTreeMap<String, ThemeMapping>,

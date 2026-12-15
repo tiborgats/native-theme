@@ -1,5 +1,7 @@
 //! The busy indicator, `spinner` (spec §5).
 
+use std::sync::Arc;
+
 use super::WidgetOrigin;
 use crate::color::Color;
 
@@ -38,6 +40,10 @@ pub struct SpinnerWidget {
     /// The side of the square the spinner stands in, in logical pixels;
     /// `None` where no source states it.
     pub room: Option<f32>,
+    /// The sizes an icon spinner's icon is drawn at, ascending, in logical
+    /// pixels ([`SpinnerWidget::icon_size`]); `None` where no source states
+    /// them.
+    pub icon_sizes: Option<Arc<[f32]>>,
     /// The period of one turn, in milliseconds; `None` where no source states
     /// it.
     pub period_ms: Option<u32>,
@@ -61,6 +67,7 @@ impl SpinnerWidget {
             min_diameter,
             stroke_width,
             room: None,
+            icon_sizes: None,
             period_ms,
         }
     }
@@ -82,5 +89,24 @@ impl SpinnerWidget {
     #[must_use]
     pub fn is_native(&self) -> bool {
         self.origin == WidgetOrigin::Native
+    }
+
+    /// The size an icon spinner of the side `size` draws its icon at,
+    /// centred: the largest of `icon_sizes` not above `size`, where `size`
+    /// is at least the first of them and below the last; `size` itself
+    /// otherwise, and where `icon_sizes` is `None` or empty.
+    #[must_use]
+    pub fn icon_size(&self, size: f32) -> f32 {
+        let Some(sizes) = self.icon_sizes.as_deref() else {
+            return size;
+        };
+        match (sizes.first(), sizes.last()) {
+            (Some(&first), Some(&last)) if size >= first && size < last => sizes
+                .iter()
+                .copied()
+                .filter(|&step| step <= size)
+                .fold(first, f32::max),
+            _ => size,
+        }
     }
 }

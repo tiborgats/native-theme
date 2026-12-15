@@ -113,8 +113,10 @@ pub enum RoleOrigin {
     Custom,
 }
 
-/// One of the four status roles.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// One of the four status roles; a message's or a badge's kind, which is
+/// information where none is given (kde-more.md K123: Kirigami's `Badge`
+/// and `InlineMessage` default to it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
     feature = "serde",
@@ -129,6 +131,7 @@ pub enum StatusKind {
     /// A success: [`ColorRoles::success`].
     Success,
     /// Information: [`ColorRoles::info`].
+    #[default]
     Information,
 }
 

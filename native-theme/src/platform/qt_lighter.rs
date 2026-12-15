@@ -44,16 +44,14 @@ fn lighter_stored(color: [u8; 4], factor: i32) -> [u16; 4] {
     let Some(factor) = u32::try_from(factor).ok().and_then(NonZeroU32::new) else {
         return [r, g, b, a];
     };
-    let hsv = to_hsv(r, g, b);
-    let value = u32::from(hsv.value);
-    let scaled = if factor < HUNDRED {
+    if factor < HUNDRED {
         // `factor ≤ 99`, so `⌊10000 / factor⌋ ≥ 101` and the saturations change nothing.
         let d = NonZeroU32::MIN.saturating_add(floor_div(10_000, factor).saturating_sub(1));
-        Hsv {
-            value: clamp16(floor_div(value.saturating_mul(100), d)),
-            ..hsv
-        }
-    } else {
+        return divided([r, g, b, a], d);
+    }
+    let hsv = to_hsv(r, g, b);
+    let value = u32::from(hsv.value);
+    let scaled = {
         let v1 = floor_div(factor.get().wrapping_mul(value), HUNDRED);
         let excess = v1.saturating_sub(u32::from(u16::MAX));
         Hsv {
@@ -63,6 +61,40 @@ fn lighter_stored(color: [u8; 4], factor: i32) -> [u16; 4] {
         }
     };
     let [r, g, b] = to_rgb(scaled);
+    [r, g, b, a]
+}
+
+/// `QColor(r, g, b, a).darker(factor)` read back as its 8-bit `red()`, `green()`, `blue()` and
+/// `alpha()`: from factor 100 the HSV value is scaled by `100 / factor`, the saturation kept; from
+/// 1 to 99 it is `lighter(10000 / factor)`; at 0 and below the colour is returned as it is. The
+/// branch from 100 is the one `qt_lighter` runs below 100, with the factor itself as the divisor,
+/// so `darker(110)`, which no factor of `lighter` reaches (`⌊10000 / 90⌋` is 111), is reached.
+pub(crate) fn qt_darker(color: [u8; 4], factor: i32) -> [u8; 4] {
+    darker_stored(color, factor).map(to_8bit)
+}
+
+/// The 16-bit channels `R', G', B', A'` Qt holds for `QColor(r, g, b, a).darker(factor)`.
+fn darker_stored(color: [u8; 4], factor: i32) -> [u16; 4] {
+    let Some(d) = u32::try_from(factor).ok().and_then(NonZeroU32::new) else {
+        return color.map(to_16bit);
+    };
+    if d < HUNDRED {
+        let lighter = i32::try_from(floor_div(10_000, d)).unwrap_or(i32::MAX);
+        return lighter_stored(color, lighter);
+    }
+    divided(color.map(to_16bit), d)
+}
+
+/// The 16-bit channels `rgba` with the HSV value scaled by `100 / d`: `⌊value · 100 / d⌋`, the
+/// hue and the saturation kept.
+fn divided(rgba: [u16; 4], d: NonZeroU32) -> [u16; 4] {
+    let [r, g, b, a] = rgba;
+    let hsv = to_hsv(r, g, b);
+    let value = u32::from(hsv.value);
+    let [r, g, b] = to_rgb(Hsv {
+        value: clamp16(floor_div(value.saturating_mul(100), d)),
+        ..hsv
+    });
     [r, g, b, a]
 }
 
@@ -189,6 +221,32 @@ mod tests {
                 "result: `{row:?}`"
             );
         }
+        Ok(())
+    }
+
+    /// `darker` from 100 is the branch `lighter` runs below 100 with the factor as the divisor:
+    /// where `⌊10000 / f⌋` is the factor (`darker(120)` = `lighter(83)`, `darker(200)` =
+    /// `lighter(50)`) both give the same on every colour of the table; `darker(110)`, which no
+    /// factor of `lighter` reaches, gives the preset's pressed check box from Breeze's Button
+    /// #fcfcfc, #e5e5e5, and its card's second shadow from white at 0.6, #e8e8e8 at 0x99.
+    #[test]
+    fn darker_runs_lighter_s_branch_with_its_own_divisor() -> TestResult {
+        let rows = rows(include_str!("../../tests/vectors/qt_lighter.tsv"))?;
+        for row in &rows {
+            let c = bytes(row.get("c")?)?;
+            assert_eq!(qt_darker(c, 120), qt_lighter(c, 83), "{row:?}");
+            assert_eq!(qt_darker(c, 200), qt_lighter(c, 50), "{row:?}");
+            assert_eq!(qt_darker(c, 50), qt_lighter(c, 200), "{row:?}");
+            assert_eq!(qt_darker(c, 0), c, "{row:?}");
+        }
+        assert_eq!(
+            qt_darker([0xfc, 0xfc, 0xfc, 0xff], 110),
+            [0xe5, 0xe5, 0xe5, 0xff]
+        );
+        assert_eq!(
+            qt_darker([0xff, 0xff, 0xff, 0x99], 110),
+            [0xe8, 0xe8, 0xe8, 0x99]
+        );
         Ok(())
     }
 

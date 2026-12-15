@@ -4,6 +4,8 @@
 
 use std::borrow::Cow;
 
+use crate::roles::StatusKind;
+
 /// Semantic icon roles for cross-platform icon resolution.
 ///
 /// Each variant represents a conceptual icon role (not a specific icon image).
@@ -12,7 +14,7 @@ use std::borrow::Cow;
 ///
 /// # Categories
 ///
-/// Variants are grouped by prefix into 7 categories:
+/// Variants are grouped by prefix into 8 categories:
 /// - **Dialog** (6): Alerts and dialog indicators
 /// - **Window** (4): Window control buttons
 /// - **Action** (14): Common user actions
@@ -20,6 +22,8 @@ use std::borrow::Cow;
 /// - **Files** (5): File and folder representations
 /// - **Status** (3): State indicators
 /// - **System** (4): System-level UI elements
+/// - **Message** (4): An inline message's icon of its status kind
+///   ([`IconRole::for_message`])
 ///
 /// # Examples
 ///
@@ -135,6 +139,16 @@ pub enum IconRole {
     Help,
     /// Lock / security
     Lock,
+
+    // Message (4)
+    /// An informational inline message
+    MessageInfo,
+    /// A warning inline message
+    MessageWarning,
+    /// An error inline message
+    MessageError,
+    /// A success inline message
+    MessageSuccess,
 }
 
 impl std::fmt::Display for IconRole {
@@ -210,6 +224,43 @@ impl IconRole {
             Self::Notification => "notification",
             Self::Help => "help",
             Self::Lock => "lock",
+            // Message (4)
+            Self::MessageInfo => "message-info",
+            Self::MessageWarning => "message-warning",
+            Self::MessageError => "message-error",
+            Self::MessageSuccess => "message-success",
+        }
+    }
+
+    /// The icon role of an inline message of `kind` (KDE spec §2.7).
+    ///
+    /// ```
+    /// use native_theme::StatusKind;
+    /// use native_theme::icons::IconRole;
+    ///
+    /// assert_eq!(IconRole::for_message(StatusKind::Warning), IconRole::MessageWarning);
+    /// ```
+    #[must_use]
+    pub const fn for_message(kind: StatusKind) -> IconRole {
+        match kind {
+            StatusKind::Error => Self::MessageError,
+            StatusKind::Warning => Self::MessageWarning,
+            StatusKind::Success => Self::MessageSuccess,
+            StatusKind::Information => Self::MessageInfo,
+        }
+    }
+
+    /// The role whose icon this role takes in an icon set that has no icon
+    /// of its own read for it: a message role the dialog role of its kind
+    /// (no icon of its own read for a message yet outside freedesktop,
+    /// backlog 4148), every other role itself.
+    const fn in_other_sets(self) -> IconRole {
+        match self {
+            Self::MessageInfo => Self::DialogInfo,
+            Self::MessageWarning => Self::DialogWarning,
+            Self::MessageError => Self::DialogError,
+            Self::MessageSuccess => Self::DialogSuccess,
+            other => other,
         }
     }
 
@@ -293,6 +344,11 @@ impl IconRole {
         Self::Notification,
         Self::Help,
         Self::Lock,
+        // Message (4)
+        Self::MessageInfo,
+        Self::MessageWarning,
+        Self::MessageError,
+        Self::MessageSuccess,
     ];
 }
 
@@ -610,11 +666,11 @@ impl IconProvider for IconRole {
 #[allow(unreachable_patterns)] // wildcard arm kept for #[non_exhaustive] forward compat
 pub fn icon_name(role: IconRole, set: IconSet) -> Option<&'static str> {
     match set {
-        IconSet::SfSymbols => sf_symbols_name(role),
-        IconSet::SegoeFluent => segoe_name(role),
+        IconSet::SfSymbols => sf_symbols_name(role.in_other_sets()),
+        IconSet::SegoeFluent => segoe_name(role.in_other_sets()),
         IconSet::Freedesktop => freedesktop_name(role),
-        IconSet::Material => material_name(role),
-        IconSet::Lucide => lucide_name(role),
+        IconSet::Material => material_name(role.in_other_sets()),
+        IconSet::Lucide => lucide_name(role.in_other_sets()),
         _ => None,
     }
 }
@@ -754,8 +810,10 @@ fn segoe_name(role: IconRole) -> Option<&'static str> {
 /// than its [`icon_name`]: the first is that name, the later ones stand in
 /// where a theme lacks it (KDE spec §2.2). `StatusBusy`: Breeze's still cog
 /// `process-working-symbolic`, then `content-loading-symbolic`, which
-/// Adwaita has; `StatusCheck`: Breeze's `dialog-ok`, then `emblem-default`.
-/// The animated `process-working` is a separate path
+/// Adwaita has; `StatusCheck`: Breeze's `dialog-ok`, then `emblem-default`;
+/// a message role: Kirigami's `emblem-*` icon of its kind, then the dialog
+/// role's name of that kind (kde-more.md K118: templates/InlineMessage.qml
+/// at kirigami v6.33.0). The animated `process-working` is a separate path
 /// (`load_freedesktop_spinner`).
 #[cfg_attr(
     not(all(target_os = "linux", feature = "system-icons")),
@@ -765,6 +823,10 @@ pub(crate) fn freedesktop_names(role: IconRole) -> Option<&'static [&'static str
     match role {
         IconRole::StatusBusy => Some(&["process-working-symbolic", "content-loading-symbolic"]),
         IconRole::StatusCheck => Some(&["dialog-ok", "emblem-default"]),
+        IconRole::MessageInfo => Some(&["emblem-information", "dialog-information"]),
+        IconRole::MessageWarning => Some(&["emblem-warning", "dialog-warning"]),
+        IconRole::MessageError => Some(&["emblem-error", "dialog-error"]),
+        IconRole::MessageSuccess => Some(&["emblem-success", "object-select-symbolic"]),
         _ => None,
     }
 }
@@ -833,6 +895,12 @@ fn freedesktop_name(role: IconRole) -> Option<&'static str> {
         IconRole::Notification => "notification-active",
         IconRole::Help => "help-browser",
         IconRole::Lock => "system-lock-screen",
+
+        // Message: the first of `freedesktop_names`, Kirigami's emblem (K118).
+        IconRole::MessageInfo => "emblem-information",
+        IconRole::MessageWarning => "emblem-warning",
+        IconRole::MessageError => "emblem-error",
+        IconRole::MessageSuccess => "emblem-success",
 
         _ => return None,
     })
@@ -916,8 +984,8 @@ fn lucide_name(role: IconRole) -> Option<&'static str> {
         // Window Controls
         IconRole::WindowClose => "x",
         IconRole::WindowMinimize => "minimize",
-        IconRole::WindowMaximize => "maximize",
-        IconRole::WindowRestore => "minimize-2",
+        IconRole::WindowMaximize => "square",
+        IconRole::WindowRestore => "copy",
 
         // Common Actions
         IconRole::ActionSave => "save",
@@ -974,8 +1042,79 @@ mod tests {
     // === IconRole tests ===
 
     #[test]
-    fn icon_role_all_has_42_variants() {
-        assert_eq!(IconRole::ALL.len(), 42);
+    fn icon_role_all_has_46_variants() {
+        assert_eq!(IconRole::ALL.len(), 46);
+    }
+
+    /// Lucide draws the maximize button as one square and the restore button
+    /// as two (backlog 5295); copying keeps its two squares too.
+    #[test]
+    fn lucide_draws_a_square_and_two_squares_for_the_window_buttons() {
+        assert_eq!(
+            icon_name(IconRole::WindowMaximize, IconSet::Lucide),
+            Some("square")
+        );
+        assert_eq!(
+            icon_name(IconRole::WindowRestore, IconSet::Lucide),
+            Some("copy")
+        );
+        assert_eq!(
+            icon_name(IconRole::ActionCopy, IconSet::Lucide),
+            Some("copy")
+        );
+    }
+
+    /// KDE spec §2.7: a message's icon is its kind's message role; from a
+    /// freedesktop theme Kirigami's emblem, then the dialog role's name of
+    /// that kind; in every other set the dialog role's icon of that kind.
+    #[test]
+    fn a_message_role_is_kirigami_s_emblem_or_the_dialog_role_s_icon() {
+        let roles = [
+            (
+                StatusKind::Information,
+                IconRole::MessageInfo,
+                IconRole::DialogInfo,
+                "emblem-information",
+            ),
+            (
+                StatusKind::Warning,
+                IconRole::MessageWarning,
+                IconRole::DialogWarning,
+                "emblem-warning",
+            ),
+            (
+                StatusKind::Error,
+                IconRole::MessageError,
+                IconRole::DialogError,
+                "emblem-error",
+            ),
+            (
+                StatusKind::Success,
+                IconRole::MessageSuccess,
+                IconRole::DialogSuccess,
+                "emblem-success",
+            ),
+        ];
+        for (kind, message, dialog, emblem) in roles {
+            assert_eq!(IconRole::for_message(kind), message);
+            assert_eq!(icon_name(message, IconSet::Freedesktop), Some(emblem));
+            assert_eq!(
+                freedesktop_names(message),
+                Some(&[emblem, icon_name(dialog, IconSet::Freedesktop).unwrap()][..])
+            );
+            for set in [
+                IconSet::SfSymbols,
+                IconSet::SegoeFluent,
+                IconSet::Material,
+                IconSet::Lucide,
+            ] {
+                assert_eq!(icon_name(message, set), icon_name(dialog, set), "{set:?}");
+            }
+            assert_eq!(
+                message.name().strip_prefix("message-"),
+                dialog.name().strip_prefix("dialog-")
+            );
+        }
     }
 
     #[test]
@@ -1055,7 +1194,11 @@ mod tests {
             | IconRole::UserAccount
             | IconRole::Notification
             | IconRole::Help
-            | IconRole::Lock => {}
+            | IconRole::Lock
+            | IconRole::MessageInfo
+            | IconRole::MessageWarning
+            | IconRole::MessageError
+            | IconRole::MessageSuccess => {}
         }
 
         // Verify each variant is in ALL:
@@ -1101,6 +1244,10 @@ mod tests {
         check(IconRole::Notification);
         check(IconRole::Help);
         check(IconRole::Lock);
+        check(IconRole::MessageInfo);
+        check(IconRole::MessageWarning);
+        check(IconRole::MessageError);
+        check(IconRole::MessageSuccess);
     }
 
     #[test]
@@ -1558,52 +1705,52 @@ mod tests {
     // Count test: verify expected Some/None count for each icon set
     #[test]
     fn icon_name_sf_symbols_expected_count() {
-        // SF Symbols: 42 - 2 None (FolderOpen, StatusBusy) = 40 Some
+        // SF Symbols: 46 - 2 None (FolderOpen, StatusBusy) = 44 Some
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::SfSymbols).is_some())
             .count();
-        assert_eq!(some_count, 40, "SF Symbols should have 40 mappings");
+        assert_eq!(some_count, 44, "SF Symbols should have 44 mappings");
     }
 
     #[test]
     fn icon_name_segoe_expected_count() {
-        // Segoe: 42 - 1 None (StatusBusy) = 41 Some
+        // Segoe: 46 - 1 None (StatusBusy) = 45 Some
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::SegoeFluent).is_some())
             .count();
-        assert_eq!(some_count, 41, "Segoe Fluent should have 41 mappings");
+        assert_eq!(some_count, 45, "Segoe Fluent should have 45 mappings");
     }
 
     #[test]
     fn icon_name_freedesktop_expected_count() {
-        // Freedesktop: all 42 roles mapped
+        // Freedesktop: all 46 roles mapped
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::Freedesktop).is_some())
             .count();
-        assert_eq!(some_count, 42, "Freedesktop should have 42 mappings");
+        assert_eq!(some_count, 46, "Freedesktop should have 46 mappings");
     }
 
     #[test]
     fn icon_name_material_expected_count() {
-        // Material: all 42 roles mapped
+        // Material: all 46 roles mapped
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::Material).is_some())
             .count();
-        assert_eq!(some_count, 42, "Material should have 42 mappings");
+        assert_eq!(some_count, 46, "Material should have 46 mappings");
     }
 
     #[test]
     fn icon_name_lucide_expected_count() {
-        // Lucide: all 42 roles mapped
+        // Lucide: all 46 roles mapped
         let some_count = IconRole::ALL
             .iter()
             .filter(|r| icon_name(**r, IconSet::Lucide).is_some())
             .count();
-        assert_eq!(some_count, 42, "Lucide should have 42 mappings");
+        assert_eq!(some_count, 46, "Lucide should have 46 mappings");
     }
 
     // === IconProvider trait tests ===
@@ -1655,9 +1802,9 @@ mod tests {
 
     #[test]
     fn icon_role_provider_all_roles() {
-        // All 42 IconRole variants implement IconProvider -- iterate and call icon_name
+        // All 46 IconRole variants implement IconProvider -- iterate and call icon_name
         for role in IconRole::ALL {
-            // All 42 roles are mapped for Material
+            // All 46 roles are mapped for Material
             let _name = IconProvider::icon_name(role, IconSet::Material);
             // Just verifying it doesn't panic
         }
@@ -1720,25 +1867,25 @@ mod tests {
         }
     }
 
-    /// Exhaustive icon_name() coverage: Material, Lucide, and Freedesktop map ALL 42,
+    /// Exhaustive icon_name() coverage: Material, Lucide, and Freedesktop map ALL 46,
     /// Segoe maps at least 41, SF Symbols maps at least 40.
     #[test]
     fn icon_name_exhaustive_all_sets() {
-        // Material: all 42
+        // Material: all 46
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Material).is_some(),
                 "Material must map {role:?} to Some"
             );
         }
-        // Lucide: all 42
+        // Lucide: all 46
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Lucide).is_some(),
                 "Lucide must map {role:?} to Some"
             );
         }
-        // Freedesktop: all 42
+        // Freedesktop: all 46
         for role in IconRole::ALL.iter().copied() {
             assert!(
                 icon_name(role, IconSet::Freedesktop).is_some(),

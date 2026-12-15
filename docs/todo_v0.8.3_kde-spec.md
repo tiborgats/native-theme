@@ -50,7 +50,9 @@ theme files (a new optional key), its line in the snapshots and in `docs/propert
   `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
 - **`spacing_scale`** scales the paddings: `header_padding`, `footer_padding`, `title_padding`, `row_padding` and
   `check_column`. It leaves a negative padding as it is, since that one stands for a line's width, and lines are not
-  scaled. No other new length is scaled.
+  scaled. Of the other new lengths the message's `icon_text_gap` is scaled, as the button's and the menu's are, and the
+  list's `icon_inset`, `icon_text_gap` and `icon_room` with the row's padding; a control's own sizes (`step_column`,
+  `tick_length_above_only`, `icon_size`, the spinner's `icon_sizes`) are not.
 
 ### 2.1 Which required numbers the theme does not state (C5)
 
@@ -193,6 +195,19 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131). As wide as the combo box wherever `combo_box.list` is stated | the same |
 | `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
 | `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
+| `MenuWidget::section` | `Option<MenuSection>`, non-exhaustive: `padding: Edges` (inside the item's width; the text and the line stand in it, the text centred), `min_height: f32`, `gap: f32` (from the text's advance to the line) | padding 6, 4, 2, 4; least height 28; gap 6 (K89, measured) | unstated: the separator's side margins, the item's vertical padding and least height, the separator's leading margin as the gap |
+| `MenuWidget::arrow_column` | `Option<[f32; 2]>`: the submenu arrow's column, its distance from the item's trailing edge and its width; the arrow centred in it | `[4, 20]` (K43) | unstated: the arrow is the row's last content |
+| `MenuWidget::label_inset` | `Option<f32>`: the label's distance from the item's leading edge in a menu none of whose items has an icon; `check_column`'s room is added to it | 16 (K41, K89: 35 with the check column) | unstated: the item's leading padding |
+| `ComboBoxWidget::edit_chevron` | an icon part with its query: an editable combo box's arrow, `HOVER` with the pointer on the arrow's column | #424447 / #dbdbdc at rest and with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed when disabled (K160, measured); pressed unstated | unstated: the field's text colour |
+| `ListWidget::icon_inset` | `Option<f32>`: a row's leading icon from the row's side, counted as the row's padding is | 6 in the default framed view: the icon at 5, a text-only row's text at 6 (K153, measured) | unstated: the icon stands at the row's padding |
+| `ListWidget::icon_text_gap` | `Option<f32>` | 7 in the default framed view (K154, measured) | unstated: the toolkit's own gap |
+| `ListWidget::icon_size` | `Option<f32>`: a row's leading icon | the small icon size, 16 (K153: the view's `iconSize`, else `PM_SmallIconSize`) | unstated: the toolkit's own |
+| `ListWidget::icon_room` | `Option<f32>`: what a leading icon adds to its row: the content is the larger of the text's line and the icon, plus this | 2 (K154: "Prevent icons from overlapping"; computed, not measured): rows of 26 with a 16 px icon, 24 without | unstated: the larger of the two alone |
+| `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | unstated: K47's colour, the header's button mix, was read and not measured | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
+| `InputWidget::step_arrow` | an icon part with its query: a number field's step button's arrow, `HOVER` and `PRESSED` with the pointer on that button, `DISABLED` in a disabled field or at the bound the button steps towards | Text mixed 15 % towards Base, #444749 / #d9dada; DecorationHover with the pointer on that button and pressed; the Disabled group's mix, #b5b6b7 / #555658, at the bound and disabled, under the pointer too; size 10, pen 1 (K46, measured; `renderSpinBoxArrow`) | unstated: the field's text colour |
+| `InputWidget::step_column` | `Option<[f32; 2]>`: the step buttons in one column at the field's trailing end, increment above decrement, each half its height: the column's distance from the field's trailing edge and its width, the arrows centred | `[2, 20]` (K161, measured: `SC_SpinBoxUp` and `SC_SpinBoxDown` 20 x 10 each) | unstated: the toolkit's own layout |
+| `SliderWidget::tick_length_above_only` | `Option<f32>`: the marks' length above (left of) the groove where the other side has none; the slider is as large as with the marks below | 8 (K130, measured: the widget's edge cuts the ninth row) | unstated: `tick_length` |
+| `SpinnerWidget::icon_sizes` | `Option<Arc<[f32]>>`, ascending, with `SpinnerWidget::icon_size(size)`: the largest not above `size` where `size` is from the first to below the last, else `size` | `[16, 22, 32, 48, 64]` (K69: `Kirigami.Icon` rounds down, units.cpp `roundedIconSize`): the room of 36 draws the icon at 32 | unstated: the spinner's size |
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | where both are stated, `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text, and above a footer its lower side is not applied (K136: "0 below where there are buttons"). Where either is unstated, one `panel.padding` goes round the whole dialog, as today |
 | `DialogWidget::area_line` | `Option<Stroke>` | 1 px, the panel's line (K136): under the header and above the footer, only while the content scrolls. Which colour set it inherits was not read; the comparison of §6 draws it and settles it | the dialog's three areas |
 | `DialogWidget::close_button` | `Option<bool>` | `Some(true)`: a flat tool button at the right of the title (K136) | a dialog that can be dismissed. `Some(false)`: none; unstated: what the toolkit's own dialog does |
@@ -210,9 +225,9 @@ The connectors take the stated durations where their toolkit lets them (each lan
 
 `TextRendering` exists and is filled by the reader (§3.3; backlog 31, 2552).
 
-The arrows of trees, spin boxes and sorted headers have no part of their own. They take `marks.arrow` too
-(K46, K47), in the colour the toolkit's widget passes; a header's arrow points up for an ascending sort on KDE,
-which `ListWidget::ascending_arrow_up: Option<bool>` says. A sheet takes the card's shadows (K15) and a toast
+Every arrow takes `marks.arrow`. A spin box's arrows are `input.step_arrow` (K46) and a sorted header's
+`list.sort_arrow` (K47); a tree's arrow has no part of its own and takes the colour the toolkit's widget passes. A
+header's arrow points up for an ascending sort on KDE, which `ListWidget::ascending_arrow_up: Option<bool>` says. A sheet takes the card's shadows (K15) and a toast
 the popover's (its own, K17, is a little stronger).
 
 Not taken, each with a line that says so in `docs/value-findings.toml` (§5): a modal drawer's edge shadow (K16),
@@ -220,9 +235,11 @@ which no widget we theme draws; what Qt Quick's menu, tooltip and scroll bar do 
 (K9, K10, K48, K81); how far a notch of the wheel scrolls and how it glides (K77 to K79), which segment
 takes the focus first (K35) and which separators a menu leaves out (K90), behaviour and no look; what KWin does to a
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
-first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132); the line
+first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132) and of an
+unframed item view (K150); a row's text inset that gives way where the text lacks room (K151), which no field
+holds; the sorted header's arrow colour (K47), read and not measured, so `list.sort_arrow` stays unstated; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
-where the toolkits put an ellipsis. K16, K77 to K79 and K126's fade go to the backlog as wishes.
+where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
 
@@ -233,13 +250,13 @@ draws none, and its README names the parts an application reads for its own.
 | new widget of `ResolvedTheme` | parts | KDE |
 |---|---|---|
 | `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`), `title_padding: Option<Edges>`. `container.padding` is the content's distance from the line. With a title, the title stands `title_padding.top` below the line's inner edge and, by `title_align`, `title_padding.left` or `.right` from its sides (`Center`: centred between the two), and the content starts `title_padding.bottom` below the title, in place of `container.padding.top`; without a title `container.padding` applies on all four sides. It is the dialog's rule (`header_padding`: where both are stated, `panel.padding` is the content's alone) | K112 to K114: `title_padding` top 5, sides 1, bottom 10; `container.padding` 7 |
-| `message` | `container`, `label`, `icon`, each asked with a `StatusKind`, a new enum (`Error`, `Warning`, `Success`, `Information`) | K117, K118: the status colour as line, its 20 % tint as fill, normal text |
-| `tag` | `container`, `label`, with states | K122 |
+| `message` | `container`, `label`, `icon`, each asked with a `StatusKind`, a new enum (`Error`, `Warning`, `Success`, `Information`); `icon_text_gap: Option<f32>` between icon and text. The icon is the role `IconRole::for_message(kind)`, one of four new roles (`MessageInfo`, `MessageWarning`, `MessageError`, `MessageSuccess`) | K117, K118: the status colour as line, its 20 % tint as fill, normal text; padding 4 above and below and 8 at the sides (Kirigami's 4, and the 4 it leaves before the icon and after the text); the icon 22 px in its own colours, `emblem-information`, `emblem-warning`, `emblem-error`, `emblem-success`, 8 from the text |
+| `tag` | `container`, `label`, with states | K122; pressed wins over checked, and checked over hovered (`DefaultChipBackground.qml`) |
 | `badge` | `container`, `label`, with a `StatusKind` | K123 |
-| `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126 |
+| `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126; the bar at least 100 wide and 32 high (`KUrlNavigator`: its height is fixed at its editable path box's size hint, Breeze's 20 + 2 x 6) |
 
 They are built as the other widgets are, with an origin, patches and theme file keys. A preset that does not fill one
-yet leaves every part unstated, and the connector then draws what it draws today. A label for a key (`Kbd`) has no
+yet leaves every part unstated, and the connector then draws what it draws today; its `origin` is `Native` there, as for every widget a preset has not built, and says nothing about the platform until the preset fills it (backlog 4148). From a freedesktop icon theme the four message roles load `emblem-information`, `emblem-warning`, `emblem-error` and `emblem-success`, then the dialog role's name of that kind; in every other icon set they are the dialog role's icon of that kind until that set's platform is read (backlog 4148). A label for a key (`Kbd`) has no
 KDE counterpart (K124): the toolkit's stays. Date, time and colour pickers get no widget: they are made of parts the
 model has, put together as K133 says.
 
@@ -277,7 +294,14 @@ on the fill. `slider.tick` is K129 and K130: the state `CHECKED` is a passed
 mark, and the room to the groove is the part's margin, written for marks below a horizontal groove (right of a vertical
 one), the side facing the groove first: `margin.top` 1 and `margin.bottom` 0 (vertical: `margin.left` 1, `margin.right`
 0), the one free row Breeze leaves (its 2 px count from the groove's last row; measured). A connector mirrors the margin
-for marks on the other side. `tick_length` is the painted length, 9 (measured); a checked box under the pointer K111, the menu separator's margins K86
+for marks on the other side, where both sides have marks 9 long on each. With marks above (left of) the groove alone,
+Breeze lays the handle's space and the groove 1 px nearer them and leaves the far row empty, so the widget's edge cuts
+the marks to 8 (K130's measured row: in 23 rows the groove at 9 to 14, the marks at 0 to 7, row 22 empty); no field
+names the marks' side, so that shift is the connector's to make, and `tick_length_above_only` states the 8.
+`tick_length` is the painted length, 9 (measured).
+The handle's space is `slider.thumb`'s 18 px with a margin of 1 on every side, `Slider_ControlThickness` 20 (U50; K130's
+measured row), so a slider is 20 across, 23 with marks on one side and 26 with both, and its end marks stand 10 inside
+it; a checked box under the pointer K111, the menu separator's margins K86
 and K87. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
@@ -290,18 +314,31 @@ function gets its source (C7, checks 2 and 3).
 | KDE R1, R3 to R9, D11, D30, D39, B2, B3, B9, B16 | their rows |
 | the segmented control, K21 to K24 and K32 | the Window set |
 | arrows K43, K44; stripes K56; the sidebar's line S2; the card's second shadow K14 | their rows' formulas |
+| the pressed check box and radio button, which no row names | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp) |
 
 Each is computed by the same function the preset uses for Breeze's own colours. The reader has to read more
 for it: `[Colors:Button] DecorationHover` (D39), `[Colors:Header][Inactive]` (R1, B17), `[Colors:Window]
-BackgroundAlternate` (K21), the amounts of `[ColorEffects:Disabled]` (R3, R5), and `kwinrc`, which is also
-watched (R9). Two tests: Breeze through the reader gives exactly the preset; and under a second scheme, in which
+BackgroundAlternate` (K21), `[Colors:Window] DecorationFocus` and `DecorationHover` (K24, K32; the tag's hovered
+line, K122), the amounts of `[ColorEffects:Disabled]` (R3, R5), and from `kwinrc`, which is also watched,
+`[org.kde.kdecoration2]` `BorderSizeAuto` and `BorderSize` as written (R9). A key the file lacks is unstated. For
+the two `kwinrc` keys the builder takes Breeze's own defaults, true and `Normal` (`Helper::shouldDrawToolsArea`),
+and under R9's rule only the tools area's fill becomes the window's: its line stays (`Style::drawWidgetPrimitive`).
+The new settings are public fields of `OsColors` and `SystemOverrides`; `OsColors::new` keeps its arguments, and a
+field added after 0.8.2 is set on the value. Two tests: Breeze through the reader gives exactly the preset; and under a second scheme, in which
 every colour differs from Breeze's, none of these values is Breeze's.
 
 **A background window under a scheme that recolours it** (backlog 604): where
 `[ColorEffects:Inactive]` is enabled the reader keeps its three effects (intensity, colour,
 contrast, each with its amount), and a theme resolved with `window_active: false` applies them to every
 colour set before anything is derived from it, in the order KColorScheme applies them. Where the
-group is off, as in Breeze's own schemes, nothing changes. The arithmetic is the one the disabled
+group is off, as in Breeze's own schemes, nothing changes. The inactive title bar takes the effects too: KWin
+reads it as the Header set in the inactive state, and KColorScheme applies them to a set read from its
+`[Inactive]` subgroup as well (kwin decorationpalette.cpp at v6.8.4, kcolorscheme.cpp at v6.33.0). A palette's values
+pass through the effects as every other colour of the window does, and no derivation replaces a value the palette
+states: its `border`, which states the five lines Breeze would mix from the window's colours (the window's, the tab's,
+the tooltip's and both title bars' frames), is one colour taken through the effects as a decoration of the Window set,
+against the palette's window colour, not those mixes made again from the dimmed colours (decided 2026-12-15, review of
+N9). The arithmetic is the one the disabled
 effects use already; no code is taken from KColorScheme (its licence).
 
 ### 3.3 Other reader and detection errors
@@ -311,19 +348,54 @@ By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 529
 
 - **1090:** where the font string has a style name and the feature `system-fonts` finds a face of the family with
   exactly that name, the reader reports that face's weight, style and width; else the string's, as today (K100, K101).
+  The name is the one Qt gets from fontconfig, its first `FC_STYLE`: on the Microsoft platform's records first, the
+  WWS subfamily, else the typographic subfamily, else the subfamily, in English first; a variable font's named
+  instance counts as a face, with its own name, weight and width. The family is one of the names Qt registers the
+  face under from fontconfig's `FC_FAMILY` list (the WWS family, else the typographic family, else the family, in
+  the same order, each name once, with its language): the first family with the first style; each further family
+  `FC_FAMILY[k]` in the first one's language whose `FC_STYLE[k]` (else the first style) differs from the first
+  style, with that style, as a face of its own (Noto Sans Light: "Noto Sans Light" with "Regular"); each other
+  further family, as another name of the first with the first style (fcfreetype.c at fontconfig 2.17.1,
+  qfontconfigdatabase.cpp `populateFromPattern` at qtbase v6.11.0).
 - **L151:** the other scheme's colours are read from the day's and the night's global theme only where
   `AutomaticLookAndFeel` is on, with the user's accent laid in (K102 to K104). With it off the two keys say what would
-  be used, not what the user chose, and the other scheme stays Breeze's.
+  be used, not what the user chose, and the other scheme stays Breeze's. The other global theme's icon theme goes
+  with its colours (1671).
 - **L232:** closed for Breeze, which has no XPM (K137). An icon theme that has some gets them reported as not found,
   as today; the README says so.
+- **1100:** `detect` does not read `GTK_THEME`. The variable changes what GTK draws in a GTK program; libadwaita's
+  style manager goes on reporting the portal's scheme, and so do the reader and `detect`.
+- **1145:** a burst of changes is reported 300 ms after its last message and at the latest 2000 ms after its first,
+  on Linux, macOS and Windows. Both are values of ours: no platform states one.
+- **1180:** `refined_linux_desktop_sync` asks the portal as a system read does, bounded by the same deadline and
+  cached, so `Preset::detect` gives one answer before and after a read. Clearing the desktop clears what was detected
+  from it.
+- **1671:** on KDE the user's icon theme holds in both schemes. Where `AutomaticLookAndFeel` is on and the other
+  global theme names an icon theme, the other scheme has that one (K103).
+- **1922:** an icon theme's sizes, index and files come from one copy, found in the order the lookup searches: the
+  data dirs, the data home, `~/.icons` (freedesktop-icons 0.4.0).
 
  One rule decides dark or light
-everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. Backlog 5727 is a unit
-of its own, as it holds several unlike things.
+everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. On KDE its answer is final,
+light where `kdeglobals` holds no window colour; on another desktop `kdeglobals` is asked after gsettings and answers
+only where it holds the key. Backlog 5727 holds three unlike things. (a) Item views: a table's cells and a row's
+icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30, K152;
+`ListWidget::icon_inset` 6 and `icon_text_gap` 7, the default framed view's, K153, K154, measured; the icon's size 16
+and the 2 px it adds to its row, `icon_size` and `icon_room`, K153, K154); an unframed view's first row one pixel more
+(K150) and the text inset that gives way for a long text (K151) are not taken, as K132's pixel and K126's fade are not. (b) An explicit accent: Breeze's own scheme files have no
+`TintFactor` and no `TitlebarIsAccentColored` (K159), so nothing is tinted there; for a user's scheme that has one,
+the reader carries the scheme file's colours and the two keys (`SystemOverrides::kde_scheme_files`), and the builder
+lays the accent over them as Plasma's `applyScheme` does (K155 to K158). It is built with L151. (c) A palette: the
+Button set is `surface_bg` with `foreground`, and the alternate backgrounds of the View and the Window set are the
+set's background mixed 4 % towards `foreground`, the share Breeze's own alternates have (3.6 to 5.9 %, measured on
+BreezeLight.colors and BreezeDark.colors at breeze v6.8.4); a rule of the mapping, no platform's.
 
-**Font rendering** (backlog 31): KDE writes the user's choice to `kdeglobals` `[General]`
-(`XftAntialias`, `XftHintStyle`, `XftSubPixel`) and hands it to fontconfig. The reader fills
-`typography.rendering` from these keys; a missing key is `None`. What a toolkit can obey is in its
+**Font rendering** (backlog 31): on every Apply of its Fonts page KDE writes to `kdeglobals` `[General]`
+what the page shows (`XftAntialias`, `XftHintStyle`, `XftSubPixel`), and X11 programs get exactly these values.
+The reader fills `typography.rendering` from these keys as written; a missing key is `None`. `XftSubPixel=none`
+and `XftHintStyle=hintnone` are also what the page shows and writes where no fontconfig file, the system's or
+the user's, sets the value; a native Wayland program then draws by fontconfig's own defaults, which the reader
+does not read (fontsaasettings.cpp, kxftconfig.cpp at plasma-workspace v6.8.4). What a toolkit can obey is in its
 lane's document.
 
 ### 3.4 Icons in the user's colours (backlog 493)
