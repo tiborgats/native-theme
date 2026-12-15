@@ -5745,8 +5745,9 @@ fn button(
         // (breezehelper.cpp:688-691, :710-712), as the toolbar's hovered button.
         .rules(
             [flat(WidgetState::HOVER), flat(WidgetState::FOCUS_VISIBLE)],
-            // `button.body` in a flat button: platform-facts.md (§2.3), kde.md D43: the frame pen
-            // in Highlight (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+            // `button.body` in a flat button: platform-facts.md (§2.13), `button_hover_border_color`:
+            // the frame pen in Highlight (breezehelper.cpp `Helper::renderButtonFrame` at breeze
+            // v6.8.4)
             [
                 fill(TOOLBAR_BUTTON_HOVER_BACKGROUND),
                 outline(layout, c.selection_background),
@@ -5768,16 +5769,17 @@ fn button(
         // (:710-712); as the toolbar's checked button.
         .rule(
             flat(WidgetState::CHECKED),
-            // `button.body` in a flat button: platform-facts.md (§2.3): checked, the plain button
-            // pen (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+            // `button.body` in a flat button: platform-facts.md (§2.13), `button_checked_background`
+            // and `button_checked_border_color`: checked, the plain button pen
+            // (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.toolbar_button_checked),
                 outline(layout, c.button_frame),
             ],
         )
-        // `button.body` in a flat button: platform-facts.md (§2.3), kde.md D43: checked under the
-        // pointer or the focus, the pen in Highlight (breezehelper.cpp `Helper::renderButtonFrame`
-        // at breeze v6.8.4)
+        // `button.body` in a flat button: platform-facts.md (§2.13), `button_hover_border_color`:
+        // checked under the pointer or the focus, the pen in Highlight (breezehelper.cpp
+        // `Helper::renderButtonFrame` at breeze v6.8.4)
         .rules(
             [
                 flat(WidgetState::CHECKED | WidgetState::HOVER),
@@ -5790,8 +5792,9 @@ fn button(
         // button pressed takes it, as Breeze tests `down` (:679-680) before `checked` (:681-684).
         .rule(
             flat(WidgetState::PRESSED),
-            // `button.body` in a flat button: platform-facts.md (§2.3), kde.md D43: pressed, the
-            // pen in Highlight (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+            // `button.body` in a flat button: platform-facts.md (§2.13), `button_hover_border_color`
+            // and `button_active_background`: pressed, the pen in Highlight (breezehelper.cpp
+            // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.toolbar_button_pressed),
                 outline(layout, c.selection_background),
@@ -5907,9 +5910,10 @@ fn indicator(
     motion: Motion,
 ) -> RuleBuilder<PartStyle, PartProp> {
     RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
-        // `checkbox.indicator` and `radio.indicator`: platform-facts.md (§2.5), kde.md U27: the
-        // Button set's face in a 1 px frame of Button mixed with ButtonText (breezehelper.cpp
-        // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4)
+        // `checkbox.indicator` and `radio.indicator`: platform-facts.md (§2.5),
+        // `unchecked_border_color`, kde.md U27: the Button set's face in a 1 px frame of
+        // `separatorColor`, Window mixed with WindowText (breezehelper.cpp `renderCheckBox`,
+        // `renderRadioButton` at breeze v6.8.4)
         .base([
             fill(c.button_background),
             outline(layout, c.checkbox_frame),
