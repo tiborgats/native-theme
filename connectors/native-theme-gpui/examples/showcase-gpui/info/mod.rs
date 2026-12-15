@@ -260,11 +260,6 @@ impl WidgetInfo {
         self.variant = Some(variant.into());
         self
     }
-    /// The widget is the element `id` of docs/showcase-elements.toml.
-    pub fn listed(mut self, id: &'static str) -> Self {
-        self.listed = Some(id);
-        self
-    }
     pub fn color(mut self, claim: ColorClaim) -> Self {
         self.colors.push(claim);
         self
@@ -805,6 +800,15 @@ pub fn stated(color: native_theme::Color) -> Hsla {
 pub fn px_text(v: f32) -> String {
     let s = format!("{v:.2}");
     s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// An icon's colour where a rule states it for the queried state, as
+/// [`icon_color_of`] reads it; `None` where none does and the colour at
+/// rest stays.
+pub fn state_icon_color_of(icon: &native_theme::IconStyle) -> Option<Hsla> {
+    icon.from_state
+        .contains(native_theme::IconStated::COLOR)
+        .then(|| stated(icon.color))
 }
 
 /// An icon's colour of the installed 0.8.0 theme as gpui paints it

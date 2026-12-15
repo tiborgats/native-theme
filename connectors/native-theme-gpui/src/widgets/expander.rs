@@ -15,7 +15,9 @@ use gpui_base::{
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _};
 use native_theme::{ArrowSide, IconStated, IconStyle, MarkShape, TextStyle, WidgetState};
 
-use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
+use super::{
+    FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds, part_bounds_above,
+};
 use crate::{Mapped, hsla};
 
 /// A title row's side padding where `expander.header(NONE)` states no
@@ -37,11 +39,11 @@ const BODY_BOTTOM: Rems = rems(0.5);
 /// A title's size where `expander.header_label(NONE)` gives no font gpui
 /// can letter it in: the item's `text_size` at the default Size
 /// (accordion.rs, `RenderOnce for AccordionItem`).
-pub const TITLE_SIZE: Rems = rems(0.875);
+pub const EXPANDER_TITLE_SIZE: Rems = rems(0.875);
 /// An expander frame's line width where `expander.container(NONE)` states
 /// no stroke: the bordered `Accordion`'s `border_1` (accordion.rs,
 /// `RenderOnce for Accordion`).
-pub const LINE_WIDTH: Pixels = px(1.);
+pub const EXPANDER_LINE_WIDTH: Pixels = px(1.);
 
 /// What an [`Expander`] draws, each value read at its home, `None` where
 /// the theme states none; the expander then takes gpui-component's
@@ -53,7 +55,8 @@ pub struct ExpanderLook {
     /// `expander.container(NONE).stroke.color`; else gpui-component's
     /// `border`.
     pub line: Option<Hsla>,
-    /// `expander.container(NONE).stroke.width`; else [`LINE_WIDTH`].
+    /// `expander.container(NONE).stroke.width`; else
+    /// [`EXPANDER_LINE_WIDTH`].
     pub line_width: Option<f32>,
     /// `expander.container(NONE).corners`; else gpui-component's
     /// `radius_lg`.
@@ -70,7 +73,7 @@ pub struct ExpanderLook {
     pub shadows: Option<Vec<gpui::BoxShadow>>,
     /// `expander.header_label(NONE)`, the title's font where it gives one
     /// gpui can letter it in; else gpui-component's `font_medium` at
-    /// [`TITLE_SIZE`].
+    /// [`EXPANDER_TITLE_SIZE`].
     pub font: TextStyle,
     /// `expander.header_label(NONE).color`; else gpui-component's:
     /// `foreground` on an open item's title row, none on a closed one's.
@@ -137,17 +140,23 @@ impl ExpanderLook {
         let arrow = e.arrow(WidgetState::NONE);
         let hovered = e.arrow(WidgetState::HOVER);
         Ok(Self {
-            line: crate::stroke_color_of(&container),
+            line: stated(
+                crate::stroke_color_of(&container),
+                "expander.container(NONE).stroke.color",
+            ),
             line_width: crate::stroke_width_of(&container),
             radius: crate::radius_of(&container),
             fill: crate::fill_of(&container, "expander.container(NONE).fill")?,
             shadows: crate::shadows_of(&container),
-            text: crate::text_color_of(&font),
-            arrow: icon_color(&arrow),
-            arrow_hovered: hovered
-                .from_state
-                .contains(IconStated::COLOR)
-                .then(|| hsla(hovered.color)),
+            text: crate::text_color(&font, "expander.header_label(NONE).color").ok(),
+            arrow: stated(icon_color(&arrow), "expander.arrow(NONE).color"),
+            arrow_hovered: stated(
+                hovered
+                    .from_state
+                    .contains(IconStated::COLOR)
+                    .then(|| hsla(hovered.color)),
+                "expander.arrow(HOVER).color",
+            ),
             arrow_size: arrow
                 .stated
                 .contains(IconStated::SIZE)
@@ -171,6 +180,12 @@ impl ExpanderLook {
             font,
         })
     }
+}
+
+/// `value`, read at the theme's `home`: the expander draws upstream's own
+/// where it is unstated, so an unstated home is no error.
+fn stated<T>(value: Option<T>, home: &'static str) -> Option<T> {
+    crate::stated(value, home).ok()
 }
 
 /// An icon's colour, where stated.
@@ -386,7 +401,7 @@ impl RenderOnce for Expander {
         );
         let rtl = LayoutDirection::global(cx).is_rtl();
         let line = look.line.unwrap_or(border);
-        let line_width = look.line_width.map_or(LINE_WIDTH, px);
+        let line_width = look.line_width.map_or(EXPANDER_LINE_WIDTH, px);
         let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
         let leading = look.arrow_side == Some(ArrowSide::Leading);
         let framed = look.frame_enabled != Some(false);
@@ -454,7 +469,7 @@ impl RenderOnce for Expander {
                     .children(observed(&parts, Part::ExpanderArrow(ix)));
                 let title = match &font {
                     Some(font) => font.text(),
-                    None => div().font_medium().text_size(TITLE_SIZE),
+                    None => div().font_medium().text_size(EXPANDER_TITLE_SIZE),
                 }
                 .relative()
                 .child(item.title)
@@ -547,19 +562,29 @@ impl RenderOnce for Expander {
                     .flex_col()
                     .w_full()
                     .when_some(spaced.filter(|_| open), |item, gap| item.gap(gap));
+                let parted = shared_frame && ix < last;
                 let item = div()
                     .w_full()
                     .relative()
                     .when_some(upstream_fill, |item, fill| item.bg(fill))
                     .when(shared_frame, |item| {
-                        item.when(ix < last, |item| {
-                            item.border_b(line_width).border_color(line)
-                        })
-                        .when(ix == 0, |item| item.rounded_t(radius))
-                        .when(ix == last, |item| item.rounded_b(radius))
+                        item.when(parted, |item| item.border_b(line_width).border_color(line))
+                            .when(ix == 0, |item| item.rounded_t(radius))
+                            .when(ix == last, |item| item.rounded_b(radius))
                     })
                     .child(base)
-                    .children(observed(&parts, Part::ExpanderItem(ix)));
+                    .children(parts.as_ref().map(|observer| {
+                        // The item's box reaches to the outer edge of the
+                        // line it draws: upstream's round its own frame,
+                        // or the one under it in the shared frame.
+                        let side = if own_frames && look.line.is_none() {
+                            line_width
+                        } else {
+                            px(0.)
+                        };
+                        let bottom = if parted { line_width } else { side };
+                        part_bounds_above(Part::ExpanderItem(ix), observer, side, bottom)
+                    }));
                 if own_frames {
                     framed_by(
                         &container,

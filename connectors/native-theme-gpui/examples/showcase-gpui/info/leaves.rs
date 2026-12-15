@@ -1697,101 +1697,101 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         &["colors.window.foreground_muted"],
         "gpui: the colour of the hint and the how lines (inspector.rs)",
     ),
-    // --- expander: demo::native_expander ----------------------------------------
+    // --- expander: native-theme-gpui widgets::Expander -------------------------
     (
         "",
         &["expander.arrow(NONE).color"],
-        "gpui: expander.arrow(NONE).color, the arrow Icon's colour; upstream's muted_foreground where unstated (demo::native_expander, ExpanderLook)",
+        "gpui: expander.arrow(NONE).color, the arrow's colour; upstream's muted_foreground where unstated (widgets::Expander, ExpanderLook)",
     ),
     (
         "",
         &["expander.arrow_gap"],
-        "gpui: expander.arrow_gap, the header's gap between arrow and title (demo::native_expander)",
+        "gpui: expander.arrow_gap, the header's gap between arrow and title (widgets::Expander)",
     ),
     (
         "",
         &["expander.arrow(NONE).size"],
-        "gpui: expander.arrow(NONE).size, the arrow Icon's size; upstream's xsmall where unstated (demo::native_expander, ExpanderLook)",
+        "gpui: expander.arrow(NONE).size, the arrow's size; upstream's xsmall where unstated (widgets::Expander, ExpanderLook)",
     ),
     (
         "",
         &["expander.arrow_side"],
-        "gpui: expander.arrow_side, the arrow before or after the title (demo::native_expander)",
+        "gpui: expander.arrow_side, the arrow before or after the title (widgets::Expander)",
     ),
     (
         "",
         &["expander.container(NONE).stroke.color"],
-        "gpui: expander.container(NONE).stroke.color, the frame and the line between items, where framed; upstream's border where unstated (demo::native_expander, ExpanderLook)",
+        "gpui: expander.container(NONE).stroke.color, the frame and the line between items, where framed; upstream's border where unstated (widgets::Expander, ExpanderLook)",
     ),
     (
         "",
         &["expander.container(NONE).corners"],
-        "gpui: expander.container(NONE).corners, the frame's corner radius, where framed; upstream's radius_lg where unstated (demo::native_expander, ExpanderLook)",
+        "gpui: expander.container(NONE).corners, the frame's corner radius, where framed; upstream's radius_lg where unstated (widgets::Expander, ExpanderLook)",
     ),
     (
         "",
         &["expander.container(NONE).stroke.width"],
-        "gpui: expander.container(NONE).stroke.width, the frame's and the item line's width, where framed; upstream's border_1 where unstated (demo::native_expander, ExpanderLook)",
+        "gpui: expander.container(NONE).stroke.width, the frame's and the item line's width, where framed; upstream's border_1 where unstated (widgets::Expander, ExpanderLook)",
     ),
     (
         "",
         &["expander.container(NONE).fill"],
-        "gpui: expander.container(NONE).fill, the frame's fill, where framed; each item upstream's accordion where unstated (demo::native_expander, ExpanderLook)",
+        "gpui: expander.container(NONE).fill, the frame's fill, where framed; each item upstream's accordion where unstated (widgets::Expander, ExpanderLook)",
     ),
     (
         "",
         &["expander.container(NONE).shadows"],
-        "gpui: expander.container(NONE).shadows, every layer as a BoxShadow of the frame, where framed; none where unstated, as upstream's Accordion casts none (demo::native_expander, demo::drawn_shadows)",
+        "gpui: expander.container(NONE).shadows, every layer as the frame's PartFrame draws it, where framed; none where unstated, as upstream's Accordion casts none (widgets::Expander, PartFrame)",
     ),
     (
         "",
         &["expander.header(NONE).padding.top"],
-        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's py_2 where not (demo::native_expander)",
+        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's py_2 where not (widgets::Expander)",
     ),
     (
         "",
         &["expander.header(NONE).padding.right"],
-        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's px_3 where not (demo::native_expander)",
+        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's px_3 where not (widgets::Expander)",
     ),
     (
         "",
         &["expander.header(NONE).padding.bottom"],
-        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's py_2 where not (demo::native_expander)",
+        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's py_2 where not (widgets::Expander)",
     ),
     (
         "",
         &["expander.header(NONE).padding.left"],
-        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's px_3 where not (demo::native_expander)",
+        "gpui: expander.header(NONE)'s padding side, pads the header where stated; upstream's px_3 where not (widgets::Expander)",
     ),
     (
         "",
         &["expander.content_indent"],
-        "gpui: expander.content_indent, the body's left padding (demo::native_expander)",
+        "gpui: expander.content_indent, the body's indent from the leading edge (widgets::Expander)",
     ),
     (
         "",
         &["expander.header_label(NONE)"],
-        "gpui: expander.header_label(NONE), the title's family, size, weight and style (demo::native_expander, demo::text_in)",
+        "gpui: expander.header_label(NONE), the title's family, size, weight and style (widgets::Expander, LabelFont)",
     ),
     (
         "",
         &["expander.header_label(NONE).color"],
-        "gpui: expander.header_label(NONE).color, the header's text colour; upstream's foreground on an open title where unstated (demo::native_expander, ExpanderLook)",
+        "gpui: expander.header_label(NONE).color, the header's text colour; upstream's foreground on an open title where unstated (widgets::Expander, ExpanderLook)",
     ),
     (
         "",
         &["expander.frame_enabled"],
-        "gpui: expander.frame_enabled, frames the items and parts them unless false (demo::native_expander)",
+        "gpui: expander.frame_enabled, frames the items and parts them unless false (widgets::Expander)",
     ),
     (
         "",
         &["expander.header(NONE).min_size[1]"],
-        "gpui: expander.header(NONE).min_size[1], each header's height where stated (demo::native_expander)",
+        "gpui: expander.header(NONE).min_size[1], each header's least height, growing with its text (widgets::Expander)",
     ),
     (
         "",
         &["expander.header(HOVER).fill"],
-        "gpui: expander.header(HOVER).fill, the header's fill under the pointer where a rule states it for HOVER (demo::native_expander)",
+        "gpui: expander.header(HOVER).fill, the header's fill under the pointer where a rule states it for HOVER (widgets::Expander, PartFrame::answering)",
     ),
     // --- input: the Basic page's fields ----------------------------------------
     (

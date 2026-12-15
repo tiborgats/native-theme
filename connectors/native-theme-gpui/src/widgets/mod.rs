@@ -1007,6 +1007,8 @@ pub use wheel::WheelChain;
 // The expander (0.8.3 spec, the gpui part, G10).
 mod expander;
 
-pub use expander::{Expander, ExpanderItem, ExpanderLook};
+pub use expander::{
+    EXPANDER_LINE_WIDTH, EXPANDER_TITLE_SIZE, Expander, ExpanderItem, ExpanderLook,
+};
 
 into_element!(Expander);

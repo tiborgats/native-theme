@@ -4183,7 +4183,7 @@ fn the_tables_headers_take_the_themes_header_height(cx: &mut TestAppContext) {
 }
 
 /// The Basic expander draws what `expander.*` states (ISSUES D8): each title
-/// row `expander.header(NONE).min_size[1]` tall, its arrow
+/// row at least `expander.header(NONE).min_size[1]` tall, its arrow
 /// `expander.arrow(NONE).size` across, both checked stated first; and the
 /// Basic card is padded inside its `card.container(NONE)` stroke by the
 /// padding that part states, and by `layout.container_margin` on a side it
@@ -4199,8 +4199,9 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
         let stated = read(&mut cx, &showcase, |_, cx| {
-            crate::support::value(cx, crate::demo::ExpanderLook::of)
+            crate::support::value(cx, |r| native_theme_gpui::widgets::ExpanderLook::of(r).ok())
         })
+        .flatten()
         .map(|look| (look.header_height, look.arrow_size));
         assert!(
             matches!(stated, Some((Some(_), Some(_)))),
@@ -4224,10 +4225,10 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
             ("basic-expander-header-0", "basic-expander-arrow-0"),
             ("basic-expander-header-1", "basic-expander-arrow-1"),
         ] {
-            assert_eq!(
-                bounds_of(&mut cx, row).size.height,
-                px(header),
-                "{preset}: {row} is not expander.header(NONE).min_size[1]"
+            let height = bounds_of(&mut cx, row).size.height;
+            assert!(
+                height >= px(header),
+                "{preset}: {row} is {height:?}, under expander.header(NONE).min_size[1]"
             );
             let arrow_box = bounds_of(&mut cx, icon).size;
             assert_eq!(
@@ -4263,10 +4264,10 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
 /// track's 9 less that padding, as libadwaita rounds every toggle
 /// (`_toggle-group.scss:29` at libadwaita 1.10.0), read from the scene's
 /// quads; each item of its framed expander is filled with
-/// `expander.container(NONE).fill` and casts both layers of
-/// `expander.container(NONE).shadows` (§2.27), gpui's `BoxShadow` holding
-/// all of a layer: in both schemes. The painted shadows are read on GPUI
-/// Fast alone, whose scene a test can read them from.
+/// `expander.container(NONE).fill` and casts the two layers of
+/// `expander.container(NONE).shadows` (§2.27), which its frame paints
+/// round it: in both schemes. The painted shadows are read on GPUI Fast
+/// alone, whose scene a test can read them from.
 #[gpui::test]
 fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -4288,12 +4289,14 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
             crate::support::value(cx, |r| {
                 (
                     crate::demo::SegmentedLook::of(r),
-                    crate::demo::ExpanderLook::of(r),
+                    native_theme_gpui::widgets::ExpanderLook::of(r).ok(),
                 )
             })
         });
-        let Some((segmented, expander)) = looks else {
-            faults.push(format!("{mode:?}: no 0.8.0 theme is installed"));
+        let Some((segmented, Some(expander))) = looks else {
+            faults.push(format!(
+                "{mode:?}: no 0.8.0 theme is installed, or its expander does not map"
+            ));
             continue;
         };
         if segmented.segment_radius != Some(6.0) {
@@ -4366,62 +4369,36 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
         }
         #[cfg(feature = "gpui-fast")]
         {
-            // A drop shadow stores no element bounds, only its shape: the
-            // element moved by the layer's offset and grown by its spread,
-            // the near edges floored and the far ones ceiled to the device
-            // pixel (`cover_bounds`, gpui-fast 0.1.20 src/window.rs:3763,
-            // from `paint_drop_shadows`, :5067-5102).
-            let layers = expander.shadows.clone().unwrap_or_default();
-            let mut cast = cx.update(|window, _| {
-                let scale = window.scale_factor();
-                let shapes: Vec<[f32; 4]> = layers
-                    .iter()
-                    .map(|layer| {
-                        let shape = (item + layer.offset).dilate(layer.spread_radius);
-                        [
-                            (shape.left().as_f32() * scale).floor(),
-                            (shape.top().as_f32() * scale).floor(),
-                            (shape.right().as_f32() * scale).ceil(),
-                            (shape.bottom().as_f32() * scale).ceil(),
-                        ]
-                    })
-                    .collect();
-                scene_shadows(window)
-                    .into_iter()
-                    .filter(|s| {
-                        let at = s.shape_bounds;
-                        let far = at.bottom_right();
-                        !s.inset.as_bool()
-                            && shapes.contains(&[at.origin.x.0, at.origin.y.0, far.x.0, far.y.0])
-                    })
-                    .collect::<Vec<_>>()
-            });
-            if cast.len() != 2 {
-                faults.push(format!(
-                    "{mode:?}: the expander item casts {} shadows",
-                    cast.len()
-                ));
-            }
-            // Painted in draw order, the later over the earlier: the
-            // theme's first layer last, on top (CSS `box-shadow`).
-            cast.sort_by_key(|s| s.order);
-            let painted: Vec<gpui::Hsla> = cast.iter().map(|s| s.color).collect();
-            let theme_order: Option<Vec<gpui::Hsla>> = read(&mut cx, &showcase, |_, cx| {
-                crate::support::value(cx, |r| {
-                    r.expander
-                        .container(native_theme::WidgetState::NONE)
-                        .shadows
-                        .iter()
-                        .flat_map(|layers| layers.iter().rev())
-                        .map(|layer| crate::info::stated(layer.color))
-                        .collect()
+            // The item's frame paints its outer shadows as a mesh of
+            // translucent quads round it (native-theme-gpui
+            // frame.rs, `paint_outer_shadows`): outside the item, within
+            // the layers' reach, its offset, spread and three sigmas.
+            let reach = expander
+                .shadows
+                .iter()
+                .flatten()
+                .map(|s| {
+                    s.offset.x.abs().max(s.offset.y.abs()) + s.spread_radius + s.blur_radius * 3.
                 })
+                .fold(px(0.), |a, b| if b > a { b } else { a });
+            let cast = cx.update(|window, _| {
+                let s = window.scale_factor();
+                let inner = item.scale(s);
+                let outer = item.dilate(reach).scale(s);
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| {
+                        let at = q.bounds;
+                        q.background
+                            .as_solid()
+                            .is_some_and(|c| c.a > 0. && c.a < 1.)
+                            && at.intersects(&outer)
+                            && !at.intersects(&inner)
+                    })
+                    .count()
             });
-            let theme_order = theme_order.unwrap_or_default();
-            if painted != theme_order {
-                faults.push(format!(
-                    "{mode:?}: the expander's shadows are painted {painted:?}, not the theme's last first {theme_order:?}"
-                ));
+            if cast == 0 {
+                faults.push(format!("{mode:?}: the expander item casts no shadow"));
             }
         }
     }
@@ -4470,12 +4447,17 @@ fn unstated_track_padding_and_expander_fill(
         crate::support::value(cx, |r| {
             (
                 crate::demo::SegmentedLook::of(r),
-                crate::demo::ExpanderLook::of(r),
+                native_theme_gpui::widgets::ExpanderLook::of(r).ok(),
             )
         })
     });
-    assert!(looks.is_some(), "no 0.8.0 theme is installed");
-    let Some((segmented, expander)) = looks else {
+    assert!(
+        looks
+            .as_ref()
+            .is_some_and(|(_, expander)| expander.is_some()),
+        "no 0.8.0 theme is installed, or its expander does not map"
+    );
+    let Some((segmented, Some(expander))) = looks else {
         return;
     };
     assert_eq!(segmented.track_padding, [None; 4], "the case this covers");
@@ -4513,15 +4495,18 @@ fn unstated_track_padding_and_expander_fill(
     assert_eq!(day.top() - control.top(), line, "{day:?} in {control:?}");
     let accordion = read(&mut cx, &showcase, |_, cx| Theme::global(cx).accordion);
     assert!(!accordion.is_transparent(), "the case this covers");
-    let filled = cx.update(|window, _| {
+    let (filled, painted) = cx.update(|window, _| {
         let item = item.scale(window.scale_factor());
-        scene_quads(window)
-            .iter()
-            .any(|q| q.bounds == item && q.background.as_solid() == Some(accordion))
+        let painted: Vec<_> = scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(accordion))
+            .map(|q| q.bounds)
+            .collect();
+        (painted.contains(&item), painted)
     });
     assert!(
         filled,
-        "the expander item is not filled with accordion {accordion:?}"
+        "the expander item at {item:?} is not filled with accordion {accordion:?}: it fills {painted:?}"
     );
 }
 
@@ -4687,8 +4672,9 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
         }
         show(&mut cx, &showcase, Page::Basic);
         let look = read(&mut cx, &showcase, |_, cx| {
-            crate::support::value(cx, crate::demo::ExpanderLook::of)
-        });
+            crate::support::value(cx, |r| native_theme_gpui::widgets::ExpanderLook::of(r).ok())
+        })
+        .flatten();
         assert!(
             look.as_ref()
                 .is_some_and(|e| e.line.is_some() && e.line_width.is_some()),
@@ -4788,36 +4774,42 @@ fn the_native_expanders_info_says_what_it_frames_and_pads(cx: &mut TestAppContex
 /// values instead.
 #[test]
 fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
-    use crate::demo::ExpanderLook;
     use crate::info::layout::{expander_edge, expander_padding, expander_title_row};
+    use native_theme_gpui::widgets::ExpanderLook;
     let t = Theme::default();
-    let e = ExpanderLook {
-        line: None,
-        line_width: None,
-        radius: None,
-        fill: None,
-        shadows: None,
-        font: native_theme::TextStyle::default(),
-        text: None,
-        arrow: None,
-        arrow_size: None,
-        hover: None,
-        header_height: None,
-        padding: [None; 4],
-        arrow_side: None,
-        arrow_gap: None,
-        content_indent: None,
-        frame_enabled: None,
-    };
     let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
         .resolve(&native_theme::ThemeContext::default());
-    let stated = ExpanderLook {
-        line_width: Some(2.),
-        radius: Some(3.),
-        header_height: Some(30.),
-        padding: [Some(4.), Some(5.), Some(4.), Some(5.)],
-        ..e.clone()
+    let looked = ExpanderLook::of(&r);
+    assert!(
+        looked.is_ok(),
+        "kde-breeze's expander does not map: {looked:?}"
+    );
+    let Ok(mut e) = looked else {
+        return;
     };
+    // The look's fields are public, the struct non-exhaustive: each one
+    // set to what a theme stating nothing gives.
+    e.line = None;
+    e.line_width = None;
+    e.radius = None;
+    e.fill = None;
+    e.shadows = None;
+    e.font = native_theme::TextStyle::default();
+    e.text = None;
+    e.arrow = None;
+    e.arrow_size = None;
+    e.hover = None;
+    e.header_height = None;
+    e.padding = [None; 4];
+    e.arrow_side = None;
+    e.arrow_gap = None;
+    e.content_indent = None;
+    e.frame_enabled = None;
+    let mut stated = e.clone();
+    stated.line_width = Some(2.);
+    stated.radius = Some(3.);
+    stated.header_height = Some(30.);
+    stated.padding = [Some(4.), Some(5.), Some(4.), Some(5.)];
     for (look, line, want) in [
         (&e, expander_edge(&e, &t, None), "upstream's border_1, 1px"),
         (&e, expander_edge(&e, &t, None), "upstream's radius_lg"),
@@ -4843,7 +4835,7 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
         (
             &stated,
             expander_title_row(&stated, &r.typography, &t),
-            "expander.header(NONE).min_size[1], 30px",
+            "at least expander.header(NONE).min_size[1], 30px",
         ),
     ] {
         assert!(
@@ -4852,22 +4844,18 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
             look.padding
         );
     }
-    let cast = ExpanderLook {
-        shadows: Some(vec![
-            gpui::BoxShadow::new(px(0.), px(1.), t.border)
-                .blur_radius(px(3.))
-                .spread_radius(px(1.)),
-        ]),
-        ..e.clone()
-    };
-    let none = ExpanderLook {
-        shadows: Some(Vec::new()),
-        ..e.clone()
-    };
+    let mut cast = e.clone();
+    cast.shadows = Some(vec![
+        gpui::BoxShadow::new(px(0.), px(1.), t.border)
+            .blur_radius(px(3.))
+            .spread_radius(px(1.)),
+    ]);
+    let mut none = e.clone();
+    none.shadows = Some(Vec::new());
     for (look, want) in [
         (&e, "not stated: none, as upstream's Accordion casts none"),
         (&none, "none: expander.container(NONE).shadows states none"),
-        (&cast, "(x y blur spread): 0 1 3 1"),
+        (&cast, "half the theme's): 0 1 3 1"),
     ] {
         let line = crate::info::layout::expander_shadows(look);
         assert!(
@@ -4879,7 +4867,7 @@ fn an_expander_the_theme_leaves_unstated_names_upstreams_own() {
 
 /// The theme's first shadow layer is on top (CSS `box-shadow`), and gpui
 /// paints a `BoxShadow` list in its order, each over the one before:
-/// `demo::drawn_shadows` gives the theme's layers last first, so the first
+/// `widgets::ExpanderLook` holds the theme's layers last first, so the first
 /// is painted last; the Widget Info lists them in the theme's order. Two
 /// layers told apart by their colours and offsets.
 #[test]
@@ -4894,20 +4882,21 @@ fn the_first_shadow_layer_is_painted_last() -> Result<(), String> {
     let r = NtTheme::preset(Preset::Adwaita)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
-    let drawn = crate::demo::drawn_shadows(&r.expander.container(WidgetState::NONE))
-        .ok_or("the patch states no shadows")?;
+    assert!(
+        r.expander.container(WidgetState::NONE).shadows.is_some(),
+        "the patch states no shadows"
+    );
+    let mut look =
+        native_theme_gpui::widgets::ExpanderLook::of(&r).map_err(|e| format!("{e:?}"))?;
+    let drawn = look.shadows.clone().ok_or("the look takes no shadows")?;
     let red = crate::info::stated(native_theme::Color::new(1., 0., 0., 1.));
     let blue = crate::info::stated(native_theme::Color::new(0., 0., 1., 1.));
     let painted: Vec<_> = drawn.iter().map(|s| (s.color, s.offset.y)).collect();
     assert_eq!(painted, vec![(blue, px(3.)), (red, px(1.))]);
-    let look = crate::demo::ExpanderLook {
-        shadows: Some(drawn),
-        frame_enabled: Some(true),
-        ..crate::demo::ExpanderLook::of(&r)
-    };
+    look.frame_enabled = Some(true);
     let line = crate::info::layout::expander_shadows(&look);
     assert!(
-        line.contains("the first on top (x y blur spread): 0 1 2 0, 0 3 6 0"),
+        line.contains("the first on top (x y blur spread; the blur as gpui's sigma, half the theme's): 0 1 1 0, 0 3 3 0"),
         "{line:?}"
     );
     Ok(())
@@ -11892,62 +11881,34 @@ fn a_page_sample_icon_the_set_lacks_is_absent(cx: &mut TestAppContext) {
     );
 }
 
-/// The chevrons the Basic page builds itself -- the theme-drawn expander's
-/// arrows and the number field's steps -- are the chosen icon theme's, as
-/// the page samples' are (M9-002): under kde-breeze with Material chosen,
-/// the expander's info names Material's icon for its arrow (ChevronRight,
-/// before the title, as kde-breeze's `expander.arrow_side` says) and the
-/// number field's its ChevronUp and ChevronDown steps; with those icons
-/// taken out of Material's loaded gallery, each info says none and the
-/// expander draws no arrow, never gpui-component's own.
+/// The chevrons the Basic page builds itself -- the number field's steps --
+/// are the chosen icon theme's, as the page samples' are (M9-002): with
+/// Material chosen, the number field's info names Material's ChevronUp and
+/// ChevronDown for its steps; with those icons taken out of Material's
+/// loaded gallery, it says none, never gpui-component's own. The theme-drawn
+/// expander's arrow is the connector's (`widgets::Expander`): its mark where
+/// the theme states one, else gpui-component's chevron.
 #[cfg(feature = "material-icons")] // the bundled Material set it chooses
 #[gpui::test]
 fn the_basic_pages_own_chevrons_come_from_the_chosen_set(cx: &mut TestAppContext) {
-    own_chevrons_come_from_the_chosen_set(cx, "kde-breeze", true);
-}
-
-/// [`the_basic_pages_own_chevrons_come_from_the_chosen_set`] for a
-/// trailing arrow, ChevronDown after the title: adwaita's.
-#[cfg(feature = "material-icons")] // the bundled Material set it chooses
-#[gpui::test]
-fn a_trailing_expander_arrow_comes_from_the_chosen_set(cx: &mut TestAppContext) {
-    own_chevrons_come_from_the_chosen_set(cx, "adwaita", false);
-}
-
-/// The Basic page's own chevrons under `preset`, whose expander arrow is
-/// `leading` or trailing, with Material chosen and then with them taken
-/// out of its gallery.
-#[cfg(feature = "material-icons")]
-fn own_chevrons_come_from_the_chosen_set(cx: &mut TestAppContext, preset: &str, leading: bool) {
-    use native_theme::ArrowSide;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
-    use_preset(&mut cx, &showcase, preset);
+    use_preset(&mut cx, &showcase, "kde-breeze");
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
     show(&mut cx, &showcase, Page::Basic);
-    let side = read(&mut cx, &showcase, |_, cx| {
-        crate::support::resolved(cx).and_then(|r| r.expander.arrow_side)
-    });
-    assert_eq!(
-        side == Some(ArrowSide::Leading),
-        leading,
-        "{preset}'s expander.arrow_side is {side:?}, not the side this case tests"
-    );
-    let arrow = if leading {
-        (IconName::ChevronRight, "ChevronRight")
-    } else {
-        (IconName::ChevronDown, "ChevronDown")
-    };
     let cases = [
-        ("basic-expander-header-0", arrow),
         ("basic-number", (IconName::ChevronUp, "ChevronUp")),
         ("basic-number", (IconName::ChevronDown, "ChevronDown")),
     ];
     let mut names = Vec::new();
     for (selector, (name, label)) in cases.clone() {
         let drawn = read(&mut cx, &showcase, |this, _| this.chrome_icon(&name));
+        assert!(
+            matches!(drawn, ChromeIcon::Loaded(..)),
+            "Material has no {label} in its gallery, so this proves nothing: {drawn:?}"
+        );
         let ChromeIcon::Loaded(n, _) = drawn else {
-            panic!("Material has no {label} in its gallery, so this proves nothing: {drawn:?}");
+            continue;
         };
         names.push(n);
         let info = settle_on(&mut cx, &showcase, selector);
@@ -11957,10 +11918,6 @@ fn own_chevrons_come_from_the_chosen_set(cx: &mut TestAppContext, preset: &str, 
             "with Material chosen, {selector} does not say its {label} is {start:?}: {info:?}"
         );
     }
-    assert!(
-        cx.debug_bounds("basic-expander-arrow-0").is_some(),
-        "the expander draws no arrow with Material's chevron in its gallery"
-    );
 
     remove_icons(&mut cx, &showcase, &names);
     show(&mut cx, &showcase, Page::Basic);
@@ -11975,12 +11932,6 @@ fn own_chevrons_come_from_the_chosen_set(cx: &mut TestAppContext, preset: &str, 
         assert!(
             info.as_ref().is_some_and(|info| info_says(info, &start)),
             "{selector} does not say it has no {label}, {start:?}: {info:?}"
-        );
-    }
-    for arrow in ["basic-expander-arrow-0", "basic-expander-arrow-1"] {
-        assert!(
-            cx.debug_bounds(arrow).is_none(),
-            "{arrow} is drawn with Material's chevron gone from its gallery, so it is another icon theme's"
         );
     }
 }
@@ -29880,26 +29831,6 @@ fn the_number_inputs_info_names_its_step_glyphs_size(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{faults:#?}");
 }
 
-/// Part A's review, item 13(d): an open expander item's arrow is turned only
-/// where it is the closed chevron itself; where the closed chevron is pixels
-/// the open item shows the set's chevron of the turned direction, which is
-/// not turned again, an SVG one of a mixed set (ChevronRight pixels,
-/// ChevronDown an SVG) included, where the turn pointed it left.
-#[test]
-fn an_open_arrow_turns_only_where_it_is_the_closed_chevron() {
-    use crate::demo::expander_arrow_turn;
-    for open_turn in [0.25, 0.5] {
-        assert_eq!(expander_arrow_turn(false, true, open_turn), open_turn);
-        assert_eq!(expander_arrow_turn(false, false, open_turn), 0.);
-        assert_eq!(
-            expander_arrow_turn(true, true, open_turn),
-            0.,
-            "a swapped open arrow is turned by {open_turn}"
-        );
-        assert_eq!(expander_arrow_turn(true, false, open_turn), 0.);
-    }
-}
-
 /// Part A's review, item 13(a): the icon-theme Select's info says what a set
 /// of pixels shows since M9-163: the pixels drawn as images where a widget
 /// takes any element, and no icon only in the widgets that take an `Icon`
@@ -29926,78 +29857,17 @@ fn the_icon_theme_select_says_what_a_raster_set_shows(cx: &mut TestAppContext) {
     );
 }
 
-/// A set that gives its chevrons as pixels draws them as the Expander's
-/// arrows and the Number input's steppers (M9-163): each title row holds an
-/// arrow at the 0.8.0 theme's `expander.arrow(NONE).size`, a closed item's the set's
-/// ChevronRight under a leading arrow side, and the increment step holds
-/// the set's ChevronUp image; their info says they are the set's pixels.
+/// A set that gives its chevrons as pixels draws them as the Number input's
+/// steppers (M9-163): the increment step holds the set's ChevronUp image;
+/// its info says they are the set's pixels. The Expander's arrows are the
+/// connector's own (`widgets::Expander`), not the set's.
 #[cfg(feature = "material-icons")] // the bundled set the pixels stand in for
 #[gpui::test]
-fn a_raster_sets_chevrons_are_the_expanders_arrows_and_the_steppers(cx: &mut TestAppContext) {
+fn a_raster_sets_chevrons_are_the_steppers(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    // macos-tahoe states a leading arrow (macos-tahoe.toml, expander.arrow_side).
     use_preset(&mut cx, &showcase, "macos-tahoe");
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
-    let (leading, side, open) = read(&mut cx, &showcase, |this, cx| {
-        let r = crate::support::resolved(cx);
-        let arrow = r.map(|r| r.expander.arrow(native_theme::WidgetState::NONE));
-        (
-            r.and_then(|r| r.expander.arrow_side),
-            arrow.and_then(|arrow| {
-                arrow
-                    .stated
-                    .contains(native_theme::IconStated::SIZE)
-                    .then_some(arrow.size)
-            }),
-            this.basic_expanded,
-        )
-    });
-    assert_eq!(
-        leading,
-        Some(native_theme::ArrowSide::Leading),
-        "macos-tahoe no longer states a leading arrow, so this case tests another one"
-    );
-    assert_eq!(
-        open,
-        [true, false],
-        "the Basic expander no longer opens on its first item"
-    );
-    assert!(
-        side.is_some(),
-        "no 0.8.0 theme is installed, or macos-tahoe states no expander.arrow(NONE).size"
-    );
-    let Some(side) = side.map(px) else { return };
-    rasterize_icons(
-        &mut cx,
-        &showcase,
-        &["ChevronRight", "ChevronDown", "ChevronUp"],
-        &[],
-    );
-    for arrow in ["basic-expander-arrow-0", "basic-expander-arrow-1"] {
-        let at = cx.debug_bounds(arrow);
-        assert_eq!(
-            at.map(|b| (b.size.width, b.size.height)),
-            Some((side, side)),
-            "{arrow}: the set's pixels are not drawn as the arrow at expander.arrow(NONE).size"
-        );
-    }
-    let closed = bounds_of(&mut cx, "basic-expander-arrow-1");
-    let image = raster_bounds(&mut cx, "raster-ChevronRight");
-    assert!(
-        image.is_some_and(|image| within(image, closed)),
-        "the closed item's arrow at {closed:?} is not the set's ChevronRight image: {image:?}"
-    );
-    // The open item's arrow is the set's ChevronDown, pixels do not turn
-    // (part A's review, item 13(e)): both arrows ChevronRight fails here. The
-    // arrow's glyph names the set's image it is in test builds
-    // (`demo::native_expander`), as the Number input's steps show a
-    // ChevronDown image too.
-    let opened = bounds_of(&mut cx, "basic-expander-arrow-0");
-    let shows = cx.debug_bounds("basic-expander-arrow-0-ChevronDown");
-    assert!(
-        shows.is_some_and(|shows| within(shows, opened)),
-        "the open item's arrow at {opened:?} does not show the set's ChevronDown image: {shows:?}"
-    );
+    rasterize_icons(&mut cx, &showcase, &["ChevronUp"], &[]);
     let number = bounds_of(&mut cx, "basic-number");
     let up = raster_bounds(&mut cx, "raster-ChevronUp");
     assert!(

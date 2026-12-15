@@ -246,6 +246,19 @@ const PARTS: &[ControlParts] = &[
         ],
     ),
     (
+        "basic-expander",
+        &[
+            (Part::ExpanderItem(0), "basic.expander.details"),
+            (Part::ExpanderHeader(0), "basic.expander.details.header"),
+            (Part::ExpanderArrow(0), "basic.expander.details.arrow"),
+            (Part::ExpanderTitle(0), "basic.expander.details.title"),
+            (Part::ExpanderItem(1), "basic.expander.more"),
+            (Part::ExpanderHeader(1), "basic.expander.more.header"),
+            (Part::ExpanderArrow(1), "basic.expander.more.arrow"),
+            (Part::ExpanderTitle(1), "basic.expander.more.title"),
+        ],
+    ),
+    (
         "chrome-page-tabs",
         &[
             (Part::Tab(0), "chrome.page_tabs.basic"),
@@ -338,7 +351,6 @@ pub fn named_ids() -> Vec<&'static str> {
         ids.push(segment);
         ids.extend(divider);
     }
-    ids.extend(EXPANDER_ITEMS.iter().flatten());
     ids
 }
 
@@ -425,31 +437,6 @@ const LIST_ROW_TEXTS: [&str; 3] = [
 pub fn list_row_text(prefix: &str, ix: usize) -> Option<&'static str> {
     (prefix == "basic-list-row")
         .then(|| LIST_ROW_TEXTS.get(ix).copied())
-        .flatten()
-}
-
-/// The elements of the list an item of the Basic page's expander is, by
-/// its index: the item, its header row, its arrow and its title.
-const EXPANDER_ITEMS: [[&str; 4]; 2] = [
-    [
-        "basic.expander.details",
-        "basic.expander.details.header",
-        "basic.expander.details.arrow",
-        "basic.expander.details.title",
-    ],
-    [
-        "basic.expander.more",
-        "basic.expander.more.header",
-        "basic.expander.more.arrow",
-        "basic.expander.more.title",
-    ],
-];
-
-/// The elements of the list the item `ix` of the expander `id` is, as
-/// (item, header, arrow, title), where it is one.
-pub fn expander_item(id: &str, ix: usize) -> Option<[&'static str; 4]> {
-    (id == "basic-expander")
-        .then(|| EXPANDER_ITEMS.get(ix).copied())
         .flatten()
 }
 

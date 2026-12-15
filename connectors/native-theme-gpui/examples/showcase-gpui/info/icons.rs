@@ -126,7 +126,7 @@ pub fn widget_icon_row(t: &Theme) -> WidgetInfo {
             "a mask's colour",
             "foreground",
             t.foreground,
-            "gpui-component/theme/mod.rs, ThemeColor::foreground",
+            "gpui-component/root.rs:994",
         ))
         .config(
             "set",
@@ -134,7 +134,7 @@ pub fn widget_icon_row(t: &Theme) -> WidgetInfo {
         )
         .config(
             "colours",
-            "a freedesktop icon's current-color-scheme style sheet in colors.window.foreground, colors.window.background, colors.selection.background, colors.selection.foreground, colors.accent.fill, colors.success.standalone, colors.warning.standalone and colors.error.standalone (native-theme icons.rs, IconColors::from_theme), where the icon theme follows the colour scheme",
+            "a freedesktop icon's current-color-scheme style sheet in colors.window.foreground, colors.window.background, colors.selection.background, colors.selection.foreground, colors.accent.fill, colors.success.standalone, colors.warning.standalone and colors.error.standalone (native-theme/icons.rs, IconColors::from_theme), where the icon theme follows the colour scheme",
         )
         .instance(
             "lookup",
