@@ -7,6 +7,7 @@ use native_theme::{DialogButtonOrder, WidgetState};
 use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
 use native_theme_showcase_support::{cli, rows, status};
 
@@ -342,24 +343,10 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                     let key = menu.to_lowercase();
                     let title = demo::lined(ui, *menu, egui::TextStyle::Button);
                     // The title of the open menu is the bar's current item, drawn in the bar's
-                    // open look — `menu_bar.item(OPEN).fill` (else `menu_bar.item(HOVER).fill`)
-                    // under `menu_bar.item_label(OPEN).color` where the theme states them
-                    // (`menu_bar_modifier`), the menu cell's hover look otherwise — whether or
-                    // not the pointer is over it, as a desktop menu bar marks the item whose menu
-                    // is open; egui's `MenuButton` has no open state of its own
-                    // (`egui-0.37.0/src/containers/menu.rs:430`). Known from the pass before: the
-                    // popup is keyed by the title's response
-                    // (`egui/src/containers/popup.rs:653-655`).
-                    let flag = egui::Id::unique(("menu title open", key.as_str()));
-                    let opened = ui.ctx().data(|d| d.get_temp::<bool>(flag)).unwrap_or(false);
-                    let resting = ui.visuals().widgets.clone();
-                    if opened {
-                        let w = &mut ui.visuals_mut().widgets;
-                        (w.inactive, w.hovered, w.active) = (w.open, w.open, w.open);
-                    }
-                    let menu_button =
-                        egui::containers::menu::MenuButton::from_button(egui::Button::new(title));
-                    let (title_response, _) = menu_button.ui(ui, |ui| {
+                    // open look, `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)`, whether
+                    // or not the pointer is over it, as a desktop menu bar marks the item whose
+                    // menu is open: the widgets crate's `BarTitle`.
+                    let (title_response, _) = menu::BarTitle::new(title).show(ui, |ui| {
                         // The popup's frame, built from the menu's modifier before the body's
                         // cell style replaces it (`egui-0.37.0/src/containers/popup.rs:650-651`).
                         let (margin, stroke) =
@@ -376,35 +363,30 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                             match item {
                                 None => {
                                     let r = open.add(registry, ui, "Separator · menu", |ui| {
-                                        ui.separator()
+                                        menu::separator(ui)
                                     });
                                     if let Some(id) = id {
                                         // The element is the line, not the room around it.
-                                        let width =
-                                            ui.visuals().widgets.noninteractive.bg_stroke.width;
                                         registry.name(id, &r);
-                                        registry.place(ui, id, separator_line(&r, width));
+                                        registry.place(ui, id, menu_separator_line(ui, &r));
                                     }
                                 }
                                 Some(action) => {
-                                    // Label and shortcut each one line box tall, as the menu
-                                    // bar's titles are.
-                                    let lined =
-                                        |text: &str| demo::lined(ui, text, egui::TextStyle::Button);
-                                    let mut button = egui::Button::new(lined(action.label()));
-                                    let shortcut = action
-                                        .shortcut()
-                                        .map(|s| lined(&shortcut_text(ui.ctx(), &s)));
+                                    // The label one line box tall, as the menu bar's titles are.
+                                    let label =
+                                        demo::lined(ui, action.label(), egui::TextStyle::Button);
+                                    let mut item = menu::Item::new(label);
+                                    let shortcut =
+                                        action.shortcut().map(|s| shortcut_text(ui.ctx(), &s));
                                     if let Some(shortcut) = &shortcut {
-                                        button = button.shortcut_text(shortcut.clone());
+                                        item = item.shortcut(shortcut.clone());
                                     }
-                                    let r =
-                                        open.add(registry, ui, "Menu item", |ui| ui.add(button));
+                                    let r = open.add(registry, ui, "Menu item", |ui| ui.add(item));
                                     if let Some(id) = id {
                                         registry.tag(id, &r);
                                         if let Some(shortcut) = &shortcut {
-                                            // egui lays the shortcut out flush right in the
-                                            // button's padding, in the button's font.
+                                            // The item lays the shortcut out flush right in its
+                                            // right padding, in the button's font.
                                             let size = egui::WidgetText::from(shortcut.clone())
                                                 .into_galley(
                                                     ui,
@@ -415,10 +397,10 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                                                     ),
                                                 )
                                                 .size();
-                                            let pad = ui.spacing().button_padding;
+                                            let pad = menu_item_right_padding(ui);
                                             let rect = egui::Rect::from_min_size(
                                                 egui::pos2(
-                                                    r.rect.right() - pad.x - size.x,
+                                                    r.rect.right() - pad - size.x,
                                                     r.rect.center().y - 0.5 * size.y,
                                                 ),
                                                 size,
@@ -449,7 +431,6 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                             registry.place(ui, "chrome.menu.theme", rect);
                         }
                     });
-                    ui.visuals_mut().widgets = resting;
                     menu_seam.record(registry, &title_response, "Menu button");
                     registry.tag(&format!("chrome.menu_bar.{key}"), &title_response);
                     let popup = egui::Popup::default_response_id(&title_response);
@@ -459,11 +440,6 @@ fn menu_bar(app: &mut App, ui: &mut egui::Ui) -> egui::Response {
                     if open_menu.as_deref() == Some(key.as_str()) {
                         egui::Popup::open_id(ui.ctx(), popup);
                         *open_menu = None;
-                    }
-                    let open_now = egui::Popup::is_id_open(ui.ctx(), popup);
-                    if open_now != opened {
-                        ui.ctx().data_mut(|d| d.insert_temp(flag, open_now));
-                        ui.ctx().request_repaint();
                     }
                 }
             })
@@ -1317,6 +1293,43 @@ pub(crate) fn separator_line(separator: &egui::Response, width: f32) -> egui::Re
         separator.rect.center(),
         egui::vec2(separator.rect.width(), width),
     )
+}
+
+/// The right padding of a menu item the widgets crate draws (`menu::Item`):
+/// `menu.item(NONE).padding.right` where the theme states it, else the scope's
+/// `spacing.button_padding.x`.
+fn menu_item_right_padding(ui: &egui::Ui) -> f32 {
+    let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
+    let [_, right, _, _] = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(ui.ctx()))
+        .map(|r| native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE)))
+        .unwrap_or_default();
+    right.unwrap_or(ui.spacing().button_padding.x)
+}
+
+/// The line of a menu's separator the widgets crate draws (`menu::separator`): the
+/// separator's room less `menu.separator(NONE)`'s margin, as high as its `min_size[1]`, where
+/// the theme states them; else egui's own line in the room's middle ([`separator_line`]).
+fn menu_separator_line(ui: &egui::Ui, separator: &egui::Response) -> egui::Rect {
+    let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
+    let part = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(ui.ctx()))
+        .map(|r| r.menu.separator(WidgetState::NONE));
+    match part {
+        Some(part) if matches!(part.min_size, [_, Some(_)]) => {
+            let (m, room) = (&part.margin, separator.rect);
+            egui::Rect::from_min_max(
+                egui::pos2(room.left() + m.left, room.top() + m.top),
+                egui::pos2(room.right() - m.right, room.bottom() - m.bottom),
+            )
+        }
+        _ => separator_line(
+            separator,
+            ui.visuals().widgets.noninteractive.bg_stroke.width,
+        ),
+    }
 }
 
 /// A key binding as the menus and tooltips print it: the modifiers' names and the key's

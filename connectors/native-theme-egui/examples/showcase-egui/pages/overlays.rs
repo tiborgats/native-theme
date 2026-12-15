@@ -7,8 +7,9 @@ use egui::containers::menu::SubMenuButton;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
-use native_theme_egui::{Role, RoleVariant, Surface};
+use native_theme_egui::{NativeThemeResponseExt as _, Role, RoleVariant, Surface};
 use native_theme_egui::{dialog_button_order, window_title_bar_font, window_title_bar_text_color};
+use native_theme_egui_widgets::menu;
 
 use super::{DemoState, button_min_size, caption, inner_extent};
 use crate::app::OldAtlas;
@@ -249,7 +250,7 @@ pub(crate) fn show(
         let menu = (Role::Menu, normal);
         demo::context_menu(reg, ui, &target, menu, "context menu (open)", |ui, reg| {
             demo::scoped(reg, ui, Role::Menu, normal, "context menu item", |ui| {
-                ui.button("Copy")
+                ui.add(menu::Item::new("Copy"))
             });
             demo::scoped(
                 reg,
@@ -257,7 +258,7 @@ pub(crate) fn show(
                 Role::Menu,
                 RoleVariant::Disabled,
                 "context menu item (disabled)",
-                |ui| ui.add_enabled(false, egui::Button::new("Paste")),
+                |ui| ui.add(menu::Item::new("Paste").enabled(false)),
             );
         });
     });
@@ -296,6 +297,21 @@ pub(crate) fn show(
             ui.button("on_hover_text")
                 .on_hover_text("Response::on_hover_text: egui's own tooltip frame")
         });
+        // The connector's tooltip: the same frame and style as the one beside it, at the
+        // theme's times (`timings.tooltip_*`, which egui's own does not keep).
+        demo::scoped(
+            reg,
+            ui,
+            Role::Button,
+            normal,
+            "native tooltip owner",
+            |ui| {
+                ui.add(Button::new("on_native_hover_text").min_size(min))
+                    .on_native_hover_text(
+                        "on_native_hover_text: the tooltip surface, at the theme's times",
+                    )
+            },
+        );
     });
 
     caption(reg, ui, "Area (the base style)");
@@ -321,6 +337,7 @@ pub(crate) fn show(
     caption(reg, ui, "Menus in a page MenuBar (Role::Menu)");
     let icon_size = menu_icon_size(r);
     let (set, icon_theme) = chosen;
+    let (menu_checked, menu_choice) = (&mut state.menu_checked, &mut state.menu_choice);
     demo::menu_bar(
         reg,
         ui,
@@ -332,7 +349,7 @@ pub(crate) fn show(
                 let r = ui.menu_button("Page menu", |ui| {
                     let open = demo::styled(reg, ui, Role::Menu, normal, "page menu (open)");
                     demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
-                        ui.button("An item")
+                        ui.add(menu::Item::new("An item").shortcut("Ctrl+I"))
                     });
                     demo::scoped(
                         reg,
@@ -340,10 +357,54 @@ pub(crate) fn show(
                         Role::Menu,
                         RoleVariant::Disabled,
                         "menu item (disabled)",
-                        |ui| ui.add_enabled(false, egui::Button::new("A disabled item")),
+                        |ui| ui.add(menu::Item::new("A disabled item").enabled(false)),
                     );
-                    let (sub, _) = SubMenuButton::new("A submenu").ui(ui, |ui| {
+                    demo::scoped(reg, ui, Role::Menu, normal, "menu section", |ui| {
+                        menu::section(ui, "A section")
+                    });
+                    let on = *menu_checked;
+                    let r =
+                        demo::scoped(reg, ui, Role::Menu, normal, "menu item (checkable)", |ui| {
+                            ui.add(menu::Item::new("A checkable item").checked(on))
+                        });
+                    if r.clicked() {
+                        *menu_checked = !on;
+                    }
+                    for (index, label) in ["A chosen item", "Another choice"].iter().enumerate() {
+                        let pick = *menu_choice == index;
+                        let r =
+                            demo::scoped(reg, ui, Role::Menu, normal, "menu item (choice)", |ui| {
+                                ui.add(menu::Item::new(*label).chosen(pick))
+                            });
+                        if r.clicked() {
+                            *menu_choice = index;
+                        }
+                    }
+                    demo::scoped(
+                        reg,
+                        ui,
+                        Role::Menu,
+                        normal,
+                        "menu separator",
+                        menu::separator,
+                    );
+                    let (sub, _) = menu::SubMenu::new("A submenu").show(ui, |ui| {
                         demo::styled(reg, ui, Role::Menu, normal, "submenu (open)");
+                        demo::scoped(reg, ui, Role::Menu, normal, "submenu item", |ui| {
+                            ui.add(menu::Item::new("A submenu item"))
+                        });
+                    });
+                    open.record(reg, &sub, "SubMenu");
+                    reg.note_last(
+                        "the arrow",
+                        "marks.arrow turned to the trailing side, in \
+                         menu.submenu_arrow's size, pen and colour where the theme states the \
+                         mark and the size (native_theme_egui_widgets::menu::SubMenu); egui's \
+                         triangle in the text colour otherwise",
+                    );
+                    // egui's own, beside it
+                    let (sub, _) = SubMenuButton::new("egui's SubMenuButton").ui(ui, |ui| {
+                        demo::styled(reg, ui, Role::Menu, normal, "egui submenu (open)");
                         demo::scoped(reg, ui, Role::Menu, normal, "submenu item", |ui| {
                             ui.button("A submenu item")
                         });
@@ -354,7 +415,8 @@ pub(crate) fn show(
                         "egui's triangle, in the button's text colour, in a square \
                          spacing.icon_width on a side, so checkbox.indicator(NONE).min_size[0] \
                          (egui-0.37.0 src/containers/menu.rs:492-505, \
-                         SubMenuButton::arrow_atom); menu.icon(NONE).size does not size it",
+                         SubMenuButton::arrow_atom); menu.icon(NONE).size does not size it; \
+                         its row is egui's Button, opened as soon as the pointer is on it",
                     );
                 });
                 menu.record(reg, &r.response, "menu button");

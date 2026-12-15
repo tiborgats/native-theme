@@ -94,6 +94,10 @@ pub(crate) struct DemoState {
     /// The Basic Segmented control's width as egui last laid it out, which the page's column
     /// count holds (M9-166); 0 until it is first drawn.
     pub segmented_width: f32,
+    /// The Overlays page menu's checkable item, on at start, and which of its two choices is
+    /// chosen.
+    pub menu_checked: bool,
+    pub menu_choice: usize,
 }
 
 impl Default for DemoState {
@@ -155,6 +159,8 @@ impl Default for DemoState {
             basic_focus_given: false,
             content_width: 0.0,
             segmented_width: 0.0,
+            menu_checked: true,
+            menu_choice: 0,
         }
     }
 }

@@ -126,11 +126,13 @@ pub(crate) const FOUNDATION: [&str; 7] = [
 /// The marks (`marks.*`, global homes no widget owns) each role's widgets draw, by the role's
 /// key: the check box's check and half-checked mark (`check_box::CheckBox`), the drop-down's
 /// and the expander's arrow (`combo_box::ComboBox`, `expander::Expander`; the 0.8.3 spec's E12),
-/// which a role lists beside its own rows.
-pub(crate) const ROLE_MARKS: [(&str, &[&str]); 3] = [
+/// a menu item's check mark and a submenu's arrow (`menu::Item`, `menu::SubMenu`; E3), which a
+/// role lists beside its own rows.
+pub(crate) const ROLE_MARKS: [(&str, &[&str]); 4] = [
     ("checkbox", &["marks.check", "marks.mixed"]),
     ("combo_box", &["marks.arrow"]),
     ("expander", &["marks.arrow"]),
+    ("menu", &["marks.arrow", "marks.check"]),
 ];
 
 /// The connector's test file whose `#[test]` functions hold the §13 clauses `mapping.toml`'s

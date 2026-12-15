@@ -8930,24 +8930,23 @@ fn the_menu_bar_takes_the_toolbar_fill_and_its_open_title_the_open_fill() -> Res
     check(&mut harness, egui::Color32::from_rgb(255, 0, 255))
 }
 
-/// S10 (E4's geometry): the open Theme menu's popup, framed by `demo::menu_modifier` on the
-/// installed 0.8.0 theme, insets its first item by `menu.panel(NONE).padding` on each side the
-/// theme states it, else by `popover.panel.padding`, inside the popup's line, `popover.panel`'s
-/// stroke: kde-breeze light 3 + 1 from the frame's edge on the top and the left; adwaita states
-/// no menu panel padding, and its item lies `popover.panel.padding` inside the line. Under
-/// kde-breeze with the popover's stroke patched to `colors.window.border` and the menu panel's
-/// padding to twice the preset's, which the unpatched `popover.panel` stroke colour and
-/// `menu.panel(NONE).padding` are not, the frame is drawn in the patched line and the
-/// item lies twice as far inside it. The frame is the `Shape::Rect` egui paints for
-/// `Frame::popup` (`epaint::StrokeKind::Inside` on its outer rectangle,
-/// `egui-0.37.0/src/containers/frame.rs:468-476`), in `menu.panel(NONE)`'s fill and the
-/// popover's line.
+/// S10 (E4's geometry; the 0.8.3 spec's E3 Frame): the open Theme menu's popup, framed by the
+/// `Role::Menu` cell of the installed 0.8.0 theme, insets its first item by
+/// `menu.panel(NONE).padding` on each side the theme states it, else by
+/// `popover.panel.padding`, inside the popup's line, `menu.panel(NONE)`'s stroke where the
+/// theme states it, else `popover.panel`'s: kde-breeze light 3 + 1 from the frame's edge on
+/// the top and the left; adwaita states no menu panel padding, and its item lies
+/// `popover.panel.padding` inside the line. Under kde-breeze with the menu panel's stroke
+/// patched to magenta and its padding to twice the preset's, which the
+/// unpatched `menu.panel(NONE)` stroke colour and padding are not, the frame is drawn in the
+/// patched line and the item lies twice as far inside it. The frame is the `Shape::Rect` egui
+/// paints for `Frame::popup` (`epaint::StrokeKind::Inside` on its outer rectangle,
+/// `egui-0.37.0/src/containers/frame.rs:468-476`), in `menu.panel(NONE)`'s fill and line.
 #[test]
 fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), String> {
     use crate::demo::drawn_fill;
     use native_theme::{
-        Edges, MenuRule, PartPatch, PopoverPatch, ResolvedTheme, Stroke, ThemePatch,
-        WidgetPatchMap, WidgetState,
+        Color, Edges, MenuRule, PartPatch, ResolvedTheme, Stroke, ThemePatch, WidgetState,
     };
     use native_theme_egui::{padding_of, stroke_color_of, stroke_width_of};
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
@@ -8958,7 +8957,8 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
         }
     }
     // the first item's distance from the popup frame's edge, and the distance `r` puts it at:
-    // the menu panel's padding where stated, else the popover's, with the popover's line
+    // the menu panel's padding where stated, else the popover's, with the menu panel's line
+    // where stated, else the popover's
     fn inset(
         harness: &mut Harness<'static, App>,
         r: &ResolvedTheme,
@@ -8967,10 +8967,16 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
         harness.state_mut().open_menu = Some("theme".to_string());
         harness.run_steps(SETTLE);
         let panel = &r.popover.panel;
+        let own = r.menu.panel(WidgetState::NONE);
         let line = egui::Stroke::new(
-            stroke_width_of(panel)
-                .ok_or(format!("{preset} states no popover.panel stroke width"))?,
-            stroke_color_of(panel).ok_or(format!("{preset} states no popover.panel stroke"))?,
+            stroke_width_of(&own)
+                .or(stroke_width_of(panel))
+                .ok_or(format!(
+                    "{preset} states no menu or popover panel stroke width"
+                ))?,
+            stroke_color_of(&own)
+                .or(stroke_color_of(panel))
+                .ok_or(format!("{preset} states no menu or popover panel stroke"))?,
         );
         let fill = drawn_fill(&r.menu.panel(WidgetState::NONE))
             .ok_or(format!("{preset} states no menu.panel(NONE).fill"))?;
@@ -8991,8 +8997,14 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
             })
             .collect();
         let [frame] = frames.as_slice() else {
+            let round: Vec<_> = rects
+                .iter()
+                .filter(|f| f.rect.contains_rect(item))
+                .map(|f| (f.rect, f.stroke, f.fill, f.stroke_kind))
+                .collect();
             return Err(format!(
-                "{preset}: {} popup frames round {item:?} in {line:?} and {fill:?}",
+                "{preset}: {} popup frames round {item:?} in {line:?} and {fill:?}; the \
+                 rectangles round it: {round:?}",
                 frames.len()
             ));
         };
@@ -9040,19 +9052,15 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
         else {
             return None;
         };
-        let width = stroke_width_of(&r.popover.panel)?;
+        let width = stroke_width_of(&r.menu.panel(WidgetState::NONE))?;
         Some(
-            // `widget_rules` replaces the map the `menu` rule is pushed into: it goes first
-            ThemePatch::new()
-                .widget_rules(WidgetPatchMap::new().popover(PopoverPatch::new().panel(
-                    PartPatch::new().stroke(Stroke::uniform(width, r.colors.window.border?)),
-                )))
-                .menu(MenuRule::new().panel(PartPatch::new().padding(Edges::new(
-                    2.0 * top,
-                    2.0 * right,
-                    2.0 * bottom,
-                    2.0 * left,
-                )))),
+            ThemePatch::new().menu(
+                MenuRule::new().panel(
+                    PartPatch::new()
+                        .stroke(Stroke::uniform(width, Color::new(1.0, 0.0, 1.0, 1.0)))
+                        .padding(Edges::new(2.0 * top, 2.0 * right, 2.0 * bottom, 2.0 * left)),
+                ),
+            ),
         )
     })?;
     let plain = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -9061,11 +9069,12 @@ fn the_open_menu_insets_its_first_item_by_the_panel_padding() -> Result<(), Stri
         .atlas
         .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
-    let patched = stroke_color_of(&r.popover.panel);
+    let patched = stroke_color_of(&r.menu.panel(WidgetState::NONE));
     assert_ne!(
         patched,
-        stroke_color_of(&old.popover.panel),
-        "the patched popover stroke is the unpatched popover.panel's, so the patch proves nothing"
+        stroke_color_of(&old.menu.panel(WidgetState::NONE)),
+        "the patched menu panel stroke is the unpatched menu.panel(NONE)'s, so the patch proves \
+         nothing"
     );
     let menu = padding_of(&r.menu.panel(WidgetState::NONE));
     assert_eq!(menu, [Some(6.0); 4], "the patched menu.panel(NONE).padding");
@@ -12624,10 +12633,12 @@ fn expected_leaves(manifest: &Manifest, seam: &Seam) -> BTreeSet<String> {
                 }
             }
             // and the marks its widgets draw (the 0.8.3 spec's E12): the check box its check
-            // and half-checked mark, the drop-down and the expander their arrow
+            // and half-checked mark, the drop-down and the expander their arrow; a menu item
+            // its check mark and a submenu its arrow (E3)
             let marks: &[&str] = match key {
                 "checkbox" => &["marks.check", "marks.mixed"],
                 "combo_box" | "expander" => &["marks.arrow"],
+                "menu" => &["marks.arrow", "marks.check"],
                 _ => &[],
             };
             homes.extend(marks.iter().map(|home| home.to_string()));
@@ -13228,6 +13239,9 @@ fn every_role_and_surface_is_demonstrated() {
             }
         }
         if harness.query_all_by_label("Open modal").next().is_some() {
+            // the page menu, open, may lie over the button
+            harness.key_press(egui::Key::Escape);
+            harness.run_steps(2);
             harness.get_by_label("Open modal").click();
             harness.run_steps(2);
             collect(&harness);

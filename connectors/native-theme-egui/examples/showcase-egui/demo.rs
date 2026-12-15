@@ -454,64 +454,6 @@ pub(crate) fn info(kind: &'static str, seams: Vec<Seam>) -> InstanceInfo {
     }
 }
 
-/// `role`'s modifier for an open menu (`MenuConfig::style`), of the installed 0.8.0 theme: the
-/// popup framed by `popover.panel`'s stroke colour, stroke width and corner radius, each where
-/// the theme states it, where the base style frames every menu by the window border
-/// (`Frame::popup` reads `window_stroke` and `menu_corner_radius`), padded inside that border by
-/// the menu role's `menu.panel(NONE).padding` on each side the theme states it (E4: kde-breeze
-/// 3, the items 3 + the 1 px line from the panel's edge), else by `popover.panel.padding` on
-/// each side the theme states, where egui pads by its own `menu_margin` (`Frame::popup`,
-/// `egui/src/containers/frame.rs:220-230`, a frame whose total margin is that margin and its
-/// stroke), and its rows one under another, `menu.item(NONE).min_size[1]` apart where the theme
-/// states it:
-/// the theme states no gap between two menu rows, where egui would put `item_spacing.y`
-/// between them.
-fn menu_modifier(
-    ui: &egui::Ui,
-    role: Role,
-    variant: RoleVariant,
-) -> Option<egui::style::StyleModifier> {
-    use native_theme::WidgetState;
-    use native_theme_egui::{padding_of, radius_of, stroke_color_of, stroke_width_of};
-    let atlas = crate::app::OldAtlas::from_ctx(ui.ctx())?;
-    let role_style = role_modifier(ui, role, variant)?;
-    let r = atlas.shown(ui.ctx())?;
-    let panel = &r.popover.panel;
-    let (color, width, radius) = (
-        stroke_color_of(panel),
-        stroke_width_of(panel),
-        radius_of(panel),
-    );
-    // the sides the menu role pads (`menu_margin`) keep its padding
-    let (menu, popover) = (
-        padding_of(&r.menu.panel(WidgetState::NONE)),
-        padding_of(panel),
-    );
-    let padding: [Option<f32>; 4] =
-        std::array::from_fn(|side| match (menu.get(side), popover.get(side)) {
-            (Some(None), Some(&side)) => side,
-            _ => None,
-        });
-    Some(egui::style::StyleModifier::new(
-        move |style: &mut egui::Style| {
-            use native_theme_egui::convert::{to_corner_radius, to_margin};
-            role_style.apply(style);
-            if let Some(color) = color {
-                style.visuals.window_stroke.color = color;
-            }
-            if let Some(width) = width {
-                style.visuals.window_stroke.width = width;
-            }
-            if let Some(radius) = radius {
-                style.visuals.menu_corner_radius =
-                    to_corner_radius(style.visuals.menu_corner_radius, radius);
-            }
-            style.spacing.menu_margin = to_margin(style.spacing.menu_margin, padding);
-            style.spacing.item_spacing.y = 0.0;
-        },
-    ))
-}
-
 /// A widget inside `ui.native_scope(role, variant, ..)`: the closure adds it and
 /// returns its `Response`, which is recorded with the role seam; a menu row's or an expander
 /// header's least height grown above a text scale of 1 ([`grow_rows`]).
@@ -871,7 +813,7 @@ pub(crate) fn menu_bar(
         });
         bar = bar.style(bar_style);
     }
-    if let Some(menus) = menu_modifier(ui, role, variant) {
+    if let Some(menus) = role_modifier(ui, role, variant) {
         bar = bar.config(egui::containers::menu::MenuConfig::new().style(menus));
     }
     let seam = Seam::Role(role, variant);
@@ -895,7 +837,7 @@ pub(crate) fn menu_button(
 ) -> egui::Response {
     let (role, variant) = menu;
     let mut menu_button = egui::containers::menu::MenuButton::from_button(button);
-    if let Some(modifier) = menu_modifier(ui, role, variant) {
+    if let Some(modifier) = role_modifier(ui, role, variant) {
         menu_button = menu_button.config(egui::containers::menu::MenuConfig::new().style(modifier));
     }
     let (response, _) = menu_button.ui(ui, |ui| {
@@ -926,8 +868,9 @@ pub(crate) fn styled(
     Applied(seam)
 }
 
-/// [`styled`] for an open menu's `Ui`, its rows one under another as [`menu_modifier`] lays
-/// them: `native_set_style` puts back the cell's `item_spacing`.
+/// [`styled`] for an open menu's `Ui`, its rows one under another, `menu.item(NONE).min_size[1]`
+/// apart where the theme states it: the theme states no gap between two menu rows, where egui
+/// would put `item_spacing.y` between them, which `native_set_style` puts back.
 pub(crate) fn styled_menu(
     reg: &mut Registry,
     ui: &mut egui::Ui,
