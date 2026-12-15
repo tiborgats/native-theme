@@ -50,7 +50,7 @@ theme files (a new optional key), its line in the snapshots and in `docs/propert
   `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
 - **`spacing_scale`** scales the paddings: `header_padding`, `footer_padding`, `title_padding`, `row_padding` and
   `check_column`. It leaves a negative padding as it is, since that one stands for a line's width, and lines are not
-  scaled. No other new length is scaled.
+  scaled. Of the other new lengths only the message's `icon_text_gap` is scaled, as the button's and the menu's are.
 
 ### 2.1 Which required numbers the theme does not state (C5)
 
@@ -220,7 +220,7 @@ takes the focus first (K35) and which separators a menu leaves out (K90), behavi
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
 first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132); the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
-where the toolkits put an ellipsis. K16, K77 to K79 and K126's fade go to the backlog as wishes.
+where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
 
@@ -231,13 +231,13 @@ draws none, and its README names the parts an application reads for its own.
 | new widget of `ResolvedTheme` | parts | KDE |
 |---|---|---|
 | `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`), `title_padding: Option<Edges>`. `container.padding` is the content's distance from the line. With a title, the title stands `title_padding.top` below the line's inner edge and, by `title_align`, `title_padding.left` or `.right` from its sides (`Center`: centred between the two), and the content starts `title_padding.bottom` below the title, in place of `container.padding.top`; without a title `container.padding` applies on all four sides. It is the dialog's rule (`header_padding`: where both are stated, `panel.padding` is the content's alone) | K112 to K114: `title_padding` top 5, sides 1, bottom 10; `container.padding` 7 |
-| `message` | `container`, `label`, `icon`, each asked with a `StatusKind`, a new enum (`Error`, `Warning`, `Success`, `Information`) | K117, K118: the status colour as line, its 20 % tint as fill, normal text |
-| `tag` | `container`, `label`, with states | K122 |
+| `message` | `container`, `label`, `icon`, each asked with a `StatusKind`, a new enum (`Error`, `Warning`, `Success`, `Information`); `icon_text_gap: Option<f32>` between icon and text. The icon is the role `IconRole::for_message(kind)`, one of four new roles (`MessageInfo`, `MessageWarning`, `MessageError`, `MessageSuccess`) | K117, K118: the status colour as line, its 20 % tint as fill, normal text; padding 4 above and below and 8 at the sides (Kirigami's 4, and the 4 it leaves before the icon and after the text); the icon 22 px in its own colours, `emblem-information`, `emblem-warning`, `emblem-error`, `emblem-success`, 8 from the text |
+| `tag` | `container`, `label`, with states | K122; pressed wins over checked, and checked over hovered (`DefaultChipBackground.qml`) |
 | `badge` | `container`, `label`, with a `StatusKind` | K123 |
-| `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126 |
+| `breadcrumb` | `container`, `item`, `item_label`, with states; `SELECTED` is the last one; `arrow_room: Option<f32>` between two items, half the bar's height on KDE | K125, K126; the bar at least 100 wide and 32 high (`KUrlNavigator`: its height is fixed at its editable path box's size hint, Breeze's 20 + 2 x 6) |
 
 They are built as the other widgets are, with an origin, patches and theme file keys. A preset that does not fill one
-yet leaves every part unstated, and the connector then draws what it draws today. A label for a key (`Kbd`) has no
+yet leaves every part unstated, and the connector then draws what it draws today; its `origin` is `Native` there, as for every widget a preset has not built, and says nothing about the platform until the preset fills it (backlog 4148). From a freedesktop icon theme the four message roles load `emblem-information`, `emblem-warning`, `emblem-error` and `emblem-success`, then the dialog role's name of that kind; in every other icon set they are the dialog role's icon of that kind until that set's platform is read (backlog 4148). A label for a key (`Kbd`) has no
 KDE counterpart (K124): the toolkit's stays. Date, time and colour pickers get no widget: they are made of parts the
 model has, put together as K133 says.
 

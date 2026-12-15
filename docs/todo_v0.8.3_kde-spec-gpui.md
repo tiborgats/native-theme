@@ -763,8 +763,9 @@ what is drawn today.
   edge. With a title the content's top is `title_padding.bottom` below the title, in place of `padding.top`; without one
   the padding goes on all four sides (shared §2.7). The content gets no surface. The showcase's card keeps `card.container`.
 - **Message** (4148; K117, K118): `widgets::Message::new(id, kind, text)`, with `title` and `on_close`:
-  `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the status role's icon at its size
-  through `WidgetIcons::icon`, which keeps its own colours. component's `Alert` takes fill, line and text from its
+  `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the icon of `IconRole::for_message(kind)` at its size
+  through `WidgetIcons::icon`, which keeps its own colours; G17 maps the four roles in gpui's `icon_name` to what `Alert` draws
+  today. component's `Alert` takes fill, line and text from its
   caller's style, but its icon is an `Icon`, drawn in one colour. It keeps `Alert`'s role; the close button is G3's
   flat one. In the showcase, the Feedback page's alert with `on_close` (GPUI Kit 1.0.0's U4) stays component's
   `Alert` wherever `Message` takes the other alerts' place: it is the sample of component's close button.
