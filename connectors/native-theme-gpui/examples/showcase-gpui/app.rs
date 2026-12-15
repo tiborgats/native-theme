@@ -1284,8 +1284,12 @@ impl Showcase {
                 .map(|(_, data, _)| data.as_ref().and_then(mask_drawable))
                 .collect();
         }
-        (self.gpui_icons, self.gpui_icon_masks) =
-            load_gpui_icons(self.icon_set_enum, load.theme.as_deref(), fg_color);
+        (self.gpui_icons, self.gpui_icon_masks) = load_gpui_icons(
+            self.icon_set_enum,
+            load.theme.as_deref(),
+            fg_color,
+            load.colors,
+        );
         self.icon_load = Some(load);
         self.rebuild_icon_caches(fg, window, cx);
         self.rebuild_animation_caches(window, cx);

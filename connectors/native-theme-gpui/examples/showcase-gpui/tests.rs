@@ -11529,7 +11529,12 @@ fn the_chrome_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
     }
 
     choose(&mut cx, "Material (bundled)");
-    let (material, _) = load_gpui_icons(Some(native_theme::icons::IconSet::Material), None, None);
+    let (material, _) = load_gpui_icons(
+        Some(native_theme::icons::IconSet::Material),
+        None,
+        None,
+        None,
+    );
     for name in chrome_icon_names() {
         let drawn = read(&mut cx, &showcase, |this, _| this.chrome_icon(&name));
         assert_eq!(
@@ -11818,7 +11823,12 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
     }
 
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
-    let (material, _) = load_gpui_icons(Some(native_theme::icons::IconSet::Material), None, None);
+    let (material, _) = load_gpui_icons(
+        Some(native_theme::icons::IconSet::Material),
+        None,
+        None,
+        None,
+    );
     for (page, selector, name) in PAGE_SAMPLE_ICONS {
         show(&mut cx, &showcase, page);
         let icon = read(&mut cx, &showcase, |this, _| this.sample_icon(name.clone()));

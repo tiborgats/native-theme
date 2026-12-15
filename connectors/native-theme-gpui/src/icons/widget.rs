@@ -2,7 +2,7 @@
 //! theme's icon set, [`WidgetIcons`], with its asset source and its report
 //! (feature `svg-rasterize`).
 
-use super::{GpuiIcon, IconUse, load_gpui_icon_with};
+use super::{GpuiIcon, IconUse, load_gpui_icon_with_scheme as load_gpui_icon_with};
 use gpui::{
     App, AssetSource, Global, Hsla, ImageSource, IntoElement, Pixels, RenderImage, RenderOnce,
     SharedString, Styled, Window, div, img, svg,
