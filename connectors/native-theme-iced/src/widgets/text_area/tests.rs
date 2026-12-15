@@ -1,6 +1,6 @@
 use iced_core::Point;
 use iced_core::time::Duration;
-use iced_widget::text_editor::Action;
+use iced_widget::text_editor::{Action, Motion};
 
 use super::*;
 use crate::widgets::text_field::tests::{InputMethodShown, TestResult, Window, kde};
@@ -73,6 +73,65 @@ fn selection_stays_readable_after_click_elsewhere() -> TestResult {
         dark_in_first_line(&window, &after)? > 20,
         "the text is drawn in the text's colour again"
     );
+    Ok(())
+}
+
+/// The range `selection_of` gives, as line and column pairs, after it is
+/// checked to hold the text iced copies.
+fn selected(content: &Content<iced::Renderer>) -> Result<[(usize, usize); 2], String> {
+    let (from, to) = selection_of(content).ok_or("no range")?;
+    assert_eq!(
+        text_between(content, from, to),
+        content.selection(),
+        "the range holds the text iced copies"
+    );
+    Ok([(from.line, from.column), (to.line, to.column)])
+}
+
+/// A double-click at the start of a word repeated along the line: the
+/// range is the one cosmic-text selects, from the word start before the
+/// caret (cosmic-text 0.15 `selection_bounds`), not the first match of the
+/// selected text round the caret.
+#[test]
+fn a_word_selected_among_repeats_is_cosmic_texts_range() -> TestResult {
+    let mut content = Content::<iced::Renderer>::with_text("ab ab ab ab");
+    for _ in 0..6 {
+        content.perform(Action::Move(Motion::Right));
+    }
+    content.perform(Action::SelectWord);
+    assert_eq!(content.selection().as_deref(), Some("ab ab"));
+    assert_eq!(selected(&content)?, [(0, 3), (0, 8)]);
+    Ok(())
+}
+
+/// A word selection widened by Shift and an arrow: cosmic-text widens both
+/// ends to word bounds, so the range runs to the end of the word the caret
+/// is in, not from the anchor to the caret.
+#[test]
+fn a_word_selection_widened_by_a_key_keeps_word_bounds() -> TestResult {
+    let mut content = Content::<iced::Renderer>::with_text("ab ab ab ab");
+    for _ in 0..6 {
+        content.perform(Action::Move(Motion::Right));
+    }
+    content.perform(Action::SelectWord);
+    for _ in 0..3 {
+        content.perform(Action::Select(Motion::Right));
+    }
+    assert_eq!(content.selection().as_deref(), Some("ab ab ab"));
+    assert_eq!(selected(&content)?, [(0, 3), (0, 11)]);
+    Ok(())
+}
+
+/// A line selection widened to the end of the text: whole lines, from the
+/// first line's start, not from the anchor's column.
+#[test]
+fn a_line_selection_widened_is_whole_lines() -> TestResult {
+    let mut content = Content::<iced::Renderer>::with_text("one\ntwo\nthree");
+    content.perform(Action::Move(Motion::Right));
+    content.perform(Action::SelectLine);
+    content.perform(Action::Select(Motion::DocumentEnd));
+    assert_eq!(content.selection().as_deref(), Some("one\ntwo\nthree"));
+    assert_eq!(selected(&content)?, [(0, 0), (2, 5)]);
     Ok(())
 }
 

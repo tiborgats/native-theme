@@ -29,7 +29,7 @@ default = ["widgets", "spinner", "material-icons", "lucide-icons", "system-icons
 advanced-shaping = ["iced_core/advanced-shaping"]
 
 # Which iced crates this connector covers. Additive, never subtractive.
-widgets = ["dep:iced_widget", "dep:iced_futures", "dep:libm", "dep:num-traits"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
+widgets = ["dep:iced_widget", "dep:iced_futures", "dep:libm", "dep:num-traits", "dep:unicode-segmentation"]  # enables `styles`, the padding helpers and the widgets (`switch`, `radio`, `focus_ring`, `part_box`, `window_scale`, …)
 spinner = ["widgets", "iced_widget/svg", "iced_widget/image", "iced_widget/canvas"]  # enables `Spinner`
 iced_aw = ["widgets", "dep:iced_aw"]     # enables `styles::aw`
 
@@ -65,6 +65,9 @@ libm = { version = "0.2.16", optional = true }
 # `FromPrimitive`, the bound of a `widgets::Slider`'s value as of iced's own
 # slider (`widgets`).
 num-traits = { version = "0.2.19", optional = true }
+# Word bounds as cosmic-text finds them, for the selected range a
+# `widgets::TextArea` letters in the selection's colour (`widgets`).
+unicode-segmentation = { version = "1.14.0", optional = true }
 iced_aw = { version = "0.14", optional = true, default-features = false, features = [
     "card",
     "menu",

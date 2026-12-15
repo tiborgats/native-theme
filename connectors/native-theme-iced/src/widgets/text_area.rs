@@ -147,42 +147,89 @@ impl text::Highlighter for Paint {
     }
 }
 
-/// The selected range of `content`, from its start to its end. A word or a
-/// line selected by iced's `Action::SelectWord` and `SelectLine` keeps its
-/// anchor at the caret (iced_graphics 0.14.0 `src/text/editor.rs`,
-/// `perform`), so its range is found from the selected text round the
-/// caret. A word selection widened by a key afterwards is taken from its
-/// anchor to the caret.
+/// The selected range of `content`, from its start to its end, in bytes of
+/// its lines, as cosmic-text 0.15 bounds it (`src/edit/mod.rs`,
+/// `Edit::selection_bounds`): a plain selection from its anchor to the
+/// caret; a word selection (iced's `Action::SelectWord`) widened at its
+/// start to the last word start before it and at its end to the first word
+/// end after it, by `unicode_word_indices`; a line selection (iced's
+/// `Action::SelectLine`) the whole lines from the anchor's to the caret's.
+/// iced reports the anchor but not the kind (iced_graphics 0.14.0
+/// `src/text/editor.rs`, `cursor`), so the kind is the one whose text is
+/// the selected text (`Content::selection`); the three ranges nest, so
+/// equal texts are the same range.
 fn selection_of<R: text::Renderer>(content: &Content<R>) -> Option<(Position, Position)> {
+    use unicode_segmentation::UnicodeSegmentation;
     let cursor = content.cursor();
     let anchor = cursor.selection?;
     let caret = cursor.position;
     let key = |p: Position| (p.line, p.column);
-    if key(anchor) != key(caret) {
-        return Some(if key(anchor) < key(caret) {
-            (anchor, caret)
-        } else {
-            (caret, anchor)
-        });
-    }
+    let (start, end) = if key(anchor) < key(caret) {
+        (anchor, caret)
+    } else {
+        (caret, anchor)
+    };
     let selected = content.selection()?;
-    let line = content.line(caret.line)?;
-    let end = |start: usize| start.saturating_add(selected.len());
-    let start = line
-        .text
-        .match_indices(selected.as_str())
-        .map(|(start, _)| start)
-        .find(|&start| start <= caret.column && caret.column <= end(start))?;
-    Some((
+    let first = content.line(start.line)?.text.into_owned();
+    let last = content.line(end.line)?.text.into_owned();
+    let word = (
         Position {
-            line: caret.line,
-            column: start,
+            line: start.line,
+            column: first
+                .unicode_word_indices()
+                .rev()
+                .map(|(at, _)| at)
+                .find(|&at| at < start.column)
+                .unwrap_or_default(),
         },
         Position {
-            line: caret.line,
-            column: end(start),
+            line: end.line,
+            column: last
+                .unicode_word_indices()
+                .map(|(at, word)| at.saturating_add(word.len()))
+                .find(|&at| at > end.column)
+                .unwrap_or(last.len()),
         },
-    ))
+    );
+    let line = (
+        Position {
+            line: start.line,
+            column: 0,
+        },
+        Position {
+            line: end.line,
+            column: last.len(),
+        },
+    );
+    [(start, end), word, line]
+        .into_iter()
+        .find(|&(from, to)| text_between(content, from, to).as_deref() == Some(selected.as_str()))
+}
+
+/// The text of `content` from `from` to `to`, its lines joined by `\n`, as
+/// cosmic-text 0.15 copies a selection (`src/edit/editor.rs`,
+/// `copy_selection`); `None` where a position is outside its line or not
+/// at a character's start.
+fn text_between<R: text::Renderer>(
+    content: &Content<R>,
+    from: Position,
+    to: Position,
+) -> Option<String> {
+    if from.line == to.line {
+        return content
+            .line(from.line)?
+            .text
+            .get(from.column..to.column)
+            .map(str::to_owned);
+    }
+    let mut text = content.line(from.line)?.text.get(from.column..)?.to_owned();
+    for index in from.line.saturating_add(1)..to.line {
+        text.push('\n');
+        text.push_str(&content.line(index)?.text);
+    }
+    text.push('\n');
+    text.push_str(content.line(to.line)?.text.get(..to.column)?);
+    Some(text)
 }
 
 /// The area's own state: the window's focus, the caret's clock, and where
