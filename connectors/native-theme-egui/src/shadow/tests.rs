@@ -55,13 +55,18 @@ struct Canvas {
 impl Canvas {
     /// White pixels from `(x0, y0)`, `width` by `height`.
     fn new(x0: i32, y0: i32, width: i32, height: i32) -> Self {
+        Self::of(x0, y0, width, height, 255.0)
+    }
+
+    /// Pixels of grey `level` out of 255 from `(x0, y0)`, `width` by `height`.
+    fn of(x0: i32, y0: i32, width: i32, height: i32, level: f64) -> Self {
         let count = usize::try_from(width.max(0) * height.max(0)).ok();
         Self {
             x0,
             y0,
             width,
             height,
-            pixels: count.map_or_else(Vec::new, |n| vec![([255.0; 3], false); n]),
+            pixels: count.map_or_else(Vec::new, |n| vec![([level; 3], false); n]),
         }
     }
 
@@ -154,27 +159,38 @@ fn against_formula(
     size: egui::Vec2,
     ppp: f32,
 ) -> Result<Measured, String> {
-    use native_theme_test_fixtures::shadow::{Layer as Stated, Place, RoundedBox, Shadow};
     let layers = part.shadows.clone().ok_or("the part states no shadows")?;
     let corners = round
         .or_else(|| corners_of(part))
         .ok_or("the part states no corners")?;
     let rect = egui::Rect::from_min_size(egui::pos2(37.0, 41.0), size);
+    layers_against_formula(&layers, corners, rect, ppp)
+}
+
+/// [`against_formula`] for `layers` under the box `rect` of `corners`.
+fn layers_against_formula(
+    layers: &[ShadowLayer],
+    corners: [f32; 4],
+    rect: egui::Rect,
+    ppp: f32,
+) -> Result<Measured, String> {
+    use native_theme_test_fixtures::shadow::{Layer as Stated, Place, RoundedBox, Shadow};
     let under = Under {
         pixels_per_point: ppp,
         feather: 1.0,
         cover: 1.0,
     };
-    let shape = shadow_shape(rect, corners, &layers, false, under);
+    let shape = shadow_shape(rect, corners, layers, false, under);
     let egui::Shape::Mesh(mesh) = shape else {
         return Err(format!("no mesh: {shape:?}"));
     };
     let k = f64::from(ppp);
+    let size = rect.size();
     let half = 0.5 * f64::from(size.x.min(size.y)) * k;
     let formula = Shadow::new(
         RoundedBox {
-            x: 37.0 * k,
-            y: 41.0 * k,
+            x: f64::from(rect.min.x) * k,
+            y: f64::from(rect.min.y) * k,
             width: f64::from(size.x) * k,
             height: f64::from(size.y) * k,
             radii: corners.map(|r| (f64::from(r) * k).min(half)),
@@ -308,9 +324,6 @@ fn kde_parts() -> Vec<(&'static str, PartStyle, egui::Vec2)> {
 /// within one step of 255 of the formula at every pixel outside the part, and no pixel inside it
 /// is drawn.
 #[test]
-#[ignore = "fails for the two-layer parts (K1 1.33 to 1.49 steps, K6 1.51 to 1.61, K13 K14 1.02 to \
-            1.22) while each layer is its own mesh, its vertices rounded to 8 bits apart: an open \
-            design question of E10, in the batch's report"]
 fn kdes_layers_are_within_one_step_of_the_formula() -> Result<(), String> {
     let mut faults = Vec::new();
     for (name, part, size) in kde_cases() {
@@ -323,6 +336,238 @@ fn kdes_layers_are_within_one_step_of_the_formula() -> Result<(), String> {
         }
     }
     assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
+}
+
+/// S §4's test where the box lies between pixels: K3 (the drop-down's list, a negative spread),
+/// K6 (a window, a negative spread) and K8 (the handle, an offset of 0.71) under a box at
+/// (37.3, 41.6) points need nothing more than the same mesh.
+#[test]
+fn a_negative_spread_and_a_fractional_offset_need_nothing_more() -> Result<(), String> {
+    let r = kde();
+    let cases = [
+        (
+            "K3 list",
+            r.combo_box.list(WidgetState::NONE),
+            None,
+            egui::vec2(160.0, 120.0),
+        ),
+        (
+            "K6 window",
+            r.window.frame(WindowState::default()),
+            None,
+            egui::vec2(300.0, 200.0),
+        ),
+        (
+            HANDLE,
+            r.slider.thumb(WidgetState::NONE),
+            round_of(HANDLE),
+            egui::vec2(18.0, 18.0),
+        ),
+    ];
+    let mut faults = Vec::new();
+    for (name, part, round, size) in cases {
+        let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+        let corners = round
+            .or_else(|| corners_of(&part))
+            .ok_or("the part states no corners")?;
+        let rect = egui::Rect::from_min_size(egui::pos2(37.3, 41.6), size);
+        for ppp in [1.0, 1.25, 2.0] {
+            let m = layers_against_formula(&layers, corners, rect, ppp)
+                .map_err(|e| format!("{name}: {e}"))?;
+            if m.worst > 1.0 || m.inside_drawn > 0 {
+                faults.push(format!("{name} at {ppp}: {m:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
+}
+
+/// A part that does not change computes its mesh once: the same box, and the box moved by whole
+/// physical pixels, read the one mesh of the cache.
+#[test]
+fn a_still_part_builds_its_mesh_once() -> Result<(), String> {
+    let part = kde().menu.panel(WidgetState::NONE);
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let under = Under {
+        pixels_per_point: 1.25,
+        feather: 1.0,
+        cover: 1.0,
+    };
+    let rect = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(200.0, 30.0));
+    emptied();
+    let mesh = |rect| {
+        placed(rect, corners, &layers, false, under, Cuts::Tabulated)
+            .map(|(mesh, _)| mesh)
+            .ok_or("no mesh")
+    };
+    let first = mesh(rect)?;
+    let again = mesh(rect)?;
+    // 4 points at 1.25 are 5 physical pixels.
+    let moved = mesh(rect.translate(egui::vec2(4.0, 8.0)))?;
+    assert!(Arc::ptr_eq(&first, &again), "the second call computed anew");
+    assert!(
+        Arc::ptr_eq(&first, &moved),
+        "a move by whole pixels computed anew"
+    );
+    Ok(())
+}
+
+/// The pixels the part's own edge crosses, under an opaque inside stroke without a fill and under
+/// a translucent fill within an opaque stroke, the box tessellated by epaint and drawn over the
+/// mesh: each holds the part and the shadow mixed by the share `c` epaint's soft edge gives the
+/// part there, `c·P + (1 − c)·S`, within one step. `c` and `P` are read from the part drawn
+/// alone over black and over white; `S` is the formula's value where the part is not, read as
+/// the iced lane reads it: from a box moved 3 px down whose layers are moved up as much, so the
+/// top corners' pixels lie outside it.
+#[test]
+fn the_edge_pixels_mix_the_part_and_the_shadow() -> Result<(), String> {
+    use egui::epaint::{RectShape, Stroke, StrokeKind, TessellationOptions, Tessellator};
+    use native_theme_test_fixtures::shadow::{Layer as Stated, Place, RoundedBox, Shadow};
+    let part = kde().menu.panel(WidgetState::NONE);
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let radius = corners.first().copied().ok_or("no corner")?.round();
+    let stroke = Stroke::new(1.0, Color32::from_rgb(0x3d, 0xae, 0xe9));
+    let mut faults = Vec::new();
+    let mut edges = 0;
+    for ppp in [1.0_f32, 2.0] {
+        for fill in [
+            Color32::TRANSPARENT,
+            Color32::from_rgba_unmultiplied(0xef, 0xf0, 0xf1, 128),
+        ] {
+            let rect = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(120.0, 60.0));
+            let cover = {
+                let (f, s) = (
+                    f32::from(fill.a()) / 255.0,
+                    f32::from(stroke.color.a()) / 255.0,
+                );
+                1.0 - (1.0 - f) * (1.0 - s)
+            };
+            let under = Under {
+                pixels_per_point: ppp,
+                feather: 1.0,
+                cover,
+            };
+            let egui::Shape::Mesh(shadow) = shadow_shape(rect, [radius; 4], &layers, false, under)
+            else {
+                return Err("no mesh".into());
+            };
+            let mut box_mesh = Mesh::default();
+            let mut tessellator =
+                Tessellator::new(ppp, TessellationOptions::default(), [1, 1], Vec::new());
+            tessellator.tessellate_shape(
+                egui::Shape::Rect(RectShape::new(
+                    rect,
+                    radius,
+                    fill,
+                    stroke,
+                    StrokeKind::Inside,
+                )),
+                &mut box_mesh,
+            );
+            let k = f64::from(ppp);
+            let (x0, y0) = ((40.0 * k) as i32 - 2, (40.0 * k) as i32 - 2);
+            let (w, h) = ((120.0 * k) as i32 + 4, (30.0 * k) as i32 + 2);
+            let mut over_black = Canvas::of(x0, y0, w, h, 0.0);
+            over_black.draw(&box_mesh, ppp);
+            let mut over_white = Canvas::new(x0, y0, w, h);
+            over_white.draw(&box_mesh, ppp);
+            let mut drawn = Canvas::new(x0, y0, w, h);
+            drawn.draw(&shadow, ppp);
+            drawn.draw(&box_mesh, ppp);
+            let shift = 3.0;
+            let stated = |l: &ShadowLayer| Stated {
+                offset_x: f64::from(l.offset_x) * k,
+                offset_y: f64::from(l.offset_y) * k - shift,
+                blur: f64::from(l.blur) * k,
+                spread: f64::from(l.spread) * k,
+                color: [l.color.r, l.color.g, l.color.b, l.color.a].map(f64::from),
+                inset: false,
+            };
+            let at = |dy: f64| RoundedBox {
+                x: 40.0 * k,
+                y: 40.0 * k + dy,
+                width: 120.0 * k,
+                height: 60.0 * k,
+                radii: [f64::from(radius) * k; 4],
+            };
+            let here = Shadow::new(at(0.0), &[]).map_err(|e| e.to_string())?;
+            let moved = Shadow::new(
+                at(shift),
+                &layers
+                    .iter()
+                    .filter(|l| !l.inset)
+                    .map(stated)
+                    .collect::<Vec<_>>(),
+            )
+            .map_err(|e| e.to_string())?;
+            for py in y0..y0 + h {
+                for px in x0..x0 + w {
+                    if here.place(px, py) != Place::Edge || moved.place(px, py) != Place::Outside {
+                        continue;
+                    }
+                    let (Some((black, _)), Some((white, _)), Some((got, _))) = (
+                        over_black.at(px, py),
+                        over_white.at(px, py),
+                        drawn.at(px, py),
+                    ) else {
+                        continue;
+                    };
+                    let s = moved.over([1.0; 3], px, py).ok_or("no value")?;
+                    let [kb, kw] = [black, white].map(|c| c.iter().sum::<f64>() / 3.0);
+                    // What the part covers, `c·O`, and so `c`.
+                    let covered = 1.0 - (kw - kb) / 255.0;
+                    let c = covered / f64::from(cover);
+                    edges += 1;
+                    for ((channel, part), s) in got.iter().zip(black).zip(s) {
+                        let want = part + 255.0 * (c - covered) + (1.0 - c) * s * 255.0;
+                        let off = (channel - want).abs();
+                        if off > 1.0 {
+                            faults.push(format!(
+                                "fill {fill:?} at {ppp}, ({px}, {py}), c {c:.3}: {got:?} against {want:.2}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(edges > 8, "only {edges} edge pixels");
+    assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
+}
+
+/// S §4's sweep for 0.8.4: the worst difference from the formula, in steps of 255, for a box of
+/// 200 × 100 points with corners of 6 under one black layer of alpha 0.5, at blur 0, 4 and 24,
+/// spread −3, 0 and 2, offset 0 and 3, at 1, 1.25 and 2 pixels per point.
+#[test]
+#[ignore = "a sweep that prints; run with --ignored --nocapture"]
+fn the_sweep_is_printed() -> Result<(), String> {
+    let rect = egui::Rect::from_min_size(egui::pos2(37.0, 41.0), egui::vec2(200.0, 100.0));
+    for blur in [0.0, 4.0, 24.0] {
+        for spread in [-3.0, 0.0, 2.0] {
+            for offset in [0.0, 3.0] {
+                let layer = ShadowLayer {
+                    offset_x: 0.0,
+                    offset_y: offset,
+                    blur,
+                    spread,
+                    color: native_theme::Color::new(0.0, 0.0, 0.0, 0.5),
+                    inset: false,
+                };
+                for ppp in [1.0, 1.25, 2.0] {
+                    let m = layers_against_formula(&[layer], [6.0; 4], rect, ppp)?;
+                    println!(
+                        "blur {blur}, spread {spread}, offset {offset}, at {ppp}: {:.3} steps at {:?}, {} inside",
+                        m.worst, m.at, m.inside_drawn
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }
 

@@ -10,14 +10,17 @@
 //! form (the Gaussian's integrals through `erfc`), across a rounded corner the rows of the
 //! corner's square summed by Gauss–Legendre quadrature.
 //!
-//! A layer whose standard deviation is two physical pixels or more is drawn as rings round the
-//! part, [`RING_STEP`] standard deviations apart, each vertex the formula's value at its place: the
-//! first ring the part's outline grown by half of epaint's soft edge, the last three standard
-//! deviations beyond the shadow's own box. Along a straight side, where the value no longer changes,
-//! the vertices thin out to the side's two ends. What a rounded corner cuts off is read from a table
-//! of the corner, [`TABLE_STEP`] standard deviations apart, bilinearly. A layer with a smaller
-//! standard deviation, one without a blur among them, is drawn in cells: flat quads on whole
-//! physical pixels, each the formula's mean over its pixel, equal neighbours of a row joined.
+//! All of a part's layers of one kind are one mesh, each vertex and cell holding them laid over
+//! each other and rounded to bytes once, as one image of the shadows is. A layer whose standard
+//! deviation is two physical pixels or more is drawn in rings round the part, [`RING_STEP`]
+//! standard deviations apart: the first ring the part's outline grown by half of epaint's soft
+//! edge, the last three standard deviations beyond the shadow's own box. Along a straight side,
+//! where the value no longer changes, the vertices thin out to the side's two ends. What a
+//! rounded corner cuts off is read from a table of the corner, [`TABLE_STEP`] standard deviations
+//! apart, bilinearly. A layer with a smaller standard deviation, one without a blur among them, is
+//! drawn in cells: flat quads on whole physical pixels next to the part, as far as it reaches,
+//! each the formula's mean over its pixel, equal neighbours of a row joined; the rings begin
+//! beyond them.
 //!
 //! A pixel whose centre lies less than half of epaint's soft edge from the part's outline is one
 //! cell holding the outer layers laid over each other, its alpha times `(1 − c) / (1 − c·O)`,
@@ -78,6 +81,10 @@ const GRID: f64 = 1024.0;
 /// above the rounding of an `f32` vertex (a 2048th of a pixel at 4096 px) and far below a pixel,
 /// so that a pixel's centre on half the soft edge is the edge's and on no ring.
 const EDGE_SLACK: f64 = 1.0 / 64.0;
+
+/// Two rings' distances, or two places' coordinates, closer than this, in physical pixels, are one:
+/// a millionth, far below what a vertex's `f32` place holds.
+const SAME: f64 = 1.0e-6;
 
 /// What a part's shadows are drawn with besides their layers.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -297,8 +304,10 @@ struct Built<'a> {
 }
 
 impl Built<'_> {
-    /// The mesh: each layer from the back to the front, in rings or in cells, then the pixels the
-    /// outline crosses.
+    /// The mesh, every vertex and cell all layers laid over each other and rounded to bytes once,
+    /// as one image of the shadows is: the whole pixels next to the part that a layer drawn in
+    /// cells reaches, as cells; beyond them rings at the places each layer drawn in rings needs
+    /// (inside the part for inner layers); then the pixels the outline crosses.
     fn mesh(&self) -> Mesh {
         let mut mesh = Mesh::default();
         let fields: Vec<(Layer, Field)> = self
@@ -312,12 +321,30 @@ impl Built<'_> {
                 (*layer, Field::new(cast, layer.sigma(), cuts))
             })
             .collect();
-        for (layer, field) in &fields {
-            if layer.sigma() >= RINGS_FROM {
-                self.rings(&mut mesh, layer, field);
-            } else {
-                self.cells(&mut mesh, layer, field);
-            }
+        let width = fields
+            .iter()
+            .filter(|(layer, _)| layer.sigma() < RINGS_FROM)
+            .map(|(layer, _)| (0.5 + REACH * layer.sigma() + layer.extent() + 1.0).ceil())
+            .fold(0.0_f64, f64::max);
+        let bound = self.bound();
+        let deepest = 0.5 * self.part.width().min(self.part.height());
+        let ring_start = if self.inset {
+            bound - width
+        } else {
+            bound + width
+        };
+        let ringed = fields.iter().any(|(layer, _)| layer.sigma() >= RINGS_FROM)
+            && !(self.inset && -ring_start >= deepest);
+        if width > 0.0 || !ringed {
+            let (lo, hi) = match (self.inset, ringed) {
+                (true, true) => (ring_start, bound),
+                (true, false) => (f64::NEG_INFINITY, bound),
+                (false, _) => (bound, ring_start),
+            };
+            self.cells(&mut mesh, &fields, lo, hi);
+        }
+        if ringed {
+            self.rings(&mut mesh, &fields, ring_start);
         }
         if !self.inset && self.feather > 0.0 {
             self.edge(&mut mesh, &fields);
@@ -325,12 +352,29 @@ impl Built<'_> {
         mesh
     }
 
-    /// The alpha of `layer` at `(x, y)` of its field: its colour's alpha times its coverage, an
-    /// inner layer's times what its box leaves uncovered.
-    fn alpha(&self, layer: &Layer, field: &Field, x: f64, y: f64) -> f64 {
-        let coverage = field.coverage(x, y);
-        let shown = if self.inset { 1.0 - coverage } else { coverage };
-        layer.color[3] * shown
+    /// The layers laid over each other from the back, premultiplied, each layer's coverage
+    /// `coverage(i, field)` of the `i`th field: its colour's alpha times its coverage, an inner
+    /// layer's times what its box leaves uncovered.
+    fn laid(
+        &self,
+        fields: &[(Layer, Field)],
+        mut coverage: impl FnMut(usize, &Field) -> f64,
+    ) -> [f64; 4] {
+        let mut laid = [0.0_f64; 4];
+        for (i, (layer, field)) in fields.iter().enumerate() {
+            let covered = coverage(i, field);
+            let shown = if self.inset { 1.0 - covered } else { covered };
+            let a = layer.color[3] * shown;
+            let [r, g, b, alpha] = laid;
+            let [cr, cg, cb, _] = layer.color;
+            laid = [
+                cr * a + r * (1.0 - a),
+                cg * a + g * (1.0 - a),
+                cb * a + b * (1.0 - a),
+                a + alpha * (1.0 - a),
+            ];
+        }
+        laid
     }
 
     /// A point in physical pixels as a vertex's place, in points.
@@ -360,26 +404,54 @@ impl Built<'_> {
         }
     }
 
-    /// `layer` as rings round the part (inwards for an inner layer), each vertex the formula's
-    /// value at its place; an inner layer's innermost ring closed by a fan to the part's centre.
-    fn rings(&self, mesh: &mut Mesh, layer: &Layer, field: &Field) {
-        let sigma = layer.sigma();
-        let step = RING_STEP * sigma;
+    /// Rings round the part from `from` outwards (inwards for inner layers), at the rings and the
+    /// places of every layer drawn in rings, each vertex the layers' values at its place laid
+    /// over each other; the inner layers' innermost ring closed by a fan to the part's centre.
+    fn rings(&self, mesh: &mut Mesh, fields: &[(Layer, Field)], from: f64) {
         let part = &self.part;
-        let start = self.bound();
-        let reach = RING_REACH * sigma + layer.extent();
-        let (from, to) = if self.inset {
-            let deepest = 0.5 * part.width().min(part.height());
-            (start, -(reach.min(deepest)).max(-start))
-        } else {
-            (start, reach.max(start + step))
-        };
-        let count = pieces((to - from).abs(), step);
-        let stations = Stations::new(part, &field.cast, sigma, step, from.abs().max(to.abs()));
+        let deepest = 0.5 * part.width().min(part.height());
+        let ringed: Vec<(f64, f64, &Field)> = fields
+            .iter()
+            .filter(|(layer, _)| layer.sigma() >= RINGS_FROM)
+            .map(|(layer, field)| {
+                let step = RING_STEP * layer.sigma();
+                let reach = RING_REACH * layer.sigma() + layer.extent();
+                let to = if self.inset {
+                    -(reach.min(deepest)).max(-from)
+                } else {
+                    reach.max(from + step)
+                };
+                (step, to, field)
+            })
+            .collect();
+        let farthest = ringed
+            .iter()
+            .fold(from.abs(), |m, (_, to, _)| m.max(to.abs()));
+        let mut distances = Vec::new();
+        let mut each = Vec::new();
+        for (step, to, field) in &ringed {
+            let count = pieces((to - from).abs(), *step);
+            distances
+                .extend((0..=count).map(|k| from + (to - from) * f64::from(k) / f64::from(count)));
+            each.push(Stations::new(
+                part,
+                &field.cast,
+                field.sigma,
+                *step,
+                farthest,
+            ));
+        }
+        distances.sort_by(f64::total_cmp);
+        if self.inset {
+            distances.reverse();
+        }
+        distances.dedup_by(|a, b| (*a - *b).abs() < SAME);
+        let stations = Stations::merged(&each);
         // A mesh past `u32`'s indices is not drawn.
-        let (Ok(first), Ok(per_ring)) = (
+        let (Ok(first), Ok(per_ring), Ok(count)) = (
             u32::try_from(mesh.vertices.len()),
             u32::try_from(stations.len()),
+            u32::try_from(distances.len().saturating_sub(1)),
         ) else {
             return;
         };
@@ -388,24 +460,35 @@ impl Built<'_> {
             let j = i.saturating_add(1);
             if j < per_ring { j } else { 0 }
         };
-        for ring in 0..=count {
-            let d = from + (to - from) * f64::from(ring) / f64::from(count);
-            // Each side of the ring lies on one row or one column: its share once.
-            let rows = [field.share_y(part.top - d), field.share_y(part.bottom + d)];
-            let columns = [field.share_x(part.right + d), field.share_x(part.left - d)];
+        for &d in &distances {
+            // Each side of the ring lies on one row or one column: each field's share once.
+            let shares: Vec<[f64; 4]> = fields
+                .iter()
+                .map(|(_, field)| {
+                    [
+                        field.share_y(part.top - d),
+                        field.share_x(part.right + d),
+                        field.share_y(part.bottom + d),
+                        field.share_x(part.left - d),
+                    ]
+                })
+                .collect();
             for station in stations.iter() {
                 let (x, y) = part.station(*station, d);
-                let (share_x, share_y) = match station {
-                    Station::Side(0, _) => (None, rows.first().copied()),
-                    Station::Side(1, _) => (columns.first().copied(), None),
-                    Station::Side(2, _) => (None, rows.get(1).copied()),
-                    Station::Side(_, _) => (columns.get(1).copied(), None),
-                    Station::Arc(..) => (None, None),
-                };
-                let coverage = field.coverage_given(x, y, share_x, share_y);
-                let shown = if self.inset { 1.0 - coverage } else { coverage };
-                let alpha = layer.color[3] * shown;
-                mesh.colored_vertex(self.pos(x, y), premultiplied(layer.color, alpha));
+                let laid = self.laid(fields, |i, field| {
+                    let Some([top, right, bottom, left]) = shares.get(i).copied() else {
+                        return field.coverage(x, y);
+                    };
+                    let (share_x, share_y) = match station {
+                        Station::Side(0, _) => (None, Some(top)),
+                        Station::Side(1, _) => (Some(right), None),
+                        Station::Side(2, _) => (None, Some(bottom)),
+                        Station::Side(_, _) => (Some(left), None),
+                        Station::Arc(..) => (None, None),
+                    };
+                    field.coverage_given(x, y, share_x, share_y)
+                });
+                mesh.colored_vertex(self.pos(x, y), laid_premultiplied(laid));
             }
         }
         let at = |ring: u32, i: u32| {
@@ -427,32 +510,25 @@ impl Built<'_> {
                 0.5 * (part.left + part.right),
                 0.5 * (part.top + part.bottom),
             );
-            let alpha = self.alpha(layer, field, x, y);
+            let laid = self.laid(fields, |_, field| field.coverage(x, y));
             let Ok(centre) = u32::try_from(mesh.vertices.len()) else {
                 return;
             };
-            mesh.colored_vertex(self.pos(x, y), premultiplied(layer.color, alpha));
+            mesh.colored_vertex(self.pos(x, y), laid_premultiplied(laid));
             for i in 0..per_ring {
                 mesh.add_triangle(centre, at(count, i), at(count, next(i)));
             }
         }
     }
 
-    /// `layer` in cells: each pixel outside the part (inside it for an inner layer), beyond the
-    /// edge's pixels, holding the formula's mean over it.
-    fn cells(&self, mesh: &mut Mesh, layer: &Layer, field: &Field) {
-        let sigma = layer.sigma();
-        let reach = 0.5 + REACH * sigma + layer.extent() + 1.0;
-        let (lo, hi) = if self.inset {
-            (-reach, self.bound())
-        } else {
-            (self.bound(), reach)
-        };
+    /// Cells: each pixel whose centre's signed distance from the outline lies from `lo` up to
+    /// `hi`, holding the layers' means over it laid over each other.
+    fn cells(&self, mesh: &mut Mesh, fields: &[(Layer, Field)], lo: f64, hi: f64) {
         let mut runs = Runs::default();
         self.part.band(lo, hi, |px, py, _| {
             let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
-            let alpha = self.alpha(layer, field, x, y);
-            runs.push(px, py, premultiplied(layer.color, alpha));
+            let laid = self.laid(fields, |_, field| field.coverage(x, y));
+            runs.push(px, py, laid_premultiplied(laid));
         });
         runs.flush();
         runs.into_mesh(mesh, self.ppp);
@@ -468,18 +544,7 @@ impl Built<'_> {
             let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
             let c = (0.5 - d / self.feather).clamp(0.0, 1.0);
             let kept = (1.0 - c) / (1.0 - c * self.cover);
-            let mut laid = [0.0_f64; 4];
-            for (layer, field) in fields {
-                let a = self.alpha(layer, field, x, y);
-                let [r, g, b, alpha] = laid;
-                let [cr, cg, cb, _] = layer.color;
-                laid = [
-                    cr * a + r * (1.0 - a),
-                    cg * a + g * (1.0 - a),
-                    cb * a + b * (1.0 - a),
-                    a + alpha * (1.0 - a),
-                ];
-            }
+            let laid = self.laid(fields, |_, field| field.coverage(x, y));
             let color = if kept.is_finite() {
                 laid_premultiplied(laid.map(|v| v * kept))
             } else {
@@ -490,12 +555,6 @@ impl Built<'_> {
         runs.flush();
         runs.into_mesh(mesh, self.ppp);
     }
-}
-
-/// `color`'s red, green and blue at `alpha`, premultiplied, in bytes.
-fn premultiplied(color: [f64; 4], alpha: f64) -> Color32 {
-    let [r, g, b, _] = color;
-    laid_premultiplied([r * alpha, g * alpha, b * alpha, alpha])
 }
 
 /// A premultiplied colour and alpha, each from 0 to 1, in bytes.
@@ -635,6 +694,33 @@ impl Stations {
                     .into_iter()
                     .map(|s| Station::Side(n, s)),
             );
+        }
+        Self(stations)
+    }
+
+    /// The places of all of `each`, in the order round the ring, each once.
+    fn merged(each: &[Stations]) -> Self {
+        let mut stations = Vec::new();
+        for n in 0..4 {
+            let mut arcs = Vec::new();
+            let mut sides = Vec::new();
+            for station in each.iter().flat_map(Stations::iter) {
+                match *station {
+                    Station::Arc(m, angle) if m == n => arcs.push(angle),
+                    Station::Side(m, s) if m == n => sides.push(s),
+                    _ => {}
+                }
+            }
+            arcs.sort_by(f64::total_cmp);
+            arcs.dedup_by(|a, b| (*a - *b).abs() < SAME);
+            sides.sort_by(f64::total_cmp);
+            sides.dedup_by(|a, b| (*a - *b).abs() < SAME);
+            // The bottom side runs from the right, the left one from the bottom.
+            if n >= 2 {
+                sides.reverse();
+            }
+            stations.extend(arcs.into_iter().map(|angle| Station::Arc(n, angle)));
+            stations.extend(sides.into_iter().map(|s| Station::Side(n, s)));
         }
         Self(stations)
     }
