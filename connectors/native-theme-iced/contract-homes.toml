@@ -1229,6 +1229,8 @@ moves = [
   { row = "crate::widgets::Button (Success, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "crate::widgets::Button (Toolbar, ring)" },
   { row = "crate::widgets::Button (Warning, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Horizontal, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Slider (Vertical, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."input.field(DISABLED).fill"]
@@ -1874,13 +1876,19 @@ moves = [
 
 [homes."slider.active_track(DISABLED).fill"]
 leaves = ["slider.disabled_fill_color"]
-named = "UNREAD_COLOURS"
-entry = "slider.disabled_fill_color"
-kind = "no receiver"
-why = "`slider::Status` is Active, Hovered and Dragged, with no disabled state (`iced_widget-0.14.2/src/slider.rs:578-585`)"
+moves = [
+  { row = "crate::widgets::Slider (Horizontal, disabled, filled part)" },
+  { row = "crate::widgets::Slider (Vertical, disabled, filled part)" },
+]
 
 [homes."slider.active_track(HOVER).fill"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, filled part, hovered)" },
+  { row = "crate::widgets::Slider (Horizontal, filled part, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, filled part, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, hovered)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, hovered, focused)" },
   { row = "styles::slider.rail.backgrounds.0", statuses = ["Hovered"] },
   { row = "styles::vertical_slider.rail.backgrounds.0", statuses = ["Hovered"] },
 ]
@@ -1888,33 +1896,57 @@ moves = [
 [homes."slider.active_track(NONE).fill"]
 leaves = ["slider.fill_color"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, filled part, rest)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, rest)" },
   { row = "styles::slider.rail.backgrounds.0", statuses = ["Active"] },
   { row = "styles::vertical_slider.rail.backgrounds.0", statuses = ["Active"] },
 ]
 
 [homes."slider.active_track(PRESSED).fill"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, filled part, pressed)" },
+  { row = "crate::widgets::Slider (Horizontal, filled part, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, filled part, pressed, focused)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, pressed)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, filled part, pressed, focused)" },
   { row = "styles::slider.rail.backgrounds.0", statuses = ["Dragged"] },
   { row = "styles::vertical_slider.rail.backgrounds.0", statuses = ["Dragged"] },
 ]
 
 [homes."slider.thumb(DISABLED).fill"]
 leaves = ["slider.disabled_thumb_color"]
-named = "UNREAD_COLOURS"
-entry = "slider.disabled_thumb_color"
-kind = "no receiver"
-why = "the same: no disabled slider (`iced_widget-0.14.2/src/slider.rs:578-585`)"
+moves = [
+  { row = "crate::widgets::Slider (Horizontal, disabled, handle)" },
+  { row = "crate::widgets::Slider (Vertical, disabled, handle)" },
+]
 
 [homes."slider.thumb(FOCUSED).stroke.color"]
 leaves = ["slider.thumb_focus_border_color"]
-named = "UNREAD_COLOURS"
-entry = "slider.thumb_focus_border_color"
-kind = "no receiver"
-why = "`slider::Status` is Active, Hovered and Dragged, with no focused state (`iced_widget-0.14.2/src/slider.rs:578-585`)"
+moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, rest, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, rest, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, rest, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, rest, focused)" },
+]
 
 [homes."slider.thumb(HOVER).fill"]
 leaves = ["slider.thumb_hover_color"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused)" },
   { row = "styles::slider.handle.background", statuses = ["Hovered"] },
   { row = "styles::vertical_slider.handle.background", statuses = ["Hovered"] },
 ]
@@ -1922,20 +1954,30 @@ moves = [
 [homes."slider.thumb(HOVER).stroke.color"]
 leaves = ["slider.thumb_hover_border_color"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused)" },
   { row = "styles::slider.handle.border_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::vertical_slider.handle.border_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."slider.thumb(HOVER|FOCUSED).stroke.color"]
 leaves = ["slider.thumb_hover_border_color"]
-named = "UNREAD_HOMES"
-entry = "slider.thumb(HOVER|FOCUSED).stroke.color"
-kind = "no receiver"
-why = "iced 0.14's slider has no focused status (iced_widget 0.14.2 src/slider.rs, `Status`: Active, Hovered and Dragged)"
+moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, hovered, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, hovered, focused)" },
+]
 
 [homes."slider.thumb(NONE).fill"]
 leaves = ["slider.thumb_color"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, rest)" },
+  { row = "crate::widgets::Slider (Vertical, handle, rest)" },
   { row = "styles::slider.handle.background", statuses = ["Active"] },
   { row = "styles::vertical_slider.handle.background", statuses = ["Active"] },
 ]
@@ -1943,6 +1985,8 @@ moves = [
 [homes."slider.thumb(NONE).stroke.color"]
 leaves = ["slider.thumb_border_color"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, rest)" },
+  { row = "crate::widgets::Slider (Vertical, handle, rest)" },
   { row = "styles::slider.handle.border_color", statuses = ["Active"] },
   { row = "styles::slider.handle.border_color", statuses = ["Dragged", "Hovered"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::vertical_slider.handle.border_color", statuses = ["Active"] },
@@ -1951,6 +1995,12 @@ moves = [
 
 [homes."slider.thumb(PRESSED).fill"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused)" },
   { row = "styles::slider.handle.background", statuses = ["Dragged"] },
   { row = "styles::vertical_slider.handle.background", statuses = ["Dragged"] },
 ]
@@ -1958,20 +2008,28 @@ moves = [
 [homes."slider.thumb(PRESSED).stroke.color"]
 leaves = ["slider.thumb_hover_border_color"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Horizontal, handle, pressed, focused)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused by key)" },
+  { row = "crate::widgets::Slider (Vertical, handle, pressed, focused)" },
   { row = "styles::slider.handle.border_color", statuses = ["Dragged"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::vertical_slider.handle.border_color", statuses = ["Dragged"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."slider.track(DISABLED).fill"]
 leaves = ["slider.disabled_track_color"]
-named = "UNREAD_COLOURS"
-entry = "slider.disabled_track_color"
-kind = "no receiver"
-why = "the same: no disabled slider (`iced_widget-0.14.2/src/slider.rs:578-585`)"
+moves = [
+  { row = "crate::widgets::Slider (Horizontal, disabled, track)" },
+  { row = "crate::widgets::Slider (Vertical, disabled, track)" },
+]
 
 [homes."slider.track(NONE).fill"]
 leaves = ["slider.track_color"]
 moves = [
+  { row = "crate::widgets::Slider (Horizontal, track, rest)" },
+  { row = "crate::widgets::Slider (Vertical, track, rest)" },
   { row = "styles::slider.rail.backgrounds.1", statuses = ["Active", "Dragged", "Hovered"] },
   { row = "styles::vertical_slider.rail.backgrounds.1", statuses = ["Active", "Dragged", "Hovered"] },
 ]
@@ -2856,6 +2914,132 @@ homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke
 
 [rows."crate::widgets::Button (Warning, ring)"]
 homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, disabled, filled part)"]
+homes = ["slider.active_track(DISABLED).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, disabled, handle)"]
+homes = ["slider.thumb(DISABLED).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, disabled, track)"]
+homes = ["slider.track(DISABLED).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, filled part, hovered)"]
+homes = ["slider.active_track(HOVER).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, filled part, hovered, focused by key)"]
+homes = ["slider.active_track(HOVER).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, filled part, hovered, focused)"]
+homes = ["slider.active_track(HOVER).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, filled part, pressed)"]
+homes = ["slider.active_track(PRESSED).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, filled part, pressed, focused by key)"]
+homes = ["slider.active_track(PRESSED).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, filled part, pressed, focused)"]
+homes = ["slider.active_track(PRESSED).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, filled part, rest)"]
+homes = ["slider.active_track(NONE).fill"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, hovered)"]
+homes = ["slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, hovered, focused by key)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, hovered, focused)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, pressed)"]
+homes = ["slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, pressed, focused by key)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, pressed, focused)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, rest)"]
+homes = ["slider.thumb(NONE).fill", "slider.thumb(NONE).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, rest, focused by key)"]
+homes = ["slider.thumb(FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, handle, rest, focused)"]
+homes = ["slider.thumb(FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Slider (Horizontal, track, rest)"]
+homes = ["slider.track(NONE).fill"]
+
+[rows."crate::widgets::Slider (Vertical, disabled, filled part)"]
+homes = ["slider.active_track(DISABLED).fill"]
+
+[rows."crate::widgets::Slider (Vertical, disabled, handle)"]
+homes = ["slider.thumb(DISABLED).fill"]
+
+[rows."crate::widgets::Slider (Vertical, disabled, track)"]
+homes = ["slider.track(DISABLED).fill"]
+
+[rows."crate::widgets::Slider (Vertical, filled part, hovered)"]
+homes = ["slider.active_track(HOVER).fill"]
+
+[rows."crate::widgets::Slider (Vertical, filled part, hovered, focused by key)"]
+homes = ["slider.active_track(HOVER).fill"]
+
+[rows."crate::widgets::Slider (Vertical, filled part, hovered, focused)"]
+homes = ["slider.active_track(HOVER).fill"]
+
+[rows."crate::widgets::Slider (Vertical, filled part, pressed)"]
+homes = ["slider.active_track(PRESSED).fill"]
+
+[rows."crate::widgets::Slider (Vertical, filled part, pressed, focused by key)"]
+homes = ["slider.active_track(PRESSED).fill"]
+
+[rows."crate::widgets::Slider (Vertical, filled part, pressed, focused)"]
+homes = ["slider.active_track(PRESSED).fill"]
+
+[rows."crate::widgets::Slider (Vertical, filled part, rest)"]
+homes = ["slider.active_track(NONE).fill"]
+
+[rows."crate::widgets::Slider (Vertical, handle, hovered)"]
+homes = ["slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, hovered, focused by key)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, hovered, focused)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(HOVER).fill", "slider.thumb(HOVER).stroke.color", "slider.thumb(HOVER|FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, pressed)"]
+homes = ["slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, pressed, focused by key)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, pressed, focused)"]
+homes = ["slider.thumb(FOCUSED).stroke.color", "slider.thumb(PRESSED).fill", "slider.thumb(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, rest)"]
+homes = ["slider.thumb(NONE).fill", "slider.thumb(NONE).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, rest, focused by key)"]
+homes = ["slider.thumb(FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, handle, rest, focused)"]
+homes = ["slider.thumb(FOCUSED).stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Slider (Vertical, track, rest)"]
+homes = ["slider.track(NONE).fill"]
 
 [rows."crate::widgets::TextField, TextArea (background window's selected text)"]
 homes = ["colors.selection.unfocused_foreground"]

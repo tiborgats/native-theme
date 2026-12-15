@@ -16,7 +16,7 @@ use native_theme::{Paint, PartStated, PartStyle, ShadowLayer, Stroke, TextStyle}
 
 use crate::mapping::borders::{corner_radii, line_align};
 use crate::shadow::{self, Cells, Shape};
-use crate::toolkit::styles::Line;
+use crate::toolkit::styles::{Line, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
 
 /// What [`paint_part`] draws of a part, read from its style
@@ -122,6 +122,57 @@ impl Look {
             shadows,
             text: None,
             given: true,
+        }
+    }
+
+    /// This look faded by `opacity` as one with the widget it is part of
+    /// over `backdrop`, the opaque colour under the widget: the fill mixed
+    /// towards the backdrop, the stroke over that fill and then mixed, each
+    /// shadow's alpha multiplied (`faded_as_one`). Where `opacity` is 1 or
+    /// not a number, the look as it is.
+    pub(crate) fn faded_over(self, backdrop: Color, opacity: f32) -> Self {
+        if !(opacity.is_finite() && opacity < 1.0) {
+            return self;
+        }
+        let fade = |under: Color, color: Color| faded_as_one(backdrop, under, color, opacity);
+        let fill = self.fill.map(|fill| fade(backdrop, fill));
+        let under = fill.unwrap_or(backdrop);
+        let line = self.line.map(|line| match line {
+            Lines::Uniform {
+                width,
+                color,
+                align,
+            } => Lines::Uniform {
+                width,
+                color: fade(under, color),
+                align,
+            },
+            Lines::Sides {
+                widths,
+                colors,
+                align,
+            } => Lines::Sides {
+                widths,
+                colors: colors.map(|color| color.map(|color| fade(under, color))),
+                align,
+            },
+        });
+        let shadows = self
+            .shadows
+            .iter()
+            .map(|layer| {
+                let mut layer = *layer;
+                layer.color.a *= opacity;
+                layer
+            })
+            .collect();
+        Self {
+            fill,
+            line,
+            shadows,
+            text: self.text.map(|text| fade(under, text)),
+            given: true,
+            ..self
         }
     }
 }

@@ -6156,6 +6156,7 @@ dependencies = [
  "native-theme",
  "native-theme-showcase-support",
  "native-theme-test-fixtures",
+ "num-traits",
  "serde_json",
  "toml 1.2.3+spec-1.1.0",
 ]

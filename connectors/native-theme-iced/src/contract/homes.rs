@@ -92,12 +92,6 @@ const UNREAD_HOMES: &[UnreadHome] = &[
         why: NO_DISABLED_RADIO,
     },
     UnreadHome {
-        home: "slider.thumb(HOVER|FOCUSED).stroke.color",
-        kind: "no receiver",
-        why: "iced 0.14's slider has no focused status (iced_widget 0.14.2 src/slider.rs, \
-             `Status`: Active, Hovered and Dragged)",
-    },
-    UnreadHome {
         home: "switch.label(CHECKED).color",
         kind: "ruled",
         why: SWITCH_LABEL,
@@ -148,9 +142,6 @@ const MENU_PRESSED: &str = "`iced_aw` paints its menus' `path` from one `Style` 
 const MENU_BAR_TITLE: &str = "iced_aw paints an open bar title's highlight with the menus' `path`, \
      one `Style` asked for `Active` alone (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`, \
      `:598-621`, `src/style/menu_bar.rs:7-26`), and a title is the consumer's own widget";
-
-const NO_DISABLED_SLIDER: &str = "the same: no disabled slider \
-     (`iced_widget-0.14.2/src/slider.rs:578-585`)";
 
 const NO_STATUS_BAR: &str = "iced 0.14 and `iced_aw` 0.14.1 have no status bar";
 
@@ -366,36 +357,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              `style/context_menu.rs:8-14`); a drop-down, which takes only the popover's line, is \
              a menu's list lettered in the menu's text \
              (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`)",
-    },
-    LeafHome {
-        home: "slider.active_track(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "slider.disabled_fill_color",
-        kind: "no receiver",
-        why: "`slider::Status` is Active, Hovered and Dragged, with no disabled state \
-             (`iced_widget-0.14.2/src/slider.rs:578-585`)",
-    },
-    LeafHome {
-        home: "slider.thumb(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "slider.disabled_thumb_color",
-        kind: "no receiver",
-        why: NO_DISABLED_SLIDER,
-    },
-    LeafHome {
-        home: "slider.thumb(FOCUSED).stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "slider.thumb_focus_border_color",
-        kind: "no receiver",
-        why: "`slider::Status` is Active, Hovered and Dragged, with no focused state \
-             (`iced_widget-0.14.2/src/slider.rs:578-585`)",
-    },
-    LeafHome {
-        home: "slider.track(DISABLED).fill",
-        table: "UNREAD_COLOURS",
-        entry: "slider.disabled_track_color",
-        kind: "no receiver",
-        why: NO_DISABLED_SLIDER,
     },
     LeafHome {
         home: "status_bar.bar.fill",
@@ -1133,6 +1094,66 @@ impl Reading {
                             .map(|s| s.as_ref().map(|s| s.shadows.clone())),
                     );
                 }
+            }
+        }
+        // What the slider draws, along each orientation, by the pointer's
+        // state and the focus's, and disabled: the groove, the filled part,
+        // the handle and the marks; and its focus ring. The part comes
+        // before the state, so that a row's prefix names one part.
+        for orientation in [
+            native_theme::Orientation::Horizontal,
+            native_theme::Orientation::Vertical,
+        ] {
+            let look = crate::widgets::slider_look(r, orientation);
+            x.accessor(
+                &format!("crate::widgets::Slider ({orientation:?}, ring)"),
+                look.as_ref().map(|look| look.rings),
+            );
+            let mut states = Vec::new();
+            for (pointer, pointer_name) in ["rest", "hovered", "pressed"].into_iter().enumerate() {
+                for (focus, focus_name) in ["", ", focused", ", focused by key"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let parts = look.as_ref().map(|look| {
+                        look.states
+                            .get(pointer)
+                            .and_then(|row| row.get(focus))
+                            .cloned()
+                    });
+                    states.push((format!("{pointer_name}{focus_name}"), parts));
+                }
+            }
+            states.push((
+                String::new(),
+                look.as_ref().map(|look| Some(look.disabled.clone())),
+            ));
+            for (state, parts) in &states {
+                let row = |part: &str| {
+                    if state.is_empty() {
+                        format!("crate::widgets::Slider ({orientation:?}, disabled, {part})")
+                    } else {
+                        format!("crate::widgets::Slider ({orientation:?}, {part}, {state})")
+                    }
+                };
+                x.accessor(
+                    &row("track"),
+                    parts.as_ref().map(|p| p.as_ref().map(|p| p.track.clone())),
+                );
+                x.accessor(
+                    &row("filled part"),
+                    parts
+                        .as_ref()
+                        .map(|p| p.as_ref().map(|p| p.active_track.clone())),
+                );
+                x.accessor(
+                    &row("handle"),
+                    parts.as_ref().map(|p| p.as_ref().map(|p| p.thumb.clone())),
+                );
+                x.accessor(
+                    &row("marks"),
+                    parts.as_ref().map(|p| p.as_ref().map(|p| p.ticks)),
+                );
             }
         }
         // What the text field and the text area paint over iced's: the
