@@ -1008,6 +1008,13 @@ already.
     outer one (`scene.rs`, `pop_layer`), so the text would be above the fill without being deferred. Does the table's
     own order survive (fills, lines, icons, a bar that floats), on GPUI Fast too, whose `paint_layer` also takes
     bounds? If it does, it takes the place of the deferred element; if not, these two cases stay, as `[toolkit]`.
+    *Answered by G7:* it does, on both engines (`widgets::TableLayer`; `tables.rs`,
+    `a_selected_cells_text_lies_above_its_fill_in_one_layer` and
+    `a_layered_tables_text_ends_at_its_header_and_fixed_column`): a layer's own shapes share one order and are drawn
+    by kind, the text lines are layers inside it, so the selected cell's text is drawn after `table_active`, every
+    text shown stays inside the rows' and the scrolled columns' viewports, and a box painted after the table is drawn
+    after its text. A bar inside the table that is a layer of its own (gpui-base's scroll bar) stays above the text.
+    No deferred element and no `sheet_open` are built.
 14. **G6, stopping base's chain.** base claims the wheel for the area under the pointer in the capture phase through a
     global (`scroll_bounce.rs`, `claim_scroll`, `ScrollOwner`). *Trial:* does `WheelChain`'s capture listener, on the
     element around the area, run before base's claim and stop the event so the page does not move, on both engines?

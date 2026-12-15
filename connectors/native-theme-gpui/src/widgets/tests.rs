@@ -32,6 +32,7 @@ mod scroll_bars;
 mod segmented;
 mod sliders;
 mod splitter;
+mod tables;
 mod text_fields;
 mod toggles;
 

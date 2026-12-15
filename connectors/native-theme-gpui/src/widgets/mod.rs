@@ -1061,3 +1061,8 @@ mod text_field;
 pub use text_field::TextField;
 
 into_element!(TextField);
+
+// List rows and tables (0.8.3 spec, the gpui part, G7).
+mod table;
+
+pub use table::TableLayer;
