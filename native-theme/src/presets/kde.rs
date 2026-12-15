@@ -3671,6 +3671,23 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
             *input.active_unset.get_mut(key) = false;
         }
     }
+    // With `TintFactor`, Plasma tints the file's own `[Colors:Header][Inactive]`; where the file
+    // has none, KColorScheme reads the tinted active Header colours, which the title bar holds
+    // then (kde-more.md K157; colorsapplicator.cpp `applyScheme` at plasma-workspace v6.8.4).
+    if has_header && file.tint_factor.is_some() {
+        let inactive = surfaces.title_bar_inactive.unwrap_or_default();
+        let input = sets_mut(&mut sets, S::Header);
+        for (key, value) in [
+            (K::BackgroundNormal, inactive.background),
+            (K::ForegroundNormal, inactive.foreground),
+        ] {
+            if let Some(value) = value {
+                *input.inactive.get_mut(key) = rgba(value);
+                *input.inactive_unset.get_mut(key) = false;
+                input.has_inactive_group = true;
+            }
+        }
+    }
     let input = KdeAccentInput {
         sets,
         accent: rgba(accent),

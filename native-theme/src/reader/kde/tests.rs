@@ -1342,4 +1342,21 @@ fn a_scheme_file_s_accent_keys_are_read() {
     assert_eq!(file.tint_factor, None);
     assert!(!file.titlebar_is_accent_colored);
     assert!(file.colors.kde_title_bars_from_wm);
+    // K157: without `TintFactor` Plasma writes the Window keys into `[Colors:Header][Inactive]`;
+    // with it, it tints the file's own, which the colours keep.
+    let groups = "[Colors:Window]\nBackgroundNormal=1,2,3\n\n[Colors:Header]\nBackgroundNormal=4,5,6\n\n\
+[Colors:Header][Inactive]\nBackgroundNormal=7,8,9\n";
+    let inactive = |file: KdeSchemeFile| {
+        file.colors
+            .surfaces
+            .and_then(|s| s.title_bar_inactive)
+            .and_then(|t| t.background)
+    };
+    assert_eq!(inactive(scheme_file(groups)), rgb(1, 2, 3));
+    assert_eq!(
+        inactive(scheme_file(&format!(
+            "[General]\nTintFactor=0.4\n\n{groups}"
+        ))),
+        rgb(7, 8, 9)
+    );
 }

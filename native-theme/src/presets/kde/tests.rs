@@ -3945,6 +3945,46 @@ fn a_tinted_file_s_accent_is_laid_once_over_the_untinted_view() {
     assert_eq!(theme.colors.selection.background, hex(0xe78b66));
 }
 
+/// kde-more.md K157: with `TintFactor` and a title bar that does not take the accent, Plasma tints
+/// the file's own `[Colors:Header][Inactive]` (not the Window keys it copies there without one), as
+/// it tints the active Header; without that subgroup the inactive title bar is the tinted active one.
+#[test]
+fn a_tinted_file_tints_its_own_inactive_title_bar() {
+    let accent = hex(0xe06030);
+    let own = hex(0xe0e8d0);
+    let header = |background: u32| {
+        let mut colors = unlike_breeze();
+        if let Some(surfaces) = colors.surfaces.as_mut() {
+            surfaces.header = set(background, 0x402030, None);
+            surfaces.title_bar = set(background, 0x402030, None);
+            surfaces.title_bar_inactive = set(0xe0e8d0, 0x402030, None);
+        }
+        colors
+    };
+    let title_bars = |colors: OsColors| {
+        let surfaces =
+            kde_scheme_under_accent(&KdeSchemeFile::new(colors, Some(0.5), false), accent)
+                .surfaces
+                .unwrap_or_default();
+        (
+            surfaces.title_bar.and_then(|t| t.background),
+            surfaces.title_bar_inactive.and_then(|t| t.background),
+        )
+    };
+    let (_, inactive) = title_bars(header(0xd0c0e0));
+    let (tinted_own, _) = title_bars(header(0xe0e8d0));
+    assert_ne!(inactive, Some(own));
+    assert_eq!(inactive, tinted_own);
+    // Without the subgroup the file's inactive title bar reads the active Header colours.
+    let mut without = header(0xd0c0e0);
+    if let Some(surfaces) = without.surfaces.as_mut() {
+        surfaces.title_bar_inactive = surfaces.title_bar;
+    }
+    let (active, inactive) = title_bars(without);
+    assert_eq!(inactive, active);
+    assert_ne!(active, Some(hex(0xd0c0e0)));
+}
+
 /// S §3.2 under an explicit accent: a background window takes the Inactive effects over the
 /// colours the accent wrote, as KColorScheme builds the Inactive group from what Plasma wrote
 /// into kdeglobals, so the effects are not undone by the accent.

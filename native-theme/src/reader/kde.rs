@@ -390,7 +390,8 @@ fn look_and_feel_files(
 /// without an accent (kde-more.md K156 to K158; colorsapplicator.cpp
 /// `applyScheme` at plasma-workspace v6.8.4): its colours as [`os_colors`]
 /// reads them, but `[Colors:Header][Inactive]` the `[Colors:Window]` keys
-/// where the file has both groups, and the title bars from `[WM]`, which
+/// where the file has both groups and no `TintFactor` (with one, Plasma tints
+/// the file's own, which the colours keep: K157), and the title bars from `[WM]`, which
 /// Plasma writes, where it has no Header group; with `[General]
 /// TintFactor` where the key is there (a value that is no number reads as
 /// KConfig's default, `DefaultTintFactor`: kconfiggroup.cpp
@@ -400,8 +401,16 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     let mut file = create_kde_parser();
     read_kconfig(&mut file, text);
     let has_header = has_group(&file, HEADER);
+    let tint_factor = file.get("General", "TintFactor").map(|value| {
+        value
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|factor| factor.is_finite())
+            .unwrap_or(DEFAULT_TINT_FACTOR)
+    });
     let mut written = file.clone();
-    if has_header && has_group(&file, HEADER_INACTIVE) {
+    if has_header && has_group(&file, HEADER_INACTIVE) && tint_factor.is_none() {
         written.remove_section(HEADER_INACTIVE);
         for key in COLOUR_SET_KEYS {
             if let Some(value) = file.get(WINDOW, key) {
@@ -411,14 +420,6 @@ pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
     }
     let mut colors = os_colors(&written);
     colors.kde_title_bars_from_wm = !has_header;
-    let tint_factor = file.get("General", "TintFactor").map(|value| {
-        value
-            .trim()
-            .parse::<f32>()
-            .ok()
-            .filter(|factor| factor.is_finite())
-            .unwrap_or(DEFAULT_TINT_FACTOR)
-    });
     let titlebar_is_accent_colored = kconfig_bool(file.get("General", "TitlebarIsAccentColored"))
         .or_else(|| kconfig_bool(file.get("General", "accentActiveTitlebar")))
         .unwrap_or(false);
