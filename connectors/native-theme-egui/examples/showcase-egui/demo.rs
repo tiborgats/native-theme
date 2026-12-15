@@ -410,23 +410,6 @@ pub(crate) fn stated_pen(part: &native_theme::PartStyle) -> Option<egui::Stroke>
     }
 }
 
-/// `pen`, `part`'s, as egui is handed it on a box it paints `fill` under: a translucent colour
-/// laid inside the box or across its edge composited over the fill, as the connector's own
-/// styles hand a stroke (`native_theme_egui::stroke_color_over`); no pen stays none.
-pub(crate) fn pen_over(
-    part: &native_theme::PartStyle,
-    pen: egui::Stroke,
-    fill: egui::Color32,
-) -> egui::Stroke {
-    if pen.width <= 0.0 {
-        return pen;
-    }
-    egui::Stroke::new(
-        pen.width,
-        native_theme_egui::stroke_color_over(part, pen.color, Some(fill)),
-    )
-}
-
 /// The sides of `padding`, top, right, bottom and left (`native_theme_egui::padding_of`'s order), the theme
 /// leaves unstated, joined by ", " in that order as a *Not themeable* line names them; `None`
 /// where it states all four.
@@ -1830,10 +1813,9 @@ type DrawnPart = (
 /// Every fill the showcase's own drawing sites read ([`DrawnPart`]): the menu bar
 /// (`chrome::menu_panel`), the selected tab's line (`indicator_line`), the Icons page's
 /// skeleton, the toggle's and the edit switch's checked fills (`pages::basic::toggle_on_at`,
-/// `edit_look`), the edit switch's hovered and pressed ones (`native_theme_egui::toolbar_button_checked`), the
-/// two toggles' hovered and pressed ones, the push button's and the flat button's
-/// (`pages::basic::toggle_on_in`), a
-/// toolbar button's at rest ([`toolbar_button`]), the side-panel toggle's, a flat button's
+/// `edit_look`), and their hovered and pressed ones and the side-panel toggle's, a flat button's,
+/// which the widgets crate's button draws (`native_theme_egui_widgets::button::Button`), a
+/// toolbar button's at rest ([`toolbar_button`]), the side-panel toggle's checked one
 /// (`chrome::toggle_checked`), the Basic
 /// list's and the table's frames (`list_frame`), their rows and
 /// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
@@ -2216,6 +2198,16 @@ pub(crate) fn loaded_in<T>(
     let loaded = load(ui);
     ui.visuals_mut().override_text_color = own;
     loaded
+}
+
+/// The colour egui letters a selected button in where the theme states no label colour for it:
+/// `role`'s Selected cell's `visuals.selection.stroke`, the scope the widgets crate's button
+/// opens while on; `None` without an installed atlas.
+pub(crate) fn selected_text(ui: &egui::Ui, role: Role) -> Option<egui::Color32> {
+    let modifier = role_modifier(ui, role, RoleVariant::Selected)?;
+    let mut style = (**ui.style()).clone();
+    modifier.apply(&mut style);
+    Some(style.visuals.selection.stroke.color)
 }
 
 /// The height egui gives an icon-only tool button with a `size` tall icon in a `Role::Button`

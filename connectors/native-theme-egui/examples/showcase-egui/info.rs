@@ -4,6 +4,7 @@
 
 use crate::app::OldAtlas;
 use native_theme::{Color, ResolvedTheme, WidgetState};
+use native_theme_egui_widgets::button::ButtonKind;
 use native_theme_showcase_support::info::ListedInfo;
 use native_theme_showcase_support::values::{StatedFont, home_value};
 use native_theme_showcase_support::{
@@ -724,26 +725,18 @@ const SELECTED_ROW_UNFOCUSED_TEXT: &str = "egui: per call, the selected row's te
      the window is not focused, list.item_label's query with UNFOCUSED_VIEW where a rule states \
      it for that state (pages::basic::RowLook::of)";
 
-/// The route of the primary button's own outline, which the Basic page hands its button per call.
-pub(crate) const PRIMARY_OUTLINE: &str = "egui: per call, Button::stroke, the primary button's outline, \
-     button.body(<state>; variant=Primary).stroke, its width and colour, at rest where stated, \
-     hovered, pressed and focused (FOCUS_VISIBLE) where a rule states it for the state, a \
-     translucent one laid inside composited over the button's fill; else the button scope's \
-     own entry for the state (pages::basic, primary_pen)";
 /// The route of the dialog's default button's outline: its own look where the theme gives it
-/// one, else the primary button's outline, both per call.
+/// one, per call, else the primary button's, which the widgets crate draws.
 pub(crate) const DIALOG_DEFAULT_OUTLINE: &str = "egui: per call, Button::stroke, in the state of the \
      button's previous response: where a rule states button.body(DEFAULT).fill, the default \
      button's own frame (native-theme-eguidefault_button: button.body(DEFAULT).stroke, \
      hovered and pressed button.body(HOVER).stroke, focused button.body(FOCUS_VISIBLE).stroke \
-     where a rule states each, else egui's own); else it is the primary button, filled as it is and outlined in \
-     button.body(<state>; variant=Primary).stroke at rest where stated, hovered, pressed and \
-     focused (FOCUS_VISIBLE) where a rule states it for the state, else in the button scope's \
-     own entry for the state, which this home gives (pages::basic, primary_pen)";
-/// The route of the primary button's own corners: egui reads them nowhere.
-pub(crate) const PRIMARY_CORNERS_UNREAD: &str = "not drawn: the primary button is egui's selected Button in \
-     the button scope (pages::basic, primary), rounded as the push button, by \
-     button.body(NONE).corners";
+     where a rule states each, else egui's own); else it is the primary button, \
+     native-theme-egui-widgets button::Button (ButtonKind::Primary), outlined in the theme's \
+     answer for button.body(<state>; variant=Primary).stroke of the state it is drawn in \
+     (HOVER under the pointer, HOVER|PRESSED pressed on it, FOCUS_VISIBLE focused after a key, \
+     FOCUSED otherwise), where stated, else in the button scope's own entry for the state, \
+     which this home gives (pages::basic::buttons)";
 
 /// The route of the scroll bar thumb's corners, which the atlas writes as the scroll bar scope's
 /// radius, which no `mapping.toml` row holds.
@@ -762,9 +755,8 @@ const SEGMENT_DIVIDER: &str = "egui: native-theme-egui-widgets SegmentedControl 
      segmented_control.track(NONE).stroke.color (native-theme-egui-widgets segmented_control.rs, \
      Look::of, Outline::paint_lines)";
 
-/// The route of a flat button's hovered outline (the Pages menu button, the Copy box, the
-/// side-panel toggle while closed), which `flat_button` lays over the scope's hovered
-/// entry per call, not the atlas's push button row.
+/// The route of a flat button's hovered outline (the Pages menu button, the Copy box), which
+/// `flat_button` lays over the scope's hovered entry per call, not the atlas's push button row.
 pub(crate) const FLAT_HOVER_EDGE: &str = "egui: per call, the flat button's outline under the pointer, \
      button.body(HOVER; variant=Flat).stroke.color where a rule states it for HOVER, else egui's \
      own treatment of the hover (native-theme-eguiflat_button; demo::flat)";
@@ -774,26 +766,6 @@ pub(crate) const FLAT_PRESSED_EDGE: &str = "egui: per call, the flat button's ou
      egui's one active entry: button.body(FOCUS_VISIBLE; variant=Flat).stroke.color, else \
      button.body(PRESSED; variant=Flat).stroke.color, where a rule states it for the state, else \
      egui's own treatment of the press (native-theme-eguiflat_button; demo::flat)";
-/// The route of the side-panel toggle's hovered outline: the flat button's while the panel is
-/// closed ([`FLAT_HOVER_EDGE`]), the checked state's while it is open.
-pub(crate) const TOGGLE_HOVER_EDGE: &str = "egui: per call, the toggle's outline under the pointer: \
-     closed, the flat button's, button.body(HOVER; variant=Flat).stroke.color where a rule \
-     states it for HOVER, else egui's own treatment of the hover (native-theme-egui \
-     flat_button; demo::flat); open, button.body(CHECKED|HOVER; variant=Flat).stroke \
-     where a rule states button.body(CHECKED; variant=Flat).stroke, or one for \
-     CHECKED|HOVER states this one (the query asking CHECKED), else the closed one's \
-     (chrome::toggle_checked_pens)";
-/// The route of the side-panel toggle's pressed outline, as [`TOGGLE_HOVER_EDGE`]: egui draws
-/// pressed and focused alike, in its one `active` entry.
-pub(crate) const TOGGLE_PRESSED_EDGE: &str = "egui: per call, the toggle's outline pressed or focused, \
-     egui's one active entry: closed, the flat button's, button.body(FOCUS_VISIBLE; \
-     variant=Flat).stroke.color, else button.body(PRESSED; variant=Flat).stroke.color, where a \
-     rule states it for the state, else egui's own treatment of the press (native-theme-egui \
-     flat_button; demo::flat); open, button.body(CHECKED|FOCUS_VISIBLE; \
-     variant=Flat).stroke where a rule states the flat button's FOCUS_VISIBLE stroke, else \
-     button.body(CHECKED|PRESSED; variant=Flat).stroke, where a rule states \
-     button.body(CHECKED; variant=Flat).stroke, or one for CHECKED with that state states this \
-     one (the query asking CHECKED), else the closed one's (chrome::toggle_checked_pens)";
 /// The route of a flat button's hovered outline width, as [`FLAT_HOVER_EDGE`].
 pub(crate) const FLAT_HOVER_WIDTH: &str = "egui: per call, the flat button's outline width under the \
      pointer, button.body(HOVER; variant=Flat).stroke.width where a rule states the stroke for \
@@ -831,28 +803,25 @@ pub(crate) const FLAT_PRESSED_LABEL: &str = "egui: per call, the flat button's l
      button.label(PRESSED; variant=Flat).color where a rule states it for PRESSED, else egui's \
      own treatment of the press (native-theme-eguiflat_button; demo::flat)";
 
-/// The route of the push button's hovered and pressed fills on a flat button (the Pages menu
-/// button, the side-panel toggle), which `flat_button` replaces in the scope per call.
+/// The route of the push button's hovered and pressed fills on the Pages menu button, which
+/// `flat_button` replaces in the scope per call.
 pub(crate) const FLAT_PUSH_FILL: &str = "not drawn: flat_button lays the flat button's own \
      fills over the scope's hovered and active entries in its place, button.body(HOVER; \
      variant=Flat).fill and button.body(PRESSED; variant=Flat).fill where a rule states them for \
      the state, else egui's own treatment of the state (native-theme-eguiflat_button; \
-     demo::flat); the side-panel toggle while open is filled in its checked fill of the state \
-     (chrome::toggle_checked_in)";
+     demo::flat)";
 /// As [`FLAT_PUSH_FILL`], of the push button's hovered and pressed labels.
 pub(crate) const FLAT_PUSH_LABEL: &str = "not drawn: flat_button lays the flat button's \
      own labels over the scope's hovered and active entries in its place, button.label(HOVER; \
      variant=Flat).color and button.label(PRESSED; variant=Flat).color where a rule states them \
      for the state, else egui's own treatment of the state (native-theme-eguiflat_button; \
-     demo::flat); the side-panel toggle while open is lettered in its checked label of the state \
-     (chrome::toggle_checked_in)";
+     demo::flat)";
 /// As [`FLAT_PUSH_FILL`], of the push button's hovered and pressed outlines.
 pub(crate) const FLAT_PUSH_EDGE: &str = "not drawn: flat_button lays the flat button's own \
      outlines over the scope's hovered and active entries in its place, button.body(HOVER; \
      variant=Flat).stroke.color and button.body(PRESSED; variant=Flat).stroke.color where a rule \
      states them for the state, else egui's own treatment of the state (native-theme-egui \
-     flat_button; demo::flat); the side-panel toggle while open takes its checked pens \
-     where stated (chrome::toggle_checked_pens)";
+     flat_button; demo::flat)";
 
 /// The route of the Pages menu button's caret's colour: the caret is loaded tinted before the
 /// flat button's states are laid over the scope, in the flat button's icon colour of the state
@@ -880,33 +849,6 @@ pub(crate) const MENU_ICON_LABEL: &str = "not drawn: the caret loads in the flat
 pub(crate) const TOGGLE_ICON_LABEL: &str = "not drawn: the toggle's icon loads in the flat button's icon \
      colour of the toggle's state where stated (chrome::toggle_icon_colour), else in the status \
      bar's text, never in the toggle's label (chrome::status_bar)";
-
-/// The route of the open side-panel toggle's checked fill, the flat button's.
-pub(crate) const TOGGLE_OPEN_FILL: &str = "egui: per call, Button::fill, the toggle's fill while \
-     the side panel is open, in the state of its previous response: where a rule states \
-     button.body(CHECKED; variant=Flat).fill for CHECKED, at rest this, under the pointer \
-     button.body(HOVER|CHECKED; variant=Flat).fill and pressed button.body(PRESSED|CHECKED; \
-     variant=Flat).fill, each also where a rule for that state with CHECKED states it (the query \
-     asking CHECKED); else egui's own selected button's in that state, visuals.selection.bg_fill \
-     (chrome::ghost_button, chrome::toggle_checked_in)";
-/// The route of the open side-panel toggle's checked label, the flat button's.
-pub(crate) const TOGGLE_OPEN_LABEL: &str = "egui: per call, the toggle's label colour while the \
-     side panel is open, in the state of its previous response: where a rule states \
-     button.label(CHECKED; variant=Flat).color for CHECKED, at rest this, under the pointer \
-     button.label(HOVER|CHECKED; variant=Flat).color and pressed button.label(PRESSED|CHECKED; \
-     variant=Flat).color, each also where a rule for that state with CHECKED states it (the query \
-     asking CHECKED); else egui's own selected button's in that state, visuals.selection.stroke; \
-     an icon shown in the label's place keeps the colour it loads in (chrome::ghost_button, \
-     chrome::toggle_checked_in)";
-/// The route of the push button's checked fill on the side-panel toggle, which draws the flat
-/// button's in its place.
-pub(crate) const TOGGLE_PUSH_CHECKED_FILL: &str = "not drawn: chrome::toggle_checked_in fills the \
-     open toggle with the flat button's button.body(CHECKED; variant=Flat).fill in its place, not \
-     the push button's (chrome::ghost_button)";
-/// As [`TOGGLE_PUSH_CHECKED_FILL`], of the checked label.
-pub(crate) const TOGGLE_PUSH_CHECKED_LABEL: &str = "not drawn: chrome::toggle_checked_in letters \
-     the open toggle in the flat button's button.label(CHECKED; variant=Flat).color in its place, \
-     not the push button's (chrome::ghost_button)";
 
 /// The route of Widget Info's Copy box's corners, which `info::widget_tab` takes from the push
 /// button.
@@ -955,21 +897,10 @@ pub(crate) const FLAT_REST_CORNERS: &str = "not drawn: flat_button writes no cor
      radius; the flat button is rounded by the scope's own (native-theme-eguiflat_button; \
      demo::flat)";
 
-/// The route of the side-panel toggle's own label colour at rest, which egui does not read.
-pub(crate) const TOGGLE_REST_LABEL: &str = "not drawn: closed, flat_button lays only the \
-     hovered, pressed and focused states over the scope, and at rest the toggle is lettered in \
-     the scope's own text (native-theme-eguiflat_button; demo::flat); open, it is egui's \
-     selected button (chrome::ghost_button)";
-
-/// The route of the side-panel toggle's own corners, which egui does not read.
-pub(crate) const TOGGLE_REST_CORNERS: &str = "not drawn: flat_button writes no corner \
-     radius; the toggle, closed or open, is rounded by the scope's own (native-theme-egui \
-     flat_button; demo::flat; chrome::ghost_button)";
-
 /// The homes of a flat button's own states, which `flat_button` lays over the scope per
 /// call from the installed 0.8.0 theme and no `mapping.toml` row holds, each with its route. Only
-/// the flat buttons ([`FLAT_BUTTONS`]) take them; the side-panel toggle's are
-/// [`TOGGLE_ROUTES`]'.
+/// the flat buttons ([`FLAT_BUTTONS`]) take them; the side-panel toggle is the widgets crate's
+/// ([`WIDGET_BUTTONS`]).
 pub(crate) const FLAT_BUTTON_ROUTES: [(&str, &str); 12] = [
     ("button.label(NONE; variant=Flat).color", FLAT_REST_LABEL),
     ("button.body(NONE; variant=Flat).corners", FLAT_REST_CORNERS),
@@ -1030,6 +961,237 @@ fn button_or_icon(element: &str, id: &str) -> bool {
     element == id || element.strip_suffix(".icon") == Some(id)
 }
 
+/// Whether a button the widgets crate draws is ever on (`Button::selected`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Held {
+    /// Never on: drawn in the states without `CHECKED`.
+    Off,
+    /// Always on: drawn in the states with `CHECKED`.
+    On,
+    /// On or off as the user switches it.
+    Switches,
+}
+
+/// The buttons the widgets crate draws (`native_theme_egui_widgets::button::Button`), by element
+/// id, with their kind and whether they are on: the Basic page's primary button and its toggle
+/// pair, its edit switch, and the side-panel toggle. Their elements and their labels' and icons'
+/// take [`widget_button_route`] for the fill, outline, corners and label colour the widget lays
+/// over its scope.
+pub(crate) const WIDGET_BUTTONS: [(&str, ButtonKind, Held); 5] = [
+    ("basic.buttons.primary", ButtonKind::Primary, Held::Off),
+    ("basic.buttons.toggle_off", ButtonKind::Push, Held::Off),
+    ("basic.buttons.toggle_on", ButtonKind::Push, Held::On),
+    ("basic.icons.edit", ButtonKind::Tool, Held::Switches),
+    (TOGGLE, ButtonKind::Flat, Held::Switches),
+];
+
+/// The button of [`WIDGET_BUTTONS`] `element` is, or is the label or icon of.
+fn widget_button(element: &str) -> Option<(ButtonKind, Held)> {
+    let id = element
+        .strip_suffix(".label")
+        .or_else(|| element.strip_suffix(".icon"))
+        .unwrap_or(element);
+    WIDGET_BUTTONS
+        .iter()
+        .find(|(button, ..)| *button == id)
+        .map(|(_, kind, held)| (*kind, *held))
+}
+
+/// The call that draws a button of the widgets crate, as a route names it.
+const WIDGET_BUTTON_CALL: &str =
+    "native-theme-egui-widgets button.rs, Button::ui, Look::of, Look::lay";
+
+/// The route of `home` on a button the widgets crate draws, of `kind`, on as `held` says
+/// ([`WIDGET_BUTTONS`]), where `home` is a value the widget lays over its scope: the fill,
+/// outline colour and width and corners of `button.body` or `toolbar.button`, the colour of
+/// `button.label` or `toolbar.button_label`. The widget draws, each pass, the theme's answer for
+/// its kind's part at the state of its previous response, as egui reads it (`HOVER` under the
+/// pointer, `HOVER|PRESSED` pressed on it, `FOCUS_VISIBLE` focused after a key, `FOCUSED`
+/// otherwise), with `CHECKED` while on; a home of another part or variant, or of a state it is
+/// never drawn in, is named not drawn with what is drawn in its place, and so is a variant's
+/// padding, which the widget leaves to its scope. `None` for any other home, which the button's
+/// scope applies, and for every home of the button's icon, which loads in its own colour.
+pub(crate) fn widget_button_route(element: &str, home: &str) -> Option<String> {
+    use native_theme::WidgetState as S;
+    if element.ends_with(".icon") {
+        return None;
+    }
+    let (kind, held) = widget_button(element)?;
+    let (part, rest) = home.split_once('(')?;
+    let (inside, property) = rest.split_once(')')?;
+    let (states, variant) = match inside.split_once("; variant=") {
+        Some((states, variant)) => (states, Some(variant)),
+        None => (inside, None),
+    };
+    let what = match (part, property) {
+        ("button.body" | "toolbar.button", ".fill") => "the fill",
+        ("button.body" | "toolbar.button", ".stroke.color") => {
+            "the outline's colour, a translucent one composited over the fill drawn"
+        }
+        ("button.body" | "toolbar.button", ".stroke.width") => "the outline's width",
+        ("button.body" | "toolbar.button", ".corners") => "the corner radius",
+        ("button.label" | "toolbar.button_label", ".color") => "the label's colour",
+        ("button.body", side) if side.starts_with(".padding.") => {
+            return variant.map(|variant| {
+                format!(
+                    "not drawn: the button is padded by its scope's own spacing.button_padding, \
+                     the push button's button.body(NONE).padding where stated, not the \
+                     {variant} variant's ({WIDGET_BUTTON_CALL})"
+                )
+            });
+        }
+        _ => return None,
+    };
+    let mut state = S::NONE;
+    for name in states.split('|') {
+        state |= match name {
+            "NONE" => S::NONE,
+            "HOVER" => S::HOVER,
+            "PRESSED" => S::PRESSED,
+            "FOCUSED" => S::FOCUSED,
+            "FOCUS_VISIBLE" => S::FOCUS_VISIBLE,
+            "CHECKED" => S::CHECKED,
+            "DISABLED" => S::DISABLED,
+            "DEFAULT" => S::DEFAULT,
+            _ => return None,
+        };
+    }
+    let tool = kind == ButtonKind::Tool;
+    let own_part = match (tool, part.ends_with("label")) {
+        (true, false) => "toolbar.button",
+        (true, true) => "toolbar.button_label",
+        (false, false) => "button.body",
+        (false, true) => "button.label",
+    };
+    let own_variant = match kind {
+        ButtonKind::Primary => Some("Primary"),
+        ButtonKind::Flat => Some("Flat"),
+        _ => None,
+    };
+    let name = |state: &str, variant: Option<&str>| match variant {
+        Some(variant) => format!("{own_part}({state}; variant={variant}){property}"),
+        None => format!("{own_part}({state}){property}"),
+    };
+    if tool && held == Held::Switches && home == "button.label(CHECKED).color" {
+        return Some(format!(
+            "egui: native-theme-egui-widgets button::Button (ButtonKind::Tool) letters the tool \
+             button in it while on, in every state, where a rule for CHECKED states it and the \
+             toolbar states the label's colour neither at rest while on nor in the state drawn \
+             ({WIDGET_BUTTON_CALL})"
+        ));
+    }
+    if own_part != part {
+        return Some(format!(
+            "not drawn: the tool button is drawn in {}'s answer of the state drawn in its \
+             place, never in this home's ({WIDGET_BUTTON_CALL})",
+            name(states, own_variant)
+        ));
+    }
+    if variant != own_variant {
+        let feeds = if variant.is_none() {
+            ", which a rule naming no variant feeds as it feeds this home"
+        } else {
+            ""
+        };
+        return Some(format!(
+            "not drawn: the button is the {kind:?} kind, drawn in {} in its place{feeds} \
+             ({WIDGET_BUTTON_CALL})",
+            name(states, own_variant)
+        ));
+    }
+    if state.intersects(S::DISABLED | S::DEFAULT) {
+        return Some(format!(
+            "not drawn: the button is never disabled and no dialog's default button \
+             ({WIDGET_BUTTON_CALL})"
+        ));
+    }
+    let checked = state.contains(S::CHECKED);
+    if checked && held == Held::Off {
+        return Some(format!(
+            "not drawn: the button is never on ({WIDGET_BUTTON_CALL})"
+        ));
+    }
+    let with_checked = |states: &str| {
+        if states == "NONE" {
+            "CHECKED".to_owned()
+        } else {
+            format!("{states}|CHECKED")
+        }
+    };
+    if !checked && held == Held::On {
+        return Some(format!(
+            "not drawn: the toggle is on, drawn in {} in its place, to which a rule for this \
+             state contributes as the theme's rules order them ({WIDGET_BUTTON_CALL})",
+            name(&with_checked(states), own_variant)
+        ));
+    }
+    let mut when: Vec<&str> = Vec::new();
+    if state.contains(S::PRESSED) {
+        when.push("pressed on it (HOVER|PRESSED)");
+    } else if state.contains(S::HOVER) {
+        when.push("under the pointer");
+    }
+    if state.contains(S::FOCUS_VISIBLE) {
+        when.push("focused after a key");
+    }
+    if state.contains(S::FOCUSED) {
+        when.push("focused otherwise");
+    }
+    let at_rest = when.is_empty();
+    if at_rest {
+        when.push("at rest");
+    }
+    let when = when.join(" and ");
+    let hidden = matches!(kind, ButtonKind::Flat | ButtonKind::Tool)
+        && !checked
+        && at_rest
+        && !part.ends_with("label");
+    let role = if tool { "toolbar" } else { "button" };
+    // 0.8.0 spec §10, rules 0 and 0a: a state's value where a rule states it for that state;
+    // while on, the checked one at rest stands for a state no rule states it for
+    let stated = match (checked, at_rest) {
+        (false, true) => "where stated; else the scope's own",
+        (false, false) => "where a rule states it for that state; else the scope's own",
+        (true, true) => "where a rule for CHECKED states it; else egui's own selected button's",
+        (true, false) => {
+            "where a rule for that state with CHECKED states it, or one for CHECKED alone; \
+             else egui's own selected button's"
+        }
+    };
+    let fallback = if tool && checked && part.ends_with("label") {
+        ", or button.label(CHECKED).color where a rule for CHECKED states it"
+    } else {
+        ""
+    };
+    let drawn = format!(
+        "egui: native-theme-egui-widgets button::Button (ButtonKind::{kind:?}) lays {what} of \
+         the theme's answer for the state it is drawn in over the {role} scope's entry for that \
+         state, each pass: this home's {when}{while_on}, {stated}{fallback}",
+        while_on = if checked { " while on" } else { "" },
+    );
+    let shown = if tool {
+        " unless the theme states toolbar.button(NONE).fill, which shows it"
+    } else {
+        ""
+    };
+    let line = match (held, hidden) {
+        (Held::Switches, true) => format!(
+            "not drawn while off: the frame is hidden at rest{shown}; while on, {} in its place \
+             ({WIDGET_BUTTON_CALL})",
+            name(&with_checked(states), own_variant)
+        ),
+        (_, true) => {
+            format!("not drawn: the frame is hidden at rest{shown} ({WIDGET_BUTTON_CALL})")
+        }
+        (Held::Switches, false) if !checked => format!(
+            "{drawn}, while off; while on, {} in its place ({WIDGET_BUTTON_CALL})",
+            name(&with_checked(states), own_variant)
+        ),
+        _ => format!("{drawn} ({WIDGET_BUTTON_CALL})"),
+    };
+    Some(line)
+}
+
 /// The route of a tool button's hovered and pressed outline width, from the toolbar scope.
 pub(crate) const TOOL_HOVER_WIDTH: &str = "egui: the toolbar scope's hovered entry, \
      visuals.widgets.hovered.bg_stroke's width, where a rule states toolbar.button(HOVER).stroke \
@@ -1071,17 +1233,11 @@ pub(crate) const TOOL_BUTTON_ROUTES: [(&str, &str); 19] = [
     ("toolbar.button_label(PRESSED).color", TOOL_PRESSED_LABEL),
     ("toolbar.button(NONE).fill", TOOL_REST_FILL),
     ("toolbar.button(NONE).corners", TOOL_REST_CORNERS),
-    ("toolbar.button(HOVER|CHECKED).fill", EDIT_HOVER_FILL),
-    ("toolbar.button(PRESSED|CHECKED).fill", EDIT_PRESSED_FILL),
-    ("toolbar.button_label(CHECKED).color", EDIT_LABEL),
-    (
-        "toolbar.button_label(HOVER|CHECKED).color",
-        EDIT_HOVER_LABEL,
-    ),
-    (
-        "toolbar.button_label(PRESSED|CHECKED).color",
-        EDIT_PRESSED_LABEL,
-    ),
+    ("toolbar.button(HOVER|CHECKED).fill", TOOL_NEVER_ON),
+    ("toolbar.button(PRESSED|CHECKED).fill", TOOL_NEVER_ON),
+    ("toolbar.button_label(CHECKED).color", TOOL_NEVER_ON),
+    ("toolbar.button_label(HOVER|CHECKED).color", TOOL_NEVER_ON),
+    ("toolbar.button_label(PRESSED|CHECKED).color", TOOL_NEVER_ON),
     ("toolbar.button_icon(NONE).color", TOOL_ICON_REST),
     ("toolbar.button_icon(HOVER).color", TOOL_ICON_HOVER),
     ("toolbar.button_icon(PRESSED).color", TOOL_ICON_PRESSED),
@@ -1121,8 +1277,8 @@ pub(crate) const TOOL_PADDING_ROUTES: [(&str, &str); 8] = [
 ];
 
 /// The flat buttons padded as tool buttons (`demo::tool_button`), by id, whose elements take
-/// [`TOOL_PADDING_ROUTES`]: the Pages menu button and the side-panel toggle.
-const TOOL_PADDED: [&str; 2] = ["chrome.page_tabs.menu", TOGGLE];
+/// [`TOOL_PADDING_ROUTES`]: the Pages menu button.
+const TOOL_PADDED: [&str; 1] = ["chrome.page_tabs.menu"];
 
 /// The route of a tool button's top padding: egui pads a button by one pair
 /// (`Spacing::button_padding`), so the top side pads above and below.
@@ -1155,35 +1311,12 @@ pub(crate) const TOOL_REST_FILL: &str = "egui: the toolbar scope's resting fill,
 /// The route of a tool button's corners, the toolbar scope's rest capsule.
 pub(crate) const TOOL_REST_CORNERS: &str = "egui: the toolbar scope's corner_radius in every \
      state, where stated (native-theme-egui style/roles.rs, the toolbar's rest capsule)";
-/// The route of the edit switch's fill while on under the pointer.
-pub(crate) const EDIT_HOVER_FILL: &str = "egui: per call, Button::fill, the edit switch's fill \
-     while on under the pointer, in the state of its previous response, where a rule states \
-     toolbar.button(CHECKED).fill for CHECKED, or one for HOVER|CHECKED states this one (the \
-     query asking CHECKED); else egui's own selected button's, visuals.selection.bg_fill \
-     (pages::basic::edit_look_at, native-theme-eguitoolbar_button_checked)";
-/// The route of the edit switch's fill while on and pressed.
-pub(crate) const EDIT_PRESSED_FILL: &str = "egui: per call, Button::fill, the edit switch's fill \
-     while on and pressed, in the state of its previous response, where a rule states \
-     toolbar.button(CHECKED).fill for CHECKED, or one for PRESSED|CHECKED states this one (the \
-     query asking CHECKED); else egui's own selected button's, visuals.selection.bg_fill \
-     (pages::basic::edit_look_at, native-theme-eguitoolbar_button_checked)";
-/// The route of the edit switch's label while on, at rest.
-pub(crate) const EDIT_LABEL: &str = "egui: per call, the edit switch's label colour while on, at \
-     rest, where a rule states it for CHECKED, before button.label(CHECKED).color; else egui's \
-     own selected button's, visuals.selection.stroke (pages::basic::edit_look_at, \
-     native-theme-eguitoolbar_button_checked)";
-/// The route of the edit switch's label while on under the pointer.
-pub(crate) const EDIT_HOVER_LABEL: &str = "egui: per call, the edit switch's label colour while \
-     on under the pointer, in the state of its previous response, where a rule states \
-     toolbar.button_label(CHECKED).color for CHECKED, or one for HOVER|CHECKED states this one \
-     (the query asking CHECKED); else as at rest \
-     (pages::basic::edit_look_at, native-theme-eguitoolbar_button_checked)";
-/// The route of the edit switch's label while on and pressed.
-pub(crate) const EDIT_PRESSED_LABEL: &str = "egui: per call, the edit switch's label colour while \
-     on and pressed, in the state of its previous response, where a rule states \
-     toolbar.button_label(CHECKED).color for CHECKED, or one for PRESSED|CHECKED states this \
-     one (the query asking CHECKED); else as at rest \
-     (pages::basic::edit_look_at, native-theme-eguitoolbar_button_checked)";
+/// The route of a checked tool button's own look on a tool button that is never on: the edit
+/// switch alone draws it, the widgets crate's tool button ([`WIDGET_BUTTONS`]), whose element
+/// takes [`widget_button_route`] in this one's place.
+pub(crate) const TOOL_NEVER_ON: &str = "not drawn: this tool button is never on; the Basic page's \
+     edit switch, native-theme-egui-widgets button::Button (ButtonKind::Tool), draws it while \
+     on, in the state it is drawn in";
 /// The route of a tool button's icon colour at rest.
 pub(crate) const TOOL_ICON_REST: &str = "egui: per call, the colour the icon loads in at rest, \
      where stated, a colour stated at rest holding under the pointer and pressed, as egui changes \
@@ -1212,73 +1345,11 @@ pub(crate) const EDIT_ICON_PRESSED_CHECKED: &str = "egui: per call, the colour t
      as egui has no treatment of CHECKED for a button's image \
      (demo::tool_icon_color, demo::loaded_in)";
 
-/// The homes of the side-panel toggle's checked outline, fill and label under the pointer and
-/// pressed, its flat fill, label and outline under the pointer and pressed and its focused pen,
-/// and of its icon's colour, which the chrome lays over the scope per call from the installed
-/// 0.8.0 theme and no `mapping.toml` row holds, each with its route. Only the toggle and its
-/// icon ([`TOGGLE`]) take them.
-pub(crate) const TOGGLE_ROUTES: [(&str, &str); 30] = [
-    ("button.label(NONE; variant=Flat).color", TOGGLE_REST_LABEL),
-    (
-        "button.body(NONE; variant=Flat).corners",
-        TOGGLE_REST_CORNERS,
-    ),
-    (
-        "button.body(HOVER; variant=Flat).stroke.width",
-        TOGGLE_HOVER_WIDTH,
-    ),
-    (
-        "button.body(PRESSED; variant=Flat).stroke.width",
-        TOGGLE_PRESSED_WIDTH,
-    ),
-    (
-        "button.body(HOVER; variant=Flat).stroke.color",
-        TOGGLE_HOVER_EDGE,
-    ),
-    (
-        "button.body(PRESSED; variant=Flat).stroke.color",
-        TOGGLE_PRESSED_EDGE,
-    ),
-    (
-        "button.body(HOVER; variant=Flat).fill",
-        TOGGLE_CLOSED_HOVER_FILL,
-    ),
-    (
-        "button.body(PRESSED; variant=Flat).fill",
-        TOGGLE_CLOSED_PRESSED_FILL,
-    ),
-    (
-        "button.label(HOVER; variant=Flat).color",
-        TOGGLE_CLOSED_HOVER_LABEL,
-    ),
-    (
-        "button.label(PRESSED; variant=Flat).color",
-        TOGGLE_CLOSED_PRESSED_LABEL,
-    ),
-    (
-        "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
-        TOGGLE_FOCUS_PEN,
-    ),
-    (
-        "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width",
-        TOGGLE_FOCUS_PEN,
-    ),
-    (
-        "button.body(HOVER|CHECKED; variant=Flat).fill",
-        TOGGLE_HOVER_FILL,
-    ),
-    (
-        "button.body(PRESSED|CHECKED; variant=Flat).fill",
-        TOGGLE_PRESSED_FILL,
-    ),
-    (
-        "button.label(HOVER|CHECKED; variant=Flat).color",
-        TOGGLE_HOVER_LABEL,
-    ),
-    (
-        "button.label(PRESSED|CHECKED; variant=Flat).color",
-        TOGGLE_PRESSED_LABEL,
-    ),
+/// The homes of the side-panel toggle's icon's colour, which the chrome loads the icon in per
+/// call from the installed 0.8.0 theme and no `mapping.toml` row holds, each with its route.
+/// Only the toggle and its icon ([`TOGGLE`]) take them; its frame and label are the widgets
+/// crate's ([`widget_button_route`]).
+pub(crate) const TOGGLE_ROUTES: [(&str, &str); 6] = [
     (
         "button.icon(HOVER|CHECKED; variant=Flat).color",
         TOGGLE_ICON_HOVER,
@@ -1295,112 +1366,9 @@ pub(crate) const TOGGLE_ROUTES: [(&str, &str); 30] = [
         "button.icon(PRESSED; variant=Flat).color",
         TOGGLE_ICON_CLOSED_PRESSED,
     ),
-    (
-        "button.body(CHECKED; variant=Flat).stroke.color",
-        TOGGLE_CHECKED_PEN,
-    ),
-    (
-        "button.body(CHECKED; variant=Flat).stroke.width",
-        TOGGLE_CHECKED_PEN,
-    ),
-    (
-        "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
-        TOGGLE_CHECKED_HOVER_PEN,
-    ),
-    (
-        "button.body(HOVER|CHECKED; variant=Flat).stroke.width",
-        TOGGLE_CHECKED_HOVER_PEN,
-    ),
-    (
-        "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color",
-        TOGGLE_CHECKED_ACTIVE_PEN,
-    ),
-    (
-        "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.width",
-        TOGGLE_CHECKED_ACTIVE_PEN,
-    ),
-    (
-        "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
-        TOGGLE_CHECKED_ACTIVE_PEN,
-    ),
-    (
-        "button.body(PRESSED|CHECKED; variant=Flat).stroke.width",
-        TOGGLE_CHECKED_ACTIVE_PEN,
-    ),
     ("button.icon(NONE; variant=Flat).color", TOGGLE_ICON_REST),
     ("button.icon(CHECKED; variant=Flat).color", TOGGLE_ICON_OPEN),
 ];
-/// The route of the toggle's outline width under the pointer.
-pub(crate) const TOGGLE_HOVER_WIDTH: &str = "egui: per call, the toggle's outline width under \
-     the pointer while the side panel is closed, button.body(HOVER; variant=Flat).stroke.width \
-     where a rule states the stroke for HOVER, else egui's own treatment of the hover \
-     (native-theme-eguiflat_button; demo::flat); open, where a rule states \
-     button.body(CHECKED; variant=Flat).stroke, or one for CHECKED|HOVER states this one (the \
-     query asking CHECKED), the checked pens' (chrome::toggle_checked_pens)";
-/// The route of the toggle's outline width pressed or focused, as [`TOGGLE_HOVER_WIDTH`].
-pub(crate) const TOGGLE_PRESSED_WIDTH: &str = "egui: per call, the toggle's outline width pressed \
-     or focused while the side panel is closed, egui's one active entry, button.body(PRESSED; \
-     variant=Flat).stroke.width where a rule states the stroke for PRESSED and none states it for \
-     FOCUS_VISIBLE, else egui's own treatment of the press (native-theme-egui \
-     flat_button; demo::flat); open, where a rule states button.body(CHECKED; \
-     variant=Flat).stroke, or one for CHECKED with the state drawn states it (the query asking \
-     CHECKED), the checked pens' (chrome::toggle_checked_pens)";
-/// The route of the closed toggle's fill under the pointer.
-pub(crate) const TOGGLE_CLOSED_HOVER_FILL: &str = "egui: per call, the toggle's fill under the \
-     pointer while the side panel is closed, visuals.widgets.hovered.weak_bg_fill, \
-     button.body(HOVER; variant=Flat).fill where a rule states it for HOVER, else egui's own \
-     treatment of the hover (native-theme-eguiflat_button; demo::flat); open, not drawn: \
-     the toggle is egui's selected button, filled in its checked fill of the state \
-     (chrome::toggle_checked_in)";
-/// The route of the closed toggle's fill pressed or focused.
-pub(crate) const TOGGLE_CLOSED_PRESSED_FILL: &str = "egui: per call, the toggle's fill pressed or \
-     focused while the side panel is closed, egui's one active entry, \
-     visuals.widgets.active.weak_bg_fill, button.body(PRESSED; variant=Flat).fill where a rule \
-     states it for PRESSED, else egui's own treatment of the press (native-theme-egui \
-     flat_button; demo::flat); open, not drawn: the toggle is egui's selected button, \
-     filled in its checked fill of the state (chrome::toggle_checked_in)";
-/// The route of the closed toggle's label colour under the pointer.
-pub(crate) const TOGGLE_CLOSED_HOVER_LABEL: &str = "egui: per call, the toggle's label colour \
-     under the pointer while the side panel is closed, visuals.widgets.hovered.fg_stroke, \
-     button.label(HOVER; variant=Flat).color where a rule states it for HOVER, else egui's own \
-     treatment of the hover (native-theme-eguiflat_button; demo::flat); open, not drawn: \
-     the toggle is egui's selected button, lettered in its checked label of the state \
-     (chrome::toggle_checked_in); an icon shown in the label's place keeps the colour it loads \
-     in (chrome::toggle_icon_colour)";
-/// The route of the closed toggle's label colour pressed or focused.
-pub(crate) const TOGGLE_CLOSED_PRESSED_LABEL: &str = "egui: per call, the toggle's label colour \
-     pressed or focused while the side panel is closed, egui's one active entry, \
-     visuals.widgets.active.fg_stroke, button.label(PRESSED; variant=Flat).color where a rule \
-     states it for PRESSED, else egui's own treatment of the press (native-theme-egui \
-     flat_button; demo::flat); open, not drawn: the toggle is egui's selected button, \
-     lettered in its checked label of the state (chrome::toggle_checked_in); an icon shown in \
-     the label's place keeps the colour it loads in (chrome::toggle_icon_colour)";
-/// The route of the open toggle's fill under the pointer.
-pub(crate) const TOGGLE_HOVER_FILL: &str = "egui: per call, Button::fill, the toggle's fill under \
-     the pointer while the side panel is open, in the state of its previous response, where a \
-     rule states button.body(CHECKED; variant=Flat).fill for CHECKED, or one for HOVER|CHECKED \
-     states this one (the query asking CHECKED); else egui's own selected button's, \
-     visuals.selection.bg_fill (chrome::ghost_button, chrome::toggle_checked_in)";
-/// The route of the open toggle's fill pressed.
-pub(crate) const TOGGLE_PRESSED_FILL: &str = "egui: per call, Button::fill, the toggle's fill \
-     pressed while the side panel is open, in the state of its previous response, where a rule \
-     states button.body(CHECKED; variant=Flat).fill for CHECKED, or one for PRESSED|CHECKED \
-     states this one (the query asking CHECKED); else egui's own selected button's, \
-     visuals.selection.bg_fill (chrome::ghost_button, chrome::toggle_checked_in)";
-/// The route of the open toggle's label under the pointer.
-pub(crate) const TOGGLE_HOVER_LABEL: &str = "egui: per call, the toggle's label colour under the \
-     pointer while the side panel is open, in the state of its previous response, where a rule \
-     states button.label(CHECKED; variant=Flat).color for CHECKED, or one for HOVER|CHECKED \
-     states this one (the query asking CHECKED); else egui's own selected button's, \
-     visuals.selection.stroke; an icon shown in the label's place keeps the colour it loads in \
-     (chrome::ghost_button, chrome::toggle_checked_in)";
-/// The route of the open toggle's label pressed.
-pub(crate) const TOGGLE_PRESSED_LABEL: &str = "egui: per call, the toggle's label colour pressed \
-     while the side panel is open, in the state of its previous response, where a rule states \
-     button.label(CHECKED; variant=Flat).color for CHECKED, or one for PRESSED|CHECKED states \
-     this one (the query asking CHECKED); else egui's own selected button's, \
-     visuals.selection.stroke; an icon shown in the label's place keeps the colour it loads in \
-     (chrome::ghost_button, chrome::toggle_checked_in)";
 /// The route of the open toggle's icon colour under the pointer.
 pub(crate) const TOGGLE_ICON_HOVER: &str = "egui: per call, the colour the toggle's icon loads in \
      under the pointer while the side panel is open, in the state of its previous response, \
@@ -1433,33 +1401,6 @@ pub(crate) const TOGGLE_ICON_OPEN: &str = "egui: per call, the colour the toggle
      button.icon(PRESSED|CHECKED; variant=Flat).color, where stated; else the colour it \
      loads in \
      (chrome::toggle_icon_colour)";
-/// The route of the open toggle's outline at rest.
-pub(crate) const TOGGLE_CHECKED_PEN: &str = "egui: per call, the toggle's outline while the side panel is \
-     open, at rest, egui's inactive entry, where a rule states it for CHECKED, a translucent pen \
-     laid inside composited over the fill; else the scope's own (chrome::toggle_checked_pens)";
-/// The route of the open toggle's outline under the pointer.
-pub(crate) const TOGGLE_CHECKED_HOVER_PEN: &str = "egui: per call, the toggle's outline under the pointer \
-     while the side panel is open, egui's hovered entry, the theme's answer for this state \
-     where a rule states button.body(CHECKED; variant=Flat).stroke for CHECKED, or one for \
-     CHECKED|HOVER states this one (the query asking CHECKED); else the scope's own \
-     (chrome::toggle_checked_pens)";
-/// The route of the open toggle's outline pressed or focused, egui's one `active` entry.
-pub(crate) const TOGGLE_CHECKED_ACTIVE_PEN: &str = "egui: per call, the toggle's outline pressed or focused \
-     while the side panel is open, egui's one active entry, the theme's answer for \
-     (CHECKED|FOCUS_VISIBLE) where a rule states the flat button's FOCUS_VISIBLE stroke, else \
-     for (CHECKED|PRESSED), where a rule states button.body(CHECKED; variant=Flat).stroke for \
-     CHECKED, or one for CHECKED with that state states this one (the query asking CHECKED); \
-     else the scope's own (chrome::toggle_checked_pens)";
-/// The route of the flat button's focused pen on the toggle: egui's one `active` entry, press and
-/// keyboard focus alike.
-pub(crate) const TOGGLE_FOCUS_PEN: &str = "egui: per call, the toggle's outline pressed or focused, egui's \
-     one active entry: closed, button.body(FOCUS_VISIBLE; variant=Flat).stroke, its colour and \
-     width, where a rule states it for FOCUS_VISIBLE, else button.body(PRESSED; \
-     variant=Flat).stroke's where one states it, else egui's own treatment of the press \
-     (native-theme-eguiflat_button; demo::flat); open, where a rule states \
-     button.body(CHECKED; variant=Flat).stroke, or one for CHECKED with the state drawn states \
-     it (the query asking CHECKED), whether one states this pen picks \
-     (CHECKED|FOCUS_VISIBLE)'s over (CHECKED|PRESSED)'s (chrome::toggle_checked_pens)";
 
 /// The homes a page applies per call where `mapping.toml`'s row names a style field the
 /// connector writes, or none, by element id (a prefix, for the rows) and home: the List's and
@@ -1469,17 +1410,12 @@ pub(crate) const TOGGLE_FOCUS_PEN: &str = "egui: per call, the toggle's outline 
 /// its header's height through `pages::basic::cell_margin`, the table's header fill and lines,
 /// which `pages::basic::table` paints, the selected rows' unfocused look and a hovered list row's
 /// outline, which `pages::basic::RowLook::of` takes, the hover outline the Basic table's rows
-/// never take, the menu bar's fill, which `chrome::menu_panel` paints, the side-panel toggle's
-/// checked look, which `chrome::ghost_button` lays over egui's selected button, the Basic page's
-/// edit switch's checked fill and label, which `pages::basic::edit_look_at` hands it per state,
-/// and its checked pens, which `pages::basic::tool_pen` hands it, the On toggle's checked look per
-/// state, which `pages::basic::toggle_on_in` hands it, and its checked pens and the push button's
-/// outline they cover, which `pages::basic::toggle_on_pen` hands it, the flat buttons' hovered and
-/// pressed outlines, which `flat_button` lays over their scope, the scroll bar thumb's corners,
-/// which the atlas writes, the primary button's own outline and the dialog's default button's,
-/// which `pages::basic` hands each button, the segmented control's separator colour, which the
-/// companion crate's control paints its dividers in, the primary button's own corners, which egui
-/// reads none of, and the text selection the Theme row's `ComboBox` has none of.
+/// never take, the menu bar's fill, which `chrome::menu_panel` paints, the edit switch's and the
+/// side-panel toggle's icon colours, which their icons load in, the Pages menu button's hovered
+/// and pressed outlines, which `flat_button` lays over its scope, the scroll bar thumb's corners,
+/// which the atlas writes, the dialog's default button's outline, which `pages::basic` hands it,
+/// the segmented control's separator colour, which the companion crate's control paints its
+/// dividers in, and the text selection the Theme row's `ComboBox` has none of.
 const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     // The disabled checked check box, in the check box's SelectedDisabled cell.
     (
@@ -1819,51 +1755,6 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "egui: per call, the menu bar panel's fill (chrome::menu_panel)",
     ),
     (
-        "basic.buttons.primary",
-        "button.body(NONE; variant=Primary).stroke.color",
-        PRIMARY_OUTLINE,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(HOVER; variant=Primary).stroke.color",
-        PRIMARY_OUTLINE,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(PRESSED; variant=Primary).stroke.color",
-        PRIMARY_OUTLINE,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(NONE; variant=Primary).corners",
-        PRIMARY_CORNERS_UNREAD,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(NONE; variant=Primary).stroke.width",
-        PRIMARY_OUTLINE,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(HOVER; variant=Primary).stroke.width",
-        PRIMARY_OUTLINE,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(PRESSED; variant=Primary).stroke.width",
-        PRIMARY_OUTLINE,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-        PRIMARY_OUTLINE,
-    ),
-    (
-        "basic.buttons.primary",
-        "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
-        PRIMARY_OUTLINE,
-    ),
-    (
         "basic.buttons.dialog_default",
         "button.body(NONE; variant=Primary).stroke.color",
         DIALOG_DEFAULT_OUTLINE,
@@ -1902,241 +1793,13 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "basic.buttons.dialog_default",
         "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
         DIALOG_DEFAULT_OUTLINE,
-    ),
-    (
-        "chrome.status_bar.toggle",
-        "button.body(CHECKED).fill",
-        TOGGLE_PUSH_CHECKED_FILL,
-    ),
-    (
-        "chrome.status_bar.toggle",
-        "button.label(CHECKED).color",
-        TOGGLE_PUSH_CHECKED_LABEL,
-    ),
-    (
-        "chrome.status_bar.toggle",
-        "button.body(CHECKED; variant=Flat).fill",
-        TOGGLE_OPEN_FILL,
-    ),
-    (
-        "chrome.status_bar.toggle",
-        "button.label(CHECKED; variant=Flat).color",
-        TOGGLE_OPEN_LABEL,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(CHECKED).fill",
-        "egui: per call, Button::fill, the toggle's fill while on, in the state of its previous \
-         response: where a rule states it for CHECKED, at rest this, under the pointer \
-         button.body(HOVER|CHECKED).fill and pressed button.body(PRESSED|CHECKED).fill, each \
-         also where a rule for that state with CHECKED states it (the query asking CHECKED); \
-         else egui's own selected button's in that state, visuals.selection.bg_fill \
-         (pages::basic::toggle_on_in)",
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.label(CHECKED).color",
-        "egui: per call, RichText::color, the toggle's label colour while on, in the state of its \
-         previous response: where a rule states it for CHECKED, at rest this, under the pointer \
-         button.label(HOVER|CHECKED).color and pressed button.label(PRESSED|CHECKED).color, each \
-         also where a rule for that state with CHECKED states it (the query asking CHECKED); \
-         else egui's own selected button's in that state, visuals.selection.stroke \
-         (pages::basic::toggle_on_in)",
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(HOVER|CHECKED).fill",
-        TOGGLE_ON_HOVER_FILL,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(PRESSED|CHECKED).fill",
-        TOGGLE_ON_PRESSED_FILL,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.label(HOVER|CHECKED).color",
-        TOGGLE_ON_HOVER_LABEL,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.label(PRESSED|CHECKED).color",
-        TOGGLE_ON_PRESSED_LABEL,
-    ),
-    (
-        "basic.buttons.toggle_on.label",
-        "button.label(HOVER|CHECKED).color",
-        TOGGLE_ON_HOVER_LABEL,
-    ),
-    (
-        "basic.buttons.toggle_on.label",
-        "button.label(PRESSED|CHECKED).color",
-        TOGGLE_ON_PRESSED_LABEL,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.label(PRESSED).color",
-        TOGGLE_ON_PRESSED_RULE_LABEL,
-    ),
-    (
-        "basic.buttons.toggle_on.label",
-        "button.label(PRESSED).color",
-        TOGGLE_ON_PRESSED_RULE_LABEL,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(CHECKED).stroke.color",
-        TOGGLE_ON_PEN,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(CHECKED).stroke.width",
-        TOGGLE_ON_PEN,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(HOVER|CHECKED).stroke.color",
-        TOGGLE_ON_HOVER_PEN,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(HOVER|CHECKED).stroke.width",
-        TOGGLE_ON_HOVER_PEN,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(PRESSED|CHECKED).stroke.color",
-        TOGGLE_ON_PRESSED_PEN,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(PRESSED|CHECKED).stroke.width",
-        TOGGLE_ON_PRESSED_PEN,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(NONE).stroke.color",
-        TOGGLE_ON_REST_EDGE,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(NONE).stroke.width",
-        TOGGLE_ON_REST_WIDTH,
     ),
     (
         "basic.buttons.dialog_default",
         "button.body(NONE; variant=Primary).corners",
         DIALOG_DEFAULT_CORNERS,
     ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(HOVER).stroke.width",
-        EDIT_HOVER_WIDTH,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(PRESSED).stroke.width",
-        EDIT_PRESSED_WIDTH,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button_label(HOVER).color",
-        EDIT_OFF_HOVER_LABEL,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button_label(PRESSED).color",
-        EDIT_OFF_PRESSED_LABEL,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(CHECKED).stroke.color",
-        EDIT_CHECKED_PEN,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(CHECKED).stroke.width",
-        EDIT_CHECKED_WIDTH,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(HOVER|CHECKED).stroke.width",
-        EDIT_HOVER_CHECKED_WIDTH,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(PRESSED|CHECKED).stroke.color",
-        EDIT_PRESSED_PEN,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(PRESSED|CHECKED).stroke.width",
-        EDIT_PRESSED_PEN,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color",
-        EDIT_PRESSED_UNDER_POINTER,
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(PRESSED|HOVER|CHECKED).stroke.width",
-        EDIT_PRESSED_UNDER_POINTER,
-    ),
-    (
-        "basic.buttons.toggle_on",
-        "button.body(PRESSED).fill",
-        "egui: not drawn: the toggle is on, egui's selected button, which egui fills in \
-         visuals.selection.bg_fill in every state, the active entry's fill too \
-         (egui-0.37.0 src/theme/default_style.rs, StyleProvider<ButtonStyle>); pressed it is \
-         filled in button.body(PRESSED|CHECKED).fill where a rule states \
-         button.body(CHECKED).fill for CHECKED, or one for PRESSED|CHECKED states it (the query \
-         asking CHECKED) (pages::basic::toggle_on_in)",
-    ),
-    (
-        "basic.icons.edit",
-        "toolbar.button(CHECKED).fill",
-        "egui: per call, Button::fill, the edit switch's fill while on, in the state of its \
-         previous response: where a rule states it for CHECKED, at rest this, under the pointer \
-         toolbar.button(HOVER|CHECKED).fill and pressed toolbar.button(PRESSED|CHECKED).fill, \
-         each also where a rule for that state with CHECKED states it (the query asking \
-         CHECKED); else egui's own selected button's in that state, visuals.selection.bg_fill \
-         (pages::basic::edit_look_at, native-theme-eguitoolbar_button_checked)",
-    ),
-    (
-        "basic.icons.edit",
-        "button.label(CHECKED).color",
-        "egui: per call, the edit switch's label colour while on, where no rule states \
-         toolbar.button_label(CHECKED).color, nor one for the state drawn with CHECKED (the \
-         query asking CHECKED); where one does, that one at rest, \
-         toolbar.button_label(HOVER|CHECKED).color under the pointer and \
-         toolbar.button_label(PRESSED|CHECKED).color pressed; else egui's own selected button's, \
-         visuals.selection.stroke. Its icon loads in it where \
-         toolbar.button_icon(<state>|CHECKED).color is unstated; where stated, in that \
-         (pages::basic::edit_look_at, \
-         demo::tool_icon_color)",
-    ),
     // The push button's states on the flat buttons, which flat_button replaces.
-    (
-        "chrome.status_bar.toggle",
-        "button.body(HOVER).stroke.color",
-        FLAT_PUSH_EDGE,
-    ),
-    (
-        "chrome.status_bar.toggle",
-        "button.body(PRESSED).stroke.color",
-        FLAT_PUSH_EDGE,
-    ),
-    (
-        "chrome.status_bar.toggle",
-        "button.body(HOVER).fill",
-        FLAT_PUSH_FILL,
-    ),
-    (
-        "chrome.status_bar.toggle",
-        "button.label(HOVER).color",
-        FLAT_PUSH_LABEL,
-    ),
     (
         "chrome.page_tabs.menu",
         "button.body(HOVER).stroke.color",
@@ -2301,11 +1964,6 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     ),
     (
         "basic.icons.edit",
-        "toolbar.button(NONE).fill",
-        EDIT_REST_FILL,
-    ),
-    (
-        "basic.icons.edit",
         "toolbar.button_icon(NONE).color",
         EDIT_ICON_REST,
     ),
@@ -2337,74 +1995,22 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
 ];
 
 /// The dialog's default button's own corners, where it is the primary button.
-pub(crate) const DIALOG_DEFAULT_CORNERS: &str = "not drawn: where the theme gives the dialog's \
-     default button no look of its own it is the primary button, egui's selected Button in the \
-     button scope (pages::basic, primary_at), rounded as the push button, by \
-     button.body(NONE).corners";
-
-/// The edit switch's hovered outline width: [`TOOL_HOVER_WIDTH`]'s while it is off.
-pub(crate) const EDIT_HOVER_WIDTH: &str = "egui: while the edit switch is off, and while it is on \
-     where pages::basic::tool_pen finds no rule stating toolbar.button(HOVER|CHECKED).stroke, as \
-     the other tool buttons: the toolbar scope's hovered entry, \
-     visuals.widgets.hovered.bg_stroke's width, where a rule states toolbar.button(HOVER).stroke \
-     for HOVER, else egui's own treatment of the hover (native-theme-egui next/build.rs, \
-     ToolbarCell button_border)";
-
-/// The edit switch's pressed outline width: [`TOOL_PRESSED_WIDTH`]'s while it is off.
-pub(crate) const EDIT_PRESSED_WIDTH: &str = "egui: while the edit switch is off, and while it is \
-     on where pages::basic::tool_pen finds no rule stating toolbar.button(PRESSED|CHECKED).stroke, \
-     as the other tool buttons: the toolbar scope's active entry, \
-     visuals.widgets.active.bg_stroke's width, where a rule states \
-     toolbar.button(PRESSED).stroke for PRESSED, else egui's own treatment of the press \
-     (native-theme-egui next/build.rs, ToolbarCell button_border)";
-
-/// The edit switch's hovered label: [`TOOL_HOVER_LABEL`]'s while it is off.
-pub(crate) const EDIT_OFF_HOVER_LABEL: &str = "egui: while the edit switch is off, as the other \
-     tool buttons: the toolbar scope's hovered entry, visuals.widgets.hovered.fg_stroke, where a \
-     rule states it for HOVER (native-theme-egui next/build.rs, ToolbarCell button_text), the \
-     label's colour where the set has no icon; while it is on (it opens on), not drawn: its text \
-     is the checked label in every state, override_text_color (pages::basic::icon_buttons)";
-
-/// The edit switch's pressed label: [`TOOL_PRESSED_LABEL`]'s while it is off.
-pub(crate) const EDIT_OFF_PRESSED_LABEL: &str = "egui: while the edit switch is off, as the other \
-     tool buttons: the toolbar scope's active entry, visuals.widgets.active.fg_stroke, where a \
-     rule states it for PRESSED (native-theme-egui next/build.rs, ToolbarCell button_text), the \
-     label's colour where the set has no icon; while it is on (it opens on), not drawn: its text \
-     is the checked label in every state, override_text_color (pages::basic::icon_buttons)";
-
-/// The edit switch's outline width while on, at rest.
-pub(crate) const EDIT_CHECKED_WIDTH: &str = "egui: per call, the edit switch's outline width \
-     while on at rest, egui's inactive entry, visuals.widgets.inactive.bg_stroke, where a rule \
-     states toolbar.button(CHECKED).stroke for the state, else the scope's own \
-     (pages::basic::tool_pen, demo::state_pen)";
-
-/// The edit switch's outline colour while on, at rest.
-pub(crate) const EDIT_CHECKED_PEN: &str = "egui: per call, the edit switch's outline colour \
-     while on at rest, egui's inactive entry, visuals.widgets.inactive.bg_stroke, where a rule \
-     states toolbar.button(CHECKED).stroke for the state, else the scope's own \
-     (pages::basic::tool_pen, demo::state_pen)";
-
-/// The edit switch's outline width while on under the pointer.
-pub(crate) const EDIT_HOVER_CHECKED_WIDTH: &str = "egui: per call, the edit switch's outline \
-     width while on under the pointer, egui's hovered entry, visuals.widgets.hovered.bg_stroke, \
-     where a rule states toolbar.button(HOVER|CHECKED).stroke for the state, else the scope's \
-     own (pages::basic::tool_pen, demo::state_pen)";
-
-/// The edit switch's fill at rest: [`TOOL_REST_FILL`]'s while it is off.
-pub(crate) const EDIT_REST_FILL: &str = "egui: while the edit switch is off, as the other tool \
-     buttons: the toolbar scope's resting fill, where stated (native-theme-egui style/roles.rs, \
-     the toolbar's rest capsule), demo::toolbar_button framing the button at rest in it; \
-     while it is on (it opens on), not drawn: it is egui's selected Button, filled in \
-     toolbar.button(CHECKED).fill or visuals.selection.bg_fill, and the rest frame is skipped \
-     (pages::basic::icon_buttons)";
+pub(crate) const DIALOG_DEFAULT_CORNERS: &str = "egui: per call, where the theme gives the dialog's \
+     default button no look of its own it is the primary button, native-theme-egui-widgets \
+     button::Button (ButtonKind::Primary), rounded by the theme's answer for \
+     button.body(<state>; variant=Primary).corners of the state it is drawn in, where stated, \
+     else by the button scope's own; where it gives one (native-theme-egui default_button), \
+     rounded as the push button, by the button scope's own (pages::basic::buttons)";
 
 /// The edit switch's icon at rest: [`TOOL_BUTTON_ROUTES`]' line holds only while the switch is
 /// off; while on, `demo::tool_icon_color` reads `CHECKED` and its forms instead.
 pub(crate) const EDIT_ICON_REST: &str = "egui: while the edit switch is off, as the other tool buttons: the \
      colour the icon loads in at rest, where stated (demo::tool_icon_color, demo::loaded_in); \
      while it is on (it opens on), toolbar.button_icon(CHECKED)'s colour, the colour stated at \
-     rest where no rule states one for CHECKED, egui drawing a selected button's image as it \
-     loads; where none is stated, the switch's label colour";
+     rest where no rule states one for CHECKED, native-theme-egui-widgets button::Button drawing \
+     the image as it loads; where none is stated, the switch's label colour, \
+     toolbar.button_label(<state>|CHECKED).color where stated, else the toolbar scope's selected \
+     text (pages::basic::icon_buttons, demo::selected_text)";
 
 /// The edit switch's icon under the pointer, as [`EDIT_ICON_REST`].
 pub(crate) const EDIT_ICON_HOVER: &str = "egui: while the edit switch is off, the colour the icon loads in \
@@ -2417,17 +2023,6 @@ pub(crate) const EDIT_ICON_PRESSED: &str = "egui: while the edit switch is off, 
      while pressed, in the state of the button's previous response, where stated \
      (demo::tool_icon_color, demo::loaded_in); while it is on (it opens on), not drawn: \
      toolbar.button_icon(PRESSED|CHECKED)'s colour is read instead";
-
-/// The edit switch's outline while on, pressed or keyboard-focused, egui's one `active` entry.
-pub(crate) const EDIT_PRESSED_PEN: &str = "egui: per call, the edit switch's outline while on, pressed or \
-     keyboard-focused, egui's one active entry, visuals.widgets.active.bg_stroke, its colour and \
-     width, where a rule states toolbar.button(PRESSED|CHECKED).stroke for the state, else the \
-     scope's own (pages::basic::tool_pen, demo::state_pen)";
-
-/// The edit switch's outline pressed under the pointer, iced's query, which egui does not ask.
-pub(crate) const EDIT_PRESSED_UNDER_POINTER: &str = "not drawn: egui asks the edit switch's pressed outline \
-     as toolbar.button(PRESSED|CHECKED), a pressed response being egui's active entry whether \
-     the pointer is over it or not (pages::basic::tool_pen)";
 
 /// Save's fill, the disabled tool button's, in the toolbar's Disabled cell.
 pub(crate) const SAVE_DISABLED_FILL: &str = "egui: the toolbar scope's Disabled cell's resting \
@@ -2485,89 +2080,6 @@ pub(crate) const SAVE_REST_LABEL: &str = "egui: where no rule states \
      toolbar.button_icon(DISABLED).color (native-theme-egui next/build.rs, ToolbarCell panel; \
      style/variants.rs, disabled_cell; demo::disabled_tool_icon_color, demo::role_image; \
      egui-0.37.0 src/ui.rs:523-529, Ui::disable)";
-
-/// The On toggle's fill under the pointer, per call in `pages::basic::toggle_on_in`.
-pub(crate) const TOGGLE_ON_HOVER_FILL: &str = "egui: per call, Button::fill, the toggle's fill while on \
-     under the pointer, in the state of its previous response, where a rule states \
-     button.body(CHECKED).fill for CHECKED, or one for HOVER|CHECKED states this one (the query \
-     asking CHECKED); else egui's own selected button's, visuals.selection.bg_fill \
-     (pages::basic::toggle_on_in)";
-
-/// The On toggle's fill pressed, as [`TOGGLE_ON_HOVER_FILL`].
-pub(crate) const TOGGLE_ON_PRESSED_FILL: &str = "egui: per call, Button::fill, the toggle's fill while on \
-     and pressed, in the state of its previous response, where a rule states \
-     button.body(CHECKED).fill for CHECKED, or one for PRESSED|CHECKED states this one (the \
-     query asking CHECKED); else egui's own selected button's, visuals.selection.bg_fill \
-     (pages::basic::toggle_on_in)";
-
-/// The On toggle's label under the pointer, as [`TOGGLE_ON_HOVER_FILL`].
-pub(crate) const TOGGLE_ON_HOVER_LABEL: &str = "egui: per call, RichText::color, the toggle's label colour \
-     while on under the pointer, in the state of its previous response, where a rule states \
-     button.label(CHECKED).color for CHECKED, or one for HOVER|CHECKED states this one (the \
-     query asking CHECKED); else egui's own selected button's, visuals.selection.stroke \
-     (pages::basic::toggle_on_in)";
-
-/// The On toggle's label pressed, as [`TOGGLE_ON_HOVER_FILL`].
-pub(crate) const TOGGLE_ON_PRESSED_LABEL: &str = "egui: per call, RichText::color, the toggle's label colour \
-     while on and pressed, in the state of its previous response, where a rule states \
-     button.label(CHECKED).color for CHECKED, or one for PRESSED|CHECKED states this one (the \
-     query asking CHECKED); else egui's own selected button's, visuals.selection.stroke \
-     (pages::basic::toggle_on_in)";
-
-/// The pressed label on the On toggle, which the theme's answer for `PRESSED|CHECKED` takes where
-/// the rule stating it follows every rule for `CHECKED`, as [`TOGGLE_ON_PRESSED_LABEL`].
-pub(crate) const TOGGLE_ON_PRESSED_RULE_LABEL: &str = "egui: per call, RichText::color, the toggle's label \
-     colour while on and pressed, in the state of its previous response, where a rule states \
-     button.label(CHECKED).color for CHECKED, or one for PRESSED|CHECKED states it (the query \
-     asking CHECKED): the theme's answer for \
-     button.label(PRESSED|CHECKED).color, which this gives where its rule follows every rule for \
-     CHECKED; else egui's own selected button's, visuals.selection.stroke \
-     (pages::basic::toggle_on_in)";
-
-/// The On toggle's outline at rest, its colour and width, per call in
-/// `pages::basic::toggle_on_pen`.
-pub(crate) const TOGGLE_ON_PEN: &str = "egui: per call, Button::stroke, the toggle's outline while \
-     on at rest, where a rule states button.body(CHECKED).stroke for CHECKED, its colour laid over \
-     the fill egui paints the button in (demo::pen_over); else egui's own selected button's pen, \
-     which egui keeps from the widget state, visuals.widgets.inactive.bg_stroke (egui 0.37.0 \
-     src/style.rs, Style::interact_selectable; pages::basic::toggle_on_pen, demo::state_pen)";
-
-/// The On toggle's outline under the pointer, its colour and width, as [`TOGGLE_ON_PEN`].
-pub(crate) const TOGGLE_ON_HOVER_PEN: &str = "egui: per call, Button::stroke, the toggle's outline \
-     while on under the pointer, in the state of its previous response, where a rule states \
-     button.body(CHECKED).stroke for CHECKED, or one for HOVER|CHECKED states this one (the query \
-     asking CHECKED); else, or where it is stated in a form egui cannot draw, egui's own selected \
-     button's pen, visuals.widgets.hovered.bg_stroke, never another state's \
-     (pages::basic::toggle_on_pen, demo::stated_pen)";
-
-/// The On toggle's outline pressed, its colour and width, as [`TOGGLE_ON_PEN`].
-pub(crate) const TOGGLE_ON_PRESSED_PEN: &str = "egui: per call, Button::stroke, the toggle's outline \
-     while on and pressed, in the state of its previous response, where a rule states \
-     button.body(CHECKED).stroke for CHECKED, or one for PRESSED|CHECKED states this one (the \
-     query asking CHECKED), none where its width is not positive; else, or where it is stated in \
-     a form egui cannot draw, egui's own selected button's pen, visuals.widgets.active.bg_stroke, \
-     never another state's (pages::basic::toggle_on_pen, demo::stated_pen)";
-
-/// The push button's outline at rest on the On toggle, which egui's selected button keeps where
-/// the theme states no checked stroke, and which the checked pen covers where it does.
-pub(crate) const TOGGLE_ON_REST_EDGE: &str = "egui: the toggle while on is egui's selected button, \
-     which keeps the widget state's pen, visuals.widgets.inactive.bg_stroke at rest, which \
-     the atlas sets from this (mapping.toml, button.body(NONE).stroke.color; egui 0.37.0 \
-     src/style.rs, Style::interact_selectable), where no rule states button.body(CHECKED).stroke \
-     for CHECKED; where one does, Button::stroke draws that pen instead, so this colour is not \
-     drawn on it: windows-11 states it, ToggleButtonBorderBrushChecked's three sides, \
-     ControlStrokeColorOnAccentDefault #14FFFFFF, the same under the pointer and none pressed \
-     (pages::basic::toggle_on_pen)";
-
-/// The route of the On toggle's resting outline width, which the checked pen covers where the
-/// theme states one, as [`TOGGLE_ON_REST_EDGE`] the colour.
-pub(crate) const TOGGLE_ON_REST_WIDTH: &str = "egui: the toggle while on is egui's selected \
-     button, which keeps the widget state's pen, visuals.widgets.*.bg_stroke.width in the button \
-     scope, which the atlas sets from this (mapping.toml, button.body(NONE).stroke.width; egui \
-     0.37.0 src/style.rs, Style::interact_selectable), where no rule states \
-     button.body(CHECKED).stroke for CHECKED; where one does, Button::stroke draws that pen at \
-     its own width instead, so this width is not drawn on it: windows-11 states it \
-     (pages::basic::toggle_on_pen)";
 
 /// The rows of tabs `demo::tab_bar` draws, each bar's element and its tabs': the Basic page's,
 /// the page tabs and the inspector's tabs.
@@ -2671,7 +2183,8 @@ pub(crate) const SWITCH_LABEL_ROUTES: [(&str, &str); 5] = [
 /// The line under a listed element's row: the call that applies it where a page or the chrome
 /// paints it per call ([`PER_CALL_ROUTES`], whose `row_` ids name every row by prefix and whose
 /// other ids name one element each; [`TAB_PER_CALL_ROUTES`] on [`TAB_ELEMENTS`]), the companion
-/// crate's switch where it reads a home of its label ([`SWITCH_LABEL_ROUTES`]), the toolbar
+/// crate's button where it draws one ([`widget_button_route`], on [`WIDGET_BUTTONS`]), the
+/// companion crate's switch where it reads a home of its label ([`SWITCH_LABEL_ROUTES`]), the toolbar
 /// scope or the showcase where it applies a tool button's own ([`TOOL_BUTTON_ROUTES`], on a
 /// tool button or its icon, [`TOOL_BUTTONS`]), the showcase where it pads a tool button
 /// ([`TOOL_PADDING_ROUTES`], on those and on [`TOOL_PADDED`]), the chrome where it lays the side-panel toggle's
@@ -2696,12 +2209,13 @@ pub(crate) fn listed_how(manifest: &Manifest, element: &str, home: &str, seams: 
         .iter()
         .find(|(h, _)| *h == home)
         .map(|(_, line)| *line);
+    let widget = widget_button(element).is_some();
     let tool = TOOL_BUTTONS.iter().any(|id| button_or_icon(element, id));
     let tool_route = tool
         .then(|| TOOL_BUTTON_ROUTES.iter().find(|(h, _)| *h == home))
         .flatten()
         .map(|(_, line)| *line);
-    let padding_route = (tool || TOOL_PADDED.contains(&element))
+    let padding_route = ((tool && !widget) || TOOL_PADDED.contains(&element))
         .then(|| TOOL_PADDING_ROUTES.iter().find(|(h, _)| *h == home))
         .flatten()
         .map(|(_, line)| *line);
@@ -2714,11 +2228,17 @@ pub(crate) fn listed_how(manifest: &Manifest, element: &str, home: &str, seams: 
         .then(|| FLAT_BUTTON_ROUTES.iter().find(|(h, _)| *h == home))
         .flatten()
         .map(|(_, line)| *line);
-    PER_CALL_ROUTES
+    if let Some(line) = PER_CALL_ROUTES
         .iter()
         .find(|(id, h, _)| names(id) && *h == home)
         .map(|(_, _, line)| *line)
-        .or(tab_route)
+    {
+        return line.to_string();
+    }
+    if let Some(line) = widget_button_route(element, home) {
+        return line;
+    }
+    tab_route
         .or(switch_route)
         .or(tool_route)
         .or(padding_route)

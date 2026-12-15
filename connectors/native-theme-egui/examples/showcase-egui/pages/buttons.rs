@@ -7,6 +7,7 @@ use native_theme::icons::IconSet;
 use native_theme_egui::icon_size;
 use native_theme_egui::icons::IconContext;
 use native_theme_egui::{Role, RoleVariant};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::segmented_control::SegmentedControl;
 use native_theme_egui_widgets::switch::Switch;
 
@@ -84,13 +85,20 @@ pub(crate) fn show(
             "button (shortcut text)",
             |ui| ui.add(Button::new("Save").shortcut_text(shortcut).min_size(min)),
         );
-        demo::scoped(
+        // The companion crate's button of the primary kind.
+        demo::widget(
             reg,
             ui,
             Role::Button,
             normal,
             "button (suggested action)",
-            |ui| ui.add(Button::new("Suggested").selected(true).min_size(min)),
+            |ui| {
+                ui.add(
+                    ThemedButton::new("Suggested")
+                        .kind(ButtonKind::Primary)
+                        .min_size(min),
+                )
+            },
         );
         demo::scoped(
             reg,

@@ -953,7 +953,7 @@ fn the_open_side_panels_toggle_is_painted_checked() -> Result<(), String> {
         "button.body(CHECKED).fill",
         &[],
     );
-    assert!(how.contains("chrome::ghost_button"), "{how}");
+    assert!(how.contains("Button::ui"), "{how}");
     Ok(())
 }
 
@@ -1000,8 +1000,10 @@ fn the_open_toggle_names_the_checked_fill_it_is_drawn_in() -> Result<(), String>
 }
 
 /// The flat buttons' push button's hovered and pressed outlines (the side-panel toggle, the Pages
-/// menu button) are routed not drawn, naming the flat button's homes `native_theme_egui::flat_button` lays
-/// over their scope per call in their place, not the push button's row of `mapping.toml`.
+/// menu button) are routed not drawn, naming the flat button's homes drawn in their place, not
+/// the push button's row of `mapping.toml`: the ones `native_theme_egui::flat_button` lays over
+/// the menu button's scope per call, and the ones the widgets crate's flat button draws the
+/// toggle in.
 #[test]
 fn the_flat_buttons_outlines_route_to_the_flat_button() -> Result<(), String> {
     let manifest = Manifest::parse(MANIFEST)?;
@@ -1009,7 +1011,10 @@ fn the_flat_buttons_outlines_route_to_the_flat_button() -> Result<(), String> {
         native_theme_egui::Role::Button,
         RoleVariant::Normal,
     )];
-    for element in ["chrome.status_bar.toggle", "chrome.page_tabs.menu"] {
+    for (element, by) in [
+        ("chrome.status_bar.toggle", "button.rs, Button::ui"),
+        ("chrome.page_tabs.menu", "flat_button"),
+    ] {
         for (home, drawn) in [
             (
                 "button.body(HOVER).stroke.color",
@@ -1022,7 +1027,7 @@ fn the_flat_buttons_outlines_route_to_the_flat_button() -> Result<(), String> {
         ] {
             let how = crate::info::listed_how(&manifest, element, home, &seams);
             assert!(
-                how.starts_with("not drawn") && how.contains(drawn) && how.contains("flat_button"),
+                how.starts_with("not drawn") && how.contains(drawn) && how.contains(by),
                 "{element} {home}: {how}"
             );
         }
@@ -1031,12 +1036,13 @@ fn the_flat_buttons_outlines_route_to_the_flat_button() -> Result<(), String> {
 }
 
 /// The push button's checked fill and label on the side-panel toggle are routed not drawn, naming
-/// the flat button's checked homes `chrome::toggle_checked_in` draws in their place, and that
+/// the flat button's checked homes the widgets crate's flat button draws in their place, and that
 /// holds: on every preset in both schemes, each stated for the push button alone (`variant =
-/// "standard"`) in two colours in turn moves none of the open toggle's colours in any state.
+/// "standard"`) in two colours in turn moves none of the open toggle's colours in any state the
+/// widget asks (`pages::basic::toggle_on_at` on the flat query, as `Look::of` reads it).
 #[test]
 fn the_toggles_push_checked_homes_move_nothing_it_draws() -> Result<(), String> {
-    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
+    use native_theme::{Preset, Theme, ThemeContext, ThemePatch, WidgetState};
     use native_theme_showcase_support::patch::home_patch_toml;
     let manifest = Manifest::parse(MANIFEST)?;
     let seams = [crate::demo::Seam::Role(
@@ -1075,12 +1081,20 @@ fn the_toggles_push_checked_homes_move_nothing_it_draws() -> Result<(), String> 
                 let standard = home.replacen(").", "; variant=Standard).", 1);
                 let one = patched(&r, &standard, "#13579b")?;
                 let other = patched(&r, &standard, "#2468ac")?;
-                for was in [(false, false), (true, false), (false, true)] {
-                    if crate::chrome::toggle_checked_in(Some(&one), was)
-                        != crate::chrome::toggle_checked_in(Some(&other), was)
+                for state in [
+                    WidgetState::NONE,
+                    WidgetState::HOVER,
+                    WidgetState::HOVER | WidgetState::PRESSED,
+                    WidgetState::FOCUS_VISIBLE,
+                    WidgetState::FOCUSED,
+                ] {
+                    let query =
+                        native_theme::ButtonQuery::flat().with_state(state | WidgetState::CHECKED);
+                    if crate::pages::basic::toggle_on_at(Some(&one), query)
+                        != crate::pages::basic::toggle_on_at(Some(&other), query)
                     {
                         faults.push(format!(
-                            "{preset:?} {context:?} {was:?}: {standard} moves it"
+                            "{preset:?} {context:?} {state:?}: {standard} moves it"
                         ));
                     }
                 }
@@ -1329,7 +1343,10 @@ fn the_primary_button_is_outlined_in_its_own_pen() -> Result<(), String> {
         "button.body(NONE; variant=Primary).stroke.color",
         &[],
     );
-    assert!(how.contains("primary_pen"), "{how}");
+    assert!(
+        how.contains("ButtonKind::Primary") && how.contains("this home's at rest"),
+        "{how}"
+    );
     Ok(())
 }
 
@@ -1556,13 +1573,12 @@ fn an_unstated_checked_toggle_is_egui_s_selected_button_not_the_pressed_one() ->
 /// the bottom edge is not drawn), laid over the fill egui
 /// paints, not in the pen egui keeps for a selected button, the widget state's
 /// `visuals.widgets.*.bg_stroke` (egui 0.37.0 `src/style.rs`, `Style::interact_selectable`);
-/// under the pointer the theme's answer for `CHECKED | HOVER`, the same colour, and pressed for
-/// `CHECKED | PRESSED`, none (`pages::basic::toggle_on_pen`).
+/// the widgets crate's button asks the theme under the pointer for `CHECKED | HOVER`, the same
+/// colour, and pressed for `CHECKED | HOVER | PRESSED`, none (`Look::of`).
 #[test]
 fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), String> {
-    use crate::pages::basic::toggle_on_pen;
     use native_theme::{ButtonQuery, Color, Stroke, WidgetState};
-    use native_theme_egui::to_color32;
+    use native_theme_egui::{stroke_color_over, stroke_width_of, to_color32};
     let on_accent = Color::from_srgb8(0xff, 0xff, 0xff, 0x14);
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = open_page_under(Page::Basic, theme, "windows-11");
@@ -1586,10 +1602,9 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
             "On",
             "basic.buttons.toggle_on",
         )?;
-        let want = crate::demo::pen_over(
-            &checked,
-            egui::Stroke::new(1.0, to_color32(on_accent)),
-            fill,
+        let want = egui::Stroke::new(
+            1.0,
+            stroke_color_over(&checked, to_color32(on_accent), Some(fill)),
         );
         let rect = harness
             .state()
@@ -1599,26 +1614,46 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
             .find(|r| r.info.kind == "toggle button (on)")
             .map(|r| r.rect)
             .ok_or("no toggle button (on) record")?;
-        let drawn = harness
-            .output()
-            .shapes
-            .iter()
-            .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(s) if s.rect == rect => Some(s.stroke),
-                _ => None,
-            })
-            .ok_or("no frame painted at the toggle's place")?;
+        let frame = |harness: &Harness<'static, App>| {
+            harness
+                .output()
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(s)
+                        if s.rect.center().distance(rect.center()) < 0.5
+                            && rect.expand(2.0).contains_rect(s.rect) =>
+                    {
+                        Some((s.fill, s.stroke))
+                    }
+                    _ => None,
+                })
+        };
+        let (_, drawn) = frame(&harness).ok_or("no frame painted at the toggle's place")?;
         assert_eq!(drawn, want, "{theme:?}");
-        let pen = |was| toggle_on_pen(Some(&r), on, was).map(|(_, pen)| pen);
         assert_eq!(
-            pen((true, false)),
-            Some(egui::Stroke::new(1.0, to_color32(on_accent))),
+            stroke_width_of(&r.button.body(on.with_state(WidgetState::HOVER))),
+            Some(1.0),
+            "{theme:?}: windows-11 states another hovered checked width, so this proves nothing"
+        );
+        harness.hover_at(rect.center());
+        harness.run_steps(3);
+        let (fill, drawn) = frame(&harness).ok_or("no frame painted under the pointer")?;
+        let hovered = r.button.body(on.with_state(WidgetState::HOVER));
+        assert_eq!(
+            drawn,
+            egui::Stroke::new(
+                1.0,
+                stroke_color_over(&hovered, to_color32(on_accent), Some(fill))
+            ),
             "{theme:?} hovered"
         );
-        assert_eq!(
-            pen((false, true)),
-            Some(egui::Stroke::NONE),
-            "{theme:?} pressed"
+        harness.drag_at(rect.center());
+        harness.run_steps(3);
+        let (_, drawn) = frame(&harness).ok_or("no frame painted pressed")?;
+        assert!(
+            drawn.width <= 0.0 || drawn.color.a() == 0,
+            "{theme:?} pressed: {drawn:?}"
         );
     }
     Ok(())
@@ -1626,14 +1661,14 @@ fn a_windows_toggle_that_is_on_takes_the_stated_checked_outline() -> Result<(), 
 
 /// A toggle that is on takes no other state's pen where the theme states the stroke for its
 /// state in a form egui cannot draw: windows-11 light, its `CHECKED | HOVER` stroke patched to
-/// sides of two widths, gives no hovered pen, so egui's own stays, not the checked pen at rest
-/// (0.8.0 spec §10, rule 0a; `pages::basic::toggle_on_pen`).
+/// sides of two widths, is drawn under the pointer in the selected button scope's own hovered
+/// pen, not in the checked pen it is drawn in at rest (0.8.0 spec §10, rule 0a; the widgets
+/// crate's `Look::of`).
 #[test]
-fn a_toggle_that_is_on_takes_no_other_states_pen() {
-    use crate::pages::basic::toggle_on_pen;
+fn a_toggle_that_is_on_takes_no_other_states_pen() -> Result<(), String> {
     use native_theme::{
-        ButtonQuery, ButtonRule, Color, Paint, PartPatch, Preset, ResolvedTheme, Stroke,
-        StrokeAlign, StrokeSide, Theme, ThemeContext, ThemePatch, WidgetState,
+        ButtonRule, Color, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+        WidgetState,
     };
     let side = |width| StrokeSide {
         width,
@@ -1650,19 +1685,44 @@ fn a_toggle_that_is_on_takes_no_other_states_pen() {
                 StrokeAlign::Inside,
             ))),
     );
-    let theme = Theme::preset(Preset::Windows11);
-    let ctx = ThemeContext::light();
-    let on = ButtonQuery::new(WidgetState::CHECKED);
-    let pen = |r: &ResolvedTheme, was| toggle_on_pen(Some(r), on, was).map(|(_, pen)| pen);
-    let stock = theme.clone().resolve(&ctx);
-    assert!(
-        pen(&stock, (true, false)).is_some(),
-        "windows-11 states no hovered checked pen, so this proves nothing"
+    let (mut harness, _) = open_patched(Page::Basic, egui::Theme::Light, "windows-11", |_| {
+        Some(patch)
+    })?;
+    harness.run_steps(SETTLE);
+    let rect = place_of(&harness, "basic.buttons.toggle_on");
+    let pen = |harness: &Harness<'static, App>| {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(s)
+                    if s.rect.center().distance(rect.center()) < 0.5
+                        && rect.expand(2.0).contains_rect(s.rect) =>
+                {
+                    Some(s.stroke)
+                }
+                _ => None,
+            })
+    };
+    let rest = pen(&harness).ok_or("no frame painted at the toggle's place")?;
+    let own = scope_style_in(
+        &harness,
+        native_theme_egui::Role::Button,
+        RoleVariant::Selected,
+    )?
+    .visuals
+    .widgets
+    .hovered
+    .bg_stroke;
+    assert_ne!(
+        rest, own,
+        "the checked pen at rest is the scope's own hovered one, so this proves nothing"
     );
-    let r = theme.with_patch(patch).resolve(&ctx);
-    assert_eq!(pen(&r, (false, false)), pen(&stock, (false, false)));
-    assert!(pen(&r, (false, false)).is_some());
-    assert_eq!(pen(&r, (true, false)), None);
+    harness.hover_at(rect.center());
+    harness.run_steps(3);
+    assert_eq!(pen(&harness), Some(own), "the hovered toggle's pen");
+    Ok(())
 }
 
 /// The side-panel toggle while the panel is open letters its label in
@@ -5024,32 +5084,43 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
         hover_and_settle(h, pos);
         assert!(shown_id(h).is_some(), "Widget Info shows nothing to copy");
     };
-    let cases: [(&str, Setup, GhostAt); 6] = [
-        ("toolbar", none, GhostAt::Label("Command Palette")),
+    // The last field: whether the button is Ghost there; the side-panel toggle that is on is the
+    // widgets crate's checked button, framed at rest, and keeps its size as egui lays it.
+    let cases: [(&str, Setup, GhostAt, bool); 6] = [
+        ("toolbar", none, GhostAt::Label("Command Palette"), true),
         (
             "side panel toggle, panel shown",
             none,
             GhostAt::Label("Toggle Side Panel"),
+            false,
         ),
         (
             "side panel toggle, panel hidden",
             panel_hidden,
             GhostAt::Label("Toggle Side Panel"),
+            true,
         ),
         (
             "Pages menu button",
             none,
             GhostAt::Kind("Menu button · Pages", 0),
+            true,
         ),
         (
             "dialog close",
             about,
             GhostAt::Kind("Button · dialog close", 0),
+            true,
         ),
-        ("Widget Info's Copy", info_shown, GhostAt::Label("Copy")),
+        (
+            "Widget Info's Copy",
+            info_shown,
+            GhostAt::Label("Copy"),
+            true,
+        ),
     ];
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        for (what, setup, at) in cases {
+        for (what, setup, at, ghost) in cases {
             let mut harness = open(theme, cli(&[("--theme", TEST_PRESET)]));
             harness.run_steps(4);
             setup(&mut harness);
@@ -5069,11 +5140,12 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
                 "{what} under {theme:?}: hovered and pressed, not its resting rect"
             );
             if let Some(not_themeable) = not_themeable {
-                assert!(
+                assert_eq!(
                     not_themeable
                         .iter()
                         .any(|(k, _)| *k == crate::demo::GHOST_NOTE.0),
-                    "{what} under {theme:?}: its record does not note it Ghost: {not_themeable:?}"
+                    ghost,
+                    "{what} under {theme:?}: its record notes it Ghost: {not_themeable:?}"
                 );
             }
         }
@@ -9567,6 +9639,28 @@ fn unscoped_ring(r: &native_theme::ResolvedTheme) -> Result<native_theme::FocusI
         .ok_or_else(|| "button.body(FOCUS_VISIBLE) states no ring".to_owned())
 }
 
+/// Tab pressed until the node labelled `label` has the focus, a focus that followed a key
+/// (`native_theme_egui::focus_by_key`). An error where the focus comes back to a place it was
+/// before without it.
+fn tab_to_label(harness: &mut Harness<'static, App>, label: &str) -> Result<(), String> {
+    let mut seen = Vec::new();
+    loop {
+        harness.key_press(egui::Key::Tab);
+        harness.run_steps(3);
+        if harness.query_all_by_label(label).any(|n| n.is_focused()) {
+            return Ok(());
+        }
+        let focused = harness.ctx.memory(|m| m.focused());
+        if seen.contains(&focused) {
+            return Err(format!(
+                "{label}: {} Tab presses, then {focused:?} has the focus again",
+                seen.len()
+            ));
+        }
+        seen.push(focused);
+    }
+}
+
 /// Tab pressed until a widget recorded as `kind` has the focus, then that widget scrolled into
 /// view: its whole rect. An error where the focus comes back to a place it was before without it.
 fn tab_to(harness: &mut Harness<'static, App>, kind: &str) -> Result<egui::Rect, String> {
@@ -13746,8 +13840,8 @@ fn the_tab_routes_name_the_call_that_draws_them() -> Result<(), String> {
 }
 
 /// The edit switch's checked outline colour, `toolbar.button(CHECKED).stroke.color`, which a
-/// `mapping.toml` row also holds, is routed to the per-call pen that draws it
-/// (`pages::basic::tool_pen`, [`crate::info::EDIT_CHECKED_PEN`]), not to the row (N40).
+/// `mapping.toml` row also holds, is routed to the widget that draws it while the switch is on
+/// ([`crate::info::widget_button_route`]), not to the row (N40).
 #[test]
 fn the_edit_switchs_checked_outline_colour_names_its_pen() -> Result<(), String> {
     let manifest = Manifest::parse(MANIFEST)?;
@@ -13755,20 +13849,20 @@ fn the_edit_switchs_checked_outline_colour_names_its_pen() -> Result<(), String>
         native_theme_egui::Role::Button,
         RoleVariant::Normal,
     )];
-    let how = crate::info::listed_how(
-        &manifest,
-        "basic.icons.edit",
-        "toolbar.button(CHECKED).stroke.color",
-        &seams,
+    let home = "toolbar.button(CHECKED).stroke.color";
+    let how = crate::info::listed_how(&manifest, "basic.icons.edit", home, &seams);
+    assert_ne!(how, crate::info::how_line(&manifest, home, &seams));
+    assert!(
+        how.starts_with("egui: native-theme-egui-widgets button::Button (ButtonKind::Tool)")
+            && how.contains("this home's at rest while on"),
+        "{how}"
     );
-    assert_eq!(how, crate::info::EDIT_CHECKED_PEN);
     Ok(())
 }
 
 /// The On toggle's `button.body(NONE).stroke.color` and `.width`, which `mapping.toml` rows
-/// also hold, are routed to the per-call pen that covers them where the theme states the
-/// checked stroke (`pages::basic::toggle_on_pen`, [`crate::info::TOGGLE_ON_REST_EDGE`],
-/// [`crate::info::TOGGLE_ON_REST_WIDTH`]), not to the rows (N50).
+/// also hold, are routed to the widget, which draws the toggle in the checked state's outline
+/// in their place ([`crate::info::widget_button_route`]), not to the rows (N50).
 #[test]
 fn the_on_toggles_rest_outline_colour_names_the_checked_pen() -> Result<(), String> {
     let manifest = Manifest::parse(MANIFEST)?;
@@ -13776,18 +13870,28 @@ fn the_on_toggles_rest_outline_colour_names_the_checked_pen() -> Result<(), Stri
         native_theme_egui::Role::Button,
         RoleVariant::Normal,
     )];
-    for (home, route) in [
+    for (home, checked) in [
         (
             "button.body(NONE).stroke.color",
-            crate::info::TOGGLE_ON_REST_EDGE,
+            "button.body(CHECKED).stroke.color",
         ),
         (
             "button.body(NONE).stroke.width",
-            crate::info::TOGGLE_ON_REST_WIDTH,
+            "button.body(CHECKED).stroke.width",
         ),
     ] {
         let how = crate::info::listed_how(&manifest, "basic.buttons.toggle_on", home, &seams);
-        assert_eq!(how, route, "{home}");
+        assert_ne!(
+            how,
+            crate::info::how_line(&manifest, home, &seams),
+            "{home}"
+        );
+        assert!(
+            how.starts_with(&format!(
+                "not drawn: the toggle is on, drawn in {checked} in its place"
+            )),
+            "{home}: {how}"
+        );
     }
     Ok(())
 }
@@ -13800,8 +13904,11 @@ fn the_on_toggles_rest_outline_colour_names_the_checked_pen() -> Result<(), Stri
 /// On toggle's label, the Copy box and the Pages menu button's icon list is pinned to its own
 /// route, the line of the call that
 /// draws it or says why not ([`crate::info::TOOL_BUTTON_ROUTES`], [`crate::info::TOGGLE_ROUTES`],
-/// the per-call routes), so a route moved to another home fails; a model-only home of theirs
-/// pinned to no route fails, and so does a pin no listed home reaches.
+/// the per-call routes, and on a button the widgets crate draws,
+/// [`crate::info::widget_button_route`]'s, which
+/// `the_widget_buttons_routes_name_what_the_widget_draws` pins), so a route moved to another
+/// home fails; a model-only home of theirs pinned to no route fails, and so does a pin no listed
+/// home reaches.
 #[test]
 fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), String> {
     use crate::info as i;
@@ -13903,71 +14010,6 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             i::TOGGLE_ICON_LABEL,
         ),
         (
-            "chrome.status_bar.toggle",
-            "button.body(CHECKED; variant=Flat).fill",
-            i::TOGGLE_OPEN_FILL,
-        ),
-        (
-            "chrome.status_bar.toggle",
-            "button.label(CHECKED; variant=Flat).color",
-            i::TOGGLE_OPEN_LABEL,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(NONE).fill",
-            i::EDIT_REST_FILL,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(HOVER).stroke.width",
-            i::EDIT_HOVER_WIDTH,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(PRESSED).stroke.width",
-            i::EDIT_PRESSED_WIDTH,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button_label(HOVER).color",
-            i::EDIT_OFF_HOVER_LABEL,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button_label(PRESSED).color",
-            i::EDIT_OFF_PRESSED_LABEL,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(CHECKED).stroke.width",
-            i::EDIT_CHECKED_WIDTH,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(HOVER|CHECKED).stroke.width",
-            i::EDIT_HOVER_CHECKED_WIDTH,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(PRESSED|CHECKED).stroke.color",
-            i::EDIT_PRESSED_PEN,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(PRESSED|CHECKED).stroke.width",
-            i::EDIT_PRESSED_PEN,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(PRESSED|HOVER|CHECKED).stroke.color",
-            i::EDIT_PRESSED_UNDER_POINTER,
-        ),
-        (
-            "basic.icons.edit",
-            "toolbar.button(PRESSED|HOVER|CHECKED).stroke.width",
-            i::EDIT_PRESSED_UNDER_POINTER,
-        ),
-        (
             "basic.icons.edit",
             "toolbar.button_icon(NONE).color",
             i::EDIT_ICON_REST,
@@ -13996,51 +14038,6 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             "basic.icons.edit.icon",
             "toolbar.button_icon(PRESSED).color",
             i::EDIT_ICON_PRESSED,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(NONE; variant=Primary).stroke.color",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(NONE; variant=Primary).stroke.width",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(HOVER; variant=Primary).stroke.color",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(HOVER; variant=Primary).stroke.width",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(PRESSED; variant=Primary).stroke.color",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(PRESSED; variant=Primary).stroke.width",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
-            i::PRIMARY_OUTLINE,
-        ),
-        (
-            "basic.buttons.primary",
-            "button.body(NONE; variant=Primary).corners",
-            i::PRIMARY_CORNERS_UNREAD,
         ),
         (
             "basic.buttons.dialog_default",
@@ -14087,66 +14084,6 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             "button.body(NONE; variant=Primary).corners",
             i::DIALOG_DEFAULT_CORNERS,
         ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(HOVER|CHECKED).fill",
-            i::TOGGLE_ON_HOVER_FILL,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(PRESSED|CHECKED).fill",
-            i::TOGGLE_ON_PRESSED_FILL,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.label(HOVER|CHECKED).color",
-            i::TOGGLE_ON_HOVER_LABEL,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.label(PRESSED|CHECKED).color",
-            i::TOGGLE_ON_PRESSED_LABEL,
-        ),
-        (
-            "basic.buttons.toggle_on.label",
-            "button.label(HOVER|CHECKED).color",
-            i::TOGGLE_ON_HOVER_LABEL,
-        ),
-        (
-            "basic.buttons.toggle_on.label",
-            "button.label(PRESSED|CHECKED).color",
-            i::TOGGLE_ON_PRESSED_LABEL,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(CHECKED).stroke.color",
-            i::TOGGLE_ON_PEN,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(CHECKED).stroke.width",
-            i::TOGGLE_ON_PEN,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(HOVER|CHECKED).stroke.color",
-            i::TOGGLE_ON_HOVER_PEN,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(HOVER|CHECKED).stroke.width",
-            i::TOGGLE_ON_HOVER_PEN,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(PRESSED|CHECKED).stroke.color",
-            i::TOGGLE_ON_PRESSED_PEN,
-        ),
-        (
-            "basic.buttons.toggle_on",
-            "button.body(PRESSED|CHECKED).stroke.width",
-            i::TOGGLE_ON_PRESSED_PEN,
-        ),
     ];
     // The routes of every tool button and its icon.
     let tool: &[(&str, &str)] = &[
@@ -14177,16 +14114,16 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
         ),
         ("toolbar.button_label(HOVER).color", i::TOOL_HOVER_LABEL),
         ("toolbar.button_label(PRESSED).color", i::TOOL_PRESSED_LABEL),
-        ("toolbar.button(HOVER|CHECKED).fill", i::EDIT_HOVER_FILL),
-        ("toolbar.button(PRESSED|CHECKED).fill", i::EDIT_PRESSED_FILL),
-        ("toolbar.button_label(CHECKED).color", i::EDIT_LABEL),
+        ("toolbar.button(HOVER|CHECKED).fill", i::TOOL_NEVER_ON),
+        ("toolbar.button(PRESSED|CHECKED).fill", i::TOOL_NEVER_ON),
+        ("toolbar.button_label(CHECKED).color", i::TOOL_NEVER_ON),
         (
             "toolbar.button_label(HOVER|CHECKED).color",
-            i::EDIT_HOVER_LABEL,
+            i::TOOL_NEVER_ON,
         ),
         (
             "toolbar.button_label(PRESSED|CHECKED).color",
-            i::EDIT_PRESSED_LABEL,
+            i::TOOL_NEVER_ON,
         ),
         ("toolbar.button_icon(NONE).color", i::TOOL_ICON_REST),
         ("toolbar.button_icon(HOVER).color", i::TOOL_ICON_HOVER),
@@ -14201,88 +14138,9 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             i::EDIT_ICON_PRESSED_CHECKED,
         ),
     ];
-    // The routes of the side-panel toggle and its icon.
+    // The routes of the side-panel toggle's icon colour, on the toggle and its icon; its frame,
+    // label and padding take the widget's (`info::widget_button_route`).
     let toggle: &[(&str, &str)] = &[
-        (
-            "button.body(NONE; variant=Flat).padding.top",
-            i::TOOL_PAD_FLAT,
-        ),
-        (
-            "button.body(NONE; variant=Flat).padding.right",
-            i::TOOL_PAD_FLAT,
-        ),
-        (
-            "button.body(NONE; variant=Flat).padding.bottom",
-            i::TOOL_PAD_FLAT,
-        ),
-        (
-            "button.body(NONE; variant=Flat).padding.left",
-            i::TOOL_PAD_FLAT,
-        ),
-        (
-            "button.label(NONE; variant=Flat).color",
-            i::TOGGLE_REST_LABEL,
-        ),
-        (
-            "button.body(NONE; variant=Flat).corners",
-            i::TOGGLE_REST_CORNERS,
-        ),
-        (
-            "button.body(HOVER; variant=Flat).stroke.width",
-            i::TOGGLE_HOVER_WIDTH,
-        ),
-        (
-            "button.body(PRESSED; variant=Flat).stroke.width",
-            i::TOGGLE_PRESSED_WIDTH,
-        ),
-        (
-            "button.body(HOVER; variant=Flat).stroke.color",
-            i::TOGGLE_HOVER_EDGE,
-        ),
-        (
-            "button.body(PRESSED; variant=Flat).stroke.color",
-            i::TOGGLE_PRESSED_EDGE,
-        ),
-        (
-            "button.body(HOVER; variant=Flat).fill",
-            i::TOGGLE_CLOSED_HOVER_FILL,
-        ),
-        (
-            "button.body(PRESSED; variant=Flat).fill",
-            i::TOGGLE_CLOSED_PRESSED_FILL,
-        ),
-        (
-            "button.label(HOVER; variant=Flat).color",
-            i::TOGGLE_CLOSED_HOVER_LABEL,
-        ),
-        (
-            "button.label(PRESSED; variant=Flat).color",
-            i::TOGGLE_CLOSED_PRESSED_LABEL,
-        ),
-        (
-            "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
-            i::TOGGLE_FOCUS_PEN,
-        ),
-        (
-            "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width",
-            i::TOGGLE_FOCUS_PEN,
-        ),
-        (
-            "button.body(HOVER|CHECKED; variant=Flat).fill",
-            i::TOGGLE_HOVER_FILL,
-        ),
-        (
-            "button.body(PRESSED|CHECKED; variant=Flat).fill",
-            i::TOGGLE_PRESSED_FILL,
-        ),
-        (
-            "button.label(HOVER|CHECKED; variant=Flat).color",
-            i::TOGGLE_HOVER_LABEL,
-        ),
-        (
-            "button.label(PRESSED|CHECKED; variant=Flat).color",
-            i::TOGGLE_PRESSED_LABEL,
-        ),
         (
             "button.icon(HOVER|CHECKED; variant=Flat).color",
             i::TOGGLE_ICON_HOVER,
@@ -14298,38 +14156,6 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
         (
             "button.icon(PRESSED; variant=Flat).color",
             i::TOGGLE_ICON_CLOSED_PRESSED,
-        ),
-        (
-            "button.body(CHECKED; variant=Flat).stroke.color",
-            i::TOGGLE_CHECKED_PEN,
-        ),
-        (
-            "button.body(CHECKED; variant=Flat).stroke.width",
-            i::TOGGLE_CHECKED_PEN,
-        ),
-        (
-            "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
-            i::TOGGLE_CHECKED_HOVER_PEN,
-        ),
-        (
-            "button.body(HOVER|CHECKED; variant=Flat).stroke.width",
-            i::TOGGLE_CHECKED_HOVER_PEN,
-        ),
-        (
-            "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color",
-            i::TOGGLE_CHECKED_ACTIVE_PEN,
-        ),
-        (
-            "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.width",
-            i::TOGGLE_CHECKED_ACTIVE_PEN,
-        ),
-        (
-            "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
-            i::TOGGLE_CHECKED_ACTIVE_PEN,
-        ),
-        (
-            "button.body(PRESSED|CHECKED; variant=Flat).stroke.width",
-            i::TOGGLE_CHECKED_ACTIVE_PEN,
         ),
         ("button.icon(NONE; variant=Flat).color", i::TOGGLE_ICON_REST),
         (
@@ -14431,12 +14257,19 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             let pinned = own
                 .iter()
                 .position(|(e, h, _)| *e == id && h == home)
-                .map(|at| (Some(at), own.get(at).map_or("", |(_, _, line)| *line)))
+                .map(|at| {
+                    (
+                        Some(at),
+                        own.get(at)
+                            .map_or(String::new(), |(_, _, line)| (*line).to_owned()),
+                    )
+                })
+                .or_else(|| crate::info::widget_button_route(id, home).map(|line| (None, line)))
                 .or_else(|| {
                     group
                         .iter()
                         .find(|(h, _)| h == home)
-                        .map(|(_, line)| (None, *line))
+                        .map(|(_, line)| (None, (*line).to_owned()))
                 });
             let Some((at, line)) = pinned else {
                 wrong.push(format!("{id} {home}: pinned to no route"));
@@ -14481,14 +14314,228 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
             assert_ne!(how, *line, "{element} takes the route of {home}");
         }
     }
+    for element in [
+        "basic.buttons.default",
+        "chrome.page_tabs.menu",
+        "basic.icons.copy",
+    ] {
+        for home in [
+            "button.body(NONE).fill",
+            "button.body(CHECKED; variant=Flat).fill",
+            "toolbar.button(CHECKED).fill",
+        ] {
+            assert_eq!(
+                crate::info::widget_button_route(element, home),
+                None,
+                "{element} takes the widget's route of {home}"
+            );
+        }
+    }
     Ok(())
 }
 
-/// The Pages menu button and the side-panel toggle, padded as the tool buttons are
-/// (`demo::tool_button`, which pads by the left and top sides alone), take the tool
-/// buttons' padding routes, their right and bottom sides not drawn where the left and top stand
-/// for them, not `mapping.toml`'s rows; Widget Info's Copy, which `info::widget_tab` pads per
-/// side, takes its own: each push padding side drawn, each flat one not drawn.
+/// Each branch of the widgets crate's button route ([`crate::info::widget_button_route`]) on
+/// the buttons it draws is pinned to its line: a home drawn names the kind and the state it is
+/// drawn in, and one the widget never draws names what it draws in its place, the variant's,
+/// the tool button's part, the checked state's while on, or the frame it hides at rest, so a
+/// branch that routed a home to another line fails.
+#[test]
+fn the_widget_buttons_routes_name_what_the_widget_draws() {
+    let call = "native-theme-egui-widgets button.rs, Button::ui, Look::of, Look::lay";
+    let lays = |kind: &str, what: &str, role: &str, when: &str| {
+        let stated = match (when.strip_suffix(" while on"), when) {
+            (None, "at rest") => "where stated; else the scope's own",
+            (None, _) => "where a rule states it for that state; else the scope's own",
+            (Some("at rest"), _) => {
+                "where a rule for CHECKED states it; else egui's own selected button's"
+            }
+            (Some(_), _) => {
+                "where a rule for that state with CHECKED states it, or one for CHECKED alone; \
+                 else egui's own selected button's"
+            }
+        };
+        format!(
+            "egui: native-theme-egui-widgets button::Button (ButtonKind::{kind}) lays {what} of \
+             the theme's answer for the state it is drawn in over the {role} scope's entry for \
+             that state, each pass: this home's {when}, {stated}"
+        )
+    };
+    let cases: [(&str, &str, String); 13] = [
+        (
+            "basic.buttons.primary",
+            "button.body(HOVER; variant=Primary).stroke.width",
+            format!(
+                "{} ({call})",
+                lays(
+                    "Primary",
+                    "the outline's width",
+                    "button",
+                    "under the pointer"
+                )
+            ),
+        ),
+        (
+            "basic.buttons.primary.label",
+            "button.label(NONE; variant=Primary).color",
+            format!(
+                "{} ({call})",
+                lays("Primary", "the label's colour", "button", "at rest")
+            ),
+        ),
+        (
+            "basic.buttons.primary",
+            "button.body(FOCUS_VISIBLE).stroke.color",
+            format!(
+                "not drawn: the button is the Primary kind, drawn in \
+                 button.body(FOCUS_VISIBLE; variant=Primary).stroke.color in its place, which a \
+                 rule naming no variant feeds as it feeds this home ({call})"
+            ),
+        ),
+        (
+            "basic.buttons.toggle_on",
+            "button.body(PRESSED|CHECKED).fill",
+            format!(
+                "{} ({call})",
+                lays(
+                    "Push",
+                    "the fill",
+                    "button",
+                    "pressed on it (HOVER|PRESSED) while on"
+                )
+            ),
+        ),
+        (
+            "basic.buttons.toggle_on",
+            "button.body(PRESSED).fill",
+            format!(
+                "not drawn: the toggle is on, drawn in button.body(PRESSED|CHECKED).fill in its \
+                 place, to which a rule for this state contributes as the theme's rules order \
+                 them ({call})"
+            ),
+        ),
+        (
+            "basic.buttons.toggle_off",
+            "button.body(CHECKED).fill",
+            format!("not drawn: the button is never on ({call})"),
+        ),
+        (
+            "basic.icons.edit",
+            "button.label(CHECKED).color",
+            format!(
+                "egui: native-theme-egui-widgets button::Button (ButtonKind::Tool) letters the \
+                 tool button in it while on, in every state, where a rule for CHECKED states it \
+                 and the toolbar states the label's colour neither at rest while on nor in the \
+                 state drawn ({call})"
+            ),
+        ),
+        (
+            "basic.icons.edit.label",
+            "toolbar.button_label(HOVER|CHECKED).color",
+            format!(
+                "{}, or button.label(CHECKED).color where a rule for CHECKED states it ({call})",
+                lays(
+                    "Tool",
+                    "the label's colour",
+                    "toolbar",
+                    "under the pointer while on"
+                )
+            ),
+        ),
+        (
+            "basic.icons.edit",
+            "toolbar.button(NONE).fill",
+            format!(
+                "not drawn while off: the frame is hidden at rest unless the theme states \
+                 toolbar.button(NONE).fill, which shows it; while on, \
+                 toolbar.button(CHECKED).fill in its place ({call})"
+            ),
+        ),
+        (
+            "basic.icons.edit",
+            "toolbar.button(HOVER).stroke.width",
+            format!(
+                "{}, while off; while on, toolbar.button(HOVER|CHECKED).stroke.width in its \
+                 place ({call})",
+                lays(
+                    "Tool",
+                    "the outline's width",
+                    "toolbar",
+                    "under the pointer"
+                )
+            ),
+        ),
+        (
+            "chrome.status_bar.toggle",
+            "button.body(CHECKED; variant=Flat).stroke.color",
+            format!(
+                "{} ({call})",
+                lays(
+                    "Flat",
+                    "the outline's colour, a translucent one composited over the fill drawn",
+                    "button",
+                    "at rest while on"
+                )
+            ),
+        ),
+        (
+            "chrome.status_bar.toggle",
+            "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
+            format!(
+                "{}, while off; while on, \
+                 button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color in its place \
+                 ({call})",
+                lays(
+                    "Flat",
+                    "the outline's colour, a translucent one composited over the fill drawn",
+                    "button",
+                    "focused after a key"
+                )
+            ),
+        ),
+        (
+            "chrome.status_bar.toggle",
+            "button.body(NONE; variant=Flat).padding.left",
+            format!(
+                "not drawn: the button is padded by its scope's own spacing.button_padding, the \
+                 push button's button.body(NONE).padding where stated, not the Flat variant's \
+                 ({call})"
+            ),
+        ),
+    ];
+    for (element, home, line) in cases {
+        assert_eq!(
+            crate::info::widget_button_route(element, home).as_deref(),
+            Some(line.as_str()),
+            "{element} {home}"
+        );
+    }
+    for (element, home) in [
+        ("basic.buttons.primary", "button.body(NONE).padding.top"),
+        (
+            "basic.icons.edit.icon",
+            "toolbar.button_icon(CHECKED).color",
+        ),
+        (
+            "chrome.status_bar.toggle",
+            "button.icon(CHECKED; variant=Flat).color",
+        ),
+        ("basic.buttons.toggle_on", "button.body(NONE).min_size[0]"),
+    ] {
+        assert_eq!(
+            crate::info::widget_button_route(element, home),
+            None,
+            "{element} {home}"
+        );
+    }
+}
+
+/// The Pages menu button, padded as the tool buttons are (`demo::tool_button`, which pads by the
+/// left and top sides alone), takes the tool buttons' padding routes, its right and bottom sides
+/// not drawn where the left and top stand for them, not `mapping.toml`'s rows; Widget Info's
+/// Copy, which `info::widget_tab` pads per side, takes its own: each push padding side drawn,
+/// each flat one not drawn; the side-panel toggle, the widgets crate's flat button, which its
+/// scope pads, takes `mapping.toml`'s rows for the push padding and the widget's route, not
+/// drawn, for the flat one.
 #[test]
 fn the_flat_buttons_padding_routes_name_what_pads_them() -> Result<(), String> {
     use crate::info as i;
@@ -14520,9 +14567,21 @@ fn the_flat_buttons_padding_routes_name_what_pads_them() -> Result<(), String> {
         ),
     ];
     let mut wrong = Vec::new();
+    for (home, _) in &i::TOOL_PADDING_ROUTES {
+        let element = "chrome.status_bar.toggle";
+        let how = crate::info::listed_how(&manifest, element, home, &seams);
+        let want = if home.contains("variant=Flat") {
+            crate::info::widget_button_route(element, home)
+                .ok_or(format!("{element} {home}: no widget route"))?
+        } else {
+            crate::info::how_line(&manifest, home, &seams)
+        };
+        if how != want {
+            wrong.push(format!("{element} {home}: {how:?}, not {want:?}"));
+        }
+    }
     for (element, routes) in [
         ("chrome.page_tabs.menu", &i::TOOL_PADDING_ROUTES[..]),
-        ("chrome.status_bar.toggle", &i::TOOL_PADDING_ROUTES[..]),
         ("chrome.info.copy", &copy[..]),
     ] {
         let listed = listed_elements()
@@ -15923,7 +15982,7 @@ fn filled_in(harness: &Harness<'_, App>, id: &str, fill: egui::Color32) -> bool 
 
 /// The Basic page's edit-mode switch while on, under the pointer and pressed, takes the fill and
 /// the label macos-monterey light states for the checked toolbar button in that state, in the
-/// state of its previous response (`pages::basic::edit_look_at`, `native_theme_egui::toolbar_button_checked`):
+/// state it is drawn in (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`):
 /// at rest `toolbar.button(CHECKED)`'s #dfdfdf and label #424242, hovered `(HOVER|CHECKED)`'s
 /// #c6c6c6 and #343434, pressed `(PRESSED|CHECKED)`'s #b9b9b9 and #343434, the toolbar-bezel
 /// button as an on toggle (os-probe run 45634379188, `controls-toolbar_states_sheet.toml`,
@@ -16165,135 +16224,82 @@ fn a_checked_tool_icon_takes_a_rule_for_its_state_with_checked() -> Result<(), S
 }
 
 /// A checked-look site keeps its look at rest under the pointer and pressed only where the
-/// theme states its value for `CHECKED` by neither of 0.8.0 spec §2's two queries (`from_state`):
-/// on every preset with `widget`'s `property` first stated by a rule of no state (`base`), which
-/// clears the bit of the query at `CHECKED` alone, a rule for `CHECKED | HOVER` (`CHECKED |
-/// PRESSED`) alone, stating `value`, gives `drawn` in that state, as `home_patch_toml`
-/// (`tools/showcase-support`) states such a home, and a rule for `HOVER` (`PRESSED`) alone
-/// gives the site's value at rest. `read` is the site's value in the state `(hovered, pressed)`
-/// of the previous response; each preset and rule that reads otherwise is pushed to `misses`.
-fn checked_site<T: PartialEq + std::fmt::Debug>(
-    misses: &mut Vec<String>,
-    site: &str,
-    (widget, property): (&str, &str),
-    [base, value]: [&str; 2],
-    drawn: &T,
-    read: impl Fn(&native_theme::ResolvedTheme, (bool, bool)) -> T,
-) -> Result<(), String> {
-    use native_theme::{Preset, Theme, ThemeContext, ThemePatch};
-    let base = format!("[[widgets.{widget}.rules]]\nstates = []\n{property} = {base}\n");
-    for (was, flag) in [((true, false), "hover"), ((false, true), "pressed")] {
+/// theme states its value for `CHECKED` by neither of 0.8.0 spec §2's two queries (`from_state`),
+/// as the widgets crate's button reads it (`native_theme_egui_widgets::button::Button`, whose
+/// own tests hold the same on every preset): the Basic page's toggle and edit switch and the
+/// side-panel toggle, all on, under kde-breeze light with each fill and label colour first
+/// stated by a rule of no state, which clears the bit of the query at `CHECKED` alone, and then by
+/// a rule for `CHECKED | HOVER` (`CHECKED | PRESSED`) alone, are filled, and the toggle and the
+/// switch lettered, in that rule's colour under the pointer (pressed), never at rest; a rule for
+/// `HOVER` (`PRESSED`) alone in its place leaves them in their look at rest in that state. The
+/// icons' colours take the plain query's answer
+/// (`a_checked_tool_icon_takes_a_rule_for_its_state_with_checked`).
+#[test]
+fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> Result<(), String> {
+    use native_theme::ThemePatch;
+    let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
+    let buttons = [
+        ("basic.buttons.toggle_on", Some("On")),
+        ("basic.icons.edit", Some("Edit")),
+        ("chrome.status_bar.toggle", None),
+    ];
+    let base = "[[widgets.button.rules]]\nstates = []\nbody.fill = \"#101010\"\n\
+                label.color = \"#101010\"\n[[widgets.toolbar.rules]]\nstates = []\n\
+                button.fill = \"#101010\"\nbutton_label.color = \"#101010\"\n";
+    let mut misses = Vec::new();
+    for flag in ["hover", "pressed"] {
         for (states, stated) in [
             (format!("\"checked\", \"{flag}\""), true),
             (format!("\"{flag}\""), false),
         ] {
             let patch = format!(
-                "{base}[[widgets.{widget}.rules]]\nstates = [{states}]\n{property} = {value}\n"
+                "{base}[[widgets.button.rules]]\nstates = [{states}]\nbody.fill = \"#ff00ff\"\n\
+                 label.color = \"#ff00ff\"\n[[widgets.toolbar.rules]]\nstates = [{states}]\n\
+                 button.fill = \"#ff00ff\"\nbutton_label.color = \"#ff00ff\"\n"
             );
             let patch = ThemePatch::from_toml(&patch).map_err(|e| e.to_string())?;
-            for &preset in Preset::ALL {
-                let r = Theme::preset(preset)
-                    .with_patch(patch.clone())
-                    .resolve(&ThemeContext::light());
-                let got = read(&r, was);
-                let rest = read(&r, (false, false));
-                let expected = if stated { drawn } else { &rest };
-                if &got != expected || (stated && &rest == drawn) {
+            let (mut harness, _) =
+                open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+                    Some(patch)
+                })?;
+            harness.state_mut().settings.icon =
+                IconSetChoice::Freedesktop("no-such-icon-theme".into());
+            harness.run_steps(SETTLE);
+            assert!(
+                harness.state().demo_state.basic_edit && harness.state().side_panel_visible,
+                "the edit switch and the side panel open on"
+            );
+            for (id, label) in buttons {
+                harness.remove_cursor();
+                harness.run_steps(3);
+                if filled_in(&harness, id, magenta) {
+                    misses.push(format!("[{states}]: {id} is magenta at rest"));
+                }
+                let at = place_of(&harness, id).center();
+                if flag == "hover" {
+                    harness.hover_at(at);
+                } else {
+                    harness.drag_at(at);
+                }
+                harness.run_steps(3);
+                let filled = filled_in(&harness, id, magenta);
+                let lettered =
+                    label.map(|text| painted_label_colour(&harness, text, id) == Some(magenta));
+                if stated && (!filled || lettered == Some(false)) {
                     misses.push(format!(
-                        "{site}, {preset:?}, a rule for [{states}]: {got:?}, not {expected:?} \
-                         (at rest {rest:?})"
+                        "[{states}]: {id} {flag} is not filled and lettered in magenta"
                     ));
+                }
+                if !stated && (filled || lettered == Some(true)) {
+                    misses.push(format!("[{states}]: {id} {flag} takes the rule's magenta"));
+                }
+                if flag == "pressed" {
+                    harness.drop_at(at + egui::vec2(0.0, 400.0));
+                    harness.run_steps(3);
                 }
             }
         }
     }
-    Ok(())
-}
-
-/// The Basic page's toggle and edit switch and the side-panel toggle take a hovered or pressed
-/// checked fill, label colour and outline the theme states for `CHECKED` by either of the two
-/// queries ([`checked_site`]): `pages::basic::toggle_on_in`, `pages::basic::edit_look_at`
-/// (`native_theme_egui::toolbar_button_checked`), `chrome::toggle_checked_in` and
-/// `chrome::toggle_checked_pens`. The icons' colours take the plain query's answer
-/// (`a_checked_tool_icon_takes_a_rule_for_its_state_with_checked`).
-#[test]
-fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> Result<(), String> {
-    use crate::chrome::{toggle_checked_in, toggle_checked_pens};
-    use crate::pages::basic::{edit_look_at, toggle_on_in};
-    use native_theme::{ButtonQuery, WidgetState};
-    let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
-    let colours = ["\"#101010\"", "\"#ff00ff\""];
-    let lines = [
-        "{ width = 1.0, color = \"#101010\" }",
-        "{ width = 2.0, color = \"#ff00ff\" }",
-    ];
-    let on = ButtonQuery::new(WidgetState::CHECKED);
-    let mut misses = Vec::new();
-    let some = Some(magenta);
-    checked_site(
-        &mut misses,
-        "toggle fill",
-        ("button", "body.fill"),
-        colours,
-        &some,
-        |r, was| toggle_on_in(Some(r), on, was).fill,
-    )?;
-    checked_site(
-        &mut misses,
-        "toggle label",
-        ("button", "label.color"),
-        colours,
-        &some,
-        |r, was| toggle_on_in(Some(r), on, was).text,
-    )?;
-    checked_site(
-        &mut misses,
-        "side toggle fill",
-        ("button", "body.fill"),
-        colours,
-        &some,
-        |r, was| toggle_checked_in(Some(r), was).fill,
-    )?;
-    checked_site(
-        &mut misses,
-        "side toggle label",
-        ("button", "label.color"),
-        colours,
-        &some,
-        |r, was| toggle_checked_in(Some(r), was).text,
-    )?;
-    let pen = Some(egui::Stroke::new(2.0, magenta));
-    checked_site(
-        &mut misses,
-        "side toggle outline",
-        ("button", "body.stroke"),
-        lines,
-        &pen,
-        |r, was| {
-            let [rest, hovered, active] = toggle_checked_pens(Some(r), egui::Color32::WHITE);
-            match was {
-                (_, true) => active,
-                (true, _) => hovered,
-                _ => rest,
-            }
-        },
-    )?;
-    checked_site(
-        &mut misses,
-        "edit switch fill",
-        ("toolbar", "button.fill"),
-        colours,
-        &some,
-        |r, was| edit_look_at(Some(r), was).0,
-    )?;
-    checked_site(
-        &mut misses,
-        "edit switch label",
-        ("toolbar", "button_label.color"),
-        colours,
-        &some,
-        |r, was| edit_look_at(Some(r), was).1,
-    )?;
     assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
 }
@@ -16301,8 +16307,9 @@ fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> Result<(), String
 /// The side-panel toggle's notes name a checked fill, label colour or outline unstated at rest
 /// but drawn under the pointer or pressed (`chrome::toggle_stated_notes`): on every preset with
 /// the value first stated by a rule of no state, a rule for `CHECKED | HOVER` (`CHECKED |
-/// PRESSED`) gives a note naming that state's home, and a rule for `HOVER` (`PRESSED`) alone
-/// gives none.
+/// PRESSED`) gives a note naming that state's home, `CHECKED|HOVER` (`CHECKED|HOVER|PRESSED`, the
+/// state the widgets crate's button asks pressed), and a rule for `HOVER` (`PRESSED`) alone gives
+/// none.
 #[test]
 fn the_side_toggle_notes_a_checked_value_stated_for_its_state_only() -> Result<(), String> {
     use crate::chrome::toggle_stated_notes;
@@ -16332,7 +16339,7 @@ fn the_side_toggle_notes_a_checked_value_stated_for_its_state_only() -> Result<(
         ),
     ] {
         let base = format!("[[widgets.button.rules]]\nstates = []\n{property} = {base}\n");
-        for (flag, name) in [("hover", "HOVER"), ("pressed", "PRESSED")] {
+        for (flag, name) in [("hover", "HOVER"), ("pressed", "HOVER|PRESSED")] {
             for (states, stated) in [
                 (format!("\"checked\", \"{flag}\""), true),
                 (format!("\"{flag}\""), false),
@@ -16978,6 +16985,16 @@ fn scope_style(
     harness: &Harness<'_, App>,
     role: native_theme_egui::Role,
 ) -> Result<egui::Style, String> {
+    scope_style_in(harness, role, RoleVariant::Normal)
+}
+
+/// The style of `role`'s scope in `variant` as `demo::scoped` sets it, in light, under the atlas
+/// `harness` installed (as [`scope_style`]).
+fn scope_style_in(
+    harness: &Harness<'_, App>,
+    role: native_theme_egui::Role,
+    variant: RoleVariant,
+) -> Result<egui::Style, String> {
     let atlas =
         native_theme_egui::ThemeAtlas::from_ctx(&harness.ctx).ok_or("no atlas installed")?;
     let ctx = egui::Context::default();
@@ -16986,7 +17003,7 @@ fn scope_style(
     let mut reg = crate::demo::Registry::default();
     let mut style = None;
     let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
-        crate::demo::scoped(&mut reg, ui, role, RoleVariant::Normal, "scope", |ui| {
+        crate::demo::scoped(&mut reg, ui, role, variant, "scope", |ui| {
             style = Some(ui.style().as_ref().clone());
             ui.label("")
         });
@@ -17116,8 +17133,8 @@ fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), Stri
         ButtonQuery, ButtonRule, ButtonVariant, PartPatch, Stroke, ThemePatch, WidgetState,
     };
     use native_theme_egui::{state_stroke_color_of, stroke_width_of};
-    /// Whether `place`, hovered and then focused by the button labelled `label`, is painted in
-    /// `hovered` and `focused`.
+    /// Whether `place`, hovered and then focused by Tab on the button labelled `label`, is
+    /// painted in `hovered` and `focused`.
     fn lined(
         harness: &mut Harness<'static, App>,
         place: egui::Rect,
@@ -17139,12 +17156,10 @@ fn a_flat_buttons_stated_hover_and_focus_outlines_are_drawn() -> Result<(), Stri
         harness.hover_at(place.center());
         harness.run_steps(3);
         let hover = painted(harness, hovered);
-        harness
-            .query_all_by_label(label)
-            .next()
-            .ok_or_else(|| format!("no node labelled {label}"))?
-            .focus();
-        harness.run_steps(3);
+        // a focus that followed a key, which the widgets crate's button draws as
+        // `FOCUS_VISIBLE` (spec E4)
+        harness.remove_cursor();
+        tab_to_label(harness, label)?;
         let focus = painted(harness, focused);
         Ok([hover, focus])
     }
@@ -18659,7 +18674,7 @@ fn no_bundled_preset_leaves_a_drawn_fill_unmapped() {
 /// The side-panel toggle's checked fill, `button.body(CHECKED; variant=Flat).fill`
 /// (`chrome::toggle_checked`), stated as layers that are all gradients for the flat button
 /// alone, is a drawn fill `demo::drawn_fills_unmapped` reports at its home, and so are the
-/// hovered and pressed checked fills the rule answers too (`chrome::toggle_checked_in`).
+/// hovered and pressed checked fills the rule answers too, which the widgets crate's button draws.
 #[test]
 fn the_toggles_checked_flat_fill_is_a_drawn_fill() -> Result<(), String> {
     use native_theme::{
@@ -18926,8 +18941,8 @@ fn the_primary_buttons_unstated_hover_keeps_the_scopes_outline() -> Result<(), S
 /// Under kde-breeze light with the primary button's hovered, pressed and focused outlines
 /// patched in (`button.body(HOVER; variant=Primary).stroke` 3 px magenta, `(PRESSED;
 /// variant=Primary)` 2 px green, `(FOCUS_VISIBLE; variant=Primary)` 4 px blue), the hovered
-/// primary is drawn in the first, the pressed in the second and the focused in the third, each
-/// state's whole pen, its width too, not the resting one's.
+/// primary is drawn in the first, the pressed in the second and the one focused by Tab in the
+/// third, each state's whole pen, its width too, not the resting one's.
 #[test]
 fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
     use native_theme::{
@@ -18974,11 +18989,7 @@ fn the_primary_button_takes_each_stated_states_pen() -> Result<(), String> {
     harness.run_steps(SETTLE);
     harness.remove_cursor();
     harness.run_steps(3);
-    harness
-        .query_all_by_label("Primary")
-        .next()
-        .ok_or("no node labelled Primary")?
-        .focus();
+    tab_to_label(&mut harness, "Primary")?;
     harness.run_steps(4);
     let rect = element_rect(&harness, ID)?;
     let strokes: Vec<egui::Stroke> = frames_at(&harness, rect).iter().map(|f| f.1).collect();
@@ -19028,84 +19039,11 @@ fn the_primary_buttons_unstated_focus_keeps_the_scopes_outline() -> Result<(), S
     Ok(())
 }
 
-/// The open side-panel toggle's pens (`chrome::toggle_checked_pens`): under kde-breeze light,
-/// which states the flat button's `FOCUS_VISIBLE` outline, the active entry, press and focus
-/// alike, takes `(CHECKED | FOCUS_VISIBLE)`'s pen, never a patched `(CHECKED | PRESSED)` one;
-/// under macos-monterey light, which states none for `FOCUS_VISIBLE`, with a checked and a
-/// checked-pressed outline patched in, it takes `(CHECKED | PRESSED)`'s, and the hovered entry
-/// `(CHECKED | HOVER)`'s. A translucent checked pen laid inside is composited over the fill.
-#[test]
-fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
-    use native_theme::{
-        ButtonQuery, ButtonRule, ButtonVariant, Color, PartPatch, Preset, Stroke, StrokeAlign,
-        Theme, ThemeContext, ThemePatch, WidgetState as S,
-    };
-    let fill = egui::Color32::from_rgb(200, 100, 50);
-    let magenta = Color::new(1.0, 0.0, 1.0, 1.0);
-    let green = Color::new(0.0, 1.0, 0.0, 1.0);
-    let flat = |state: S, stroke: Stroke| {
-        ButtonRule::new()
-            .variant(ButtonVariant::Flat)
-            .states(state)
-            .body(PartPatch::new().stroke(stroke))
-    };
-    let pen = |r: &native_theme::ResolvedTheme, state| {
-        crate::demo::state_pen(&r.button.body(ButtonQuery::flat().with_state(state)))
-    };
-    let pressed =
-        ThemePatch::new().button(flat(S::CHECKED | S::PRESSED, Stroke::uniform(3.0, magenta)));
-    let breeze = Theme::preset(Preset::KdeBreeze)
-        .with_patch(pressed)
-        .resolve(&ThemeContext::light());
-    let [rest, hovered, active] = crate::chrome::toggle_checked_pens(Some(&breeze), fill);
-    let magenta_pen = egui::Stroke::new(3.0, native_theme_egui::to_color32(magenta));
-    assert_eq!(rest, pen(&breeze, S::CHECKED));
-    assert_eq!(hovered, pen(&breeze, S::CHECKED | S::HOVER));
-    assert_eq!(active, pen(&breeze, S::CHECKED | S::FOCUS_VISIBLE));
-    assert!(
-        active.is_some() && active != Some(magenta_pen),
-        "{active:?}"
-    );
-
-    let monterey = Theme::preset(Preset::MacosMonterey)
-        .with_patch(
-            // a later rule is laid over an earlier one: the checked state's first
-            ThemePatch::new()
-                .button(flat(S::CHECKED, Stroke::uniform(2.0, green)))
-                .button(flat(S::CHECKED | S::HOVER, Stroke::uniform(4.0, green)))
-                .button(flat(S::CHECKED | S::PRESSED, Stroke::uniform(3.0, magenta))),
-        )
-        .resolve(&ThemeContext::light());
-    assert_eq!(pen(&monterey, S::FOCUS_VISIBLE), None);
-    let [rest, hovered, active] = crate::chrome::toggle_checked_pens(Some(&monterey), fill);
-    let green = native_theme_egui::to_color32(green);
-    assert_eq!(rest, Some(egui::Stroke::new(2.0, green)));
-    assert_eq!(hovered, Some(egui::Stroke::new(4.0, green)));
-    assert_eq!(active, Some(magenta_pen));
-
-    let half = Color::new(0.0, 0.0, 0.0, 0.5);
-    let inside = Theme::preset(Preset::KdeBreeze)
-        .with_patch(ThemePatch::new().button(flat(
-            S::CHECKED,
-            Stroke::uniform_aligned(1.0, half, StrokeAlign::Inside),
-        )))
-        .resolve(&ThemeContext::light());
-    let [rest, ..] = crate::chrome::toggle_checked_pens(Some(&inside), fill);
-    assert_eq!(
-        rest,
-        Some(egui::Stroke::new(
-            1.0,
-            fill.blend(native_theme_egui::to_color32(half))
-        ))
-    );
-    assert_eq!(crate::chrome::toggle_checked_pens(None, fill), [None; 3]);
-    Ok(())
-}
-
 /// The open side-panel toggle under kde-breeze light with `(CHECKED | HOVER; variant=Flat)`'s
-/// outline patched to 3 px magenta and `(CHECKED | FOCUS_VISIBLE; variant=Flat)`'s to 2 px
-/// green: hovered it is drawn in the first and pressed in the second, the pens
-/// `chrome::toggle_checked_pens` lays over egui's hovered and active entries.
+/// outline patched to 3 px magenta and `(CHECKED | PRESSED; variant=Flat)`'s, a later rule, to
+/// 2 px green: hovered it is drawn in the first and pressed in the second, the theme's answer
+/// for `(CHECKED | HOVER)` and `(CHECKED | HOVER | PRESSED)` the widgets crate's flat button
+/// asks (`Look::of`).
 #[test]
 fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), String> {
     use native_theme::{
@@ -19122,7 +19060,7 @@ fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), St
     };
     let patch = ThemePatch::new()
         .button(flat(S::CHECKED | S::HOVER, 3.0, magenta))
-        .button(flat(S::CHECKED | S::FOCUS_VISIBLE, 2.0, green));
+        .button(flat(S::CHECKED | S::PRESSED, 2.0, green));
     let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
     probe.run_steps(SETTLE);
     assert!(
@@ -19153,11 +19091,122 @@ fn the_open_toggle_is_outlined_in_its_hovered_and_active_pens() -> Result<(), St
     Ok(())
 }
 
+/// The open side-panel toggle's pens follow the stated states (the widgets crate's flat button,
+/// `native_theme_egui_widgets::button::Button`): under kde-breeze light, which states the flat
+/// button's `FOCUS_VISIBLE` outline, focused by a key it is drawn in `(CHECKED |
+/// FOCUS_VISIBLE)`'s pen, never in a patched `(CHECKED | PRESSED)` one; under macos-monterey
+/// light, which states none for `FOCUS_VISIBLE`, with a checked, a checked-hovered and a
+/// checked-pressed outline patched in, it is drawn at rest in the first, hovered in the second
+/// and pressed in the third. A translucent checked pen laid inside is composited over the fill.
+#[test]
+fn the_open_toggles_pens_follow_the_stated_states() -> Result<(), String> {
+    use native_theme::{
+        ButtonQuery, ButtonRule, ButtonVariant, Color, PartPatch, Preset, Stroke, StrokeAlign,
+        Theme, ThemeContext, ThemePatch, WidgetState as S,
+    };
+    const ID: &str = "chrome.status_bar.toggle";
+    let magenta = Color::new(1.0, 0.0, 1.0, 1.0);
+    let green = Color::new(0.0, 1.0, 0.0, 1.0);
+    let flat = |state: S, stroke: Stroke| {
+        ButtonRule::new()
+            .variant(ButtonVariant::Flat)
+            .states(state)
+            .body(PartPatch::new().stroke(stroke))
+    };
+    let pen = |r: &native_theme::ResolvedTheme, state| {
+        crate::demo::state_pen(&r.button.body(ButtonQuery::flat().with_state(state)))
+    };
+    let strokes = |harness: &Harness<'static, App>, rect| -> Vec<egui::Stroke> {
+        frames_at(harness, rect).iter().map(|f| f.1).collect()
+    };
+    let magenta_pen = egui::Stroke::new(3.0, native_theme_egui::to_color32(magenta));
+
+    let pressed =
+        ThemePatch::new().button(flat(S::CHECKED | S::PRESSED, Stroke::uniform(3.0, magenta)));
+    let breeze = Theme::preset(Preset::KdeBreeze)
+        .with_patch(pressed.clone())
+        .resolve(&ThemeContext::light());
+    let focused = pen(&breeze, S::CHECKED | S::FOCUS_VISIBLE)
+        .ok_or("kde-breeze states no checked focus outline for the flat button")?;
+    assert_ne!(focused, magenta_pen, "the patch proves nothing");
+    let (mut harness, _) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {
+        Some(pressed)
+    })?;
+    harness.run_steps(SETTLE);
+    assert!(
+        harness.state().side_panel_visible,
+        "the side panel starts open"
+    );
+    harness.remove_cursor();
+    harness.run_steps(3);
+    tab_to_label(&mut harness, "Toggle Side Panel")?;
+    harness.run_steps(4);
+    let rect = element_rect(&harness, ID)?;
+    assert_eq!(strokes(&harness, rect), [focused], "focused by a key");
+
+    let monterey = ThemePatch::new()
+        // a later rule is laid over an earlier one: the checked state's first
+        .button(flat(S::CHECKED, Stroke::uniform(2.0, green)))
+        .button(flat(S::CHECKED | S::HOVER, Stroke::uniform(4.0, green)))
+        .button(flat(S::CHECKED | S::PRESSED, Stroke::uniform(3.0, magenta)));
+    let stock = Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::light());
+    assert_eq!(pen(&stock, S::FOCUS_VISIBLE), None);
+    let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "macos-monterey");
+    probe.run_steps(SETTLE);
+    let rect = element_rect(&probe, ID)?;
+    let green = native_theme_egui::to_color32(green);
+    for (point, down, want, what) in [
+        (
+            rect.center() + egui::vec2(0.0, -400.0),
+            false,
+            egui::Stroke::new(2.0, green),
+            "at rest",
+        ),
+        (
+            rect.center(),
+            false,
+            egui::Stroke::new(4.0, green),
+            "hovered",
+        ),
+        (rect.center(), true, magenta_pen, "pressed"),
+    ] {
+        let held = held_at("macos-monterey", Some(&monterey), point, down)?;
+        assert!(
+            held.state().side_panel_visible,
+            "{what}: the panel stays open"
+        );
+        assert_eq!(strokes(&held, rect), [want], "{what}");
+    }
+
+    let half = Color::new(0.0, 0.0, 0.0, 0.5);
+    let inside = ThemePatch::new().button(flat(
+        S::CHECKED,
+        Stroke::uniform_aligned(1.0, half, StrokeAlign::Inside),
+    ));
+    let held = held_at(
+        "kde-breeze",
+        Some(&inside),
+        rect.center() + egui::vec2(0.0, -400.0),
+        false,
+    )?;
+    let rect = element_rect(&held, ID)?;
+    let [(fill, stroke)] = frames_at(&held, rect)[..] else {
+        return Err(format!("the toggle's frame: {:?}", frames_at(&held, rect)));
+    };
+    assert_eq!(
+        stroke,
+        egui::Stroke::new(1.0, fill.blend(native_theme_egui::to_color32(half))),
+        "a translucent pen laid inside"
+    );
+    Ok(())
+}
+
 /// N26: the open side-panel toggle under kde-breeze light, which states the flat button's
 /// checked fill and a pressed checked one of its own (`(CHECKED | PRESSED; variant=Flat)`, the
 /// accent at 0.30), is filled pressed in the pressed one and hovered in `(CHECKED | HOVER;
-/// variant=Flat)`'s, the theme's answer for each state (`chrome::toggle_checked_in`), not in
-/// the resting checked fill in every state.
+/// variant=Flat)`'s, the theme's answer for each state the widgets crate's flat button asks
+/// (`(CHECKED | HOVER | PRESSED)` pressed, `Look::of`), not in the resting checked fill in every
+/// state.
 #[test]
 fn the_open_toggle_is_filled_in_its_hovered_and_pressed_checked_fills() -> Result<(), String> {
     use native_theme::{ButtonQuery, WidgetState as S};
@@ -19179,7 +19228,7 @@ fn the_open_toggle_is_filled_in_its_hovered_and_pressed_checked_fills() -> Resul
     let rest =
         crate::demo::drawn_state_fill(&r.button.body(ButtonQuery::flat().with_state(S::CHECKED)))
             .ok_or("kde-breeze states no checked flat fill")?;
-    let pressed = fill(S::CHECKED | S::PRESSED).ok_or("no pressed checked flat fill")?;
+    let pressed = fill(S::CHECKED | S::HOVER | S::PRESSED).ok_or("no pressed checked flat fill")?;
     let hovered = fill(S::CHECKED | S::HOVER).ok_or("no hovered checked flat fill")?;
     assert_ne!(
         rest, pressed,
@@ -19197,15 +19246,17 @@ fn the_open_toggle_is_filled_in_its_hovered_and_pressed_checked_fills() -> Resul
     Ok(())
 }
 
-/// The Basic page's "On" toggle, egui's selected button, takes the checked fill and label of the
-/// state of its previous response (`pages::basic::toggle_on_in`, brief-W3 "Settled"): under a
-/// patch stating `button.body(CHECKED)`'s fill and label and the `(CHECKED | HOVER)` and
-/// `(CHECKED | PRESSED)` ones, each its own, the pressed toggle is painted in the pressed pair and
-/// the hovered one in the hovered pair; under a patch stating only `(PRESSED)`'s fill, the
-/// toggle keeps egui's own selected look pressed too (rule 0a).
+/// The Basic page's "On" toggle, the widgets crate's push button while on, takes the checked fill
+/// and label of the state of its previous response (`native_theme_egui_widgets::button::Button`,
+/// brief-W3 "Settled"): under a patch stating `button.body(CHECKED)`'s fill and label and the
+/// `(CHECKED | HOVER)` and `(CHECKED | PRESSED)` ones, each its own, the pressed toggle is painted
+/// in the pressed pair, the theme's answer for `(CHECKED | HOVER | PRESSED)` the widget asks, and
+/// the hovered one in the hovered pair; under a patch stating only `(PRESSED)`'s fill and label,
+/// the toggle keeps egui's own selected look pressed too, the suggested-action button's beside it
+/// (rule 0a).
 #[test]
 fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), String> {
-    use crate::pages::basic::{ToggleOn, toggle_on_in};
+    use crate::pages::basic::{ToggleOn, toggle_on_at};
     use native_theme::{
         ButtonQuery, ButtonRule, Color, Paint, PartPatch, Preset, TextPatch, Theme, ThemeContext,
         ThemePatch, WidgetState as S,
@@ -19239,32 +19290,66 @@ fn the_toggle_that_is_on_takes_the_checked_fill_of_its_state() -> Result<(), Str
         fill: Some(to_color32(c)),
         text: Some(to_color32(c)),
     };
-    assert_eq!(toggle_on_in(Some(&r), checked, (false, false)), pair(on));
-    assert_eq!(toggle_on_in(Some(&r), checked, (true, false)), pair(hover));
-    assert_eq!(toggle_on_in(Some(&r), checked, (true, true)), pair(press));
+    assert_eq!(toggle_on_at(Some(&r), checked), pair(on));
     let none = ToggleOn {
         fill: None,
         text: None,
     };
-    assert_eq!(toggle_on_in(None, checked, (true, true)), none);
-    let pressed_only = Theme::preset(*preset)
-        .with_patch(ThemePatch::new().button(rule(S::PRESSED, press)))
-        .resolve(&ThemeContext::light());
-    for was in [(false, false), (true, false), (true, true)] {
-        assert_eq!(
-            toggle_on_in(Some(&pressed_only), checked, was),
-            none,
-            "{was:?}"
-        );
-    }
+    assert_eq!(toggle_on_at(None, checked), none);
+    const ID: &str = "basic.buttons.toggle_on";
+    // the toggle's fill and label as `harness` paints them
+    let painted = |harness: &Harness<'static, App>, rect| -> Result<ToggleOn, String> {
+        let [(fill, _)] = frames_at(harness, rect)[..] else {
+            return Err(format!(
+                "the toggle's frame: {:?}",
+                frames_at(harness, rect)
+            ));
+        };
+        Ok(ToggleOn {
+            fill: Some(fill),
+            text: painted_label_colour(harness, "On", ID),
+        })
+    };
 
     let mut probe = open_page_under(Page::Basic, egui::Theme::Light, key);
     probe.run_steps(SETTLE);
-    let rect = element_rect(&probe, "basic.buttons.toggle_on")?;
-    for (press, want, what) in [(false, hover, "hovered"), (true, press, "pressed")] {
-        let held = held_at(key, Some(&patch), rect.center(), press)?;
-        let fills: Vec<egui::Color32> = frames_at(&held, rect).iter().map(|f| f.0).collect();
-        assert_eq!(fills, [to_color32(want)], "{what}");
+    let rect = element_rect(&probe, ID)?;
+    let away = rect.center() + egui::vec2(0.0, 400.0);
+    for (point, down, want, what) in [
+        (away, false, on, "at rest"),
+        (rect.center(), false, hover, "hovered"),
+        (rect.center(), true, press, "pressed"),
+    ] {
+        let held = held_at(key, Some(&patch), point, down)?;
+        assert_eq!(painted(&held, rect)?, pair(want), "{what}");
+    }
+    let pressed_only = ThemePatch::new().button(rule(S::PRESSED, press));
+    for (point, down, what) in [
+        (away, false, "at rest"),
+        (rect.center(), false, "hovered"),
+        (rect.center(), true, "pressed"),
+    ] {
+        let held = held_at(key, Some(&pressed_only), point, down)?;
+        let (fill, text) = button_paint(
+            &held,
+            "button (suggested action)",
+            "Primary",
+            "basic.buttons.primary",
+        )?;
+        let own = ToggleOn {
+            fill: Some(fill),
+            text: Some(text),
+        };
+        assert_ne!(
+            own.fill,
+            Some(to_color32(press)),
+            "{what}: the patch proves nothing"
+        );
+        assert_eq!(
+            painted(&held, rect)?,
+            own,
+            "{what}, a rule for PRESSED alone"
+        );
     }
     Ok(())
 }
@@ -19480,11 +19565,13 @@ fn the_pages_menu_caret_loads_in_the_stated_flat_icon_colour() -> Result<(), Str
 /// §10, rule 0, per property; rule 4): under macos-tahoe light, which states the checked fills
 /// at rest, hovered and pressed for both, a `(CHECKED | HOVER)` fill patched to layers that are
 /// all gradients leaves the hovered one at the fill stated for `CHECKED` alone, that colour
-/// alone, and the pressed one at the preset's pressed fill, and each label as before
-/// (`pages::basic::toggle_on_in`, `pages::basic::edit_look_at`).
+/// alone, and each label as before (the widgets crate's button,
+/// `native_theme_egui_widgets::button::Button`). Pressed, the widget asks `(CHECKED | HOVER |
+/// PRESSED)`, which that rule, laid last, answers too: the fill stated for `CHECKED` alone there
+/// as well, the label as before.
 #[test]
 fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<(), String> {
-    use crate::pages::basic::{edit_look, edit_look_at, toggle_on_in};
+    use crate::pages::basic::{edit_look, toggle_on_at};
     use native_theme::{
         ButtonQuery, ButtonRule, Color, GradientStop, Paint, PaintLayer, PartPatch, Preset, Theme,
         ThemeContext, ThemePatch, ToolbarRule, WidgetState as S,
@@ -19505,46 +19592,60 @@ fn a_checked_fill_egui_cannot_paint_leaves_the_other_checked_values() -> Result<
     }]);
     let ctx = ThemeContext::light();
     let stock = Theme::preset(Preset::MacosTahoe).resolve(&ctx);
-    let patched = Theme::preset(Preset::MacosTahoe)
-        .with_patch(
-            ThemePatch::new()
-                .button(
-                    ButtonRule::new()
-                        .states(S::CHECKED | S::HOVER)
-                        .body(PartPatch::new().fill(gradient.clone())),
-                )
-                .toolbar(
-                    ToolbarRule::new()
-                        .states(S::CHECKED | S::HOVER)
-                        .button(PartPatch::new().fill(gradient)),
-                ),
+    let patch = ThemePatch::new()
+        .button(
+            ButtonRule::new()
+                .states(S::CHECKED | S::HOVER)
+                .body(PartPatch::new().fill(gradient.clone())),
         )
-        .resolve(&ctx);
-    let on = ButtonQuery::new(S::CHECKED);
-    let [rest, hovered, pressed] = [(false, false), (true, false), (true, true)];
-    let toggle_rest = toggle_on_in(Some(&stock), on, rest);
-    let toggle_pressed = toggle_on_in(Some(&stock), on, pressed);
-    if toggle_rest.fill.is_none() || toggle_rest.fill == toggle_pressed.fill {
-        return Err("macos-tahoe no longer states its checked toggle's fills apart".to_owned());
-    }
-    let toggle = toggle_on_in(Some(&patched), on, hovered);
-    assert_eq!(toggle.fill, toggle_rest.fill, "the hovered toggle's fill");
-    assert_eq!(
-        toggle.text,
-        toggle_on_in(Some(&stock), on, hovered).text,
-        "the hovered toggle's label"
-    );
-    assert_eq!(toggle_on_in(Some(&patched), on, pressed), toggle_pressed);
-    let edit_rest = edit_look(Some(&stock));
-    let edit_pressed = edit_look_at(Some(&stock), pressed);
-    if edit_rest.fill.is_none() || edit_rest.fill == edit_pressed.0 {
-        return Err(
-            "macos-tahoe no longer states its checked tool button's fills apart".to_owned(),
+        .toolbar(
+            ToolbarRule::new()
+                .states(S::CHECKED | S::HOVER)
+                .button(PartPatch::new().fill(gradient)),
         );
+    let on = ButtonQuery::new(S::CHECKED);
+    let toggle_at = |state: S| toggle_on_at(Some(&stock), on.with_state(state));
+    let pressed = S::HOVER | S::PRESSED;
+    let (toggle_rest, toggle_pressed) = (toggle_at(S::NONE), toggle_at(pressed));
+    let tool_fill = |state: S| crate::demo::drawn_fill(&stock.toolbar.button(S::CHECKED | state));
+    let (edit_rest, edit_pressed) = (edit_look(Some(&stock)).fill, tool_fill(pressed));
+    if toggle_rest.fill.is_none()
+        || toggle_rest.fill == toggle_pressed.fill
+        || edit_rest.is_none()
+        || edit_rest == edit_pressed
+    {
+        return Err("macos-tahoe no longer states its checked fills apart".to_owned());
     }
-    let edit = edit_look_at(Some(&patched), hovered);
-    assert_eq!(edit.0, edit_rest.fill, "the hovered edit switch's fill");
-    assert_eq!(edit.1, edit_look_at(Some(&stock), hovered).1);
-    assert_eq!(edit_look_at(Some(&patched), pressed), edit_pressed);
+    let patched = Theme::preset(Preset::MacosTahoe)
+        .with_patch(patch.clone())
+        .resolve(&ctx);
+    let gradient_at = |state: S| {
+        native_theme_egui::fill_of(&patched.button.body(on.with_state(state)), "a test").is_err()
+            && native_theme_egui::fill_of(&patched.toolbar.button(S::CHECKED | state), "a test")
+                .is_err()
+    };
+    if !gradient_at(S::HOVER) || !gradient_at(pressed) {
+        return Err("the patch no longer answers the hovered and the pressed state".to_owned());
+    }
+    let mut probe = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
+    probe.run_steps(SETTLE);
+    for (id, rest, label) in [
+        ("basic.buttons.toggle_on", toggle_rest.fill, "On"),
+        ("basic.icons.edit", edit_rest, "Edit"),
+    ] {
+        let rect = element_rect(&probe, id)?;
+        for (press, what) in [(false, "hovered"), (true, "pressed")] {
+            let held = held_at("macos-tahoe", Some(&patch), rect.center(), press)?;
+            let fills: Vec<Option<egui::Color32>> =
+                frames_at(&held, rect).iter().map(|f| Some(f.0)).collect();
+            assert_eq!(fills, [rest], "{id} {what}");
+            let before = held_at("macos-tahoe", None, rect.center(), press)?;
+            assert_eq!(
+                painted_label_colour(&held, label, id),
+                painted_label_colour(&before, label, id),
+                "{id} {what}: the label"
+            );
+        }
+    }
     Ok(())
 }

@@ -2,8 +2,8 @@
 
 use super::*;
 
-use crate::button::{Button, ButtonKind};
-use native_theme_egui::native_theme::{ButtonQuery, WidgetState as S};
+use crate::button::{Button, ButtonKind, Look};
+use native_theme_egui::native_theme::{ButtonQuery, PartStyle, WidgetState as S};
 
 /// How a test brings a button into a state before the pass it reads: none (at rest), the
 /// pointer moved over it, the pointer pressed on it and held, or a Tab.
@@ -60,38 +60,135 @@ fn painted(out: &egui::FullOutput, rect: egui::Rect, text: &str) -> Painted {
 }
 
 /// The theme's answer for a push button (`button.body` and `.label`) or a tool button
-/// (`toolbar.button` and `.button_label`) at `state`: the fill, the outline as the connector
-/// hands it to egui, and the label's colour, each where stated.
-type Answer = (
-    Option<egui::Color32>,
-    Option<egui::Stroke>,
-    Option<egui::Color32>,
-);
+/// (`toolbar.button` and `.button_label`) at `state`, `CHECKED` in it where the button is on:
+/// the fill, the outline's colour and width, and the label's colour, each where the theme states
+/// it for that state (spec §10, rules 0 and 0a), `None` where it does not, and the scope's own
+/// look of the state is drawn there. Off at rest, the resting values by every rule; off in
+/// another state, those a rule for the state states (spec §2, `from_state`); on, those a rule
+/// for `CHECKED` states at rest and, in another state, the state's answer where the theme states
+/// the value for `CHECKED` by either of spec §2's two queries, a fill or a label colour stated
+/// in no form egui can draw keeping the resting one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Answer {
+    fill: Option<egui::Color32>,
+    pen: Option<(egui::Color32, f32)>,
+    label: Option<egui::Color32>,
+}
 
 fn answer(r: &Resolved, tool: bool, state: S) -> Answer {
+    use native_theme_egui::native_theme::{PartStated, StyleQuery, TextStated};
     use native_theme_egui::{
-        fill_of, stroke_color_of, stroke_color_over, stroke_width_of, text_color_of,
+        fill_of, state_text_color_of, stroke_color_of, stroke_width_of, text_color_of,
     };
-    let (body, label) = if tool {
-        (r.toolbar.button(state), r.toolbar.button_label(state))
+    let parts = |state: S, asked: S| {
+        if tool {
+            let q = StyleQuery::new(state).asking(asked);
+            (r.toolbar.button(q), r.toolbar.button_label(q))
+        } else {
+            let q = ButtonQuery::new(state).asking(asked);
+            (r.button.body(q), r.button.label(q))
+        }
+    };
+    let fill = |body| fill_of(body, "the button's fill").ok().flatten();
+    let pen = |body| stroke_color_of(body).zip(stroke_width_of(body));
+    let on = state.contains(S::CHECKED);
+    let held = state & S::CHECKED;
+    if state == S::NONE {
+        let (body, label) = parts(state, S::NONE);
+        return Answer {
+            fill: fill(&body),
+            pen: pen(&body),
+            label: text_color_of(&label),
+        };
+    }
+    let (rest_body, rest_label) = parts(held, S::NONE);
+    let (body, label) = parts(state, held);
+    let rest_fill = rest_body
+        .from_state
+        .contains(PartStated::FILL)
+        .then(|| fill(&rest_body))
+        .flatten()
+        .filter(|_| on);
+    let rest_text = rest_label
+        .from_state
+        .contains(TextStated::COLOR)
+        .then(|| text_color_of(&rest_label))
+        .flatten()
+        .filter(|_| on);
+    let rest_pen = on
+        && rest_body.from_state.contains(PartStated::STROKE)
+        && stroke_width_of(&rest_body).is_some();
+    let checked_text = || {
+        (tool && on)
+            .then(|| state_text_color_of(&r.button.label(ButtonQuery::new(held))))
+            .flatten()
+    };
+    Answer {
+        fill: (rest_fill.is_some() || body.from_state.contains(PartStated::FILL))
+            .then(|| fill(&body))
+            .flatten()
+            .or(rest_fill),
+        pen: (rest_pen || body.from_state.contains(PartStated::STROKE))
+            .then(|| pen(&body))
+            .flatten(),
+        label: (rest_text.is_some() || label.from_state.contains(TextStated::COLOR))
+            .then(|| text_color_of(&label))
+            .flatten()
+            .or(rest_text)
+            .or_else(checked_text),
+    }
+}
+
+/// The style of `role`'s scope in `variant` under `ctx`'s atlas.
+fn scope_style(ctx: &egui::Context, role: Role, variant: RoleVariant) -> egui::Style {
+    let mut style = None;
+    let _ = pass(ctx, idle(), |ui| {
+        ui.native_scope(role, variant, |ui| style = Some((**ui.style()).clone()));
+    });
+    style.unwrap()
+}
+
+/// What a button of the scope `style` is drawn in at `state`, `CHECKED` in it where it is on,
+/// `answer` the theme's: each stated value, else the scope's own, egui's selected button's fill
+/// and label while on (`visuals.selection`) and the entry egui draws the state in otherwise (a
+/// press or a focus `active`, the pointer over it `hovered`, else `inactive`); the outline in its
+/// stated colour composited over the fill drawn.
+fn drawn_in(style: &egui::Style, state: S, answer: Answer, body: &PartStyle) -> Painted {
+    let w = &style.visuals.widgets;
+    let slot = if state.intersects(S::PRESSED | S::FOCUSED | S::FOCUS_VISIBLE) {
+        w.active
+    } else if state.contains(S::HOVER) {
+        w.hovered
     } else {
-        (
-            r.button.body(ButtonQuery::new(state)),
-            r.button.label(ButtonQuery::new(state)),
-        )
+        w.inactive
     };
-    let fill = fill_of(&body, "the button's fill").unwrap();
-    let stroke = stroke_color_of(&body)
-        .zip(stroke_width_of(&body))
-        .map(|(color, width)| egui::Stroke::new(width, stroke_color_over(&body, color, fill)));
-    (fill, stroke, text_color_of(&label))
+    let on = state.contains(S::CHECKED);
+    let selection = style.visuals.selection;
+    let fill = answer.fill.unwrap_or(if on {
+        selection.bg_fill
+    } else {
+        slot.weak_bg_fill
+    });
+    let stroke = answer.pen.map_or(slot.bg_stroke, |(color, width)| {
+        egui::Stroke::new(
+            width,
+            native_theme_egui::stroke_color_over(body, color, Some(fill)),
+        )
+    });
+    let label = answer.label.unwrap_or(if on {
+        selection.stroke.color
+    } else {
+        slot.fg_stroke.color
+    });
+    (Some((fill, stroke)), Some(label))
 }
 
 /// A push and a tool button, on and off, at rest, hovered, pressed, focused by a key and
 /// disabled, under kde-breeze light: the frame's fill and outline and the label's colour are the
-/// theme's answer at that state, with `CHECKED` where the button is on. A tool button that is
-/// off shows no frame at rest or disabled, egui's `Inactive` look of a frame hidden while
-/// inactive.
+/// theme's answer for that state ([`answer`]) where it states one, else the scope's own look of
+/// the state ([`drawn_in`]). A tool button that is off shows no frame at rest or disabled,
+/// egui's `Inactive` look of a frame hidden while inactive. Both a stated and an unstated value
+/// are compared on each kind, so neither branch is untested.
 #[test]
 fn a_button_that_is_on_takes_each_states_look() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -109,7 +206,8 @@ fn a_button_that_is_on_takes_each_states_look() -> TestResult {
         (Drive::Rest, S::DISABLED, false),
     ];
     for (kind, tool) in [(ButtonKind::Push, false), (ButtonKind::Tool, true)] {
-        let mut compared = 0;
+        let role = if tool { Role::Toolbar } else { Role::Button };
+        let (mut stated, mut unstated) = (0, 0);
         for selected in [false, true] {
             let checked = if selected { S::CHECKED } else { S::NONE };
             for (drive, state, enabled) in drives {
@@ -124,32 +222,56 @@ fn a_button_that_is_on_takes_each_states_look() -> TestResult {
                 };
                 let (out, shown) = driven(&ctx, drive, add);
                 let (frame, label) = painted(&out, shown.rect, "Bold");
-                let (fill, stroke, text) = answer(&r, tool, state | checked);
+                let said = answer(&r, tool, state | checked);
+                let variant = match (enabled, selected) {
+                    (false, true) => RoleVariant::SelectedDisabled,
+                    (false, false) => RoleVariant::Disabled,
+                    (true, true) => RoleVariant::Selected,
+                    (true, false) => RoleVariant::Normal,
+                };
+                let body = if tool {
+                    r.toolbar.button(state | checked)
+                } else {
+                    r.button.body(ButtonQuery::new(state | checked))
+                };
+                let (want_frame, want_label) = drawn_in(
+                    &scope_style(&ctx, role, variant),
+                    state | checked,
+                    said,
+                    &body,
+                );
                 let at = format!("{kind:?}, on {selected}, {drive:?} {state:?}");
+                for value in [
+                    said.fill.is_some(),
+                    said.pen.is_some(),
+                    said.label.is_some(),
+                ] {
+                    if value {
+                        stated += 1;
+                    } else {
+                        unstated += 1;
+                    }
+                }
                 if tool && !selected && matches!(state, S::NONE | S::DISABLED) {
                     assert_eq!(frame, None, "{at}: no frame at rest");
                 } else {
-                    let (drawn_fill, drawn_stroke) = frame.ok_or(format!("{at}: no frame"))?;
-                    compared += usize::from(fill.is_some()) + usize::from(stroke.is_some());
-                    if let Some(fill) = fill {
-                        assert_eq!(drawn_fill, fill, "{at}: the fill");
-                    }
-                    if let Some(stroke) = stroke {
-                        assert_eq!(drawn_stroke, stroke, "{at}: the outline");
-                    }
+                    assert_eq!(frame, want_frame, "{at}: the frame");
                 }
-                let text = text.ok_or(format!("{at}: kde-breeze states the label"))?;
-                assert_eq!(label, Some(text), "{at}: the label");
+                assert_eq!(label, want_label, "{at}: the label");
             }
         }
-        assert!(compared > 0, "{kind:?}: the frame proves nothing");
+        assert!(
+            stated > 0 && unstated > 0,
+            "{kind:?}: stated {stated}, unstated {unstated}: the test proves nothing"
+        );
     }
     Ok(())
 }
 
-/// A button focused by the program (`Response::request_focus`), with no key, asks `FOCUSED`:
-/// under kde-breeze its outline is the resting one, where a focus that followed a key takes the
-/// Highlight pen (`FOCUS_VISIBLE`).
+/// A button focused by the program (`Response::request_focus`), with no key, asks `FOCUSED`,
+/// for which kde-breeze states no outline: it is drawn in the scope's own outline of a focused
+/// button, the `active` entry egui draws a focus in, not the Highlight pen kde-breeze states for
+/// a focus that followed a key (`FOCUS_VISIBLE`) by a rule of its own.
 #[test]
 fn a_button_focused_by_the_program_takes_the_focused_look() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
@@ -158,12 +280,17 @@ fn a_button_focused_by_the_program_takes_the_focused_look() -> TestResult {
         answer(&r, false, S::FOCUSED),
         answer(&r, false, S::FOCUS_VISIBLE),
     );
-    assert_ne!(
-        focused.1, visible.1,
-        "kde-breeze pens a focus that followed a key"
+    assert_eq!(focused.pen, None, "kde-breeze states a FOCUSED outline");
+    assert!(
+        visible.pen.is_some(),
+        "kde-breeze pens no focus that followed a key"
     );
-    assert_eq!(focused.1, answer(&r, false, S::NONE).1);
     let ctx = installed(&theme);
+    let own = scope_style(&ctx, Role::Button, RoleVariant::Normal)
+        .visuals
+        .widgets
+        .active
+        .bg_stroke;
     let mut first = true;
     let mut add = |ui: &mut egui::Ui| {
         let shown = ui.add(Button::new("OK"));
@@ -178,7 +305,230 @@ fn a_button_focused_by_the_program_takes_the_focused_look() -> TestResult {
     assert!(shown.has_focus());
     let (frame, _) = painted(&out, shown.rect, "OK");
     let (_, stroke) = frame.ok_or("a frame")?;
-    assert_eq!(Some(stroke), focused.1);
+    assert_eq!(stroke, own);
+    Ok(())
+}
+
+/// A button that is on keeps its look at rest under the pointer and pressed only where the theme
+/// states its value for `CHECKED` by neither of spec §2's two queries (`from_state`): on every
+/// preset, each value first stated by a rule of no state, which clears the bit of the query at
+/// `CHECKED` alone, a rule for `CHECKED | HOVER` (`CHECKED | PRESSED`) alone gives that rule's
+/// value in that state ([`Look::of`] at `CHECKED | HOVER`, and `CHECKED | HOVER | PRESSED`
+/// pressed), and a rule for `HOVER` (`PRESSED`) alone gives the value at rest while on, which the
+/// scope's own look of the state holds: the push button's and the flat button's fill, label
+/// colour and outline, the tool button's fill and label colour.
+#[test]
+fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> TestResult {
+    use native_theme_egui::native_theme::ThemePatch;
+    type Read = fn(&Look) -> Option<(egui::Color32, Option<f32>)>;
+    /// A site: its name, the button's kind, the rule's widget and property, the base and the
+    /// patched values, how the look reads it, and the patched width.
+    type Site = (
+        &'static str,
+        ButtonKind,
+        (&'static str, &'static str),
+        [&'static str; 2],
+        Read,
+        Option<f32>,
+    );
+    let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
+    let colours = ["\"#101010\"", "\"#ff00ff\""];
+    let lines = [
+        "{ width = 1.0, color = \"#101010\" }",
+        "{ width = 2.0, color = \"#ff00ff\" }",
+    ];
+    let fill: Read = |look| look.fill.map(|c| (c, None));
+    let label: Read = |look| look.label.map(|c| (c, None));
+    let pen: Read = |look| look.stroke_color.map(|c| (c, look.stroke_width));
+    let sites: [Site; 8] = [
+        (
+            "push fill",
+            ButtonKind::Push,
+            ("button", "body.fill"),
+            colours,
+            fill,
+            None,
+        ),
+        (
+            "push label",
+            ButtonKind::Push,
+            ("button", "label.color"),
+            colours,
+            label,
+            None,
+        ),
+        (
+            "push outline",
+            ButtonKind::Push,
+            ("button", "body.stroke"),
+            lines,
+            pen,
+            Some(2.0),
+        ),
+        (
+            "flat fill",
+            ButtonKind::Flat,
+            ("button", "body.fill"),
+            colours,
+            fill,
+            None,
+        ),
+        (
+            "flat label",
+            ButtonKind::Flat,
+            ("button", "label.color"),
+            colours,
+            label,
+            None,
+        ),
+        (
+            "flat outline",
+            ButtonKind::Flat,
+            ("button", "body.stroke"),
+            lines,
+            pen,
+            Some(2.0),
+        ),
+        (
+            "tool fill",
+            ButtonKind::Tool,
+            ("toolbar", "button.fill"),
+            colours,
+            fill,
+            None,
+        ),
+        (
+            "tool label",
+            ButtonKind::Tool,
+            ("toolbar", "button_label.color"),
+            colours,
+            label,
+            None,
+        ),
+    ];
+    let mut misses = Vec::new();
+    for (site, kind, (widget, property), [base, value], read, width) in sites {
+        let drawn = Some((magenta, width));
+        let base = format!("[[widgets.{widget}.rules]]\nstates = []\n{property} = {base}\n");
+        for (state, flag) in [(S::HOVER, "hover"), (S::HOVER | S::PRESSED, "pressed")] {
+            for (states, stated) in [
+                (format!("\"checked\", \"{flag}\""), true),
+                (format!("\"{flag}\""), false),
+            ] {
+                let patch = format!(
+                    "{base}[[widgets.{widget}.rules]]\nstates = [{states}]\n{property} = {value}\n"
+                );
+                let patch = ThemePatch::from_toml(&patch)?;
+                for &preset in Preset::ALL {
+                    let r = NtTheme::preset(preset)
+                        .with_patch(patch.clone())
+                        .resolve(&ThemeContext::light());
+                    let look = |state| read(&Look::of(&r, kind, state, &mut Vec::new()));
+                    let got = look(S::CHECKED | state);
+                    let rest = look(S::CHECKED);
+                    let expected = if stated { drawn } else { rest };
+                    if got != expected || (stated && rest == drawn) {
+                        misses.push(format!(
+                            "{site}, {preset:?}, a rule for [{states}]: {got:?}, not \
+                             {expected:?} (at rest {rest:?})"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// A tool button that is on whose label colour the toolbar states for `CHECKED` by neither of
+/// spec §2's two queries is lettered in the checked button text, `button.label(CHECKED).color`,
+/// where a rule for `CHECKED` states it, in every state ([`Look::of`]); where the toolbar states
+/// its own, that one. On every preset, with a rule for `CHECKED` stating the button's checked
+/// label patched in.
+#[test]
+fn a_tool_button_that_is_on_falls_back_to_the_checked_button_text() -> TestResult {
+    use native_theme_egui::native_theme::ThemePatch;
+    let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
+    let grey = egui::Color32::from_rgb(0x10, 0x10, 0x10);
+    let button = "[[widgets.button.rules]]\nstates = [\"checked\"]\nlabel.color = \"#ff00ff\"\n";
+    let toolbar =
+        "[[widgets.toolbar.rules]]\nstates = [\"checked\"]\nbutton_label.color = \"#101010\"\n";
+    let stateless = "[[widgets.toolbar.rules]]\nstates = []\nbutton_label.color = \"#101010\"\n";
+    let mut misses = Vec::new();
+    for (patch, want, what) in [
+        (
+            format!("{stateless}{button}"),
+            magenta,
+            "the toolbar states none",
+        ),
+        (
+            format!("{button}{toolbar}"),
+            grey,
+            "the toolbar states its own",
+        ),
+    ] {
+        let patch = ThemePatch::from_toml(&patch)?;
+        for &preset in Preset::ALL {
+            let r = NtTheme::preset(preset)
+                .with_patch(patch.clone())
+                .resolve(&ThemeContext::light());
+            for state in [S::NONE, S::HOVER, S::HOVER | S::PRESSED, S::FOCUS_VISIBLE] {
+                let look = Look::of(&r, ButtonKind::Tool, S::CHECKED | state, &mut Vec::new());
+                if look.label != Some(want) {
+                    misses.push(format!("{what}, {preset:?}, {state:?}: {:?}", look.label));
+                }
+            }
+            let off = Look::of(&r, ButtonKind::Tool, S::HOVER, &mut Vec::new());
+            if off.label == Some(magenta) {
+                misses.push(format!("{what}, {preset:?}: off, the checked button text"));
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// Under a preset that states no fill and no label colour for a push button that is on (no rule
+/// for `CHECKED` states either), the button that is on is egui's own selected button at rest:
+/// filled and lettered in its scope's `selection`, which the connector themes, and so it differs
+/// from the button that is off by egui's selected look alone (spec §10, rule 0a).
+#[test]
+fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
+    use native_theme_egui::native_theme::{PartStated, TextStated};
+    let unstated = Preset::ALL
+        .iter()
+        .copied()
+        .find(|&preset| {
+            let r = light(&NtTheme::preset(preset));
+            let on = ButtonQuery::new(S::CHECKED);
+            !r.button.body(on).from_state.contains(PartStated::FILL)
+                && !r.button.label(on).from_state.contains(TextStated::COLOR)
+        })
+        .ok_or("every bundled preset states a checked fill or label colour")?;
+    let theme = NtTheme::preset(unstated);
+    let ctx = installed(&theme);
+    let selection = scope_style(&ctx, Role::Button, RoleVariant::Selected)
+        .visuals
+        .selection;
+    let mut drawn = Vec::new();
+    for selected in [false, true] {
+        let ctx = installed(&theme);
+        let add = |ui: &mut egui::Ui| ui.add(Button::new("Bold").selected(selected));
+        let (out, shown) = driven(&ctx, Drive::Rest, add);
+        let (frame, label) = painted(&out, shown.rect, "Bold");
+        let (fill, _) = frame.ok_or(format!("{unstated:?}, on {selected}: no frame"))?;
+        drawn.push((fill, label));
+    }
+    let [off, on] = drawn[..] else {
+        return Err("two buttons".into());
+    };
+    assert_eq!(
+        on,
+        (selection.bg_fill, Some(selection.stroke.color)),
+        "{unstated:?}: the button that is on"
+    );
+    assert_ne!(on, off, "{unstated:?}: on and off look alike");
     Ok(())
 }
 

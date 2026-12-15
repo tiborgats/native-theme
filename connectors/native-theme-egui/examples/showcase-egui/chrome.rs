@@ -1,9 +1,11 @@
 //! The chrome: menu bar, toolbar, status bar, side panel, page tabs, overlays (spec §10.4).
 
+use egui::IntoAtoms as _;
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, IconSetChoice};
 use native_theme::{DialogButtonOrder, WidgetState};
 use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::combo_box::ComboBox;
 use native_theme_egui_widgets::switch::Switch;
 use native_theme_showcase_support::{cli, rows, status};
@@ -12,7 +14,7 @@ use crate::{
     LEFT_PANEL_WIDTH,
     app::{App, ModeChoice, Page, ThemeChoice},
     demo::{self, PanelSeams, Registry},
-    pages::basic::{ToggleOn, toggle_on_at, toggle_on_in},
+    pages::basic::{ToggleOn, toggle_on_at},
     pages::inner_extent,
 };
 
@@ -496,77 +498,16 @@ fn chrome_button_image(
     }
 }
 
-/// The side-panel toggle while on, a flat button that is checked (0.8.0 spec §10, rule 0a): its
-/// colours, `button.body(CHECKED; variant=Flat).fill` and
-/// `button.label(CHECKED; variant=Flat).color` where a rule states each for that flag alone, as
-/// the Basic page's toggle reads its own ([`ToggleOn`], `pages::basic::toggle_on_at`).
-fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleOn {
+/// The side-panel toggle while on, a flat button that is checked (0.8.0 spec §10, rule 0a), at
+/// rest: its colours, `button.body(CHECKED; variant=Flat).fill` and
+/// `button.label(CHECKED; variant=Flat).color` where the theme states each, as the widgets
+/// crate's button reads them and the Basic page's toggle reads its own ([`ToggleOn`],
+/// `pages::basic::toggle_on_at`).
+pub(crate) fn toggle_checked(r: Option<&native_theme::ResolvedTheme>) -> ToggleOn {
     toggle_on_at(
         r,
         native_theme::ButtonQuery::flat().with_state(WidgetState::CHECKED),
     )
-}
-
-/// The side-panel toggle's colours while on in the state `was` of its previous response,
-/// `(hovered, pressed)`: where the theme states the fill or the label colour for `CHECKED` by
-/// 0.8.0 spec §2's two queries (`from_state`: a rule for [`toggle_checked`]'s `CHECKED`, or the
-/// state's own query asking `CHECKED`), pressed `(CHECKED | PRESSED; variant=Flat)`'s and
-/// hovered `(CHECKED | HOVER; variant=Flat)`'s, each the theme's answer for that state (0.8.0 spec
-/// §10, rule 0), as the Basic page's toggle takes its own (`pages::basic::toggle_on_in`); each
-/// one it states by neither query the resting one, and egui's own selected look where that is
-/// unstated (rule 0a).
-pub(crate) fn toggle_checked_in(
-    r: Option<&native_theme::ResolvedTheme>,
-    was: (bool, bool),
-) -> ToggleOn {
-    toggle_on_in(
-        r,
-        native_theme::ButtonQuery::flat().with_state(WidgetState::CHECKED),
-        was,
-    )
-}
-
-/// The side-panel toggle's outline while on, egui's inactive, hovered and active entries: the
-/// pen `button.body(CHECKED; variant=Flat).stroke` where a rule states it for `CHECKED`, and
-/// under the pointer `(CHECKED | HOVER)`'s and, egui's `active` being press and keyboard focus
-/// alike, `(CHECKED | FOCUS_VISIBLE)`'s where a rule states the flat button's `FOCUS_VISIBLE`
-/// stroke, else `(CHECKED | PRESSED)`'s, as `native_theme_egui::flat_button` lines the flat button, each
-/// where the theme states the stroke for `CHECKED` by 0.8.0 spec §2's two queries (`from_state`:
-/// the resting pen's rule for `CHECKED`, or the state's own query asking `CHECKED`) and then the
-/// theme's answer for that state (0.8.0 spec §10, rule 0), on the button egui fills in `fill`, a
-/// translucent pen laid inside composited over it ([`demo::pen_over`]); each `None` where it
-/// states it by neither, and the scope's own stays ([`demo::state_pen`]).
-pub(crate) fn toggle_checked_pens(
-    r: Option<&native_theme::ResolvedTheme>,
-    fill: egui::Color32,
-) -> [Option<egui::Stroke>; 3] {
-    use native_theme::{ButtonQuery, PartStated};
-    let Some(r) = r else {
-        return [None; 3];
-    };
-    let at = |state| r.button.body(ButtonQuery::flat().with_state(state));
-    let over = |part: &native_theme::PartStyle, pen| demo::pen_over(part, pen, fill);
-    let rest = {
-        let part = at(WidgetState::CHECKED);
-        demo::state_pen(&part).map(|pen| over(&part, pen))
-    };
-    // the pen at `CHECKED | state`, asking `CHECKED`
-    let pen = |state| {
-        let part = r.button.body(
-            ButtonQuery::flat()
-                .with_state(WidgetState::CHECKED | state)
-                .asking(WidgetState::CHECKED),
-        );
-        (rest.is_some() || part.from_state.contains(PartStated::STROKE))
-            .then(|| demo::stated_pen(&part).map(|pen| over(&part, pen)))
-            .flatten()
-    };
-    let active = if demo::state_pen(&at(WidgetState::FOCUS_VISIBLE)).is_some() {
-        WidgetState::FOCUS_VISIBLE
-    } else {
-        WidgetState::PRESSED
-    };
-    [rest, pen(WidgetState::HOVER), pen(active)]
 }
 
 /// The side-panel toggle's icon colour, `button.icon(<state>; variant=Flat).color` in the state
@@ -607,12 +548,15 @@ pub(crate) fn toggle_icon_colour(
 }
 
 /// The notes naming the checked colours and outline `r` states for the side-panel toggle while
-/// on, `[fill, text, outline]`, each `None` where no rule states it for the state: at the flat
-/// button's own homes, with the theme's values, which the Widget Info rows, at the push button's
-/// homes, do not show, as the gpui showcase names them (`info::buttons::native_ghost_checked`).
-/// Where a value is unstated at rest but drawn under the pointer or pressed, stated for
-/// `CHECKED` by the state's own query asking it (0.8.0 spec §2's two queries,
-/// [`toggle_checked_in`], [`toggle_checked_pens`]), the note names those states' homes and values.
+/// on, `[fill, text, outline]`, each `None` where no rule states it for `CHECKED` in any state
+/// the toggle is drawn in: at the flat button's own homes, with the theme's values, which the
+/// Widget Info rows, at the push button's homes, do not show, as the gpui showcase names them
+/// (`info::buttons::native_ghost_checked`). The widgets crate's button draws, in each state, the
+/// theme's answer for it with `CHECKED` where the theme states the value for `CHECKED` by 0.8.0
+/// spec §2's two queries (`native_theme_egui_widgets::button::Button`): where a value is unstated
+/// at rest but so stated under the pointer (`CHECKED|HOVER`), pressed (`CHECKED|HOVER|PRESSED`)
+/// or focused (`CHECKED|FOCUS_VISIBLE` by a key, `CHECKED|FOCUSED` otherwise), the note names
+/// those states' homes and values.
 pub(crate) fn toggle_stated_notes(
     r: Option<&native_theme::ResolvedTheme>,
 ) -> [Option<(&'static str, String)>; 3] {
@@ -620,9 +564,12 @@ pub(crate) fn toggle_stated_notes(
     let Some(r) = r else {
         return [None, None, None];
     };
-    let at = ButtonQuery::flat().with_state(WidgetState::CHECKED);
     // the query at `CHECKED | state`, asking `CHECKED`
-    let own = |state| at.with_state(state).asking(WidgetState::CHECKED);
+    let at = |state: WidgetState| {
+        ButtonQuery::flat()
+            .with_state(WidgetState::CHECKED | state)
+            .asking(WidgetState::CHECKED)
+    };
     let paint = |fill: &Paint| match fill {
         Paint::Solid(colour) => format!(" {colour}"),
         _ => ", its layers as egui paints them".to_owned(),
@@ -631,28 +578,23 @@ pub(crate) fn toggle_stated_notes(
         Stroke::Uniform { width, color, .. } => format!(" {width} px {color}"),
         _ => " none".to_owned(),
     };
-    let hover = (WidgetState::HOVER, "under the pointer", "HOVER");
-    let press = (WidgetState::PRESSED, "pressed", "PRESSED");
-    let active = if demo::state_pen(
-        &r.button
-            .body(ButtonQuery::flat().with_state(WidgetState::FOCUS_VISIBLE)),
-    )
-    .is_some()
-    {
+    let states = [
+        (WidgetState::HOVER, "under the pointer", "HOVER"),
+        (
+            WidgetState::HOVER | WidgetState::PRESSED,
+            "pressed",
+            "HOVER|PRESSED",
+        ),
         (
             WidgetState::FOCUS_VISIBLE,
-            "pressed or focused",
+            "focused by a key",
             "FOCUS_VISIBLE",
-        )
-    } else {
-        press
-    };
-    // The hovered and pressed values of a value unstated at rest, each `<when> <home> <value>`
-    // where the state's own query states it for `CHECKED`, joined; `None` where neither does.
-    let in_states = |part: &str,
-                     property: &str,
-                     states: [(WidgetState, &str, &str); 2],
-                     value: &dyn Fn(WidgetState) -> Option<String>| {
+        ),
+        (WidgetState::FOCUSED, "focused otherwise", "FOCUSED"),
+    ];
+    // The values of a value unstated at rest, each `<when> <home> <value>` where the state's own
+    // query states it for `CHECKED`, joined; `None` where none does.
+    let in_states = |part: &str, property: &str, value: &dyn Fn(WidgetState) -> Option<String>| {
         let drawn: Vec<String> = states
             .into_iter()
             .filter_map(|(state, when, name)| {
@@ -669,93 +611,74 @@ pub(crate) fn toggle_stated_notes(
             )
         })
     };
-    let on = toggle_checked(Some(r));
-    let fill = match on.fill {
-        Some(_) => Some(format!(
-            "button.body(CHECKED; variant=Flat).fill{}",
-            paint(&r.button.body(at).fill)
+    let fill_at = |state| {
+        let body = r.button.body(at(state));
+        (body.from_state.contains(PartStated::FILL) && demo::drawn_fill(&body).is_some())
+            .then(|| paint(&body.fill))
+    };
+    let text_at = |state| {
+        let label = r.button.label(at(state));
+        (label.from_state.contains(TextStated::COLOR)
+            && native_theme_egui::text_color_of(&label).is_some())
+        .then(|| format!(" {}", label.color))
+    };
+    let pen_at = |state| {
+        let body = r.button.body(at(state));
+        (body.from_state.contains(PartStated::STROKE) && demo::stated_pen(&body).is_some())
+            .then(|| line(&body.stroke))
+    };
+    let rest_or = |home: &str, rest: Option<String>, part: &str, property: &str, value| match rest {
+        Some(value) => Some(format!(
+            "{home}{value} at rest; in each other state the theme's answer for it with \
+             CHECKED, where stated"
         )),
-        None => in_states("body", "fill", [hover, press], &|state| {
-            let body = r.button.body(own(state));
-            (body.from_state.contains(PartStated::FILL) && demo::drawn_fill(&body).is_some())
-                .then(|| paint(&body.fill))
-        }),
-    }
-    .map(|stated| {
-        (
-            "fill while on",
-            format!("{stated}, laid over egui's selected button (chrome::ghost_button)"),
-        )
-    });
-    let text = match on.text {
-        Some(_) => Some(format!(
-            "button.label(CHECKED; variant=Flat).color {}",
-            r.button.label(at).color
-        )),
-        None => in_states("label", "color", [hover, press], &|state| {
-            let label = r.button.label(own(state));
-            (label.from_state.contains(TextStated::COLOR)
-                && native_theme_egui::text_color_of(&label).is_some())
-            .then(|| format!(" {}", label.color))
-        }),
-    }
+        None => in_states(part, property, value),
+    };
+    let fill = rest_or(
+        "button.body(CHECKED; variant=Flat).fill",
+        fill_at(WidgetState::NONE),
+        "body",
+        "fill",
+        &fill_at,
+    )
+    .map(|stated| ("fill while on", format!("{stated} ({DRAWN_BY_WIDGET})")));
+    let text = rest_or(
+        "button.label(CHECKED; variant=Flat).color",
+        text_at(WidgetState::NONE),
+        "label",
+        "color",
+        &text_at,
+    )
     .map(|stated| {
         (
             "text colour while on",
-            format!("{stated}, the label's colour (chrome::ghost_button)"),
+            format!("{stated} ({DRAWN_BY_WIDGET})"),
         )
     });
-    let body = r.button.body(at);
-    let outline = match demo::state_pen(&body) {
-        Some(_) => Some(format!(
-            "button.body(CHECKED; variant=Flat).stroke{}, at rest; under the pointer \
-             (CHECKED|HOVER)'s and pressed or focused (CHECKED|FOCUS_VISIBLE)'s, else \
-             (CHECKED|PRESSED)'s, where a rule states each",
-            line(&body.stroke)
-        )),
-        None => in_states("body", "stroke", [hover, active], &|state| {
-            let part = r.button.body(own(state));
-            (part.from_state.contains(PartStated::STROKE) && demo::stated_pen(&part).is_some())
-                .then(|| line(&part.stroke))
-        }),
-    }
-    .map(|stated| {
-        (
-            "outline while on",
-            format!("{stated}, laid over the scope's entries (chrome::toggle_checked_pens)"),
-        )
-    });
+    let outline = rest_or(
+        "button.body(CHECKED; variant=Flat).stroke",
+        pen_at(WidgetState::NONE),
+        "body",
+        "stroke",
+        &pen_at,
+    )
+    .map(|stated| ("outline while on", format!("{stated} ({DRAWN_BY_WIDGET})")));
     [fill, text, outline]
 }
 
+/// The call that draws a button of the widgets crate, as a note names it.
+const DRAWN_BY_WIDGET: &str = "native-theme-egui-widgets button::Button";
+
 /// A Ghost button, as the gpui showcase's toolbar and status-bar buttons are (parity rule R4),
 /// for a `Ui` made Ghost with `demo::ghost`: unframed at rest (`frame_when_inactive(false)`) and
-/// filled on hover. A toggle that is on (`checked`) is egui's selected button, framed in every
-/// state, with the checked colours [`toggle_checked_in`] reads for its state laid over it where
-/// the theme states them; its label lettered in the checked text colour, an icon in its place
-/// keeping the colour it loads in. Its icon where the set has one, else its tooltip's text as its
-/// label, as gpui's (`showcase-gpui/demo.rs:1367-1370`).
-fn ghost_button(
-    image: Option<egui::Image<'static>>,
-    label: &'static str,
-    checked: Option<ToggleOn>,
-) -> egui::Button<'static> {
-    let text = checked.and_then(|on| on.text);
-    let button = match (image, text) {
-        (Some(image), _) => egui::Button::image(image),
-        (None, Some(color)) => egui::Button::new(egui::RichText::new(label).color(color)),
-        (None, None) => egui::Button::new(label),
-    };
-    match checked {
-        None => button.frame_when_inactive(false),
-        Some(on) => {
-            let button = button.selected(true).frame_when_inactive(true);
-            match on.fill {
-                Some(fill) => button.fill(fill),
-                None => button,
-            }
-        }
+/// filled on hover. Its icon where the set has one, else its tooltip's text as its label, as
+/// gpui's (`showcase-gpui/demo.rs:1367-1370`).
+fn ghost_button(image: Option<egui::Image<'static>>, label: &'static str) -> egui::Button<'static> {
+    match image {
+        Some(image) => egui::Button::image(image),
+        None => egui::Button::new(label),
     }
+    .frame_when_inactive(false)
 }
 
 /// The kind a Ghost button records, as the gpui showcase names its toolbar and status-bar
@@ -844,8 +767,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                         drawn = image.is_some().then_some(icon_size).flatten();
                         bar.add(registry, ui, kind, |ui| {
                             // framed at rest where the theme fills it at rest
-                            let button =
-                                ghost_button(image, label, None).frame_when_inactive(filled);
+                            let button = ghost_button(image, label).frame_when_inactive(filled);
                             let r = ui.add(button);
                             r.widget_info(|| {
                                 egui::WidgetInfo::labeled(egui::Role::Button, true, label)
@@ -1024,9 +946,7 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                 let label = "Toggle Side Panel";
                 let open = app.side_panel_visible;
                 let rest = open.then(|| toggle_checked(app.atlas.shown(ui.ctx())));
-                let checked = open.then(|| toggle_checked_in(app.atlas.shown(ui.ctx()), was));
                 let stated = open.then(|| toggle_stated_notes(app.atlas.shown(ui.ctx())));
-                let theme = app.atlas.shown(ui.ctx()).filter(|_| open);
                 let App {
                     registry,
                     side_panel_visible,
@@ -1034,34 +954,25 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                 } = app;
                 let kind = ghost_kind(image.is_some(), open);
                 let drawn = image.is_some().then_some(icon_size).flatten();
-                let mut flat = Vec::new();
-                let toggle = demo::scoped(
+                // The widgets crate's flat button, held on while the side panel shows: drawn in
+                // the theme's `button.body(<state>; variant=Flat)` and `.label` of the state it
+                // is drawn in, with `CHECKED` while on, its frame hidden at rest while off.
+                let toggle = demo::widget(
                     registry,
                     ui,
                     Role::Button,
                     RoleVariant::Normal,
                     kind,
                     |ui| {
-                        demo::tool_button(ui, padding);
-                        flat = demo::flat(ui);
-                        // While on, the outline the theme states for the checked state, over
-                        // the fill egui paints the button in: the checked fill of its state
-                        // where stated, else egui's selected button's in every state; the
-                        // selected button takes its pen from the entry of its state.
-                        let fill = checked
-                            .and_then(|on| on.fill)
-                            .unwrap_or(ui.visuals().selection.bg_fill);
-                        let pens = toggle_checked_pens(theme, fill);
-                        let w = &mut ui.visuals_mut().widgets;
-                        for (entry, pen) in [&mut w.inactive, &mut w.hovered, &mut w.active]
-                            .into_iter()
-                            .zip(pens)
-                        {
-                            if let Some(pen) = pen {
-                                entry.bg_stroke = pen;
-                            }
-                        }
-                        let r = ui.add(ghost_button(image, label, checked));
+                        let atoms = match image {
+                            Some(image) => image.into_atoms(),
+                            None => label.into_atoms(),
+                        };
+                        let r = ui.add(
+                            ThemedButton::new(atoms)
+                                .kind(ButtonKind::Flat)
+                                .selected(open),
+                        );
                         r.widget_info(|| {
                             egui::WidgetInfo::selected(egui::Role::Button, true, open, label)
                         });
@@ -1069,8 +980,9 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                     },
                 );
                 demo::remember_state(ui, toggle_key, was, &toggle);
-                registry.ghost_last();
-                registry.flat_last(&flat);
+                if !open {
+                    registry.ghost_last();
+                }
                 // Where the theme states no checked colour, what the toggle that is on is drawn
                 // in instead.
                 let unstated = rest.map(|on| {

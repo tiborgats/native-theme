@@ -3,7 +3,8 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    ButtonQuery, IconStyle, PartStyle, ResolvedTheme as NtResolvedTheme, TextStyle, WidgetState,
+    ButtonQuery, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery,
+    TextStated, TextStyle, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -43,8 +44,12 @@ pub enum ButtonKind {
 /// `selection.stroke` in every state, and picks one look for a press and a focus alike
 /// (`Response::widget_state`); this button takes each state's own: a press `PRESSED`, a focus
 /// that followed a key `FOCUS_VISIBLE`, any other focus `FOCUSED`
-/// ([`native_theme_egui::focus_by_key`]). Each value the theme does not state keeps the
-/// scope's own for that state. `Button::selected` is called where the application said the
+/// ([`native_theme_egui::focus_by_key`]). A state's value is read only where a rule states it
+/// for that state, while on a rule for `CHECKED` (spec §10, rules 0 and 0a); each value the
+/// theme does not state so keeps the scope's own look of that state: egui's selected button's
+/// fill and label while on, and a primary button's while off, the entry egui draws the state in
+/// otherwise, and for a flat button the flat button's states as the connector lays them
+/// (`native_theme_egui::flat_button`). `Button::selected` is called where the application said the
 /// button is on or off, so a screen reader hears it as a toggle; layout, interaction and the
 /// rest of its accessibility are egui's.
 ///
@@ -121,13 +126,14 @@ impl<'a> Button<'a> {
 }
 
 /// `egui::Button` of `atoms` with the button's own settings: `selected` where given, the frame
-/// hidden at rest for a flat or tool button that is not on, `small` and `min_size`.
+/// hidden at rest for a flat or tool button that is not on, unless `filled_at_rest` (a tool
+/// button the theme fills at rest), `small` and `min_size`.
 fn egui_button<'a>(
     atoms: egui::Atoms<'a>,
     kind: ButtonKind,
     selected: Option<bool>,
-    small: bool,
-    min_size: egui::Vec2,
+    filled_at_rest: bool,
+    (small, min_size): (bool, egui::Vec2),
 ) -> egui::Button<'a> {
     let mut button = egui::Button::new(atoms).min_size(min_size);
     if small {
@@ -136,7 +142,10 @@ fn egui_button<'a>(
     if let Some(selected) = selected {
         button = button.selected(selected);
     }
-    if matches!(kind, ButtonKind::Flat | ButtonKind::Tool) && selected != Some(true) {
+    if matches!(kind, ButtonKind::Flat | ButtonKind::Tool)
+        && selected != Some(true)
+        && !filled_at_rest
+    {
         button = button.frame_when_inactive(false);
     }
     button
@@ -155,7 +164,8 @@ impl egui::Widget for Button<'_> {
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
-            return ui.add_enabled(enabled, egui_button(atoms, kind, selected, small, min_size));
+            let button = egui_button(atoms, kind, selected, false, (small, min_size));
+            return ui.add_enabled(enabled, button);
         };
         let on = selected == Some(true);
         let role = match kind {
@@ -163,6 +173,14 @@ impl egui::Widget for Button<'_> {
             _ => Role::Button,
         };
         let skips_tab = kind == ButtonKind::Tool && r.toolbar.button_takes_focus == Some(false);
+        let filled_at_rest = kind == ButtonKind::Tool
+            && reads::fill_of(
+                &r.toolbar.button(WidgetState::NONE),
+                "toolbar.button(NONE).fill",
+            )
+            .ok()
+            .flatten()
+            .is_some();
         scope::open_selected(ui, role, on, enabled, |ui| {
             // The id egui's `Button::atom_ui` styles the button by: the scope's next.
             let id = ui.next_auto_id();
@@ -173,8 +191,13 @@ impl egui::Widget for Button<'_> {
             if kind == ButtonKind::Default {
                 state |= WidgetState::DEFAULT;
             }
+            if kind == ButtonKind::Flat {
+                // the flat button's own look of each state, as the connector lays it
+                let scheme = ui.ctx().theme();
+                let _ = native_theme_egui::flat_button(r, scheme, ui.visuals_mut());
+            }
             let look = Look::of(r, kind, state, &mut Vec::new());
-            look.lay(ui.visuals_mut(), state, on);
+            look.lay(ui.visuals_mut(), state, kind, on);
             if image_tint_follows_icon_color && let Some(icon) = look.icon {
                 atoms.map_images(|image| {
                     if image.image_options().tint == egui::Color32::WHITE {
@@ -184,7 +207,7 @@ impl egui::Widget for Button<'_> {
                     }
                 });
             }
-            let mut button = egui_button(atoms, kind, selected, small, min_size);
+            let mut button = egui_button(atoms, kind, selected, filled_at_rest, (small, min_size));
             if skips_tab {
                 button = button.sense(egui::Sense::CLICK);
             }
@@ -193,34 +216,52 @@ impl egui::Widget for Button<'_> {
     }
 }
 
-/// The theme's look of a button at one state: each value where the theme states it.
+/// The theme's look of a button at one state: each value where the theme states it for that
+/// state ([`Look::of`]).
 #[derive(Debug)]
 pub(crate) struct Look {
     body: PartStyle,
-    fill: Option<egui::Color32>,
-    stroke_color: Option<egui::Color32>,
-    stroke_width: Option<f32>,
+    pub(crate) fill: Option<egui::Color32>,
+    pub(crate) stroke_color: Option<egui::Color32>,
+    pub(crate) stroke_width: Option<f32>,
     corners: Option<f32>,
-    label: Option<egui::Color32>,
+    pub(crate) label: Option<egui::Color32>,
     icon: Option<egui::Color32>,
 }
 
+/// A pen as the theme states it: its colour and width; no colour where its width is not
+/// positive, which draws no line; `(None, None)` where it states neither in a form egui can
+/// draw as one stroke ([`reads::stroke_color_of`], [`reads::stroke_width_of`]).
+fn pen_of(part: &PartStyle) -> (Option<egui::Color32>, Option<f32>) {
+    match (reads::stroke_width_of(part), reads::stroke_color_of(part)) {
+        (Some(width), _) if width <= 0.0 => (None, Some(width)),
+        (Some(width), Some(color)) => (Some(color), Some(width)),
+        _ => (None, None),
+    }
+}
+
 impl Look {
-    /// The parts a button of `kind` is drawn from at `state`.
+    /// The parts a button of `kind` is drawn from at `state`, the query asking about `asked`
+    /// (spec §2, `from_state`: [`WidgetState::NONE`] asks about every flag of the query).
     fn parts(
         r: &NtResolvedTheme,
         kind: ButtonKind,
         state: WidgetState,
+        asked: WidgetState,
     ) -> (PartStyle, TextStyle, IconStyle) {
         let b = &r.button;
-        let of = |q: ButtonQuery| (b.body(q), b.label(q), b.icon(q));
+        let of = |q: ButtonQuery| {
+            let q = q.asking(asked);
+            (b.body(q), b.label(q), b.icon(q))
+        };
         match kind {
             ButtonKind::Push | ButtonKind::Default => of(ButtonQuery::new(state)),
             ButtonKind::Primary => of(ButtonQuery::primary().state(state)),
             ButtonKind::Flat => of(ButtonQuery::flat().state(state)),
             ButtonKind::Tool => {
                 let t = &r.toolbar;
-                (t.button(state), t.button_label(state), t.button_icon(state))
+                let q = StyleQuery::new(state).asking(asked);
+                (t.button(q), t.button_label(q), t.button_icon(q))
             }
         }
     }
@@ -265,23 +306,111 @@ impl Look {
         }
     }
 
-    /// The look of a button of `kind` at `state`, each fill or corners the theme states in a
-    /// form egui cannot draw read as unstated and noted in `unmapped` ([`reads::fill`],
-    /// [`reads::corners`]).
+    /// The look of a button of `kind` at `state`, `CHECKED` in it where the button is on and
+    /// `DEFAULT` for [`ButtonKind::Default`], each value where the theme states it for that
+    /// state, `None` where it does not, and the scope's own look of the state stays there
+    /// (spec §10, rules 0 and 0a):
+    ///
+    /// - off, at rest: the kind's resting values, by every rule;
+    /// - off, in another state (under the pointer, pressed, focused, disabled): each value a
+    ///   rule for the state states (spec §2, `from_state`);
+    /// - on, at rest: each value a rule for `CHECKED` states;
+    /// - on, in another state: the theme's answer for the state with `CHECKED`, each value
+    ///   where the theme states it for `CHECKED` by either of spec §2's two queries (a rule for
+    ///   `CHECKED`, or the state's own query asking `CHECKED`), so a rule for the state alone,
+    ///   which the scope's own look of the state already holds, does not change it. A fill or a
+    ///   label colour so stated in a form egui cannot draw keeps the one stated at rest while on,
+    ///   as egui's selected button keeps its fill and label in every state; an outline so stated
+    ///   is the scope's own. A tool button that is on whose label colour the toolbar so states
+    ///   in neither is lettered in `button.label(CHECKED).color` where a rule for `CHECKED`
+    ///   states it, the checked button text the table of homes keeps for both
+    ///   (`button.checked_text_color`).
+    ///
+    /// Each fill or corners the theme states in a form egui cannot draw is read as unstated and
+    /// noted in `unmapped` ([`reads::fill`], [`reads::corners`]). The icon's colour is the
+    /// theme's answer for the state wherever it is stated.
     pub(crate) fn of(
         r: &NtResolvedTheme,
         kind: ButtonKind,
         state: WidgetState,
         unmapped: &mut Vec<Note>,
     ) -> Self {
-        let (body, label, icon) = Self::parts(r, kind, state);
-        let (fill_home, corners_home) = Self::homes(kind, state.contains(WidgetState::CHECKED));
+        let on = state.contains(WidgetState::CHECKED);
+        let held = state & (WidgetState::CHECKED | WidgetState::DEFAULT);
+        let at_rest = state.difference(held).is_empty();
+        let (fill_home, corners_home) = Self::homes(kind, on);
+        if !on && at_rest {
+            let (body, label, icon) = Self::parts(r, kind, state, WidgetState::NONE);
+            return Self {
+                fill: reads::fill(&body, fill_home, unmapped),
+                stroke_color: reads::stroke_color_of(&body),
+                stroke_width: reads::stroke_width_of(&body),
+                corners: reads::corners(&body, corners_home, unmapped),
+                label: reads::text_color_of(&label),
+                icon: reads::icon(&icon),
+                body,
+            };
+        }
+        let (rest_body, rest_label, _) = Self::parts(r, kind, held, WidgetState::NONE);
+        let asked = if on {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        };
+        let (body, label, icon) = Self::parts(r, kind, state, asked);
+        // whether the theme states a property for this state: off, a rule for the state; at
+        // rest while on, a rule for `CHECKED`; else stated so at rest while on, or the state's
+        // own query asking `CHECKED`
+        let ruled = |rest: bool, own: bool| own || (on && rest);
+        let rest_fill = (on && rest_body.from_state.contains(PartStated::FILL))
+            .then(|| reads::fill(&rest_body, fill_home, unmapped))
+            .flatten();
+        let rest_label = (on && rest_label.from_state.contains(TextStated::COLOR))
+            .then(|| reads::text_color_of(&rest_label))
+            .flatten();
+        let (_, rest_width) = pen_of(&rest_body);
+        let rest_pen =
+            on && rest_body.from_state.contains(PartStated::STROKE) && rest_width.is_some();
+        let fill = ruled(
+            rest_fill.is_some(),
+            body.from_state.contains(PartStated::FILL),
+        )
+        .then(|| reads::fill(&body, fill_home, unmapped))
+        .flatten()
+        .or(rest_fill);
+        let label_color = ruled(
+            rest_label.is_some(),
+            label.from_state.contains(TextStated::COLOR),
+        )
+        .then(|| reads::text_color_of(&label))
+        .flatten()
+        .or(rest_label)
+        .or_else(|| {
+            // a tool button that is on, whose checked label the toolbar states for no state:
+            // the checked button text a rule for `CHECKED` states, the table of homes' one
+            // home of both (`button.checked_text_color`)
+            (kind == ButtonKind::Tool && on)
+                .then(|| reads::state_text_color_of(&r.button.label(held)))
+                .flatten()
+        });
+        let (stroke_color, stroke_width) =
+            if ruled(rest_pen, body.from_state.contains(PartStated::STROKE)) {
+                pen_of(&body)
+            } else {
+                (None, None)
+            };
+        let corners = ruled(
+            rest_body.from_state.contains(PartStated::CORNERS),
+            body.from_state.contains(PartStated::CORNERS),
+        )
+        .then(|| reads::corners(&body, corners_home, unmapped))
+        .flatten();
         Self {
-            fill: reads::fill(&body, fill_home, unmapped),
-            stroke_color: reads::stroke_color_of(&body),
-            stroke_width: reads::stroke_width_of(&body),
-            corners: reads::corners(&body, corners_home, unmapped),
-            label: reads::text_color_of(&label),
+            fill,
+            stroke_color,
+            stroke_width,
+            corners,
+            label: label_color,
             icon: reads::icon(&icon),
             body,
         }
@@ -312,9 +441,11 @@ impl Look {
     /// the slot egui would draw `state` in (a press or a focus `active`, the pointer over it
     /// `hovered`, else `inactive`), each stated value over it; and where the button is `on`, the
     /// fill and the label's colour into `selection`, which egui paints a selected button's fill
-    /// and label from. The outline is composited over the fill drawn, as the connector hands
-    /// egui a translucent one ([`stroke_color_over`]).
-    fn lay(&self, visuals: &mut egui::Visuals, state: WidgetState, on: bool) {
+    /// and label from. A primary button that is off starts from that slot filled and lettered
+    /// as egui's selected button, `selection`'s, the scope's own look of a primary button, in
+    /// which the connector draws it (`RoleVariant`). The outline is composited over the fill
+    /// drawn, as the connector hands egui a translucent one ([`stroke_color_over`]).
+    fn lay(&self, visuals: &mut egui::Visuals, state: WidgetState, kind: ButtonKind, on: bool) {
         let widgets = &visuals.widgets;
         let mut slot = if state
             .intersects(WidgetState::PRESSED | WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE)
@@ -325,6 +456,11 @@ impl Look {
         } else {
             widgets.inactive
         };
+        if kind == ButtonKind::Primary && !on {
+            slot.weak_bg_fill = visuals.selection.bg_fill;
+            slot.bg_fill = visuals.selection.bg_fill;
+            slot.fg_stroke = visuals.selection.stroke;
+        }
         if let Some(fill) = self.fill {
             slot.weak_bg_fill = fill;
             slot.bg_fill = fill;
@@ -336,8 +472,11 @@ impl Look {
         if let Some(color) = self.stroke_color {
             slot.bg_stroke.color = stroke_color_over(&self.body, color, Some(drawn));
         }
-        if let Some(width) = self.stroke_width {
-            slot.bg_stroke.width = width;
+        match self.stroke_width {
+            // a stroke stated as none is no outline (spec §10, rule 2)
+            Some(width) if width <= 0.0 => slot.bg_stroke = egui::Stroke::NONE,
+            Some(width) => slot.bg_stroke.width = width,
+            None => {}
         }
         if let Some(radius) = self.corners {
             slot.corner_radius = to_corner_radius(slot.corner_radius, radius);

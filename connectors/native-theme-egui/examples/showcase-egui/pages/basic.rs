@@ -6,6 +6,7 @@
 //! parts too, for `--dump-layout` and Widget Info.
 
 use egui::Button;
+use egui::IntoAtoms as _;
 use egui::class::Classes;
 use egui::widget_style::{ButtonStyle, CheckboxStyle, StyleArgs, TextEditStyle, WidgetState};
 use native_theme::WidgetState as NtState;
@@ -14,6 +15,7 @@ use native_theme::icons::IconSet;
 use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{Role, RoleVariant, Surface, TextRole};
+use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::combo_box::ComboBox;
 use native_theme_egui_widgets::expander::Expander;
 use native_theme_egui_widgets::fade::fade_as_one;
@@ -519,15 +521,13 @@ fn place_parts(
 }
 
 /// A text-only button in the button role's `variant`, the element `id`, its label placed as
-/// `<id>.label`: `make` builds it from its label `text`, one line box tall (`demo::lined`), at
-/// least `min` large.
+/// `<id>.label`: `add` adds it with its label `text`, one line box tall (`demo::lined`).
 fn text_button(
     reg: &mut Registry,
     ui: &mut egui::Ui,
     (id, kind, variant): (&str, &'static str, RoleVariant),
-    (text, min): (&str, egui::Vec2),
-    make: impl FnOnce(&egui::Ui, egui::RichText) -> Button<'static>,
-    enabled: bool,
+    text: &str,
+    add: impl FnOnce(&mut egui::Ui, egui::RichText) -> egui::Response,
 ) -> egui::Response {
     wrap_before(ui, id);
     let mut label = None;
@@ -537,8 +537,7 @@ fn text_button(
         // button instead (`wrap_before`).
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         let text = demo::lined(ui, text, egui::TextStyle::Button);
-        let button = make(ui, text.clone()).min_size(min);
-        let r = ui.add_enabled(enabled, button);
+        let r = add(ui, text.clone());
         label = Some(button_label(ui, &r, text));
         r
     });
@@ -595,45 +594,23 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // application's, per call (connector spec §5.3, `Button::min_size`); egui's own, none, where
     // the theme states none.
     let min = button_min_size(r);
-    let plain = |_: &egui::Ui, text: egui::RichText| Button::new(text);
-    // The primary button: egui's selected button, outlined per call (`Button::stroke`, which
-    // overrides egui's on-hover effects) in the state of its previous response, kept in the
-    // page's memory as the dialog's default button's below, in the pen [`primary_pen`] reads
-    // over the fill egui paints it in, focused `FOCUS_VISIBLE`'s; where the theme states no pen
-    // for the state, the button scope's own.
-    let primary_key = egui::Id::unique(("basic state", "basic.buttons.primary"));
-    let primary_was = demo::previous_state(ui, primary_key);
-    let primary_at = |(hovered, pressed, focused): (bool, bool, bool)| {
-        let state = if focused {
-            NtState::FOCUS_VISIBLE
-        } else if pressed {
-            NtState::PRESSED
-        } else if hovered {
-            NtState::HOVER
-        } else {
-            NtState::NONE
-        };
-        move |ui: &egui::Ui, text: egui::RichText| {
-            // egui's selected button is filled in the scope's selection fill in every state
-            // (`egui-0.37.0/src/theme/default_style.rs`, `CLASS_SELECTED`).
-            let fill = ui.visuals().selection.bg_fill;
-            let pen = r.and_then(|r| primary_pen(r, state, fill));
-            let button = Button::new(text).selected(true);
-            match pen {
-                Some(pen) => button.stroke(pen),
-                None => button,
-            }
-        }
+    let plain = |ui: &mut egui::Ui, text: egui::RichText| ui.add(Button::new(text).min_size(min));
+    // The primary button: the widgets crate's button of the primary kind, in the theme's
+    // `button.body(<state>; variant=Primary)`, `.label` and `.icon` of the state it is drawn in.
+    let primary = |ui: &mut egui::Ui, text: egui::RichText| {
+        ui.add(
+            ThemedButton::new(text)
+                .kind(ButtonKind::Primary)
+                .min_size(min),
+        )
     };
 
     heading(reg, ui, "basic.buttons.heading", "Buttons");
     ui.horizontal_wrapped(|ui| {
         let kind = ("basic.buttons.default", "button (enabled)", normal);
-        text_button(reg, ui, kind, ("Button", min), plain, true);
+        text_button(reg, ui, kind, "Button", plain);
         let kind = ("basic.buttons.primary", "button (suggested action)", normal);
-        let primary = primary_at(primary_was);
-        let response = text_button(reg, ui, kind, ("Primary", min), primary, true);
-        demo::remember_state(ui, primary_key, primary_was, &response);
+        text_button(reg, ui, kind, "Primary", primary);
     });
     ui.horizontal_wrapped(|ui| {
         let kind = (
@@ -641,9 +618,11 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             "button (disabled)",
             RoleVariant::Disabled,
         );
-        text_button(reg, ui, kind, ("Disabled", min), plain, false);
+        text_button(reg, ui, kind, "Disabled", |ui, text| {
+            ui.add_enabled(false, Button::new(text).min_size(min))
+        });
         let kind = ("basic.buttons.tooltip", "tooltip button", normal);
-        let owner = text_button(reg, ui, kind, ("Tooltip", min), plain, true);
+        let owner = text_button(reg, ui, kind, "Tooltip", plain);
         let bubble = demo::surfaced(
             reg,
             ui,
@@ -670,19 +649,10 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
             reg.tag("basic.buttons.tooltip.bubble", &bubble);
         }
     });
-    // A toggle button: `Off` a button at rest, `On` the same button held on: egui's own selected
-    // button (`Button::selected`), with the checked colours [`toggle_on_in`] reads for the state
-    // of its previous response laid over it per call where the theme states them, and the
-    // checked outline [`toggle_on_pen`] reads likewise (0.8.0 spec §10, rule 0).
-    let checked = native_theme::ButtonQuery::new(NtState::CHECKED);
-    let on = toggle_on_at(r, checked);
-    let on_key = egui::Id::unique(("basic state", "basic.buttons.toggle_on"));
-    let on_was = demo::previous_state(ui, on_key);
-    let ToggleOn {
-        fill: on_fill,
-        text: on_text,
-    } = toggle_on_in(r, checked, on_was);
-    let on_pen = toggle_on_pen(r, checked, on_was);
+    // A toggle button: `Off` the widgets crate's button held off, `On` the same button held on,
+    // drawn in the theme's `button.body(<state>|CHECKED)` and `.label` of the state it is drawn
+    // in, and heard as a toggle (`Button::selected`).
+    let on = toggle_on_at(r, native_theme::ButtonQuery::new(NtState::CHECKED));
     // A dialog's default button, the one Enter activates: where the theme gives it a look of its
     // own, per call, since `Button::fill` and `Button::stroke` override egui's on-hover effects,
     // in the state of its previous response, kept in the page's memory (focus before hover, as
@@ -695,32 +665,15 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     // draw (`native_theme_egui::Unmapped`).
     let look = r.and_then(|r| native_theme_egui::default_button(r).ok().flatten());
     ui.horizontal_wrapped(|ui| {
-        let kind = ("basic.buttons.toggle_off", "toggle button (off)", normal);
-        text_button(reg, ui, kind, ("Off", min), plain, true);
-        let kind = ("basic.buttons.toggle_on", "toggle button (on)", normal);
-        let held = |ui: &egui::Ui, text: egui::RichText| {
-            let text = match on_text {
-                Some(color) => text.color(color),
-                None => text,
-            };
-            let button = Button::new(text).selected(true);
-            // The checked outline over the fill egui paints the button in: the checked fill
-            // where stated, else egui's selected button's.
-            let button = match &on_pen {
-                Some((part, pen)) => button.stroke(demo::pen_over(
-                    part,
-                    *pen,
-                    on_fill.unwrap_or(ui.visuals().selection.bg_fill),
-                )),
-                None => button,
-            };
-            match on_fill {
-                Some(fill) => button.fill(fill),
-                None => button,
+        let held = |on: bool| {
+            move |ui: &mut egui::Ui, text: egui::RichText| {
+                ui.add(ThemedButton::new(text).selected(on).min_size(min))
             }
         };
-        let response = text_button(reg, ui, kind, ("On", min), held, true);
-        demo::remember_state(ui, on_key, on_was, &response);
+        let kind = ("basic.buttons.toggle_off", "toggle button (off)", normal);
+        text_button(reg, ui, kind, "Off", held(false));
+        let kind = ("basic.buttons.toggle_on", "toggle button (on)", normal);
+        text_button(reg, ui, kind, "On", held(true));
         let kind = (
             "basic.buttons.dialog_default",
             "button (dialog default)",
@@ -728,25 +681,24 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
         );
         let response = match look {
             Some(d) => {
-                let own = move |_: &egui::Ui, text: egui::RichText| {
-                    if pressed {
-                        return Button::new(text).stroke(d.hover_stroke);
-                    }
-                    let stroke = if focused {
-                        d.focus_stroke
-                    } else if hovered {
-                        d.hover_stroke
+                let own = move |ui: &mut egui::Ui, text: egui::RichText| {
+                    let button = if pressed {
+                        Button::new(text).stroke(d.hover_stroke)
                     } else {
-                        d.stroke
+                        let stroke = if focused {
+                            d.focus_stroke
+                        } else if hovered {
+                            d.hover_stroke
+                        } else {
+                            d.stroke
+                        };
+                        Button::new(text.color(d.text)).fill(d.fill).stroke(stroke)
                     };
-                    Button::new(text.color(d.text)).fill(d.fill).stroke(stroke)
+                    ui.add(button.min_size(min))
                 };
-                text_button(reg, ui, kind, ("OK", min), own, true)
+                text_button(reg, ui, kind, "OK", own)
             }
-            None => {
-                let primary = primary_at(was);
-                text_button(reg, ui, kind, ("OK", min), primary, true)
-            }
+            None => text_button(reg, ui, kind, "OK", primary),
         };
         demo::remember_state(ui, state_key, was, &response);
     });
@@ -760,9 +712,10 @@ fn buttons(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     }
 }
 
-/// A toggle button while on, the Basic page's or the status bar's side-panel toggle: the colours
-/// a rule of the installed 0.8.0 theme states for the checked state, each `None` where none
-/// does, and so egui's own selected button's.
+/// A toggle button while on, the Basic page's, the edit switch or the status bar's side-panel
+/// toggle, at rest: the colours the installed 0.8.0 theme states for the checked state, each
+/// `None` where it states none, and so egui's own selected button's, which the widgets crate's
+/// button keeps there (`native_theme_egui_widgets::button::Button`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ToggleOn {
     pub(crate) fill: Option<egui::Color32>,
@@ -800,14 +753,14 @@ impl ToggleOn {
     }
 }
 
-/// A toggle button's colours while on, of the installed 0.8.0 theme `r`
-/// (docs/platform-facts.md §2.3), each asked with `on`, a query with the checked flag alone: the
-/// fill a rule states for `button.body(on)`, the text colour a rule states for
-/// `button.label(on)`. Neither falls back to another state's: what the theme leaves unstated,
-/// and both without an installed 0.8.0 theme, is egui's own way of drawing a button that is on,
-/// its selected button (`Button::selected`, egui-0.37.0 `src/theme/default_style.rs`:
-/// `visuals.selection`'s fill and stroke), as the connector themes it (0.8.0 spec §10, rules 0 and
-/// 0a).
+/// A toggle button's colours while on, at rest, of the installed 0.8.0 theme `r`
+/// (docs/platform-facts.md §2.3), each asked with `on`, a query with the checked flag alone:
+/// the fill a rule states for `button.body(on)`, the text colour a rule states for
+/// `button.label(on)`, as the widgets crate's button reads them at rest
+/// (`native_theme_egui_widgets::button::Button`). Neither falls back to another state's: what
+/// the theme leaves unstated, and both without an installed 0.8.0 theme, is egui's own way of
+/// drawing a button that is on, its selected button (`Button::selected`: `visuals.selection`'s
+/// fill and stroke), as the connector themes it (0.8.0 spec §10, rules 0 and 0a).
 pub(crate) fn toggle_on_at(
     r: Option<&native_theme::ResolvedTheme>,
     on: native_theme::ButtonQuery,
@@ -815,83 +768,6 @@ pub(crate) fn toggle_on_at(
     ToggleOn {
         fill: r.and_then(|r| demo::drawn_state_fill(&r.button.body(on))),
         text: r.and_then(|r| native_theme_egui::state_text_color_of(&r.button.label(on))),
-    }
-}
-
-/// A toggle button's colours while on, of the installed 0.8.0 theme `r`, in the state
-/// `(hovered, pressed)` of its previous response, `on` a query with the checked flag alone: at
-/// rest each colour [`toggle_on_at`] finds stated for `on`; pressed the theme's answer for `on`
-/// with `PRESSED` added, else hovered for `on` with `HOVER` added, where the theme states the
-/// colour for the checked flag by 0.8.0 spec §2's two queries (`from_state`): [`toggle_on_at`]
-/// finds it stated for `on`, or the state's own query asking `on`'s flag has the bit; as egui's
-/// selected button takes neither state of its own (`Button::fill` and `RichText::color`
-/// override every on-hover effect, 0.8.0 spec §10, rule 0). Where that answer is stated in a form
-/// egui cannot paint (`Unmapped`), or the theme states the colour by neither query, the one stated
-/// for `on`, that colour alone, as [`edit_look_at`] takes the edit switch's (rule 0, per
-/// property), and `None` where it states none there, egui's own selected look (rule 0a).
-pub(crate) fn toggle_on_in(
-    r: Option<&native_theme::ResolvedTheme>,
-    on: native_theme::ButtonQuery,
-    (hovered, pressed): (bool, bool),
-) -> ToggleOn {
-    use native_theme::{PartStated, TextStated};
-    let rest = toggle_on_at(r, on);
-    let flag = if pressed {
-        NtState::PRESSED
-    } else if hovered {
-        NtState::HOVER
-    } else {
-        return rest;
-    };
-    let Some(r) = r else {
-        return rest;
-    };
-    let at = on.with_state(flag).asking(on.state);
-    let (body, label) = (r.button.body(at), r.button.label(at));
-    ToggleOn {
-        fill: (rest.fill.is_some() || body.from_state.contains(PartStated::FILL))
-            .then(|| demo::drawn_fill(&body))
-            .flatten()
-            .or(rest.fill),
-        text: (rest.text.is_some() || label.from_state.contains(TextStated::COLOR))
-            .then(|| native_theme_egui::text_color_of(&label))
-            .flatten()
-            .or(rest.text),
-    }
-}
-
-/// A toggle button's outline while on, of the installed 0.8.0 theme `r`, in the state `(hovered,
-/// pressed)` of its previous response, `on` a query with the checked flag alone, with the part
-/// that states it: at rest the pen a rule states for `button.body(on)`; pressed the theme's
-/// answer for `on` with `PRESSED` added, else hovered for `on` with `HOVER` added, where the
-/// theme states the stroke for the checked flag by 0.8.0 spec §2's two queries (`from_state`: a
-/// rule for `on`, or the state's own query asking `on`'s flag), as [`toggle_on_in`] takes the
-/// colours, since `Button::stroke` overrides every on-hover effect (0.8.0 spec §10, rule 0). `None`
-/// where it states the stroke by neither, or for the state in a form egui cannot draw, never
-/// another state's pen, and egui's own selected button's pen stays: the widget state's
-/// `visuals.widgets.*.bg_stroke`, which egui keeps for a selected button (egui 0.37.0
-/// `src/style.rs`, `Style::interact_selectable`; rule 0a).
-pub(crate) fn toggle_on_pen(
-    r: Option<&native_theme::ResolvedTheme>,
-    on: native_theme::ButtonQuery,
-    (hovered, pressed): (bool, bool),
-) -> Option<(native_theme::PartStyle, egui::Stroke)> {
-    use native_theme::PartStated;
-    let r = r?;
-    let rest = r.button.body(on);
-    let pen = demo::state_pen(&rest);
-    let flag = if pressed {
-        NtState::PRESSED
-    } else if hovered {
-        NtState::HOVER
-    } else {
-        return pen.map(|pen| (rest, pen));
-    };
-    let part = r.button.body(on.with_state(flag).asking(on.state));
-    if pen.is_some() || part.from_state.contains(PartStated::STROKE) {
-        demo::stated_pen(&part).map(|own| (part, own))
-    } else {
-        None
     }
 }
 
@@ -1565,34 +1441,6 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
     list(reg, state, atlas, ui);
 }
 
-/// The primary button's outline in `state` (`NONE`, `HOVER`, `PRESSED` or `FOCUS_VISIBLE`) of
-/// the installed 0.8.0 theme `r`, on the button egui fills in `fill`: `button.body(<state>;
-/// variant=Primary).stroke`, its width and colour, at rest where stated and hovered, pressed or
-/// focused where a rule states it for the state (0.8.0 spec §2, `from_state`), one stroke of one
-/// colour, a translucent one laid inside composited over `fill` ([`demo::pen_over`]); none where
-/// its width is not positive. `None` where the theme states none for the state, or in no form egui
-/// can draw, and the button scope's own stays: egui changes the outline between rest, hover and
-/// press, a focused button taking the pressed entry (`egui-0.37.0/src/style.rs`,
-/// `Widgets::light`; `src/widget_style/mod.rs:212-222`), so an unstated state keeps egui's
-/// treatment of it, not the rest pen (0.8.0 spec §10, rule 0).
-fn primary_pen(r: &ResolvedTheme, state: NtState, fill: egui::Color32) -> Option<egui::Stroke> {
-    let part = r
-        .button
-        .body(native_theme::ButtonQuery::primary().with_state(state));
-    let pen = if state == NtState::NONE {
-        demo::stated_pen(&part)
-    } else {
-        demo::state_pen(&part)
-    }?;
-    Some(demo::pen_over(&part, pen, fill))
-}
-
-/// The outline a rule of the installed 0.8.0 theme `r` states for a toolbar button in `state`
-/// (`toolbar.button(<state>).stroke`, [`demo::state_pen`]).
-fn tool_pen(r: &ResolvedTheme, state: NtState) -> Option<egui::Stroke> {
-    demo::state_pen(&r.toolbar.button(state))
-}
-
 /// The Icons group's first row: five icon-only tool buttons, as the toolbar's
 /// (`crate::chrome`'s toolbar): the chosen set's Copy, Paste, Delete, Edit and Save at
 /// `toolbar.button_icon(NONE).size` of the installed 0.8.0 theme ([`demo::tool_icon_size`]; where it
@@ -1602,12 +1450,11 @@ fn tool_pen(r: &ResolvedTheme, state: NtState) -> Option<egui::Stroke> {
 /// ([`demo::toolbar_button`]: filled at rest where `toolbar.button(NONE).fill` is stated),
 /// its icon loaded in `toolbar.button_icon(<state>).color` where stated, in the state of its
 /// previous response ([`demo::tool_icon_color`]). Edit is an edit-mode switch
-/// (`DemoState::basic_edit`), on at start: while on it is egui's selected button
-/// (`Button::selected`) in the colours of [`edit_look_at`] for the state of its previous
-/// response, each one the theme leaves unstated egui's own, which its Widget Info names; and
-/// lined in the pen a rule states for the checked state at rest (`toolbar.button(CHECKED)`),
-/// under the pointer (`CHECKED | HOVER`) and pressed (`CHECKED | PRESSED`), each unstated one the
-/// scope's own ([`tool_pen`]). Save is disabled, the one that is never enabled, in the toolbar's
+/// (`DemoState::basic_edit`), on at start: the widgets crate's tool button
+/// (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`), drawn in the theme's
+/// `toolbar.button(<state>)` and `.button_label` of the state it is drawn in, with `CHECKED`
+/// while on, each value the theme leaves unstated the toolbar scope's own, which its Widget Info
+/// names while on ([`edit_look`]). Save is disabled, the one that is never enabled, in the toolbar's
 /// Disabled cell ([`demo::disabled_toolbar_button`]), its icon loaded in
 /// `toolbar.button_icon(DISABLED).color` where a rule states it for the state
 /// ([`demo::disabled_tool_icon_color`]); an OS icon theme's is drawn in the disabled colour the
@@ -1695,70 +1542,67 @@ fn icon_buttons(
                 let id = "basic.icons.edit";
                 let on = state.basic_edit;
                 let key = egui::Id::unique(("basic state", id));
-                let was = demo::previous_state(ui, key);
-                let (fill, text) = edit_look_at(r, was);
-                let (mut drawn, mut filled) = (false, false);
+                let was: (bool, bool) = demo::previous_state(ui, key);
                 wrap_before(ui, id);
-                let response = ui
-                    .scope(|ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::toolbar_button(ui, padding, r);
-                        // E9: while on, the pens a rule states for the checked state at rest,
-                        // under the pointer and pressed. `Button::fill` leaves the stroke to the
-                        // scope; only `Button::stroke` overrides it
-                        // (`egui-0.37.0/src/widgets/button.rs:161`).
-                        if let Some(r) = r.filter(|_| on) {
-                            let w = &mut ui.visuals_mut().widgets;
-                            for (entry, state) in [
-                                (&mut w.inactive, NtState::CHECKED),
-                                (&mut w.hovered, NtState::CHECKED.union(NtState::HOVER)),
-                                (&mut w.active, NtState::CHECKED.union(NtState::PRESSED)),
-                            ] {
-                                if let Some(pen) = tool_pen(r, state) {
-                                    entry.bg_stroke = pen;
-                                }
-                            }
-                        }
-                        // The text while on, egui's selected button's where unstated, before the
-                        // icon is loaded in the scope's text colour, or in the icon colour the
-                        // theme states for the state.
-                        if on {
-                            let own = ui.visuals().selection.stroke.color;
-                            ui.visuals_mut().override_text_color = Some(text.unwrap_or(own));
-                        }
-                        let tint = demo::tool_icon_color(r, was, on);
-                        let image =
-                            demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionEdit));
-                        drawn = image.is_some();
-                        let kind = if on {
-                            "icon button, checked"
-                        } else {
-                            "icon button"
-                        };
-                        bar.add(reg, ui, kind, |ui| {
-                            let button = match image {
-                                Some(image) => Button::image(image),
-                                None => Button::new("Edit"),
-                            }
-                            .selected(on);
-                            let button = match fill.filter(|_| on) {
-                                Some(fill) => button.fill(fill),
-                                None => button,
-                            };
-                            let r = ui.add(button);
-                            r.widget_info(|| {
-                                egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
-                            });
-                            r
-                        })
-                    })
-                    .inner;
+                // The icon in the colour the theme states for the state of the switch's
+                // previous response; else, while on, in the colour the switch letters a label in
+                // its place, as the widgets crate's tool button reads it: at rest
+                // `toolbar.button_label(CHECKED).color` where a rule for `CHECKED` states it, in
+                // another state `toolbar.button_label(<state>|CHECKED).color` where the theme
+                // states it for `CHECKED` by either of 0.8.0 spec §2's two queries, else the
+                // resting one ([`edit_look`], with its `button.label(CHECKED).color`); else
+                // egui's selected button's, the toolbar's Selected cell's
+                // `visuals.selection.stroke`; else in the scope's text.
+                let label = r.filter(|_| on).and_then(|r| {
+                    let state = if was.1 {
+                        NtState::HOVER | NtState::PRESSED
+                    } else if was.0 {
+                        NtState::HOVER
+                    } else {
+                        NtState::NONE
+                    };
+                    let rest = native_theme_egui::state_text_color_of(
+                        &r.toolbar.button_label(NtState::CHECKED),
+                    );
+                    let own = r.toolbar.button_label(
+                        native_theme::StyleQuery::new(state | NtState::CHECKED)
+                            .asking(NtState::CHECKED),
+                    );
+                    (rest.is_some() || own.from_state.contains(native_theme::TextStated::COLOR))
+                        .then(|| native_theme_egui::text_color_of(&own))
+                        .flatten()
+                        .or(edit_look(Some(r)).text)
+                        .or_else(|| demo::selected_text(ui, Role::Toolbar))
+                });
+                let tint = demo::tool_icon_color(r, was, on).or(label);
+                let image = demo::loaded_in(ui, tint, |ui| image_at(ui, IconRole::ActionEdit));
+                let drawn = image.is_some();
+                let kind = if on {
+                    "icon button, checked"
+                } else {
+                    "icon button"
+                };
+                let response = bar.add(reg, ui, kind, |ui| {
+                    let atoms = match image {
+                        Some(image) => image.into_atoms(),
+                        None => "Edit".into_atoms(),
+                    };
+                    let r = ui.add(ThemedButton::new(atoms).kind(ButtonKind::Tool).selected(on));
+                    r.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::Button, true, on, "Edit")
+                    });
+                    r
+                });
                 demo::remember_state(ui, key, was, &response);
                 if response.clicked() {
                     state.basic_edit = !on;
                 }
-                // Not at rest transparent while it is on.
+                // Off, its frame hidden at rest, as a Ghost button's, where the theme fills a
+                // toolbar button at rest in nothing.
                 if !on {
+                    let filled = r
+                        .and_then(|r| demo::drawn_fill(&r.toolbar.button(NtState::NONE)))
+                        .is_some();
                     reg.tool_rest_last(filled);
                 }
                 unsized_note(reg);
@@ -1845,16 +1689,16 @@ fn icon_buttons(
     );
 }
 
-/// The Basic page's edit-mode switch's colours while on, of the installed 0.8.0 theme `r`, each
-/// asked with the checked flag alone and `None` where no rule states it: the fill
-/// `toolbar.button(CHECKED).fill`, the toolbar's checked fill, and the text colour
-/// `toolbar.button_label(CHECKED).color`, the toolbar's checked label, where a rule states it,
-/// else `button.label(CHECKED).color`, the checked button text (the table of homes'
-/// `toolbar.button_checked_background` and `button.checked_text_color`), as iced's tool button
-/// letters it (`styles::toolbar_button_from`). Neither falls back to a state other than the
-/// checked one: what the theme leaves unstated, and both without an installed 0.8.0 theme, is
-/// egui's own selected button's, as the toggle's ([`toggle_on_at`],
-/// 0.8.0 spec §10, rules 0 and 0a).
+/// The Basic page's edit-mode switch's colours while on, at rest, of the installed 0.8.0 theme
+/// `r`, each asked with the checked flag alone and `None` where no rule states it, as the widgets
+/// crate's tool button reads them at rest: the fill `toolbar.button(CHECKED).fill`, the
+/// toolbar's checked fill, and the text colour `toolbar.button_label(CHECKED).color`, the
+/// toolbar's checked label, where a rule states it, else `button.label(CHECKED).color`, the
+/// checked button text (the table of homes' `toolbar.button_checked_background` and
+/// `button.checked_text_color`), as iced's tool button letters it
+/// (`styles::toolbar_button_from`). Neither falls back to a state other than the checked one:
+/// what the theme leaves unstated, and both without an installed 0.8.0 theme, is egui's own
+/// selected button's, as the toggle's ([`toggle_on_at`], 0.8.0 spec §10, rules 0 and 0a).
 pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
     ToggleOn {
         fill: r.and_then(|r| demo::drawn_state_fill(&r.toolbar.button(NtState::CHECKED))),
@@ -1864,33 +1708,6 @@ pub(crate) fn edit_look(r: Option<&ResolvedTheme>) -> ToggleOn {
                     native_theme_egui::state_text_color_of(&r.button.label(NtState::CHECKED))
                 })
         }),
-    }
-}
-
-/// The Basic page's edit-mode switch's fill and text colour while on, in the state `(hovered,
-/// pressed)` of its previous response, of the installed 0.8.0 theme `r`: where the theme states
-/// the fill for `CHECKED` by 0.8.0 spec §2's two queries (`from_state`: a rule for `CHECKED`, or
-/// the state's own query asking `CHECKED`), `(HOVER|CHECKED)`'s under the pointer and
-/// `(PRESSED|CHECKED)`'s pressed, and the labels likewise from `toolbar.button_label`
-/// (`native_theme_egui::toolbar_button_checked`), as egui's selected button takes neither state of its own
-/// (0.8.0 spec §10, rule 0); each unstated one [`edit_look`]'s, the same in every state, as egui's
-/// own selected look is, and so is each one `native_theme_egui::toolbar_button_checked` reports
-/// stated in a form egui cannot paint (`Unmapped`, which the Theme tab lists), that colour alone,
-/// as [`toggle_on_in`] takes the On toggle's (0.8.0 spec §10, rule 0, per property).
-pub(crate) fn edit_look_at(
-    r: Option<&ResolvedTheme>,
-    (hovered, pressed): (bool, bool),
-) -> (Option<egui::Color32>, Option<egui::Color32>) {
-    let look = edit_look(r);
-    match r.map(native_theme_egui::toolbar_button_checked) {
-        Some(checked) => {
-            let (fill, text) = checked.at(hovered, pressed);
-            (
-                fill.ok().flatten().or(look.fill),
-                text.ok().flatten().or(look.text),
-            )
-        }
-        None => (look.fill, look.text),
     }
 }
 
