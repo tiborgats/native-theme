@@ -93,9 +93,9 @@ BUILDERS = Path("native-theme/src/presets")
 FACTS = Path("docs/platform-facts.md")
 
 # The corrected presets' builders, by file name (see "Corrected presets"
-# above). Empty until the commit that ends the last `(uncited)` in kde.rs
-# (kde-breeze), which adds "kde.rs".
-CORRECTED: frozenset[str] = frozenset()
+# above): kde.rs (kde-breeze) since the commit that ended its last
+# `(uncited)`.
+CORRECTED: frozenset[str] = frozenset({"kde.rs"})
 
 ROW = re.compile(r"\|\s*`([a-z0-9_.]+)`\s*\|")
 CHAPTER = re.compile(r"##\s+Chapter\s+(\d+)\b")
