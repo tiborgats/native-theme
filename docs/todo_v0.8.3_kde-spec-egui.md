@@ -278,7 +278,7 @@ asks for a frame. The rest of the function stays. *Tests:* the text's and the ar
   `#[non_exhaustive] pub enum TickSide { Above, Below, Both }`: for an upright slider left, right and both. Which side is the
   application's choice, as in Qt; without the call there is no mark.
 - A mark is `slider.tick_length` long, in `slider.tick`'s fill, as wide as `slider.tick`'s least width, else one point. It stands
-  at the handle's centre for its value, as far from the rail as `slider.tick`'s margin says (K130: 2 px), else at the rail's edge. A
+  at the handle's centre for its value, as far from the rail as `slider.tick`'s margin says (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), else at the rail's edge. A
   passed mark, up to and with the value, asks `slider.tick` with `CHECKED` (K129: the accent; the others a separator's grey, all of them
   when disabled); in a range slider the passed ones are those from the low to the high value.
 

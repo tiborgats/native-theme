@@ -665,7 +665,7 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
   `Change`, and `AccessibleAction::SetValue` by `on_a11y_action` on the thumb, with the same rounding and range rule
   as base's private handler.
 - **L74:** `Slider::ticks(every: f32)`: lines `slider.tick_length` long in `slider.tick`'s fill, the part's margin
-  away from the rail (K130: 2), off unless asked for; the first and the last stand under the handle's centre at the
+  away from the rail (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), off unless asked for; the first and the last stand under the handle's centre at the
   rail's ends. Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, none is drawn.
 - **385:** `widgets::Spinner` reads `kind`. `Icon`: the icon of the role `StatusBusy`, which on KDE is the cog
   (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134), turned once

@@ -244,7 +244,7 @@ pub struct Slider<'a, T, M>;   // new(r, range, value, on_change), vertical(), s
 - A mark is `slider.tick_length` long and as wide as `slider.tick`'s least width, 1 px where none is stated (U51: a 1 px line), in
   `slider.tick`'s fill. The marks up to and with the value are asked with `CHECKED` (K129: Highlight, the others the separator's
   colour, disabled all alike). Without a stated fill no mark is drawn. They stand beside the groove, away from it by
-  `slider.tick`'s margin (K130: 2 px), the first and the last under the handle's centre at the ends.
+  `slider.tick`'s margin (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), the first and the last under the handle's centre at the ends.
 - Without `ticks` there are none, as in KDE.
 - Keys: arrows by `step`, Page Up and Down by `shift_step` (both named as iced's slider names them), Home and End.
 
