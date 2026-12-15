@@ -9,6 +9,9 @@
 //! widgets through egui's `Style`; this crate draws what no `Style` can produce,
 //! because egui draws it from a hardcoded value or not at all:
 //!
+//! * [`button::Button`]: egui's button in the theme's look of each state, on or
+//!   off; egui paints a selected button in its selection colours in every state
+//!   and one look for a press and a focus.
 //! * [`switch::Switch`]: a switch; egui has no switch or toggle widget.
 //! * [`slider::Slider`]: a slider whose knob has its own colour and the outline the
 //!   theme states at rest, hovered and focused; egui paints the resting knob in the
@@ -43,7 +46,7 @@
 //! and egui's own where it does not (see the README's *What each widget reads*
 //! section). It contains no colour, no radius, and no metric of its own.
 //! **With no atlas installed, every widget renders as egui's own
-//! counterpart** — [`switch::Switch`] as `egui::Checkbox`,
+//! counterpart** — [`button::Button`] as `egui::Button`, [`switch::Switch`] as `egui::Checkbox`,
 //! [`slider::Slider`] as `egui::Slider`, [`spinner::Spinner`] as
 //! `egui::Spinner`, [`segmented_control::SegmentedControl`] as unscoped
 //! buttons, the [`links`] functions as egui's `Link` and `Hyperlink`,
@@ -128,6 +131,7 @@
 #![deny(clippy::todo)]
 #![deny(clippy::unimplemented)]
 
+pub mod button;
 pub mod combo_box;
 pub mod expander;
 pub mod fade;
@@ -140,6 +144,7 @@ pub mod slider;
 pub mod spinner;
 pub mod switch;
 
+mod look;
 mod reads;
 mod scope;
 
@@ -167,6 +172,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     links::Look::noted(r, &mut unmapped);
     segmented_control::Look::noted(r, &mut unmapped);
     expander::Look::noted(r, &mut unmapped);
+    button::Look::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }

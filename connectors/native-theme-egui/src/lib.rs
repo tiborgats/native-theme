@@ -109,7 +109,7 @@ pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use mapping::*;
-pub use plugin::register_focus_shape;
+pub use plugin::{focus_by_key, register_focus_shape};
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};

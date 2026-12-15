@@ -15,6 +15,7 @@ use native_theme_egui::native_theme::{Preset, Theme as NtTheme, ThemeContext};
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, ThemeAtlas};
 use native_theme_test_fixtures::sources::{every_section_is_named, rendered_lines};
 
+use crate::button::{Button, ButtonKind};
 use crate::combo_box::ComboBox;
 use crate::expander::Expander;
 use crate::links;
@@ -26,6 +27,7 @@ use crate::slider::Slider;
 use crate::spinner::Spinner;
 use crate::switch::Switch;
 
+mod button;
 mod drawn;
 
 // ---- harness ----------------------------------------------------------------------------------
@@ -180,6 +182,32 @@ fn with_no_atlas_every_widget_is_its_egui_counterpart() {
         ),
     ];
     let mut cases = cases;
+    cases.push((
+        "button",
+        Box::new(|ui| ui.add(Button::new("Save"))),
+        Box::new(|ui| ui.add(egui::Button::new("Save"))),
+    ));
+    cases.push((
+        "tool button that is on",
+        Box::new(|ui| ui.add(Button::new("Bold").kind(ButtonKind::Tool).selected(true))),
+        Box::new(|ui| ui.add(egui::Button::new("Bold").selected(true))),
+    ));
+    cases.push((
+        "flat button that is off",
+        Box::new(|ui| ui.add(Button::new("Bold").kind(ButtonKind::Flat).selected(false))),
+        Box::new(|ui| {
+            ui.add(
+                egui::Button::new("Bold")
+                    .selected(false)
+                    .frame_when_inactive(false),
+            )
+        }),
+    ));
+    cases.push((
+        "small disabled button",
+        Box::new(|ui| ui.add(Button::new("Close").small().enabled(false))),
+        Box::new(|ui| ui.add_enabled(false, egui::Button::new("Close").small())),
+    ));
     cases.push((
         "combo box",
         Box::new(|ui| {
@@ -441,6 +469,9 @@ fn every_widget_reports_its_role() {
     assert_eq!(node(&out, ids[6]).role(), accesskit::Role::ComboBox);
     // So is the radio button.
     assert_eq!(node(&out, ids[7]).role(), accesskit::Role::RadioButton);
+    let button = node(&out, ids[8]);
+    assert_eq!(button.role(), accesskit::Role::Button);
+    assert_eq!(button.toggled(), Some(accesskit::Toggled::True));
 }
 
 /// T3: the expander's header reports egui's own `CollapsingHeader` role,
@@ -3678,10 +3709,10 @@ fn the_drop_down_and_its_items_take_the_drop_down_font() -> TestResult {
 
 // ---- M7-22: parts of widgets no longer drawn -----------------------------------------------------
 
-const WIDGETS: usize = 8;
+const WIDGETS: usize = 9;
 
 /// Widget `i` of every widget of the crate: switch, slider, spinner, segmented control, link,
-/// hyperlink, combo box, radio button.
+/// hyperlink, combo box, radio button, button.
 fn one_widget(ui: &mut egui::Ui, i: usize) -> egui::Response {
     match i {
         0 => ui.add(Switch::new(&mut true).label("Wi-Fi")),
@@ -3702,7 +3733,8 @@ fn one_widget(ui: &mut egui::Ui, i: usize) -> egui::Response {
                 .show_ui(ui, |ui| ui.label("Banana"))
                 .response
         }
-        _ => ui.add(RadioButton::new(true, "Radio")),
+        7 => ui.add(RadioButton::new(true, "Radio")),
+        _ => ui.add(Button::new("Bold").kind(ButtonKind::Tool).selected(true)),
     }
 }
 
@@ -4130,6 +4162,17 @@ fn looks(r: &Resolved) -> Vec<(&'static str, String)> {
             format!("{:?}", crate::segmented_control::Look::of(r)),
         ),
         ("Expander", format!("{:?}", crate::expander::Look::of(r))),
+        ("Button", {
+            use crate::button::{ButtonKind, Look};
+            use native_theme_egui::native_theme::WidgetState as S;
+            let unmapped = &mut Vec::new();
+            format!(
+                "{:?}",
+                [ButtonKind::Push, ButtonKind::Tool]
+                    .map(|kind| [S::NONE, S::CHECKED]
+                        .map(|state| Look::of(r, kind, state, unmapped)))
+            )
+        }),
     ]
 }
 
@@ -4295,6 +4338,27 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "expander.arrow(NONE).color",
             "expander.container(NONE).fill",
             "expander.container(NONE).stroke.color",
+        ],
+    ),
+    (
+        "Button",
+        &[
+            "button.body(NONE).fill",
+            "button.body(CHECKED).fill",
+            "button.body(NONE).stroke.color",
+            "button.body(CHECKED).stroke.color",
+            "button.label(NONE).color",
+            "button.label(CHECKED).color",
+            "button.icon(NONE).color",
+            "button.icon(CHECKED).color",
+            "toolbar.button(NONE).fill",
+            "toolbar.button(CHECKED).fill",
+            "toolbar.button(NONE).stroke.color",
+            "toolbar.button(CHECKED).stroke.color",
+            "toolbar.button_label(NONE).color",
+            "toolbar.button_label(CHECKED).color",
+            "toolbar.button_icon(NONE).color",
+            "toolbar.button_icon(CHECKED).color",
         ],
     ),
 ];

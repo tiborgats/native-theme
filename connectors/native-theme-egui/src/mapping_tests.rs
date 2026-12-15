@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 103, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 755, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 104, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 756, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -391,7 +391,7 @@ fn verdict_totals_match_the_specification() {
         [17, 101, 38, 79],
         [3, 60, 35, 27],
         [5, 19, 15, 24],
-        [0, 79, 33, 18],
+        [0, 79, 33, 19],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -403,7 +403,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(73));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(74));
     assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1475,6 +1475,7 @@ const MODEL_ONLY: &[&str] = &[
     "toolbar.button_label(DISABLED).color",
     "toolbar.button_label(HOVER).color",
     "toolbar.button_label(PRESSED).color",
+    "toolbar.button_takes_focus",
     "expander.container(NONE).fill",
     "segmented_control.segment(NONE).corners",
     "segmented_control.track(NONE).padding.bottom",

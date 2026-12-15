@@ -601,10 +601,45 @@ impl FocusOrigin {
     fn settle(&mut self, focused: Option<egui::Id>) -> bool {
         if focused != self.focused {
             self.focused = focused;
-            self.by_key = !self.pointer_now && (self.key_last || self.key_now || self.key_before);
+            self.by_key = self.key_moved();
         }
         self.by_key
     }
+
+    /// Whether a focus that moves in this pass follows a key, as [`FocusOrigin::settle`]
+    /// decides it.
+    fn key_moved(&self) -> bool {
+        !self.pointer_now && (self.key_last || self.key_now || self.key_before)
+    }
+
+    /// Whether `id`'s focus followed a key: the stored answer where `id` held the focus at the
+    /// end of the last pass, else what [`FocusOrigin::settle`] would store for it at the end of
+    /// this one. Stores nothing.
+    fn by_key_for(&self, id: egui::Id) -> bool {
+        if self.focused == Some(id) {
+            self.by_key
+        } else {
+            self.key_moved()
+        }
+    }
+}
+
+/// Whether the focus of widget `id` followed a key, as the install plugin decides it for the
+/// focus ring (spec §6.18, D4): a widget focused by Tab, Shift+Tab or an arrow key gives `true`;
+/// one focused by a click, a touch or the program (`Response::request_focus`) gives `false`.
+/// Asked of a widget that has the focus; for one that has not, it is the answer the plugin
+/// would give were it focused in this pass. `false` without the install plugin. A widget asks
+/// it for its own look of a keyboard focus (`WidgetState::FOCUS_VISIBLE`) where it draws one;
+/// call it from widget code, never from inside a plugin's hook.
+#[must_use]
+pub fn focus_by_key(ctx: &Context, id: Id) -> bool {
+    let viewport = ctx.viewport_id();
+    ctx.with_plugin(|plugin: &mut NativeThemePlugin| {
+        plugin
+            .focus_origin
+            .get(&viewport)
+            .is_some_and(|origin| origin.by_key_for(id))
+    }) == Some(true)
 }
 
 /// The install plugin of spec §10.3: the OS colour scheme where the integration reports none, the
@@ -1341,6 +1376,23 @@ mod tests {
         let mut origin = FocusOrigin::default();
         origin.read(&[key(egui::Key::Tab), moved()]);
         assert!(origin.settle(widget("a")));
+    }
+
+    /// `focus_by_key`'s answer: for the widget that held the focus, the stored one, through a
+    /// pass whose input would decide otherwise; for another, what the pass's input would
+    /// decide, nothing stored.
+    #[test]
+    fn focus_origin_by_key_for_reads_without_storing() {
+        let a = egui::Id::unique("a");
+        let b = egui::Id::unique("b");
+        let mut origin = FocusOrigin::default();
+        origin.read(&[key(egui::Key::Tab)]);
+        assert!(origin.by_key_for(a));
+        assert!(origin.settle(Some(a)));
+        origin.read(&[moved(), button(true)]);
+        assert!(origin.by_key_for(a), "a's focus followed the key");
+        assert!(!origin.by_key_for(b), "a press would focus b");
+        assert_eq!(origin.focused, Some(a), "nothing stored");
     }
 
     /// A press focuses a text field in its pass, a key after it in the same input: the press

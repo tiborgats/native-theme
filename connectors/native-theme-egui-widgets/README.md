@@ -13,6 +13,7 @@ that no `Style` reaches, this crate draws it:
 
 | Widget | What it adds over plain egui |
 |---|---|
+| `button::Button` | Each state's own look of a push, default, primary, flat or tool button, on or off (egui paints a selected button in its selection colours in every state, and one look for a press and a focus), and a tool button out of the Tab order where the theme says |
 | `switch::Switch` | Native toggle switch (egui has no switch widget) |
 | `slider::Slider` | Independent knob colour and rest/hover/focus outlines (egui ties knob fill to the rail and stroke to value text) |
 | `spinner::Spinner` | Theme stroke width, plus animated indicator playback when the icon set provides one |
@@ -70,6 +71,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 
 | Widget | Theme tokens read | Fallback when unstated |
 |---|---|---|
+| `button::Button` | `button.body` fill, outline and corners, `button.label` colour and `button.icon` colour (the `Primary` or `Flat` variant, `DEFAULT` for a dialog's default button), or `toolbar.button`, `.button_label` and `.button_icon` for a tool button, each at the state of the pass (rest, hovered, pressed, focused by a key or otherwise, disabled), with `CHECKED` while on; `toolbar.button_takes_focus` | the `Role::Button` or `Role::Toolbar` cell's look for the state |
 | `switch::Switch` | `switch.track` & `switch.thumb` (fills, outlines, sizes, track corners; at rest, checked, hovered, disabled), `switch.label` colour (else `typography.body.color`) and size, `switch.label_gap`, `switch.label_side`, `switch.label_gap_stretches` | `egui::Checkbox` where the track size, checked thumb size, track or checked thumb fill, or one-radius track corners are unstated, or the label size is not a positive finite number |
 | `radio_button::RadioButton` | `radio.indicator` width, fill and stroke (rest, hovered, pressed), `radio.dot` diameter and checked fill, `radio.label` colour, `radio.label_gap`, `radio.disabled_opacity`, laid over its `Role::Checkbox` cell | the `Role::Checkbox` cell's circle, dot, label colour and `icon_spacing` |
 | `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side | egui's minimum width, pill radius, no outline |

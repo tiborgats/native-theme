@@ -676,12 +676,14 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Embedded views:** around an `EmbeddedView` native-theme themes egui and the
   view's focus ring, not the view.
 - **Buttons:** egui fills and letters a selected `Button` from
-  `visuals.selection` in every state, so a checked tool button's hovered and
-  pressed looks come from `toolbar_button_checked`, for `Button::fill` and
-  `RichText::color` in the state of the button's previous response. egui's
-  only per-state tint of a button's image is its label colour, so the
-  application loads a tool button's icon in `toolbar.button_icon(<state>).color`
-  (`IconKey::tint`) where the theme states it. A disabled primary button takes
+  `visuals.selection` in every state; `native-theme-egui-widgets`' `Button`
+  draws a button that is on, and a tool button, in each state's own look, and
+  leaves a tool button out of the Tab order where the theme says
+  (`toolbar.button_takes_focus`). `toolbar_button_checked` stays for an
+  application that draws egui's own. egui tints a button's image by
+  multiplying, so for the state's icon colour load the icon white
+  (`IconKey::tint(Color32::WHITE)`) and switch the widget's
+  `image_tint_follows_icon_color` on. A disabled primary button takes
   the push button's disabled outline. A flat button's hovered or pressed
   outline stated narrower than its resting one, but wider than none, is drawn
   at its width and the button grows by the difference (no bundled preset

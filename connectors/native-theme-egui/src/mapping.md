@@ -13,10 +13,10 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 38 | 79 |
 | Inputs (input, text area, combo box, list) | 125 | 3 | 60 | 35 | 27 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 63 | 5 | 19 | 15 | 24 |
-| Chrome (tab, sidebar, toolbar, status bar, expander) | 130 | 0 | 79 | 33 | 18 |
-| **TOTAL** | **755** | **52** | **325** | **204** | **174** |
+| Chrome (tab, sidebar, toolbar, status bar, expander) | 131 | 0 | 79 | 33 | 19 |
+| **TOTAL** | **756** | **52** | **325** | **204** | **175** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 73.
+UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 74.
 
 ## Rows
 
@@ -803,6 +803,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `toolbar.button_label(NONE).style` | `toolbar.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `toolbar.button_label(NONE).weight` | `toolbar.font.weight` | DERIVED | → T18(c) | probe `700` |
 | `toolbar.button_label(PRESSED).color` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `visuals.widgets.active.fg_stroke.color` | a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0) |
+| `toolbar.button_takes_focus` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: Button (docs/todo_v0.8.3_kde-spec-egui.md E4): a tool button (ButtonKind::Tool) senses Sense::CLICK alone, out of the Tab order, where it is false; egui's own Button is focusable, and the 0.8.0 build reads no Tab order (mapping::build); a home of the 0.8.0 model alone: 0.7.2's \[toolbar\] has no Tab order of its buttons; whether a tool button takes the keyboard focus |
 | `toolbar.item_gap` | `toolbar.item_gap` | SCOPED | «toolbar» `spacing.item_spacing.x` |  |
 
 ## Base owners (§5.9)

@@ -5055,6 +5055,12 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for PRESSED, the pressed tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
 sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "toolbar" }]
 
+["toolbar.button_takes_focus"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; whether a tool button takes the keyboard focus"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Button (docs/todo_v0.8.3_kde-spec-egui.md E4): a tool button (ButtonKind::Tool) senses Sense::CLICK alone, out of the Tab order, where it is false; egui's own Button is focusable, and the 0.8.0 build reads no Tab order (mapping::build)"
+
 ["toolbar.item_gap"]
 leaf    = "toolbar.item_gap"
 verdict = "scoped"
