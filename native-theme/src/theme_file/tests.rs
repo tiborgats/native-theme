@@ -5,14 +5,17 @@ use crate::geometry::{
     ComplexStroke, CornerCurve, CornerRadius, Corners, ShadowLayer, Stroke, StrokeAlign,
     StrokeSide, Transform,
 };
-use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle};
+use crate::layout::{DialogPlacement, LabelSide, MenuCheckStyle, TitleAlign};
 use crate::marks::MarkShape;
 use crate::motion::{Timing, TooltipCharTime, Transition};
 use crate::paint::{BlendMode, ComplexPaint, GradientStop, MaterialKind, Paint, PaintLayer};
 use crate::patch::{ButtonRule, IconPatch, PartPatch, SwitchPatch, TextPatch, WidgetPatchMap};
-use crate::query::{ButtonShape, ButtonVariant, Scheme, StyleQuery, ThemeContext, WidgetState};
+use crate::query::{
+    ButtonShape, ButtonVariant, Scheme, StatusQuery, StyleQuery, ThemeContext, WidgetState,
+};
+use crate::roles::StatusKind;
 use crate::style::{DecorationKind, FocusIndicator, FocusKind, FontWidth, TextDecoration};
-use crate::widgets::{ProgressStripes, SpinnerKind};
+use crate::widgets::{MenuSection, ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -721,6 +724,16 @@ tooltip_reshow_delay_ms = 30
 tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
 
+[widgets.input]
+step_column = [1.0, 16.0]
+
+[[widgets.input.rules]]
+states = ["hover"]
+step_arrow.color = "#00ff00"
+
+[widgets.slider]
+tick_length_above_only = 5.0
+
 [widgets.dialog]
 entrance_distance = 8.0
 entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" }
@@ -735,11 +748,22 @@ check_style = "mark"
 check_column = [20.0, 4.0]
 submenu_offset = [-3.0, 0.0]
 section_label.color = "#0000ff"
+section = { padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }, min_height = 22.0, gap = 5.0 }
+arrow_column = [2.0, 18.0]
+label_inset = 12.0
 
 [widgets.list]
 grid_shown = false
 alternate_rows = true
 ascending_arrow_up = false
+icon_inset = 3.0
+icon_text_gap = 9.0
+icon_size = 20.0
+icon_room = 4.0
+
+[[widgets.list.rules]]
+states = ["hover"]
+sort_arrow.color = "#0000ff"
 
 [widgets.sidebar]
 width = 200.0
@@ -767,9 +791,39 @@ glides = true
 [widgets.spinner]
 kind = "arc"
 room = 2.0
+icon_sizes = [12.0, 24.0]
 
 [widgets.progress_bar]
 indeterminate_stripes = { width = 10.0, color = "#ff0000" }
+
+[widgets.group_box]
+title_align = "start"
+title_padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+
+[[widgets.group_box.rules]]
+container.fill = "#00ff00"
+
+[widgets.message]
+icon_text_gap = 6.0
+
+[[widgets.message.rules]]
+variant = "warning"
+container.fill = "#ff0000"
+
+[[widgets.tag.rules]]
+states = ["checked"]
+label.color = "#0000ff"
+
+[[widgets.badge.rules]]
+variant = "error"
+container.stroke = { width = 2.0, color = "#00ff00" }
+
+[widgets.breadcrumb]
+arrow_room = 12.0
+
+[[widgets.breadcrumb.rules]]
+states = ["selected"]
+item_label.color = "#ff0000"
 "##;
 
 #[test]
@@ -815,6 +869,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Some(TooltipCharTime::new(50, 80))
     );
 
+    assert_eq!(resolved.input.step_column, Some([1.0, 16.0]));
+    assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
+    assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
+
     let dialog = &resolved.dialog;
     assert_eq!(dialog.entrance_distance, Some(8.0));
     assert_eq!(
@@ -843,10 +901,21 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(menu.check_column, Some([20.0, 4.0]));
     assert_eq!(menu.submenu_offset, Some([-3.0, 0.0]));
     assert_eq!(menu.section_label.color, BLUE);
+    assert_eq!(
+        menu.section,
+        Some(MenuSection::new(Edges::new(1.0, 2.0, 3.0, 4.0), 22.0, 5.0))
+    );
+    assert_eq!(menu.arrow_column, Some([2.0, 18.0]));
+    assert_eq!(menu.label_inset, Some(12.0));
 
     assert_eq!(resolved.list.grid_shown, Some(false));
     assert_eq!(resolved.list.alternate_rows, Some(true));
     assert_eq!(resolved.list.ascending_arrow_up, Some(false));
+    assert_eq!(resolved.list.icon_inset, Some(3.0));
+    assert_eq!(resolved.list.icon_text_gap, Some(9.0));
+    assert_eq!(resolved.list.icon_size, Some(20.0));
+    assert_eq!(resolved.list.icon_room, Some(4.0));
+    assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
     assert_eq!(resolved.sidebar.width, Some(200.0));
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
@@ -866,8 +935,44 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.spinner.kind, Some(SpinnerKind::Arc));
     assert_eq!(resolved.spinner.room, Some(2.0));
     assert_eq!(
+        resolved.spinner.icon_sizes.as_deref(),
+        Some(&[12.0, 24.0][..])
+    );
+    assert_eq!(
         resolved.progress_bar.indeterminate_stripes,
         Some(ProgressStripes::new(10.0, RED))
+    );
+    assert_eq!(resolved.group_box.title_align, Some(TitleAlign::Start));
+    assert_eq!(
+        resolved.group_box.title_padding,
+        Some(Edges::new(1.0, 2.0, 3.0, 4.0))
+    );
+    assert_eq!(
+        resolved.group_box.container(WidgetState::NONE).fill,
+        Paint::Solid(GREEN)
+    );
+    assert_eq!(resolved.message.icon_text_gap, Some(6.0));
+    let warning = StatusQuery::from(StatusKind::Warning);
+    assert_eq!(resolved.message.container(warning).fill, Paint::Solid(RED));
+    assert_ne!(
+        resolved
+            .message
+            .container(StatusQuery::from(StatusKind::Error))
+            .fill,
+        Paint::Solid(RED)
+    );
+    assert_eq!(resolved.tag.label(WidgetState::CHECKED).color, BLUE);
+    assert_eq!(
+        resolved
+            .badge
+            .container(StatusQuery::from(StatusKind::Error))
+            .stroke,
+        Stroke::uniform(2.0, GREEN)
+    );
+    assert_eq!(resolved.breadcrumb.arrow_room, Some(12.0));
+    assert_eq!(
+        resolved.breadcrumb.item_label(WidgetState::SELECTED).color,
+        RED
     );
 
     let base = Theme::preset(Preset::KdeBreeze).resolve_current();
@@ -891,6 +996,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(timings.tooltip_reshow_delay_ms);
     differs_from_base!(timings.tooltip_linger_ms);
     differs_from_base!(timings.tooltip_hide_per_char);
+    differs_from_base!(input.step_column);
+    differs_from_base!(slider.tick_length_above_only);
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
     differs_from_base!(dialog.button_icons);
@@ -902,9 +1009,16 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(menu.check_column);
     differs_from_base!(menu.submenu_offset);
     differs_from_base!(menu.section_label.color);
+    differs_from_base!(menu.section);
+    differs_from_base!(menu.arrow_column);
+    differs_from_base!(menu.label_inset);
     differs_from_base!(list.grid_shown);
     differs_from_base!(list.alternate_rows);
     differs_from_base!(list.ascending_arrow_up);
+    differs_from_base!(list.icon_inset);
+    differs_from_base!(list.icon_text_gap);
+    differs_from_base!(list.icon_size);
+    differs_from_base!(list.icon_room);
     differs_from_base!(sidebar.width);
     differs_from_base!(toolbar.button_takes_focus);
     differs_from_base!(combo_box.row_padding);
@@ -913,7 +1027,16 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(tooltip.glides);
     differs_from_base!(spinner.kind);
     differs_from_base!(spinner.room);
+    differs_from_base!(spinner.icon_sizes);
     differs_from_base!(progress_bar.indeterminate_stripes);
+    differs_from_base!(group_box.title_align);
+    differs_from_base!(group_box.title_padding);
+    differs_from_base!(message.icon_text_gap);
+    differs_from_base!(breadcrumb.arrow_room);
+    assert_ne!(
+        resolved.message.container(warning).fill,
+        base.message.container(warning).fill
+    );
     let list = StyleQuery::new(WidgetState::NONE);
     assert_ne!(
         resolved.combo_box.list(list).padding,
@@ -984,8 +1107,44 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.dialog.header_padding.top",
         ),
         (
+            "[widgets.group_box]\ntitle_padding = { top = 0.0, right = 0.0, bottom = -1.0, left = 0.0 }",
+            "widgets.group_box.title_padding.bottom",
+        ),
+        (
+            "[widgets.breadcrumb]\narrow_room = -16.0",
+            "widgets.breadcrumb.arrow_room",
+        ),
+        (
+            "[widgets.menu]\nsection = { padding = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }, min_height = 28.0, gap = -6.0 }",
+            "widgets.menu.section.gap",
+        ),
+        (
+            "[widgets.menu]\nsection = { padding = { top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }, min_height = 28.0, gap = 6.0 }",
+            "widgets.menu.section.padding.right",
+        ),
+        (
+            "[widgets.menu]\narrow_column = [4.0, -20.0]",
+            "widgets.menu.arrow_column[1]",
+        ),
+        (
             "[widgets.menu]\ncheck_column = [20.0, -4.0]",
             "widgets.menu.check_column[1]",
+        ),
+        (
+            "[widgets.input]\nstep_column = [-2.0, 20.0]",
+            "widgets.input.step_column[0]",
+        ),
+        (
+            "[widgets.spinner]\nicon_sizes = [16.0, 22.0, 22.0]",
+            "widgets.spinner.icon_sizes[2]",
+        ),
+        (
+            "[widgets.spinner]\nicon_sizes = [16.0, -22.0]",
+            "widgets.spinner.icon_sizes[1]",
+        ),
+        (
+            "[widgets.slider]\ntick_length_above_only = -8.0",
+            "widgets.slider.tick_length_above_only",
         ),
         (
             "[widgets.menu]\nsubmenu_offset = [inf, 0.0]",

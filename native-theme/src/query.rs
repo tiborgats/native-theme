@@ -1,6 +1,8 @@
 //! The two query levels: the resolve-time [`ThemeContext`] and the draw-loop
 //! [`StyleQuery`] with its widget state and variant axes.
 
+use crate::roles::StatusKind;
+
 /// The runtime environment a [`Theme`](crate::Theme) is resolved for: colour
 /// scheme, contrast, motion, accessibility flags, window activation, text
 /// scale, and reading direction.
@@ -382,7 +384,7 @@ pub enum Orientation {
 ///
 /// Simple state-only queries convert directly from [`WidgetState`] via `From`.
 /// For widgets with variant axes, use the type aliases [`ButtonQuery`],
-/// [`InputQuery`], [`TabQuery`], and [`ListQuery`].
+/// [`InputQuery`], [`TabQuery`], [`ListQuery`], and [`StatusQuery`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct StyleQuery<V = ()> {
@@ -735,6 +737,15 @@ impl From<ListVariant> for ListQuery {
             variant,
             alternate: false,
         })
+    }
+}
+
+/// The query of a message or a badge: its status kind.
+pub type StatusQuery = StyleQuery<StatusKind>;
+
+impl From<StatusKind> for StatusQuery {
+    fn from(kind: StatusKind) -> Self {
+        Self::new(WidgetState::NONE).variant(kind)
     }
 }
 

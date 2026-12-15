@@ -5,8 +5,14 @@
 //! reader's functions, but the fonts by the clean-room `QFont` parser
 //! ([`qfont_from_string`]) and the scheme by the clean-room dark/light rule
 //! ([`kde_color_scheme()`]) (plan, Appendix B). Nothing but [`read`] reads a
-//! file or D-Bus, and nothing is derived: what the 0.7.2 reader derives from
-//! these settings the `kde-breeze` builder derives.
+//! file, D-Bus or the font database, and nothing is derived: what the 0.7.2
+//! reader derives from these settings the `kde-breeze` builder derives.
+//! Beside `kdeglobals`, [`read`] reads `kwinrc`'s window border size
+//! ([`decoration_border_size`]), with `system-fonts`, the face a font
+//! string's style name names ([`name_faces`]), and the colour scheme files:
+//! the one in use and, with the automatic switch of global themes on, the
+//! other global theme's ([`lay_scheme_files`]), whose colours take the
+//! system's accent as Plasma lays it when it switches.
 
 use std::sync::Arc;
 
@@ -15,7 +21,8 @@ use configparser::ini::Ini;
 use super::kde_color_scheme::{self, kde_color_scheme};
 use super::qfont_from_string::{QtFontFields, qfont_from_string};
 use super::{
-    KdeColorEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
+    KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile,
+    KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
     SystemSnapshot,
 };
 use crate::color::Color;
@@ -23,9 +30,16 @@ use crate::error::Error;
 use crate::icons::IconSizes;
 use crate::kde::colors::{get_color, kconfig_bool};
 use crate::kde::{
-    caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_kdeglobals,
+    caret_blink, create_kde_parser, icon_theme, parse_icon_sizes_from_index_theme, read_kconfig,
+    read_kdeglobals, read_kwinrc,
 };
+use crate::platform::KdeRoleKind;
+use crate::platform::kde_accent::DEFAULT_TINT_FACTOR;
+use crate::platform::kde_effects::{KdeGroup, kde_effects};
 use crate::preset::Preset;
+use crate::presets::kde::{
+    CHANGE_SELECTION_COLOR_DEFAULT, eight_bit, kde_scheme_under_accent, rgba,
+};
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
@@ -41,9 +55,13 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// (`kde::parse_icon_sizes_from_index_theme`) and, with `portal`, the XDG
 /// portal's accent (`gnome::portal_accent`, 0.7.2's
 /// `GnomePortalKdeReader`) where `with_portal_accent` (else none, 0.7.2's
-/// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them. An
-/// icon theme whose `index.theme` is not found states no sizes. No read
-/// fails: what cannot be read is not stated.
+/// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them; and
+/// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
+/// size ([`decoration_border_size`]); with `system-fonts`, the system font
+/// database's face of each font string's style name ([`name_faces`],
+/// `fonts::face_by_style_name`). An icon theme whose `index.theme` is
+/// not found states no sizes. No read fails: what cannot be read is not
+/// stated.
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
 pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     let ini = read_kdeglobals().unwrap_or_else(create_kde_parser);
@@ -58,7 +76,32 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     };
     #[cfg(not(feature = "portal"))]
     let portal_accent = None;
-    Ok(snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent))
+    let mut snapshot = snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent);
+    #[cfg(feature = "system-fonts")]
+    name_faces(
+        &ini,
+        &mut snapshot.overrides,
+        &crate::fonts::face_by_style_name,
+    );
+    if let Some(kwinrc) = read_kwinrc() {
+        let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
+        snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
+        snapshot.overrides.kde_decoration_border_size = border_size;
+    }
+    let data_dirs = data_dirs();
+    let in_use = ini
+        .get("General", "ColorScheme")
+        .and_then(|name| scheme_file_of(&name, &data_dirs))
+        .and_then(|path| std::fs::read_to_string(path).ok());
+    let other = other_look_and_feel(&ini).map(|(other, id)| {
+        let files = look_and_feel_files(&id, &data_dirs, |theme| {
+            Some(parse_icon_sizes_from_index_theme(theme))
+                .filter(|sizes| *sizes != IconSizes::default())
+        });
+        (other, files)
+    });
+    lay_scheme_files(&mut snapshot.overrides, &ini, in_use.as_deref(), other);
+    Ok(snapshot)
 }
 
 /// The snapshot of the settings `ini` states: the `kde-breeze` preset,
@@ -167,6 +210,309 @@ pub(crate) fn overrides_from_kdeglobals(
     }
 }
 
+/// `[KDE] AutomaticLookAndFeel` where unset: off (lookandfeelsettings.kcfg at
+/// plasma-workspace v6.8.4; kde-more.md K102).
+const AUTOMATIC_LOOK_AND_FEEL_DEFAULT: bool = false;
+
+/// `[KDE] DefaultLightLookAndFeel` where unset (lookandfeelsettings.kcfg at
+/// plasma-workspace v6.8.4; kde-more.md K102).
+const DEFAULT_LIGHT_LOOK_AND_FEEL: &str = "org.kde.breeze.desktop";
+
+/// `[KDE] DefaultDarkLookAndFeel` where unset (lookandfeelsettings.kcfg at
+/// plasma-workspace v6.8.4; kde-more.md K102).
+const DEFAULT_DARK_LOOK_AND_FEEL: &str = "org.kde.breezedark.desktop";
+
+/// The scheme other than `ini`'s and the global theme Plasma's automatic
+/// switch takes for it, `[KDE] DefaultDarkLookAndFeel` for a light scheme and
+/// `DefaultLightLookAndFeel` for a dark one; `None` where
+/// `AutomaticLookAndFeel` is off: then nothing says the user wants them
+/// (kde-more.md K102, K104 (1)). The other scheme is the opposite of
+/// [`scheme`], not of the theme `LookAndFeelPackage` names.
+fn other_look_and_feel(ini: &Ini) -> Option<(Scheme, String)> {
+    let automatic = kconfig_bool(ini.get("KDE", "AutomaticLookAndFeel"))
+        .unwrap_or(AUTOMATIC_LOOK_AND_FEEL_DEFAULT);
+    if !automatic {
+        return None;
+    }
+    let (other, key, default) = match scheme(ini) {
+        Scheme::Light => (
+            Scheme::Dark,
+            "DefaultDarkLookAndFeel",
+            DEFAULT_DARK_LOOK_AND_FEEL,
+        ),
+        Scheme::Dark => (
+            Scheme::Light,
+            "DefaultLightLookAndFeel",
+            DEFAULT_LIGHT_LOOK_AND_FEEL,
+        ),
+    };
+    Some((
+        other,
+        ini.get("KDE", key).unwrap_or_else(|| default.to_owned()),
+    ))
+}
+
+/// The data folders Plasma looks in, the data home first, then
+/// `$XDG_DATA_DIRS` (`QStandardPaths::GenericDataLocation`).
+fn data_dirs() -> Vec<std::path::PathBuf> {
+    crate::icons::xdg_data_home(
+        std::env::var_os("XDG_DATA_HOME").as_deref(),
+        std::env::home_dir().as_deref(),
+    )
+    .into_iter()
+    .chain(crate::icons::xdg_data_dirs(
+        std::env::var_os("XDG_DATA_DIRS").as_deref(),
+    ))
+    .collect()
+}
+
+/// The end of a scheme file's name for the scheme name `name`: without `'`,
+/// each run of signs other than ASCII letters, digits and `_` dropped and the
+/// letter after it made a capital, the first letter a capital (kde-more.md
+/// K103; klookandfeel.cpp `resolveColorSchemeFilePath` at plasma-workspace
+/// v6.8.4); `None` where nothing is left.
+fn scheme_file_stem(name: &str) -> Option<String> {
+    let mut stem = String::new();
+    let mut capital = true;
+    for c in name.chars().filter(|c| *c != '\'') {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            if capital {
+                stem.extend(c.to_uppercase());
+            } else {
+                stem.push(c);
+            }
+            capital = false;
+        } else {
+            capital = true;
+        }
+    }
+    (!stem.is_empty()).then_some(stem)
+}
+
+/// The colour scheme file the scheme name `name` names: in the
+/// `color-schemes` folders of `data_dirs`, in order, the first `*.colors`
+/// file whose name ends with [`scheme_file_stem`] and `.colors`, the files of
+/// a folder in the order of their names, case ignored, hidden files left out
+/// as Qt's listing leaves them (kde-more.md K103; klookandfeel.cpp
+/// `resolveColorSchemeFilePath` at plasma-workspace v6.8.4).
+fn scheme_file_named(name: &str, data_dirs: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
+    let ending = format!("{}.colors", scheme_file_stem(name)?);
+    data_dirs.iter().find_map(|dir| {
+        let folder = dir.join("color-schemes");
+        let mut names: Vec<String> = std::fs::read_dir(&folder)
+            .ok()?
+            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter(|file| file.ends_with(".colors") && !file.starts_with('.'))
+            .collect();
+        names.sort_by_key(|file| file.to_lowercase());
+        names
+            .into_iter()
+            .find(|file| file.ends_with(&ending))
+            .map(|file| folder.join(file))
+    })
+}
+
+/// The colour scheme file of the scheme in use, whose `[General]
+/// ColorScheme` is `name`: `color-schemes/<name>.colors` in the first of
+/// `data_dirs` that has it, the data home first, as Plasma's Colours page
+/// and `plasma-apply-colorscheme` look it up (colors.cpp,
+/// plasma-apply-colorscheme.cpp at plasma-workspace v6.8.4); `None` for an
+/// empty name.
+fn scheme_file_of(name: &str, data_dirs: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
+    if name.is_empty() {
+        return None;
+    }
+    let file = format!("{name}.colors");
+    data_dirs
+        .iter()
+        .map(|dir| dir.join("color-schemes").join(&file))
+        .find(|path| path.is_file())
+}
+
+/// What a global theme names for its scheme: its scheme file's text and the
+/// icon theme its `defaults` names, with that theme's default sizes.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct LookAndFeelFiles {
+    /// The scheme file's text.
+    pub(crate) colors: Option<String>,
+    /// `[kdeglobals][Icons] Theme` of the theme's `defaults`.
+    pub(crate) icon_theme: Option<String>,
+    /// The default sizes of `icon_theme`.
+    pub(crate) icon_sizes: Option<IconSizes>,
+}
+
+/// The files of the global theme `id` in `data_dirs`, the first folder that
+/// has `plasma/look-and-feel/<id>/`: its scheme file, `contents/colors`,
+/// else the one its `contents/defaults` names in `[kdeglobals][General]
+/// ColorScheme` ([`scheme_file_named`]), and the icon theme that file names
+/// in `[kdeglobals][Icons] Theme`, its sizes read by `icon_sizes` (kde-more.md
+/// K103; klookandfeel.cpp `colorSchemeFilePath` at plasma-workspace v6.8.4).
+fn look_and_feel_files(
+    id: &str,
+    data_dirs: &[std::path::PathBuf],
+    icon_sizes: impl Fn(&str) -> Option<IconSizes>,
+) -> LookAndFeelFiles {
+    if !crate::icons::is_theme_name(id) {
+        return LookAndFeelFiles::default();
+    }
+    let Some(contents) = data_dirs
+        .iter()
+        .map(|dir| dir.join("plasma/look-and-feel").join(id))
+        .find(|package| package.is_dir())
+        .map(|package| package.join("contents"))
+    else {
+        return LookAndFeelFiles::default();
+    };
+    let defaults = std::fs::read_to_string(contents.join("defaults"))
+        .ok()
+        .map(|text| {
+            let mut ini = create_kde_parser();
+            read_kconfig(&mut ini, &text);
+            ini
+        });
+    let named = |key: &str, group: &str| {
+        defaults
+            .as_ref()
+            .and_then(|ini| ini.get(group, key))
+            .filter(|value| !value.is_empty())
+    };
+    let colors = std::fs::read_to_string(contents.join("colors"))
+        .ok()
+        .or_else(|| {
+            let name = named("ColorScheme", "kdeglobals][General")?;
+            std::fs::read_to_string(scheme_file_named(&name, data_dirs)?).ok()
+        });
+    let icon_theme = named("Theme", "kdeglobals][Icons");
+    LookAndFeelFiles {
+        colors,
+        icon_sizes: icon_theme.as_deref().and_then(icon_sizes),
+        icon_theme,
+    }
+}
+
+/// The colour scheme file `text` as Plasma writes it into `kdeglobals`
+/// without an accent (kde-more.md K156 to K158; colorsapplicator.cpp
+/// `applyScheme` at plasma-workspace v6.8.4): its colours as [`os_colors`]
+/// reads them, but `[Colors:Header][Inactive]` the `[Colors:Window]` keys
+/// where the file has both groups and no `TintFactor` (with one, Plasma tints
+/// the file's own, which the colours keep: K157), and the title bars from `[WM]`, which
+/// Plasma writes, where it has no Header group; with `[General]
+/// TintFactor` where the key is there (a value that is no number reads as
+/// KConfig's default, `DefaultTintFactor`: kconfiggroup.cpp
+/// `convertToQVariant` at kconfig v6.33.0) and `TitlebarIsAccentColored`, else
+/// `accentActiveTitlebar`, else false.
+pub(crate) fn scheme_file(text: &str) -> KdeSchemeFile {
+    let mut file = create_kde_parser();
+    read_kconfig(&mut file, text);
+    let has_header = has_group(&file, HEADER);
+    let tint_factor = file.get("General", "TintFactor").map(|value| {
+        value
+            .trim()
+            .parse::<f32>()
+            .ok()
+            .filter(|factor| factor.is_finite())
+            .unwrap_or(DEFAULT_TINT_FACTOR)
+    });
+    let mut written = file.clone();
+    if has_header && has_group(&file, HEADER_INACTIVE) && tint_factor.is_none() {
+        written.remove_section(HEADER_INACTIVE);
+        for key in COLOUR_SET_KEYS {
+            if let Some(value) = file.get(WINDOW, key) {
+                written.set(HEADER_INACTIVE, key, Some(value));
+            }
+        }
+    }
+    let mut colors = os_colors(&written);
+    colors.kde_title_bars_from_wm = !has_header;
+    // Neither a Header group nor `[WM]`: Plasma writes KColorScheme's Header colours into `[WM]`,
+    // which are the Window set's active keys, the inactive pair through the Inactive effects
+    // (`[Colors:Window][Inactive]` not read); KWin takes `[WM]` as written.
+    if !has_header && !has_group(&file, "WM") {
+        let background = window_value(&file, WINDOW, "BackgroundNormal");
+        let foreground = window_value(&file, WINDOW, "ForegroundNormal");
+        let effects = colors.kde_effects.and_then(|e| e.inactive);
+        let inactive = |own: Option<Color>, kind| match (own, background, effects) {
+            (Some(own), Some(set_bg), Some(effects)) => Some(eight_bit(kde_effects(
+                rgba(own),
+                rgba(set_bg),
+                KdeGroup::Inactive,
+                kind,
+                &effects,
+            ))),
+            _ => own,
+        };
+        let mut surfaces = colors.surfaces.clone().unwrap_or_default();
+        surfaces.title_bar = surface(background, foreground, None);
+        surfaces.title_bar_inactive = surface(
+            inactive(background, KdeRoleKind::Background),
+            inactive(foreground, KdeRoleKind::Foreground),
+            None,
+        );
+        colors.surfaces = stated(surfaces);
+    }
+    let titlebar_is_accent_colored = kconfig_bool(file.get("General", "TitlebarIsAccentColored"))
+        .or_else(|| kconfig_bool(file.get("General", "accentActiveTitlebar")))
+        .unwrap_or(false);
+    KdeSchemeFile::new(colors, tint_factor, titlebar_is_accent_colored)
+}
+
+/// The twelve colour keys of a colour set.
+const COLOUR_SET_KEYS: [&str; 12] = [
+    "BackgroundNormal",
+    "BackgroundAlternate",
+    "ForegroundNormal",
+    "ForegroundInactive",
+    "ForegroundActive",
+    "ForegroundLink",
+    "ForegroundVisited",
+    "ForegroundNegative",
+    "ForegroundNeutral",
+    "ForegroundPositive",
+    "DecorationFocus",
+    "DecorationHover",
+];
+
+/// `overrides`, read from `ini`, with the scheme files: `in_use`, the text of
+/// the file `[General] ColorScheme` names, for the scheme read; and where the
+/// automatic switch is on ([`other_look_and_feel`]), `other`, the other global
+/// theme's files ([`look_and_feel_files`]): its scheme file for the other
+/// scheme, its colours with `[General] AccentColor` laid in as Plasma lays it
+/// when it switches ([`kde_scheme_under_accent`]; kde-more.md K104 (3), K156),
+/// as the other scheme's entry of `color_schemes`, and the icon theme it names
+/// with its sizes as the other scheme's (backlog 1671).
+pub(crate) fn lay_scheme_files(
+    overrides: &mut SystemOverrides,
+    ini: &Ini,
+    in_use: Option<&str>,
+    other: Option<(Scheme, LookAndFeelFiles)>,
+) {
+    if let Some(text) = in_use {
+        overrides
+            .kde_scheme_files
+            .push((scheme(ini), scheme_file(text)));
+    }
+    let Some((other, files)) = other else {
+        return;
+    };
+    if let Some(text) = files.colors.as_deref() {
+        let file = scheme_file(text);
+        let colors = match get_color(ini, "General", "AccentColor") {
+            Some(accent) => kde_scheme_under_accent(&file, accent),
+            None => file.colors.clone(),
+        };
+        if let Some(colors) = stated(colors) {
+            overrides
+                .color_schemes
+                .push(((other, Contrast::Normal), colors));
+        }
+        overrides.kde_scheme_files.push((other, file));
+    }
+    if let Some(theme) = files.icon_theme {
+        overrides.other_scheme_icon_theme = Some(Arc::from(theme));
+        overrides.other_scheme_icon_sizes = files.icon_sizes;
+    }
+}
+
 /// The scheme Plasma reports for `ini` by the clean-room rule
 /// ([`kde_color_scheme()`], its table `tests/vectors/reader.kde_color_scheme.tsv`):
 /// dark where the grey of `[Colors:Window] BackgroundNormal` is below 192,
@@ -203,7 +549,13 @@ fn animation_duration_factor(ini: &Ini) -> Option<f32> {
 /// `startkde/plasma-setup-xwayland/main.cpp`, `main`: antialiasing on,
 /// `hintslight`, `rgb`), a native Wayland Qt program fontconfig's own
 /// settings, which Plasma's font settings write
-/// (`kcms/fonts/kxftconfig.cpp`). `None` where no field is stated.
+/// (`kcms/fonts/kxftconfig.cpp`). A written key is read as written: every
+/// Apply of the Fonts page writes what the page shows, and the page shows
+/// `none` and `hintnone` also where no fontconfig file, the system's or the
+/// user's, sets the value (`FontAASettingsStore::load`, `save`); X11 programs
+/// then get exactly these values, while a native Wayland program draws by
+/// fontconfig's own defaults, which this reader does not read. `None` where
+/// no field is stated.
 fn text_rendering(ini: &Ini) -> Option<TextRendering> {
     let subpixel_order = ini
         .get("General", "XftSubPixel")
@@ -249,21 +601,14 @@ fn os_colors(ini: &Ini) -> OsColors {
         view("ForegroundPositive"),
         view("ForegroundActive"),
     ];
+    let (title_bar, title_bar_inactive) = title_bars(ini);
     let surfaces = OsSurfaceOverrides {
         window: set(ini, "Colors:Window", true),
         view: set(ini, "Colors:View", true),
         header: set(ini, "Colors:Header", false),
         tooltip: set(ini, "Colors:Tooltip", false),
-        title_bar: surface(
-            color(ini, "WM", "activeBackground"),
-            color(ini, "WM", "activeForeground"),
-            None,
-        ),
-        title_bar_inactive: surface(
-            color(ini, "WM", "inactiveBackground"),
-            color(ini, "WM", "inactiveForeground"),
-            None,
-        ),
+        title_bar,
+        title_bar_inactive,
         button: set(ini, "Colors:Button", false),
         ..OsSurfaceOverrides::default()
     };
@@ -292,13 +637,303 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_contrast: ini
             .get("KDE", "contrast")
             .and_then(|v| v.trim().parse::<i32>().ok()),
-        // As `kde::colors::inactive_change_selection_color` resolves it, but
-        // `None` where neither key is stated.
-        kde_effects: kconfig_bool(ini.get("ColorEffects:Inactive", "ChangeSelectionColor"))
-            .or_else(|| kconfig_bool(ini.get("ColorEffects:Inactive", "Enable")))
-            .map(|change| KdeColorEffects::new(None, None, change)),
+        kde_effects: color_effects(ini),
+        kde_button_decoration_hover: color(ini, "Colors:Button", "DecorationHover"),
+        kde_window_alternate_background: color(ini, "Colors:Window", "BackgroundAlternate"),
+        kde_window_decoration_focus: color(ini, "Colors:Window", "DecorationFocus"),
+        kde_window_decoration_hover: color(ini, "Colors:Window", "DecorationHover"),
+        kde_title_bars_from_wm: title_bar_source(ini) == TitleBarSource::Wm,
+        kde_wm_frame: color(ini, "WM", "frame"),
+        kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
         ..OsColors::default()
     }
+}
+
+/// The group of the Header colour set.
+const HEADER: &str = "Colors:Header";
+
+/// The `[Inactive]` subgroup of the Header colour set, `[Colors:Header][Inactive]`,
+/// which the parser names so.
+const HEADER_INACTIVE: &str = "Colors:Header][Inactive";
+
+/// KColorScheme's `defaultHeaderColors` `Background` and `Normal`, the Header
+/// set's `BackgroundNormal` and `ForegroundNormal` where neither its group nor
+/// `[Colors:Window]` states them (kcolorscheme.cpp:201, :203, :330-333 at
+/// v6.31.0; rc1 `kde_config/defaults.rs`, `HEADER`).
+const HEADER_DEFAULTS: [(&str, [u8; 3]); 2] = [
+    ("BackgroundNormal", [222, 224, 226]),
+    ("ForegroundNormal", [35, 38, 41]),
+];
+
+/// The group of the Window colour set.
+const WINDOW: &str = "Colors:Window";
+
+/// The `[Inactive]` subgroup of the Window colour set.
+const WINDOW_INACTIVE: &str = "Colors:Window][Inactive";
+
+/// KColorScheme's `defaultWindowColors` `Background` and `Normal`, the Window
+/// set's `BackgroundNormal` and `ForegroundNormal` where its group does not
+/// state them (kcolorscheme.cpp `defaultWindowColors`, `loadSerializedColors`
+/// at kcolorscheme v6.33.0).
+const WINDOW_DEFAULTS: [(&str, [u8; 3]); 2] = [
+    ("BackgroundNormal", [239, 240, 241]),
+    ("ForegroundNormal", [35, 38, 41]),
+];
+
+/// Where the title bars `ini` states come from, as KWin chooses (kwin v6.8.4
+/// decorationpalette.cpp, `DecorationPalette::update`; kde.md R1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TitleBarSource {
+    /// The Header colour set, the file having its group.
+    Header,
+    /// The Window colour set, the file having neither the Header's group nor
+    /// `[WM]`.
+    Window,
+    /// `[WM]`'s legacy colours, which KWin takes through no inactive effect.
+    Wm,
+}
+
+/// Whether KConfig counts the group `name` of `ini` as there: a key in it or
+/// in one of its subgroups (`[name][sub]`, which the parser names
+/// `name][sub`), an empty group none (kconfig.cpp
+/// `KConfigPrivate::hasNonDeletedEntries` at kconfig v6.33.0).
+fn has_group(ini: &Ini, name: &str) -> bool {
+    let sub = format!("{name}][");
+    ini.get_map_ref()
+        .iter()
+        .any(|(section, keys)| (section == name || section.starts_with(&sub)) && !keys.is_empty())
+}
+
+/// The source KWin takes the title bars of `ini` from: the Header set where
+/// the file has its group, else the Window set where it has no `[WM]`, else
+/// `[WM]`.
+fn title_bar_source(ini: &Ini) -> TitleBarSource {
+    if has_group(ini, HEADER) {
+        TitleBarSource::Header
+    } else if has_group(ini, "WM") {
+        TitleBarSource::Wm
+    } else {
+        TitleBarSource::Window
+    }
+}
+
+/// The title bars `ini` states, active and inactive, as KWin reads them
+/// ([`title_bar_source`]): the Header set's or the Window set's
+/// `BackgroundNormal` and `ForegroundNormal`, the inactive ones from the
+/// set's `[Inactive]` subgroup where the file has it, else the active ones
+/// ([`header_value`], [`window_value`]); else `[WM]`'s four keys, each where
+/// stated. Where KWin takes the Window set and the file has no group of it,
+/// no title bar is stated, as no window colour is.
+fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
+    let pairs = |group: &str, inactive: &str, value: fn(&Ini, &str, &str) -> Option<Color>| {
+        let inactive = if has_group(ini, inactive) {
+            inactive
+        } else {
+            group
+        };
+        let pair = |section: &str| {
+            surface(
+                value(ini, section, "BackgroundNormal"),
+                value(ini, section, "ForegroundNormal"),
+                None,
+            )
+        };
+        (pair(group), pair(inactive))
+    };
+    match title_bar_source(ini) {
+        TitleBarSource::Header => pairs(HEADER, HEADER_INACTIVE, header_value),
+        TitleBarSource::Window if has_group(ini, WINDOW) => {
+            pairs(WINDOW, WINDOW_INACTIVE, window_value)
+        }
+        TitleBarSource::Window => (None, None),
+        TitleBarSource::Wm => (
+            surface(
+                color(ini, "WM", "activeBackground"),
+                color(ini, "WM", "activeForeground"),
+                None,
+            ),
+            surface(
+                color(ini, "WM", "inactiveBackground"),
+                color(ini, "WM", "inactiveForeground"),
+                None,
+            ),
+        ),
+    }
+}
+
+/// The Window set's `key` in `section` (its group or its `[Inactive]`
+/// subgroup) as KColorScheme reads it: the section's value, else
+/// KColorScheme's default ([`WINDOW_DEFAULTS`]), so a key the `[Inactive]`
+/// subgroup lacks is not the active group's.
+fn window_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    color(ini, section, key).or_else(|| default_of(&WINDOW_DEFAULTS, key))
+}
+
+/// The colour `defaults` holds for `key`.
+fn default_of(defaults: &[(&str, [u8; 3])], key: &str) -> Option<Color> {
+    defaults
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, [r, g, b])| Color::from_srgb8(*r, *g, *b, u8::MAX))
+}
+
+/// The Header set's `key` in `section` (its group or its `[Inactive]`
+/// subgroup) as KColorScheme reads it: the section's value, else
+/// `[Colors:Window]`'s, else KColorScheme's default ([`HEADER_DEFAULTS`]), so
+/// a key the `[Inactive]` subgroup lacks is not the active group's
+/// (kcolorscheme.cpp:330-351 at v6.31.0; rc1 `kde_config/mod.rs`,
+/// `inactive_value`, `default_value`).
+fn header_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    color(ini, section, key)
+        .or_else(|| color(ini, WINDOW, key))
+        .or_else(|| default_of(&HEADER_DEFAULTS, key))
+}
+
+/// One `[ColorEffects:*]` group's keys where unset, as KColorScheme reads
+/// them (kcolorscheme.cpp:36-49 at v6.31.0; rc1 `kde_config/defaults.rs`,
+/// `DISABLED`, `INACTIVE`): `Enable`, the three effects with their amounts
+/// and the colour effect's colour.
+struct EffectDefaults {
+    enable: bool,
+    intensity: KdeIntensityEffect,
+    intensity_amount: f32,
+    color: KdeColorEffect,
+    color_amount: f32,
+    color_color: [u8; 3],
+    contrast: KdeContrastEffect,
+    contrast_amount: f32,
+}
+
+/// `[ColorEffects:Disabled]`'s defaults: on, Darken 0.1, no colour effect,
+/// Fade 0.65, the colour 56,56,56.
+const DISABLED_DEFAULTS: EffectDefaults = EffectDefaults {
+    enable: true,
+    intensity: KdeIntensityEffect::Darken,
+    intensity_amount: 0.1,
+    color: KdeColorEffect::None,
+    color_amount: 0.0,
+    color_color: [56, 56, 56],
+    contrast: KdeContrastEffect::Fade,
+    contrast_amount: 0.65,
+};
+
+/// `[ColorEffects:Inactive]`'s defaults: off, no intensity effect,
+/// Desaturate −0.9, Tint 0.25, the colour 112,111,110.
+const INACTIVE_DEFAULTS: EffectDefaults = EffectDefaults {
+    enable: false,
+    intensity: KdeIntensityEffect::None,
+    intensity_amount: 0.0,
+    color: KdeColorEffect::Desaturate,
+    color_amount: -0.9,
+    color_color: [112, 111, 110],
+    contrast: KdeContrastEffect::Tint,
+    contrast_amount: 0.25,
+};
+
+/// The colour effects `ini` states: `[ColorEffects:Inactive]` and
+/// `[ColorEffects:Disabled]` ([`state_effects`]), each where the file has the
+/// group, and `[ColorEffects:Inactive] ChangeSelectionColor`, else its
+/// `Enable`, else true, as `kde::colors::inactive_change_selection_color`
+/// resolves it; `None` where the file has neither group.
+fn color_effects(ini: &Ini) -> Option<KdeColorEffects> {
+    let inactive = state_effects(ini, "ColorEffects:Inactive", &INACTIVE_DEFAULTS, false);
+    let disabled = state_effects(ini, "ColorEffects:Disabled", &DISABLED_DEFAULTS, true);
+    let change = kconfig_bool(ini.get("ColorEffects:Inactive", "ChangeSelectionColor"))
+        .or_else(|| kconfig_bool(ini.get("ColorEffects:Inactive", "Enable")));
+    (inactive.is_some() || disabled.is_some() || change.is_some()).then(|| {
+        KdeColorEffects::new(
+            inactive,
+            disabled,
+            change.unwrap_or(CHANGE_SELECTION_COLOR_DEFAULT),
+        )
+    })
+}
+
+/// The effects of the group `section`, `None` where the file has no such
+/// group: each key where stated in a form KConfig converts, else the group's
+/// KColorScheme default `defaults`. An effect is KColorScheme's number, 0 to
+/// 3 by its enums (rc1 `kde_config/mod.rs`, `effects`); another number is
+/// the `None` member. A `disabled` group whose `Enable` is false applies no
+/// effect, all three `None`, as KColorScheme then applies none
+/// (kcolorscheme.cpp:39-40 at v6.31.0).
+fn state_effects(
+    ini: &Ini,
+    section: &str,
+    defaults: &EffectDefaults,
+    disabled: bool,
+) -> Option<KdeStateEffects> {
+    if !ini.get_map_ref().contains_key(section) {
+        return None;
+    }
+    let enabled = kconfig_bool(ini.get(section, "Enable")).unwrap_or(defaults.enable);
+    let off = disabled && !enabled;
+    let effect = |key: &str| {
+        ini.get(section, key)
+            .and_then(|value| value.trim().parse::<i64>().ok())
+    };
+    let amount = |key: &str, default: f32| {
+        ini.get(section, key)
+            .and_then(|value| value.trim().parse::<f32>().ok())
+            .filter(|value| value.is_finite())
+            .unwrap_or(default)
+    };
+    let intensity = match effect("IntensityEffect") {
+        None => defaults.intensity,
+        Some(1) => KdeIntensityEffect::Shade,
+        Some(2) => KdeIntensityEffect::Darken,
+        Some(3) => KdeIntensityEffect::Lighten,
+        Some(_) => KdeIntensityEffect::None,
+    };
+    let color_effect = match effect("ColorEffect") {
+        None => defaults.color,
+        Some(1) => KdeColorEffect::Desaturate,
+        Some(2) => KdeColorEffect::Fade,
+        Some(3) => KdeColorEffect::Tint,
+        Some(_) => KdeColorEffect::None,
+    };
+    let contrast = match effect("ContrastEffect") {
+        None => defaults.contrast,
+        Some(1) => KdeContrastEffect::Fade,
+        Some(2) => KdeContrastEffect::Tint,
+        Some(_) => KdeContrastEffect::None,
+    };
+    let [r, g, b] = defaults.color_color;
+    Some(KdeStateEffects::new(
+        enabled,
+        if off {
+            KdeIntensityEffect::None
+        } else {
+            intensity
+        },
+        amount("IntensityAmount", defaults.intensity_amount),
+        if off {
+            KdeColorEffect::None
+        } else {
+            color_effect
+        },
+        amount("ColorAmount", defaults.color_amount),
+        color(ini, section, "Color").unwrap_or_else(|| Color::from_srgb8(r, g, b, u8::MAX)),
+        if off {
+            KdeContrastEffect::None
+        } else {
+            contrast
+        },
+        amount("ContrastAmount", defaults.contrast_amount),
+    ))
+}
+
+/// The window decoration's border size `kwinrc` states, `[org.kde.kdecoration2]`
+/// `BorderSizeAuto` (a KConfig boolean as [`kconfig_bool`] reads it) and
+/// `BorderSize` (trimmed), each as written, `None` where absent; what they
+/// mean for the tools area the `kde-breeze` builder decides.
+pub(crate) fn decoration_border_size(kwinrc: &Ini) -> (Option<bool>, Option<Arc<str>>) {
+    const GROUP: &str = "org.kde.kdecoration2";
+    (
+        kconfig_bool(kwinrc.get(GROUP, "BorderSizeAuto")),
+        kwinrc
+            .get(GROUP, "BorderSize")
+            .map(|value| Arc::from(value.trim())),
+    )
 }
 
 /// `value`, or `None` where it states nothing (equals its default).
@@ -344,6 +979,63 @@ fn set(ini: &Ini, section: &str, muted: bool) -> Option<SurfaceColors> {
 /// ([`qfont_from_string`], [`font_of`]).
 fn font(ini: &Ini, section: &str, key: &str) -> Option<OsFont> {
     font_of(&qfont_from_string(&ini.get(section, key)?)?)
+}
+
+/// The fonts of `overrides` read from `ini` ([`overrides_from_kdeglobals`])
+/// with the face their `QFont` strings' style names name, where `face`, the
+/// lookup of a family's face by its style name, finds one
+/// ([`with_named_face`]): the UI, monospace, caption, menu, toolbar and
+/// title bar fonts.
+#[cfg(any(test, feature = "system-fonts"))]
+fn name_faces(
+    ini: &Ini,
+    overrides: &mut SystemOverrides,
+    face: &impl Fn(&str, &str) -> Option<crate::fonts::NamedFace>,
+) {
+    for (slot, section, key) in [
+        (&mut overrides.ui_font, "General", "font"),
+        (&mut overrides.monospace_font, "General", "fixed"),
+        (
+            &mut overrides.caption_font,
+            "General",
+            "smallestReadableFont",
+        ),
+        (&mut overrides.menu_font, "General", "menuFont"),
+        (&mut overrides.toolbar_font, "General", "toolBarFont"),
+        (&mut overrides.title_bar_font, "WM", "activeFont"),
+    ] {
+        let Some(fields) = ini.get(section, key).and_then(|s| qfont_from_string(&s)) else {
+            continue;
+        };
+        if let Some(font) = slot.take() {
+            *slot = Some(with_named_face(font, &fields, face));
+        }
+    }
+}
+
+/// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
+/// [`font_of`] bounds it), style and width of the face of its family whose
+/// style name is exactly the string's, where the string has one and
+/// `face` finds such a face: Qt draws that face whatever weight and style
+/// the string holds (kde-more.md K100, K101; S §3.3, backlog 1090). Else
+/// `font` as it is.
+#[cfg(any(test, feature = "system-fonts"))]
+fn with_named_face(
+    mut font: OsFont,
+    fields: &QtFontFields,
+    face: &impl Fn(&str, &str) -> Option<crate::fonts::NamedFace>,
+) -> OsFont {
+    let family = fields.family.as_deref().filter(|family| !family.is_empty());
+    let style_name = fields.style_name.as_deref().filter(|name| !name.is_empty());
+    if let Some(found) = family
+        .zip(style_name)
+        .and_then(|(family, name)| face(family, name))
+    {
+        font.weight = Some(found.weight.clamp(100, 900));
+        font.style = Some(found.style);
+        font.width = Some(crate::style::FontWidth::new(found.width));
+    }
+    font
 }
 
 /// The font of the fields `QFont::fromString` set, `None` where it states

@@ -576,6 +576,8 @@ nothing is stated. *Waits for:* no unit. **S**
 
 *Ends:* backlog 2229 (egui's part), 3815, 5858; limits L73, L176 (motion), L218.
 
+A spring is read at the linear progress times the duration (§2.5): egui 0.38's `easing` is `fn(f32) -> f32`.
+
 - *Setting:* the base style's `animation_time` is `motion_tokens.fast`'s duration (K49: 100 ms): egui uses it for its controls, the
   hover fades and the scroll bars. A role cell takes its part's `transition` where stated. `interaction.tooltip_grace_time`
   is `timings.tooltip_reshow_ms` (K82), for stock tooltips; `native_tooltip` keeps the times itself (E3).

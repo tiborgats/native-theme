@@ -14,6 +14,11 @@ pub struct SliderWidget {
     pub origin: WidgetOrigin,
     /// A tick mark's length, in logical pixels.
     pub tick_length: f32,
+    /// The length of the tick marks above a horizontal track (left of a
+    /// vertical one) where the slider has none on the other side, in
+    /// logical pixels; the slider is as large as with the same marks below
+    /// (right of) it. `None` where no source states it: `tick_length`.
+    pub tick_length_above_only: Option<f32>,
     /// The opacity of the whole disabled slider drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
@@ -51,6 +56,7 @@ impl SliderWidget {
         Self {
             origin,
             tick_length,
+            tick_length_above_only: None,
             disabled_opacity,
             track,
             active_track,

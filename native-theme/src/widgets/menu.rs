@@ -3,9 +3,42 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::geometry::Edges;
 use crate::layout::MenuCheckStyle;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
+
+/// A heading inside a menu, its text followed by a line to the item's end:
+/// the room the heading's text and line stand in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct MenuSection {
+    /// The padding inside the item's width that the text and the line stand
+    /// in, the text centred across it, in logical pixels.
+    pub padding: Edges,
+    /// The heading's least height, in logical pixels.
+    pub min_height: f32,
+    /// The space from the end of the text's advance to the line, in logical
+    /// pixels.
+    pub gap: f32,
+}
+
+impl MenuSection {
+    /// A heading of this padding, least height and gap.
+    #[must_use]
+    pub fn new(padding: Edges, min_height: f32, gap: f32) -> Self {
+        Self {
+            padding,
+            min_height,
+            gap,
+        }
+    }
+}
 
 /// A popup menu. An item's height is `item.min_size[1]`, with `max_size[1]`
 /// equal to it where the platform's row height is exact.
@@ -35,6 +68,19 @@ pub struct MenuWidget {
     /// A heading inside the menu, the same in every state; it states nothing
     /// where no source states one.
     pub section_label: TextStyle,
+    /// A heading's room: its padding, least height and the gap from its text
+    /// to its line; `None` where no source states it.
+    pub section: Option<MenuSection>,
+    /// The column of an item's submenu arrow: its distance from the item's
+    /// trailing edge and its width, in logical pixels, the arrow centred in
+    /// it; `None` where no source states it (the arrow is the row's last
+    /// content).
+    pub arrow_column: Option<[f32; 2]>,
+    /// The label's distance from the item's leading edge in a menu none of
+    /// whose items has an icon, in logical pixels; in a menu with check
+    /// indicators, [`check_column`](Self::check_column)'s room is added to
+    /// it. `None` where no source states it (the item's leading padding).
+    pub label_inset: Option<f32>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -88,6 +134,9 @@ impl MenuWidget {
             check_column: None,
             submenu_offset: None,
             section_label: TextStyle::default(),
+            section: None,
+            arrow_column: None,
+            label_inset: None,
             panel,
             item,
             item_label,

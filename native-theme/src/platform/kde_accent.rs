@@ -18,22 +18,8 @@ pub(crate) enum AccentSet {
     /// `[Colors:Selection]`.
     Selection,
     /// `[Colors:Tooltip]`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "a set of the vector table; kde-breeze reads none of its keys"
-        )
-    )]
     Tooltip,
     /// `[Colors:Complementary]`.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "a set of the vector table; kde-breeze reads none of its keys"
-        )
-    )]
     Complementary,
     /// `[Colors:Header]`.
     Header,
@@ -104,13 +90,6 @@ pub(crate) enum AccentGroup {
     /// The set's `[Colors:X]` group.
     Active,
     /// The set's `[Colors:X][Inactive]` group, where the written kdeglobals has one.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "a group of the vector table; kde-breeze reads the active one"
-        )
-    )]
     Inactive,
 }
 
@@ -167,7 +146,6 @@ impl<T: Copy> AccentKeys<T> {
     }
 
     /// The value of `key`, to change.
-    #[cfg(test)]
     pub(crate) fn get_mut(&mut self, key: AccentKey) -> &mut T {
         match key {
             AccentKey::BackgroundNormal => &mut self.background_normal,
@@ -238,7 +216,6 @@ impl<T> AccentSets<T> {
     }
 
     /// The value of `set`, to change.
-    #[cfg(test)]
     pub(crate) fn get_mut(&mut self, set: AccentSet) -> &mut T {
         match set {
             AccentSet::Window => &mut self.window,
@@ -267,7 +244,7 @@ pub(crate) struct KdeAccentInput {
 }
 
 /// The title bar's tint factor where the scheme has no `TintFactor` (`0.15` as a single).
-const DEFAULT_TINT_FACTOR: f32 = 0.15;
+pub(crate) const DEFAULT_TINT_FACTOR: f32 = 0.15;
 /// The alpha `accentBackground` gives the accent.
 const ACCENT_BACKGROUND_ALPHA: f32 = 0.7;
 /// The alpha of an inactive `accentForeground`.
@@ -828,6 +805,60 @@ pub(crate) fn kde_accent(
             }
         }
     }
+}
+
+/// The entry Plasma's `applyScheme()` writes for `key` of `set` in `group` into kdeglobals for
+/// `input`, as KColorScheme reads it back; `None` where it writes none, so KColorScheme reads its
+/// default.
+pub(crate) fn kde_accent_written(
+    input: &KdeAccentInput,
+    set: AccentSet,
+    key: AccentKey,
+    group: AccentGroup,
+) -> Option<Rgba> {
+    let scheme = Scheme::new(input);
+    match group {
+        AccentGroup::Active => scheme.out(set, key),
+        AccentGroup::Inactive => scheme.out_inactive(set, key),
+    }
+    .map(Entry::colour)
+}
+
+/// The `[WM]` title bar colours `applyScheme()` writes from the accent for `input`, as
+/// `[activeBackground, activeForeground, inactiveBackground, inactiveForeground]`, each `None`
+/// where it writes the file's own (kde-more.md K158, colorsapplicator.cpp `applyScheme` at
+/// plasma-workspace v6.8.4): with an accent and the scheme's `TintFactor`, the Window set's
+/// background tinted by it and the text over that for the inactive title bar, and for the active
+/// one too where the title bar does not take the accent; where it does, the accent over the
+/// Window set's background and the text over that.
+pub(crate) fn kde_accent_wm(input: &KdeAccentInput) -> [Option<Rgba>; 4] {
+    let scheme = Scheme::new(input);
+    let title = input.titlebar_is_accent_colored;
+    if !scheme.has_accent {
+        return [None; 4];
+    }
+    let window = scheme.raw(AccentSet::Window, AccentKey::BackgroundNormal);
+    let pair = |background: QtColor, active: bool| {
+        Some((
+            Entry::stored(background).colour(),
+            Entry::stored(accent_foreground(background, active)).colour(),
+        ))
+    };
+    let tinted = scheme
+        .tinting
+        .then(|| tint(window, scheme.accent, scheme.factor));
+    let inactive = tinted.and_then(|tinted| pair(tinted, false));
+    let active = if title {
+        pair(accent_background(scheme.accent, window), true)
+    } else {
+        tinted.and_then(|tinted| pair(tinted, true))
+    };
+    [
+        active.map(|(background, _)| background),
+        active.map(|(_, foreground)| foreground),
+        inactive.map(|(background, _)| background),
+        inactive.map(|(_, foreground)| foreground),
+    ]
 }
 
 #[cfg(test)]
