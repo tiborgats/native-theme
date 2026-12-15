@@ -15,7 +15,7 @@ use iced_core::{
     Theme, Vector, Widget, alignment, keyboard, mouse, overlay, svg, touch, window,
 };
 use native_theme::{
-    Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
+    ColorSwatch, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
 
 use super::mark::{MarkPaint, Turn, Written};
@@ -150,6 +150,41 @@ pub(crate) struct DropDownLook {
     /// The editable box's arrow at rest, under the pointer and disabled
     /// (`combo_box.edit_chevron`).
     pub(crate) edit_arrow: [MarkPaint; 3],
+    /// A colour's box in the field and in a row (`combo_box.swatch`),
+    /// where the theme states it.
+    pub(crate) swatch: Option<ColorSwatch>,
+}
+
+/// The box a colour fills inside `room`, each side moved inward by
+/// `inset` (a negative one outward).
+pub(crate) fn swatch_box(room: Rectangle, inset: Edges) -> Rectangle {
+    Rectangle {
+        x: room.x + inset.left,
+        y: room.y + inset.top,
+        width: (room.width - inset.left - inset.right).max(0.0),
+        height: (room.height - inset.top - inset.bottom).max(0.0),
+    }
+}
+
+/// Fills `colour`'s box in `room`: inset by `inset`, its corners `radius`.
+fn fill_swatch<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    room: Rectangle,
+    inset: Edges,
+    radius: f32,
+    colour: Color,
+) {
+    renderer.fill_quad(
+        renderer::Quad {
+            bounds: swatch_box(room, inset),
+            border: iced_core::Border {
+                radius: radius.into(),
+                ..iced_core::Border::default()
+            },
+            ..renderer::Quad::default()
+        },
+        colour,
+    );
 }
 
 /// A text style's size, where stated and drawable.
@@ -213,7 +248,24 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
+    let swatch = match c.swatch {
+        Some(swatch) => {
+            let i = swatch.field_inset;
+            let sized = |value: f32| value.is_finite() && value >= 0.0;
+            if ![i.top, i.right, i.bottom, i.left]
+                .iter()
+                .all(|side| side.is_finite())
+                || !sized(swatch.row_inset)
+                || !sized(swatch.radius)
+            {
+                return Err(crate::Unmapped("combo_box.swatch"));
+            }
+            Some(swatch)
+        }
+        None => None,
+    };
     Ok(DropDownLook {
+        swatch,
         states: [
             by_pointer(WidgetState::NONE)?,
             by_pointer(WidgetState::OPEN)?,
@@ -594,6 +646,9 @@ impl<P: text::Paragraph> ListState<P> {
 struct Rows<'b, Renderer: text::Renderer> {
     labels: &'b mut Vec<Label<Renderer::Paragraph>>,
     texts: &'b [String],
+    /// Each row's colour, where it is shown as a box.
+    swatches: &'b [Option<Color>],
+    swatch: Option<ColorSwatch>,
     current: &'b Cell<Option<usize>>,
     pressed: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
@@ -730,6 +785,14 @@ where
                 self.look.inner_radius,
                 look,
             );
+            if let Some(colour) = self.swatches.get(index).copied().flatten() {
+                let (inset, radius) = match self.swatch {
+                    Some(swatch) => (Edges::all(swatch.row_inset), swatch.radius),
+                    None => (Edges::new(pad.top, pad.right, pad.bottom, pad.left), 0.0),
+                };
+                fill_swatch(renderer, row, inset, radius, colour);
+                continue;
+            }
             let color = look.text().unwrap_or(style.text_color);
             let room = Rectangle {
                 x: row.x + pad.left,
@@ -890,10 +953,11 @@ where
     Renderer: text::Renderer + 'b,
 {
     /// The list of `state` under `field` (in the window), its rows `texts`
-    /// of `options`, `on_select` of the one taken, `on_close` sent as it
-    /// closes, drawn in `look` with text `size` large in `font`. Texts that
-    /// changed while the list is open are measured again and the current
-    /// row kept among them.
+    /// of `options` (a row with a colour of `swatches` shown as its box),
+    /// `on_select` of the one taken, `on_close` sent as it closes, drawn in
+    /// `look` with text `size` large in `font`. Texts that changed while
+    /// the list is open are measured again and the current row kept among
+    /// them.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         state: &'b mut ListState<Renderer::Paragraph>,
@@ -901,6 +965,7 @@ where
         field: Rectangle,
         options: &'b [T],
         texts: &'b [String],
+        swatches: &'b [Option<Color>],
         on_select: &'b dyn Fn(T) -> Message,
         on_close: Option<&'b Message>,
         size: f32,
@@ -924,10 +989,17 @@ where
         let current: &'b Cell<Option<usize>> = current;
         let chosen: &'b Cell<Option<usize>> = chosen;
         let frame: &'b Cell<Rectangle> = frame;
-        let height = look.row_height(size);
+        let height = match look.swatch {
+            Some(swatch) if swatches.iter().any(Option::is_some) => {
+                look.row_line(size) + 2.0 * swatch.row_inset
+            }
+            _ => look.row_height(size),
+        };
         let rows = Rows {
             labels,
             texts,
+            swatches,
+            swatch: look.swatch,
             current,
             pressed,
             chosen,
@@ -1324,6 +1396,8 @@ where
     backdrop: Option<Color>,
     on_open: Option<Message>,
     on_close: Option<Message>,
+    /// Each option's colour, where the drop-down is a colour combo box.
+    swatches: Vec<Option<Color>>,
     look: DropDownLook,
 }
 
@@ -1364,8 +1438,23 @@ where
             backdrop: None,
             on_open: None,
             on_close: None,
+            swatches: Vec::new(),
             look,
         })
+    }
+
+    /// Makes it a colour combo box (KDE's `KColorCombo`): an option that
+    /// `colour` gives a colour is shown as a box of it, in the field in
+    /// place of its label and in its row of the list in place of its text.
+    /// The box is `combo_box.swatch`'s: in the field the label's room moved
+    /// in by `field_inset`, in a row `row_inset` from the row's edge on
+    /// every side, the row as high as the text's line and twice that, the
+    /// corners `radius`. Where the theme states no swatch, the box fills
+    /// the label's room and the row's content room, square.
+    #[must_use]
+    pub fn swatches(mut self, colour: impl Fn(&T) -> Option<Color>) -> Self {
+        self.swatches = self.options.iter().map(colour).collect();
+        self
     }
 
     /// The message sent when the list opens, as iced's
@@ -1729,12 +1818,28 @@ where
             width: (column.x - bounds.x - pad.left).max(0.0),
             height: bounds.height,
         };
-        renderer.fill_paragraph(
-            state.label.paragraph(),
-            Point::new(room.x, bounds.center_y() - line / 2.0),
-            text,
-            room,
-        );
+        let colour = self
+            .selected
+            .and_then(|i| self.swatches.get(i).copied().flatten());
+        if let Some(colour) = colour {
+            let label_room = Rectangle {
+                y: bounds.y + pad.top,
+                height: (bounds.height - pad.top - pad.bottom).max(0.0),
+                ..room
+            };
+            let (inset, radius) = match self.look.swatch {
+                Some(swatch) => (swatch.field_inset, swatch.radius),
+                None => (Edges::ZERO, 0.0),
+            };
+            fill_swatch(renderer, label_room, inset, radius, colour);
+        } else {
+            renderer.fill_paragraph(
+                state.label.paragraph(),
+                Point::new(room.x, bounds.center_y() - line / 2.0),
+                text,
+                room,
+            );
+        }
         let label = match look.label {
             Some(color) => color,
             None => style.text_color,
@@ -1790,6 +1895,7 @@ where
             moved(layout.bounds(), translation),
             self.options,
             &self.texts,
+            &self.swatches,
             &*self.on_select,
             self.on_close.as_ref(),
             size,

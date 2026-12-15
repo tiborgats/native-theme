@@ -533,6 +533,7 @@ where
             moved(layout.bounds(), translation),
             self.options,
             &self.texts,
+            &[],
             &*self.on_select,
             None,
             size,

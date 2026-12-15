@@ -342,6 +342,89 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
     Ok(())
 }
 
+/// kde-breeze's colour swatch (K133, measured on a `KColorCombo`): a
+/// field whose label room is (7, 7, 121, 18) draws the box (7, 7, 122,
+/// 18), the room and 1 px of the arrow's column; a row (0, 0, 129, 24)
+/// draws (3, 3, 123, 18); corners 2.
+#[test]
+fn the_swatch_takes_k133s_rectangles() -> TestResult {
+    let look = drop_down_look(&kde())?;
+    let swatch = look.swatch.ok_or("kde-breeze states no swatch")?;
+    assert_eq!(swatch.radius, 2.0);
+    assert_eq!(
+        swatch_box(
+            Rectangle::new(Point::new(7.0, 7.0), Size::new(121.0, 18.0)),
+            swatch.field_inset
+        ),
+        Rectangle::new(Point::new(7.0, 7.0), Size::new(122.0, 18.0))
+    );
+    assert_eq!(
+        swatch_box(
+            Rectangle::new(Point::ORIGIN, Size::new(129.0, 24.0)),
+            Edges::all(swatch.row_inset)
+        ),
+        Rectangle::new(Point::new(3.0, 3.0), Size::new(123.0, 18.0))
+    );
+    Ok(())
+}
+
+/// A colour combo box on kde-breeze: the field shows the chosen colour's
+/// box in the label's room and 1 px of the arrow's column, and no text;
+/// its open list's rows are the row text's line and twice the row inset
+/// high (24, K133), each its colour's box 3 in from the row's edge.
+#[test]
+fn a_colour_combo_box_shows_its_colours() -> TestResult {
+    let r = kde();
+    let all: Vec<String> = ["red", "green"].map(str::to_owned).to_vec();
+    let colour = |name: &String| match name.as_str() {
+        "red" => Some(Color::from_rgb8(255, 0, 0)),
+        "green" => Some(Color::from_rgb8(0, 160, 0)),
+        _ => None,
+    };
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, all.first(), &picked)?.swatches(colour);
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let look = drop_down_look(&r)?;
+    let size = look.text_size.ok_or("no text size")?;
+    let pad = look.padding;
+    let room = Rectangle {
+        x: at.x + pad.left,
+        y: at.y + pad.top,
+        width: at.width - pad.left - pad.right - look.column(size),
+        height: at.height - pad.top - pad.bottom,
+    };
+    let pixels = shot(&mut window);
+    let red = Color::from_rgb8(255, 0, 0);
+    for (x, y) in [
+        (room.x + 3.0, room.center_y()),
+        (room.center_x(), room.y + 0.5),
+        (room.x + room.width + 0.5, room.center_y()),
+    ] {
+        assert!(near(px(&pixels, x, y), red, 1.0), "({x}, {y}) in the box");
+    }
+    assert!(
+        !near(
+            px(&pixels, room.x + room.width + 1.5, room.center_y()),
+            red,
+            60.0
+        ),
+        "the box reaches 1 px into the arrow's column, no further"
+    );
+    let _ = press(&mut window, at.center());
+    let (_, area) = list(&mut window).ok_or("no list after a press")?;
+    let line = look.row_line(look.list.text_size.ok_or("no row text size")?);
+    let row = line + 2.0 * 3.0;
+    assert_eq!(row, 24.0, "a colour's row (K133)");
+    assert_eq!(area.height, 2.0 * row, "two rows");
+    let pixels = shot(&mut window);
+    let green = Color::from_rgb8(0, 160, 0);
+    let second = area.y + row;
+    assert!(near(px(&pixels, area.x + 4.0, second + 4.0), green, 1.0));
+    assert!(!near(px(&pixels, area.x + 1.5, second + 12.0), green, 60.0));
+    Ok(())
+}
+
 /// A stated line is laid as stated, never multiplied (S §3.1, the text
 /// line): kde-breeze with `combo_box.label`'s line patched to 40 and
 /// `combo_box.item_label`'s to 26, lines no size by the multiplier gives:
