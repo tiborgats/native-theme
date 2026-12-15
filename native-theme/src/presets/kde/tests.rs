@@ -3916,6 +3916,11 @@ fn an_explicit_accent_is_laid_into_the_scheme_s_own_file() {
             by_kernel.window_decoration_focus,
         ),
         (
+            "window hover",
+            by_file.window_decoration_hover,
+            by_kernel.window_decoration_hover,
+        ),
+        (
             "button hover",
             by_file.button_decoration_hover,
             by_kernel.button_decoration_hover,
