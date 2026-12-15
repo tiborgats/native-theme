@@ -171,10 +171,11 @@ fn painted_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Option<gpui::Hsl
 /// K129, K130: on both sides the marks stand 1 from the rail, 9 long and 1
 /// wide, the first under the thumb's centre at the minimum and the last at
 /// the maximum; those up to and with the value (0, 20, 40) in `CHECKED`'s
-/// colour, Highlight, the others in the separator colour; the slider 4
-/// larger on each side than its thumb, as far as the marks reach. Above
-/// alone the marks are 8 long (`tick_length_above_only`) and the slider as
-/// large as with them below.
+/// colour, Highlight, the others in the separator colour; the slider 26
+/// high with marks on both sides, 23 with them on one, 3 larger on each
+/// marked side than the thumb's 20 of room (its 18 and its margin of 1).
+/// Above alone the marks are 8 long (`tick_length_above_only`) and the
+/// slider as large as with them below.
 #[gpui::test]
 fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -196,7 +197,8 @@ fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppConte
     let (both, _) = ticked_window(cx, TickSide::Both);
     let root = bounds(both, "native-slider");
     let rail = bounds(both, "native-slider-rail");
-    assert_eq!(root.size.height, diameter + px(8.), "4 more on each side");
+    assert_eq!(diameter, px(18.), "K130's handle");
+    assert_eq!(root.size.height, px(26.), "K130: 20 and 3 on each side");
     // Above, then below, for each of the six values.
     for (ix, value) in (0..=5).flat_map(|i| [(2 * i, i), (2 * i + 1, i)]) {
         let mark = bounds(both, format!("native-slider-tick-{ix}").leak());
@@ -232,8 +234,8 @@ fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppConte
     assert_eq!(first.bottom(), rail.top() - px(1.));
     assert_eq!(
         root.size.height,
-        diameter + px(4.),
-        "as large as with marks below"
+        px(23.),
+        "K130: 20 and 3, as large as with marks below"
     );
 
     let (below, _) = ticked_window(cx, TickSide::Below);
@@ -241,5 +243,84 @@ fn ticks_stand_at_the_rail_ends_and_colour_up_to_the_value(cx: &mut TestAppConte
     let first = bounds(below, "native-slider-tick-0");
     assert_eq!(first.size.height, px(9.));
     assert_eq!(first.bottom(), root.bottom());
-    assert_eq!(root.size.height, diameter + px(4.));
+    assert_eq!(root.size.height, px(23.), "K130: 20 and 3");
+}
+
+/// Vertical marks (K130, mirrored): on both sides they stand 1 from the
+/// rail, 9 long and 1 high, left and right of it; the slider 26 wide, 3
+/// larger on each side than the thumb's 20 of room.
+#[gpui::test]
+fn vertical_ticks_stand_left_and_right_of_the_rail(cx: &mut TestAppContext) {
+    let state = cx.new(|_| {
+        SliderState::new()
+            .min(0.)
+            .max(100.)
+            .step(1.)
+            .default_value(50.)
+    });
+    let s = state.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            Slider::new(&s)
+                .axis(gpui::Axis::Vertical)
+                .ticks([0., 50., 100.], TickSide::Both)
+                .into_any_element()
+        }),
+    );
+    let root = bounds(cx, "native-slider");
+    let rail = bounds(cx, "native-slider-rail");
+    assert_eq!(root.size.width, px(26.), "K130: 20 and 3 on each side");
+    for ix in 0..6 {
+        let mark = bounds(cx, format!("native-slider-tick-{ix}").leak());
+        assert_eq!(mark.size.height, px(1.), "mark {ix}");
+        assert_eq!(mark.size.width, px(9.), "mark {ix}");
+        if ix % 2 == 0 {
+            assert_eq!(mark.right(), rail.left() - px(1.), "mark {ix} left");
+        } else {
+            assert_eq!(mark.left(), rail.right() + px(1.), "mark {ix} right");
+        }
+    }
+}
+
+/// Marks no colour is stated for draw nothing and leave the slider as
+/// large as without them.
+#[gpui::test]
+fn ticks_without_a_colour_leave_the_slider_as_it_is(cx: &mut TestAppContext) {
+    let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    for state in [WidgetState::NONE, WidgetState::CHECKED] {
+        assert!(
+            crate::fill(
+                &r.slider
+                    .tick(StyleQuery::new(state).orientation(Orientation::Horizontal)),
+                "slider.tick"
+            )
+            .is_err(),
+            "adwaita states no tick colour"
+        );
+    }
+    let bare = |cx: &mut TestAppContext, ticked: bool| {
+        let s = state.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::Adwaita, ThemeContext::light())),
+            Box::new(move |_, _| {
+                let slider = Slider::new(&s);
+                let slider = if ticked {
+                    slider.ticks([0., 50., 100.], TickSide::Both)
+                } else {
+                    slider
+                };
+                slider.w(px(140.)).into_any_element()
+            }),
+        );
+        let marked = cx.debug_bounds("native-slider-tick-0").is_some();
+        (bounds(cx, "native-slider").size.height, marked)
+    };
+    let (plain, _) = bare(cx, false);
+    let (ticked, marked) = bare(cx, true);
+    assert!(!marked, "no mark");
+    assert_eq!(ticked, plain, "as large as without marks");
 }

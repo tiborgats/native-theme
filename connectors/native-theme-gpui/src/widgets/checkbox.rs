@@ -888,14 +888,20 @@ struct Drawn {
     /// look's; `None` where the theme states no shape, or a line's width
     /// is unknown, and the toolkit's glyph is drawn.
     mark: Option<(MarkShape, Pixels, Pixels)>,
-    /// How the mark appears: drawn along its line over the indicator's
-    /// `transition` (K52), at once when it goes; `None` where the indicator
+    /// How the mark appears from unchecked: drawn along its line and faded
+    /// in over the indicator's `transition` (K52), at once when it goes and
+    /// between partly checked and checked; `None` where the indicator
     /// states none, and gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
     /// How a radio's dot grows and shrinks: over `radio.dot`'s
     /// `transition` at the state it goes to (K53); `None` where none is
     /// stated, and gpui-component's opacity spring stays.
     dot_motion: Option<Option<Motion>>,
+    /// An enabled check box's box unchecked, whose line is drawn while the
+    /// check changes ([`PartFrame::line_of`]), and how long it changes: the
+    /// indicator's `transition` checked, then unchecked; `None` for a radio
+    /// and where the frame is not mapped.
+    off_line: Option<(PartFrame, Option<Motion>, Option<Motion>)>,
 }
 
 impl Drawn {
@@ -985,11 +991,26 @@ impl Drawn {
             .dot(dot_state)
             .transition
             .map(|stated| Motion::of(Some(stated)).flatten());
+        let off_line = (!round && !parts.disabled)
+            .then(|| {
+                PartFrame::answering(
+                    (parts.id.clone(), "indicator-off"),
+                    &FrameParts::of(at, indicator),
+                    home,
+                )
+                .ok()
+            })
+            .flatten()
+            .map(|off| {
+                let motion = |s: WidgetState| Motion::of(indicator(s).transition).flatten();
+                (off, motion(at | on_state), motion(at))
+            });
         Self {
             frame,
             mark,
             mark_motion,
             dot_motion,
+            off_line,
         }
     }
 }
@@ -1014,10 +1035,15 @@ fn indicator_and_label(
     };
     let on = parts.checked || parts.indeterminate;
     let id = parts.id.clone();
-    // The mark drawn along its line over the indicator's transition and
-    // gone at once (K52); where the theme states none, gpui-component's
-    // fade in and out on a spring (checkbox.rs:229-235). gpui holds both
-    // still under reduced motion.
+    // From unchecked the mark is drawn along its line over the indicator's
+    // transition and fades in over the same time, as Breeze leaves the
+    // painter's opacity at the animation's progress (K52; measured
+    // 2026-12-15, `kde-measure/keys-and-marks`); it
+    // goes at once. Between partly checked and checked the share stays
+    // whole, so the other mark stands at once, as Breeze starts no
+    // animation between two states that are not off. Where the theme
+    // states no transition, gpui-component's fade in and out on a spring
+    // (checkbox.rs:229-235). gpui holds both still under reduced motion.
     let (opacity, share) = match drawn.mark_motion {
         Some(motion) => {
             let share = gpui_base::transition(
@@ -1027,7 +1053,7 @@ fn indicator_and_label(
                 window,
                 cx,
             );
-            (if share > 0.0 { 1.0 } else { 0.0 }, share)
+            (share.clamp(0.0, 1.0), share)
         }
         None => (
             spring(
@@ -1040,6 +1066,21 @@ fn indicator_and_label(
             1.0,
         ),
     };
+    // While the check changes, the box's line is the unchecked one, so it
+    // turns to it at once on unchecking and to the checked one only at the
+    // end on checking, as Breeze's does, while the fill fades
+    // (`kde-measure/keys-and-marks`, 2026-12-15).
+    let held_line = drawn.off_line.and_then(|(off, checking, unchecking)| {
+        let goal = if on { 1.0_f32 } else { 0.0 };
+        let now = gpui_base::transition(
+            (id.clone(), "check-line"),
+            goal,
+            Motion::policy(if on { checking } else { unchecking }),
+            window,
+            cx,
+        );
+        (now != goal).then_some(off)
+    });
     let observer = parts.observer.as_ref();
     // An indeterminate checkbox's mark is gpui-component's dash in place of
     // its check (gpui-component 0.10.0 checkbox.rs:368-371).
@@ -1055,17 +1096,26 @@ fn indicator_and_label(
         // shrunk to it over `radio.dot`'s transition where the theme states
         // one (K53), else faded on gpui-component's spring.
         (Some(dot), _) => {
+            // The dot shrinks and fades together, its opacity the share of
+            // its size, as Breeze draws it at `radius * animation` under the
+            // animation's opacity (`renderRadioButton`; measured 2026-12-15,
+            // `kde-measure/keys-and-marks`).
             let (size, opacity) = match drawn.dot_motion {
-                Some(motion) => (
-                    gpui_base::transition(
+                Some(motion) => {
+                    let size = gpui_base::transition(
                         (id.clone(), "dot-size"),
                         if parts.checked { dot } else { px(0.) },
                         Motion::policy(motion),
                         window,
                         cx,
-                    ),
-                    1.,
-                ),
+                    );
+                    let share = if dot > px(0.) {
+                        (f32::from(size) / f32::from(dot)).clamp(0., 1.)
+                    } else {
+                        1.
+                    };
+                    (size, share)
+                }
                 None => (dot, opacity),
             };
             div()
@@ -1095,7 +1145,7 @@ fn indicator_and_label(
             .justify_center()
             .debug_selector(|| "native-checkbox-mark".into())
             .when(opacity > 0., |mark| {
-                mark.child(Mark::new(&shape, size, stroke, look.mark).drawn(share))
+                mark.child(Mark::new(&shape, size, stroke, look.mark.opacity(opacity)).drawn(share))
             })
             .into_any_element(),
         // The mark fills the indicator inside its padding, or its border:
@@ -1168,6 +1218,10 @@ fn indicator_and_label(
     // their fades as the theme states them (K52, K111), the pointer the
     // whole row's ([`Drawn::frame`]).
     if let Some(frame) = drawn.frame {
+        let frame = match held_line {
+            Some(off) => frame.line_of(off),
+            None => frame,
+        };
         let indicator = frame
             .relative()
             .flex()

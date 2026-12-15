@@ -3921,10 +3921,7 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     });
     assert!(r.is_some(), "the patched kde-breeze light does not install");
     hover(&mut cx, point(px(4.), px(4.)));
-    // The theme-drawn indicators fade to a new theme's colours over their
-    // stated transition (`PartFrame`): let them arrive.
-    cx.executor()
-        .advance_clock(std::time::Duration::from_secs(1));
+    // A new theme's colours are drawn at once, not faded to.
     cx.run_until_parked();
     draw(&mut cx);
     for ((control, home, _), sentinel) in BASIC_FILLS
@@ -3951,8 +3948,6 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     for preset in ["kde-breeze", "material-3"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
-        cx.executor()
-            .advance_clock(std::time::Duration::from_secs(1));
         cx.run_until_parked();
         draw(&mut cx);
         for (control, home, part) in BASIC_FILLS {
@@ -22853,6 +22848,8 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
     unstated.separator = Ok(None);
     unstated.separator_width = 1.;
     unstated.gap = None;
+    unstated.at_least_square = false;
+    unstated.rtl = false;
     let mut stated = unstated.clone();
     stated.frame = Some((t.border, 2.));
     stated.radius = Some(3.);
@@ -22999,6 +22996,28 @@ fn segment_corners_gpui_cannot_draw_are_named_not_drawn() -> Result<(), String> 
     assert_eq!(
         look.segment_corners(9., 2, 3, rem),
         [0., inner(top, right), inner(bottom, right), 0.]
+    );
+    // Right to left the first segment is the right end, the last the left.
+    let patch = ThemePatch::from_toml(
+        "[[widgets.segmented_control.rules]]\nstates = []\n\
+         segment.corners = { radius = { top_left = 1, top_right = 2, bottom_right = 3, \
+         bottom_left = 4 } }\n",
+    )
+    .map_err(|e| e.to_string())?;
+    let rtl = SegmentedLook::of(
+        &NtTheme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl)),
+    );
+    assert!(rtl.rtl);
+    assert_eq!(
+        rtl.segment_corners(9., 0, 3, rem),
+        [0., inner(top, right), inner(bottom, right), 0.]
+    );
+    assert_eq!(rtl.segment_corners(9., 1, 3, rem), [0.; 4]);
+    assert_eq!(
+        rtl.segment_corners(9., 2, 3, rem),
+        [inner(top, left), 0., 0., inner(bottom, left)]
     );
     Ok(())
 }

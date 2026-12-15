@@ -377,16 +377,17 @@ impl RenderOnce for ProgressBar {
 
 /// How a known value's fill goes to a new value: over
 /// `progress_bar.fill(NONE)`'s `transition` where the theme states one, so
-/// a stated 0 ms jumps, as Breeze's bar does (kde-more.md K55); `None` where
-/// the theme states none, or a curve gpui cannot draw, and
-/// gpui-component's eased transition stays.
+/// a stated 0 ms jumps, as Breeze's bar does (kde-more.md K55), and so does
+/// a curve gpui cannot draw, as the check box's mark appears at once; `None`
+/// where the theme states none, and gpui-component's eased transition
+/// stays.
 fn value_motion(r: &native_theme::ResolvedTheme) -> Option<Option<super::frame::Motion>> {
     use native_theme::{PartStated, WidgetState};
     let fill = r.progress_bar.fill(WidgetState::NONE);
     if !fill.stated.contains(PartStated::TRANSITION) {
         return None;
     }
-    super::frame::Motion::of(fill.transition)
+    Some(super::frame::Motion::of(fill.transition).flatten())
 }
 
 /// An indeterminate bar's stripes (kde-more.md K56): upright bands

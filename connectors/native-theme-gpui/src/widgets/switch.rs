@@ -647,8 +647,8 @@ fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<
 /// toggle it, Enter goes on to the dialog as on the platform, a disabled one
 /// is inert, and it reports itself as a switch with its toggled state. The
 /// thumb slides over `switch.thumb`'s `transition` at the state it goes to
-/// (kde-more.md K54), and where the theme states none on gpui-component's
-/// spring (switch.rs:228-241).
+/// (kde-more.md K54), at once where its curve cannot be drawn, and where the
+/// theme states none on gpui-component's spring (switch.rs:228-241).
 /// While focused, the track draws the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width and `focus_ring.offset`,
 /// as the other theme-drawn controls draw it): for a focus that followed a
@@ -840,13 +840,14 @@ impl Switch {
         let look = look.faded_over(ground);
         let observer = self.observer.as_ref();
         // The thumb slides over `switch.thumb`'s transition at the state it
-        // goes to (K54); where none is stated, on gpui-component's spring.
+        // goes to (K54), at once where its curve cannot be drawn, as the
+        // check box's mark; where none is stated, on gpui-component's spring.
         let at = super::checked_disabled(checked, disabled);
         let motion = r
             .switch
             .thumb(at)
             .transition
-            .and_then(|stated| super::frame::Motion::of(Some(stated)));
+            .map(|stated| super::frame::Motion::of(Some(stated)).flatten());
         let thumb_left = match motion {
             Some(motion) => gpui_base::transition(
                 (self.id.clone(), "thumb-slide"),

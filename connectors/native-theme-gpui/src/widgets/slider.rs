@@ -402,8 +402,11 @@ impl Slider {
     /// value, in `slider.tick`'s fill, asked with `CHECKED` for the marks up
     /// to and with the value (a range's, those from its start to its end)
     /// (K129). A value outside the slider's range or not finite has no mark;
-    /// where the theme states no fill, none is drawn. Each side with marks
-    /// makes the slider larger by what they reach beyond the thumb. The marks
+    /// where the theme states no fill, none is drawn, and a slider with no
+    /// mark drawn is as large as without marks. With marks, the slider is
+    /// counted from the thumb and its stated margin (`slider.thumb(NONE)`),
+    /// and each side with marks makes it larger by what they reach beyond
+    /// that (KDE: 20, 23, 26, K130). The marks
     /// stand where a linear mapping puts their values: gpui-base 1.0.0 gives
     /// no reading of a state's other mappings.
     ///
@@ -494,12 +497,18 @@ struct TickMarks {
     toward: Pixels,
     /// The margin beyond a mark, away from the rail.
     away: Pixels,
+    /// `slider.thumb(NONE)`'s margin across the rail, both sides together:
+    /// the room round the thumb a slider with marks counts them from
+    /// (Breeze's 20 round its 18 px handle, kde-more.md K130).
+    room: Pixels,
 }
 
 impl TickMarks {
     /// The marks at `values` on `side` of a slider at `value` in
     /// `min..=max`, `vertical` or not, `disabled` or not; `None` where the
-    /// range is empty or a length is not finite.
+    /// range is empty, a length is not finite or no mark is drawn (no value
+    /// in the range, or no colour stated), and the slider is then as large
+    /// as without marks.
     #[allow(
         clippy::too_many_arguments,
         reason = "each is one of the slider's own inputs"
@@ -546,12 +555,21 @@ impl TickMarks {
                 let colour = fill(&tick(state), "slider.tick.fill").ok()?;
                 Some(((v - min) / range, colour))
             })
-            .collect();
+            .collect::<Vec<_>>();
+        if marks.is_empty() {
+            return None;
+        }
         let margin = tick(at).margin;
         let (toward, away) = if vertical {
             (margin.left, margin.right)
         } else {
             (margin.top, margin.bottom)
+        };
+        let thumb = r.slider.thumb(WidgetState::NONE).margin;
+        let room = if vertical {
+            thumb.left + thumb.right
+        } else {
+            thumb.top + thumb.bottom
         };
         let length = length(r.slider.tick_length)?;
         let above_only = match r.slider.tick_length_above_only {
@@ -570,6 +588,7 @@ impl TickMarks {
             length,
             toward: super::length(toward)?,
             away: super::length(away)?,
+            room: super::length(room)?,
         })
     }
 
@@ -584,28 +603,31 @@ impl TickMarks {
         px((reach - f32::from(size) / 2.).max(0.))
     }
 
-    /// The space before and after the rail across a slider `size` across,
-    /// its rail `rail` thick, with these marks: the rail's middle at half
-    /// the size, or past the marks above it and their margins where they
-    /// reach further, and the slider [`growth`](Self::growth) larger on
-    /// each marked side. Above alone, the marks may be shorter
-    /// (`tick_length_above_only`) and the slider as large as with them
-    /// below: Breeze lays its groove nearer them (K130).
+    /// The space before and after a slider `size` across, its rail `rail`
+    /// thick, with these marks: counted from the thumb's room, `size` and
+    /// the thumb's margin ([`room`](Self::room)), the rail's middle at half
+    /// the room, or past the marks above it and their margins where they
+    /// reach further, and the room [`growth`](Self::growth) larger on each
+    /// marked side (KDE: 20, 23 with marks on one side, 26 on both, K130).
+    /// Above alone, the marks may be shorter (`tick_length_above_only`) and
+    /// the slider as large as with them below: Breeze lays its groove
+    /// nearer them (K130).
     fn padding(&self, size: Pixels, rail: Pixels) -> (Pixels, Pixels) {
-        let grow = self.growth(size, rail);
-        let total = f32::from(size)
+        let room = f32::from(size) + f32::from(self.room);
+        let grow = self.growth(px(room), rail);
+        let total = room
             + f32::from(grow)
                 * (f32::from(u8::from(self.above.is_some()))
                     + f32::from(u8::from(self.below.is_some())));
-        let half = f32::from(size) / 2.;
         let middle = match self.above {
             Some(above) => (f32::from(self.away)
                 + f32::from(above)
                 + f32::from(self.toward)
                 + f32::from(rail) / 2.)
-                .max(half),
-            None => half,
+                .max(room / 2.),
+            None => room / 2.,
         };
+        let half = f32::from(size) / 2.;
         let before = (middle - half).max(0.);
         let after = (total - middle - half).max(0.);
         (px(before), px(after))

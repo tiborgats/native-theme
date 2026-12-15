@@ -141,10 +141,27 @@ const PATH_MARGIN: f32 = 0.5 + 1.0 / 256.0;
 /// top, right, bottom.
 #[cfg(feature = "gpui-fast")]
 fn paths_in(cx: &mut VisualTestContext, colour: Hsla) -> Vec<[f32; 4]> {
+    paths_near(cx, colour, 0.0)
+}
+
+/// The painted paths in `colour`, each channel within `tolerance`, their
+/// outlines' device boxes as left, top, right, bottom.
+#[cfg(feature = "gpui-fast")]
+fn paths_near(cx: &mut VisualTestContext, colour: Hsla, tolerance: f32) -> Vec<[f32; 4]> {
+    let near = move |c: Hsla| {
+        [
+            c.h - colour.h,
+            c.s - colour.s,
+            c.l - colour.l,
+            c.a - colour.a,
+        ]
+        .iter()
+        .all(|d| d.abs() <= tolerance)
+    };
     cx.update(|window, _| {
         scene_read::scene_paths(window)
             .into_iter()
-            .filter(|(_, c)| *c == Some(colour))
+            .filter(|(_, c)| c.is_some_and(near))
             .map(|(b, _)| {
                 [
                     b.origin.x.0 + PATH_MARGIN,
@@ -298,6 +315,223 @@ fn under_the_pointer(
     }
 }
 
+/// A kde-breeze window drawing one check box unchecked (0), partly checked
+/// (1) or checked (2), as `state` holds.
+fn tri_window(cx: &mut TestAppContext, state: Rc<Cell<u8>>) -> &mut VisualTestContext {
+    window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let s = state.get();
+            Checkbox::new("t")
+                .label("Label")
+                .checked(s == 2)
+                .indeterminate(s == 1)
+                .into_any_element()
+        }),
+    )
+}
+
+/// Puts the check box of [`tri_window`] in `to` and draws the frame then,
+/// at once: the window is refreshed, as GPUI Fast draws a view again only
+/// when told.
+fn set_state(cx: &mut VisualTestContext, state: &Cell<u8>, to: u8) {
+    state.set(to);
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+}
+
+/// How many of the partial mark's squares are painted, in `colour`.
+fn squares(cx: &mut VisualTestContext, colour: Hsla) -> usize {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(colour))
+            .filter(|q| q.bounds.size.width.0 <= 2.0 * scale + 0.01)
+            .count()
+    })
+}
+
+/// K37, K52: from unchecked the partial mark's squares stand only at the
+/// end of the indicator's transition, none half-way, all three at its end
+/// and after.
+#[gpui::test]
+fn the_partial_mark_appears_at_the_end(cx: &mut TestAppContext) {
+    let r = breeze();
+    let colour = crate::hsla(r.checkbox.checkmark(WidgetState::INDETERMINATE).color);
+    let duration = r
+        .checkbox
+        .indicator(WidgetState::INDETERMINATE)
+        .transition
+        .map(|t| u64::from(t.duration_ms))
+        .expect("kde-breeze states the indicator's transition");
+    assert!(duration > 0);
+    let state = Rc::new(Cell::new(0));
+    let cx = tri_window(cx, state.clone());
+    after(cx, 200);
+    set_state(cx, &state, 1);
+    after(cx, duration / 2);
+    assert_eq!(squares(cx, colour), 0, "half-way: none");
+    after(cx, duration - duration / 2);
+    assert_eq!(squares(cx, colour), 3, "at the end: three");
+    after(cx, 200);
+    assert_eq!(squares(cx, colour), 3, "after: three");
+}
+
+/// Measured 2026-12-15 (`kde-measure/keys-and-marks`): between partly
+/// checked and checked the other mark stands whole in the first frame,
+/// neither drawn along nor faded in, as Breeze starts no animation between
+/// two states that are not off.
+#[gpui::test]
+fn between_partial_and_checked_the_mark_changes_at_once(cx: &mut TestAppContext) {
+    let r = breeze();
+    let mixed = crate::hsla(r.checkbox.checkmark(WidgetState::INDETERMINATE).color);
+    let state = Rc::new(Cell::new(1));
+    let cx = tri_window(cx, state.clone());
+    after(cx, 200);
+    assert_eq!(squares(cx, mixed), 3, "partly checked");
+    set_state(cx, &state, 2);
+    assert_eq!(squares(cx, mixed), 0, "checked: the squares gone at once");
+    #[cfg(feature = "gpui-fast")]
+    {
+        let check = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
+        let origin = bounds(cx, "native-checkbox-indicator").origin;
+        let (x0, y0) = (f32::from(origin.x), f32::from(origin.y));
+        let line = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]].map(|[x, y]| [x0 + x, y0 + y]);
+        let scale = cx.update(|window, _| window.scale_factor());
+        let want = stroked_box(&line, 2.0).map(|v| v * scale);
+        let got = paths_in(cx, check);
+        assert_eq!(got.len(), 1, "the whole check at full strength: {got:?}");
+        for (g, w) in got[0].iter().zip(want) {
+            assert!(
+                (g - w).abs() < 0.01,
+                "the whole line: {got:?} against {want:?}"
+            );
+        }
+    }
+    set_state(cx, &state, 1);
+    assert_eq!(squares(cx, mixed), 3, "partly checked again: at once");
+}
+
+/// Measured 2026-12-15 (`kde-measure/keys-and-marks`): unchecking, the
+/// mark is gone in the first frame, checked or partly checked, while the
+/// fill fades out over the indicator's transition; the line is the
+/// unchecked one at once on unchecking and the checked one only at the end
+/// on checking.
+#[gpui::test]
+fn unchecking_drops_the_mark_at_once_and_fades_the_fill(cx: &mut TestAppContext) {
+    let r = breeze();
+    let paint = |s: WidgetState| {
+        let part = r.checkbox.indicator(s);
+        (
+            crate::fill(&part, "fill").expect("a fill"),
+            crate::stroke_color(&part, "line").expect("a line"),
+        )
+    };
+    let (off_fill, off_line) = paint(WidgetState::NONE);
+    let (on_fill, on_line) = paint(WidgetState::CHECKED);
+    assert!(!same(off_fill, on_fill) && !same(off_line, on_line));
+    let duration = r
+        .checkbox
+        .indicator(WidgetState::NONE)
+        .transition
+        .map(|t| u64::from(t.duration_ms))
+        .expect("kde-breeze states the indicator's transition");
+    let mixed = crate::hsla(r.checkbox.checkmark(WidgetState::INDETERMINATE).color);
+    let state = Rc::new(Cell::new(2));
+    let cx = tri_window(cx, state.clone());
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    after(cx, 200);
+    let drawn = indicator_quad(cx);
+    assert!(same(drawn.border_color, on_line), "checked: {drawn:?}");
+
+    set_state(cx, &state, 0);
+    #[cfg(feature = "gpui-fast")]
+    {
+        let check = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
+        assert!(
+            paths_near(cx, check, 1.0).is_empty(),
+            "no check in the first frame"
+        );
+    }
+    let drawn = indicator_quad(cx);
+    assert!(
+        same(drawn.border_color, off_line),
+        "the line at once: {drawn:?}"
+    );
+    after(cx, duration / 2);
+    let drawn = indicator_quad(cx);
+    let fill = drawn.background.as_solid();
+    assert!(
+        fill.is_some_and(|c| !same(c, off_fill) && !same(c, on_fill)),
+        "half-way the fill between the two: {drawn:?}"
+    );
+    assert!(same(drawn.border_color, off_line), "the line: {drawn:?}");
+    after(cx, 200);
+    let drawn = indicator_quad(cx);
+    assert!(
+        drawn
+            .background
+            .as_solid()
+            .is_some_and(|c| same(c, off_fill))
+    );
+
+    set_state(cx, &state, 2);
+    after(cx, duration / 2);
+    let drawn = indicator_quad(cx);
+    assert!(
+        same(drawn.border_color, off_line),
+        "checking: the line still the unchecked one half-way: {drawn:?}"
+    );
+    after(cx, 200);
+    let drawn = indicator_quad(cx);
+    assert!(same(drawn.border_color, on_line), "at the end: {drawn:?}");
+
+    set_state(cx, &state, 1);
+    after(cx, 200);
+    assert_eq!(squares(cx, mixed), 3, "partly checked");
+    set_state(cx, &state, 0);
+    assert_eq!(squares(cx, mixed), 0, "the squares gone in the first frame");
+}
+
+/// A theme switch snaps: the frame right after kde-breeze dark is installed
+/// over light draws the check box's and the radio's box in dark's colours,
+/// not on their way there over the box's `transition`, as Breeze repaints a
+/// colour scheme change at once and animates only a widget's own change of
+/// state.
+#[gpui::test]
+fn a_theme_switch_draws_the_new_colours_at_once(cx: &mut TestAppContext) {
+    let dark = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let controls: [(Control, native_theme::PartStyle); 2] = [
+        (checkbox, dark.checkbox.indicator(WidgetState::NONE)),
+        (radio, dark.radio.indicator(WidgetState::NONE)),
+    ];
+    for (control, indicator) in controls {
+        assert!(
+            indicator.transition.is_some_and(|t| t.duration_ms > 0),
+            "the box states a fade to switch past"
+        );
+        let fill = crate::fill(&indicator, "fill").expect("a fill");
+        let line = crate::stroke_color(&indicator, "line").expect("a line");
+        let cx = toggle_window(cx, Rc::new(Cell::new(false)), control);
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        after(cx, 150);
+        let applied = cx.update(|_, cx| crate::apply(&dark, cx));
+        assert_eq!(applied, Ok(()), "dark maps");
+        redraw(cx);
+        let drawn = indicator_quad(cx);
+        assert!(
+            drawn.background.as_solid().is_some_and(|c| same(c, fill)),
+            "the fill right after the switch: {drawn:?}"
+        );
+        assert!(
+            same(drawn.border_color, line),
+            "the line right after the switch: {drawn:?}"
+        );
+    }
+}
+
 /// Whether two colours are one at 8 bits a channel.
 fn same(a: Hsla, b: Hsla) -> bool {
     let bits = |c: Hsla| {
@@ -308,7 +542,9 @@ fn same(a: Hsla, b: Hsla) -> bool {
 }
 
 /// K52, K53, K54: 50 ms after a click, half of the check mark's line is
-/// drawn (GPUI Fast, which hands paths out), the radio's dot is half its 6
+/// drawn, at half its strength, as Breeze fades the mark in while drawing
+/// it (measured 2026-12-15, `kde-measure/keys-and-marks`; GPUI Fast, which
+/// hands paths out), the radio's dot is half its 6
 /// px, and 45 ms after it the switch's handle has gone half its way (90 ms,
 /// quad in and out: half at half the time).
 #[gpui::test]
@@ -330,8 +566,12 @@ fn the_mark_dot_and_handle_at_half_their_time(cx: &mut TestAppContext) {
         let half = crate::widgets::mark::lines_drawn(vec![line.to_vec()], 0.5);
         let scale = boxed.update(|window, _| window.scale_factor());
         let want = stroked_box(&half[0], 2.0).map(|v| v * scale);
-        let got = paths_in(boxed, colour);
-        assert_eq!(got.len(), 1, "one line drawn: {got:?}");
+        assert!(
+            paths_in(boxed, colour).is_empty(),
+            "not yet at full strength"
+        );
+        let got = paths_near(boxed, colour.opacity(0.5), 0.01);
+        assert_eq!(got.len(), 1, "one line drawn, half faded in: {got:?}");
         for (g, w) in got[0].iter().zip(want) {
             assert!(
                 (g - w).abs() < 0.05,
@@ -351,16 +591,42 @@ fn the_mark_dot_and_handle_at_half_their_time(cx: &mut TestAppContext) {
     });
     redraw(dot_cx);
     after(dot_cx, 50);
-    let sizes: Vec<f32> = dot_cx.update(|window, _| {
-        scene_quads(window)
-            .into_iter()
-            .filter(|q| q.background.as_solid() == Some(dot))
-            .map(|q| q.bounds.size.width.0 / window.scale_factor())
-            .collect()
-    });
+    // The dot's size and its alpha against the stated one: it shrinks and
+    // fades together, both ways (measured 2026-12-15,
+    // `kde-measure/keys-and-marks`).
+    let dots = |cx: &mut VisualTestContext| -> Vec<(f32, f32)> {
+        cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter_map(|q| {
+                    let c = q.background.as_solid()?;
+                    let hue = (c.h - dot.h).abs() < 0.01
+                        && (c.s - dot.s).abs() < 0.01
+                        && (c.l - dot.l).abs() < 0.01;
+                    let small = q.bounds.size.width.0 <= 6.0 * window.scale_factor() + 0.01;
+                    (hue && small && c.a > 0.0)
+                        .then(|| (q.bounds.size.width.0 / window.scale_factor(), c.a / dot.a))
+                })
+                .collect()
+        })
+    };
+    let half = |sizes: &[(f32, f32)]| {
+        sizes.len() == 1
+            && sizes
+                .iter()
+                .all(|(size, alpha)| (size - 3.0).abs() < 0.01 && (alpha - 0.5).abs() < 0.01)
+    };
+    let sizes = dots(dot_cx);
+    assert!(half(&sizes), "half the dot at half its strength: {sizes:?}");
+    after(dot_cx, 200);
+    on.set(false);
+    dot_cx.update(|window, _| window.refresh());
+    redraw(dot_cx);
+    after(dot_cx, 50);
+    let sizes = dots(dot_cx);
     assert!(
-        sizes.len() == 1 && (sizes[0] - 3.0).abs() < 0.01,
-        "half the dot: {sizes:?}"
+        half(&sizes),
+        "going: half the dot at half its strength: {sizes:?}"
     );
 
     let on = Rc::new(Cell::new(false));
