@@ -350,12 +350,15 @@ pub(crate) fn base_style_from(
     }
     color(&mut v.window_fill, src.menu_fill); // base owner of window_fill (§5.9)
     // egui paints the scroll-bar groove from `extreme_bg_color`, at the three
-    // `*_background_opacity` when floating and at 1 when solid
-    // (`egui/src/containers/scroll_area.rs:1485-1511`). An overlay bar whose stated track is fully
-    // transparent has no groove: its opacities are written 0 below, and the slot serves its other
-    // readers, `Frame::canvas` (`egui/src/containers/frame.rs:231`) and a role-less `ProgressBar`
-    // (`egui/src/widgets/progress_bar.rs:140`), with egui's own meaning of it, "e.g. TextEdit
-    // background" (`egui/src/style.rs:1513`). A solid bar keeps its stated track there.
+    // `*_background_opacity` when floating and at 1 when solid (egui 0.38.0 `style/scroll.rs`
+    // `ScrollStyle`: `dormant_background_opacity`, `active_background_opacity`,
+    // `interact_background_opacity`; `containers/scroll_area.rs`, the bar's `background_opacity`
+    // block). An overlay bar whose stated track is fully transparent has no groove: its opacities
+    // are written 0 below, and the slot serves its other readers, `Frame::canvas`
+    // (`containers/frame.rs`) and a role-less `ProgressBar` (`widgets/progress_bar.rs`,
+    // `ProgressBar::ui`), with egui's own meaning of it, "e.g. TextEdit background"
+    // (`style/visuals.rs`, `Visuals::light` and `Visuals::dark`). A solid bar keeps its stated
+    // track there.
     let no_groove = src.overlay_scrollbar && src.track.is_some_and(|c| c.a == 0);
     color(
         &mut v.extreme_bg_color,
@@ -943,10 +946,11 @@ mod tests {
     }
 
     /// egui paints the scroll-bar groove from `extreme_bg_color`, at the three
-    /// `*_background_opacity` when floating and at 1 when solid
-    /// (`egui/src/containers/scroll_area.rs:1485-1511`). An overlay bar whose stated track is
-    /// fully transparent has no groove: the opacities are 0 and the slot takes the input
-    /// background, egui's own meaning of it (`egui/src/style.rs:1513`). A solid bar's
+    /// `*_background_opacity` when floating and at 1 when solid (egui 0.38.0 `style/scroll.rs`
+    /// `ScrollStyle`; `containers/scroll_area.rs`, the bar's `background_opacity` block). An
+    /// overlay bar whose stated track is fully transparent has no groove: the opacities are 0 and
+    /// the slot takes the input background, egui's own meaning of it ("e.g. TextEdit background",
+    /// `style/visuals.rs`, `Visuals::light` and `Visuals::dark`). A solid bar's
     /// transparent track (windows-11, kde-breeze) and an opaque one (material-3) stay in the slot.
     #[test]
     fn a_clear_overlay_track_leaves_the_slot_to_the_input_background() -> TestResult {

@@ -378,7 +378,9 @@ fn pick<T: PartialEq>(
 
 /// A stroke's colour as egui is handed it over `fill`: as stated where it is opaque or lies
 /// outside the edge; else composited over `fill` (inside) or over `fill` at half its alpha
-/// (centred on the edge), as the connector's `Line::over` hands egui a part's stroke.
+/// (centred on the edge), as the connector's `Line::over` hands egui a part's stroke, by the
+/// specification's clause for a toolkit that paints the background under the whole border
+/// (`docs/archive/v0.8.0-spec.md` §2, stroke alignment, "Contract for connectors").
 fn laid_over(colour: egui::Color32, align: StrokeAlign, fill: egui::Color32) -> egui::Color32 {
     if colour.a() == u8::MAX {
         return colour;

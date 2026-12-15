@@ -356,8 +356,9 @@ pub(crate) const TOOL_REST_NOTE: (&str, &str) = (
 /// `:1117`, `border_color`'s), and filled and bordered hovered and pressed
 /// as its role states. It keeps its full frame, and so its size, in every state, as
 /// `Button::frame_when_inactive(false)` does since egui 0.37, which hides a resting
-/// button's fill and stroke and keeps its margin (egui 0.37.0 `src/widgets/button.rs:191-205`,
-/// `src/theme/default_style.rs:77-84`). Each button drawn in
+/// button's fill and stroke and keeps its margin (egui 0.38.0 `widgets/button.rs`,
+/// `Button::frame_when_inactive`; `theme/default_style.rs`, `StyleProvider<ButtonStyle>`, the
+/// frame of `Button::CLASS_HIDE_FRAME_WHEN_INACTIVE` at rest made invisible). Each button drawn in
 /// it is noted with `Registry::ghost_last` where it is recorded.
 pub(crate) fn ghost(ui: &mut egui::Ui) {
     let rest = &mut ui.style_mut().visuals.widgets.inactive;
@@ -2092,9 +2093,9 @@ pub(crate) fn remember_state<S: ResponseState>(
 /// `PRESSED`, else hovered `HOVER`, else at rest, where the theme states it; checked
 /// (`checked`), the theme's answer for that state with `CHECKED` (`(<state> | CHECKED)`).
 /// egui has no treatment of `CHECKED` for a button's image: a selected button changes only its
-/// fills and text stroke (egui-0.37.0 `src/theme/default_style.rs`), and it draws the image as
-/// it is loaded (`Button::image_tint_follows_text_color` is off by default,
-/// `src/widgets/button.rs`), so the icon takes the plain query's answer wherever it is stated,
+/// fills and text stroke (egui 0.38.0 `theme/default_style.rs`, `StyleProvider<ButtonStyle>`,
+/// its `Button::CLASS_SELECTED` arm), and it draws the image as it is loaded
+/// (`Button::image_tint_follows_text_color` is off by default, `widgets/button.rs`), so the icon takes the plain query's answer wherever it is stated,
 /// a colour stated at rest holding in every state no rule states one for (0.8.0 spec §10, rule 0).
 /// `None` where it states none, or none is installed, and the icon keeps the colour it is
 /// loaded in. Never the label's: no rule makes the icon take it.
@@ -2172,9 +2173,9 @@ pub(crate) fn loaded_in<T>(
 /// scope over `ui` ([`tool_button`]), padded by the scope's own `button_padding.y`: the icon
 /// and, above and below it, the padding as egui frames a button, its inner margin whole points,
 /// the padding rounded less the resting border's width rounded
-/// (`Margin::from`, `epaint-0.37.0/src/margin.rs:108-120`;
-/// `Frame::apply_stroke_and_expansion_without_layout_shift`,
-/// `egui-0.37.0/src/containers/frame.rs:313-323`), and the border's own width outside it
+/// (`Margin::from`, epaint 0.38.0 `margin.rs`, `impl From<Vec2> for Margin`;
+/// `Frame::apply_stroke_and_expansion_without_layout_shift`, egui 0.38.0
+/// `containers/frame.rs`), and the border's own width outside it
 /// (`Frame::total_margin`). Without an installed atlas, the scope is `ui`'s own style.
 pub(crate) fn tool_button_height(ui: &egui::Ui, size: f32) -> f32 {
     let mut style = (**ui.style()).clone();
@@ -2287,7 +2288,8 @@ pub(crate) struct TabLook {
 impl TabLook {
     /// The look the installed 0.8.0 theme `r` states, each unstated part egui's own (0.8.0 spec §10
     /// rule 0): at least `tab.tab(NONE).min_size[0]` wide, else no least width, as egui's
-    /// `Button` has none (egui-0.37.0 `src/widgets/button.rs:67`); the tabs the scope's
+    /// `Button` has none (egui 0.38.0 `widgets/button.rs`, `Button::new`'s `min_size`, and
+    /// `theme/default_style.rs`, `StyleProvider<ButtonStyle>`, a least width of 0); the tabs the scope's
     /// `item_spacing.x` apart, `tab.item_gap` where stated, else the layout's own; the line of
     /// [`indicator_line`]; the flares of [`outward_radius`], which [`tab_bar`] paints in
     /// the scope's selected tab's fill and outline, the ones the connector writes from
@@ -2374,8 +2376,8 @@ pub(crate) fn outward_radius(r: &native_theme::ResolvedTheme) -> Option<f32> {
 /// The selected tab's outward corners, about its outer bounds `tab`, painted with `painter`
 /// after every tab of the row, so over a neighbour's fill, and within the row's clip; `fill` and
 /// `outline` the selected tab's, the tab scope's `Visuals::selection.bg_fill` and resting
-/// `bg_stroke`, as egui draws a selected button (egui-0.37.0
-/// `src/theme/default_style.rs:41-52`), `bottom_line` whether its line ([`TabLook::line`])
+/// `bg_stroke`, as egui draws a selected button (egui 0.38.0 `theme/default_style.rs`,
+/// `StyleProvider<ButtonStyle>`, its `Button::CLASS_SELECTED` arm), `bottom_line` whether its line ([`TabLook::line`])
 /// lies along its bottom edge. With `r` the radius and `w` the outline's width: first a strip
 /// in `fill` over the
 /// tab's bottom edge between its side edges, `[x0 + w, x1 - w] x [y1 - w, y1]`, since egui's
@@ -2659,9 +2661,10 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             // An unselected tab's outline in no pen, each state's at its own
                             // width: egui's frame takes each state's width out of its inner
                             // margin (`Frame::apply_stroke_and_expansion_without_layout_shift`,
-                            // egui-0.37.0 `src/containers/frame.rs:313-323`, called by
-                            // `src/theme/default_style.rs:69-72`), which `Button::stroke` does not
-                            // put back (`src/widgets/button.rs:354-356`), so one pen for every
+                            // egui 0.38.0 `containers/frame.rs`, called by
+                            // `theme/default_style.rs`, `StyleProvider<ButtonStyle>`), which
+                            // `Button::stroke` does not put back (`widgets/button.rs`,
+                            // `Button::atom_ui`, `Frame::stroke` alone), so one pen for every
                             // state would size the tab by the state's width.
                             let kept = ui.visuals().widgets.clone();
                             let w = &mut ui.visuals_mut().widgets;

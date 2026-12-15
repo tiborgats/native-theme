@@ -40,7 +40,9 @@ impl Line {
     /// The colour egui is handed for this stroke on a box it paints `fill` under: as stated
     /// where it is opaque, lies `Outside`, or lies over no fill (`None`, or a fill stated as
     /// none, which is transparent); else composited over `fill` (`Inside`) or over `fill` at
-    /// half its alpha (`Center`).
+    /// half its alpha (`Center`), as the specification asks of a toolkit that paints the
+    /// background under the whole border (`docs/archive/v0.8.0-spec.md` §2, stroke alignment,
+    /// "Contract for connectors").
     pub(crate) fn over(self, fill: Option<Color32>) -> Color32 {
         let Some(fill) = fill else {
             return self.color;
