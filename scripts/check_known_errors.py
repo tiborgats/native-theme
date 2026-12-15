@@ -36,8 +36,11 @@ Every open entry of `docs/todo.md` starts with its class: `[error X.Y.Z]` and
 first, of release X.Y.Z), `[toolkit]` (the toolkit's doing, after a trial
 that is written down), `[unknown]` (what no run could give) or `[wish]`. An
 entry made from a row of the sorted fact files names it after its class:
-`(backlog 604)`, `(limits L59)`, `(exceptions 182)` (the row's first column;
-for limits.md, `L` and the row's line in the file).
+`(backlog 604)`, `(limits L59)`, `(exceptions 182)` (the row's first column:
+for limits.md its id, the row's line in the file at `04b7a6339`, the commit
+that added the specification). A closed entry keeps the tags it had, so in
+`docs/archive/todo_closed.md` the row is read after any leading tags
+(`[1.0] (backlog 255)`).
 
 Rows
 ----
@@ -50,7 +53,7 @@ the rationale's §1.3: "the values' rows follow their file (kde.md 0.8.3;
 gnome.md, windows.md and macos.md 0.8.4; ios.md and material.md 0.8.5)";
 kde-more.md is KDE's (the specification's §1).
 
-`docs/value-findings.toml` holds `[[finding]]` tables, one per final value:
+`docs/value-findings.toml` holds `[[entry]]` tables, one per final value:
 `row`, `release`, then either `test` (the name of the test that holds it) or
 all of `preset`, `scheme`, `at`, `value` and `source`; `context` where it is
 not the usual one. `[[not_taken]]` tables hold `row` and `reason`. A `row`
@@ -68,18 +71,25 @@ version`, or `--version`), also fails where:
 
 - an `[error]` or a `[measure]` of V or an earlier release is open;
 - a value row of a preset of V or an earlier release needs an entry and has
-  neither a `[[finding]]` nor a `[[not_taken]]`;
+  neither an `[[entry]]` nor a `[[not_taken]]`;
 - an entry of `docs/todo.md` at the last release is gone from it and has no
   line in `docs/archive/todo_closed.md` (an entry is known by its first
   twelve words after its class and its row; one whose words changed counts
   as the same where its text is three quarters the same);
+- a row of the sorted fact files of class E, M, U or V (the classes the
+  sorting gave an entry) has no open entry and no closed line that names it,
+  whatever its release, so an entry added since the last release cannot go
+  either. Not counted: a row of limits.md whose `already in` names another
+  row (its entry is that row's), and a V row of exceptions.md (it names the
+  value row of a fact file that ends it, which the list above holds);
 - the CHANGELOG entry `## [V]` of a release that corrects presets does not
   state, as "N values … no platform source", the number of values its
   presets' builders cite as `no platform source` (each key of such a
   citation, scripts/check_preset_citations.py's reading).
 
 It prints, to be shown with the request to release: every entry that since
-the last release became `[toolkit]`, `[unknown]` or `[wish]`; every entry
+the last release became `[toolkit]`, `[unknown]` or `[wish]` (also one
+whose words changed, known as above); every entry
 closed since then as *no longer true* (its closing text says so); every
 entry whose release is later than it was at the last release or than the
 first sorting gave its row (the earliest release of its row); and how many
@@ -89,8 +99,10 @@ with each closed one whose exception stands.
 
 from __future__ import annotations
 
+import contextlib
 import difflib
 import importlib.util
+import io
 import re
 import subprocess
 import sys
@@ -144,7 +156,13 @@ HEADING = re.compile(r"^(#{2,6})\s+(.*)$")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
 KEY_WORDS = 12
 SAME_TEXT = 0.75
-STATED_COUNT = re.compile(r"\b(\d+) values?\b[^.\n]*?no platform source")
+# "N values … no platform source" in one sentence: the number nearest the
+# words (no other "N values" between them); a dot ends the sentence only
+# before a space, so a version's dots do not.
+STATED_COUNT = re.compile(r"\b(\d+) values?\b(?:(?!\b\d+ values?\b|\.\s)[^\n])*?no platform source")
+LIMIT_ID = re.compile(r"^L\d+$")
+# The classes of the sorted rows that the sorting gave an entry.
+SORTED_CLASSES = ("E", "M", "U", "V")
 
 
 class InputError(Exception):
@@ -174,6 +192,8 @@ class Row:
     preset: tuple[str, ...] = ()
     section: str = ""
     first_key: str = ""
+    # A sorted row whose entry is another row's (see "What fails").
+    elsewhere: bool = False
 
     def earliest(self) -> str | None:
         return min(self.releases, key=version_tuple) if self.releases else None
@@ -245,23 +265,34 @@ def parse_facts(files: dict[str, str]) -> dict[str, Row]:
             where = f"{name}:{number}"
             if name == "backlog.md" and header[:2] == ["line", "entry"]:
                 row_name = f"backlog {clean(cells[0])}"
-            elif name == "limits.md" and header[0] == "file, heading":
-                row_name = f"limits L{number}"
+            elif name == "limits.md" and header[:2] == ["id", "file, heading"]:
+                if not LIMIT_ID.match(clean(cells[0])):
+                    raise InputError(f"{where}: id `{clean(cells[0])}` is not L and a number")
+                row_name = f"limits {clean(cells[0])}"
             elif name == "exceptions.md" and header[0] == "line" and header[1] in ("widget", "keys (first, count)"):
                 row_name = f"exceptions {clean(cells[0])}"
             else:
                 continue
             if len(cells) != len(header) or "class" not in header or "release" not in header:
                 raise InputError(f"{where}: a row of {len(cells)} cells, or no class or release column")
+            if name == "limits.md" and "already in" not in header:
+                raise InputError(f"{where}: no `already in` column")
             cls = clean(cells[header.index("class")])
-            releases = parse_releases(cells[header.index("release")], where) if cls in "EMU" else ()
+            releases = parse_releases(cells[header.index("release")], where) if cls in SORTED_CLASSES else ()
             first = ""
             if header[1] == "keys (first, count)":
                 m = re.match(r"`([^`]+)`", cells[1])
                 first = m.group(1) if m else ""
             elif header[1] == "widget":
                 first = clean(cells[1])
-            add(Row(row_name, name, cls=cls, releases=releases, section=section, first_key=first), where)
+            if name == "limits.md":
+                elsewhere = clean(cells[header.index("already in")]) not in ("NEW", "-", "")
+            else:
+                elsewhere = name == "exceptions.md" and cls == "V"
+            add(
+                Row(row_name, name, cls=cls, releases=releases, section=section, first_key=first, elsewhere=elsewhere),
+                where,
+            )
     return rows
 
 
@@ -323,10 +354,9 @@ def parse_entries(text: str, start: re.Pattern = OPEN) -> list[Entry]:
         if c:
             entry.cls = c.group("kind") or c.group("plain")
             entry.release = c.group("release")
-            rest = after[c.end() :].lstrip(" ")
-            mk = MARKER.match(rest)
-            if mk:
-                entry.marker = mk.group("row")
+        mk = MARKER.match(LEADING_TAGS.sub("", after, count=1))
+        if mk:
+            entry.marker = mk.group("row")
         entry.body = body_of(after)
         entry.key = key_of(entry.body)
         out.append(entry)
@@ -371,10 +401,10 @@ def parse_findings(text: str | None, rows: dict[str, Row]) -> Findings:
         return out
     presets = set(BUILDER_OF)
     for key in data:
-        if key not in ("finding", "not_taken"):
-            out.errors.append(f"{FINDINGS}: `{key}` is neither [[finding]] nor [[not_taken]]")
-    for i, f in enumerate(data.get("finding", []) if isinstance(data.get("finding", []), list) else [None], 1):
-        where = f"{FINDINGS}: [[finding]] {i}"
+        if key not in ("entry", "not_taken"):
+            out.errors.append(f"{FINDINGS}: `{key}` is neither [[entry]] nor [[not_taken]]")
+    for i, f in enumerate(data.get("entry", []) if isinstance(data.get("entry", []), list) else [None], 1):
+        where = f"{FINDINGS}: [[entry]] {i}"
         if not isinstance(f, dict):
             out.errors.append(f"{where}: not a table")
             continue
@@ -544,10 +574,10 @@ def numbers(inputs: Inputs) -> list[str]:
     f = inputs.findings
     if f.exists:
         out.append(
-            f"{FINDINGS}: {f.findings} [[finding]] ({f.by_test} held by a test), {len(f.not_taken)} [[not_taken]]"
+            f"{FINDINGS}: {f.findings} [[entry]] ({f.by_test} held by a test), {len(f.not_taken)} [[not_taken]]"
         )
     else:
-        out.append(f"{FINDINGS}: does not exist: no entries (0 [[finding]], 0 [[not_taken]])")
+        out.append(f"{FINDINGS}: does not exist: no entries (0 [[entry]], 0 [[not_taken]])")
     need = Counter(
         r.release for r in inputs.rows.values() if r.needs and r.name not in f.rows and r.name not in f.not_taken
     )
@@ -559,12 +589,15 @@ def numbers(inputs: Inputs) -> list[str]:
     return out
 
 
-def same_entry(gone: Entry, candidates: list[Entry]) -> bool:
-    text = gone.body[:400]
+def same_entry(entry: Entry, candidates: list[Entry]) -> Entry | None:
+    """The first of `candidates` whose text is three quarters `entry`'s."""
+    text = entry.body[:400]
     for c in candidates:
-        if difflib.SequenceMatcher(None, text, c.body[:400]).ratio() >= SAME_TEXT:
-            return True
-    return False
+        m = difflib.SequenceMatcher(None, text, c.body[:400], autojunk=False)
+        # The quick ratios bound ratio() from above: they only skip work.
+        if m.real_quick_ratio() >= SAME_TEXT and m.quick_ratio() >= SAME_TEXT and m.ratio() >= SAME_TEXT:
+            return c
+    return None
 
 
 def stated_changelog_count(changelog: str, version: str) -> tuple[bool, int | None]:
@@ -612,11 +645,18 @@ def release_check(
     for e in old_entries:
         if e.key in now or e.key in closed_keys:
             continue
-        if same_entry(e, inputs.entries) or same_entry(e, inputs.closed):
+        if same_entry(e, inputs.entries) is not None or same_entry(e, inputs.closed) is not None:
             continue
         r.failures.append(
             f"gone since {tag} with no line in {CLOSED}: ({e.heading}) {e.key} …"
         )
+    # Rows of the sorted fact files with neither an open entry nor a closed line.
+    named = {e.marker for e in inputs.entries + inputs.closed if e.marker}
+    for row in inputs.rows.values():
+        if row.cls in SORTED_CLASSES and not row.elsewhere and row.name not in named:
+            r.failures.append(
+                f"sorted row {row.name} (class {row.cls}, {row.file}) has no open entry and no line in {CLOSED}"
+            )
     # The CHANGELOG's count of values without a platform source.
     presets = sorted({p for row in inputs.rows.values() if row.release == version for p in row.preset})
     if presets:
@@ -645,8 +685,9 @@ def release_check(
     old_by_key = {e.key: e for e in old_entries}
     for e in inputs.entries:
         old = old_by_key.get(e.key)
-        if e.cls in ("toolkit", "unknown", "wish") and (old is None or old.cls != e.cls):
-            if old is not None:
+        if e.cls in ("toolkit", "unknown", "wish"):
+            was = old if old is not None else same_entry(e, old_entries)  # also one reworded since
+            if was is not None and was.cls != e.cls:
                 r.notes.append(f"became [{e.cls}] since {tag}: {TODO}:{e.line} ({e.heading}) {e.key} …")
         if e.release and old is not None and old.release and version_tuple(e.release) > version_tuple(old.release):
             r.notes.append(
@@ -747,6 +788,7 @@ def run(repo: Repo, version: str | None, form_only: bool, count_values) -> int:
         "open [error]/[measure] entries" if f.startswith("open [")
         else "value rows without an entry" if f.startswith("no entry for")
         else "entries gone without a closing line" if f.startswith("gone since")
+        else "sorted rows without an entry" if f.startswith("sorted row")
         else "the CHANGELOG's count" for f in report.failures
     )
     if report.failures or errors:
@@ -778,17 +820,21 @@ SELF_BACKLOG = """# b
 | 10 | One | E | w | c | S | h | 0.8.3+0.8.4 |
 | 20 | Two | F | w | c | - | h | - |
 | 30 | Three | M | w | c | S | h | 0.8.4 |
+| 40 | Four | E | w | c | S | h | 0.8.4 |
 """
 SELF_LIMITS = """# l
-| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
-|---|---|---|---|---|---|---|---|---|
-| f | lim | E | w | c | S | NEW | h | 0.8.3? |
+| id | file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|---|
+| L4 | f | lim | E | w | c | S | NEW | h | 0.8.3? |
+| L7 | f | lim2 | E | w | c | S | backlog.md 10 | h | 0.8.3 |
+| L9 | f | lim3 | V | - | c | - | kde.md D1 | h | - |
 """
 SELF_EXCEPTIONS = """# e
 ## The groups
 | line | keys (first, count) | class | what | size | checked how | release |
 |---|---|---|---|---|---|---|
-| 148 | `kde-breeze:a.b` and 1 more | E | w | S | h | 0.8.4 |
+| 148 | `kde-breeze:a.b` and 1 more | E | w | S | h | 0.8.3 |
+| 160 | `kde-breeze:c.d` | V | kde.md D1: w | - | h | - |
 ## [gpui] (1 entries)
 | line | widget | class | what | size | checked how | release |
 |---|---|---|---|---|---|---|
@@ -810,7 +856,7 @@ SELF_TODO = """# t
 - [ ] [wish] (backlog 20) Beta one two three four five six seven eight nine ten eleven twelve.
       more text
 - [ ] [measure 0.8.5] (backlog 30) Gamma one two three four five six seven eight nine ten eleven twelve.
-- [ ] [error 0.8.4] (exceptions 148) An exception's entry.
+- [ ] [error 0.8.3] (exceptions 148) An exception's entry.
 - [ ] [error 0.8.4] (limits L4) A limit's entry.
 - [ ] [wish] Zeta had its opening words reworded a little later, the rest of it staying as it was before.
 """
@@ -820,6 +866,8 @@ SELF_CLOSED = """# c
 - [x] [1.0] Delta is an entry that will be closed in the archive with words.
   *Closed 2026-12-15, no longer true:* the code.
 - [x] [error 0.8.4] (exceptions 30) Thing's entry.
+  *Closed 2026-12-15 in abc1234:* fixed.
+- [x] [1.0] (backlog 40) Four's entry, closed before the classes, under its old tag.
   *Closed 2026-12-15 in abc1234:* fixed.
 """
 SELF_EXC_TOML = """[gpui]
@@ -848,6 +896,37 @@ def self_inputs(todo: str, closed: str, findings: str | None) -> Inputs:
     )
 
 
+class SelfRepo(Repo):
+    """A repository of the self-test's texts: the release v0.8.1, whose
+    `docs/todo.md` is the self-test's, and a `docs/todo.md` given."""
+
+    FILES = {
+        **{f"docs/x/{name}": SELF_FACTS_EMPTY for name in FILES},
+        "docs/x/kde.md": SELF_FACTS_VALUE,
+        "docs/x/backlog.md": SELF_BACKLOG,
+        "docs/x/limits.md": SELF_LIMITS,
+        "docs/x/exceptions.md": SELF_EXCEPTIONS,
+        CLOSED: SELF_CLOSED,
+        EXCEPTIONS: SELF_EXC_TOML,
+    }
+
+    def __init__(self, todo: str):
+        super().__init__(Path("."))
+        self.files = {**self.FILES, TODO: todo}
+
+    def read(self, path: str) -> str | None:
+        return self.files.get(path)
+
+    def fact_dirs(self) -> list[str]:
+        return ["docs/x"]
+
+    def tags(self) -> list[str]:
+        return ["v0.8.1"]
+
+    def show(self, tag: str, path: str) -> str | None:
+        return {TODO: SELF_TODO, CLOSED: SELF_CLOSED}.get(path) if tag == "v0.8.1" else None
+
+
 def self_test() -> int:
     failures: list[str] = []
 
@@ -861,11 +940,17 @@ def self_test() -> int:
     expect("value rows that need an entry", sorted(r.name for r in rows.values() if r.needs), ["KDE D1", "KDE D3", "KDE D4"])
     expect("a row's earliest release", rows["backlog 10"].earliest(), "0.8.3")
     expect("a limit's name and release", rows["limits L4"].releases, ("0.8.3",))
+    expect(
+        "sorted rows whose entry is another row's",
+        sorted(r.name for r in rows.values() if r.elsewhere),
+        ["exceptions 160", "limits L7", "limits L9"],
+    )
     expect("an exception's key", exception_key(rows["exceptions 30"]), "gpui Thing")
     for label, bad in (
         ("a missing fact file", {k: v for k, v in files.items() if k != "gnome.md"}),
         ("a release that is no version", {**files, "backlog.md": SELF_BACKLOG.replace("0.8.4 |", "soon |")}),
         ("a row twice", {**files, "kde-more.md": SELF_FACTS_VALUE}),
+        ("a limit without its id", {**files, "limits.md": SELF_LIMITS.replace("| L4 |", "| 4 |")}),
     ):
         try:
             parse_facts(bad)
@@ -877,29 +962,31 @@ def self_test() -> int:
     expect("classes", [(e.cls, e.release, e.marker) for e in entries][:3],
            [("error", "0.8.3", "backlog 10"), ("wish", None, "backlog 20"), ("measure", "0.8.5", "backlog 30")])
     expect("a key skips class and row", entries[0].key, "Alpha one two three four five six seven eight nine ten eleven")
+    expect("a closed entry's row after an old tag", parse_entries(SELF_CLOSED, DONE)[2].marker, "backlog 40")
     expect("a block holds its lines", entries[1].text.count("\n"), 1)
 
     inputs = self_inputs(SELF_TODO, SELF_CLOSED, None)
     expect("form of a good todo", form(inputs), [])
-    expect("no findings file", numbers(inputs)[1], f"{FINDINGS}: does not exist: no entries (0 [[finding]], 0 [[not_taken]])")
+    expect("no findings file", numbers(inputs)[1], f"{FINDINGS}: does not exist: no entries (0 [[entry]], 0 [[not_taken]])")
     bad_todo = SELF_TODO + "- [ ] [1.0] Old tag.\n- [ ] No tag.\n- [ ] [error 0.8] Short.\n- [ ] [wish] (backlog 99) No such row.\n"
     expect("form errors", len(form(self_inputs(bad_todo, SELF_CLOSED, None))), 4)
     for label, text in (
-        ("findings not TOML", "[[finding]\n"),
+        ("findings not TOML", "[[entry]\n"),
         ("an unknown table", "[[other]]\nrow = \"KDE D1\"\n"),
-        ("a finding without its value", "[[finding]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde-breeze\"\n"),
-        ("a finding of no row", "[[finding]]\nrow = \"KDE D9\"\nrelease = \"0.8.3\"\ntest = \"t\"\n"),
-        ("a finding of no preset", "[[finding]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde\"\nscheme = \"light\"\nat = \"a\"\nvalue = 1\nsource = \"s\"\n"),
-        ("a bad release", "[[finding]]\nrow = \"KDE D1\"\nrelease = \"0.8\"\ntest = \"t\"\n"),
+        ("a [[finding]] table", "[[finding]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\ntest = \"t\"\n"),
+        ("an entry without its value", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde-breeze\"\n"),
+        ("an entry of no row", "[[entry]]\nrow = \"KDE D9\"\nrelease = \"0.8.3\"\ntest = \"t\"\n"),
+        ("an entry of no preset", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde\"\nscheme = \"light\"\nat = \"a\"\nvalue = 1\nsource = \"s\"\n"),
+        ("a bad release", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8\"\ntest = \"t\"\n"),
         ("a not_taken without a reason", "[[not_taken]]\nrow = \"KDE D1\"\n"),
-        ("an unknown key", "[[finding]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\ntest = \"t\"\nnote = \"n\"\n"),
+        ("an unknown key", "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\ntest = \"t\"\nnote = \"n\"\n"),
     ):
         if not parse_findings(text, rows).errors:
             failures.append(f"{label}: accepted")
     good = (
-        "[[finding]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde-breeze\"\nscheme = \"light\"\n"
+        "[[entry]]\nrow = \"KDE D1\"\nrelease = \"0.8.3\"\npreset = \"kde-breeze\"\nscheme = \"light\"\n"
         "at = \"button.body.fill\"\nvalue = \"#ffffff\"\nsource = \"s\"\n"
-        "[[finding]]\nrow = \"KDE D3\"\nrelease = \"0.8.3\"\ntest = \"a_test\"\n"
+        "[[entry]]\nrow = \"KDE D3\"\nrelease = \"0.8.3\"\ntest = \"a_test\"\n"
         "[[not_taken]]\nrow = \"KDE D4\"\nreason = \"no field\"\n"
     )
     expect("good findings", parse_findings(good, rows).errors, [])
@@ -908,7 +995,8 @@ def self_test() -> int:
     changelog = "## [0.8.3] - 2026-12-20\n\n- 2 values of kde-breeze say `no platform source`.\n## [0.8.2]\n"
     report = release_check(inputs, "0.8.3", "v0.8.2", SELF_TODO_OLD, SELF_CLOSED_OLD, builders, changelog, lambda t: 2)
     want = [
-        "open [error 0.8.3]",
+        "open [error 0.8.3]: docs/todo.md:3 ",
+        "open [error 0.8.3]: docs/todo.md:7 ",
         "no entry for the 0.8.3 row KDE D1",
         "no entry for the 0.8.3 row KDE D3",
         "no entry for the 0.8.3 row KDE D4",
@@ -919,6 +1007,7 @@ def self_test() -> int:
     notes = "\n".join(report.notes)
     for part in (
         "became [wish] since v0.8.2",
+        "became [wish] since v0.8.2: docs/todo.md:9 (A) Zeta had its",
         "closed as no longer true since v0.8.2: (Closed items from A) Delta",
         "open entries made from an exception: 1, of which 1 still stand",
         "closed while its exception `gpui Thing` stands",
@@ -937,6 +1026,42 @@ def self_test() -> int:
     report = release_check(inputs, "0.8.2", "v0.8.1", SELF_TODO_OLD, SELF_CLOSED_OLD, builders, "", lambda t: 2)
     expect("release 0.8.2: only the gone entry", [f.split(":")[0] for f in report.failures], ["gone since v0.8.1 with no line in docs/archive/todo_closed.md"])
     expect("the stated count", stated_changelog_count(changelog, "0.8.3"), (True, 2))
+    for label, text, want_count in (
+        ("the count after another number of values", "277 values corrected; 12 values have no platform source.", 12),
+        ("the count before a version", "12 values of kde-breeze 0.8.3 have no platform source.", 12),
+        ("no count in the sentence", "277 values corrected. Some have no platform source.", None),
+    ):
+        expect(label, stated_changelog_count(f"## [0.8.3]\n\n- {text}\n", "0.8.3"), (True, want_count))
+
+    def fails(todo: str, version: str, start: str, changelog_text: str = changelog) -> int:
+        got = release_check(
+            self_inputs(todo, SELF_CLOSED, None), version, "v0.8.2", SELF_TODO, SELF_CLOSED_OLD, builders,
+            changelog_text, lambda t: 2,
+        )
+        return sum(f.startswith(start) for f in got.failures)
+
+    gone = SELF_TODO.replace("- [ ] [error 0.8.3] (exceptions 148) An exception's entry.\n", "")
+    expect("a sorted row's entry deleted since the last release", fails(gone, "0.8.3", "sorted row exceptions 148 "), 1)
+    expect("a later sorted row's entry deleted", fails(gone, "0.8.2", "sorted row exceptions 148 "), 1)
+    expect("every sorted row named", fails(SELF_TODO, "0.8.3", "sorted row"), 0)
+    measure = SELF_TODO.replace("[measure 0.8.5] (backlog 30)", "[measure 0.8.3] (backlog 30)")
+    expect("an open [measure] of the version", fails(measure, "0.8.3", "open [measure 0.8.3]"), 1)
+    earlier = SELF_TODO.replace("[error 0.8.4] (limits L4)", "[error 0.8.2] (limits L4)")
+    expect("an open [error] of an earlier release", fails(earlier, "0.8.3", "open [error 0.8.2]"), 1)
+    expect(
+        "a CHANGELOG entry without the count",
+        fails(SELF_TODO, "0.8.3", f"{CHANGELOG} ## [0.8.3] does not state", "## [0.8.3]\n\n- Fixed.\n## [0.8.2]\n"),
+        1,
+    )
+    for label, todo, want_code in (
+        ("a full run without a failure", SELF_TODO, 0),
+        ("a full run with a form error only", SELF_TODO + "- [ ] No tag.\n", 1),
+    ):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            code = run(SelfRepo(todo), "0.8.2", False, lambda t: 2)
+        expect(label, code, want_code)
+        if want_code and "1 form errors" not in out.getvalue():
+            failures.append(f"{label}: the form error is not counted")
 
     for failure in failures:
         print(f"self-test FAIL: {failure}", file=sys.stderr)
