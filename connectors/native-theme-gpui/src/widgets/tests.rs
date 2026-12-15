@@ -7732,12 +7732,21 @@ fn a_tab_ring_offset_or_corners_the_inset_cannot_place_is_unmapped() {
         )))),
         [Unmapped("tab.tab(FOCUSED).focus.corners")]
     );
-    let mut r = NtTheme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    // kde-breeze states the tab's own line (kde-more.md K164), so the global
+    // ring is asked of a preset that states none for the tab.
+    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    assert!(
+        !r.tab
+            .tab(WidgetState::FOCUSED)
+            .stated
+            .contains(native_theme::PartStated::FOCUS),
+        "adwaita states no ring of the tab's own"
+    );
     let width = match r.focus_ring.stroke {
         Stroke::Uniform { width, .. } => width,
         _ => 0.0,
     };
-    assert!(width > 0.0, "kde-breeze states a ring of one stroke");
+    assert!(width > 0.0, "adwaita states a ring of one stroke");
     r.focus_ring.offset = -width;
     assert_eq!(unmapped(&r), []);
     r.focus_ring.offset = 0.0;
