@@ -1523,22 +1523,27 @@ fn an_inactive_window_has_the_inactive_title_bar() {
     }
 }
 
-/// A window tiled to an edge keeps KWin's shadow (kde-more.md K106).
+/// A window tiled to an edge keeps KWin's shadow and squares all four corners, whichever edges
+/// it touches (kde-more.md K106: breezedecoration.cpp `recalculateBorders`, `paint` at breeze
+/// v6.8.4).
 #[test]
-fn a_tiled_window_keeps_its_shadow() {
-    use crate::window::{EdgeFlags, WindowState};
+fn a_tiled_window_keeps_its_shadow_and_squares_every_corner() {
+    use crate::window::{EdgeFlags, TiledFrame, WindowState};
 
     for theme in both_schemes() {
-        assert_eq!(theme.window.tiled_keeps_shadows, Some(true));
-        let tiled = theme.window.frame(WindowState {
-            tiled: EdgeFlags::LEFT,
-            ..WindowState::default()
-        });
-        assert_eq!(
-            tiled.shadows,
-            theme.window.frame(WindowState::default()).shadows
-        );
-        assert!(tiled.shadows.is_some());
+        assert_eq!(theme.window.tiled, Some(TiledFrame::new(true, true)));
+        let normal = theme.window.frame(WindowState::default());
+        assert!(normal.shadows.is_some());
+        assert_ne!(normal.corners.radius, CornerRadius::None);
+        for edges in [EdgeFlags::LEFT, EdgeFlags::LEFT | EdgeFlags::TOP] {
+            let tiled = theme.window.frame(WindowState {
+                tiled: edges,
+                ..WindowState::default()
+            });
+            assert_eq!(tiled.shadows, normal.shadows, "{edges:?}");
+            assert_eq!(tiled.corners.radius, CornerRadius::None, "{edges:?}");
+            assert_eq!(tiled.stroke, normal.stroke, "{edges:?}");
+        }
     }
 }
 

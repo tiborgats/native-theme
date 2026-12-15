@@ -358,7 +358,9 @@ pub use widgets::{
     MenuBarParts, MenuBarWidget, MenuParts, MenuWidget, SidebarParts, SidebarWidget,
     StatusBarWidget, TabParts, TabWidget, ToolbarParts, ToolbarWidget,
 };
-pub use window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome, WindowState};
+pub use window::{
+    CaptionButtonKind, CaptionLayout, EdgeFlags, TiledFrame, WindowChrome, WindowState,
+};
 
 /// OS-detected accessibility preferences.
 ///

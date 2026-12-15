@@ -285,7 +285,7 @@ use crate::widgets::{
 use crate::widgets::{
     MenuBarWidget, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget, ToolbarWidget,
 };
-use crate::window::{EdgeFlags, WindowChrome};
+use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -5269,9 +5269,11 @@ fn window(
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),
     );
-    // kde-more.md K106: a window tiled to an edge keeps its shadow (breezedecoration.cpp
-    // `recalculateBorders` at breeze v6.8.4; kwin decoratedwindow.cpp `adjacentScreenEdges`)
-    chrome.tiled_keeps_shadows = Some(true);
+    // kde-more.md K106: a window tiled to any edge keeps its shadow and squares all four corners:
+    // `isTiled` is true for any touched edge, the radii stay 0 and the frame is a plain rectangle
+    // (breezedecoration.cpp `recalculateBorders`, `paint` at breeze v6.8.4; kwin
+    // decoratedwindow.cpp `adjacentScreenEdges`)
+    chrome.tiled = Some(TiledFrame::new(true, true));
     chrome
 }
 

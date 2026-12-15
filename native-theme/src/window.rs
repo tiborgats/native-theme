@@ -84,6 +84,30 @@ pub struct WindowState {
     pub tiled: EdgeFlags,
 }
 
+/// What a window's frame does where the window is tiled at any edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub struct TiledFrame {
+    /// Whether the frame keeps its outer shadows; `false`: its inset
+    /// shadows alone.
+    pub keeps_shadows: bool,
+    /// Whether all four corners square; `false`: only the corners that
+    /// touch a tiled edge.
+    pub squares_every_corner: bool,
+}
+
+impl TiledFrame {
+    /// A tiled frame of these fields.
+    #[must_use]
+    pub fn new(keeps_shadows: bool, squares_every_corner: bool) -> Self {
+        Self {
+            keeps_shadows,
+            squares_every_corner,
+        }
+    }
+}
+
 /// A window frame's style, and that style's inset shadows alone, which a
 /// tiled window's frame keeps.
 #[derive(Clone, Debug, PartialEq)]
@@ -118,9 +142,9 @@ type CaptionIconRules = RuleSet<IconStyle, IconProp, Option<CaptionButtonKind>>;
 /// Modal backdrop dimming lives on [`ColorRoles::scrim`](crate::ColorRoles::scrim).
 ///
 /// It holds the frame and title bar resolved for a normal window and for a
-/// maximized or full-screen one; `frame(state)` squares the corners that
-/// touch the edges in `state.tiled` and, unless the chrome says a tiled
-/// frame keeps them, drops the outer shadows by value, so every query
+/// maximized or full-screen one; where `state.tiled` has an edge,
+/// `frame(state)` squares the corners [`tiled`](Self::tiled) names and drops
+/// the outer shadows by value unless it keeps them, so every query
 /// allocates nothing.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -131,10 +155,11 @@ pub struct WindowChrome {
     /// states the platform's buttons (an empty layout is a stated "no
     /// buttons").
     pub caption_layout: Option<CaptionLayout>,
-    /// Whether a tiled window's frame keeps its outer shadows; `None` where
-    /// no source states it, and then, as with `Some(false)`, it keeps its
-    /// inset shadows alone.
-    pub tiled_keeps_shadows: Option<bool>,
+    /// What the frame does where the window is tiled at any edge; `None`
+    /// where no source states it, and then, as with both fields `false`,
+    /// only the corners touching a tiled edge square and the frame keeps
+    /// its inset shadows alone.
+    pub tiled: Option<TiledFrame>,
     frame: FrameStyle,
     frame_maximized: FrameStyle,
     title_bar: PartStyle,
@@ -166,7 +191,7 @@ impl WindowChrome {
         Self {
             origin,
             caption_layout,
-            tiled_keeps_shadows: None,
+            tiled: None,
             frame: FrameStyle::new(frame),
             frame_maximized: FrameStyle::new(frame_maximized),
             title_bar,
@@ -199,10 +224,10 @@ impl WindowChrome {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The window frame's style in `state`: the corners touching a tiled
-    /// edge square and, where any edge is tiled, only the inset shadows
-    /// unless [`tiled_keeps_shadows`](Self::tiled_keeps_shadows) is
-    /// `Some(true)`.
+    /// The window frame's style in `state`. Where any edge is tiled, the
+    /// corners touching a tiled edge square, or all four where
+    /// [`tiled`](Self::tiled) squares every corner, and only the inset
+    /// shadows stay unless it keeps the shadows.
     #[must_use]
     pub fn frame(&self, state: WindowState) -> PartStyle {
         let frame = if state.maximized || state.fullscreen {
@@ -212,8 +237,15 @@ impl WindowChrome {
         };
         let mut style = frame.style.clone();
         if !state.tiled.is_empty() {
-            style.corners = square_tiled_corners(style.corners, state.tiled);
-            if self.tiled_keeps_shadows != Some(true) {
+            style.corners = if self.tiled.is_some_and(|t| t.squares_every_corner) {
+                Corners {
+                    radius: CornerRadius::None,
+                    ..style.corners
+                }
+            } else {
+                square_tiled_corners(style.corners, state.tiled)
+            };
+            if !self.tiled.is_some_and(|t| t.keeps_shadows) {
                 style.shadows = frame.inset_shadows.clone();
             }
         }
@@ -339,7 +371,7 @@ impl serde::Serialize for WindowChrome {
         let mut map = s.serialize_map(None)?;
         map.serialize_entry("origin", &self.origin)?;
         map.serialize_entry("caption_layout", &self.caption_layout)?;
-        map.serialize_entry("tiled_keeps_shadows", &self.tiled_keeps_shadows)?;
+        map.serialize_entry("tiled", &self.tiled)?;
         map.serialize_entry("frame", &self.frame.style)?;
         map.serialize_entry("frame_maximized", &self.frame_maximized.style)?;
         map.serialize_entry("title_bar", &self.title_bar)?;
@@ -453,16 +485,16 @@ mod tests {
             ..WindowState::default()
         };
         let mut chrome = chrome();
-        assert_eq!(chrome.tiled_keeps_shadows, None);
-        for keeps in [None, Some(false)] {
-            chrome.tiled_keeps_shadows = keeps;
+        assert_eq!(chrome.tiled, None);
+        for stated in [None, Some(TiledFrame::new(false, false))] {
+            chrome.tiled = stated;
             assert_eq!(
                 chrome.frame(tiled).shadows.as_deref(),
                 Some(&[shadow(2.0, true)][..]),
-                "{keeps:?}"
+                "{stated:?}"
             );
         }
-        chrome.tiled_keeps_shadows = Some(true);
+        chrome.tiled = Some(TiledFrame::new(true, false));
         let frame = chrome.frame(tiled);
         assert_eq!(frame.shadows, chrome.frame(WindowState::default()).shadows);
         assert_eq!(
@@ -473,6 +505,28 @@ mod tests {
                 bottom_right: 8.0,
                 bottom_left: 0.0,
             }
+        );
+    }
+
+    #[test]
+    fn a_tiled_frame_squares_every_corner_where_the_chrome_says_so() {
+        let mut chrome = chrome();
+        chrome.tiled = Some(TiledFrame::new(true, true));
+        for edges in [EdgeFlags::LEFT, EdgeFlags::LEFT | EdgeFlags::TOP] {
+            let frame = chrome.frame(WindowState {
+                tiled: edges,
+                ..WindowState::default()
+            });
+            assert_eq!(frame.corners.radius, CornerRadius::None, "{edges:?}");
+            assert_eq!(
+                frame.shadows,
+                chrome.frame(WindowState::default()).shadows,
+                "{edges:?}"
+            );
+        }
+        assert_eq!(
+            chrome.frame(WindowState::default()).corners,
+            Corners::uniform(8.0)
         );
     }
 

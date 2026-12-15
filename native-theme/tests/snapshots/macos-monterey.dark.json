@@ -278,7 +278,7 @@
   "window": {
     "origin": "native",
     "caption_layout": null,
-    "tiled_keeps_shadows": null,
+    "tiled": null,
     "frame": {
       "fill": "#323232",
       "stroke": {
