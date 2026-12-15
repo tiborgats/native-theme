@@ -7543,9 +7543,10 @@ fn toolbar(
             PartProp::Margin(Edges::all(TOOLBAR_BUTTON_MARGIN)),
             PartProp::Padding(Edges::all(TOOLBAR_BUTTON_PADDING)),
             // `toolbar.button` stroke: kde-more.md K149: at rest Breeze draws no line but keeps
-            // the box 34 in every state (measured 2026-12-15), so the line is there unseen: the
-            // hovered outline's colour at alpha 0, which draws nothing (breezehelper.cpp
-            // `Helper::renderButtonFrame` at breeze v6.8.4)
+            // the box 34 in every state (measured 2026-12-15) (breezehelper.cpp
+            // `Helper::renderButtonFrame` at breeze v6.8.4). The line here is the model's device
+            // for that constant box, not one Breeze draws: the hovered outline's colour at alpha
+            // 0, which draws nothing and holds the outline's width at rest.
             outline(layout, translucent(c.selection_background, 0.0)),
             fade(CONTROL_TRANSITION, motion),
         ])

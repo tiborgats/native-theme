@@ -583,7 +583,11 @@ impl ListWidget {
         self.container.eval(&query.into())
     }
 
-    /// A row's style for `query`.
+    /// A row's style for `query`. In a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)) the
+    /// row's height holds its grid line where the grid is shown
+    /// ([`grid_shown`](Self::grid_shown)): the cell is the height less the
+    /// line's width.
     #[must_use]
     pub fn row(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.row.eval(&query.into())

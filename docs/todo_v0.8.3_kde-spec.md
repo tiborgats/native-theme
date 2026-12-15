@@ -379,7 +379,7 @@ By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 529
 everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. On KDE its answer is final,
 light where `kdeglobals` holds no window colour; on another desktop `kdeglobals` is asked after gsettings and answers
 only where it holds the key. Backlog 5727 holds three unlike things. (a) Item views: a table's cells and a row's
-icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30, K152;
+icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30 that hold the 1 px grid line, a cell of 29 and the line, as the row's doc says, K152;
 `ListWidget::icon_inset` 6 and `icon_text_gap` 7, the default framed view's, K153, K154, measured; the icon's size 16
 and the 2 px it adds to its row, `icon_size` and `icon_room`, K153, K154); an unframed view's first row one pixel more
 (K150) and the text inset that gives way for a long text (K151) are not taken, as K132's pixel and K126's fade are not. (b) An explicit accent: Breeze's own scheme files have no
