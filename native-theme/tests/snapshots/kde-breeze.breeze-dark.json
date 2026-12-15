@@ -86,8 +86,8 @@
     "text_selection": {
       "background": "#3daee9",
       "foreground": "#fcfcfc",
-      "unfocused_background": null,
-      "unfocused_foreground": null
+      "unfocused_background": "#224e65",
+      "unfocused_foreground": "#eff0f1"
     },
     "find_highlight": "#414857",
     "scrim": "srgb(0, 0, 0, 0.3)",

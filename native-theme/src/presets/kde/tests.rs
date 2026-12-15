@@ -251,10 +251,43 @@ fn a_stated_text_selection_replaces_the_text_selection_s_colours() {
     assert_eq!(text_selection.background, background);
     // A colour it does not state stays the selection's.
     assert_eq!(text_selection.foreground, theme.colors.selection.foreground);
-    assert_eq!(text_selection.unfocused_background, None);
+    assert_eq!(
+        text_selection.unfocused_background,
+        theme.colors.selection.unfocused_background
+    );
     assert_eq!(text_selection.unfocused_foreground, Some(foreground));
     // The view's selection keeps the accent.
     assert_eq!(theme.colors.selection.background, PORTAL_ACCENT);
+}
+
+/// A text field without the focus draws its selection, as a view does its
+/// rows, from the Inactive colour group: its Highlight, which
+/// `[ColorEffects:Inactive] ChangeSelectionColor=true` has KColorScheme build
+/// from the Window set, and its HighlightedText, `[Colors:Window]`
+/// ForegroundNormal (the selection's unfocused pair, `SchemeColors`).
+#[test]
+fn a_text_field_without_the_focus_selects_in_the_inactive_group_s_colours() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let text_selection = theme.colors.text_selection;
+        assert_eq!(
+            text_selection.unfocused_background,
+            Some(c.selection_unfocused_background)
+        );
+        assert_eq!(
+            text_selection.unfocused_foreground,
+            Some(c.selection_unfocused_foreground)
+        );
+        assert_eq!(
+            (
+                text_selection.unfocused_background,
+                text_selection.unfocused_foreground
+            ),
+            (
+                theme.colors.selection.unfocused_background,
+                theme.colors.selection.unfocused_foreground
+            )
+        );
+    }
 }
 
 /// The light theme of the scheme-independent settings `system`.

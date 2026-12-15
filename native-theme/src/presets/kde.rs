@@ -4175,12 +4175,25 @@ fn roles(
             Some(c.selection_unfocused_foreground),
         ),
         // 0.7.2: `text_selection_background` and `text_selection_color` are the selection's
-        // where unstated (`src/resolve/inheritance.rs`, `resolve_defaults_internal`).
+        // where unstated (`src/resolve/inheritance.rs`, `resolve_defaults_internal`). A text
+        // field without the focus selects, as a view's rows do, in the Inactive colour group's
+        // Highlight and HighlightedText, which `selection_unfocused_background` and
+        // `selection_unfocused_foreground` hold (their citations); GNOME's unfocused text
+        // selection is not its view's (docs/todo_v0.8.3_correct-values-facts/gnome.md, 1.7),
+        // so no rule of the model's carries it.
         text_selection: SelectionColors::new(
             text_selection.background.unwrap_or(selection_background),
             text_selection.foreground.unwrap_or(c.selection_foreground),
-            text_selection.unfocused_background,
-            text_selection.unfocused_foreground,
+            Some(
+                text_selection
+                    .unfocused_background
+                    .unwrap_or(c.selection_unfocused_background),
+            ),
+            Some(
+                text_selection
+                    .unfocused_foreground
+                    .unwrap_or(c.selection_unfocused_foreground),
+            ),
         ),
         find_highlight: Some(c.find_highlight),
         scrim: Some(SCRIM),
