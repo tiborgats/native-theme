@@ -6089,7 +6089,8 @@ fn checkbox(
         [fill(c.checkbox_pressed)],
     )
     // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
-    // pointer presses (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
+    // pointer presses, DecorationFocus in any check state (kde-more.md K166, measured;
+    // breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
     .rule(
         RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         [outline(layout, c.accent)],
@@ -6152,11 +6153,34 @@ fn radio(
         INDICATOR_FOCUS_OFFSET,
         CHECKBOX_INDICATOR_SIZE / 2.0 + INDICATOR_FOCUS_OFFSET,
     );
+    // `hover_background`: platform-facts.md (§2.5), no hover fill, the circle keeps
+    // palette.button(), stated for `HOVER` as on the check box. Pressed, unchecked as checked:
+    // renderRadioButtonBackground fills `palette.button().darker(sunken ? 110 : 100)`, a checked
+    // one laying its Highlight on that ([`indicator`]) (kde-more.md K166, measured;
+    // breezehelper.cpp `renderRadioButtonBackground` at breeze v6.8.4).
+    let indicator = indicator(c, layout, &[WidgetState::CHECKED], motion)
+        .base([focus])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER)
+                .except(WidgetState::CHECKED | WidgetState::DISABLED),
+            [fill(c.button_background)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED)
+                .except(WidgetState::CHECKED | WidgetState::DISABLED),
+            [fill(c.checkbox_pressed)],
+        )
+        // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
+        // pointer presses, DecorationFocus in any check state, never DecorationHover
+        // (kde-more.md K166, measured; breezehelper.cpp `renderRadioButton` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [outline(layout, c.accent)],
+        )
+        .build();
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, layout, &[WidgetState::CHECKED], motion)
-            .base([focus])
-            .build(),
+        indicator,
         dot,
         check_label(c, typography),
         CHECKBOX_LABEL_GAP,

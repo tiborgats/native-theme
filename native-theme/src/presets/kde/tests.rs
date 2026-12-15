@@ -535,7 +535,7 @@ fn a_selected_row_has_no_hover_outline() {
 }
 
 #[test]
-fn pressed_changes_nothing_on_a_part_without_a_pressed_rule() {
+fn pressed_darkens_only_an_indicator_s_fill_and_changes_nothing_on_a_row() {
     let pressed_hover = WidgetState::PRESSED.union(WidgetState::HOVER);
     for theme in both_schemes() {
         let scheme = theme.context.scheme;
@@ -545,13 +545,6 @@ fn pressed_changes_nothing_on_a_part_without_a_pressed_rule() {
             Scheme::Light => Color::from_srgb8(0xb2, 0xd4, 0xe6, 0xff),
             Scheme::Dark => Color::from_srgb8(0x2c, 0x50, 0x65, 0xff),
         };
-        let hover = StyleQuery::<()>::new(WidgetState::HOVER);
-        let both = StyleQuery::<()>::new(pressed_hover);
-        assert_eq!(
-            theme.radio.indicator(both),
-            theme.radio.indicator(hover),
-            "{scheme:?}"
-        );
         let checked_hover = StyleQuery::<()>::new(WidgetState::HOVER | WidgetState::CHECKED);
         let mut pressed = theme
             .radio
@@ -576,17 +569,43 @@ fn pressed_changes_nothing_on_a_part_without_a_pressed_rule() {
                 "{scheme:?} {on:?}"
             );
         }
-        // Unchecked, only the fill, Button `darker(110)` (renderCheckBoxBackground,
-        // breezehelper.cpp:862 at breeze f0b1d75).
-        let hover = theme.checkbox.indicator(WidgetState::HOVER);
-        let mut pressed = theme.checkbox.indicator(pressed_hover);
+        // Unchecked, the check box and the radio button alike, only the fill, Button
+        // `darker(110)`, and pressed without the pointer over it the hovered frame,
+        // DecorationFocus #3daee9 (kde-more.md K165, K166, measured; breezehelper.cpp
+        // `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze v6.8.4).
         let darker = match scheme {
             Scheme::Light => Color::from_srgb8(0xe5, 0xe5, 0xe5, 0xff),
             Scheme::Dark => Color::from_srgb8(0x25, 0x28, 0x2c, 0xff),
         };
-        assert_eq!(pressed.fill, Paint::Solid(darker), "{scheme:?}");
-        pressed.fill = hover.fill.clone();
-        assert_eq!(pressed, hover, "{scheme:?}");
+        for (name, hover, pressed, pressed_alone) in [
+            (
+                "checkbox",
+                theme.checkbox.indicator(WidgetState::HOVER),
+                theme.checkbox.indicator(pressed_hover),
+                theme.checkbox.indicator(WidgetState::PRESSED),
+            ),
+            (
+                "radio",
+                theme.radio.indicator(WidgetState::HOVER),
+                theme.radio.indicator(pressed_hover),
+                theme.radio.indicator(WidgetState::PRESSED),
+            ),
+        ] {
+            let mut pressed = pressed;
+            assert_eq!(pressed.fill, Paint::Solid(darker), "{scheme:?} {name}");
+            pressed.fill = hover.fill.clone();
+            assert_eq!(pressed, hover, "{scheme:?} {name}");
+            assert_eq!(
+                pressed_alone.fill,
+                Paint::Solid(darker),
+                "{scheme:?} {name}"
+            );
+            assert_eq!(
+                outline_color(&pressed_alone.stroke),
+                Some(hex(0x3daee9)),
+                "{scheme:?} {name}"
+            );
+        }
         for alternate in [false, true] {
             assert_eq!(
                 theme
@@ -4965,6 +4984,78 @@ fn a_derived_checked_box_is_filled_as_qt_paints_it() {
         theme.checkbox.indicator(WidgetState::CHECKED).fill,
         Paint::Solid(hex(0xb5ccc5))
     );
+}
+
+/// kde-more.md K166 (measured): under a scheme whose Highlight #40a060, View DecorationFocus
+/// #c03080 and DecorationHover #30a0a0 differ, a check box's and a radio button's frame is at rest
+/// and focused without the pointer separatorColor unchecked and the Highlight checked or partial;
+/// hovered or pressed, in any check state, DecorationFocus, never DecorationHover. Pressed, an
+/// unchecked one is filled Button `darker(110)` (breezehelper.cpp `renderCheckBox`,
+/// `renderRadioButton`, `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
+/// v6.8.4).
+#[test]
+fn a_derived_indicator_s_frame_follows_its_state_s_role() {
+    let theme = light_with(unlike_breeze_system());
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    let (highlight, focus, hover) = (hex(0x40a060), hex(0xc03080), hex(0x30a0a0));
+    let separator = c.checkbox_frame;
+    assert_eq!(separator, mix(hex(0xf0e0d0), hex(0x204060), 0.3));
+    for role in [highlight, focus, hover] {
+        assert_ne!(separator, role);
+    }
+    let rest = [
+        WidgetState::NONE,
+        WidgetState::FOCUSED,
+        WidgetState::FOCUS_VISIBLE,
+    ];
+    let under_pointer = [
+        WidgetState::HOVER,
+        WidgetState::HOVER | WidgetState::FOCUS_VISIBLE,
+        WidgetState::PRESSED,
+        WidgetState::PRESSED | WidgetState::HOVER,
+        WidgetState::PRESSED | WidgetState::FOCUS_VISIBLE,
+    ];
+    for (name, on) in [
+        (
+            "checkbox",
+            &[WidgetState::CHECKED, WidgetState::INDETERMINATE][..],
+        ),
+        ("radio", &[WidgetState::CHECKED][..]),
+    ] {
+        let indicator = |state: WidgetState| match name {
+            "radio" => theme.radio.indicator(state),
+            _ => theme.checkbox.indicator(state),
+        };
+        for check in [WidgetState::NONE].iter().chain(on) {
+            let at_rest = if check.is_empty() {
+                separator
+            } else {
+                highlight
+            };
+            for state in rest {
+                let style = indicator(state | *check);
+                assert_eq!(
+                    outline_color(&style.stroke),
+                    Some(at_rest),
+                    "{name} {check:?} {state:?}"
+                );
+            }
+            for state in under_pointer {
+                let style = indicator(state | *check);
+                assert_eq!(
+                    outline_color(&style.stroke),
+                    Some(focus),
+                    "{name} {check:?} {state:?}"
+                );
+            }
+        }
+        assert_eq!(
+            indicator(WidgetState::PRESSED).fill,
+            Paint::Solid(c.checkbox_pressed),
+            "{name}"
+        );
+    }
 }
 
 /// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,
