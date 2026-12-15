@@ -855,6 +855,21 @@ fn shadow_of(
     }
 }
 
+/// The carrier a frame or style of `c`'s atlas holds where §6.14 casts `shadow` for `part` (the
+/// 0.8.3 spec, E10): `shadow` itself, and where it casts none, the part's transparent carrier in
+/// the compiled theme's number, the active window's 0 for light and 1 for dark
+/// (`shadow::carrier`, `atlas::Builder::build`).
+fn carried(c: &Combination, part: crate::shadow::carrier::Part, shadow: Shadow) -> Shadow {
+    if shadow != Shadow::NONE {
+        return shadow;
+    }
+    let number = match c.scheme {
+        Theme::Light => 0,
+        Theme::Dark => 1,
+    };
+    crate::shadow::carrier::transparent(part, number)
+}
+
 /// What a hovered or pressed entry holds of a property the theme states nothing for there (0.8.0
 /// spec §10, rule 0, as `style::states::Unstated::Egui` gives it): egui's own value for the state
 /// where egui's own entries for the scheme change the property between rest and that state, else
@@ -1482,34 +1497,41 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             if p.starts_with("visuals.window_shadow.")
                 || p.starts_with("visuals.popup_shadow.") =>
         {
+            use crate::shadow::carrier::Part;
             let colour = crate::to_color32(r.colors.shadow);
             let own = c.scheme.default_style().visuals; // egui/src/memory/theme.rs:24-29
             let shadow = if p.starts_with("visuals.window_shadow.") {
                 let frame = r.window.frame(native_theme::WindowState::default());
-                shadow_of(
+                let shadow = shadow_of(
                     own.window_shadow,
                     colour,
                     drop_layer(&frame),
                     shadowed(&frame),
-                )
+                );
+                carried(c, Part::Window, shadow)
             } else {
                 let menu = r.menu.panel(S::NONE);
-                let drop = if menu.stated.contains(PartStated::SHADOWS) {
-                    drop_layer(&menu)
+                let states = |p: &native_theme::PartStyle| p.stated.contains(PartStated::SHADOWS);
+                let (drop, part) = if states(&menu) {
+                    (drop_layer(&menu), Part::Menu)
+                } else if states(&r.popover.panel) {
+                    (drop_layer(&r.popover.panel), Part::Popover)
                 } else {
-                    drop_layer(&r.popover.panel)
+                    (None, Part::Menu)
                 };
-                shadow_of(own.popup_shadow, colour, drop, r.layout.shadow_enabled)
+                let shadow = shadow_of(own.popup_shadow, colour, drop, r.layout.shadow_enabled);
+                carried(c, part, shadow)
             };
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         (None, _, Some(owner @ ("dialog" | "popover" | "tooltip")), p)
             if p.starts_with("shadow.") =>
         {
-            let part = match owner {
-                "dialog" => &r.dialog.panel,
-                "popover" => &r.popover.panel,
-                _ => &r.tooltip.panel,
+            use crate::shadow::carrier::Part;
+            let (part, carrier) = match owner {
+                "dialog" => (&r.dialog.panel, Part::Dialog),
+                "popover" => (&r.popover.panel, Part::Popover),
+                _ => (&r.tooltip.panel, Part::Tooltip),
             };
             let own = c.scheme.default_style().visuals.popup_shadow; // egui/src/memory/theme.rs:24-29
             let shadow = shadow_of(
@@ -1518,6 +1540,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(part),
                 shadowed(part),
             );
+            let shadow = carried(c, carrier, shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // a surface egui's preset frame casts no shadow for: a drop layer the theme states for
@@ -1534,11 +1557,13 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 "panel_top" => r.toolbar.bar(S::NONE),
                 _ => r.status_bar.bar.clone(),
             };
-            let own = crate::style::egui_preset(surface_by_key(owner), &c.styles().base).shadow; // §3.4
+            let surface = surface_by_key(owner);
+            let own = crate::style::egui_preset(surface, &c.styles().base).shadow; // §3.4
             let shadow = match drop_layer(&part) {
                 Some(layer) => shadow_of(own, own.color, Some(layer), true),
                 None => own,
             };
+            let shadow = carried(c, crate::shadow::carrier::Part::of_surface(surface), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // The title bar's frame, drawn for a window without the focus: the title bar's fill in
@@ -2046,10 +2071,13 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (Some("combo_box.list"), "normal", None, p) if p.starts_with("visuals.popup_shadow.") => {
             let list = r.combo_box.list(S::NONE);
             let base = c.styles().base.visuals.popup_shadow;
-            if base == Shadow::NONE || !list.stated.contains(PartStated::SHADOWS) {
+            if crate::shadow::carrier::casts_none(base)
+                || !list.stated.contains(PartStated::SHADOWS)
+            {
                 None
             } else {
                 let shadow = shadow_of(base, base.color, drop_layer(&list), shadowed(&list));
+                let shadow = carried(c, crate::shadow::carrier::Part::ComboBoxList, shadow);
                 Some(
                     shadow_field(shadow, p.rsplit('.').next().unwrap_or(""))
                         .ok_or("a shadow field")?,
@@ -2519,13 +2547,15 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
             }
         }
         for surface in Surface::all() {
+            // §3.4, the §4.5 table; a preset that casts no shadow holds the surface's carrier
+            // (the 0.8.3 spec, E10)
+            let mut preset = crate::style::egui_preset(*surface, base);
+            let part = crate::shadow::carrier::Part::of_surface(*surface);
+            preset.shadow = carried(c, part, preset.shadow);
             check(
                 format!("surface {}", surface.key()),
                 &at(None, "normal", Some(surface.key())),
-                frame_diff(
-                    &crate::style::egui_preset(*surface, base), // §3.4, the §4.5 table
-                    &c.styles().frame(*surface),
-                ),
+                frame_diff(&preset, &c.styles().frame(*surface)),
             );
         }
     }

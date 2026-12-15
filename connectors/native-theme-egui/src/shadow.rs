@@ -1410,5 +1410,7 @@ impl Cache {
     }
 }
 
+pub(crate) mod carrier;
+
 #[cfg(test)]
 mod tests;

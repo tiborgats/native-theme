@@ -1884,7 +1884,8 @@ fn a_stated_drop_shadow_is_drawn_as_stated() -> Result<(), Box<dyn std::error::E
             .scheme(egui::Theme::Light)
             .frame(crate::Surface::Popover)
             .shadow,
-        egui::Shadow::NONE
+        crate::shadow::carrier::transparent(crate::shadow::carrier::Part::Popover, 0),
+        "an inset layer alone: the popover's transparent carrier (the 0.8.3 spec, E10)"
     );
     Ok(())
 }
@@ -2850,8 +2851,9 @@ fn icon_size_is_each_contexts_stated_size() -> Result<(), Box<dyn std::error::Er
 /// unstated (`checkbox.indicator(NONE)`, read for the base style and the check box's cell,
 /// `combo_box.field(NONE)`, the vertical scroll bar's track and thumb, `slider.thumb(NONE)`),
 /// egui's own widths stand, with no note; the window frame's shadows, two outset layers, the
-/// first with a negative spread, which egui's `Shadow` cannot hold, are saturated and noted at
-/// their home. Test data, no platform's value.
+/// first with a negative spread, which egui's `Shadow` cannot hold, give the base style's
+/// carrier their first layer with the spread saturated, and no note, as the install plugin draws
+/// the list (the 0.8.3 spec, E10). Test data, no platform's value.
 #[test]
 fn unstated_least_widths_and_a_two_layer_window_shadow_map()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -2901,17 +2903,18 @@ fn unstated_least_widths_and_a_two_layer_window_shadow_map()
             let mut notes = Vec::new();
             let styles = crate::style::compile_from(&input, &src, &mut notes);
             let at = format!("{key} {scheme:?}");
-            assert!(
-                notes.contains(&Note::ValueSaturated { path: home }),
-                "{at}: {notes:?}"
-            );
             for note in crate::known_notes::unknown(preset, &notes) {
                 assert!(
-                    matches!(note, Note::ValueSaturated { path } if *path == home)
-                        || matches!(note, Note::TransparentFill { .. }),
+                    matches!(note, Note::TransparentFill { .. }),
                     "{at}: {note:?}"
                 );
             }
+            let carrier = styles.base.visuals.window_shadow;
+            assert_eq!(
+                (carrier.offset, carrier.spread),
+                ([0, 1], 0),
+                "{at}: the first layer, its spread saturated"
+            );
             let own = scheme.default_style();
             let base = &styles.base;
             assert_eq!(base.spacing.icon_width, own.spacing.icon_width, "{at}");

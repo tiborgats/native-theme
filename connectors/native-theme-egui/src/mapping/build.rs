@@ -2001,6 +2001,7 @@ pub(crate) fn sources(
         frames: frame_source(r, inactive, notes),
         focus_ring: focus_ring_source(r)?,
         part_rings: part_ring_sources(r, notes),
+        carriers: crate::shadow::carrier::CarrierSource::of(r),
     })
 }
 

@@ -292,6 +292,16 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// egui's frame or widget is given none: a line on one side of a field, a panel or a frame the
 /// application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
+    painter.extend(edge_shapes(rect, part, painter.pixels_per_point()));
+}
+
+/// The rectangles [`paint_edges`] paints, rounded to the physical pixels of `pixels_per_point`:
+/// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10).
+pub(crate) fn edge_shapes(
+    rect: egui::Rect,
+    part: &PartStyle,
+    pixels_per_point: f32,
+) -> Vec<egui::Shape> {
     use crate::style::line::LineAlign;
     use egui::emath::GuiRounding as _;
     let align = match &part.stroke {
@@ -300,7 +310,7 @@ pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) 
         _ => None,
     };
     let Some(align) = align else {
-        return;
+        return Vec::new();
     };
     let strokes = edge_strokes_of(part);
     // How far each side's band reaches beyond the edge and how far within it; a side with no
@@ -336,8 +346,8 @@ pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) 
             egui::Rect::from_x_y_ranges(rect.max.x - in_r..=rect.max.x + out_r, y0..=y1),
         ),
     ];
-    let pixels_per_point = painter.pixels_per_point();
     let pixel = 1.0 / pixels_per_point;
+    let mut shapes = Vec::new();
     for (across_x, (stroke, band)) in [false, false, true, true].into_iter().zip(sides) {
         let mut drawn = band.round_to_pixels(pixels_per_point);
         // a line thinner than a pixel that rounding has emptied keeps one physical pixel, on
@@ -359,9 +369,10 @@ pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) 
         if let Some(stroke) = stroke
             && drawn.is_positive()
         {
-            painter.rect_filled(drawn, 0.0, stroke.color);
+            shapes.push(egui::Shape::rect_filled(drawn, 0.0, stroke.color));
         }
     }
+    shapes
 }
 
 /// A part's corner radius as one radius: one radius stated for every

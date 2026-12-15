@@ -738,13 +738,16 @@ fn shown_in(direction: Direction) -> (Resolved, Shown) {
         .find(|s| s.fill == fill && (s.rect.width() - side).abs() < 0.5)
         .map(|s| s.rect)
         .unwrap();
+    // the meshes inside the row: not the menu's shadow (the 0.8.3 spec, E10), which lies round
+    // the whole panel
     let arrows: Vec<egui::Pos2> = flat(&out.shapes)
         .into_iter()
         .filter_map(|s| match s {
-            egui::Shape::Mesh(m) => Some(m.calc_bounds().center()),
+            egui::Shape::Mesh(m) => Some(m.calc_bounds()),
             _ => None,
         })
-        .filter(|c| sub.contains(*c))
+        .filter(|bounds| sub.contains_rect(*bounds))
+        .map(|bounds| bounds.center())
         .collect();
     let [arrow] = arrows.as_slice() else {
         panic!("one arrow in {sub:?}: {arrows:?}")

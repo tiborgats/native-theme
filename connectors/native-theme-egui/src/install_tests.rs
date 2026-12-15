@@ -6106,3 +6106,284 @@ fn equal_themes_share_one_compilation() -> TestResult {
     }
     Ok(())
 }
+
+// ---- E10: the carriers and the plugin's shadows (the 0.8.3 spec) ----------------------------
+
+/// Every output a pass hands the plugins after the install plugin's, kept in order.
+#[derive(Clone, Default)]
+struct Outputs(std::sync::Arc<std::sync::Mutex<Vec<Vec<egui::epaint::ClippedShape>>>>);
+
+impl egui::Plugin for Outputs {
+    fn debug_name(&self) -> &'static str {
+        "the E10 tests' recorder"
+    }
+
+    fn output_hook(&mut self, _ctx: &egui::Context, output: &mut egui::FullOutput) {
+        if let Ok(mut kept) = self.0.lock() {
+            kept.push(output.shapes.clone());
+        }
+    }
+}
+
+impl Outputs {
+    /// The outputs kept since the last call.
+    fn take(&self) -> Vec<Vec<egui::epaint::ClippedShape>> {
+        self.0
+            .lock()
+            .map(|mut kept| std::mem::take(&mut *kept))
+            .unwrap_or_default()
+    }
+}
+
+/// `theme` installed on a bare context, with a recorder after it.
+fn shadow_harness_of(
+    theme: &NtTheme,
+) -> Result<(egui::Context, ThemeAtlas, Outputs), crate::Unmapped> {
+    let ctx = bare_context();
+    let atlas = theme_atlas(theme)?;
+    atlas.install(&ctx);
+    let outputs = Outputs::default();
+    ctx.add_plugin(outputs.clone());
+    Ok((ctx, atlas, outputs))
+}
+
+/// kde-breeze installed on a bare context, with a recorder after it.
+fn shadow_harness() -> Result<(egui::Context, ThemeAtlas, Outputs), crate::Unmapped> {
+    shadow_harness_of(&NtTheme::preset(Preset::KdeBreeze))
+}
+
+/// One pass at `time` on 800 by 600 points.
+fn at_time(time: f64) -> egui::RawInput {
+    egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(800.0, 600.0),
+        )),
+        time: Some(time),
+        predicted_dt: 1.0 / 60.0,
+        ..Default::default()
+    }
+}
+
+/// The frames the plugin drew our layers for: `[mesh, box, ..]`, with the mesh's largest
+/// alpha.
+fn drawn_frames(shapes: &[egui::epaint::ClippedShape]) -> Vec<(egui::epaint::RectShape, u8)> {
+    shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Vec(v) => match v.as_slice() {
+                [egui::Shape::Mesh(mesh), egui::Shape::Rect(frame), ..] => {
+                    let alpha = mesh.vertices.iter().map(|v| v.color.a()).max()?;
+                    Some((frame.clone(), alpha))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect()
+}
+
+/// The pairs `Frame::paint` wrote that are still in the output: `[shadow, box]`.
+fn left_pairs(shapes: &[egui::epaint::ClippedShape]) -> usize {
+    shapes
+        .iter()
+        .filter(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Vec(v)
+                if matches!(v.as_slice(), [egui::Shape::Rect(_), egui::Shape::Rect(_)]))
+        })
+        .count()
+}
+
+/// E10: no style and no frame of any preset's atlas holds `Shadow::NONE`, which `Frame::paint`
+/// would draw without its carrier: the base styles, every cell and every frame, in both schemes
+/// and both window states.
+#[test]
+fn no_style_and_no_frame_of_the_atlas_has_shadow_none() -> TestResult {
+    let none = egui::Shadow::NONE;
+    for preset in Preset::ALL {
+        let atlas = preset_atlas(*preset)?;
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            for active in [true, false] {
+                let s = atlas.scheme_in(theme, active);
+                let at = format!("{preset:?} {theme:?} active {active}");
+                let styles = std::iter::once(&s.base).chain(s.cells.iter().flatten());
+                for style in styles {
+                    assert_ne!(style.visuals.window_shadow, none, "{at}");
+                    assert_ne!(style.visuals.popup_shadow, none, "{at}");
+                }
+                for surface in Surface::all() {
+                    assert_ne!(s.frame(*surface).shadow, none, "{at} {surface:?}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// E10: kde-breeze's window, menu, tool tip and drop-down list are drawn with their layers in
+/// the carrier's place, once each, the box kept: a `Window`, a `Popup` frame in the menu's cell,
+/// a `Tooltip` and a `Popup` frame in the list's cell; no pair is left.
+#[test]
+fn the_carrier_is_replaced_in_a_window_a_menu_a_tooltip_and_a_list() -> TestResult {
+    use crate::NativeThemeUiExt as _;
+    type Show = fn(&mut egui::Ui);
+    let shows: [(&str, Show); 4] = [
+        ("window", |ui| {
+            egui::Window::new("window")
+                .default_pos([100.0, 100.0])
+                .show(ui.ctx(), |ui| ui.label("in a window"));
+        }),
+        ("menu", |ui| {
+            ui.native_scope(Role::Menu, RoleVariant::Normal, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| ui.label("in a menu"));
+            });
+        }),
+        ("tooltip", |ui| {
+            egui::Tooltip::always_open(
+                ui.ctx().clone(),
+                egui::LayerId::background(),
+                egui::Id::unique("tooltip owner"),
+                egui::PopupAnchor::Position(egui::pos2(300.0, 300.0)),
+            )
+            .show(|ui| ui.label("in a tooltip"));
+        }),
+        ("list", |ui| {
+            ui.native_scope(Role::ComboBoxList, RoleVariant::Normal, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| ui.label("in a list"));
+            });
+        }),
+    ];
+    for (name, show) in shows {
+        let (ctx, _, outputs) = shadow_harness()?;
+        let mut time = 0.0;
+        for _ in 0..12 {
+            let _ = pass(&ctx, at_time(time), show);
+            time += 1.0;
+        }
+        let kept = outputs.take();
+        let last = kept.last().ok_or("a pass")?;
+        let drawn = drawn_frames(last);
+        assert_eq!(drawn.len(), 1, "{name}: one frame drawn with its layers");
+        assert!(drawn.iter().all(|(_, alpha)| *alpha > 0), "{name}");
+        assert_eq!(left_pairs(last), 0, "{name}: no carrier left");
+    }
+    Ok(())
+}
+
+/// E10: a frame shown at half opacity has its layers at half their alpha, as the pair was
+/// faded: kde-breeze's tool tip frame at rest and under `Ui::multiply_opacity(0.5)`.
+#[test]
+fn the_layers_fade_as_the_pair_does() -> TestResult {
+    let mut alphas = Vec::new();
+    for opacity in [1.0, 0.5] {
+        let (ctx, atlas, outputs) = shadow_harness()?;
+        let frame = atlas.surface_frame(egui::Theme::Light, Surface::Tooltip);
+        let _ = pass(&ctx, at_time(0.0), |ui| {
+            ui.scope(|ui| {
+                ui.multiply_opacity(opacity);
+                frame.show(ui, |ui| ui.label("faded"));
+            });
+        });
+        let kept = outputs.take();
+        let last = kept.last().ok_or("a pass")?;
+        let [(_, alpha)] = drawn_frames(last)[..] else {
+            return Err(format!("opacity {opacity}: one frame drawn").into());
+        };
+        alphas.push(f32::from(alpha));
+    }
+    let [rest, half] = alphas[..] else {
+        return Err("two passes".into());
+    };
+    assert!((half - 0.5 * rest).abs() <= 1.0, "{half} against {rest}");
+    Ok(())
+}
+
+/// E10: in an immediate viewport nested in the root one, the child's window is drawn with its
+/// layers in the child's output, from the child's own pass.
+#[test]
+fn the_carrier_is_replaced_in_a_nested_viewport() -> TestResult {
+    let (ctx, _, outputs) = shadow_harness()?;
+    ctx.set_embed_viewports(false);
+    let child = egui::ViewportId::from_hash_of("E10 child");
+    egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
+        let mut input = at_time(ctx.input(|i| i.time));
+        input.viewport_id = viewport.ids.this;
+        input
+            .viewports
+            .insert(viewport.ids.this, egui::ViewportInfo::default());
+        let mut show = viewport.viewport_ui_cb;
+        ctx.run_ui(input, |ui| show(ui)).textures_delta.clear();
+    });
+    let mut time = 0.0;
+    for _ in 0..6 {
+        let _ = pass(&ctx, at_time(time), |ui| {
+            ui.ctx()
+                .show_viewport_immediate(child, egui::ViewportBuilder::default(), |ui, _| {
+                    egui::Window::new("nested")
+                        .default_pos([50.0, 50.0])
+                        .show(ui.ctx(), |ui| ui.label("in a nested window"));
+                });
+        });
+        time += 1.0;
+    }
+    let kept = outputs.take();
+    let [.., child_out, root_out] = kept.as_slice() else {
+        return Err(format!("{} outputs", kept.len()).into());
+    };
+    assert_eq!(drawn_frames(child_out).len(), 1, "the child's window");
+    assert_eq!(left_pairs(child_out), 0, "no carrier left in the child");
+    assert!(drawn_frames(root_out).is_empty(), "nothing in the root");
+    Ok(())
+}
+
+/// E10: a transparent carrier paints nothing and changes no size: every frame of every preset
+/// whose carrier is transparent has the margins it would have with `Shadow::NONE`, and the
+/// carrier's own rectangle is transparent.
+#[test]
+fn the_transparent_carrier_changes_no_pixel_and_no_size() -> TestResult {
+    let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(50.0, 20.0));
+    for preset in Preset::ALL {
+        let atlas = preset_atlas(*preset)?;
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            for surface in Surface::all() {
+                let frame = atlas.surface_frame(theme, *surface);
+                if frame.shadow.color.a() != 0 {
+                    continue;
+                }
+                let none = egui::Frame {
+                    shadow: egui::Shadow::NONE,
+                    ..frame
+                };
+                let at = format!("{preset:?} {theme:?} {surface:?}");
+                assert_eq!(frame.total_margin(), none.total_margin(), "{at}");
+                let shape = frame.shadow.as_shape(rect, frame.corner_radius);
+                assert_eq!(shape.fill.a(), 0, "{at}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// E10: a frame of the application's own whose shadow no table holds is left as `Frame::paint`
+/// wrote it.
+#[test]
+fn an_applications_own_frame_with_another_shadow_is_left_alone() -> TestResult {
+    let (ctx, _, outputs) = shadow_harness()?;
+    let own = egui::Shadow {
+        offset: [3, 3],
+        blur: 7,
+        spread: 0,
+        color: egui::Color32::RED,
+    };
+    let _ = pass(&ctx, at_time(0.0), |ui| {
+        egui::Frame::NONE
+            .fill(egui::Color32::WHITE)
+            .shadow(own)
+            .show(ui, |ui| ui.label("its own"));
+    });
+    let kept = outputs.take();
+    let last = kept.last().ok_or("a pass")?;
+    assert!(drawn_frames(last).is_empty());
+    assert_eq!(left_pairs(last), 1);
+    Ok(())
+}

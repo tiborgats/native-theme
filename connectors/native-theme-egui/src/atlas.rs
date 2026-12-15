@@ -146,6 +146,9 @@ pub(crate) struct SchemeStyles {
     pub(crate) part_rings: [[crate::plugin::PartRings; 4]; 26],
     /// What [`ThemeAtlas::menu_bar_modifier`] writes over the `Role::Menu` cell.
     pub(crate) menu_bar: crate::style::roles::MenuBarTitles,
+    /// The carrier of every frame and style of the scheme, and what the install plugin draws for
+    /// each (`shadow::carrier`, the 0.8.3 spec's E10).
+    pub(crate) carriers: crate::shadow::carrier::Carriers,
 }
 
 impl SchemeStyles {
@@ -1109,9 +1112,11 @@ impl<'a> Builder<'a> {
         // in (`context.scheme`), not of the slot: a palette that locks the scheme
         // (`Theme::with_palette`) puts a dark theme in the light slot, which egui then draws as
         // dark (`Visuals::dark_mode`, the dark text transfer function).
-        let mut compiled = |theme, inactive| {
+        // `number`: the compiled theme's, which its transparent carriers hold (`shadow::carrier`)
+        let mut compiled = |theme, inactive, number| {
             let prefs = crate::accessibility_of(theme);
-            let sources = crate::mapping::build::sources(theme, inactive, &mut notes)?;
+            let mut sources = crate::mapping::build::sources(theme, inactive, &mut notes)?;
+            sources.carriers.theme = number;
             let families = names.families(&crate::mapping::font_keys(theme));
             Ok(compile_scheme(
                 crate::egui_scheme(theme),
@@ -1123,20 +1128,20 @@ impl<'a> Builder<'a> {
             ))
         };
         let schemes = [
-            Arc::new(compiled(light, self.light_inactive)?),
-            Arc::new(compiled(dark, self.dark_inactive)?),
+            Arc::new(compiled(light, self.light_inactive, 0)?),
+            Arc::new(compiled(dark, self.dark_inactive, 1)?),
         ];
         // A window that is not active is drawn from its own theme, its title bar too; where
         // that theme equals the active one but for its context, the active styles serve it.
         let light_inactive = if alike_but_context(light, self.light_inactive) {
             Arc::clone(&schemes[0])
         } else {
-            Arc::new(compiled(self.light_inactive, self.light_inactive)?)
+            Arc::new(compiled(self.light_inactive, self.light_inactive, 2)?)
         };
         let dark_inactive = if alike_but_context(dark, self.dark_inactive) {
             Arc::clone(&schemes[1])
         } else {
-            Arc::new(compiled(self.dark_inactive, self.dark_inactive)?)
+            Arc::new(compiled(self.dark_inactive, self.dark_inactive, 3)?)
         };
         let inactive_schemes = [light_inactive, dark_inactive];
         let icon_theme = |t: &ResolvedTheme| t.icons.theme.as_deref().map(str::to_owned);

@@ -912,6 +912,11 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// and the base styles become the pair of the parent's window again (E9), where they are
     /// still the atlas's own.
     fn output_hook(&mut self, ctx: &Context, output: &mut egui::FullOutput) {
+        if let (Some(&(_, _, _, focused)), Some(atlas)) =
+            (self.passes.last(), ThemeAtlas::from_ctx(ctx))
+        {
+            crate::shadow::carrier::draw_carried(ctx, &atlas, focused, output);
+        }
         self.passes.pop();
         if let (Some(&(_, max_texture_side, pixels_per_point, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))

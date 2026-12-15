@@ -1307,7 +1307,7 @@ fn combo_box_list(
         s.visuals.window_fill = to_color32(fill);
     }
     popup_frame(s, own, &c.frame, notes);
-    if s.visuals.popup_shadow != egui::Shadow::NONE {
+    if !crate::shadow::carrier::casts_none(s.visuals.popup_shadow) {
         match &c.own.drop {
             Some(d) if c.own.shadow => {
                 s.visuals.popup_shadow = d.shadow(own.visuals.popup_shadow, notes);

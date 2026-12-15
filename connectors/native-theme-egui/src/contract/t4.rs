@@ -483,9 +483,10 @@ struct Prediction {
     replaced: BTreeSet<String>,
 }
 
-/// §7.2's rule for a drop shadow (`style::base::DropShadow`): where `home`'s shadows differ from
-/// `own`'s, its first outset layer saturates where an offset leaves `i8` or a finite blur or
-/// spread lies more than half a point outside `u8`.
+/// §7.2's rule for a drop shadow (`style::base::DropShadow`) since the 0.8.3 spec's E10: the
+/// carrier saturates what its fields cannot hold without a note, as the install plugin draws the
+/// whole list, so where `home`'s shadows differ from `own`'s, the preset's own saturation note
+/// there is no longer given and none is predicted.
 fn predict_shadow(
     home: &str,
     own: &[Combination; 2],
@@ -500,23 +501,9 @@ fn predict_shadow(
             .and_then(|part| part.shadows)
     };
     for (a, b) in own.iter().zip(case) {
-        let after = shadows(b);
-        if shadows(a) == after {
-            continue;
-        }
-        let saturated = format!("{:?}", Note::ValueSaturated { path });
-        out.replaced.insert(saturated.clone());
-        let Some(layer) = after.as_deref().and_then(|l| l.iter().find(|l| !l.inset)) else {
-            continue;
-        };
-        let u8_out = |v: f32| v.is_finite() && !(-0.5..=255.5).contains(&v);
-        let i8_out = |v: f32| v.is_finite() && crate::style::saturates_i8(v);
-        if i8_out(layer.offset_x)
-            || i8_out(layer.offset_y)
-            || u8_out(layer.blur)
-            || u8_out(layer.spread)
-        {
-            out.notes.insert(saturated);
+        if shadows(a) != shadows(b) {
+            out.replaced
+                .insert(format!("{:?}", Note::ValueSaturated { path }));
         }
     }
 }

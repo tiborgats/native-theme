@@ -45,6 +45,9 @@ pub(crate) struct Sources {
     /// its homes (`<widget>.<part>(FOCUSED).focus.*` and `(FOCUS_VISIBLE).focus.*`,
     /// `mapping::build::part_ring_sources`).
     pub part_rings: PartRingSources,
+    /// The parts whose shadows and sided lines the install plugin draws for the frames that
+    /// carry their carriers (`shadow::carrier`), and the compiled theme's number.
+    pub carriers: crate::shadow::carrier::CarrierSource,
 }
 
 /// §4.3's two application-owned adjustments, after all theme data: reduced motion, then the
@@ -88,8 +91,16 @@ pub(crate) fn compile_from(
     src: &Sources,
     notes: &mut Vec<Note>,
 ) -> SchemeStyles {
+    use crate::shadow::carrier::{Carriers, Part, casts_none};
+    let mut carriers = Carriers::new(src.carriers.theme);
     let mut base = base::base_style_from(input.scheme, input.row_height, &src.base, notes);
     base::name_slots(&mut base, &src.base, input.families);
+    // no style of the atlas holds `Shadow::NONE`: a carrier in each (the 0.8.3 spec, E10)
+    let v = &mut base.visuals;
+    let window = (v.window_fill, v.window_stroke);
+    v.window_shadow = carriers.carry(&src.carriers, Part::Window, v.window_shadow, window);
+    let popup = src.carriers.popup_part();
+    v.popup_shadow = carriers.carry(&src.carriers, popup, v.popup_shadow, window);
     let base = Arc::new(base);
     let source = &src.cells;
     let cell_input = roles::CellInput {
@@ -109,6 +120,18 @@ pub(crate) fn compile_from(
     });
     for (slot, role) in cells.iter_mut().zip(Role::all()) {
         let mut normal = roles::role_cell_from(*role, &base, source, &cell_input, notes);
+        // the open list's own shadow where it states one and the base style's gate is open
+        // (`roles::combo_box_list`)
+        let list = src.carriers.part(Part::ComboBoxList);
+        if *role == Role::ComboBoxList
+            && list.is_some_and(|l| l.stated.contains(native_theme::PartStated::SHADOWS))
+            && !casts_none(base.visuals.popup_shadow)
+        {
+            let v = &mut normal.visuals;
+            let frame = (v.window_fill, v.window_stroke);
+            v.popup_shadow =
+                carriers.carry(&src.carriers, Part::ComboBoxList, v.popup_shadow, frame);
+        }
         let finished = |mut style: egui::Style| {
             finish(&mut style, input);
             Arc::new(style)
@@ -132,7 +155,16 @@ pub(crate) fn compile_from(
     }
     let mut frames = [egui::Frame::NONE; 11];
     for (slot, surface) in frames.iter_mut().zip(Surface::all()) {
-        *slot = frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
+        let mut frame =
+            frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);
+        let part = Part::of_surface(*surface);
+        frame.shadow = carriers.carry(
+            &src.carriers,
+            part,
+            frame.shadow,
+            (frame.fill, frame.stroke),
+        );
+        *slot = frame;
     }
     let mut finished_base = egui::Style::clone(&base);
     finish(&mut finished_base, input);
@@ -149,6 +181,7 @@ pub(crate) fn compile_from(
                 })
         }),
         menu_bar: roles::MenuBarTitles::of(&src.cells.menu),
+        carriers,
     }
 }
 

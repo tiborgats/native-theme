@@ -217,8 +217,11 @@ pub(crate) struct DropShadow {
 }
 
 impl DropShadow {
-    /// egui's `Shadow` of it: each length rounded into its field, a non-finite one `own`'s and
-    /// one the field cannot hold saturated, each reported at the home (§7.2).
+    /// egui's `Shadow` of it, the carrier of the part's layers (the 0.8.3 spec, E10): each
+    /// length rounded into its field, one the field cannot hold saturated, a non-finite one
+    /// `own`'s and reported at the home (§7.2). Nothing is reported for what the field cannot
+    /// hold: the install plugin draws the part's whole list in the carrier's place
+    /// (`shadow::carrier`).
     pub(crate) fn shadow(&self, own: egui::Shadow, notes: &mut Vec<Note>) -> egui::Shadow {
         let path = self.home;
         let mut finite = |v: f32| {
@@ -229,25 +232,10 @@ impl DropShadow {
         };
         let [x, y] = self.offset;
         let (x, y, blur, spread) = (finite(x), finite(y), finite(self.blur), finite(self.spread));
-        let mut saturated = false;
-        let mut offset = |v: Option<f32>, own: i8| {
-            v.map_or(own, |v| {
-                saturated |= saturates_i8(v);
-                i8_from_f32_saturating(v)
-            })
-        };
+        let offset = |v: Option<f32>, own: i8| v.map_or(own, i8_from_f32_saturating);
         let offset = [offset(x, own.offset[0]), offset(y, own.offset[1])];
-        let mut length = |v: Option<f32>, own: u8| {
-            v.map_or(own, |v| {
-                let got = u8_from_f32_saturating(v);
-                saturated |= (f32::from(got) - v).abs() > 0.5;
-                got
-            })
-        };
+        let length = |v: Option<f32>, own: u8| v.map_or(own, u8_from_f32_saturating);
         let (blur, spread) = (length(blur, own.blur), length(spread, own.spread));
-        if saturated {
-            push_note(notes, Note::ValueSaturated { path });
-        }
         egui::Shadow {
             offset,
             blur,
