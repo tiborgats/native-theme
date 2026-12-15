@@ -19,10 +19,12 @@ that no `Style` reaches, this crate draws it:
 | `spinner::Spinner` | Theme stroke width, plus animated indicator playback when the icon set provides one |
 | `segmented_control::SegmentedControl` | Joined segmented control (egui has none) |
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
-| `combo_box::ComboBox` | Theme height, side padding, and stroked open chevron (egui uses a filled triangle in a square box) |
+| `combo_box::ComboBox` | Theme height, side padding, and the theme's arrow, else a stroked open chevron (egui uses a filled triangle in a square box) |
 | `radio_button::RadioButton` | Independent indicator width and dot diameter (egui ties dot size to the checkbox checkmark box) |
+| `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points) |
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline) |
-| `expander::Expander` | Theme arrow side, arrow gap, body indent, and outer frame (egui's `CollapsingHeader` shares one indent and frames only the header) |
+| `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
+| `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
 
 Every widget reads the `ResolvedTheme` of the installed `ThemeAtlas` in the
 colour scheme egui is drawing, and contains no colour, radius or metric of its
@@ -79,8 +81,42 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `slider::Slider` | `slider.track`, `active_track`, and `thumb` fills, sizes, and thumb rest/hover/focus outlines | egui's slider dimensions and colours |
 | `segmented_control::SegmentedControl` | `segmented_control.track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, `colors.window.background` as the ground a disabled control fades over | no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill | egui's link colour, no background |
-| `combo_box::ComboBox` | `combo_box.field` left/right padding & stroke width, `combo_box.arrow_area_width` | egui's padding, arrow layout, and scope stroke width |
-| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, arrow size/colour, container fill, stroke colour & outset shadows; above a text scale of 1, the title's line box | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander` with `expander_icon` |
+| `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox` |
+| `combo_box::ComboBox` | `combo_box.field` left/right padding & stroke width, `combo_box.arrow_area_width`, `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen | egui's padding, arrow layout, and scope stroke width; a chevron 0.7 × 0.45 of the arrow's box |
+| `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & outset shadows; above a text scale of 1, the title's line box | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
+
+### The theme's marks on egui's own widgets
+
+`marks::shape` draws a mark of the theme (`marks.check`, `.mixed`, `.arrow`) in
+a square, turned clockwise by an angle in radians, at a pen and colour. A stock
+`egui::ComboBox` takes the theme's arrow through `ComboBox::icon`, and a stock
+`egui::CollapsingHeader` through `CollapsingHeader::icon` (turned by its
+openness) in the same way:
+
+```rust,no_run
+use native_theme_egui_widgets::connector::{egui, ThemeAtlas};
+use native_theme_egui_widgets::marks;
+
+fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
+    egui::ComboBox::from_id_salt("fruit")
+        .selected_text(["Apple", "Banana"][*choice])
+        .icon(|ui, rect, visuals, _open| {
+            let ctx = ui.ctx();
+            let atlas = ThemeAtlas::from_ctx(ctx);
+            let arrow = atlas.as_ref().and_then(|a| a.resolved(ctx)?.marks.arrow.clone());
+            let square = egui::Rect::from_center_size(rect.center(), egui::Vec2::splat(rect.height()));
+            if let Some(shape) = arrow
+                .and_then(|arrow| marks::shape(ctx, square, &arrow, 0.0, visuals.fg_stroke))
+            {
+                ui.painter().add(shape);
+            }
+        })
+        .show_ui(ui, |ui| {
+            ui.selectable_value(choice, 0, "Apple");
+            ui.selectable_value(choice, 1, "Banana");
+        });
+}
+```
 
 ### Rendering notes
 

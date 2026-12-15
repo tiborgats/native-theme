@@ -123,6 +123,16 @@ pub(crate) const FOUNDATION: [&str; 7] = [
     "timings",
 ];
 
+/// The marks (`marks.*`, global homes no widget owns) each role's widgets draw, by the role's
+/// key: the check box's check and half-checked mark (`check_box::CheckBox`), the drop-down's
+/// and the expander's arrow (`combo_box::ComboBox`, `expander::Expander`; the 0.8.3 spec's E12),
+/// which a role lists beside its own rows.
+pub(crate) const ROLE_MARKS: [(&str, &[&str]); 3] = [
+    ("checkbox", &["marks.check", "marks.mixed"]),
+    ("combo_box", &["marks.arrow"]),
+    ("expander", &["marks.arrow"]),
+];
+
 /// The connector's test file whose `#[test]` functions hold the §13 clauses `mapping.toml`'s
 /// `tested_by` names, and its path in the connector.
 const CONNECTOR_TESTS: (&str, &str) = (
@@ -333,8 +343,8 @@ impl Manifest {
     }
 
     /// §10.4's rule, by home (a Widget Info leaf is a home): a role lists the rows of its own
-    /// widget's homes, every row scoped to it, and the base style's rows (a cell carries what
-    /// its role does not write, §3.4); a surface lists the rows with a sink on it and every row
+    /// widget's homes, every row scoped to it, the marks its widgets draw ([`ROLE_MARKS`]) and
+    /// the base style's rows (a cell carries what its role does not write, §3.4); a surface lists the rows with a sink on it and every row
     /// of the widgets those homes belong to; the base style lists the base owners and the
     /// sinkless rows of the foundation's homes ([`FOUNDATION`]).
     pub(crate) fn rows_for(&self, seam: &Seam) -> Vec<&Row> {
@@ -342,10 +352,17 @@ impl Manifest {
             Seam::Base => self.base_rows().collect(),
             Seam::Role(role, _) => {
                 let key = role.key();
+                let marks = ROLE_MARKS
+                    .iter()
+                    .filter(|(role, _)| *role == key)
+                    .flat_map(|(_, homes)| homes.iter());
+                let marks: Vec<&str> = marks.copied().collect();
                 self.rows
                     .iter()
                     .filter(|r| {
-                        r.widget() == key || r.sinks.iter().any(|s| s.scope.as_deref() == Some(key))
+                        r.widget() == key
+                            || r.sinks.iter().any(|s| s.scope.as_deref() == Some(key))
+                            || marks.contains(&r.home.as_str())
                     })
                     .chain(self.base_rows())
                     .collect()

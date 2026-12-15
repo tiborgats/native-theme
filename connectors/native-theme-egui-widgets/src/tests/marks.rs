@@ -1,0 +1,516 @@
+//! E12: the theme's marks and arrows (`marks::shape`), the check box that draws them, the
+//! drop-down's chevron and the expander's arrow.
+
+use super::*;
+
+use std::f32::consts::{FRAC_PI_2, PI, SQRT_2};
+use std::sync::Arc;
+
+use egui::epaint::{Mesh, TessellationOptions, Tessellator};
+use native_theme_egui::Note;
+use native_theme_egui::native_theme::MarkShape;
+
+use crate::check_box::CheckBox;
+use crate::marks;
+
+/// K42's arrow, pointing down, in its square of 10 (breezehelper.cpp `renderArrow`).
+const K42: [[f32; 2]; 3] = [[0.5, 3.5], [5.0, 8.0], [9.5, 3.5]];
+/// K36's check mark in its box of 16 (breezehelper.cpp `renderCheckBox`).
+const K36: [[f32; 2]; 3] = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]];
+/// K37's half-checked mark in its box of 16, `[left, top, width, height]`: three squares of 2
+/// (breezehelper.cpp `renderCheckBox`, `CheckPartial`).
+const K37: [[f32; 4]; 3] = [
+    [3.0, 7.0, 2.0, 2.0],
+    [7.0, 7.0, 2.0, 2.0],
+    [11.0, 7.0, 2.0, 2.0],
+];
+
+/// kde-breeze resolved light: its marks are K36, K37 and K42 (`presets/kde.rs`, `marks`).
+fn kde() -> Resolved {
+    light(&NtTheme::preset(Preset::KdeBreeze))
+}
+
+/// The square of `side` at (10, 10), where the tests draw a mark.
+fn square(side: f32) -> egui::Rect {
+    egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::Vec2::splat(side))
+}
+
+/// `points`, a mark's in its square of `side` at (10, 10).
+fn in_square(points: &[[f32; 2]]) -> Vec<egui::Pos2> {
+    points
+        .iter()
+        .map(|&[x, y]| egui::pos2(10.0 + x, 10.0 + y))
+        .collect()
+}
+
+/// The points of `mark`'s first line placed in `rect`, turned by `turn` (`marks::placed`).
+fn placed(mark: &MarkShape, rect: egui::Rect, turn: f32) -> Vec<egui::Pos2> {
+    let MarkShape::Lines { lines, .. } = mark else {
+        panic!("a mark of lines: {mark:?}");
+    };
+    let unit = lines[0].iter().map(|&[x, y]| egui::pos2(x, y));
+    marks::placed(rect, unit, turn).expect("two finite points or more")
+}
+
+/// The bounds of the one mesh `shape` holds: a line mark drawn by `marks::shape`.
+fn mesh_bounds(shape: egui::Shape) -> egui::Rect {
+    let meshes: Vec<egui::Rect> = flat_shape(shape)
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Mesh(m) => Some(m.calc_bounds()),
+            _ => None,
+        })
+        .collect();
+    let [one] = meshes.as_slice() else {
+        panic!("one mesh: {meshes:?}");
+    };
+    *one
+}
+
+fn close(a: egui::Pos2, b: egui::Pos2) -> bool {
+    (a - b).length() < 1e-4
+}
+
+/// K36 at 16 px, pen 2, square ends: one stroke through K36's points, the first and the last
+/// moved half the pen out along their segments, the ends' offsets their segments' unit normals
+/// and the corner's the mitre of a right angle, √2 long.
+#[test]
+fn the_check_mark_has_k36s_points_at_16_px() {
+    let r = kde();
+    let check = r
+        .marks
+        .check
+        .as_ref()
+        .expect("kde-breeze states its check mark");
+    let points = placed(check, square(16.0), 0.0);
+    let want = in_square(&K36);
+    assert_eq!(points.len(), 3);
+    for (p, w) in points.iter().zip(&want) {
+        assert!(close(*p, *w), "{points:?} != {want:?}");
+    }
+    let strips = marks::strokes(&points, 2.0, false);
+    let [strip] = strips.as_slice() else {
+        panic!("one stroke: {strips:?}");
+    };
+    let [(first, n_first), (corner, mitre), (last, n_last)] = strip.as_slice() else {
+        panic!("three points: {strip:?}");
+    };
+    let out_first = (want[0] - want[1]).normalized();
+    let out_last = (want[2] - want[1]).normalized();
+    assert!(close(*first, want[0] + out_first), "{first:?}");
+    assert!(close(*last, want[2] + out_last), "{last:?}");
+    assert!(close(*corner, want[1]), "{corner:?}");
+    assert!((n_first.length() - 1.0).abs() < 1e-5 && n_first.dot(out_first).abs() < 1e-5);
+    assert!((n_last.length() - 1.0).abs() < 1e-5 && n_last.dot(out_last).abs() < 1e-5);
+    assert!((mitre.length() - SQRT_2).abs() < 1e-4, "{mitre:?}");
+}
+
+/// O7's answer: K42 at pen 1 and K36 at pen 2 turned 0..360° in steps of a degree, each corner
+/// is one point whose offset is the mitre of a right angle, √2 for a pen of one: its outer tip
+/// half the pen times √2 from the corner, at every turn, where `Shape::line` cuts some.
+#[test]
+fn the_corner_is_mitred_at_every_turn() {
+    let r = kde();
+    for (name, mark, side, pen) in [
+        ("K42", r.marks.arrow.as_ref(), 10.0, 1.0),
+        ("K36", r.marks.check.as_ref(), 16.0, 2.0),
+    ] {
+        let mark = mark.expect("kde-breeze states the mark");
+        for degrees in 0..360 {
+            let turn = (degrees as f32).to_radians();
+            let points = placed(mark, square(side), turn);
+            let strips = marks::strokes(&points, pen, false);
+            let [strip] = strips.as_slice() else {
+                panic!("{name} at {degrees}°: one stroke: {strips:?}");
+            };
+            let [_, (corner, mitre), _] = strip.as_slice() else {
+                panic!("{name} at {degrees}°: three points: {strip:?}");
+            };
+            let tip = *corner + *mitre * (0.5 * pen);
+            assert!(
+                ((tip - *corner).length() - 0.5 * pen * SQRT_2).abs() < 1e-4,
+                "{name} at {degrees}°: the tip {tip:?} of {corner:?}"
+            );
+        }
+    }
+}
+
+/// K42 at 10 px pointing down, and turned: −π/2 points right, π up, π/2 left (positive turns
+/// clockwise on the screen).
+#[test]
+fn the_arrow_has_k42s_points_at_10_px_in_each_direction() {
+    let r = kde();
+    let arrow = r.marks.arrow.as_ref().expect("kde-breeze states its arrow");
+    let right = [[3.5, 9.5], [8.0, 5.0], [3.5, 0.5]];
+    let up = [[9.5, 6.5], [5.0, 2.0], [0.5, 6.5]];
+    let left = [[6.5, 0.5], [2.0, 5.0], [6.5, 9.5]];
+    for (turn, want) in [(0.0, K42), (-FRAC_PI_2, right), (PI, up), (FRAC_PI_2, left)] {
+        let points = placed(arrow, square(10.0), turn);
+        let want = in_square(&want);
+        assert!(
+            points.iter().zip(&want).all(|(p, w)| close(*p, *w)) && points.len() == want.len(),
+            "turn {turn}: {points:?} != {want:?}"
+        );
+    }
+}
+
+/// K37 at 16 px: three filled squares at K37's places, in the stroke's colour, not rounded to
+/// pixels, square.
+#[test]
+fn the_mixed_mark_is_k37s_three_squares() {
+    let r = kde();
+    let mixed = r
+        .marks
+        .mixed
+        .as_ref()
+        .expect("kde-breeze states its mixed mark");
+    let colour = egui::Color32::from_rgb(10, 20, 30);
+    let ctx = egui::Context::default();
+    let shape = marks::shape(
+        &ctx,
+        square(16.0),
+        mixed,
+        0.0,
+        egui::Stroke::new(2.0, colour),
+    )
+    .expect("a mark this version draws");
+    let rects: Vec<egui::epaint::RectShape> = flat_shape(shape)
+        .into_iter()
+        .filter_map(|s| match s {
+            egui::Shape::Rect(r) => Some(r),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rects.len(), 3, "{rects:?}");
+    for (rect, [x, y, w, h]) in rects.iter().zip(K37) {
+        let want = egui::Rect::from_min_size(egui::pos2(10.0 + x, 10.0 + y), egui::vec2(w, h));
+        assert!(
+            close(rect.rect.min, want.min) && close(rect.rect.max, want.max),
+            "{rect:?} != {want:?}"
+        );
+        assert_eq!(rect.fill, colour);
+        assert_eq!(rect.round_to_pixels, Some(false));
+        assert_eq!(rect.corner_radius, egui::CornerRadius::ZERO);
+    }
+}
+
+/// A line of one point, of none, or with a point that is not finite draws nothing, and does
+/// not panic; `fills_unmapped` notes the mark at its home.
+#[test]
+fn a_list_of_one_point_draws_nothing() {
+    let ctx = egui::Context::default();
+    let stroke = egui::Stroke::new(2.0, egui::Color32::WHITE);
+    let lines = |points: &[[f32; 2]]| MarkShape::Lines {
+        lines: Arc::from([Arc::from(points)]),
+        round_ends: false,
+    };
+    for (name, mark) in [
+        ("one point", lines(&[[0.5, 0.5]])),
+        ("none", lines(&[])),
+        ("the same point twice", lines(&[[0.5, 0.5], [0.5, 0.5]])),
+        ("not finite", lines(&[[0.5, 0.5], [f32::NAN, 0.5]])),
+    ] {
+        let shape = marks::shape(&ctx, square(16.0), &mark, 0.0, stroke);
+        assert!(
+            matches!(shape, Some(egui::Shape::Noop)),
+            "{name}: {shape:?}"
+        );
+        let mut r = kde();
+        r.marks.check = Some(mark);
+        let notes = crate::fills_unmapped(&r);
+        assert!(
+            notes.contains(&Note::unmapped("marks.check")),
+            "{name}: {notes:?}"
+        );
+    }
+    assert!(
+        !crate::fills_unmapped(&kde()).contains(&Note::unmapped("marks.check")),
+        "kde-breeze's own check mark is drawn as stated"
+    );
+}
+
+/// The drawn shapes of a check box `checked` or `indeterminate`, at rest, in a pass on `ctx`
+/// after one that laid it out, with its response.
+fn drawn_check_box(
+    ctx: &egui::Context,
+    checked: bool,
+    indeterminate: bool,
+) -> (Vec<egui::Shape>, egui::Response) {
+    let add = |ui: &mut egui::Ui| {
+        let mut value = checked;
+        ui.add(CheckBox::new(&mut value, "Check").indeterminate(indeterminate))
+    };
+    let _ = response(ctx, idle(), add);
+    let (out, r) = response(ctx, idle(), add);
+    (flat(&out.shapes), r)
+}
+
+/// Under kde-breeze the check box paints K36 while checked and K37 while half checked, in a
+/// square of `checkbox.checkmark`'s size (16) centred on the box, at its pen (2) in the colour
+/// egui would have drawn its own mark in, and egui's own mark is transparent; the label keeps
+/// egui's colour. Under a preset that states no mark the check box is egui's own, its mark
+/// drawn.
+#[test]
+fn the_check_box_paints_the_themes_mark() {
+    use native_theme_egui::native_theme::{IconStated, WidgetState};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let checkmark = r.checkbox.checkmark(WidgetState::CHECKED);
+    assert!(
+        checkmark.stated.contains(IconStated::SIZE),
+        "kde-breeze states the mark's size"
+    );
+    assert_eq!((checkmark.size, checkmark.stroke_width), (16.0, Some(2.0)));
+    let ctx = installed(&theme);
+    let visible_line = |shapes: &[egui::Shape]| {
+        shapes.iter().any(|s| match s {
+            egui::Shape::Path(p) => {
+                p.stroke.width > 0.0
+                    && p.stroke.color != egui::epaint::ColorMode::Solid(egui::Color32::TRANSPARENT)
+            }
+            egui::Shape::LineSegment { stroke, .. } => stroke.color.a() > 0,
+            _ => false,
+        })
+    };
+    // checked: K36
+    let (shapes, response) = drawn_check_box(&ctx, true, false);
+    let parts = Parts::of(&response).expect("parts");
+    let indicator = parts.get("indicator").expect("the box");
+    let mark = parts.get("mark").expect("the mark's square");
+    assert!(
+        close(mark.center(), indicator.center()),
+        "{mark:?} {indicator:?}"
+    );
+    assert_eq!(mark.size(), egui::Vec2::splat(16.0));
+    assert!(
+        !visible_line(&shapes),
+        "egui's own mark is transparent: {shapes:?}"
+    );
+    let meshes: Vec<&Mesh> = shapes
+        .iter()
+        .filter_map(|s| match s {
+            egui::Shape::Mesh(m) => Some(&**m),
+            _ => None,
+        })
+        .collect();
+    let [mesh] = meshes.as_slice() else {
+        panic!("one mark: {meshes:?}");
+    };
+    let check = r.marks.check.as_ref().expect("K36");
+    let own = marks::shape(
+        &ctx,
+        mark,
+        check,
+        0.0,
+        egui::Stroke::new(2.0, egui::Color32::RED),
+    )
+    .expect("drawn");
+    let (got, want) = (mesh.calc_bounds(), mesh_bounds(own));
+    assert!(
+        close(got.min, want.min) && close(got.max, want.max),
+        "{got:?} != {want:?}"
+    );
+    // half checked: K37's squares
+    let (shapes, response) = drawn_check_box(&ctx, false, true);
+    let mark = Parts::of(&response)
+        .and_then(|p| p.get("mark"))
+        .expect("the mark's square");
+    assert!(
+        !visible_line(&shapes),
+        "egui's own dash is transparent: {shapes:?}"
+    );
+    let squares = shapes
+        .iter()
+        .filter(|s| {
+            matches!(s, egui::Shape::Rect(r) if r.round_to_pixels == Some(false)
+            && mark.contains_rect(r.rect))
+        })
+        .count();
+    assert_eq!(squares, 3, "{shapes:?}");
+    // no mark stated: egui's own
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    assert!(
+        light(&adwaita).marks.check.is_none(),
+        "adwaita states no check mark"
+    );
+    let (shapes, _) = drawn_check_box(&installed(&adwaita), true, false);
+    assert!(visible_line(&shapes), "egui's own mark: {shapes:?}");
+}
+
+/// The label of the check box that draws the theme's mark is lettered as egui's own check box
+/// in the same scope letters it: its glyphs in the colour egui would give them, though the
+/// text shape's fallback colour, `fg_stroke`'s, is transparent.
+#[test]
+fn the_check_box_keeps_its_labels_colour() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let label = |shapes: &[egui::Shape]| {
+        shapes.iter().find_map(|s| match s {
+            egui::Shape::Text(t) if t.galley.text() == "Check" => {
+                let format = t.galley.job.sections.first()?.format.color;
+                Some(if format == egui::Color32::PLACEHOLDER {
+                    t.fallback_color
+                } else {
+                    format
+                })
+            }
+            _ => None,
+        })
+    };
+    let (ours, _) = drawn_check_box(&ctx, true, false);
+    let add = |ui: &mut egui::Ui| {
+        let mut value = true;
+        ui.native_scope(Role::Checkbox, RoleVariant::Selected, |ui| {
+            ui.add(egui::Checkbox::new(&mut value, "Check"))
+        })
+        .inner
+    };
+    let _ = response(&ctx, idle(), add);
+    let (out, _) = response(&ctx, idle(), add);
+    assert_eq!(label(&ours), label(&flat(&out.shapes)));
+    assert!(label(&ours).is_some());
+}
+
+/// The expander's arrow turns: before the title from right (closed) to down (open), a quarter
+/// turn, its closed arrow pointing left from right to left; after the title from down to up.
+#[test]
+fn the_expander_arrow_closed_half_open_open() {
+    use crate::expander::turn;
+    let cases = [
+        (0.0, false, false, -FRAC_PI_2),
+        (0.5, false, false, -0.5 * FRAC_PI_2),
+        (1.0, false, false, 0.0),
+        (0.0, false, true, FRAC_PI_2),
+        (0.5, false, true, 0.5 * FRAC_PI_2),
+        (1.0, false, true, 0.0),
+        (0.0, true, false, 0.0),
+        (0.5, true, false, FRAC_PI_2),
+        (1.0, true, false, PI),
+        (1.0, true, true, PI),
+    ];
+    for (open, trailing, rtl, want) in cases {
+        let got = turn(open, trailing, rtl);
+        assert!(
+            (got - want).abs() < 1e-6,
+            "open {open}, trailing {trailing}, rtl {rtl}: {got} != {want}"
+        );
+    }
+    // K42 at the closed turn points right, from right to left left
+    let r = kde();
+    let arrow = r.marks.arrow.as_ref().expect("K42");
+    let tip = |turn: f32| placed(arrow, square(10.0), turn)[1];
+    assert!(close(tip(turn(0.0, false, false)), egui::pos2(18.0, 15.0)));
+    assert!(close(tip(turn(0.0, false, true)), egui::pos2(12.0, 15.0)));
+}
+
+/// The expander draws the theme's arrow, not egui's triangle: under kde-breeze, on the painted
+/// header, one mesh, K42 in `expander.arrow(NONE)`'s square (10) at its pen (1) on the arrow's
+/// box: open pointing down, closed pointing right, and closed pointing left where the theme's
+/// context runs from right to left; no filled triangle.
+#[test]
+fn the_expander_draws_the_themes_arrow() {
+    use native_theme_egui::native_theme::{Direction, WidgetState};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let icon = r.expander.arrow(WidgetState::NONE);
+    assert_eq!((icon.size, icon.stroke_width), (10.0, Some(1.0)));
+    let arrow = r.marks.arrow.as_ref().expect("K42");
+    for (open, rtl, turn) in [
+        (true, false, 0.0),
+        (false, false, -FRAC_PI_2),
+        (false, true, FRAC_PI_2),
+    ] {
+        let atlas = atlas_of(&theme, |c| {
+            c.with_direction(if rtl { Direction::Rtl } else { Direction::Ltr })
+        });
+        let ctx = installed_atlas(&atlas);
+        let add = |ui: &mut egui::Ui| {
+            crate::expander::Expander::new("Details")
+                .default_open(open)
+                .show(ui, |ui| ui.label("Body"))
+                .header_response
+        };
+        let _ = response(&ctx, at(1.0), add);
+        let (out, header) = response(&ctx, at(1.0), add);
+        let shapes = flat(&out.shapes);
+        assert!(
+            !shapes
+                .iter()
+                .any(|s| matches!(s, egui::Shape::Path(p) if p.closed && p.points.len() == 3)),
+            "no triangle: {shapes:?}"
+        );
+        let arrow_box = Parts::of(&header)
+            .and_then(|p| p.get("arrow"))
+            .expect("the arrow's box");
+        let meshes: Vec<egui::Rect> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Mesh(m) => Some(m.calc_bounds()),
+                _ => None,
+            })
+            .collect();
+        let [got] = meshes.as_slice() else {
+            panic!("open {open}, rtl {rtl}: one arrow: {meshes:?}");
+        };
+        let square = egui::Rect::from_center_size(arrow_box.center(), egui::Vec2::splat(10.0));
+        let own = marks::shape(
+            &ctx,
+            square,
+            arrow,
+            turn,
+            egui::Stroke::new(1.0, egui::Color32::RED),
+        )
+        .expect("drawn");
+        let want = mesh_bounds(own);
+        assert!(
+            close(got.min, want.min) && close(got.max, want.max),
+            "open {open}, rtl {rtl}: {got:?} != {want:?}"
+        );
+    }
+}
+
+/// `points` (a square of `side` at whole coordinates) turned by `degrees` clockwise about the
+/// square's centre.
+fn turned(points: &[[f32; 2]], side: f32, degrees: f32) -> Vec<egui::Pos2> {
+    let centre = egui::pos2(10.0 + side / 2.0, 10.0 + side / 2.0);
+    let rot = egui::emath::Rot2::from_angle(degrees.to_radians());
+    points
+        .iter()
+        .map(|&[x, y]| centre + rot * (egui::pos2(10.0 + x, 10.0 + y) - centre))
+        .collect()
+}
+
+/// The vertices epaint's tessellator makes of `Shape::line` through `points` at pen `width`, at
+/// one pixel per point with egui's own options.
+fn line_vertices(points: Vec<egui::Pos2>, width: f32) -> usize {
+    let mut tessellator = Tessellator::new(1.0, TessellationOptions::default(), [1, 1], vec![]);
+    let mut mesh = Mesh::default();
+    tessellator.tessellate_shape(
+        egui::Shape::line(points, egui::Stroke::new(width, egui::Color32::WHITE)),
+        &mut mesh,
+    );
+    mesh.vertices.len()
+}
+
+/// O7: whether epaint mitres K42's and K36's corners, both right angles, at every turn. epaint
+/// cuts a corner whose mitre normal's squared length is below 0.5 (`tessellator.rs`,
+/// `Path::add_open_points`, "sharper_than_a_right_angle"), a right angle's exactly, so the
+/// rounding of the turned points decides: a cut corner is one more path point, so more
+/// vertices than a mitred one. Counted over 360 turns of one degree, the arrow at pen 1 in its
+/// square of 10 and the check at pen 2 in its box of 16. epaint cuts some, so `marks::shape`
+/// strokes each line from points and mitre normals of its own; the counts are the reason.
+#[test]
+fn o7_epaint_cuts_a_right_angle_at_some_turns() {
+    for (name, points, side, width) in [("K42", &K42, 10.0, 1.0), ("K36", &K36, 16.0, 2.0)] {
+        let counts: Vec<usize> = (0..360)
+            .map(|degrees| line_vertices(turned(points, side, degrees as f32), width))
+            .collect();
+        let mitred = counts.iter().copied().min().unwrap_or_default();
+        let cut: Vec<usize> = (0..360).filter(|&d| counts[d] > mitred).collect();
+        println!("O7 {name}: cut at {} of 360 turns: {cut:?}", cut.len());
+        assert!(
+            !cut.is_empty(),
+            "{name}: epaint mitres every turn; marks::shape could be Shape::line"
+        );
+    }
+}

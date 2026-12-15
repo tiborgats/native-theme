@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 110, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 762, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 113, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 765, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,13 +349,13 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 110 rows of [`MODEL_ONLY`] (Surfaces 3 SCOPED, Buttons 3 DIRECT, 53 SCOPED and 5
-/// UNMAPPABLE, Inputs 14 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 26 SCOPED and 2
-/// UNMAPPABLE), the homes the 0.8.0 build reads not
+/// the 113 rows of [`MODEL_ONLY`] (Foundation 3 UNMAPPABLE, Surfaces 2 SCOPED, Buttons 3
+/// DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 14 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED,
+/// Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (75 widgets-crate, 99 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (78 widgets-crate, 99 egui-limited, 2 source-void, no source-side gap; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
@@ -386,7 +386,7 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 43, 10],
+        [19, 3, 43, 13],
         [8, 63, 40, 16],
         [17, 101, 38, 79],
         [3, 60, 35, 27],
@@ -403,7 +403,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(75));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(78));
     assert_eq!(tags.get("egui-limited").copied(), Some(99));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1352,8 +1352,9 @@ const HOMES: &[&str] = &[
 /// control's, the sidebar's and the tool button's hovered and pressed, the tab's pressed); and
 /// the nine it writes that no bundled preset stated before 0.8.3 (the disabled push button's,
 /// check box's and text field's outline, which kde-breeze states since, kde.md B13 and B14; the
-/// disabled tool button's capsule, the dragged splitter), so that a preset stating one is mapped; the fifteen T10c found moved once T2 dropped the resting outline
-/// widths' and fills' hovered and pressed sinks (the hovered and pressed outline widths of the
+/// disabled tool button's capsule, the dragged splitter), so that a preset stating one is
+/// mapped; the fifteen T10c found moved once T2 dropped the resting outline widths' and fills'
+/// hovered and pressed sinks (the hovered and pressed outline widths of the
 /// push button, focus ring included, the check box, the combo box, the text field and the
 /// segmented control, the checked box's hovered and pressed fill, the pressed list row's and
 /// sidebar item's fill); and the open combo box's outline width, which a stated open outline
@@ -1378,7 +1379,10 @@ const HOMES: &[&str] = &[
 /// kde-breeze states since 0.8.1 and the menu's cell writes; and the six of a tool button's
 /// padding and its resting line: the padding and the line's width, which the toolbar's cell
 /// writes into its `button_padding` by the pair rule (§5 intro), and the line's colour,
-/// widgets-crate. Each row has no `leaf` and notes why.
+/// widgets-crate; and the three marks kde-breeze states since 0.8.3 (K36, K37, K42), the
+/// check, the half-checked mark and the arrow, which native-theme-egui-widgets draws
+/// (`marks::shape`, the 0.8.3 spec's E12), unmappable widgets-crate. Each row has no `leaf` and
+/// notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1490,4 +1494,7 @@ const MODEL_ONLY: &[&str] = &[
     "segmented_control.track(NONE).padding.left",
     "segmented_control.track(NONE).padding.right",
     "segmented_control.track(NONE).padding.top",
+    "marks.arrow",
+    "marks.check",
+    "marks.mixed",
 ];

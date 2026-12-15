@@ -5,14 +5,9 @@ use native_theme_egui::native_theme::{ResolvedTheme as NtResolvedTheme, WidgetSt
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
 use native_theme_egui::{padding_of, stroke_width_of};
 
+use crate::marks::{self, Arrow};
 use crate::parts::Parts;
 use crate::scope;
-
-/// egui's default combo-box arrow is a downward triangle `0.7` of its box wide and `0.45` of it
-/// tall, centred in it (`egui/src/containers/combo_box.rs:472-486`, `paint_default_icon`); the
-/// chevron spans the same rectangle.
-const ARROW_WIDTH: f32 = 0.7;
-const ARROW_HEIGHT: f32 = 0.45;
 
 /// A drop-down: egui's own `ComboBox` in the `Role::ComboBox` scope, sized to
 /// its text and theme padding (`combo_box`).
@@ -24,8 +19,10 @@ const ARROW_HEIGHT: f32 = 0.45;
 ///
 /// * **Open chevron arrow.** KDE, GNOME, and Windows draw a stroked chevron
 ///   (`docs/platform-facts.md` §2.24) where egui fills a triangle; this widget
-///   paints a chevron over the rectangle egui's triangle spans, in the
-///   interaction state's `fg_stroke`. egui makes the arrow's box square and the
+///   paints the theme's arrow (`marks.arrow`, [`crate::marks::shape`]) in a
+///   square of `combo_box.chevron(NONE)`'s size at its stroke width where the
+///   theme states one, else a chevron over the rectangle egui's triangle
+///   spans, in the interaction state's `fg_stroke`. egui makes the arrow's box square and the
 ///   content as tall as the taller of the text and that box, so where the
 ///   theme's arrow size is taller than the selected text's line, the box is
 ///   that line's height and the spacing before it grows by the difference: the
@@ -148,6 +145,9 @@ impl ComboBox {
         // Where the border's stated width is not finite, egui's own padding and arrow place
         // stand.
         let sides = atlas.resolved(ui.ctx()).and_then(Sides::of);
+        let mark = atlas
+            .resolved(ui.ctx())
+            .map(|r| Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE)));
         scope::open(ui, Role::ComboBox, enabled, |ui| {
             // The border's width: the stated one, else the scope's resting outline's, the one
             // egui draws.
@@ -257,7 +257,8 @@ impl ComboBox {
             let painted = std::rc::Rc::clone(&arrow_box);
             combo = combo.icon(move |ui, rect, visuals, _open| {
                 let centre = sides.and_then(|s| s.column_centre(rect, margin.right, border));
-                painted.set(Some(paint_chevron(ui, rect, visuals, grow, centre)));
+                let place = paint_chevron(ui, rect, visuals, grow, (centre, mark.as_ref()));
+                painted.set(Some(place));
             });
             let vertical = ui.layout().vertical_align();
             let out = combo.show_ui(ui, contents);
@@ -340,32 +341,32 @@ impl Sides {
     }
 }
 
-/// An open chevron in egui's arrow box (`egui/src/containers/combo_box.rs:472-486`, the box of
+/// An open arrow in egui's arrow box (`egui/src/containers/combo_box.rs:472-486`, the box of
 /// its `paint_default_icon`) of the stated arrow size, stroked in the state's `fg_stroke`:
 /// the glyph KDE, GNOME and Windows draw (`docs/platform-facts.md` §2.24, `arrow_icon_size`),
-/// where egui fills a triangle. `rect` is the box egui hands the icon, `grow` shorter than
-/// that size, so the box it stood for is `grow` wider and taller, sharing its right edge and
-/// centre line — or, where the theme places the arrow's column (`Sides::column_centre`), centred
-/// in that column. Returns that box, the arrow's `Parts` rectangle.
+/// where egui fills a triangle. The theme's `marks.arrow` in a square of
+/// `combo_box.chevron(NONE)`'s size at its stroke width where it states one ([`Arrow`]), else
+/// the crate's chevron across the box ([`marks::chevron`]). `rect` is the box egui hands the
+/// icon, `grow` shorter than that size, so the box it stood for is `grow` wider and taller,
+/// sharing its right edge and centre line — or, where the theme places the arrow's column
+/// (`Sides::column_centre`), centred in that column. Returns that box, the arrow's `Parts`
+/// rectangle.
 fn paint_chevron(
     ui: &egui::Ui,
     rect: egui::Rect,
     visuals: &egui::style::WidgetVisuals,
     grow: f32,
-    column_centre: Option<f32>,
+    (column_centre, arrow): (Option<f32>, Option<&Arrow>),
 ) -> egui::Rect {
     let side = egui::vec2(rect.width() + grow, rect.height() + grow);
     let centre = egui::pos2(
         column_centre.unwrap_or(rect.right() - 0.5 * side.x),
         rect.center().y,
     );
-    let arrow = egui::Rect::from_center_size(
-        centre,
-        egui::vec2(side.x * ARROW_WIDTH, side.y * ARROW_HEIGHT),
-    );
-    ui.painter().add(egui::Shape::line(
-        vec![arrow.left_top(), arrow.center_bottom(), arrow.right_top()],
-        visuals.fg_stroke,
-    ));
-    egui::Rect::from_center_size(centre, side)
+    let place = egui::Rect::from_center_size(centre, side);
+    ui.painter().add(match arrow {
+        Some(arrow) => arrow.shape(ui.ctx(), place, 0.0, visuals.fg_stroke),
+        None => marks::chevron(place, 0.0, visuals.fg_stroke),
+    });
+    place
 }

@@ -16,9 +16,9 @@ use native_theme::{ListKind, ListQuery, ListVariant, PartStated, ResolvedTheme};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::{Role, RoleVariant, Surface, TextRole};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
+use native_theme_egui_widgets::check_box::CheckBox;
 use native_theme_egui_widgets::combo_box::ComboBox;
 use native_theme_egui_widgets::expander::Expander;
-use native_theme_egui_widgets::fade::fade_as_one;
 use native_theme_egui_widgets::links;
 use native_theme_egui_widgets::parts::Parts;
 use native_theme_egui_widgets::progress_bar::ProgressBar;
@@ -815,23 +815,33 @@ fn checkboxes(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
     ] {
         let mut value = checked;
         let mut parts = Vec::new();
-        let response = demo::scoped(reg, ui, Role::Checkbox, variant, kind, |ui| {
+        // The companion crate's check box (the 0.8.3 spec's E12): egui's, its mark the theme's
+        // `marks.check` where stated, faded as one over the page while disabled (the rule its
+        // switch and radio button follow too); it opens the checkbox scope itself.
+        let response = demo::widget(reg, ui, Role::Checkbox, variant, kind, |ui| {
             let text = demo::lined(ui, label, egui::TextStyle::Body);
-            let r = if !enabled {
-                ui.scope(|ui| {
-                    // The check box faded as one over the page (the companion crate's rule,
-                    // which its switch and radio button follow too).
-                    fade_as_one(ui, ground);
-                    ui.add(egui::Checkbox::new(&mut value, text.clone()))
-                })
-                .inner
-            } else {
-                ui.add(egui::Checkbox::new(&mut value, text.clone()))
-            };
-            parts = checkbox_parts(ui, &r, text, checked);
+            let r = ui.add(
+                CheckBox::new(&mut value, text.clone())
+                    .enabled(enabled)
+                    .backdrop(ground),
+            );
+            if Parts::of(&r).is_none() {
+                parts = checkbox_parts(ui, &r, text, checked);
+            }
             r
         });
         reg.tag(id, &response);
+        place_parts(
+            reg,
+            ui,
+            id,
+            &response,
+            &[
+                ("indicator", "indicator"),
+                ("mark", "mark"),
+                ("label", "label"),
+            ],
+        );
         for (part, rect) in parts {
             reg.place(ui, &format!("{id}.{part}"), rect);
         }

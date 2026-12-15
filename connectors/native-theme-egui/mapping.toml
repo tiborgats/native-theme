@@ -340,6 +340,24 @@ sinks   = [
   { path = "inner_margin.left", surface = "central_panel" },
 ]
 
+["marks.arrow"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the arrow's points, which a drop-down's chevron and an expander's arrow are drawn in"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: marks::shape, drawn by ComboBox (combo_box.chevron's size and pen) and Expander (expander.arrow's); egui's ComboBox and CollapsingHeader draw their own from no Style field, and a stock one takes the theme's through ComboBox::icon or CollapsingHeader::icon"
+
+["marks.check"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the check mark's points"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: marks::shape, drawn by CheckBox in checkbox.checkmark's size and pen over egui's Checkbox, whose own mark (Style holds no shape of it) is made transparent"
+
+["marks.mixed"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the half-checked mark's lines or boxes"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: marks::shape, drawn by CheckBox (indeterminate) in checkbox.checkmark's size and pen over egui's Checkbox, whose own dash (Style holds no shape of it) is made transparent"
+
 ["timings.tooltip_show_ms"]
 leaf    = "tooltip.show_delay"
 verdict = "derived"

@@ -1423,8 +1423,9 @@ fn the_expander_header_grows_by_its_stated_line_height() -> TestResult {
     Ok(())
 }
 
-/// A stated arrow colour fills the arrow, on the painted header and on egui's own, and a
-/// stated arrow size is the painted arrow's box.
+/// A stated arrow colour strokes the arrow, the theme's mark (a mesh of its own, E12) or the
+/// chevron, on the painted header and on egui's own, and a stated arrow size is the painted
+/// arrow's box.
 #[test]
 fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
     use crate::expander::{Layout, Look};
@@ -1445,11 +1446,12 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
             "{preset:?}: the stated size is the preset's: the test proves nothing"
         );
         let (out, _, parts) = drawn_expander(&patched_installed(preset, patch)?);
-        let filled = flat(&out.shapes).iter().any(|s| match s {
-            egui::Shape::Path(p) => p.fill == magenta,
+        let stroked = flat(&out.shapes).iter().any(|s| match s {
+            egui::Shape::Path(p) => p.stroke.color == egui::epaint::ColorMode::Solid(magenta),
+            egui::Shape::Mesh(m) => m.vertices.iter().any(|v| v.color == magenta),
             _ => false,
         });
-        assert!(filled, "{preset:?}: no arrow filled in the stated colour");
+        assert!(stroked, "{preset:?}: no arrow stroked in the stated colour");
         if Layout::of(&patched(preset, patch)?).lays_out() {
             painted += 1;
             let arrow = parts.get("arrow").ok_or("no arrow")?;

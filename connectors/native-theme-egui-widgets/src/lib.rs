@@ -27,6 +27,11 @@
 //!   platforms draw where egui draws a filled triangle.
 //! * [`radio_button::RadioButton`]: egui's radio button with the dot the theme
 //!   states; egui sizes it from the check mark's box.
+//! * [`check_box::CheckBox`]: egui's check box with the theme's check and
+//!   half-checked marks; egui draws its own from fixed points.
+//! * [`marks::shape`]: the theme's marks and arrows as egui shapes, which the
+//!   check box, the drop-down and the expander draw, and which a stock
+//!   `egui::ComboBox` or `egui::CollapsingHeader` takes through its `icon`.
 //! * [`progress_bar::ProgressBar`]: egui's progress bar with the outline the
 //!   theme states; egui draws none.
 //! * [`expander::Expander`]: an expander whose arrow side, arrow gap, body indent
@@ -51,8 +56,9 @@
 //! `egui::Spinner`, [`segmented_control::SegmentedControl`] as unscoped
 //! buttons, the [`links`] functions as egui's `Link` and `Hyperlink`,
 //! [`combo_box::ComboBox`] as `egui::ComboBox`, [`radio_button::RadioButton`]
-//! as `egui::RadioButton`, [`progress_bar::ProgressBar`] as
-//! `egui::ProgressBar`, [`expander::Expander`] as `egui::CollapsingHeader`.
+//! as `egui::RadioButton`, [`check_box::CheckBox`] as `egui::Checkbox`,
+//! [`progress_bar::ProgressBar`] as `egui::ProgressBar`,
+//! [`expander::Expander`] as `egui::CollapsingHeader`.
 //!
 //! ```rust,no_run
 //! use native_theme_egui_widgets::connector::egui;
@@ -132,10 +138,12 @@
 #![deny(clippy::unimplemented)]
 
 pub mod button;
+pub mod check_box;
 pub mod combo_box;
 pub mod expander;
 pub mod fade;
 pub mod links; // Tier W: `link`, `hyperlink`
+pub mod marks;
 pub mod parts;
 pub mod progress_bar;
 pub mod radio_button;
@@ -162,7 +170,10 @@ pub use native_theme_egui as connector;
 /// `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. The segmented control's
 /// `segmented_control.segment(NONE).corners` is noted too where the theme states them in a form
 /// egui cannot draw as one radius, each segment then rounding only the corners it shares with
-/// the outline. Empty where every value they read is mapped. The switch's state glyphs are
+/// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`) is noted where
+/// [`marks::shape`] does not draw it as stated: a shape this version does not know, which the
+/// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
+/// not finite, left out ([`marks::shape`]). Empty where every value they read is mapped. The switch's state glyphs are
 /// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]
 pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connector::Note> {
@@ -173,6 +184,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     segmented_control::Look::noted(r, &mut unmapped);
     expander::Look::noted(r, &mut unmapped);
     button::Look::noted(r, &mut unmapped);
+    marks::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }

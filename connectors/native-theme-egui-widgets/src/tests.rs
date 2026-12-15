@@ -29,6 +29,7 @@ use crate::switch::Switch;
 
 mod button;
 mod drawn;
+mod marks;
 
 // ---- harness ----------------------------------------------------------------------------------
 
@@ -92,6 +93,14 @@ fn flat(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Shape> {
     let mut out = Vec::new();
     shapes.iter().for_each(|s| walk(&s.shape, &mut out));
     out
+}
+
+/// `shape`'s leaves, each `Shape::Vec` opened, as [`flat`] opens a pass's.
+fn flat_shape(shape: egui::Shape) -> Vec<egui::Shape> {
+    match shape {
+        egui::Shape::Vec(inner) => inner.into_iter().flat_map(flat_shape).collect(),
+        other => vec![other],
+    }
 }
 
 /// The response `add` returns from one pass on `ctx`.
@@ -3317,6 +3326,62 @@ fn look_radius(r: &crate::connector::native_theme::ResolvedTheme) -> egui::Corne
 
 // ---- the drop-down -----------------------------------------------------------------------------
 
+/// The square the one arrow a drop-down paints was drawn in, as `side` wide: the theme's
+/// `marks.arrow` of `r` (E12), one mesh ([`crate::marks::shape`]), whose bounds are those of the
+/// mark drawn in a square of `side` at the pen `combo_box.chevron(NONE)` states, moved; or,
+/// where `r` states no arrow, the crate's chevron ([`chevron`]), `CHEVRON_WIDTH` ×
+/// `CHEVRON_HEIGHT` of its box.
+fn arrow_square(
+    ctx: &egui::Context,
+    out: &egui::FullOutput,
+    r: &Resolved,
+    side: f32,
+) -> Result<egui::Rect, String> {
+    use crate::marks::{CHEVRON_HEIGHT, CHEVRON_WIDTH};
+    use native_theme_egui::native_theme::WidgetState;
+    let Some(mark) = &r.marks.arrow else {
+        let a = chevron(out)?;
+        return Ok(egui::Rect::from_center_size(
+            a.center(),
+            egui::vec2(a.width() / CHEVRON_WIDTH, a.height() / CHEVRON_HEIGHT),
+        ));
+    };
+    let bounds = |shapes: &[egui::Shape]| {
+        let meshes: Vec<egui::Rect> = shapes
+            .iter()
+            .filter_map(|s| match s {
+                egui::Shape::Mesh(m) => Some(m.calc_bounds()),
+                _ => None,
+            })
+            .collect();
+        match meshes.as_slice() {
+            [one] => Ok(*one),
+            _ => Err(format!("not one arrow: {meshes:?}")),
+        }
+    };
+    let drawn = bounds(&flat(&out.shapes))?;
+    let pen = r
+        .combo_box
+        .chevron(WidgetState::NONE)
+        .stroke_width
+        .ok_or("no stated chevron pen")?;
+    let at = egui::Rect::from_center_size(egui::Pos2::ZERO, egui::Vec2::splat(side));
+    let own = crate::marks::shape(
+        ctx,
+        at,
+        mark,
+        0.0,
+        egui::Stroke::new(pen, egui::Color32::RED),
+    )
+    .ok_or("a mark this version knows")?;
+    let want = bounds(&flat_shape(own))?;
+    assert!(
+        (drawn.size() - want.size()).length() < 1e-3,
+        "the arrow {drawn:?} is not the mark drawn {side} wide, {want:?}"
+    );
+    Ok(at.translate(drawn.center() - want.center()))
+}
+
 /// The one open chevron a drop-down paints (`docs/platform-facts.md` §2.24): a three-point
 /// path, not closed and not filled, stroked; its bounding rectangle.
 fn chevron(out: &egui::FullOutput) -> Result<egui::Rect, String> {
@@ -3396,9 +3461,7 @@ fn the_drop_down_is_as_tall_as_its_text() -> TestResult {
     let height = combo.rect.height();
     assert!((height - want).abs() < 0.5, "{height} != {want}");
     assert!((height - min_height).abs() < 0.5, "{height}");
-    let a = chevron(&out)?;
-    assert!((a.width() - 0.7 * arrow).abs() < 1e-3, "{a:?}");
-    assert!((a.height() - 0.45 * arrow).abs() < 1e-3, "{a:?}");
+    let a = arrow_square(&ctx, &out, &r, arrow)?;
     // The arrow is centred in its `arrow_area_width` column, which ends the border's width and
     // the field's right padding in from the frame's right edge (Breeze's
     // `MenuButton_IndicatorWidth` column, docs/platform-facts.md §2.24); the text starts the
@@ -3420,12 +3483,13 @@ fn the_drop_down_is_as_tall_as_its_text() -> TestResult {
 }
 
 /// kde-breeze's drop-down as the theme states it: its chevron (Breeze's `ArrowSize`) is shorter
-/// than the text, so the drop-down is its minimum height tall, and the chevron spans egui's
-/// arrow rectangle of that box.
+/// than the text, so the drop-down is its minimum height tall, and the arrow, Breeze's
+/// (`marks.arrow`, K42), is drawn in a square of the chevron's size.
 #[test]
 fn the_kde_drop_down_is_its_min_height_with_a_chevron() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
-    let (min_height, arrow) = drop_down_sizes(&light(&theme))?;
+    let r = light(&theme);
+    let (min_height, arrow) = drop_down_sizes(&r)?;
     let ctx = installed(&theme);
     let add = |ui: &mut egui::Ui| {
         ComboBox::from_id_salt("fruit")
@@ -3441,9 +3505,14 @@ fn the_kde_drop_down_is_its_min_height_with_a_chevron() -> TestResult {
         "{}",
         combo.rect.height()
     );
-    let a = chevron(&out)?;
-    assert!((a.width() - 0.7 * arrow).abs() < 1e-3, "{a:?}");
-    assert!((a.height() - 0.45 * arrow).abs() < 1e-3, "{a:?}");
+    assert!(r.marks.arrow.is_some(), "kde-breeze states its arrow");
+    let a = arrow_square(&ctx, &out, &r, arrow)?;
+    let parts = Parts::of(&combo).ok_or("no parts")?;
+    let place = parts.get("arrow").ok_or("no arrow part")?;
+    assert!(
+        (a.center() - place.center()).length() < 1e-3,
+        "{a:?} {place:?}"
+    );
     Ok(())
 }
 
@@ -3492,7 +3561,9 @@ fn the_drop_down_measures_its_text_in_the_frame_egui_draws() -> TestResult {
             "{tag}: the text part {text:?} is not where egui paints the text, {drawn:?}"
         );
         let arrow = parts.get("arrow").ok_or(format!("{tag}: no arrow part"))?;
-        let chevron = chevron(out)?;
+        let r = light(&theme);
+        let (_, side) = drop_down_sizes(&r)?;
+        let chevron = arrow_square(&combo.ctx, out, &r, side)?;
         assert!(
             (chevron.center() - arrow.center()).length() < 1e-3,
             "{tag}: the arrow part {arrow:?} is not round the chevron, {chevron:?}"

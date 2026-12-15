@@ -3,12 +3,13 @@
 use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    ArrowSide as NtArrowSide, IconStated, PartStated, ResolvedTheme as NtResolvedTheme, TextStated,
-    WidgetState,
+    ArrowSide as NtArrowSide, Direction, IconStated, PartStated, ResolvedTheme as NtResolvedTheme,
+    TextStated, WidgetState,
 };
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, ThemeAtlas};
-use native_theme_egui::{expander_icon, padding_of, stroke_color_over};
+use native_theme_egui::{padding_of, stroke_color_over};
 
+use crate::marks::Arrow;
 use crate::parts::Parts;
 use crate::reads;
 use crate::scope;
@@ -16,6 +17,45 @@ use crate::scope;
 /// egui's own arrow is a triangle three quarters of its icon box
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
 pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
+
+/// How far the arrow is turned from pointing down, in radians clockwise, at `openness` (0
+/// closed, 1 open): before the title a quarter turn from the title to down, egui's own turn
+/// (`egui/src/containers/collapsing_header.rs`, `paint_default_icon`), the closed arrow pointing
+/// at the title, right, and from right to left (`rtl`) the mirror image, left; after the title
+/// (`trailing`) half a turn from down to up, as libadwaita's and WinUI's trailing chevrons
+/// turn.
+pub(crate) fn turn(openness: f32, trailing: bool, rtl: bool) -> f32 {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let open = openness.clamp(0.0, 1.0);
+    if trailing {
+        open * PI
+    } else if rtl {
+        (1.0 - open) * FRAC_PI_2
+    } else {
+        (open - 1.0) * FRAC_PI_2
+    }
+}
+
+/// The icon painter of egui's own header ([`own`]): the expander's [`Arrow`] in the box egui
+/// hands it, turned by the openness before the title ([`turn`]), in `colour` where the theme
+/// states it (`expander.arrow(NONE)`), else the header's state's `fg_stroke`, the colour egui
+/// paints its own arrow in (`paint_default_icon`). Owns its values, so it is `'static` as
+/// `CollapsingHeader::icon` requires.
+fn arrow_icon(
+    arrow: Arrow,
+    colour: Option<egui::Color32>,
+    rtl: bool,
+) -> impl Fn(&mut egui::Ui, f32, &egui::Response) + 'static {
+    move |ui: &mut egui::Ui, openness: f32, response: &egui::Response| {
+        let visuals = ui.style().interact(response);
+        let stroke = egui::Stroke::new(
+            visuals.fg_stroke.width,
+            colour.unwrap_or(visuals.fg_stroke.color),
+        );
+        let shape = arrow.shape(ui.ctx(), response.rect, turn(openness, false, rtl), stroke);
+        ui.painter().add(shape);
+    }
+}
 
 /// An expander: a disclosure header that shows or hides the body under it, in
 /// the `Role::Expander` scope (`expander`).
@@ -35,11 +75,14 @@ pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 ///   (`expander.header_label(NONE)`'s line height, else its size times
 ///   `typography.line_height_multiplier`, rounded up) and the wrapped title,
 ///   each with the padding above and below.
-/// * **Arrow:** `expander.arrow(NONE)`'s size and colour (egui's
-///   `icon_width_inner` and the state's text colour where unstated), egui's
-///   triangle. Before the title it turns from the title to down as the body
-///   opens, egui's own turn; after it (`arrow_side` trailing) from down to up,
-///   as libadwaita's and WinUI's trailing chevrons turn.
+/// * **Arrow:** `expander.arrow(NONE)`'s size, colour and stroke width (egui's
+///   `icon_width_inner` and the state's text colour and `fg_stroke` width where
+///   unstated), the theme's `marks.arrow` ([`crate::marks::shape`]), else the
+///   drop-down's chevron; never egui's triangle, which no preset's platform
+///   draws. Before the title it turns from the title to down as the body
+///   opens, egui's own turn, mirrored from right to left (`context.direction`);
+///   after it (`arrow_side` trailing) from down to up, as libadwaita's and
+///   WinUI's trailing chevrons turn.
 /// * **Spacing and indent:** `expander.arrow_gap` between the arrow and the
 ///   title (`Spacing::icon_spacing` where unstated); the body
 ///   `expander.content_indent` in (`Spacing::indent` where unstated), with no
@@ -54,7 +97,7 @@ pub(crate) const EGUI_ARROW_SHARE: f32 = 0.75;
 ///
 /// Where the theme states none of those four fields, or with no atlas
 /// installed, it is egui's own `CollapsingHeader` (in the expander scope with
-/// [`native_theme_egui::expander_icon`] where an atlas is installed): one line
+/// the arrow above as its icon where an atlas is installed): one line
 /// of title, never wrapped, and no frame. egui 0.38 builds that stock header
 /// from atoms with the same geometry, which the source test
 /// `the_painted_widgets_are_still_needed` checks. Either way the open state
@@ -82,7 +125,7 @@ pub struct ExpanderResponse<R> {
 
 /// The colours a painted expander reads of a theme, every colour read in one place, so the
 /// crate's colour-leaf coverage test sees the widget's reads. Over egui's own header the arrow
-/// is the connector's `expander_icon`, which reads the same leaf.
+/// reads the same leaf (`arrow_icon`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Look {
     /// `expander.arrow(NONE)`'s colour: the arrow, egui's `fg_stroke` where unstated.
@@ -172,6 +215,9 @@ pub(crate) struct Layout {
     pub(crate) arrow_size: Option<f32>,
     /// The header's line box above a text scale of 1 ([`line()`]).
     pub(crate) line: Option<f32>,
+    /// Whether the theme is resolved for right-to-left reading (`context.direction`): the
+    /// closed arrow before the title is mirrored ([`turn`]).
+    pub(crate) rtl: bool,
 }
 
 /// A part's padding, each side where stated.
@@ -207,6 +253,7 @@ impl Layout {
                 .contains(IconStated::SIZE)
                 .then_some(arrow.size),
             line: line(r),
+            rtl: r.context.direction == Direction::Rtl,
         }
     }
 
@@ -300,8 +347,9 @@ impl Expander {
             });
         }
         let shadows = shadows(model);
+        let arrow = Arrow::of(model, &model.expander.arrow(WidgetState::NONE));
         scope::open(ui, Role::Expander, enabled, |ui| {
-            painted(ui, self, (layout, look, &shadows), add_body)
+            painted(ui, self, (layout, look, &shadows, &arrow), add_body)
         })
     }
 }
@@ -335,14 +383,14 @@ enum Within<'a> {
     /// No atlas is installed: the header is disabled by `CollapsingHeader::enabled`.
     NoAtlas,
     /// The expander's scope, which `scope::open` has disabled already where the expander is,
-    /// with the theme whose arrow the header draws, `None` for an atlas with no theme for the
-    /// scheme, whose header keeps egui's own arrow.
+    /// with the theme whose arrow the header draws ([`arrow_icon`]), `None` for an atlas with no
+    /// theme for the scheme, whose header keeps egui's own arrow.
     Scope(Option<&'a NtResolvedTheme>),
 }
 
-/// egui's own `CollapsingHeader`, with the connector's arrow where a theme is given; above a
-/// text scale of 1 at least `line`, the scaled line box, and its padding above and below it
-/// tall.
+/// egui's own `CollapsingHeader`, with the expander's arrow ([`arrow_icon`]) where a theme is
+/// given, egui's triangle where none is; above a text scale of 1 at least `line`, the scaled
+/// line box, and its padding above and below it tall.
 fn own<R>(
     ui: &mut egui::Ui,
     expander: Expander,
@@ -386,10 +434,18 @@ fn own<R>(
         .open(open);
     // In the expander's scope, `scope::open` has disabled the `Ui` already, and a second
     // `Ui::disable` would fade it twice (`egui/src/ui.rs:497-502`).
-    let header = match within {
-        Within::NoAtlas => header.enabled(enabled),
-        Within::Scope(Some(r)) => header.icon(expander_icon(r)),
-        Within::Scope(None) => header,
+    let (header, arrow) = match within {
+        Within::NoAtlas => (header.enabled(enabled), arrow),
+        // the arrow painted across the box egui hands its icon
+        Within::Scope(Some(r)) => (
+            header.icon(arrow_icon(
+                Arrow::of(r, &r.expander.arrow(WidgetState::NONE)),
+                Look::of(r).arrow_color,
+                r.context.direction == Direction::Rtl,
+            )),
+            ui.spacing().icon_width_inner,
+        ),
+        Within::Scope(None) => (header, arrow),
     };
     let out = header.show(ui, add_body);
     let rect = out.header_response.rect;
@@ -426,11 +482,11 @@ fn stated_or(v: Option<f32>, own: f32) -> f32 {
 
 /// The expander laid out as `layout` states it, its header's height by its line box
 /// ([`line()`]); where `frame_enabled` draws a frame, filled with `look`'s fill and casting
-/// `shadows` ([`shadows`]), each painted under it.
+/// `shadows` ([`shadows`]), each painted under it; its arrow `arrow`.
 fn painted<R>(
     ui: &mut egui::Ui,
     expander: Expander,
-    (layout, look, shadows): (Layout, Look, &[egui::Shadow]),
+    (layout, look, shadows, arrow): (Layout, Look, &[egui::Shadow], &Arrow),
     add_body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> ExpanderResponse<R> {
     let Expander {
@@ -461,7 +517,7 @@ fn painted<R>(
     // slot taken before the frame takes its own.
     let under = (framed && !shadows.is_empty()).then(|| ui.painter().add(egui::Shape::Noop));
     let out = frame.show(ui, |ui| {
-        let (header, mut parts) = header(ui, &mut state, id, open, title, (layout, look));
+        let (header, mut parts) = header(ui, &mut state, id, open, title, (layout, look, arrow));
         let own_indent = ui.spacing().indent;
         let indent = stated_or(layout.content_indent, own_indent);
         let body = state.show_body_unindented(ui, |ui| {
@@ -516,7 +572,7 @@ fn header(
     id: egui::Id,
     open: Option<bool>,
     title: egui::WidgetText,
-    (layout, look): (Layout, Look),
+    (layout, look, mark): (Layout, Look, &Arrow),
 ) -> (egui::Response, Parts) {
     let own_pad = ui.spacing().button_padding;
     let pad = layout.padding;
@@ -604,35 +660,13 @@ fn header(
     let visuals = ui.style().interact(&response);
     let painter = ui.painter();
     painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
-    let colour = look.arrow_color.unwrap_or(visuals.fg_stroke.color);
-    painter.add(egui::Shape::convex_polygon(
-        triangle(arrow_box, state.openness(ui.ctx()), trailing),
-        colour,
-        egui::Stroke::NONE,
-    ));
+    let stroke = egui::Stroke::new(
+        visuals.fg_stroke.width,
+        look.arrow_color.unwrap_or(visuals.fg_stroke.color),
+    );
+    let turn = turn(state.openness(ui.ctx()), trailing, layout.rtl);
+    painter.add(mark.shape(ui.ctx(), arrow_box, turn, stroke));
     let text_colour = visuals.text_color();
     painter.galley(title_rect.min, galley, text_colour);
     (response, parts)
-}
-
-/// egui's arrow in `rect` (`egui/src/containers/collapsing_header.rs:336-357`): a triangle
-/// pointing down, three quarters of the box, turned by the openness -- a quarter turn from
-/// the title (right) to down before the title, egui's own, and half a turn from down to up
-/// after it.
-fn triangle(rect: egui::Rect, openness: f32, trailing: bool) -> Vec<egui::Pos2> {
-    use std::f32::consts::{FRAC_PI_2, PI};
-    let open = openness.clamp(0.0, 1.0);
-    let angle = if trailing {
-        open * PI
-    } else {
-        (open - 1.0) * FRAC_PI_2
-    };
-    let (sin, cos) = angle.sin_cos();
-    let c = rect.center();
-    let half_w = 0.5 * EGUI_ARROW_SHARE * rect.width();
-    let half_h = 0.5 * EGUI_ARROW_SHARE * rect.height();
-    [(-half_w, -half_h), (half_w, -half_h), (0.0, half_h)]
-        .into_iter()
-        .map(|(dx, dy)| egui::pos2(c.x + cos * dx - sin * dy, c.y + sin * dx + cos * dy))
-        .collect()
 }

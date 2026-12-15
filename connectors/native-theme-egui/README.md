@@ -266,7 +266,10 @@ Free functions at the crate root expose tokens that don't fit in `egui::Style`:
 `warning_text_color`, `disabled_text_color`, and part converters (`fill_of`,
 `stroke_color_of`, `stroke_width_of`, `radius_of`, `padding_of`, …, `None`
 where the theme states none). Text sizes are already scaled by
-`ThemeContext::text_scale`.
+`ThemeContext::text_scale`. `expander_icon` paints egui's own triangle in the
+theme's colour and size; a stock `CollapsingHeader` takes the theme's arrow
+(`marks.arrow`) through `CollapsingHeader::icon` and `native-theme-egui-widgets`'
+`marks::shape`.
 
 A stroke on some sides only, which no one `egui::Stroke` holds, is read side
 by side with `edge_strokes_of` and drawn with `paint_edges`, a line per side

@@ -12613,6 +12613,14 @@ fn expected_leaves(manifest: &Manifest, seam: &Seam) -> BTreeSet<String> {
                     homes.insert(row.home.clone());
                 }
             }
+            // and the marks its widgets draw (the 0.8.3 spec's E12): the check box its check
+            // and half-checked mark, the drop-down and the expander their arrow
+            let marks: &[&str] = match key {
+                "checkbox" => &["marks.check", "marks.mixed"],
+                "combo_box" | "expander" => &["marks.arrow"],
+                _ => &[],
+            };
+            homes.extend(marks.iter().map(|home| home.to_string()));
             homes
         }
         // "every row with a sink carrying `surface = S.key()`, and every row of each widget

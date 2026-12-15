@@ -225,7 +225,7 @@ pub(crate) fn surface_by_key(key: &str) -> Surface {
 /// §5.7's order: the foundation holds the model's global groups, every other group its widgets.
 pub(crate) const GROUPS: &[(&str, &[&str])] = &[
     (
-        "Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`)",
+        "Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`)",
         &[
             "colors",
             "typography",
@@ -234,6 +234,7 @@ pub(crate) const GROUPS: &[(&str, &[&str])] = &[
             "icons",
             "caret",
             "timings",
+            "marks",
         ],
     ),
     (

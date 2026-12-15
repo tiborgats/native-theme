@@ -2,6 +2,7 @@
 //! buttons, `Role::ComboBox` with its popup through `ComboBox::popup_style`.
 
 use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
+use native_theme_egui_widgets::check_box::CheckBox;
 
 use super::{DemoState, caption};
 use crate::demo::{self, Registry};
@@ -57,6 +58,17 @@ pub(crate) fn show(
         );
         reg.note_last("mixed state", MIXED_NOTE);
         reg.notes_last("mixed state", &notes);
+        // The companion crate's mixed box (the 0.8.3 spec's E12): the same box with the theme's
+        // `marks.mixed` over it where stated, egui's dash where not.
+        let mut mixed = false;
+        demo::widget(
+            reg,
+            ui,
+            Role::Checkbox,
+            normal,
+            "CheckBox (indeterminate)",
+            |ui| ui.add(CheckBox::new(&mut mixed, "CheckBox").indeterminate(true)),
+        );
         // Unchecked and disabled, the `Disabled` cell; the Basic page draws a checked one in
         // `SelectedDisabled`.
         let mut disabled = false;

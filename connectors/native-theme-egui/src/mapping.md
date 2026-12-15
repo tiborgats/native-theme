@@ -8,19 +8,19 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
-| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`) | 75 | 19 | 3 | 43 | 10 |
+| Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`) | 78 | 19 | 3 | 43 | 13 |
 | Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 127 | 8 | 63 | 40 | 16 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 38 | 79 |
 | Inputs (input, text area, combo box, list) | 125 | 3 | 60 | 35 | 27 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 63 | 5 | 19 | 15 | 24 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 33 | 20 |
-| **TOTAL** | **762** | **52** | **330** | **204** | **176** |
+| **TOTAL** | **765** | **52** | **330** | **204** | **179** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 75.
+UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 78.
 
 ## Rows
 
-### Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`)
+### Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`)
 
 | home | 0.7.2 leaf | verdict | sinks, or the test of its route | note |
 |---|---|---|---|---|
@@ -72,6 +72,9 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 7
 | `layout.shadow_enabled` | `defaults.border.shadow_enabled` | DERIVED | `visuals.popup_shadow.offset`; `visuals.popup_shadow.blur`; `visuals.popup_shadow.spread` (when: a stated drop shadow's spread, its primary outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up: kde-breeze's inward spreads saturate at 0, as egui's own, and are noted (E10 draws them)); `visuals.popup_shadow.color` | the 0.8.0 build casts the popup shadow under this switch (mapping::build::base_source, popup_shadow), its geometry from menu.panel(NONE).shadows where stated, else popover.panel.shadows; probe `false` |
 | `layout.widget_gap` | `layout.widget_gap` | DERIVED | `spacing.item_spacing.x`; `spacing.item_spacing.y` | probe `11.0` |
 | `layout.window_margin` | `layout.window_margin` | SCOPED | \[central_panel\] `inner_margin.top`; \[central_panel\] `inner_margin.right`; \[central_panel\] `inner_margin.bottom`; \[central_panel\] `inner_margin.left` |  |
+| `marks.arrow` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: marks::shape, drawn by ComboBox (combo_box.chevron's size and pen) and Expander (expander.arrow's); egui's ComboBox and CollapsingHeader draw their own from no Style field, and a stock one takes the theme's through ComboBox::icon or CollapsingHeader::icon; a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the arrow's points, which a drop-down's chevron and an expander's arrow are drawn in |
+| `marks.check` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: marks::shape, drawn by CheckBox in checkbox.checkmark's size and pen over egui's Checkbox, whose own mark (Style holds no shape of it) is made transparent; a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the check mark's points |
+| `marks.mixed` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: marks::shape, drawn by CheckBox (indeterminate) in checkbox.checkmark's size and pen over egui's Checkbox, whose own dash (Style holds no shape of it) is made transparent; a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; the half-checked mark's lines or boxes |
 | `timings.tooltip_show_ms` | `tooltip.show_delay` | DERIVED | `interaction.tooltip_delay` |  |
 | `typography.body.color` | `defaults.font.color` | UNMAPPABLE |  | `egui-limited`: egui: a text colour per role (§14 item 40) |
 | `typography.body.defined_size` | `defaults.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |

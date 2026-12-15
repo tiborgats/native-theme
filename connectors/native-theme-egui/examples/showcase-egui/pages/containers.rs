@@ -24,6 +24,16 @@ const EXPANDER_NOTE: (&str, &str) = (
      is cut with an ellipsis where the caller asks for CollapsingHeader::wrap_mode(Truncate)",
 );
 
+/// What the `CollapsingHeader` drawn with `expander_icon` says of its arrow: egui's own, not the
+/// theme's `marks.arrow` (the 0.8.3 spec's E12).
+const EXPANDER_ICON_NOTE: (&str, &str) = (
+    "the arrow",
+    "egui's own filled triangle (egui-0.38.0 src/containers/collapsing_header.rs, \
+     paint_default_icon) in expander.arrow's colour and size (native_theme_egui::expander_icon), \
+     not the theme's marks.arrow: native-theme-egui-widgets' Expander draws that, and a stock \
+     CollapsingHeader takes it through CollapsingHeader::icon and marks::shape",
+);
+
 /// What the scroll area's Widget Info says of its bar under the pointer.
 const SCROLL_BAR_NOTE: (&str, &str) = (
     "the bar under the pointer",
@@ -112,6 +122,9 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         },
     );
     reg.note_last(EXPANDER_NOTE.0, EXPANDER_NOTE.1);
+    if r.is_some_and(|r| r.marks.arrow.is_some()) {
+        reg.note_last(EXPANDER_ICON_NOTE.0, EXPANDER_ICON_NOTE.1);
+    }
     demo::scoped(reg, ui, Role::Expander, normal, "ui.collapsing", |ui| {
         ui.collapsing("ui.collapsing, egui's own icon", |ui| ui.label("The body"))
             .header_response
