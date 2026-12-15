@@ -563,7 +563,16 @@ fn font_of<'a>(text: &'a TextStyle, home: &'static str, also: TextStated) -> Map
         weight: text.weight,
         style: stated(font_style(text.style), home)?,
         color: hsla(text.color),
+        line: stated_line(text),
     })
+}
+
+/// The line height `text` states, in logical pixels, which its text scale
+/// has already scaled; `None` where it states none.
+pub(crate) fn stated_line(text: &TextStyle) -> Option<f32> {
+    text.stated
+        .contains(TextStated::LINE_HEIGHT)
+        .then_some(text.line_height)
 }
 
 /// Whether gpui-component's focus band is on, from the focus indicator's

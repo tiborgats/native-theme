@@ -21400,10 +21400,14 @@ fn the_code_editor_is_refined_by_geometry_editor(cx: &mut TestAppContext) {
             .map(|c| c.value);
         (editor.style().text.line_height, fill)
     });
-    assert_eq!(
-        line_height,
-        Some(gpui::relative(r.typography.line_height_multiplier))
-    );
+    // The monospace style's line where it states one, else the multiplier.
+    let mono = &r.typography.monospace;
+    let want = if mono.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+        px(mono.line_height).into()
+    } else {
+        gpui::relative(r.typography.line_height_multiplier)
+    };
+    assert_eq!(line_height, Some(want));
     assert_eq!(
         fill,
         drawn_fill(&r.input.field(native_theme::WidgetState::NONE))

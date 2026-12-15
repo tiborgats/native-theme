@@ -377,14 +377,14 @@ pub fn native_table_frame(r: &NtTheme, rows: usize) -> WidgetInfo {
                 &r.list.container(WidgetState::NONE),
                 "list.container(NONE).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:174",
+            "native-theme-gpui/mapping/builders.rs:175",
         ))
         .colors(edge_claim(
             "edge",
             "list.container(NONE).stroke.color",
             stroke_color_of(&r.list.container(WidgetState::NONE)),
             width,
-            "native-theme-gpui/mapping/builders.rs:172",
+            "native-theme-gpui/mapping/builders.rs:173",
         ));
     let info = match width.filter(|width| *width > 0.0) {
         Some(width) => info.config(
@@ -811,7 +811,7 @@ fn list_fill(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
             "fill",
             "list.container(NONE).fill",
             fill_of(&r.list.container(WidgetState::NONE), "list.container(NONE).fill"),
-            "native-theme-gpui/mapping/builders.rs:174",
+            "native-theme-gpui/mapping/builders.rs:175",
         )),
         None => info.not_themeable("fill", "none: no native theme is installed, or it states no value gpui can take at a home geometry::list reads, so geometry::list, which paints list.container(NONE).fill on the box around the rows, does not apply, and ThemeColor::list has no reader (list/list_item.rs, ListItem::render)"),
     }

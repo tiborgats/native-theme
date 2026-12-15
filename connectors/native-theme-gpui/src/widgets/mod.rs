@@ -857,13 +857,15 @@ struct LabelFont {
     size: Pixels,
     weight: FontWeight,
     style: gpui::FontStyle,
-    /// The line height, a multiple of the size.
-    line_height: f32,
+    /// The line height: the style's own in logical pixels, or a multiple of
+    /// the size.
+    line_height: gpui::DefiniteLength,
 }
 
 impl LabelFont {
     /// `text` of a 0.8.0 theme, whose size its text scale has already scaled,
-    /// one line `line_height` (`typography.line_height_multiplier`) tall; or
+    /// one line tall: the line it states, else `line_height`
+    /// (`typography.line_height_multiplier`) times its size; or
     /// `Unmapped(home)` where it leaves its family, size, weight or slant
     /// unstated.
     fn of(text: &TextStyle, line_height: f32, home: &'static str) -> Mapped<Self> {
@@ -873,7 +875,9 @@ impl LabelFont {
             size: px(font.size),
             weight: FontWeight(f32::from(font.weight)),
             style: font.style,
-            line_height,
+            line_height: font
+                .line
+                .map_or_else(|| relative(line_height), |line| px(line).into()),
         })
     }
 
@@ -883,7 +887,7 @@ impl LabelFont {
             .font_family(self.family.clone())
             .text_size(self.size)
             .font_weight(self.weight)
-            .line_height(relative(self.line_height));
+            .line_height(self.line_height);
         text.text_style().font_style = Some(self.style);
         text
     }

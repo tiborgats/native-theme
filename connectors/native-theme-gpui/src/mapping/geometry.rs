@@ -16,8 +16,9 @@
 //! model's, which the theme's text scale (`ThemeContext::text_scale`) has
 //! already scaled; widths, paddings, radii and icon sizes are not scaled, as
 //! in the platform toolkits. Every builder that sets a text size also sets
-//! the platform's line height, `typography.line_height_multiplier`, and the
-//! font's family, weight and style. Every value is the theme's, with two
+//! the text's line box, the line its style states in logical pixels, else
+//! the platform's line height `typography.line_height_multiplier` times the
+//! size, and the font's family, weight and style. Every value is the theme's, with two
 //! conversions the receiving widget forces: [`tooltip_content`] turns the
 //! platform's outer tooltip width into the inner box its text wraps in, and
 //! [`scrollbar_gutter`] turns the scrollbar groove width the base layer
@@ -237,8 +238,9 @@ builders! {
     /// border; a stated side below it stays the editor's, the one part of the
     /// platform's padding no seam reaches; an unstated side is upstream's own.
     text_area -> StyleRefinement;
-    /// The code `Editor`'s line height: the platform's,
-    /// `typography.line_height_multiplier`, alone, over the `relative(1.5)`
+    /// The code `Editor`'s line height: `typography.monospace`'s stated
+    /// line, else the platform's `typography.line_height_multiplier`, alone,
+    /// over the `relative(1.5)`
     /// upstream sets on the editor's `Input` first (`src/input/editor.rs:170`);
     /// the `Editor` refines the caller's style last (`:187`), so this one
     /// wins.
