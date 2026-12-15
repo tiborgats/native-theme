@@ -2745,7 +2745,7 @@ fn black(offset_y: f32, blur: f32, alpha: f32) -> ShadowLayer {
 
 /// Kirigami's shadows are one CSS layer each, the blur `fit_shadows.py` fitted (kde-more.md
 /// K11-K13), and a card's is in front of its fill's shade one row down, #e8e8e8 / #121416 at 0.6
-/// (K14; core-N4 facts Q6).
+/// (K14; kde-more.md K141).
 #[test]
 fn kirigami_s_shadows_are_one_fitted_layer_each() {
     for (theme, shade) in both_schemes().iter().zip([0xe8e8_e899, 0x1214_1699]) {
@@ -2858,7 +2858,7 @@ fn kde_leaves_the_spinner_s_ring_and_the_status_text_unstated() {
 }
 
 /// The keyboard focus rings a check box 5, a radio button 8 and a slider's handle 8.5 round,
-/// the handle's ring half a pixel inside its edge (core-N4 facts Q1).
+/// the handle's ring half a pixel inside its edge (kde-more.md K139).
 #[test]
 fn the_focus_rings_the_indicator_and_the_handle() {
     for theme in both_schemes() {
@@ -2977,7 +2977,7 @@ fn kirigami_s_parts_take_kirigami_s_durations() {
 
 /// The dialog drawn in the window: header 8 with one more below for its line, footer 8, the
 /// lines in the Window set's interpolation, centred, icons on its buttons and a close button
-/// (kde-more.md K65, K67, K136; core-N4 facts Q7).
+/// (kde-more.md K65, K67, K136, K142).
 #[test]
 fn kirigami_s_dialog_has_its_header_and_footer() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
@@ -3016,7 +3016,7 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
 }
 
 /// The hovered row of a combo box's list is Highlight at 0.3 in an opaque 1 px line of
-/// Highlight, corners 5, pressed or not; at rest it draws nothing (kde-more.md K132).
+/// Highlight, corners 5, pressed or not; at rest it draws nothing (kde-more.md K132, K143).
 #[test]
 fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
@@ -3041,7 +3041,7 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
 }
 
 /// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
-/// K92, K94, K96, K97, K116, K127; backlog 2214, core-N4 facts Q3).
+/// K92, K94, K96, K97, K116, K127; backlog 2214, K140).
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {

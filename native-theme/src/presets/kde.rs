@@ -1695,7 +1695,8 @@ const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 
 /// The focus band's offset from a check box's box and a radio button's
 /// circle: none, the band lies outside them.
-// `checkbox.indicator`, `radio.indicator` focus: backlog 558, 5875; S §2.3: `drawFocusFrame` takes
+// `checkbox.indicator`, `radio.indicator` focus: backlog 558, 5875; kde-more.md K139; S §2.3:
+// `drawFocusFrame` takes
 // `SE_CheckBoxIndicator` / `SE_RadioButtonIndicator`, the 20 px cell, `adjust(2, 2, -2, -2)` for
 // its inner edge, the 16 px box, and `PM_FocusFrameHMargin` 2 outside it (breezestyle.cpp
 // `Style::drawFocusFrame`, `pixelMetric` at breeze v6.8.4; qcommonstyle.cpp `subElementRect` at
@@ -1703,13 +1704,13 @@ const FOCUS_RING_KEYBOARD_ONLY: bool = true;
 const INDICATOR_FOCUS_OFFSET: f32 = 0.0;
 
 /// The radius of the focus band's inner edge round a check box's box.
-// `checkbox.indicator` focus corners: `drawFocusFrame`'s `innerRadius = Metrics::Frame_FrameRadius`
+// `checkbox.indicator` focus corners: kde-more.md K139: `drawFocusFrame`'s `innerRadius = Metrics::Frame_FrameRadius`
 // 5, the outer edge 7 (breezestyle.cpp `Style::drawFocusFrame`, breezemetrics.h at breeze v6.8.4)
 const CHECKBOX_FOCUS_RADIUS: f32 = 5.0;
 
 /// The focus band's offset from a slider's 18 px handle: its inner edge on
 /// the outline's centre line.
-// `slider.thumb` focus: backlog 558, 5875; S §2.3: `pathForSliderHandleFocusFrame` insets the 20 px
+// `slider.thumb` focus: backlog 558, 5875; kde-more.md K139; S §2.3: `pathForSliderHandleFocusFrame` insets the 20 px
 // handle cell by 1 and then by half `PenWidth::Frame` 1.001 for the inner circle, 16.999, and adds
 // `PM_FocusFrameHMargin` 2 for the outer: -0.5005 from the 18 px handle, held as -0.5 as the pen
 // is held as 1 (breezehelper.cpp `Helper::pathForSliderHandleFocusFrame`, breezestyle.cpp
@@ -2007,7 +2008,7 @@ const DIALOG_SHADOW: [ShadowLayer; 1] = [black_layer(0.0, 1.0, 5.1, 0.0, 0.3)];
 // `docs/todo_v0.8.3_correct-values-facts/fit_shadows.py` (S §4): blur 10.71 at 0.26 steps of 255,
 // stated 10.7 at 0.26; spread 0. In front of K14's layer: the inner rectangle has `z: -1`, drawn
 // under its parent's content, whose one shader pass draws the shadow, then the line and the fill
-// (core-N4 facts Q6: DefaultCardBackground.qml, shadowedrectangle.frag at kirigami v6.33.0;
+// (kde-more.md K141: DefaultCardBackground.qml, shadowedrectangle.frag at kirigami v6.33.0;
 // qquickitem.cpp `Item::z` at qtdeclarative v6.12.1)
 const CARD_SHADOW: ShadowLayer = black_layer(0.0, 2.0, 10.7, 0.0, 0.05);
 
@@ -2684,14 +2685,14 @@ const DIALOG_PADDING: f32 = 8.0;
 
 /// A dialog header's padding: `largeSpacing` 8, and one row more below for
 /// its line.
-// `dialog.header_padding`: kde-more.md K136; core-N4 facts Q7: `padding:
+// `dialog.header_padding`: kde-more.md K136, K142: `padding:
 // Platform.Units.largeSpacing` and `bottomPadding: verticalPadding + headerSeparator.implicitHeight`,
 // the separator's `implicitHeight: 1`, kept whether the line shows or not (DialogHeader.qml,
 // Separator.qml at kirigami v6.33.0)
 const DIALOG_HEADER_PADDING: Edges = Edges::new(8.0, 8.0, 9.0, 8.0);
 
 /// A dialog footer's padding: `largeSpacing` 8, its line inside it.
-// `dialog.footer_padding`: kde-more.md K136; core-N4 facts Q7: `footerToolBar`'s `padding:
+// `dialog.footer_padding`: kde-more.md K136, K142: `footerToolBar`'s `padding:
 // !bufferMode ? Platform.Units.largeSpacing : 0`, its separator anchored to its top inside the 8
 // (Dialog.qml at kirigami v6.33.0)
 const DIALOG_FOOTER_PADDING: f32 = 8.0;
@@ -2740,7 +2741,7 @@ const COMBO_LIST_PADDING: f32 = -1.0;
 const COMBO_ROW_PADDING: Edges = Edges::symmetric(6.0, 3.0);
 
 /// The corner radius of a combo box list's highlighted row.
-// `combo_box.item` corners: kde-more.md K132: corners 5, `Frame_FrameRadius` (breezestyle.cpp
+// `combo_box.item` corners: kde-more.md K132, K143: corners 5, `Frame_FrameRadius` (breezestyle.cpp
 // `ComboBoxItemDelegate::paint`, breezemetrics.h at breeze v6.8.4)
 const COMBO_ROW_RADIUS: f32 = 5.0;
 
@@ -6080,7 +6081,7 @@ fn toolbar(
         RuleBuilder::new(PartStyle::default()).build(),
         Some(TOOLBAR_ITEM_GAP),
     );
-    // backlog 2214; core-N4 facts Q3: Qt Widgets makes every tool bar button with
+    // backlog 2214; kde-more.md K140: Qt Widgets makes every tool bar button with
     // `button->setFocusPolicy(Qt::NoFocus)`, the overflow button too, and KToolBar keeps it
     // (qtoolbarlayout.cpp `QToolBarLayout::createItem` at qtbase v6.12.1; ktoolbar.cpp at kxmlgui
     // v6.33.0). Kirigami's tool buttons do take the focus (qquickabstractbutton.cpp at qtdeclarative
@@ -6645,7 +6646,7 @@ fn combo_box(
             fade(POPUP_TRANSITION, motion),
         ])
         .build();
-    // kde-more.md K132: the pointer's row is the current one, filled with Highlight at
+    // kde-more.md K132, K143: the pointer's row is the current one, filled with Highlight at
     // Blend_Value 0.3 in an opaque 1 px line of Highlight, where a plain list's hovered row has
     // its line at 0.8; a press changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
     // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
