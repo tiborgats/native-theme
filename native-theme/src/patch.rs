@@ -2969,11 +2969,12 @@ pub(crate) mod check {
     pub(super) fn ascending_sizes(path: &str, value: &Arc<[f32]>) -> Result<(), Error> {
         each(path, value, size)?;
         match value
-            .windows(2)
-            .position(|pair| pair.first() >= pair.get(1))
+            .iter()
+            .zip(value.iter().enumerate().skip(1))
+            .find(|(before, (_, size))| before >= size)
         {
-            Some(index) => Err(invalid(
-                &format!("{path}[{}]", index + 1),
+            Some((_, (index, _))) => Err(invalid(
+                &format!("{path}[{index}]"),
                 "not larger than the size before it",
             )),
             None => Ok(()),
