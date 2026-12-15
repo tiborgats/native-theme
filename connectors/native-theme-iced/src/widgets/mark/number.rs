@@ -279,7 +279,7 @@ where
         if let Some(slot) = now.disabled.get_mut(now.count) {
             *slot = Some(status == Status::Disabled);
         }
-        now.count += 1;
+        now.count = now.count.saturating_add(1);
         record.set(now);
         Style {
             button_background: None,
