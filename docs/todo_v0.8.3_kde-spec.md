@@ -163,7 +163,7 @@ preset fills them. `kde-breeze` states:
 | `transition` of `switch.thumb`; of a segment | 90 ms, ease-in-out quad (`QSmoothedAnimation::recalc` from rest: constant speeding up to the half, then slowing down); 100 ms, ease-out cubic | K54; K34 |
 | `transition` of `menu.panel`, `tooltip.panel`, `popover.panel`: how the panel appears | 150 ms linear for the first two, 200 ms for the third | K59, K60 |
 | `dialog.entrance`, with the new `entrance_distance: Option<f32>` and `entrance_transition: Option<Transition>` | `FadeRise`, 36 px, 200 ms | K62 |
-| `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and counted from the moment the last one was shown, the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it, and the new `tooltip_linger_ms: Option<u32>` the 300 ms it stays after the pointer has left | K82, K83, K98 |
+| `timings` | tooltip, submenu, double click 400 ms and drag distance 10 px where the desktop states none; `tooltip_reshow_ms` is the window of 2000 ms, and counted from the moment the last one was shown, the new `tooltip_reshow_delay_ms: Option<u32>` the 20 ms after which the next one shows in it, and the new `tooltip_linger_ms: Option<u32>` the 300 ms it stays after the pointer has left, and the new `tooltip_hide_per_char: Option<TooltipCharTime>` the 40 ms a tooltip stays longer for each character over 100 (K82) | K82, K83, K98 |
 
 `emphasized` stays unstated: Kirigami has a duration of 400 ms, but no use and no curve that would make
 it one (K58). `Timing` gets `QuadInOut`; ease-out and ease-in cubic are exact Bézier curves.

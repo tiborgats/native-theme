@@ -151,10 +151,11 @@ goes.
   `ComboBox` reads as the list's greatest height, as `combo_box.max_rows` (10) times the height of a row; unstated, egui's 200. A row's text stands at
   `combo_box.row_padding` from the row's outer edge (K132: 6 above and below, 3 at the sides, so a row of 30), and the row has no
   margin; unstated, the padding is `list.row`'s own.
-- Where `combo_box.list` is stated, its rows are the list's (K132): `list.row`, `list.highlight` and `list.item_label`, under the
-  pointer at `HOVER`. The chosen row has that same look when the list opens. KDE knows one current row, so our `ComboBox` gives the
-  chosen one its look at rest while the pointer is in the list (`Ui::ui_contains_pointer`). Where no list is stated the rows
-  stay as today.
+- Where `combo_box.list` or `combo_box.item` is stated, a row is drawn by `combo_box::row(ui, selected, atoms)`:
+  `combo_box.item` at `HOVER` for the current row, with `PRESSED` while it is pressed, a property it does not state from
+  `list.highlight(HOVER)` and `list.row`, the text `list.item_label` in every state (K132, K143). KDE knows one current row: the
+  one the pointer was on last, the chosen one until then; `row` keeps it for the open list. A stock `selectable_value` row takes
+  the cell's hovered look and the chosen row's fill; the README names `row`. Where neither is stated the rows stay as today.
 
 **Item (assembled), in the widgets crate:**
 
@@ -164,6 +165,7 @@ pub mod menu {
     impl<'a> Item<'a> {
         pub fn new(atoms: impl egui::IntoAtoms<'a>) -> Self;
         pub fn icon(self, icon: egui::Image<'a>) -> Self;
+        pub fn icon_selected(self, icon: egui::Image<'a>) -> Self;   // drawn where the label takes another colour than at rest
         pub fn shortcut(self, text: impl Into<String>) -> Self;
         pub fn checked(self, checked: bool) -> Self;   // a check box item
         pub fn chosen(self, chosen: bool) -> Self;     // one of an exclusive group
@@ -179,6 +181,8 @@ pub mod menu {
     pub fn separator(ui: &mut egui::Ui) -> egui::Response;
     pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response;
 }
+// beside it, in `combo_box`:
+pub fn row<'a>(ui: &mut egui::Ui, selected: bool, atoms: impl egui::IntoAtoms<'a>) -> egui::Response;
 ```
 
 - `Item` reads `menu.item`, `menu.item_label`, `menu.shortcut` and `menu.icon` at rest, hovered, pressed and disabled,
@@ -186,7 +190,9 @@ pub mod menu {
   sides of `Frame::inner_margin`. A focused item without a press keeps the hover look; only a press shows the pressed one.
   Its accessibility role is `MenuItem`, with `checked` `MenuItemCheckBox`, with `chosen` `MenuItemRadio`.
 - *A checkable item* (`menu.check_style`): for `Indicator` it draws the whole box of `checkbox.indicator`, or the circle and dot of
-  `radio`, with their hover line on a hovered item, empty where unchecked (K40). For `Mark` it draws `marks.check` alone, where
+  `radio`, with their hover line on a hovered item, empty where unchecked (K40). The
+  indicator is asked with the item's own `HOVER`, `PRESSED` and `DISABLED` and with `CHECKED` where checked, and changes at once
+  (Breeze's `drawMenuItemControl` passes the item's flags and no animation). For `Mark` it draws `marks.check` alone, where
   checked. In every item of a menu that has a checkable one, the indicator's place is `menu.check_column`'s first number from the item's
   leading edge, whatever the item's padding is, and icon and text move by its second (K41: 6 and 19). An item cannot see the
   later ones, so the menu keeps in its data whether the last pass had one. A popup's first pass is its invisible sizing
@@ -208,7 +214,8 @@ pub mod menu {
 
 **Tooltip and other containers.** `pub fn native_tooltip<'a>(response: &egui::Response) -> egui::Tooltip<'a>` in the
 connector: egui's `Tooltip::for_widget` with `popup.frame(Surface::Tooltip)` and `popup.style(Role::Tooltip)`, opened by
-`Popup::open` where the widget is enabled, `Tooltip::should_show_tooltip` allows it and the times below do. A new sealed trait
+`Popup::open` where the widget is enabled, `Tooltip::should_show_tooltip` allows it and the times below do. The base style's
+`interaction.tooltip_grace_time` is `timings.tooltip_reshow_ms`, written in this unit, so that egui's own window contains ours. A new sealed trait
 for `egui::Response` has `on_native_hover_text(self, text)`. `Window` takes `native_frame(Surface::Window)` as today; `Modal`
 gets E16's `Dialog`.
 
@@ -217,7 +224,9 @@ gets E16's `Dialog`.
   (`Context::request_repaint_after_secs`). All these functions are public. The 2000 ms of `tooltip_reshow_ms` count from the
   moment the last tooltip was shown (K98); egui counts from the last pass that showed it. So `native_tooltip` keeps that moment, and
   after the 2000 ms waits the whole `tooltip_show_ms`.
-- *How long it stays:* after `timings.tooltip_hide_ms` (K82) it closes, until the pointer has left the widget. When the pointer leaves
+- *How long it stays:* after `timings.tooltip_hide_ms` (K82) it closes, until the pointer has left the widget;
+  `on_native_hover_text` adds `timings.tooltip_hide_per_char` for its text (40 ms for each character over 100). Unstated: no
+  closing by time, no lingering, egui's delay and grace. When the pointer leaves
   earlier it stays `timings.tooltip_linger_ms` longer (K98: 300); a click, the wheel or a change of focus closes it at once. egui
   allows one tooltip in a layer, the first. So the next widget, once its 20 ms are over, says so in the same record, the lingering
   tooltip closes, and the new one opens in the pass after.
@@ -230,11 +239,12 @@ egui tells no one which container asks. The README says which call to use instea
 *Tests:* each state's fill, outline, label and shortcut colour from the shapes of one pass, for `kde-breeze` light and dark; a
 row with 8 and 20 px of padding ends 20 px from the edge; arrow keys never show the pressed fill; a title is `OPEN` in the
 pass its menu shows; a menu's frame equals `menu.panel`, a list's `combo_box.list`, and without one `menu.panel`; in a list one row is
-highlighted, not two, and over the line; a list of twelve rows shows ten; the submenu's rectangle 4 px inside its menu, its first row
+highlighted, not two, and over the line, the row the pointer left stays the current one, and a newly opened list shows the
+chosen one; a list of twelve rows shows ten; the submenu's rectangle 4 px inside its menu, its first row
 level with the item; the tooltip equals `tooltip.panel`; with a clock set by hand a second tooltip is closed at 19 ms, open in the pass
-after 20, and after the window only at 700; a left tooltip is open at 299 ms and closed at 300, and closed by a click; role and state of each
-kind of item. A menu of three items, the last checkable, has all three texts in one column. *Waits for:* E4 (the helper
-for the look of a pass), E5, E9, E12. **L**
+after 20, and after the window only at 700; a left tooltip is open at 299 ms and closed at 300, and closed by a click; a text of 300 characters stays 18 s, one of 100 stays 10 s; role and state of each
+kind of item; a hovered checked item's box is `checkbox.indicator(HOVER | CHECKED)`. A menu of three items, the last checkable, has all three texts in one column. *Waits for:* E4 (the helper
+for the look of a pass), E5, E9, E12; the core's `tooltip_hide_per_char` for that clause alone. **L**
 
 ## E4 — Buttons that are on
 
@@ -588,7 +598,7 @@ nothing is stated. *Waits for:* no unit. **S**
 
 - *Setting:* the base style's `animation_time` is `motion_tokens.fast`'s duration (K49: 100 ms): egui uses it for its controls, the
   hover fades and the scroll bars. A role cell takes its part's `transition` where stated. `interaction.tooltip_grace_time`
-  is `timings.tooltip_reshow_ms` (K82), for stock tooltips; `native_tooltip` keeps the times itself (E3).
+  is `timings.tooltip_reshow_ms` (K82), for stock tooltips; `native_tooltip` keeps the times itself (E3). E3 writes it.
 - *Reduced motion:* `finish` runs after these values, so its 0 wins. Each fade of our widgets, the marks, a panel's appearing, the
   dialog's entrance and its scrim ask `accessibility().reduce_motion` too and show their end in the first pass. A preset that
   states no duration gives no 0 of its own, and a reader that reports `Reduced` leaves the durations as they are.
@@ -640,7 +650,9 @@ E10, E12, E14, E17; O4 and O8 first. **L**
 
 *Built:* `IconColors::from_theme` of the theme drawn goes into `LoadedIcon` and `IconKey` beside size and tint, and the freedesktop load
 passes it to the loader. `final_svg_bytes` stays as it is; the URI is a hash of the final bytes, so a new colour is a new
-picture. The three tests that assert the stock colour are turned round. *Tests:* one icon of two classes under two schemes
+picture. The three tests that assert the stock colour are turned round.
+`IconKey::selected(true)` loads with `IconColors::selected()`, for the picture a selected row or a pressed menu item shows
+(`menu::Item::icon_selected`); the showcase's menu items pass it. *Tests:* one icon of two classes under two schemes
 gives two URIs with the right colours; an icon without the sheet keeps its URI. *Waits for:* no unit. **S**
 
 ## E18 — Spinner
@@ -743,6 +755,8 @@ group. *Waits for:* E10. **S**
 | `menu.check_style`, `check_column` | E3 | `menu::Item::checked`, `chosen` |
 | `menu.section_label`; the separator's margins | E3 | `menu::section`, `menu::separator` |
 | `combo_box.list`, `row_padding`, `max_rows` | E3 | `Role::ComboBoxList`; `spacing.combo_height` |
+| `combo_box.item` | E3 | `combo_box::row` |
+| `timings.tooltip_hide_per_char` | E3 | `on_native_hover_text` |
 | `tooltip.glides` | E3 | nothing to build: egui's jumps |
 | `list.ascending_arrow_up`, `grid_shown`, `alternate_rows` | E7 | `table::Look::title`; `visuals.table`, `table::Rows` |
 | `slider.tick`'s colours (`CHECKED`: passed) and margin | E6 | `ticks` |
