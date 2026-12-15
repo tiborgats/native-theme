@@ -21,6 +21,7 @@ that no `Style` reaches, this crate draws it:
 | `segmented_control::SegmentedControl` | Joined segmented control (egui has none) |
 | `links::link`, `links::hyperlink` | Theme hover, pressed, disabled, and visited link colours |
 | `combo_box::ComboBox` | Theme height, side padding, and the theme's arrow, else a stroked open chevron (egui uses a filled triangle in a square box) |
+| `combo_box::row` | The open list's one current row, the row the pointer was on last, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
 | `radio_button::RadioButton` | Independent indicator width and dot diameter (egui ties dot size to the checkbox checkmark box) |
 | `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points) |
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline) |
@@ -83,7 +84,8 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `segmented_control::SegmentedControl` | `segmented_control.track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, `colors.window.background` as the ground a disabled control fades over | no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill | egui's link colour, no background |
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox` |
-| `combo_box::ComboBox` | `combo_box.field` left/right padding & stroke width, `combo_box.arrow_area_width`, `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen | egui's padding, arrow layout, and scope stroke width; a chevron 0.7 × 0.45 of the arrow's box |
+| `combo_box::ComboBox` | `combo_box.field` left/right padding & stroke width, `combo_box.arrow_area_width`, `marks.arrow` in `combo_box.chevron(NONE)`'s size and pen; its open list in `Role::ComboBoxList`, `combo_box.max_rows` rows high | egui's padding, arrow layout, and scope stroke width; a chevron 0.7 × 0.45 of the arrow's box; egui's list height |
+| `combo_box::row` | `combo_box.item` at `HOVER` (with `PRESSED`) for the current row, `NONE` and `DISABLED` for the others, each property it leaves unstated from `list.highlight(HOVER)` and `list.row`; `list.item_label`'s colour | neither `combo_box.list` nor `combo_box.item` stated: `Ui::selectable_label`'s button |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & outset shadows; above a text scale of 1, the title's line box | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
 
 ### The theme's marks on egui's own widgets

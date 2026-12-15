@@ -877,14 +877,14 @@ fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
         Role::Toolbar => (r.toolbar.button_label(none), "toolbar.button_label(NONE)"),
         Role::StatusBar => (r.status_bar.label.clone(), "status_bar.label"),
         Role::Popover => (r.popover.text.clone(), "popover.text"),
-        Role::ComboBox => (r.combo_box.label(none), "combo_box.label(NONE)"),
+        Role::ComboBox | Role::ComboBoxList => (r.combo_box.label(none), "combo_box.label(NONE)"),
         Role::SegmentedControl => (
             r.segmented_control.label(none),
             "segmented_control.label(NONE)",
         ),
         Role::Expander => (r.expander.header_label(none), "expander.header_label(NONE)"),
         Role::Link => (r.link.label(none), "link.label(NONE)"),
-        Role::List | Role::ComboBoxList => (r.list.item_label(none), "list.item_label(NONE)"),
+        Role::List => (r.list.item_label(none), "list.item_label(NONE)"),
         Role::Dialog => (r.dialog.body.clone(), "dialog.body"),
         Role::Window => (
             r.window.title(WindowState::default()),

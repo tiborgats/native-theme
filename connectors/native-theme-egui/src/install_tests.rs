@@ -2228,8 +2228,8 @@ mod t18_accessors {
     /// The TOML patch stating `prop = value` on the text `role`'s widget draws, spelled out
     /// here so the test does not read it through the accessor: the label, text or body at
     /// rest; `None` for the eight roles that draw the body text (`typography.body`, which no
-    /// patch sets) and for `Role::Window`, whose title no patch reaches (`ThemePatch` takes no
-    /// `widgets.window` table).
+    /// patch sets), for `Role::Window`, whose title no patch reaches (`ThemePatch` takes no
+    /// `widgets.window` table), and for `Role::ComboBoxList`, whose text is `Role::ComboBox`'s.
     fn role_text_patch(role: Role, prop: &str, value: &str) -> Option<String> {
         let (widget, part, ruled) = match role {
             Role::Button => ("button", "label", true),
@@ -2246,7 +2246,8 @@ mod t18_accessors {
             Role::SegmentedControl => ("segmented_control", "label", true),
             Role::Expander => ("expander", "header_label", true),
             Role::Link => ("link", "label", true),
-            Role::List | Role::ComboBoxList => ("list", "item_label", true),
+            Role::List => ("list", "item_label", true),
+            Role::ComboBoxList => return None,
             Role::Dialog => ("dialog", "body", false),
             Role::Window
             | Role::Scrollbar
@@ -2522,8 +2523,8 @@ mod t18_accessors {
         for (i, role) in Role::all().iter().enumerate() {
             let weight = 100 + u16::try_from(i)?;
             if *role == Role::ComboBoxList {
-                // the list's rows draw `list.item_label`, `Role::List`'s text
-                let list = 100 + u16::try_from(Role::List.index())?;
+                // the list's rows draw the drop-down's text, `Role::ComboBox`'s (B3)
+                let list = 100 + u16::try_from(Role::ComboBox.index())?;
                 expected.push((*role, Some(list)));
             } else if let Some(patch) = role_text_patch(*role, "weight", &weight.to_string()) {
                 patches.push(patch);
@@ -3458,7 +3459,7 @@ mod t13_accessibility {
             Role::Toolbar => vec![(Slot(TextStyle::Body), t.toolbar.button_label(none))],
             Role::StatusBar => vec![(Slot(TextStyle::Body), t.status_bar.label.clone())],
             Role::List => vec![(Slot(TextStyle::Body), t.list.item_label(none))],
-            Role::ComboBox => vec![(Override, t.combo_box.label(none))],
+            Role::ComboBox | Role::ComboBoxList => vec![(Override, t.combo_box.label(none))],
             Role::SegmentedControl => vec![(Override, t.segmented_control.label(none))],
             Role::Expander => vec![(Slot(TextStyle::Button), t.expander.header_label(none))],
             Role::Link => vec![(Override, t.link.label(none))],

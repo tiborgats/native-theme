@@ -28,6 +28,7 @@ use crate::spinner::Spinner;
 use crate::switch::Switch;
 
 mod button;
+mod combo_list;
 mod drawn;
 mod marks;
 mod ticks;

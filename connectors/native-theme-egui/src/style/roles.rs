@@ -1295,6 +1295,8 @@ fn combo_box_list(
         }
     }
     s.spacing.item_spacing.y = 0.0;
+    // B3: the rows in the drop-down's label font, as its field
+    override_font(s, src.combo_box.text.size, notes);
     s.spacing.button_padding = button_padding_of(
         c.padding.paths,
         c.padding.values,

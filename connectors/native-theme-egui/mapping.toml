@@ -3253,7 +3253,10 @@ upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
 ["combo_box.label(NONE).size_px"]
 leaf    = "combo_box.font.size"
 verdict = "scoped"
-sinks   = [{ path = "override_font_id.size", scope = "combo_box" }]
+sinks   = [
+  { path = "override_font_id.size", scope = "combo_box" },
+  { path = "override_font_id.size", scope = "combo_box.list" },
+]
 
 ["combo_box.label(NONE).style"]
 leaf    = "combo_box.font.style"

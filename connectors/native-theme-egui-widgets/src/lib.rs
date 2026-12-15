@@ -168,7 +168,8 @@ pub use native_theme_egui as connector;
 /// layers that are all gradients, which have no single colour for egui to paint
 /// (docs/archive/v0.8.0-spec.md §10, rule 4). The [`switch::Switch`], [`radio_button::RadioButton`],
 /// [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
-/// frame and the links ([`links::link`], [`links::hyperlink`]) draw egui's own there, as where
+/// frame, the links ([`links::link`], [`links::hyperlink`]) and the drop-down's rows
+/// ([`combo_box::row`]) draw egui's own there, as where
 /// the theme states no fill (rule 0); a
 /// switch whose fill at `switch.track(NONE)`, `switch.track(CHECKED)` or
 /// `switch.thumb(CHECKED)` is one is egui's own `Checkbox`. The segmented control's
@@ -189,6 +190,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     expander::Look::noted(r, &mut unmapped);
     button::Look::noted(r, &mut unmapped);
     marks::noted(r, &mut unmapped);
+    combo_box::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }
