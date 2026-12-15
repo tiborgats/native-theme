@@ -361,7 +361,8 @@ fn band_texels(ctx: &egui::Context, look: &Busy) -> usize {
 /// The seconds from `time` until moving bands next move by one texel: a pair of bands, `n + n`
 /// texels, passes in `period`.
 fn next_step(time: f64, period: f64, n: usize) -> f64 {
-    let step = period / (2.0 * n as f64);
+    let n = n as f64;
+    let step = period / (n + n);
     ((time / step).floor() + 1.0) * step - time
 }
 

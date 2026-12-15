@@ -70,8 +70,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 183, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 835, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 190, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 842, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -350,14 +350,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 183 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
+/// the 190 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
 /// and 26 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 30 SCOPED, 6
 /// DERIVED and 1 UNMAPPABLE, Indicators 3 SCOPED
-/// and 14 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
+/// and 21 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (121 widgets-crate, 82 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (128 widgets-crate, 82 egui-limited, 2 source-void, no source-side gap; the
 /// nineteen widget text families DERIVED since the atlas draws each in a face of its own, E2,
 /// the radio label's widgets-crate and the text area's egui-limited as their sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
@@ -394,7 +394,7 @@ fn verdict_totals_match_the_specification() {
         [8, 65, 46, 36],
         [17, 101, 42, 75],
         [3, 76, 45, 23],
-        [5, 19, 15, 38],
+        [5, 19, 15, 45],
         [0, 84, 38, 15],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -407,7 +407,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(121));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(128));
     assert_eq!(tags.get("egui-limited").copied(), Some(82));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1392,7 +1392,10 @@ const HOMES: &[&str] = &[
 /// (`marks::shape`, the 0.8.3 spec's E12), unmappable widgets-crate; and the seven of a slider's
 /// tick mark it draws (`Slider::ticks`, `RangeSlider::ticks`, E6): its fill at rest, passed,
 /// disabled and both, its width and its margin on each side of a horizontal rail, unmappable
-/// widgets-crate, egui drawing no tick marks; and the twenty-five of a popup's frame and the
+/// widgets-crate, egui drawing no tick marks, with the three of the E10 batch: the margin on
+/// each side of a vertical rail (`Slider::vertical`) and the length of marks above the rail
+/// alone, and the four of the handle's space, the knob's margin on each side (kde-more.md
+/// K130); and the twenty-five of a popup's frame and the
 /// drop-down's open list the 0.8.3 spec's E3 reads (`Role::Menu`'s and `Role::ComboBoxList`'s
 /// cells, `combo_height`, the grace time): the menu panel's line, colour and width, the list's
 /// fill, line, corners, shadows and padding on each side, the current row's fill, line and
@@ -1519,6 +1522,13 @@ const MODEL_ONLY: &[&str] = &[
     "slider.tick(NONE).min_size[0]",
     "slider.tick(NONE; orientation=Horizontal).margin.bottom",
     "slider.tick(NONE; orientation=Horizontal).margin.top",
+    "slider.tick(NONE; orientation=Vertical).margin.left",
+    "slider.tick(NONE; orientation=Vertical).margin.right",
+    "slider.tick_length_above_only",
+    "slider.thumb(NONE).margin.top",
+    "slider.thumb(NONE).margin.right",
+    "slider.thumb(NONE).margin.bottom",
+    "slider.thumb(NONE).margin.left",
     "menu.panel(NONE).stroke.color",
     "menu.panel(NONE).stroke.width",
     "combo_box.item(HOVER).corners",

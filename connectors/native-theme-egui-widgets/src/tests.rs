@@ -299,9 +299,14 @@ fn light(theme: &NtTheme) -> Resolved {
 }
 
 fn tab() -> egui::RawInput {
+    pressed(egui::Key::Tab)
+}
+
+/// A pass in which `key` is pressed.
+fn pressed(key: egui::Key) -> egui::RawInput {
     egui::RawInput {
         events: vec![egui::Event::Key {
-            key: egui::Key::Tab,
+            key,
             physical_key: None,
             pressed: true,
             repeat: false,
@@ -2108,7 +2113,9 @@ fn the_slider_paints_the_themes_knob() -> TestResult {
     let (out, r) = response(&ctx, at(0.0), |ui| {
         ui.add(Slider::new(&mut value, 0.0..=100.0))
     });
-    assert_eq!(r.rect.height(), diameter.max(rail_height));
+    // K130: the handle's space, 20 across, is the slider's height
+    assert_eq!(r.rect.height(), 20.0);
+    assert!(diameter < 20.0 && rail_height < 20.0);
     let rail = rects(&out)
         .into_iter()
         .find(|s| s.fill == track)

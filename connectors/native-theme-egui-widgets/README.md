@@ -81,7 +81,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `radio_button::RadioButton` | `radio.indicator` width, fill and stroke (rest, hovered, pressed), `radio.dot` diameter and checked fill, `radio.label` colour, `radio.label_gap`, `radio.disabled_opacity`, laid over its `Role::Checkbox` cell | the `Role::Checkbox` cell's circle, dot, label colour and `icon_spacing` |
 | `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side; busy: `progress_bar.indeterminate_stripes` width and colour, `progress_bar.fill(INDETERMINATE)` fill, corners and stroke, `progress_bar.track(INDETERMINATE)`, `progress_bar.indeterminate_period_ms`, `context.direction` | egui's minimum width, pill radius, no outline; busy without stripes: egui's animated bar at 0 |
 | `spinner::Spinner` | `spinner.color`, `diameter`, `stroke_width`, plus `colors.window.foreground` for freedesktop `currentColor` indicators | egui's text colour |
-| `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, and thumb rest/hover/focus outlines; with `ticks`, `slider.tick_length` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin | egui's slider dimensions and colours; a mark one point wide at the rail's edge, and none where no fill is stated |
+| `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, margin (the handle's space), and thumb rest/hover/focus outlines; with `ticks`, `slider.tick_length`, `slider.tick_length_above_only` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin (for a `vertical()` one, its `orientation=Vertical` margin) | egui's slider dimensions and colours; a mark one point wide at the rail's edge, and none where no fill is stated |
 | `segmented_control::SegmentedControl` | `segmented_control.track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, `colors.window.background` as the ground a disabled control fades over | no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
 | `links::link`, `links::hyperlink` | `link.label` colours (rest, hover, pressed, visited, disabled) & underline, `link.container` fill & hover fill | egui's link colour, no background |
 | `check_box::CheckBox` | `marks.check` and `marks.mixed` in `checkbox.checkmark(NONE)`'s size and pen, in the colour egui strokes its own mark in, over egui's `Checkbox` in its `Role::Checkbox` cell | no mark stated: `egui::Checkbox` |
@@ -168,8 +168,6 @@ Forwards all `native-theme-egui` features one to one, with the same defaults
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
   two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
   need not be (not checked on a device).
-- `Slider` and `RangeSlider` are horizontal: the marks' left, right and both
-  sides of an upright slider are not drawn.
 - The `menu` rows are `menu.item(NONE).margin`'s top and bottom apart where the
   theme states both, egui's `Spacing::item_spacing` apart otherwise. An item's
   and a heading's (`menu::section`) text are drawn in the family the atlas

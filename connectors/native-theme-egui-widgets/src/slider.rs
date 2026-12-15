@@ -1,11 +1,13 @@
-//! [`Slider`] and [`RangeSlider`]: horizontal sliders whose knobs are not their rail, with the
-//! theme's tick marks where an application asks for them ([`TickSide`]).
+//! [`Slider`] and [`RangeSlider`]: horizontal or vertical sliders whose knobs are not their
+//! rail, with the theme's tick marks where an application asks for them ([`TickSide`]).
 
 use std::ops::RangeInclusive;
 
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
-use native_theme_egui::native_theme::{PartStated, ResolvedTheme as NtResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{
+    Orientation, PartStated, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
+};
 use native_theme_egui::{NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas};
 
 use crate::parts::Parts;
@@ -19,10 +21,10 @@ const KEY_STEP: f32 = 1.0;
 /// `egui-0.37.0/src/widgets/slider_core.rs`).
 const EGUI_HANDLE_DIVISOR: f32 = 2.5;
 
-/// The side of the rail a slider's tick marks stand on: above it, below it, or both; for an
-/// upright slider these would be left, right and both. Which side is the application's
-/// choice, as in Qt (`QSlider::setTickPosition`); the theme states how a mark looks, not
-/// where it stands.
+/// The side of the rail a slider's tick marks stand on: above it, below it, or both; on a
+/// vertical slider ([`Slider::vertical`]) left of it, right of it, or both, as Qt's
+/// `QSlider::TicksAbove` is its `TicksLeft`. Which side is the application's choice, as in Qt
+/// (`QSlider::setTickPosition`); the theme states how a mark looks, not where it stands.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TickSide {
@@ -41,6 +43,73 @@ impl TickSide {
 
     fn below(self) -> bool {
         matches!(self, Self::Below | Self::Both)
+    }
+}
+
+/// The way a slider's rail runs: across, its lowest value at the left, or upright, its lowest
+/// value at the bottom (as Qt's and egui's vertical sliders).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Axis {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+impl Axis {
+    /// The point `along` the rail and `across` it.
+    fn pos(self, along: f32, across: f32) -> egui::Pos2 {
+        match self {
+            Self::Horizontal => egui::pos2(along, across),
+            Self::Vertical => egui::pos2(across, along),
+        }
+    }
+
+    /// The rectangle over `along` and `across`.
+    fn rect(self, along: egui::Rangef, across: egui::Rangef) -> egui::Rect {
+        match self {
+            Self::Horizontal => egui::Rect::from_x_y_ranges(along, across),
+            Self::Vertical => egui::Rect::from_x_y_ranges(across, along),
+        }
+    }
+
+    /// `rect`'s extent along the rail.
+    fn along(self, rect: egui::Rect) -> egui::Rangef {
+        match self {
+            Self::Horizontal => rect.x_range(),
+            Self::Vertical => rect.y_range(),
+        }
+    }
+
+    /// `rect`'s extent across the rail.
+    fn across(self, rect: egui::Rect) -> egui::Rangef {
+        match self {
+            Self::Horizontal => rect.y_range(),
+            Self::Vertical => rect.x_range(),
+        }
+    }
+
+    /// `pos`'s coordinate along the rail.
+    fn along_of(self, pos: egui::Pos2) -> f32 {
+        match self {
+            Self::Horizontal => pos.x,
+            Self::Vertical => pos.y,
+        }
+    }
+
+    /// The size `along` the rail by `across` it.
+    fn size(self, along: f32, across: f32) -> egui::Vec2 {
+        match self {
+            Self::Horizontal => egui::vec2(along, across),
+            Self::Vertical => egui::vec2(across, along),
+        }
+    }
+
+    /// The orientation the theme's rules are asked for.
+    fn orientation(self) -> Orientation {
+        match self {
+            Self::Horizontal => Orientation::Horizontal,
+            Self::Vertical => Orientation::Vertical,
+        }
     }
 }
 
@@ -91,7 +160,8 @@ impl Ticks {
     }
 }
 
-/// A horizontal slider over a linear range: `slider`'s rail, trailing fill and knob.
+/// A slider over a linear range, horizontal or ([`Self::vertical`]) upright: `slider`'s rail,
+/// trailing fill and knob. Below, "width" is the length along the rail and "height" across it.
 ///
 /// **Tier P.** egui paints the rail in `widgets.inactive.bg_fill`
 /// (`egui/src/widgets/slider.rs:774-775`) and the resting knob in the fill of the widget's
@@ -113,11 +183,12 @@ impl Ticks {
 ///   colour for the state, draws no line. egui gives a slider the focus by keyboard only, so
 ///   the focus colour shows after Tab, not after a click. Where the width is unstated the
 ///   outline is egui's, the interaction state's `fg_stroke`. The knob's centre travels the
-///   width less one knob radius at each end.
+///   width less one knob radius and `slider.thumb(NONE)`'s margin at each end (the handle's
+///   space, Breeze's 20 for an 18 px handle: its end marks 10 in, kde-more.md K130).
 /// * The width is egui's `Spacing::slider_width` of the `Ui` it is added to, read before the
 ///   slider scope opens, so an application sizes it as it sizes egui's own; the height is the
-///   larger of the knob's and the rail's, and the room its tick marks take ([`Self::ticks`]).
-///   No value field is drawn.
+///   larger of the knob's with its margin across and the rail's, and the room its tick marks
+///   take ([`Self::ticks`]). No value field is drawn.
 /// * `.enabled(false)` paints `slider.track`, `slider.active_track` and `slider.thumb`'s fills
 ///   at `DISABLED` where a rule states them (else the enabled ones), faded as one widget over
 ///   its backdrop ([`Self::backdrop`]) by `slider.disabled_opacity`, or under
@@ -147,6 +218,7 @@ pub struct Slider<'a> {
     enabled: bool,
     backdrop: Option<egui::Color32>,
     ticks: Ticks,
+    axis: Axis,
 }
 
 impl<'a> Slider<'a> {
@@ -159,7 +231,17 @@ impl<'a> Slider<'a> {
             enabled: true,
             backdrop: None,
             ticks: Ticks::default(),
+            axis: Axis::Horizontal,
         }
+    }
+
+    /// An upright slider: its lowest value at the bottom, as Qt's and egui's vertical sliders,
+    /// `Spacing::slider_width` tall; the up and down arrows move its knob, and its tick marks
+    /// stand left of the rail for [`TickSide::Above`], right of it for [`TickSide::Below`], their
+    /// sizes `slider.tick`'s for `orientation=Vertical` ([`Self::ticks`]).
+    pub fn vertical(mut self) -> Self {
+        self.axis = Axis::Vertical;
+        self
     }
 
     /// The text after the rail, which also names the slider for assistive technology.
@@ -188,7 +270,12 @@ impl<'a> Slider<'a> {
     /// A mark is `slider.tick_length` long, as wide as `slider.tick(NONE)`'s least width, else
     /// one point, at the knob's centre for its value, `slider.tick(NONE)`'s `margin.top` from
     /// the rail and `margin.bottom` of room beyond it (written for marks below the rail and
-    /// mirrored above it; unstated, 0: at the rail's edge). A mark up to and with the value
+    /// mirrored above it; unstated, 0: at the rail's edge); on a vertical slider the margins of
+    /// `slider.tick(NONE; orientation=Vertical)`, `margin.left` from the rail and
+    /// `margin.right` beyond (written for marks right of it, mirrored left). Marks above (left
+    /// of) the rail alone are `slider.tick_length_above_only` long where stated, the slider as
+    /// large as with the same marks below (right of) it, the room left over on that side, as
+    /// Breeze lays it (kde-more.md K130). A mark up to and with the value
     /// takes `slider.tick(CHECKED)`'s fill, the others `slider.tick(NONE)`'s, at `DISABLED`
     /// while disabled, faded over the backdrop as the slider is. Where the theme states no
     /// fill for a mark there is no mark: egui draws none. A value outside the range, or not
@@ -352,30 +439,51 @@ impl Look {
     }
 }
 
-/// The knob and rail sizes, the slider's width, and the knob's outline width where the theme
-/// states one (`slider.thumb(NONE)`'s stroke width), every one finite; a knob or rail size `None`
-/// is egui's own.
+/// The knob and rail sizes, the slider's width, the knob's outline width where the theme
+/// states one (`slider.thumb(NONE)`'s stroke width) and the room round the knob in its space
+/// (`slider.thumb(NONE)`'s margin, top, right, bottom, left, 0 where unstated), every one
+/// finite; a knob or rail size `None` is egui's own.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Geometry {
     pub(crate) thumb: Option<f32>,
     pub(crate) rail: Option<f32>,
     pub(crate) width: f32,
     pub(crate) outline: Option<f32>,
+    pub(crate) room: Room,
+}
+
+/// The room round a slider's knob in its space, on each side.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Room {
+    pub(crate) top: f32,
+    pub(crate) right: f32,
+    pub(crate) bottom: f32,
+    pub(crate) left: f32,
 }
 
 impl Geometry {
     /// The sizes of a slider of a 0.8.0 theme, `width` wide: `slider.thumb(NONE)`'s minimum
-    /// width, `slider.track(NONE)`'s minimum height and the thumb's outline width where it is
-    /// stated as one stroke, or as none, a width of 0 (spec §10, rule 2), each where stated.
+    /// width, `slider.track(NONE)`'s minimum height, the thumb's outline width where it is
+    /// stated as one stroke, or as none, a width of 0 (spec §10, rule 2), and the thumb's
+    /// margin, each where stated.
     pub(crate) fn of(r: &NtResolvedTheme, width: f32) -> Option<Self> {
         let sl = &r.slider;
         let thumb = sl.thumb(WidgetState::NONE);
         let [diameter, _] = thumb.min_size;
         let [_, rail] = sl.track(WidgetState::NONE).min_size;
-        Self::checked(diameter, rail, width, reads::stroke_width_of(&thumb))
+        let m = thumb.margin;
+        let room = Room {
+            top: stated_margin(&thumb, PartStated::MARGIN_TOP, m.top)?,
+            right: stated_margin(&thumb, PartStated::MARGIN_RIGHT, m.right)?,
+            bottom: stated_margin(&thumb, PartStated::MARGIN_BOTTOM, m.bottom)?,
+            left: stated_margin(&thumb, PartStated::MARGIN_LEFT, m.left)?,
+        };
+        let mut g = Self::checked(diameter, rail, width, reads::stroke_width_of(&thumb))?;
+        g.room = room;
+        Some(g)
     }
 
-    /// The sizes, `None` where one is not finite.
+    /// The sizes, `None` where one is not finite; no room round the knob.
     fn checked(
         thumb: Option<f32>,
         rail: Option<f32>,
@@ -391,134 +499,222 @@ impl Geometry {
             rail: finite(rail)?,
             width: scope::length(width)?,
             outline: finite(outline)?,
+            room: Room::default(),
         })
+    }
+
+    /// The room round the knob before and after it along the rail, the room before and after
+    /// it across, of a slider along `axis`: from the left, the top, from the top, the left.
+    fn room(&self, axis: Axis) -> ((f32, f32), (f32, f32)) {
+        let Room {
+            top,
+            right,
+            bottom,
+            left,
+        } = self.room;
+        match axis {
+            Axis::Horizontal => ((left, right), (top, bottom)),
+            Axis::Vertical => ((top, bottom), (left, right)),
+        }
     }
 }
 
-/// A tick mark's sizes: `slider.tick_length` long, `slider.tick(NONE)`'s least width wide (one
-/// point where unstated), `near` from the rail (`margin.top`, the side facing it) and `far` of
-/// room beyond it (`margin.bottom`), each margin 0 where unstated.
+/// `part`'s margin `v` on the side `stated` names: 0 where unstated, `None` where not finite.
+fn stated_margin(
+    part: &native_theme_egui::native_theme::PartStyle,
+    stated: PartStated,
+    v: f32,
+) -> Option<f32> {
+    if part.stated.contains(stated) {
+        scope::length(v)
+    } else {
+        Some(0.0)
+    }
+}
+
+/// A tick mark's sizes: `slider.tick_length` long (`above_only` above or left of the rail
+/// alone, `slider.tick_length_above_only` where stated), `slider.tick(NONE)`'s least width wide
+/// (one point where unstated), `near` from the rail (the side facing it) and `far` of room
+/// beyond it, each margin 0 where unstated.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TickGeometry {
     pub(crate) length: f32,
+    pub(crate) above_only: f32,
     pub(crate) width: f32,
     pub(crate) near: f32,
     pub(crate) far: f32,
 }
 
 impl TickGeometry {
-    /// The sizes of a tick mark of a 0.8.0 theme, for marks below a horizontal rail as the
-    /// theme writes them; `None` where one is not finite, which draws no mark.
-    pub(crate) fn of(r: &NtResolvedTheme) -> Option<Self> {
+    /// The sizes of a tick mark of a 0.8.0 theme on a slider along `axis`, as the theme writes
+    /// them for marks below a horizontal rail (`margin.top` near, `margin.bottom` far) and right
+    /// of a vertical one (`margin.left` near, `margin.right` far), each asked with that
+    /// orientation; `None` where one is not finite, which draws no mark.
+    pub(crate) fn of(r: &NtResolvedTheme, axis: Axis) -> Option<Self> {
         let sl = &r.slider;
-        let tick = sl.tick(WidgetState::NONE);
-        let margin = |stated: PartStated, v: f32| {
-            if tick.stated.contains(stated) {
-                scope::length(v)
-            } else {
-                Some(0.0)
-            }
+        let tick = sl.tick(StyleQuery::new(WidgetState::NONE).orientation(axis.orientation()));
+        let m = tick.margin;
+        let (near, far) = match axis {
+            Axis::Horizontal => (
+                stated_margin(&tick, PartStated::MARGIN_TOP, m.top)?,
+                stated_margin(&tick, PartStated::MARGIN_BOTTOM, m.bottom)?,
+            ),
+            Axis::Vertical => (
+                stated_margin(&tick, PartStated::MARGIN_LEFT, m.left)?,
+                stated_margin(&tick, PartStated::MARGIN_RIGHT, m.right)?,
+            ),
         };
         let [width, _] = tick.min_size;
+        let length = scope::length(sl.tick_length)?;
         Some(Self {
-            length: scope::length(sl.tick_length)?,
+            length,
+            above_only: sl
+                .tick_length_above_only
+                .map_or(Some(length), scope::length)?,
             width: width.map_or(Some(1.0), scope::length)?,
-            near: margin(PartStated::MARGIN_TOP, tick.margin.top)?,
-            far: margin(PartStated::MARGIN_BOTTOM, tick.margin.bottom)?,
+            near,
+            far,
         })
     }
 
-    /// How far the marks reach from the rail's centre line, the room beyond them included.
-    fn reach(&self, rail_height: f32) -> f32 {
-        0.5 * rail_height + self.near + self.length + self.far
+    /// How far marks `length` long reach from the rail's centre line, the room beyond them
+    /// included.
+    fn reach(&self, rail_height: f32, length: f32) -> f32 {
+        0.5 * rail_height + self.near + length + self.far
+    }
+
+    /// The length of the marks on the side before the rail (above, left) on `side`.
+    fn before(&self, side: TickSide) -> f32 {
+        if side.below() {
+            self.length
+        } else {
+            self.above_only
+        }
     }
 }
 
-/// A slider's sizes for one pass: the knob's diameter, the rail's height, the knob's row, and
-/// the room above and below that row its tick marks take.
+/// A slider's sizes for one pass: the knob's diameter, the rail's thickness, the knob's row
+/// across the rail, the room before and after that row its tick marks take (above and below,
+/// left and right), and the room round the knob at the rail's two ends.
 #[derive(Debug, Clone, Copy)]
 struct Sizes {
+    axis: Axis,
     thumb: f32,
     rail: f32,
     height: f32,
-    above: f32,
-    below: f32,
+    before: f32,
+    after: f32,
+    ends: (f32, f32),
 }
 
 impl Sizes {
-    /// The sizes of `g` in `ui`, egui's own where the theme states none
+    /// The sizes of `g` along `axis` in `ui`, egui's own where the theme states none
     /// (`egui-0.37.0/src/widgets/slider_core.rs`): the rail `Spacing::slider_rail_height` tall
     /// (`paint_rail`), and the slider as tall as the body text's row, at least
     /// `interact_size.y` (`SliderGeometry::desired_size`), its knob a radius of that height
-    /// over `EGUI_HANDLE_DIVISOR` (`SliderGeometry::handle_radius`). Each side that has `marks`
-    /// adds what they reach beyond the knob's row.
-    fn of(ui: &egui::Ui, g: Geometry, marks: Option<(TickSide, TickGeometry)>) -> Self {
+    /// over `EGUI_HANDLE_DIVISOR` (`SliderGeometry::handle_radius`). A stated knob's row is the
+    /// knob and its room across ([`Geometry::room`]). Each side that has `marks` adds what they
+    /// reach beyond the knob's row; marks before the rail alone ([`TickGeometry::before`]) leave
+    /// the slider as large as the same marks after it.
+    fn of(ui: &egui::Ui, g: Geometry, marks: Option<(TickSide, TickGeometry)>, axis: Axis) -> Self {
         let rail = g
             .rail
             .unwrap_or_else(|| ui.spacing().slider_rail_height.max(0.0));
         let thickness = ui
             .text_style_height(&egui::TextStyle::Body)
             .max(ui.spacing().interact_size.y);
+        let (ends, (top, bottom)) = g.room(axis);
         let (thumb, height) = match g.thumb {
-            Some(thumb) => (thumb, thumb.max(rail)),
+            Some(thumb) => (thumb, (thumb + top + bottom).max(rail)),
             None => {
                 let radius = thickness / EGUI_HANDLE_DIVISOR;
                 (radius + radius, thickness.max(rail))
             }
         };
-        let (above, below) = match marks {
+        let (before, after) = match marks {
             Some((side, t)) => {
-                let extra = (t.reach(rail) - 0.5 * height).max(0.0);
-                let on = |yes: bool| if yes { extra } else { 0.0 };
-                (on(side.above()), on(side.below()))
+                let beyond = |length: f32| (t.reach(rail, length) - 0.5 * height).max(0.0);
+                let (first, second) = (beyond(t.before(side)), beyond(t.length));
+                match (side.above(), side.below()) {
+                    (true, true) => (first, second),
+                    (true, false) => (first, (second - first).max(0.0)),
+                    (false, _) => (0.0, second),
+                }
             }
             None => (0.0, 0.0),
         };
         Self {
+            axis,
             thumb,
             rail,
             height,
-            above,
-            below,
+            before,
+            after,
+            ends,
         }
     }
 
-    /// The size a slider `width` wide allocates.
-    fn size(&self, width: f32) -> egui::Vec2 {
-        egui::vec2(width, self.above + self.height + self.below)
+    /// The size a slider `length` long allocates.
+    fn size(&self, length: f32) -> egui::Vec2 {
+        self.axis
+            .size(length, self.before + self.height + self.after)
     }
 
-    /// The rail in the slider's rectangle `rect`: across it, centred on the knob's row.
+    /// The rail in the slider's rectangle `rect`: along it, centred on the knob's row.
     fn rail(&self, rect: egui::Rect) -> egui::Rect {
-        let centre = egui::pos2(rect.center().x, rect.top() + self.above + 0.5 * self.height);
-        egui::Rect::from_center_size(centre, egui::vec2(rect.width(), self.rail))
+        let centre = self.axis.across(rect).min + self.before + 0.5 * self.height;
+        let half = 0.5 * self.rail;
+        self.axis.rect(
+            self.axis.along(rect),
+            egui::Rangef::new(centre - half, centre + half),
+        )
     }
 }
 
-/// Where a value lies along a slider's rail: the knob's centre travels `travel`.
+/// Where a value lies along a slider's rail: the knob's centre travels `travel`, from the
+/// lowest value's end; a vertical slider's lowest value is at the bottom.
 #[derive(Clone)]
 struct Track {
     travel: egui::Rangef,
     range: RangeInclusive<f64>,
+    axis: Axis,
 }
 
 impl Track {
-    /// The track of a slider of `range` in `rect` whose knob is `knob` across: the width less
-    /// one knob radius at each end.
-    fn new(rect: egui::Rect, knob: f32, range: &RangeInclusive<f64>) -> Self {
+    /// The track of a slider of `range` in `rect`: its length less one knob radius and the
+    /// knob's room at each end.
+    fn new(rect: egui::Rect, sizes: &Sizes, range: &RangeInclusive<f64>) -> Self {
+        let along = sizes.axis.along(rect);
+        let (start, end) = sizes.ends;
+        let radius = 0.5 * sizes.thumb;
         Self {
-            travel: rect.x_range().shrink(0.5 * knob),
+            travel: egui::Rangef::new(along.min + radius + start, along.max - radius - end),
             range: range.clone(),
+            axis: sizes.axis,
         }
     }
 
-    fn position_of(&self, v: f64) -> f32 {
-        egui::lerp(self.travel.min..=self.travel.max, fraction(v, &self.range))
+    /// `t` from the lowest value's end, or from the other: the same on a vertical slider.
+    fn turned(&self, t: f32) -> f32 {
+        match self.axis {
+            Axis::Horizontal => t,
+            Axis::Vertical => 1.0 - t,
+        }
     }
 
+    /// The coordinate along the rail of `v`'s knob centre.
+    fn position_of(&self, v: f64) -> f32 {
+        egui::lerp(
+            self.travel.min..=self.travel.max,
+            self.turned(fraction(v, &self.range)),
+        )
+    }
+
+    /// The value at the coordinate `x` along the rail.
     fn value_of(&self, x: f32) -> f64 {
         if self.travel.span() > 0.0 {
-            value_at(egui::remap_clamp(x, self.travel, 0.0..=1.0), &self.range)
+            let t = egui::remap_clamp(x, self.travel, 0.0..=1.0);
+            value_at(self.turned(t), &self.range)
         } else {
             *self.range.start()
         }
@@ -526,22 +722,33 @@ impl Track {
 
     /// The value `value` moved by the arrow keys pressed while `response` has the focus and by
     /// the AccessKit increments and decrements asked of it, one point along the rail each;
-    /// `None` where none was. While focused, the horizontal arrows do not move the focus.
+    /// `None` where none was. The arrows along the rail act (left and right, on a vertical
+    /// slider down and up), and while focused they do not move the focus.
     fn stepped(&self, ui: &egui::Ui, response: &egui::Response, value: f64) -> Option<f64> {
         let (mut decrement, mut increment): (usize, usize) = (0, 0);
+        let (lower, higher, filter) = match self.axis {
+            Axis::Horizontal => (
+                egui::Key::ArrowLeft,
+                egui::Key::ArrowRight,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    ..Default::default()
+                },
+            ),
+            Axis::Vertical => (
+                egui::Key::ArrowDown,
+                egui::Key::ArrowUp,
+                egui::EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            ),
+        };
         if response.has_focus() {
-            ui.memory_mut(|m| {
-                m.set_focus_lock_filter(
-                    response.id,
-                    egui::EventFilter {
-                        horizontal_arrows: true,
-                        ..Default::default()
-                    },
-                );
-            });
+            ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
             ui.input(|i| {
-                decrement = decrement.saturating_add(i.num_presses(egui::Key::ArrowLeft));
-                increment = increment.saturating_add(i.num_presses(egui::Key::ArrowRight));
+                decrement = decrement.saturating_add(i.num_presses(lower));
+                increment = increment.saturating_add(i.num_presses(higher));
             });
         }
         ui.input(|i| {
@@ -553,12 +760,17 @@ impl Track {
             );
         });
         (increment != decrement).then(|| {
+            // a higher value lies up the rail of a vertical slider
+            let step = match self.axis {
+                Axis::Horizontal => KEY_STEP,
+                Axis::Vertical => -KEY_STEP,
+            };
             let mut x = self.position_of(value);
             for _ in 0..increment {
-                x += KEY_STEP;
+                x += step;
             }
             for _ in 0..decrement {
-                x -= KEY_STEP;
+                x -= step;
             }
             self.value_of(x)
         })
@@ -650,12 +862,13 @@ fn paint_of(
     width: f32,
     as_one: bool,
     backdrop: Option<egui::Color32>,
+    axis: Axis,
 ) -> Option<Paint> {
     let atlas = ThemeAtlas::from_ctx(ui.ctx())?;
     let r = atlas.resolved(ui.ctx())?;
     let (look, geometry) = (Look::of(r), Geometry::of(r, width)?);
     let ground = as_one.then(|| backdrop.or(look.background)).flatten();
-    Some((geometry, look, TickGeometry::of(r), ground))
+    Some((geometry, look, TickGeometry::of(r, axis), ground))
 }
 
 impl egui::Widget for Slider<'_> {
@@ -668,13 +881,17 @@ impl egui::Widget for Slider<'_> {
             enabled,
             backdrop,
             ticks,
+            axis,
         } = self;
         // Faded as one where disabled here, or under a disabled calling `Ui` whose fade it
         // takes back.
         let under = crate::fade::outer_fade(ui);
         let as_one = (!enabled && ui.is_enabled()) || under.is_some();
-        let Some((geometry, sl, tg, ground)) = paint_of(ui, width, as_one, backdrop) else {
+        let Some((geometry, sl, tg, ground)) = paint_of(ui, width, as_one, backdrop, axis) else {
             let mut slider = egui::Slider::new(value, range).show_value(false);
+            if axis == Axis::Vertical {
+                slider = slider.vertical();
+            }
             if let Some(label) = label {
                 slider = slider.text(label);
             }
@@ -689,6 +906,7 @@ impl egui::Widget for Slider<'_> {
                     fade,
                     ticks: &ticks,
                     marks,
+                    axis,
                 };
                 slider_ui(ui, value, &range, text, &parts)
             })
@@ -703,6 +921,7 @@ struct SliderParts<'p> {
     fade: Option<Fade>,
     ticks: &'p Ticks,
     marks: Option<(TickSide, TickGeometry)>,
+    axis: Axis,
 }
 
 /// `range`'s ends, the lower first.
@@ -750,16 +969,16 @@ fn slider_ui(
 ) -> egui::Response {
     let old = *value;
     *value = clamp_to(*value, range);
-    let sizes = Sizes::of(ui, p.g, p.marks);
+    let sizes = Sizes::of(ui, p.g, p.marks, p.axis);
     let mut response = ui.allocate_response(sizes.size(p.g.width), egui::Sense::drag());
     let rect = response.rect;
     let knob_radius = 0.5 * sizes.thumb;
-    let track = Track::new(rect, sizes.thumb, range);
+    let track = Track::new(rect, &sizes, range);
 
     if let Some(pointer) = response.interact_pointer_pos()
-        && pointer.x.is_finite()
+        && p.axis.along_of(pointer).is_finite()
     {
-        *value = track.value_of(pointer.x);
+        *value = track.value_of(p.axis.along_of(pointer));
     }
     if let Some(stepped) = track.stepped(ui, &response, *value) {
         *value = stepped;
@@ -777,18 +996,19 @@ fn slider_ui(
     declare_slider(ui, response.id, current, sorted(range));
 
     let rail = sizes.rail(rect);
-    let centre = egui::pos2(track.position_of(current), rail.center().y);
-    let span = egui::Rangef::new(rail.left(), centre.x);
+    let at = track.position_of(current);
+    let centre = p.axis.pos(at, p.axis.across(rail).center());
+    let span = from_lowest(&track, rail, at);
     let mut parts = Parts::default();
     parts.push("track", rail);
-    parts.push("fill", egui::Rect::from_x_y_ranges(span, rail.y_range()));
+    parts.push("fill", p.axis.rect(span, p.axis.across(rail)));
     parts.push(
         "thumb",
         egui::Rect::from_center_size(centre, egui::Vec2::splat(sizes.thumb)),
     );
     parts.store(ui.ctx(), response.id);
     if ui.is_rect_visible(rect) {
-        paint_rail(ui, rail, span, rail_colours(ui, p.sl, p.fade));
+        paint_rail(ui, rail, span, p.axis, rail_colours(ui, p.sl, p.fade));
         if let Some(marks) = p.marks {
             let reached = fraction(current, range);
             paint_ticks(ui, p, marks, rail, &track, |v| {
@@ -853,17 +1073,24 @@ fn paint_rail(
     ui: &egui::Ui,
     rail: egui::Rect,
     span: egui::Rangef,
+    axis: Axis,
     (track, fill): (egui::Color32, Option<egui::Color32>),
 ) {
     let radius = ui.visuals().widgets.inactive.corner_radius;
     let painter = ui.painter();
     painter.rect_filled(rail, radius, track);
     if let Some(fill) = fill {
-        painter.rect_filled(
-            egui::Rect::from_x_y_ranges(span, rail.y_range()),
-            radius,
-            fill,
-        );
+        painter.rect_filled(axis.rect(span, axis.across(rail)), radius, fill);
+    }
+}
+
+/// The stretch along `rail` from its lowest value's end (the left, a vertical slider's
+/// bottom) to `at`.
+fn from_lowest(track: &Track, rail: egui::Rect, at: f32) -> egui::Rangef {
+    let along = track.axis.along(rail);
+    match track.axis {
+        Axis::Horizontal => egui::Rangef::new(along.min, at),
+        Axis::Vertical => egui::Rangef::new(at, along.max),
     }
 }
 
@@ -890,19 +1117,20 @@ fn paint_ticks(
         };
         let Some(colour) = colour else { continue };
         let colour = p.fade.map_or(colour, |f| f.over(f.ground, colour));
-        let x = egui::Rangef::new(
+        let along = egui::Rangef::new(
             track.position_of(v) - 0.5 * t.width,
             track.position_of(v) + 0.5 * t.width,
         );
+        let across = p.axis.across(rail);
         if side.above() {
-            let end = rail.top() - t.near;
-            let y = egui::Rangef::new(end - t.length, end);
-            painter.rect_filled(egui::Rect::from_x_y_ranges(x, y), 0.0, colour);
+            let end = across.min - t.near;
+            let y = egui::Rangef::new(end - t.before(side), end);
+            painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
         }
         if side.below() {
-            let start = rail.bottom() + t.near;
+            let start = across.max + t.near;
             let y = egui::Rangef::new(start, start + t.length);
-            painter.rect_filled(egui::Rect::from_x_y_ranges(x, y), 0.0, colour);
+            painter.rect_filled(p.axis.rect(along, y), 0.0, colour);
         }
     }
 }
@@ -987,7 +1215,7 @@ enum Handle {
     High,
 }
 
-/// A horizontal slider over a linear range with two knobs, the low and the high end of a
+/// A slider over a linear range, horizontal or ([`Self::vertical`]) upright, with two knobs, the low and the high end of a
 /// range of values: [`Slider`]'s rail, knobs and tick marks, the fill between the knobs.
 ///
 /// * Both knobs read `slider.thumb` as [`Slider`]'s knob does, each in its own state: the
@@ -1018,6 +1246,7 @@ pub struct RangeSlider<'a> {
     backdrop: Option<egui::Color32>,
     min_separation: f64,
     ticks: Ticks,
+    axis: Axis,
 }
 
 impl<'a> RangeSlider<'a> {
@@ -1032,7 +1261,14 @@ impl<'a> RangeSlider<'a> {
             backdrop: None,
             min_separation: 0.0,
             ticks: Ticks::default(),
+            axis: Axis::Horizontal,
         }
+    }
+
+    /// An upright range slider ([`Slider::vertical`]): the low knob below the high one.
+    pub fn vertical(mut self) -> Self {
+        self.axis = Axis::Vertical;
+        self
     }
 
     /// The text after the rail, which also names the slider and its knobs for assistive
@@ -1086,13 +1322,17 @@ impl egui::Widget for RangeSlider<'_> {
             backdrop,
             min_separation,
             ticks,
+            axis,
         } = self;
         let under = crate::fade::outer_fade(ui);
         let as_one = (!enabled && ui.is_enabled()) || under.is_some();
-        let Some((geometry, sl, tg, ground)) = paint_of(ui, width, as_one, backdrop) else {
+        let Some((geometry, sl, tg, ground)) = paint_of(ui, width, as_one, backdrop, axis) else {
             let mut slider = egui::RangeSlider::new(low, high, range)
                 .show_value(false)
                 .min_separation(min_separation);
+            if axis == Axis::Vertical {
+                slider = slider.vertical();
+            }
             if let Some(label) = label {
                 slider = slider.text(label);
             }
@@ -1107,6 +1347,7 @@ impl egui::Widget for RangeSlider<'_> {
                     fade,
                     ticks: &ticks,
                     marks,
+                    axis,
                 };
                 let ends = Ends {
                     low,
@@ -1187,28 +1428,30 @@ fn range_ui(
     // the caller's values pulled into the range and in order, as egui's do
     ends.set(Handle::Low, *ends.low);
     ends.set(Handle::High, *ends.high);
-    let sizes = Sizes::of(ui, p.g, p.marks);
+    let sizes = Sizes::of(ui, p.g, p.marks, p.axis);
     // a drag, not a focus stop: the knobs are (egui's `Sense::DRAG`, as its range slider)
     let mut response = ui.allocate_response(sizes.size(p.g.width), egui::Sense::DRAG);
     let rect = response.rect;
     let knob_radius = 0.5 * sizes.thumb;
-    let track = Track::new(rect, sizes.thumb, range);
+    let track = Track::new(rect, &sizes, range);
     let rail = sizes.rail(rect);
+    let row = p.axis.across(rail).center();
 
     if let Some(pointer) = response.interact_pointer_pos()
-        && pointer.x.is_finite()
+        && p.axis.along_of(pointer).is_finite()
     {
+        let x = p.axis.along_of(pointer);
         // decided once per gesture
         let remembered = ui.data(|d| d.get_temp::<Handle>(response.id));
         let grabbed = match remembered {
             Some(grabbed) if !response.drag_started() => grabbed,
             _ => {
-                let grabbed = nearer(&track, pointer.x, *ends.low, *ends.high);
+                let grabbed = nearer(&track, x, *ends.low, *ends.high);
                 ui.data_mut(|d| d.insert_temp(response.id, grabbed));
                 grabbed
             }
         };
-        ends.set(grabbed, track.value_of(pointer.x));
+        ends.set(grabbed, track.value_of(x));
     }
     if response.drag_stopped() {
         ui.data_mut(|d| d.remove::<Handle>(response.id));
@@ -1216,7 +1459,7 @@ fn range_ui(
 
     let knob_rect = |v: f64| {
         egui::Rect::from_center_size(
-            egui::pos2(track.position_of(v), rail.center().y),
+            p.axis.pos(track.position_of(v), row),
             egui::Vec2::splat(sizes.thumb),
         )
     };
@@ -1263,15 +1506,15 @@ fn range_ui(
     let (low, high) = (*ends.low, *ends.high);
     let (low_x, high_x) = (track.position_of(low), track.position_of(high));
     let span = egui::Rangef::new(low_x.min(high_x), low_x.max(high_x));
-    let centre = |x: f32| egui::pos2(x, rail.center().y);
+    let centre = |x: f32| p.axis.pos(x, row);
     let mut parts = Parts::default();
     parts.push("track", rail);
-    parts.push("fill", egui::Rect::from_x_y_ranges(span, rail.y_range()));
+    parts.push("fill", p.axis.rect(span, p.axis.across(rail)));
     parts.push("thumb_low", knob_rect(low));
     parts.push("thumb_high", knob_rect(high));
     parts.store(ui.ctx(), response.id);
     if ui.is_rect_visible(rect) {
-        paint_rail(ui, rail, span, rail_colours(ui, p.sl, p.fade));
+        paint_rail(ui, rail, span, p.axis, rail_colours(ui, p.sl, p.fade));
         if let Some(marks) = p.marks {
             let (from, to) = (fraction(low, range), fraction(high, range));
             let (from, to) = (from.min(to), from.max(to));
@@ -1286,8 +1529,9 @@ fn range_ui(
         let lit = response
             .hover_pos()
             .filter(|_| response.hovered())
-            .filter(|pos| pos.x.is_finite())
-            .map(|pos| nearer(&track, pos.x, low, high));
+            .map(|pos| p.axis.along_of(pos))
+            .filter(|x| x.is_finite())
+            .map(|x| nearer(&track, x, low, high));
         for (handle, handle_response, x) in [
             (Handle::Low, &low_response, low_x),
             (Handle::High, &high_response, high_x),

@@ -4503,6 +4503,30 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Slider: the resting knob in its own fill; egui's Slider fills the resting knob from inactive.bg_fill, the rail's (egui-0.37.0 src/widgets/slider_core.rs, paint_rail, paint_handle), and its hovered and pressed fills, which rule 0 leaves egui's own, never take the resting one, egui's own entries changing bg_fill in both schemes (style::states::Unstated::Egui)"
 
+["slider.thumb(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no handle's room; the room below the knob in its space, across a horizontal rail or along a vertical one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider: the handle's space (kde-more.md K130); egui's Slider sizes its knob by the body text's row"
+
+["slider.thumb(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no handle's room; the room left of the knob in its space, across a horizontal rail or along a vertical one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider: the handle's space (kde-more.md K130); egui's Slider sizes its knob by the body text's row"
+
+["slider.thumb(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no handle's room; the room right of the knob in its space, across a horizontal rail or along a vertical one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider: the handle's space (kde-more.md K130); egui's Slider sizes its knob by the body text's row"
+
+["slider.thumb(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no handle's room; the room above the knob in its space, across a horizontal rail or along a vertical one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider: the handle's space (kde-more.md K130); egui's Slider sizes its knob by the body text's row"
+
 ["slider.thumb(NONE).max_size[0]"]
 leaf    = "slider.thumb_diameter"
 verdict  = "unmappable"
@@ -4601,11 +4625,29 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
 
+["slider.tick(NONE; orientation=Vertical).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's margin; the gap between a vertical rail and a mark right of it, mirrored left of it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
+["slider.tick(NONE; orientation=Vertical).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's margin; the room beyond a mark right of a vertical rail, mirrored left of it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
+
 ["slider.tick_length"]
 leaf    = "slider.tick_mark_length"
 verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6): a mark's length; egui's Slider draws no tick marks"
+
+["slider.tick_length_above_only"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no length for marks above the rail alone; the marks above (left of) the rail where none stand below (right of) it, the slider as large as with them below"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider (ticks; the 0.8.3 spec's E6); egui's Slider draws no tick marks"
 
 ["slider.track(DISABLED).fill"]
 leaf    = "slider.disabled_track_color"

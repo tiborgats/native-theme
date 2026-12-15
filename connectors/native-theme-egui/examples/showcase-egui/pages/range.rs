@@ -103,9 +103,16 @@ pub(crate) fn show(
                 },
             );
         });
-        demo::scoped(reg, ui, Role::Slider, normal, "Slider (vertical)", |ui| {
-            ui.add(egui::Slider::new(&mut state.vertical, range.clone()).vertical())
-                .accessible_name("Slider (vertical)")
+        // The companion crate's vertical slider: K130's slider turned, its lowest value at the
+        // bottom, the marks left and right of the rail at `slider.tick`'s margin for
+        // `orientation=Vertical`.
+        demo::widget(reg, ui, Role::Slider, normal, "Slider (vertical)", |ui| {
+            ui.add(
+                Slider::new(&mut state.vertical, range.clone())
+                    .vertical()
+                    .ticks(TICKS, TickSide::Both),
+            )
+            .accessible_name("Slider (vertical)")
         });
     });
 

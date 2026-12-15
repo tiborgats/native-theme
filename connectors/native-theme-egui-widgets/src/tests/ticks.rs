@@ -4,7 +4,7 @@ use super::*;
 
 use egui::accesskit;
 
-use crate::slider::{Geometry, Look, RangeSlider, TickGeometry, TickSide, Ticks};
+use crate::slider::{Axis, Geometry, Look, RangeSlider, TickGeometry, TickSide, Ticks};
 
 /// kde-breeze resolved light, with `slider.disabled_opacity` 1 where `opaque`: a disabled slider
 /// painted in its stated colours, not faded.
@@ -17,20 +17,24 @@ fn kde(opaque: bool) -> NtTheme {
     }
 }
 
-/// The tick marks a pass drew: the rects `t.width` wide and `t.length` tall.
+/// The tick marks a pass drew: the rects `t.width` wide and `t.length` or `t.above_only` tall.
 fn marks(out: &egui::FullOutput, t: TickGeometry) -> Vec<egui::epaint::RectShape> {
     rects(out)
         .into_iter()
         .filter(|s| {
-            (s.rect.width() - t.width).abs() < 1e-4 && (s.rect.height() - t.length).abs() < 1e-4
+            (s.rect.width() - t.width).abs() < 1e-4
+                && [t.length, t.above_only]
+                    .iter()
+                    .any(|l| (s.rect.height() - l).abs() < 1e-4)
         })
         .collect()
 }
 
-/// Where the knob's centre stands for `v` on a slider of `range` in `rect` whose knob is
-/// `knob` across: the width less one knob radius at each end.
-fn centre_of(rect: egui::Rect, knob: f32, v: f64, range: (f64, f64)) -> f32 {
-    let travel = rect.x_range().shrink(0.5 * knob);
+/// Where the knob's centre stands for `v` on a horizontal slider of `range` in `rect`:
+/// Breeze's end marks stand 10 inside the slider's ends, half the handle's space of 20
+/// (kde-more.md K130's measured row).
+fn centre_of(rect: egui::Rect, v: f64, range: (f64, f64)) -> f32 {
+    let travel = rect.x_range().shrink(10.0);
     let t = ((v - range.0) / (range.1 - range.0)) as f32;
     egui::lerp(travel.min..=travel.max, t)
 }
@@ -40,22 +44,26 @@ fn kde_parts(theme: &NtTheme) -> Result<(Look, Geometry, TickGeometry), String> 
     let r = light(theme);
     let sl = Look::of(&r);
     let g = Geometry::of(&r, 1.0).ok_or("no geometry")?;
-    let t = TickGeometry::of(&r).ok_or("no tick geometry")?;
-    // K130: 9 long, 1 from the groove, 0 beyond; no width stated: one point
-    assert_eq!((t.length, t.near, t.far, t.width), (9.0, 1.0, 0.0, 1.0));
+    let t = TickGeometry::of(&r, Axis::Horizontal).ok_or("no tick geometry")?;
+    // K130: 9 long, 8 above alone, 1 from the groove, 0 beyond; no width stated: one point
+    assert_eq!(
+        (t.length, t.above_only, t.near, t.far, t.width),
+        (9.0, 8.0, 1.0, 0.0, 1.0)
+    );
     assert_ne!(sl.tick_color, sl.tick_passed_color, "K129: two colours");
     Ok((sl, g, t))
 }
 
-/// A mark for each value, below the rail: at the knob's centre for the value, one point wide,
-/// `slider.tick_length` long, `slider.tick`'s `margin.top` (1, K130) below the rail; the values
-/// up to and with the slider's in `slider.tick(CHECKED)`'s fill, the others in
-/// `slider.tick(NONE)`'s (K129). The slider grows below by what the marks reach beyond the
-/// knob's row.
+/// A mark for each value, below the rail, at kde-more.md K130's measured places: the slider 20
+/// tall without marks (the handle's space) and 23 with them, the groove centred 10 from its
+/// top, each mark at its value's handle centre (the end marks 10 inside the slider's ends), one
+/// point wide, 9 long from 1 below the groove to the slider's last row; the values up to and
+/// with the slider's in `slider.tick(CHECKED)`'s fill, the others in `slider.tick(NONE)`'s
+/// (K129).
 #[test]
 fn a_mark_stands_at_each_values_handle_centre() -> TestResult {
     let theme = kde(false);
-    let (sl, g, t) = kde_parts(&theme)?;
+    let (sl, _, t) = kde_parts(&theme)?;
     let ctx = installed(&theme);
     let mut value = 50.0;
     let values = [0.0, 25.0, 50.0, 100.0];
@@ -68,25 +76,26 @@ fn a_mark_stands_at_each_values_handle_centre() -> TestResult {
     });
     let parts = Parts::of(&r).ok_or("no parts")?;
     let rail = parts.get("track").ok_or("no rail")?;
-    let thumb = g.thumb.ok_or("no knob size")?;
-    let height = plain.rect.height();
-    let extra = (0.5 * rail.height() + t.near + t.length + t.far - 0.5 * height).max(0.0);
+    assert_eq!(plain.rect.height(), 20.0, "{plain:?}");
+    assert_eq!(r.rect.height(), 23.0, "{r:?}");
     assert!(
-        extra > 0.0,
-        "the case: the marks reach beyond the knob's row"
-    );
-    assert!((r.rect.height() - (height + extra)).abs() < 1e-4, "{r:?}");
-    assert!(
-        (rail.center().y - (r.rect.top() + 0.5 * height)).abs() < 1e-4,
+        (rail.center().y - (r.rect.top() + 10.0)).abs() < 1e-4,
         "the rail on the knob's row"
     );
     let drawn = marks(&out, t);
     assert_eq!(drawn.len(), values.len(), "{drawn:?}");
+    assert!((drawn[0].rect.center().x - (r.rect.left() + 10.0)).abs() < 1e-4);
+    assert!((drawn[3].rect.center().x - (r.rect.right() - 10.0)).abs() < 1e-4);
     for (mark, v) in drawn.iter().zip(values) {
-        let x = centre_of(r.rect, thumb, v, (0.0, 100.0));
+        let x = centre_of(r.rect, v, (0.0, 100.0));
         assert!((mark.rect.center().x - x).abs() < 1e-4, "{v}: {mark:?}");
         assert!(
             (mark.rect.top() - (rail.bottom() + 1.0)).abs() < 1e-4,
+            "{v}: {mark:?}"
+        );
+        assert_eq!(mark.rect.height(), 9.0, "{v}: {mark:?}");
+        assert!(
+            (mark.rect.bottom() - r.rect.bottom()).abs() < 1e-4,
             "{v}: {mark:?}"
         );
         let want = if v <= 50.0 {
@@ -105,24 +114,27 @@ fn a_mark_stands_at_each_values_handle_centre() -> TestResult {
     Ok(())
 }
 
-/// Above the rail the margin is mirrored: a mark ends `margin.top` above the rail; on both
-/// sides a value has two marks, and the slider grows on both sides.
+/// Above the rail the margin is mirrored, at kde-more.md K130's measured rows: marks above
+/// alone are 8 long, from the slider's first row to 1 above the groove, the groove 9 from the
+/// top, the slider 23 tall with its last row empty; on both sides a value has two marks, each
+/// 9 long, from the first row and to the last, and the slider is 26 tall.
 #[test]
 fn marks_above_mirror_the_margin_and_both_sides_have_both() -> TestResult {
     let theme = kde(false);
     let (_, _, t) = kde_parts(&theme)?;
     let ctx = installed(&theme);
     let mut value = 50.0;
-    let (_, plain) = response(&ctx, at(0.0), |ui| {
-        ui.add(Slider::new(&mut value, 0.0..=100.0))
-    });
-    for (side, per_value) in [(TickSide::Above, 1), (TickSide::Both, 2)] {
+    for (side, per_value, height, long) in [
+        (TickSide::Above, 1, 23.0, 8.0),
+        (TickSide::Both, 2, 26.0, 9.0),
+    ] {
         let (out, r) = response(&ctx, at(0.0), |ui| {
             ui.add(Slider::new(&mut value, 0.0..=100.0).ticks([0.0, 100.0], side))
         });
         let rail = Parts::of(&r)
             .and_then(|p| p.get("track"))
             .ok_or("no rail")?;
+        assert_eq!(r.rect.height(), height, "{side:?}: {r:?}");
         let drawn = marks(&out, t);
         assert_eq!(drawn.len(), 2 * per_value, "{side:?}: {drawn:?}");
         let above: Vec<_> = drawn
@@ -131,20 +143,123 @@ fn marks_above_mirror_the_margin_and_both_sides_have_both() -> TestResult {
             .collect();
         assert_eq!(above.len(), 2, "{side:?}");
         for mark in above {
+            assert_eq!(mark.rect.height(), long, "{side:?}: {mark:?}");
             assert!(
                 (mark.rect.bottom() - (rail.top() - 1.0)).abs() < 1e-4,
                 "{mark:?}"
             );
             assert!(
-                r.rect.contains_rect(mark.rect),
-                "{side:?}: inside the slider"
+                (mark.rect.top() - r.rect.top()).abs() < 1e-4,
+                "{side:?}: from the first row: {mark:?}"
             );
         }
-        let extra =
-            (0.5 * rail.height() + t.near + t.length + t.far - 0.5 * plain.rect.height()).max(0.0);
-        let want = plain.rect.height() + extra * per_value as f32;
-        assert!((r.rect.height() - want).abs() < 1e-4, "{side:?}: {r:?}");
+        if side == TickSide::Above {
+            assert!(
+                (rail.top() - (r.rect.top() + 9.0)).abs() < 1e-4,
+                "the groove at rows 9 to 14: {rail:?}"
+            );
+        } else {
+            for mark in drawn.iter().filter(|m| m.rect.top() >= rail.bottom()) {
+                assert!(
+                    (mark.rect.bottom() - r.rect.bottom()).abs() < 1e-4,
+                    "{mark:?}"
+                );
+            }
+        }
     }
+    Ok(())
+}
+
+/// A vertical slider is K130's horizontal one turned: 20 wide without marks, 23 with marks
+/// right of the rail, 26 with both; its lowest value at the bottom, the end marks 10 inside its
+/// ends, the marks below the value's passed; marks left alone 8 long from the first column to
+/// 1 left of the groove; the up arrow raises the value and the down arrow lowers it.
+#[test]
+fn a_vertical_slider_turns_the_marks_and_the_keys() -> TestResult {
+    let theme = kde(false);
+    let (sl, _, t) = kde_parts(&theme)?;
+    let tv = TickGeometry::of(&light(&theme), Axis::Vertical).ok_or("no vertical marks")?;
+    // K130's vertical rule: 1 from the groove, 0 beyond, its margin left and right
+    assert_eq!((tv.near, tv.far), (t.near, t.far));
+    let ctx = installed(&theme);
+    let mut value = 25.0;
+    let (_, plain) = response(&ctx, at(0.0), |ui| {
+        ui.add(Slider::new(&mut value, 0.0..=100.0).vertical())
+    });
+    assert_eq!(plain.rect.width(), 20.0, "{plain:?}");
+    for (side, width) in [
+        (TickSide::Below, 23.0),
+        (TickSide::Both, 26.0),
+        (TickSide::Above, 23.0),
+    ] {
+        let (out, r) = response(&ctx, at(0.0), |ui| {
+            ui.add(
+                Slider::new(&mut value, 0.0..=100.0)
+                    .vertical()
+                    .ticks([0.0, 50.0, 100.0], side),
+            )
+        });
+        assert_eq!(r.rect.width(), width, "{side:?}: {r:?}");
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        let rail = parts.get("track").ok_or("no rail")?;
+        let knob = parts.get("thumb").ok_or("no knob")?;
+        let fill = parts.get("fill").ok_or("no fill")?;
+        assert!(
+            (fill.bottom() - rail.bottom()).abs() < 1e-4,
+            "filled from the bottom"
+        );
+        assert!((fill.top() - knob.center().y).abs() < 1e-4, "to the knob");
+        let drawn: Vec<_> = rects(&out)
+            .into_iter()
+            .filter(|s| {
+                (s.rect.height() - t.width).abs() < 1e-4
+                    && [t.length, t.above_only].contains(&s.rect.width())
+            })
+            .collect();
+        let per_value = if side == TickSide::Both { 2 } else { 1 };
+        assert_eq!(drawn.len(), 3 * per_value, "{side:?}: {drawn:?}");
+        for mark in &drawn {
+            let y = mark.rect.center().y;
+            let v = if (y - (r.rect.bottom() - 10.0)).abs() < 1e-4 {
+                0.0
+            } else if (y - (r.rect.top() + 10.0)).abs() < 1e-4 {
+                100.0
+            } else {
+                assert!((y - r.rect.center().y).abs() < 1e-4, "{mark:?}");
+                50.0
+            };
+            let want = if v <= 25.0 {
+                sl.tick_passed_color
+            } else {
+                sl.tick_color
+            };
+            assert_eq!(Some(mark.fill), want, "{side:?} {v}: {mark:?}");
+            if mark.rect.right() <= rail.left() {
+                assert!((mark.rect.right() - (rail.left() - 1.0)).abs() < 1e-4);
+                assert!((mark.rect.left() - r.rect.left()).abs() < 1e-4);
+                let long = if side == TickSide::Above { 8.0 } else { 9.0 };
+                assert_eq!(mark.rect.width(), long, "{side:?}: {mark:?}");
+            } else {
+                assert!((mark.rect.left() - (rail.right() + 1.0)).abs() < 1e-4);
+                assert!((mark.rect.right() - r.rect.right()).abs() < 1e-4);
+            }
+        }
+    }
+    let show = |input: egui::RawInput, value: &mut f64| {
+        response(&ctx, input, |ui| {
+            ui.add(Slider::new(value, 0.0..=100.0).vertical())
+        })
+    };
+    let (_, r) = show(idle(), &mut value);
+    let _ = show(tab(), &mut value);
+    let _ = show(idle(), &mut value);
+    assert!(ctx.memory(|m| m.has_focus(r.id)), "Tab reaches the slider");
+    let before = value;
+    let _ = show(pressed(egui::Key::ArrowUp), &mut value);
+    assert!(value > before, "up raises: {before} to {value}");
+    let raised = value;
+    let _ = show(pressed(egui::Key::ArrowDown), &mut value);
+    assert!(value < raised, "down lowers: {raised} to {value}");
     Ok(())
 }
 
@@ -337,8 +452,7 @@ fn range_handles_take_the_thumbs_fill_and_outline_by_state() -> TestResult {
 #[test]
 fn a_range_sliders_passed_marks_lie_between_its_values() -> TestResult {
     let theme = kde(false);
-    let (sl, g, t) = kde_parts(&theme)?;
-    let thumb = g.thumb.ok_or("no knob size")?;
+    let (sl, _, t) = kde_parts(&theme)?;
     let ctx = installed(&theme);
     let (mut low, mut high) = (25.0, 60.0);
     let values = [0.0, 25.0, 50.0, 60.0, 75.0, 100.0];
@@ -351,7 +465,7 @@ fn a_range_sliders_passed_marks_lie_between_its_values() -> TestResult {
     drawn.sort_by(|a, b| a.rect.center().x.total_cmp(&b.rect.center().x));
     assert_eq!(drawn.len(), values.len(), "{drawn:?}");
     for (mark, v) in drawn.iter().zip(values) {
-        let x = centre_of(r.rect, thumb, v, (0.0, 100.0));
+        let x = centre_of(r.rect, v, (0.0, 100.0));
         assert!((mark.rect.center().x - x).abs() < 1e-4, "{v}: {mark:?}");
         assert!(
             (mark.rect.top() - (rail.bottom() + 1.0)).abs() < 1e-4,
