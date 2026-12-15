@@ -774,8 +774,13 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 33] = [
+const LENGTHS: [&str; 38] = [
     "corners",
+    "check_column",
+    "submenu_offset",
+    "segment_gap",
+    "entrance_distance",
+    "room",
     "min_size",
     "max_size",
     "size",
@@ -811,8 +816,10 @@ const LENGTHS: [&str; 33] = [
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or
-/// width class, a factor, a dots-per-inch count.
-const UNITLESS: [&str; 8] = [
+/// width class, a factor, a dots-per-inch count, a count of rows
+/// (`combo_box.max_rows`) or of characters
+/// (`timings.tooltip_hide_per_char.after_chars`).
+const UNITLESS: [&str; 10] = [
     "opacity",
     "disabled_opacity",
     "border_opacity",
@@ -821,6 +828,8 @@ const UNITLESS: [&str; 8] = [
     "line_height_multiplier",
     "text_scale",
     "font_dpi",
+    "max_rows",
+    "after_chars",
 ];
 
 /// The unit a number at `segments` is shown in, by its property's kind: `ms`
@@ -828,14 +837,21 @@ const UNITLESS: [&str; 8] = [
 /// in the unit it names (`defined_size.pt`); `px` for an icon size
 /// (`icons.sizes.*`), a padding's or a margin's side, a stroke's width, a
 /// caret's width, the radius of corners in the serialised form's `{ radius,
-/// curve }` (`CornerRadius`, in logical pixels) and every name in
-/// `LENGTHS`; none for the names in `UNITLESS`. An error for any other name.
+/// curve }` (`CornerRadius`, in logical pixels), a shadow layer's offsets,
+/// blur and spread (`ShadowLayer`, in logical pixels) and every name in
+/// `LENGTHS`; `ms` for a tooltip's time per character
+/// (`TooltipCharTime::ms`); none for a mark's numbers (`MarkShape`, in a
+/// square of one by one) and the names in `UNITLESS`. An error for any other
+/// name.
 pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
     let named: Vec<&str> = segments
         .iter()
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
+    if named.first() == Some(&"marks") {
+        return Ok(None);
+    }
     let (last, parent) = match named.as_slice() {
         [.., parent, last] => (*last, Some(*parent)),
         [last] => (*last, None),
@@ -844,10 +860,15 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
     Ok(match (parent, last) {
         (_, name) if name.ends_with("_ms") => Some("ms"),
         (_, name) if name.ends_with("_px") => Some("px"),
+        (Some("tooltip_hide_per_char"), "ms") => Some("ms"),
         (Some("defined_size"), "pt") => Some("pt"),
         (Some("defined_size"), "px") => Some("px"),
         (Some("sizes"), _) => Some("px"),
-        (Some("padding" | "margin"), "top" | "right" | "bottom" | "left") => Some("px"),
+        (
+            Some("padding" | "margin" | "row_padding" | "header_padding" | "footer_padding"),
+            "top" | "right" | "bottom" | "left",
+        ) => Some("px"),
+        (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
         (Some("stroke" | "caret"), "width") => Some("px"),
         (Some("corners"), "radius") => Some("px"),
         (_, name) if LENGTHS.contains(&name) => Some("px"),
@@ -1608,8 +1629,11 @@ mod tests {
                 "`{home}` evaluates"
             );
         }
-        assert_eq!(text(&r, &json, "tooltip.panel.shadows")?, NOT_STATED);
-        assert_eq!(text(&r, &json, "timings.tooltip_hide_ms")?, NOT_STATED);
+        assert_eq!(text(&r, &json, "tooltip.panel.margin.top")?, NOT_STATED);
+        assert_eq!(
+            text(&r, &json, "timings.scrollbar_auto_hide_ms")?,
+            NOT_STATED
+        );
         Ok(())
     }
 
@@ -1752,6 +1776,11 @@ mod tests {
             })
             .collect();
         assert!(unclassified.is_empty(), "{unclassified:#?}");
+        assert_eq!(unit_of(&["marks", "mixed", "corner_radius"]), Ok(None));
+        assert_eq!(
+            unit_of(&["timings", "tooltip_hide_per_char", "ms"]),
+            Ok(Some("ms"))
+        );
         Ok(())
     }
 }
