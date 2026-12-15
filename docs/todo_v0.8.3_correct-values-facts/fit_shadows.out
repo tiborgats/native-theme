@@ -1,0 +1,4 @@
+row	T	best blur	error (steps of 255)	stated blur	error there (steps of 255)
+K11 popover.panel (Popup.qml)	8.96	4.21	1.56	4.2	1.59
+K12 dialog.panel (Dialog.qml)	10.88	5.11	1.56	5.1	1.59
+K13 card.container (DefaultCardBackground.qml)	22.80	10.71	0.26	10.7	0.26
