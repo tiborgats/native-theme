@@ -281,7 +281,7 @@ The ways to package and upload the gpui connector:
 | way | for | against |
 |---|---|---|
 | a. `cargo package --exclude-lockfile` | in the checkout, on the working tree (measured: passes) | a check only: `cargo publish` has no such flag (Cargo's documentation of the command, read 2026-12-15), so the upload needs another way, and this one would then check a lock that is not the uploaded one |
-| b. upload from the unpacked package | no workspace around it, so no lock of ours | Cargo refuses to package an unpacked package (measured: "invalid inclusion of reserved file name Cargo.toml.orig"); with the reserved files deleted, the upload would lose the crate's original manifest and its commit record |
+| b. upload from the unpacked package | no workspace around it, so no lock of ours | Cargo refuses to package an unpacked package (measured, in the record: "invalid inclusion of reserved file name Cargo.toml.orig"); with the reserved files deleted, the upload would lose the crate's original manifest and its commit record |
 | c. wait for upstream's release | nothing of ours | not in our hands (M2) |
 | **d. the workspace without the two egui crates and without the `[patch]`, `unicode-properties` set to 0.1.3 (`cargo update --precise`)** | the real source tree; one edit serves the check and the upload, so what is checked is what is uploaded | the edit needs a copy of the tree |
 
@@ -299,7 +299,10 @@ unless it is given one), does that edit there, runs `cargo package -p native-the
   rules forbid; a minute or two per release check is the smaller cost.
 - **Where it runs:** its `--check` in the release check's full form, in the place of the gpui connector's packaging
   line, and in `publish.yml`'s `package` job, which the upload job needs. So the path is tried locally before every
-  release and on CI's own checkout before any crate is uploaded; the gpui step of the upload stays where it is.
+  release and on CI's own checkout before any crate is uploaded. The gpui step of the upload moves to the end of
+  the upload job: no crate depends on the gpui connector, so if its upload form, untried until then, fails, every
+  other crate is already up. The workflow runs only on the tag, so running it again runs the same script; the way
+  back is the script fixed on the branch and run by hand on the tag.
 - **`--exclude-lockfile` is not kept beside it.** The script's check verifies the very package that is uploaded; a
   fresh resolve of every dependency is the nightly dependency canary's work, for this crate as for the other five.
   What that costs: in a working tree with uncommitted changes the gpui connector's package is checked at HEAD, and
@@ -307,7 +310,7 @@ unless it is given one), does that edit there, runs `cargo package -p native-the
 - **Measured 2026-12-15 on GPUI Kit 1.0.0** (the trial's commit with the workspace version set to 0.8.3, which
   crates.io does not have; `gpui_alone_trial.sh`, the script's checking form, with its logs in the record's trial
   folder): the check passes, the gpui connector verified against the `native-theme` packaged beside it, in 85 s the
-  first time and 37 to 39 s after. A run killed in the middle with its child processes leaves its worktree and its
+  first time and about 40 s after (wall-clock times in the record; the logs hold Cargo's own). A run killed in the middle with its child processes leaves its worktree and its
   build folder; the next run removes both and passes; afterwards there is no worktree and no build folder more than
   before. On GitHub's runner (a throwaway branch with that one job, removed after): the first run stopped where the
   script cleans Cargo's registry source folder, which a fresh runner does not have; with that guarded, the check passes there too, with Cargo's build folder inside the worktree (run 49446128081, cargo 1.100.1: 2 min 56 s for the script, 2 min 50 s of it the gpui connector's verification; no worktree and no changed file left).
@@ -452,9 +455,10 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
 - Pictures of 1.0.0 beyond the three pages on the hidden display under kde-breeze; on macOS and Windows CI built GPUI
   Fast (§1.5) but drew nothing.
 - `scripts/publish_gpui_alone.sh`'s upload form. What `cargo publish` does before it uploads is `cargo package`'s
-  work, which the script's checking form was measured doing (M4b); the upload itself is tried only by the release,
-  and the workflow's step can be run again if it fails.
-- Whether a seam opens at the selected tab's flare on GPUI Fast (M7); U1's test decides.
+  work, which the script's checking form was measured doing (M4b); the upload itself is tried only by the release.
+  Its step is the upload job's last, so a failure holds back no other crate, and the script fixed on the branch is
+  run by hand on the tag.
+- Whether a seam opens at the selected tab's flare on GPUI Fast (M7); U1b's test decides.
 - Whether base passes the wheel on at once where an area has nothing to scroll (G6); G6's test decides.
 - The highlighter's injection-layer code (about 2,300 diff lines) and upstream's test bodies were skimmed only; GPUI
   Fast's sub-crates and the default engine's macOS, Windows and web crates were read in kind only.

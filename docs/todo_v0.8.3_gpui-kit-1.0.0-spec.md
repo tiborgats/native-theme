@@ -83,11 +83,18 @@ part; a builder may take them from it.
     connector's package was checked at HEAD, as the stamp check warns. The printed manual fallback names the script
     for the gpui connector. `--commit` and `--quick` skip packaging, as they do now.
   - `.github/workflows/publish.yml`: the `package` job's command loses `-p native-theme-gpui`, and a second step runs
-    `scripts/publish_gpui_alone.sh --check`; the "Publish native-theme-gpui" step stays in its place and keeps its
-    already-published wrapper, with `scripts/publish_gpui_alone.sh` in place of `cargo publish -p native-theme-gpui`.
+    `scripts/publish_gpui_alone.sh --check`; the "Publish native-theme-gpui" step keeps its already-published
+    wrapper, with `scripts/publish_gpui_alone.sh` in place of `cargo publish -p native-theme-gpui`, and moves to the
+    end of the upload job, after "Publish native-theme-egui-widgets": no crate depends on the gpui connector, so if
+    the script's upload form, untried until the release, fails, every other crate is already up. The workflow runs
+    only on the tag, so running it again runs the same script; the way back is the script fixed on the branch and run
+    by hand from that checkout with the tag as its commit (`scripts/publish_gpui_alone.sh v0.8.3`), which the
+    printed manual fallback names.
   - New `scripts/publish_gpui_alone.sh [--check] [<commit>]` (one line in `scripts/README.md`). Its checking form was
     tried as a trial script on GPUI Kit 1.0.0, locally and on GitHub's runner (`gpui_alone_trial.sh` in the trial
-    folder of the move's record, with its logs); the builder takes it and adds the upload form.
+    folder of the move's record, with its logs); the builder takes it without its `tools=` and `run=` lines, which
+    name a folder on the maintainer's machine (the session runs the script through its build slots from outside),
+    and adds the upload form.
     - Its worktree has a fixed place, `target/gpui-alone` under the top of the checkout it is run from (`git rev-parse
       --show-toplevel`, an absolute path): on disk, not in `/tmp`, which may be memory. It first removes what a killed
       run left there (`git worktree remove --force`, the folder, `git worktree prune`), then `git worktree add
@@ -96,7 +103,8 @@ part; a builder may take them from it.
       removed before anything is built and again at the end. Before: a killed run leaves it (measured), and Cargo
       would reuse its build of a workspace crate of the same version without looking at the source. Where that
       folder is the build folder of the checkout the script is run from (one build folder shared by every
-      workspace), the script stops with a message and removes nothing.
+      workspace), the script stops with a message and removes no build folder; its worktree still goes, as on
+      every exit.
     - In the worktree it removes the `native-theme-egui` and `native-theme-egui-widgets` members and the
       `[patch.crates-io]` table from the root `Cargo.toml`, stops if the manifest did not hold them, and runs
       `cargo update -p unicode-properties --precise 0.1.3`.
@@ -106,7 +114,9 @@ part; a builder may take them from it.
       native-theme -p native-theme-gpui --allow-dirty`, verifying. Without: `cargo publish -p native-theme-gpui
       --allow-dirty`. Cargo's output passes through unchanged and its exit status is the script's, so the workflow's
       wrapper still recognises "already exists".
-    - On every exit (`trap`) it leaves the worktree, then removes it and its build folder. It stops with a message if
+    - On every exit (`trap`) it leaves the worktree, then removes it, its build folder, and that folder's parent
+      where it is left empty (Cargo makes two levels, `<xx>/<hash>`; on GitHub's runner the parent is the worktree,
+      already gone). It stops with a message if
       a step fails, and never edits the checkout it is run from.
 - `scripts/check_release.sh`: its source scans (the TODO scan warns about five comments in the copy) leave
   `tools/vendored` out; the `cargo outdated --exclude gpui` comment and the printed line "gpui-pre is not compared"
@@ -178,7 +188,8 @@ and SC's `each_family_of_the_stack_is_named_where_it_is_drawn`. `cargo check --w
 workspace build outside the KDE plan's gates, as U1a changes the workspace's lock); `cargo audit`;
 `scripts/check_features.sh`; the docs.rs emulation. The script, from the checkout the builder works in (the gpui
 lane's worktree): `scripts/publish_gpui_alone.sh --check
-<commit>` passes on a throwaway commit whose workspace version is one not on crates.io (`0.8.3`; an unreferenced
+<commit>` passes on a throwaway commit whose workspace version, in both of the root `Cargo.toml`'s fields
+(`[workspace.package]` and the `native-theme` dependency), is one not on crates.io (`0.8.3`; an unreferenced
 commit, so nothing is left to remove), its log in the report; afterwards no folder under the build folder's root that
 was not there before and no worktree more in `git worktree list`; the script killed in the middle (with its child
 processes) and run once more, which passes and leaves nothing.
@@ -307,7 +318,7 @@ entry with its removal condition.
 | decision | unit |
 |---|---|
 | M1 target, floors | U1 |
-| M2 the lock's patch | U1; its removal in the close-out if upstream has released |
+| M2 the lock's patch | U1a; its removal in the close-out if upstream has released |
 | M3 names | U1 |
 | M4 minimum Rust | U1 (comments) |
 | M4b packaging | U1a |

@@ -67,7 +67,9 @@ U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G1
   compatibility and asset runs, whose stamps a floor move would stale), the session checks
   crates.io for a gpui-kit release whose `gpui_platform_web` has the relaxed pin. If there is one: the floor moves to
   it, the copy, the `[patch]`, the `exclude`, `scripts/publish_gpui_alone.sh` (and its calls: the release check's
-  packaging line, `publish.yml`'s `package` job and its gpui step go back to Cargo's own commands) and the README's
+  packaging line, its dirty-tree warning and its printed fallback, `publish.yml`'s `package` job and its gpui step,
+  which also goes back before the egui crates, return to Cargo's own commands; its line in `scripts/README.md` and
+  `CONTRIBUTING.md`'s sentence on the separate check go) and the README's
   limitation go, in one commit, tested as U1. If not: the CHANGELOG states the limitation, and the backlog keeps the `[toolkit]` entry.
 - **CHANGELOG:** GPUI Kit 1.0.0 and official GPUI 0.3.0 by default, GPUI Fast 0.1.23; `WholeWord`; the new samples;
   the limitation if it still holds.
@@ -86,6 +88,6 @@ commit takes. The time per batch is not measured.
 
 ## 5. Risks
 
-- **A seam opens at the flare on GPUI Fast:** U1's rule applies (the flare in whole device pixels); one more step in
-  U1, not a new unit.
+- **A seam opens at the flare on GPUI Fast:** U1b's rule applies (the flare in whole device pixels); one more step in
+  U1b, not a new unit.
 - **Upstream releases 1.0.1 or 1.1 during 0.8.3:** rationale §3.
