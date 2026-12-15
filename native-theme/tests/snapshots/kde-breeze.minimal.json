@@ -2182,8 +2182,7 @@
         "fill": "#52565b",
         "stroke": {
           "width": 1.001,
-          "color": "#3daee933",
-          "align": "center"
+          "color": "#3daee933"
         },
         "corners": "pill",
         "transition": {
@@ -2227,8 +2226,7 @@
             "fill": "#52565b",
             "stroke": {
               "width": 1.001,
-              "color": "#eff0f133",
-              "align": "center"
+              "color": "#eff0f133"
             }
           }
         },
@@ -2249,8 +2247,7 @@
             "fill": "#2f6888",
             "stroke": {
               "width": 1.001,
-              "color": "#3daee933",
-              "align": "center"
+              "color": "#3daee933"
             }
           }
         },
@@ -2262,8 +2259,7 @@
             "fill": "#2f6888",
             "stroke": {
               "width": 1.001,
-              "color": "#3daee933",
-              "align": "center"
+              "color": "#3daee933"
             }
           }
         }
@@ -2732,6 +2728,12 @@
     "icon_room": 2.0,
     "sort_arrow_gap": 4.0,
     "container": {
+      "exclusive": [
+        [
+          "disabled",
+          "hover"
+        ]
+      ],
       "base": {
         "fill": "#141618",
         "stroke": {
@@ -2769,10 +2771,24 @@
           "states": [
             "focused"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "container": {
             "stroke": {
               "width": 1.0,
               "color": "#3daee9"
+            }
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "container": {
+            "stroke": {
+              "width": 1.0,
+              "color": "#3b4044"
             }
           }
         }
@@ -3743,6 +3759,7 @@
         "margin": {
           "top": 0.0,
           "right": -1.0,
+          "bottom": 0.0,
           "left": -1.0
         },
         "transition": {

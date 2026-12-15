@@ -1094,6 +1094,34 @@ fn spacing_scale_scales_the_sort_arrow_gap_and_not_a_negative_margin() {
     );
 }
 
+/// `spacing_scale` leaves a list container's padding as it is: kde-breeze's 1 is the frame's
+/// blank pixel inside its line, part of the frame's width, and lines are not scaled (S §2); the
+/// container's margin is scaled as any part's and its corners follow `corner_scale`.
+#[test]
+fn spacing_scale_leaves_the_list_container_s_padding() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().corner_scale(SCALE).spacing_scale(SCALE)]);
+    for state in [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::FOCUSED,
+        WidgetState::DISABLED,
+    ] {
+        let query = ListQuery::new(state);
+        let (before, after) = (base.list.container(query), theme.list.container(query));
+        assert_eq!(before.padding, Edges::all(1.0), "{state:?}");
+        assert_eq!(after.padding, before.padding, "{state:?}");
+        assert_eq!(after.corners, scaled(before.corners, SCALE)?, "{state:?}");
+    }
+    let margin = Edges::new(1.0, 2.0, 3.0, 4.0);
+    let stated = ThemePatch::new().list(ListRule::new().container(PartPatch::new().margin(margin)));
+    let theme = patched([stated, ThemePatch::new().spacing_scale(SCALE)]);
+    let container = theme.list.container(ListQuery::default());
+    assert_eq!(container.margin, scaled_edges(margin));
+    assert_eq!(container.padding, Edges::all(1.0));
+    Ok(())
+}
+
 /// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
 /// slider's marks above only and the spinner's icon sizes (S §2).
 #[test]

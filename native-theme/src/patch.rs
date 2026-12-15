@@ -2090,6 +2090,22 @@ impl Rescale {
         style.rescale(self);
     }
 
+    /// A framed view's container rescaled but its padding: the frame's blank
+    /// pixel inside its line, part of the frame's width, and lines are not
+    /// scaled (KDE spec §2).
+    fn frame<M>(&self, rules: &mut RuleSet<PartStyle, PartProp, M>) {
+        rules.edit(
+            |base| {
+                self.corners(&mut base.corners);
+                self.padding(&mut base.margin);
+            },
+            |prop| match prop {
+                PartProp::Padding(_) | PartProp::PaddingSides(..) => {}
+                prop => PartStyle::rescale_prop(prop, self),
+            },
+        );
+    }
+
     /// The walk over the whole theme: the typography slots (the body and the
     /// monospace slot take their own new family and never the other's, even
     /// where the UI and the monospace family are one), the layout's radii and
@@ -2142,7 +2158,10 @@ impl Rescale {
                 $( theme.$widget.rescale(self); )*
             };
         }
+        let list_container = theme.list.container.clone();
         for_each_widget!(rescale_each);
+        theme.list.container = list_container;
+        self.frame(&mut theme.list.container);
         self.gap(&mut theme.button.icon_text_gap);
         self.gap(&mut theme.checkbox.label_gap);
         self.gap(&mut theme.radio.label_gap);
@@ -2398,7 +2417,9 @@ pub struct ThemePatch {
     /// The factor of every concrete corner radius.
     pub corner_scale: Option<f32>,
     /// The factor of the spacing: the global gaps, every part's padding and
-    /// margin, and the widgets' `*_gap` metrics.
+    /// margin, and the widgets' `*_gap` metrics; not a negative padding or
+    /// margin, nor a list container's padding, which stand for a line's
+    /// width.
     pub spacing_scale: Option<f32>,
     /// The UI font family, replacing the resolved one wherever it stands.
     pub font_family: Option<Arc<str>>,

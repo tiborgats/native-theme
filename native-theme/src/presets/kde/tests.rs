@@ -1212,7 +1212,7 @@ fn a_system_without_the_window_s_colours_keeps_the_plain_handle() -> TestResult 
     }
     assert_eq!(
         theme.scrollbar.thumb(WidgetState::NONE).stroke,
-        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Center)
+        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Inside)
     );
     assert!(plain.stated.contains(PartStated::FILL));
     let dead: Vec<_> = theme
@@ -1342,6 +1342,94 @@ fn custom_system() -> SystemOverrides {
     }
 }
 
+/// kde-more.md K172's test scheme (`kde-measure/hover-roles/`, `cfg-test`):
+/// Breeze Light with DecorationFocus #ff0000, DecorationHover #00ff00 and the
+/// selection's background, Highlight, #0000ff.
+fn hover_roles_system() -> SystemOverrides {
+    let os = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: Some(SurfaceColors::new(
+                Some(hex(0xeff0f1)),
+                Some(hex(0x232629)),
+                None,
+                None,
+                None,
+            )),
+            ..OsSurfaceOverrides::default()
+        }),
+        selection: Some(OsSelectionColors::new(
+            Some(hex(0x0000ff)),
+            Some(hex(0xffffff)),
+            None,
+            None,
+        )),
+        kde_decoration_focus: Some(hex(0xff0000)),
+        kde_decoration_hover: Some(hex(0x00ff00)),
+        ..OsColors::default()
+    };
+    SystemOverrides {
+        color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    }
+}
+
+/// kde-more.md K172 (measured 2026-12-15 under its test scheme, scale 1, the
+/// fills at the handle's centre): in a view without the focus the handle is
+/// WindowText over Window, #cbcdcd at rest and #bcbebf with the pointer on
+/// the groove, DecorationHover with the pointer on the handle, #77f878; in
+/// the view that has the focus, DecorationFocus, #f59c9d; each outlined in
+/// its own role at frameContrast, Highlight in no state. A framed list's and
+/// a text field's line: DecorationHover hovered, DecorationFocus focused,
+/// hovered or not.
+#[test]
+fn the_handle_and_the_frame_take_the_measured_roles() {
+    let theme = light_with(hover_roles_system());
+    let (focus, hover, text) = (hex(0xff0000), hex(0x00ff00), hex(0x232629));
+    let pen = |color| {
+        Stroke::uniform_aligned(
+            SCROLLBAR_HANDLE_PEN_WIDTH,
+            translucent(color, FRAME_CONTRAST_DEFAULT as f32),
+            StrokeAlign::Inside,
+        )
+    };
+    for (state, measured, stroke) in [
+        (WidgetState::UNFOCUSED_VIEW, 0xcbcdcd, pen(text)),
+        (BAR_HOVER_UNFOCUSED, 0xbcbebf, pen(text)),
+        (
+            WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW),
+            0x77f878,
+            pen(hover),
+        ),
+        (
+            WidgetState::HOVER
+                .union(WidgetState::HOVER_WITHIN)
+                .union(WidgetState::UNFOCUSED_VIEW),
+            0x77f878,
+            pen(hover),
+        ),
+        (WidgetState::NONE, 0xf59c9d, pen(focus)),
+    ] {
+        let thumb = theme.scrollbar.thumb(state);
+        assert_eq!(
+            solid(&thumb.fill).map(Color::to_srgb8),
+            Some(hex(measured).to_srgb8()),
+            "{state:?}"
+        );
+        assert_eq!(thumb.stroke, stroke, "{state:?}");
+    }
+    let list = |state| outline_color(&theme.list.container(ListQuery::new(state)).stroke);
+    let field = |state| outline_color(&theme.input.field(state).stroke);
+    for (state, line) in [
+        (WidgetState::HOVER, hover),
+        (WidgetState::FOCUSED, focus),
+        (WidgetState::HOVER | WidgetState::FOCUSED, focus),
+    ] {
+        assert_eq!(list(state), Some(line), "{state:?}");
+        assert_eq!(field(state), Some(line), "{state:?}");
+    }
+}
+
 /// Under a system that states the window's colours and two distinct
 /// decorations, the handle of each state is derived from them, filled and
 /// outlined in the colour `scrollBarHandleColor` picks (breezehelper.cpp:277-303
@@ -1361,7 +1449,7 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, FRAME_CONTRAST_DEFAULT as f32),
-            StrokeAlign::Center,
+            StrokeAlign::Inside,
         )
     };
     for (state, fill, measured, stroke) in [
@@ -1845,9 +1933,10 @@ fn the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction
     }
 }
 
-/// `S2`, the handle's outline: a `PenWidth::Frame` pen of 1.001 px centred on
-/// the handle's edge in the handle's own colour at alpha frameContrast
-/// (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287, and
+/// `S2`, the handle's outline: a `PenWidth::Frame` pen of 1.001 px inside
+/// the handle's edge, on its rectangle inset by half a pen (kde.md U39: the
+/// handle at columns 7..14, nothing outside), in the handle's own colour at
+/// alpha frameContrast (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287, and
 /// `scrollBarHandleColor`, :277-303 at breeze f0b1d75): WindowText,
 /// #23262933 / #fcfcfc33, in a view without the focus, with the pointer on
 /// the bar too; DecorationFocus, #3daee933, in the view that has it;
@@ -1857,7 +1946,7 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
     let [light, dark] = both_schemes();
     for (theme, text) in [(light, 0x2326_2933), (dark, 0xfcfc_fc33)] {
         let scheme = theme.context.scheme;
-        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Center);
+        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Inside);
         let stroke = |state| theme.scrollbar.thumb(state).stroke;
         assert_eq!(stroke(WidgetState::NONE), pen(0x3dae_e933), "{scheme:?}");
         for state in [WidgetState::UNFOCUSED_VIEW, BAR_HOVER_UNFOCUSED] {
@@ -3881,6 +3970,41 @@ fn a_focused_list_s_line_turns_decoration_focus_and_no_ring_is_drawn() {
     );
 }
 
+/// kde.md B14: a disabled view's line is the Disabled group's frame colour, a text field's
+/// disabled line, under the pointer and with the focus too: `drawFramePrimitive` sets `mouseOver`
+/// and `hasFocus` only on an enabled widget and takes `frameOutlineColor` from the widget's own
+/// palette group (breezestyle.cpp `drawFramePrimitive` at breeze v6.8.4). No rule is dead.
+#[test]
+fn a_disabled_list_s_line_stays_the_disabled_frame() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let scheme = theme.context.scheme;
+        for state in [
+            WidgetState::DISABLED,
+            WidgetState::DISABLED | WidgetState::HOVER,
+            WidgetState::DISABLED | WidgetState::FOCUSED,
+            WidgetState::DISABLED | WidgetState::HOVER | WidgetState::FOCUSED,
+        ] {
+            let container = theme.list.container(ListQuery::new(state));
+            assert_eq!(
+                line8(&container.stroke),
+                Some((1.0, c.disabled_frame.to_srgb8())),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(
+                container.stroke,
+                theme.input.field(WidgetState::DISABLED).stroke,
+                "{scheme:?} {state:?}"
+            );
+        }
+        let dead: Vec<_> = theme
+            .dead_rules()
+            .into_iter()
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect();
+        assert!(dead.is_empty(), "{scheme:?} {dead:?}");
+    }
+}
+
 /// kde-more.md K163, K47 (measured 2026-12-15, a `QTableView`'s header): a sorted section's
 /// centred title moves 7 left beside the 10 px arrow, `Header_ItemSpacing` 4 before it; the arrow
 /// #444649 / #dcdddd, K44's colour at rest, hovered and pressed alike. A section over a selected cell is drawn pressed, #d6ecf8 / #2d4655 (`views_*.txt` section 3:
@@ -3936,20 +4060,20 @@ fn a_column_header_draws_breeze_s_sort_arrow() {
 /// The open list of a combo box lies 1 px wider than the box at each side, its top on the box's
 /// lower edge (the measurement of 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6,
 /// `combo_closed_light_x1.png`: the popup's x and width the widget's, the visible frame 1 inside
-/// it); its rows' text is the view's text in every state, the current row's too (kde-more.md
+/// it), opened above, its bottom on the box's upper edge (kde-more.md K132); its rows' text is the view's text in every state, the current row's too (kde-more.md
 /// K132).
 #[test]
 fn a_combo_box_s_list_reaches_past_the_box_and_its_rows_keep_the_view_s_text() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
         let list = theme.combo_box.list(WidgetState::NONE);
         assert_eq!((list.margin.left, list.margin.right), (-1.0, -1.0));
-        assert_eq!(list.margin.top, 0.0);
-        assert!(
-            list.stated.contains(
-                PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT | PartStated::MARGIN_TOP
-            )
-        );
-        assert!(!list.stated.contains(PartStated::MARGIN_BOTTOM));
+        assert_eq!((list.margin.top, list.margin.bottom), (0.0, 0.0));
+        assert!(list.stated.contains(
+            PartStated::MARGIN_LEFT
+                | PartStated::MARGIN_RIGHT
+                | PartStated::MARGIN_TOP
+                | PartStated::MARGIN_BOTTOM
+        ));
         for state in [
             WidgetState::NONE,
             WidgetState::HOVER,

@@ -6254,7 +6254,7 @@ fn list(
     // `list.background_color`: platform-facts.md (§2.15), `[Colors:View]` BackgroundNormal;
     // `list.container` stroke: kde.md D12, U27: the frame's 1 px line in the window's border colour
     // (breezehelper.cpp `renderFrame` at breeze v6.8.4)
-    let container = RuleBuilder::new(PartStyle::default())
+    let container = RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
         .base(roles.view.background.map(fill))
         .base(roles.window.border.map(|border| outline(layout, border)))
         // `list.container` shadows: kde.md D14: none, Breeze draws one rounded rectangle
@@ -6285,8 +6285,16 @@ fn list(
         // DecorationFocus (kde-more.md K166) (breezestyle.cpp `drawFramePrimitive`,
         // breezehelper.cpp `frameOutlineColor` at breeze v6.8.4)
         .rule(
-            RuleSelector::on(WidgetState::FOCUSED),
+            RuleSelector::on(WidgetState::FOCUSED).except(WidgetState::DISABLED),
             [outline(layout, c.accent)],
+        )
+        // `list.container` disabled: the line from the Disabled group, as a text field's (kde.md
+        // B14); `drawFramePrimitive` sets `mouseOver` and `hasFocus` only on an enabled widget and
+        // takes `frameOutlineColor` from the widget's own palette group (breezestyle.cpp
+        // `drawFramePrimitive`, breezehelper.cpp `frameOutlineColor` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [outline(layout, c.disabled_frame)],
         )
         .build();
     let alternate = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
@@ -6546,10 +6554,11 @@ fn list(
 /// right and `x = width - 1` from right to left, a horizontal bar's top row
 /// in both, docs/evidence/breeze-offscreen/2026-12-01/). `S2`: the
 /// handle's outline, the handle's own colour at alpha frameContrast in every
-/// state, centred on the fill's edge half a pen inside the handle
-/// (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287,
-/// `transparentize` :134-139, `strokedRect` :1747-1757 at breeze f0b1d75;
-/// measured, the same evidence): WindowText in a view without the focus,
+/// state, inside the fill's edge: the pen strokes the handle's rectangle
+/// inset by half a pen (`Helper::renderScrollBarHandle`,
+/// breezehelper.cpp:1274-1287, `transparentize` :134-139, `strokedRect`
+/// :1747-1757 at breeze f0b1d75; measured, the same evidence, and kde.md U39:
+/// the handle at columns 7..14, nothing outside): WindowText in a view without the focus,
 /// DecorationFocus in the view that has it, DecorationHover on the hovered
 /// and the pressed handle (`scrollBarHandleColor`, breezehelper.cpp:277-303).
 /// The handle is a pill: its radius is half the least of its width, its
@@ -6594,7 +6603,7 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: Motion) -> Scrollba
         PartProp::Stroke(Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, frame_contrast),
-            StrokeAlign::Center,
+            StrokeAlign::Inside,
         ))
     };
     let thumb = across(
@@ -8392,11 +8401,12 @@ fn combo_box(
             // and width are the widget's, its top the widget's row 31, where the visible frame is
             // rows 1 to 30 and columns 1 to 148 of 150; so the list touches the frame's lower edge
             // and reaches 1 past it at each side (qcombobox.cpp `QComboBox::showPopup` at qtbase
-            // v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup` at breeze v6.8.4). Above the box
-            // it was computed, not measured, so the bottom side is not stated.
+            // v6.12.1; breezestyle.cpp `SC_ComboBoxListBoxPopup` at breeze v6.8.4). Opened above
+            // the box, the list's bottom is the box's top + 1, the frame's upper edge, so the
+            // bottom margin is 0 too (kde-more.md K132, measured 2026-12-15, `m5_combo.py`).
             PartProp::MarginSides(
                 Edges::new(0.0, COMBO_LIST_SIDE_MARGIN, 0.0, COMBO_LIST_SIDE_MARGIN),
-                EdgeFlags::TOP | EdgeFlags::RIGHT | EdgeFlags::LEFT,
+                EdgeFlags::ALL,
             ),
         ])
         .build();
