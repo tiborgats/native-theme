@@ -52,7 +52,8 @@ impl SystemSnapshot {
 pub struct SystemOverrides {
     /// The colours per `(Scheme, Contrast)`, 0 to 4 entries, each applied
     /// only where the effective scheme and contrast match it. KDE fills the
-    /// scheme it read at `Normal`; macOS populates `(Light, Normal)` and
+    /// scheme it read at `Normal`, and with `[KDE] AutomaticLookAndFeel` on,
+    /// the other scheme from the other global theme; macOS populates `(Light, Normal)` and
     /// `(Dark, Normal)`; Windows populates `(scheme, High)` under high
     /// contrast; the XDG portal reader leaves this empty.
     pub color_schemes: Vec<((Scheme, Contrast), OsColors)>,
@@ -101,6 +102,19 @@ pub struct SystemOverrides {
     /// together with `icon_theme`. Windows: `SM_CXSMICON` and `SM_CXICON` as
     /// `small` and `large`, with no `icon_theme`: they hold in every scheme.
     pub icon_sizes: Option<IconSizes>, // the icon sizes the system states; `None` where none was read. KDE: the default sizes of `icon_theme` (its `index.theme`, with KIconTheme's own default for a key the file lacks), used and dropped together with `icon_theme`. Windows: `SM_CXSMICON` and `SM_CXICON` as `small` and `large`, with no `icon_theme`: they hold in every scheme
+    /// The icon theme of the scheme other than [`scheme`](Self::scheme), where the system names
+    /// one. KDE: with `[KDE] AutomaticLookAndFeel` on, the other global theme's
+    /// `[kdeglobals][Icons] Theme` (kde-more.md K103).
+    pub other_scheme_icon_theme: Option<Arc<str>>,
+    /// The default sizes of [`other_scheme_icon_theme`](Self::other_scheme_icon_theme), used and
+    /// dropped together with it, as [`icon_sizes`](Self::icon_sizes) with `icon_theme`.
+    pub other_scheme_icon_sizes: Option<IconSizes>,
+    /// KDE: the colour scheme files of the schemes, where found: the one `[General] ColorScheme`
+    /// names for the scheme read, and with `[KDE] AutomaticLookAndFeel` on, the other global
+    /// theme's. An explicit accent is laid into a file's colours as Plasma lays it
+    /// (kde-more.md K145 to K147); `kdeglobals` holds them with the system's accent laid in
+    /// already.
+    pub kde_scheme_files: Vec<(Scheme, KdeSchemeFile)>,
     /// The pointer cursor theme.
     pub cursor_theme: Option<Arc<str>>,
     /// The pointer cursor's size, in logical pixels.
@@ -152,6 +166,15 @@ impl SystemOverrides {
             .iter()
             .find(|(key, _)| *key == (scheme, contrast))
             .map(|(_, colors)| colors)
+    }
+
+    /// The entry of `kde_scheme_files` for `scheme`, the first where there are several.
+    #[must_use]
+    pub fn kde_scheme_file(&self, scheme: Scheme) -> Option<&KdeSchemeFile> {
+        self.kde_scheme_files
+            .iter()
+            .find(|(key, _)| *key == scheme)
+            .map(|(_, file)| file)
     }
 }
 
@@ -332,6 +355,38 @@ impl OsColors {
             ]
             .into_iter()
             .any(Option::is_some)
+    }
+}
+
+/// A KDE colour scheme file (`color-schemes/*.colors`, or a global theme's `contents/colors`) as
+/// Plasma writes it into `kdeglobals` without an accent, with the two keys of its `[General]`
+/// group an accent reads (kde-more.md K145 to K147).
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct KdeSchemeFile {
+    /// The colours, before any accent.
+    pub colors: OsColors,
+    /// `[General] TintFactor`: the factor by which an accent tints the other colours; `None`
+    /// where the file has none (no tint).
+    pub tint_factor: Option<f32>,
+    /// `[General] TitlebarIsAccentColored`, else `accentActiveTitlebar`, else false: whether the
+    /// title bar takes the accent.
+    pub titlebar_is_accent_colored: bool,
+}
+
+impl KdeSchemeFile {
+    /// A scheme file of these colours and keys.
+    #[must_use]
+    pub fn new(
+        colors: OsColors,
+        tint_factor: Option<f32>,
+        titlebar_is_accent_colored: bool,
+    ) -> Self {
+        Self {
+            colors,
+            tint_factor,
+            titlebar_is_accent_colored,
+        }
     }
 }
 

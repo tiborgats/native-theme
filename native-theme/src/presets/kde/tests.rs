@@ -3819,6 +3819,172 @@ fn a_badge_on_a_fill_as_light_as_its_text_starts_from_black() {
     );
 }
 
+/// Backlog 5727 b (S §3.3): kdeglobals holds the scheme with the system's accent laid in, so an
+/// explicit accent goes into the scheme's own file where it was found. Without a tint the six
+/// settings it writes are those [`lay_accent_over`] writes over the same colours; with the file's
+/// `TintFactor` every other colour is tinted too (kde-more.md K145, K146).
+#[test]
+fn an_explicit_accent_is_laid_into_the_scheme_s_own_file() {
+    let accent = hex(0xe06030);
+    let in_kdeglobals = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: set(0x102030, 0xe0e0e0, None),
+            ..OsSurfaceOverrides::default()
+        }),
+        ..OsColors::default()
+    };
+    let file = KdeSchemeFile::new(unlike_breeze(), None, false);
+    let system = |file: KdeSchemeFile| SystemOverrides {
+        color_schemes: vec![((Scheme::Light, Contrast::Normal), in_kdeglobals.clone())],
+        kde_scheme_files: vec![(Scheme::Light, file)],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    };
+    let resolve = |file: KdeSchemeFile, accent: Option<Color>| {
+        let theme = Theme::preset(Preset::KdeBreeze).with_system_overrides(system(file));
+        match accent {
+            Some(accent) => theme.with_accent(accent),
+            None => theme,
+        }
+        .resolve(&ThemeContext::light())
+    };
+    assert_eq!(
+        resolve(file.clone(), None).colors.window.background,
+        Some(hex(0x102030))
+    );
+    assert_eq!(
+        resolve(file.clone(), Some(accent)).colors.window.background,
+        Some(hex(0xf0e0d0))
+    );
+
+    let mut by_kernel = LIGHT;
+    lay_system_over(&mut by_kernel, &file.colors);
+    lay_accent_over(&mut by_kernel, accent);
+    let mut by_file = LIGHT;
+    lay_system_over(&mut by_file, &kde_scheme_under_accent(&file, accent));
+    for (name, got, want) in [
+        ("accent", by_file.accent, by_kernel.accent),
+        (
+            "hover",
+            by_file.decoration_hover,
+            by_kernel.decoration_hover,
+        ),
+        ("info", by_file.info, by_kernel.info),
+        ("link", by_file.link, by_kernel.link),
+        (
+            "selection",
+            by_file.selection_background,
+            by_kernel.selection_background,
+        ),
+        (
+            "selected text",
+            by_file.selection_foreground,
+            by_kernel.selection_foreground,
+        ),
+        (
+            "window focus",
+            by_file.window_decoration_focus,
+            by_kernel.window_decoration_focus,
+        ),
+        (
+            "button hover",
+            by_file.button_decoration_hover,
+            by_kernel.button_decoration_hover,
+        ),
+        ("window", by_file.window_background, hex(0xf0e0d0)),
+    ] {
+        assert_eq!(got, want, "{name}");
+    }
+
+    let tinted = KdeSchemeFile::new(unlike_breeze(), Some(0.5), false);
+    let under = kde_scheme_under_accent(&tinted, accent);
+    let window = under
+        .surfaces
+        .and_then(|s| s.window)
+        .and_then(|w| w.background);
+    assert_ne!(window, Some(hex(0xf0e0d0)));
+    assert_eq!(
+        resolve(tinted, Some(accent)).colors.window.background,
+        window
+    );
+}
+
+/// kde-more.md K147: where KWin takes the title bars from `[WM]`, Plasma writes there, with the
+/// file's `TintFactor`, the Window set's background tinted by it, the same colour the tint gives
+/// the Window set; with an accent-coloured title bar, the accent over the Window set's background,
+/// which the selection is over a View set of the same background.
+#[test]
+fn the_legacy_title_bars_take_the_accent_as_plasma_writes_them() {
+    let accent = hex(0x3070e0);
+    let colors = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: set(0xf0e0d0, 0x204060, None),
+            view: set(0xf0e0d0, 0x302010, None),
+            title_bar: set(0xc0d0e0, 0x102040, None),
+            title_bar_inactive: set(0xe0e8d0, 0x506040, None),
+            ..OsSurfaceOverrides::default()
+        }),
+        kde_title_bars_from_wm: true,
+        ..OsColors::default()
+    };
+    let surfaces = |file: &KdeSchemeFile| {
+        kde_scheme_under_accent(file, accent)
+            .surfaces
+            .unwrap_or_default()
+    };
+    let tinted = surfaces(&KdeSchemeFile::new(colors.clone(), Some(0.5), false));
+    let window = tinted.window.and_then(|w| w.background);
+    assert_ne!(window, Some(hex(0xf0e0d0)));
+    for title in [tinted.title_bar, tinted.title_bar_inactive] {
+        assert_eq!(title.and_then(|t| t.background), window);
+    }
+    let file = KdeSchemeFile::new(colors, None, true);
+    let accented = kde_scheme_under_accent(&file, accent);
+    let title = accented
+        .surfaces
+        .as_ref()
+        .and_then(|s| s.title_bar)
+        .and_then(|t| t.background);
+    assert_eq!(title, accented.selection.and_then(|s| s.background));
+    assert_eq!(
+        accented
+            .surfaces
+            .and_then(|s| s.title_bar_inactive)
+            .and_then(|t| t.background),
+        Some(hex(0xe0e8d0))
+    );
+}
+
+/// Backlog 1671 with L151 (kde-more.md K103): in the scheme the system was not read in, the icon
+/// theme the other global theme names, with its sizes; the user's in the scheme read, and in both
+/// where no other is named.
+#[test]
+fn the_other_scheme_takes_the_other_global_theme_s_icon_theme() {
+    let sizes = IconSizes::new(Some(30.0), None, None, None, None);
+    let system = |other: Option<&str>| SystemOverrides {
+        scheme: Some(Scheme::Light),
+        icon_theme: Some(Arc::from("breeze")),
+        other_scheme_icon_theme: other.map(Arc::from),
+        other_scheme_icon_sizes: other.map(|_| sizes),
+        ..SystemOverrides::default()
+    };
+    let icons = |other: Option<&str>, ctx: ThemeContext| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(system(other))
+            .resolve(&ctx)
+            .icons
+    };
+    let dark = icons(Some("breeze-dark"), ThemeContext::dark());
+    assert_eq!(dark.theme.as_deref(), Some("breeze-dark"));
+    assert_eq!(dark.sizes.toolbar, Some(30.0));
+    let light = icons(Some("breeze-dark"), ThemeContext::light());
+    assert_eq!(light.theme.as_deref(), Some("breeze"));
+    assert_eq!(light.sizes.toolbar, Some(ICON_TOOLBAR));
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        assert_eq!(icons(None, ctx).theme.as_deref(), Some("breeze"));
+    }
+}
+
 /// [`unlike_breeze`] with the Window set's background `window` and text `text`.
 fn unlike_breeze_colors(window: Color, text: Color) -> OsColors {
     let mut os = unlike_breeze();

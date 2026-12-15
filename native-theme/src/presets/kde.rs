@@ -241,7 +241,7 @@ use crate::platform::kcu_mix::{kcu_mix_of_mix, kcu_mix_qreal};
 use crate::platform::kcu_overlay::kcu_overlay;
 use crate::platform::kde_accent::{
     AccentGroup, AccentKey, AccentKeys, AccentSet, AccentSetInput, AccentSets, KdeAccentInput,
-    kde_accent, kde_has_accent,
+    kde_accent, kde_accent_wm, kde_accent_written, kde_has_accent,
 };
 use crate::platform::kde_effects::{KdeGroup, kde_disabled_mix, kde_effects};
 use crate::platform::kde_selection_inactive::kde_selection_inactive;
@@ -259,8 +259,8 @@ use crate::query::{
     ThemeContext, WidgetState,
 };
 use crate::reader::{
-    KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeStateEffects, OsColors, OsFont,
-    SystemOverrides,
+    KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeSchemeFile, KdeStateEffects,
+    OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
 };
 use crate::required::{RequiredValue, Unstated};
 use crate::roles::{
@@ -3597,6 +3597,222 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color) {
     c.button_decoration_hover = written(AccentSet::Button, AccentKey::DecorationHover);
 }
 
+/// The colours of the scheme file `file` with the accent `accent` laid in as
+/// Plasma's `applyScheme()` lays it (kde-more.md K145 to K147;
+/// colorsapplicator.cpp `applyScheme` at plasma-workspace v6.8.4): each colour
+/// the file states or the accent writes is the entry Plasma writes into
+/// kdeglobals ([`kde_accent_written`]), with the file's `TintFactor` and
+/// accent-coloured title bar, in 8 bits as kdeglobals holds it; where KWin
+/// takes the title bars from `[WM]`, they are the ones Plasma writes there
+/// ([`kde_accent_wm`]). Of the `[Inactive]` subgroups the colours hold only
+/// the inactive title bar, and its `TintFactor` tint is laid only where the
+/// title bar takes the accent.
+pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> OsColors {
+    use AccentKey as K;
+    use AccentSet as S;
+    let c = &file.colors;
+    let surfaces = c.surfaces.clone().unwrap_or_default();
+    let selection = c.selection.unwrap_or_default();
+    let [negative, neutral, positive, active_text] = c.status.unwrap_or_default();
+    let bg = |surface: Option<SurfaceColors>| surface.and_then(|s| s.background);
+    let fg = |surface: Option<SurfaceColors>| surface.and_then(|s| s.foreground);
+    let muted = |surface: Option<SurfaceColors>| surface.and_then(|s| s.foreground_muted);
+    let has_header = !c.kde_title_bars_from_wm;
+    let header = if has_header { surfaces.header } else { None };
+    let file_values: [(S, K, Option<Color>); 27] = [
+        (S::Window, K::BackgroundNormal, bg(surfaces.window)),
+        (S::Window, K::ForegroundNormal, fg(surfaces.window)),
+        (S::Window, K::ForegroundInactive, muted(surfaces.window)),
+        (
+            S::Window,
+            K::BackgroundAlternate,
+            c.kde_window_alternate_background,
+        ),
+        (S::Window, K::DecorationFocus, c.kde_window_decoration_focus),
+        (S::Window, K::DecorationHover, c.kde_window_decoration_hover),
+        (S::View, K::BackgroundNormal, bg(surfaces.view)),
+        (S::View, K::ForegroundNormal, fg(surfaces.view)),
+        (S::View, K::ForegroundInactive, muted(surfaces.view)),
+        (S::View, K::BackgroundAlternate, c.alternate_row_background),
+        (S::View, K::ForegroundLink, c.link),
+        (S::View, K::ForegroundVisited, c.link_visited),
+        (S::View, K::ForegroundNegative, negative),
+        (S::View, K::ForegroundNeutral, neutral),
+        (S::View, K::ForegroundPositive, positive),
+        (S::View, K::ForegroundActive, active_text),
+        (S::View, K::DecorationFocus, c.kde_decoration_focus),
+        (S::View, K::DecorationHover, c.kde_decoration_hover),
+        (S::Button, K::BackgroundNormal, bg(surfaces.button)),
+        (S::Button, K::ForegroundNormal, fg(surfaces.button)),
+        (S::Button, K::DecorationHover, c.kde_button_decoration_hover),
+        (S::Selection, K::BackgroundNormal, selection.background),
+        (S::Selection, K::ForegroundNormal, selection.foreground),
+        (S::Tooltip, K::BackgroundNormal, bg(surfaces.tooltip)),
+        (S::Tooltip, K::ForegroundNormal, fg(surfaces.tooltip)),
+        (S::Header, K::BackgroundNormal, bg(header)),
+        (S::Header, K::ForegroundNormal, fg(header)),
+    ];
+    let mut sets = AccentSets::<AccentSetInput>::default();
+    for set in [
+        S::Window,
+        S::View,
+        S::Button,
+        S::Selection,
+        S::Tooltip,
+        S::Complementary,
+    ] {
+        set_unset(&mut sets, set, true);
+    }
+    set_unset(&mut sets, S::Header, has_header);
+    for (set, key, value) in file_values {
+        if let Some(value) = value {
+            let input = sets_mut(&mut sets, set);
+            *input.active.get_mut(key) = rgba(value);
+            *input.active_unset.get_mut(key) = false;
+        }
+    }
+    let input = KdeAccentInput {
+        sets,
+        accent: rgba(accent),
+        tint_factor: file.tint_factor,
+        titlebar_is_accent_colored: file.titlebar_is_accent_colored,
+    };
+    let written = |set, key, group, file: Option<Color>| {
+        kde_accent_written(&input, set, key, group)
+            .map(eight_bit)
+            .or(file)
+    };
+    let active = |set, key, file| written(set, key, AccentGroup::Active, file);
+    let surface = |set, file: Option<SurfaceColors>| {
+        let file = file.unwrap_or_default();
+        stated_surface(SurfaceColors {
+            background: active(set, K::BackgroundNormal, file.background),
+            foreground: active(set, K::ForegroundNormal, file.foreground),
+            foreground_muted: if matches!(set, S::Window | S::View) {
+                active(set, K::ForegroundInactive, file.foreground_muted)
+            } else {
+                file.foreground_muted
+            },
+            ..file
+        })
+    };
+    let title_bars = if has_header {
+        let pair = |group, file: Option<SurfaceColors>| {
+            let file = file.unwrap_or_default();
+            stated_surface(SurfaceColors {
+                background: written(S::Header, K::BackgroundNormal, group, file.background),
+                foreground: written(S::Header, K::ForegroundNormal, group, file.foreground),
+                ..file
+            })
+        };
+        (
+            pair(AccentGroup::Active, surfaces.title_bar),
+            pair(AccentGroup::Inactive, surfaces.title_bar_inactive),
+        )
+    } else {
+        let [active_bg, active_fg, inactive_bg, inactive_fg] =
+            kde_accent_wm(&input).map(|value| value.map(eight_bit));
+        let pair =
+            |background: Option<Color>, foreground: Option<Color>, file: Option<SurfaceColors>| {
+                let file = file.unwrap_or_default();
+                stated_surface(SurfaceColors {
+                    background: background.or(file.background),
+                    foreground: foreground.or(file.foreground),
+                    ..file
+                })
+            };
+        (
+            pair(active_bg, active_fg, surfaces.title_bar),
+            pair(inactive_bg, inactive_fg, surfaces.title_bar_inactive),
+        )
+    };
+    let view = |key, file| active(S::View, key, file);
+    let status = [
+        view(K::ForegroundNegative, negative),
+        view(K::ForegroundNeutral, neutral),
+        view(K::ForegroundPositive, positive),
+        view(K::ForegroundActive, active_text),
+    ];
+    let surfaces = OsSurfaceOverrides {
+        window: surface(S::Window, surfaces.window),
+        view: surface(S::View, surfaces.view),
+        header: if has_header {
+            surface(S::Header, surfaces.header)
+        } else {
+            surfaces.header
+        },
+        tooltip: surface(S::Tooltip, surfaces.tooltip),
+        button: surface(S::Button, surfaces.button),
+        title_bar: title_bars.0,
+        title_bar_inactive: title_bars.1,
+        ..surfaces
+    };
+    let selection = OsSelectionColors {
+        background: active(S::Selection, K::BackgroundNormal, selection.background),
+        foreground: active(S::Selection, K::ForegroundNormal, selection.foreground),
+        ..selection
+    };
+    OsColors {
+        surfaces: (surfaces != OsSurfaceOverrides::default()).then_some(surfaces),
+        selection: (selection != OsSelectionColors::default()).then_some(selection),
+        link: view(K::ForegroundLink, c.link),
+        link_visited: view(K::ForegroundVisited, c.link_visited),
+        status: status.iter().any(Option::is_some).then_some(status),
+        alternate_row_background: view(K::BackgroundAlternate, c.alternate_row_background),
+        kde_decoration_focus: view(K::DecorationFocus, c.kde_decoration_focus),
+        kde_decoration_hover: view(K::DecorationHover, c.kde_decoration_hover),
+        kde_button_decoration_hover: active(
+            S::Button,
+            K::DecorationHover,
+            c.kde_button_decoration_hover,
+        ),
+        kde_window_alternate_background: active(
+            S::Window,
+            K::BackgroundAlternate,
+            c.kde_window_alternate_background,
+        ),
+        kde_window_decoration_focus: active(
+            S::Window,
+            K::DecorationFocus,
+            c.kde_window_decoration_focus,
+        ),
+        kde_window_decoration_hover: active(
+            S::Window,
+            K::DecorationHover,
+            c.kde_window_decoration_hover,
+        ),
+        ..c.clone()
+    }
+}
+
+/// `set`'s input in `sets`, to change.
+fn sets_mut(sets: &mut AccentSets<AccentSetInput>, set: AccentSet) -> &mut AccentSetInput {
+    match set {
+        AccentSet::Window => &mut sets.window,
+        AccentSet::View => &mut sets.view,
+        AccentSet::Button => &mut sets.button,
+        AccentSet::Selection => &mut sets.selection,
+        AccentSet::Tooltip => &mut sets.tooltip,
+        AccentSet::Complementary => &mut sets.complementary,
+        AccentSet::Header => &mut sets.header,
+    }
+}
+
+/// `set` in `sets` with every key unset, its group there where `has_group`.
+fn set_unset(sets: &mut AccentSets<AccentSetInput>, set: AccentSet, has_group: bool) {
+    let input = sets_mut(sets, set);
+    input.has_group = has_group;
+    for key in AccentKey::ALL {
+        *input.active_unset.get_mut(key) = true;
+        *input.inactive_unset.get_mut(key) = true;
+    }
+}
+
+/// `surface`, or `None` where it states no colour.
+fn stated_surface(surface: SurfaceColors) -> Option<SurfaceColors> {
+    (surface != SurfaceColors::default()).then_some(surface)
+}
+
 /// The `[ColorEffects:Inactive]` group `effects` laid over the settings in
 /// `c` for a background window (S §3.2): each set's colours through
 /// KColorScheme's Inactive group ([`kde_effects`]), its backgrounds as
@@ -4463,7 +4679,17 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         scheme_colors.window_foreground,
     ));
     let system = inputs.system;
-    let os = system.and_then(|s| s.colors_for(ctx.scheme, ctx.contrast));
+    let accent = inputs.accent.filter(|accent| kde_has_accent(rgba(*accent)));
+    // S §3.3, backlog 5727 b: kdeglobals holds the scheme with the system's accent laid in, so an
+    // explicit accent is laid into the scheme's own file where it was found.
+    let under_accent = accent.and_then(|accent| {
+        system
+            .and_then(|s| s.kde_scheme_file(ctx.scheme))
+            .map(|file| kde_scheme_under_accent(file, accent))
+    });
+    let os = under_accent
+        .as_ref()
+        .or_else(|| system.and_then(|s| s.colors_for(ctx.scheme, ctx.contrast)));
     if let Some(os) = os {
         lay_system_over(&mut scheme_colors, os);
         let inactive = os
@@ -4478,7 +4704,6 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         scheme_colors.tools_area_drawn = tools_area_drawn(system);
     }
     let palette = inputs.palette;
-    let accent = inputs.accent.filter(|accent| kde_has_accent(rgba(*accent)));
     lay_layer_3_over(&mut scheme_colors, palette, accent);
     let c = &scheme_colors;
     // Layer 3 restates the accent, the focus ring and the text selection.
@@ -4527,9 +4752,18 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         cursor_theme: system.and_then(|s| s.cursor_theme.clone()),
     };
     // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
-    // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme).
-    let (icon_theme, icon_sizes) = system
-        .and_then(|s| Some((s.icon_theme.clone()?, s.icon_sizes)))
+    // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme); in
+    // the scheme the system was not read in, the other global theme's where it names one (K103).
+    let other_scheme = system
+        .filter(|s| s.scheme.is_some_and(|scheme| scheme != ctx.scheme))
+        .and_then(|s| {
+            Some((
+                s.other_scheme_icon_theme.clone()?,
+                s.other_scheme_icon_sizes,
+            ))
+        });
+    let (icon_theme, icon_sizes) = other_scheme
+        .or_else(|| system.and_then(|s| Some((s.icon_theme.clone()?, s.icon_sizes))))
         .unwrap_or_else(|| (Arc::from(c.icon_theme), None));
     let icon_size = |pick: fn(&IconSizes) -> Option<f32>, preset: f32| {
         icon_sizes.as_ref().and_then(pick).unwrap_or(preset)
