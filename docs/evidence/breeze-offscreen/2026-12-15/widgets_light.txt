@@ -1,0 +1,12 @@
+scheme light
+platform offscreen | style breeze Breeze::Style
+screen logicalDPI 96.0 dpr 1.0
+font Noto Sans 10.0 pt = 13 px
+icon theme breeze
+window colour #eff0f1 | main window active at its grab True | focus widget at its grab QWidget
+main window 1390 x 980 | sheet 1656 x 980
+popup tooltip rest QTipLabel 62 x 26 | alpha in corner 0
+popup menu rest QMenu 205 x 158 | alpha in corner 0
+popup combo_box open list QComboBoxPrivateContainer 108 x 91 | alpha in corner 0
+popup dialog rest QMessageBox 234 x 124 | alpha in corner 255
+wrote widgets_light.png widgets_light.json 74 boxes
