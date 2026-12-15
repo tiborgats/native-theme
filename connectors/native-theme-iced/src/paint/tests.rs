@@ -624,11 +624,13 @@ fn one_side_draws_one_quad() {
     assert_eq!(*background, Background::Color(to_color(line)));
 }
 
-/// A per-side stroke on a rounded corner it meets is not drawn by the
-/// painter: an error at the part's home.
+/// A per-side stroke on a rounded corner it meets draws no line, and no
+/// error: the fill and its stated corners stay (prep Settled 1; C10).
 #[test]
-fn a_side_meeting_a_rounded_corner_is_unmapped() {
+fn a_side_meeting_a_rounded_corner_draws_no_line() -> Result<(), Unmapped> {
+    let fill = ModelColor::new(0.9, 0.9, 0.9, 1.0);
     let mut part = PartStyle::default();
+    part.fill = Paint::Solid(fill);
     part.corners = Corners::uniform(4.0);
     part.stroke = Stroke::sides(
         StrokeSide {
@@ -640,11 +642,17 @@ fn a_side_meeting_a_rounded_corner_is_unmapped() {
         StrokeSide::default(),
         StrokeAlign::Inside,
     );
-    part.stated = PartStated::STROKE | PartStated::CORNERS;
-    assert_eq!(
-        Look::of(&part, "tab.tab", None).err(),
-        Some(Unmapped("tab.tab"))
-    );
+    part.stated = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
+    let look = Look::of(&part, "tab.tab", None)?;
+    assert_eq!(look.line, None);
+    let quads = quads_of(&part, None);
+    let [(body, body_fill)] = quads.as_slice() else {
+        panic!("one quad: {quads:?}")
+    };
+    assert_eq!(body.border.radius, Radius::from(4.0));
+    assert_eq!(body.border.width, 0.0);
+    assert_eq!(*body_fill, Background::Color(to_color(fill)));
+    Ok(())
 }
 
 /// A uniform opaque stroke on a fill is one quad with a border; a

@@ -210,6 +210,30 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::Slider::new",
         crate::widgets::Slider::<f32, ()>::new(r, 0.0..=1.0, 0.0, |_| ()).map(drop),
     );
+    check(
+        "widgets::TextField::new",
+        crate::widgets::TextField::<(), ()>::new(r, "", "").map(drop),
+    );
+    let content = iced_widget::text_editor::Content::<()>::new();
+    check(
+        "widgets::TextArea::new",
+        crate::widgets::TextArea::<(), ()>::new(r, &content).map(drop),
+    );
+    for (part, home) in [
+        (r.popover.panel.clone(), "popover.panel"),
+        (r.status_bar.bar.clone(), "status_bar.bar"),
+        (r.toolbar.bar(WidgetState::NONE), "toolbar.bar"),
+        (r.card.container(WidgetState::NONE), "card.container"),
+        (r.dialog.panel.clone(), "dialog.panel"),
+        (r.tooltip.panel.clone(), "tooltip.panel"),
+        (r.menu.panel(WidgetState::NONE), "menu.panel"),
+    ] {
+        let content: El<'_> = iced_widget::Space::new().into();
+        check(
+            &format!("widgets::part_box({home})"),
+            crate::widgets::part_box(&part, home, None, content).map(drop),
+        );
+    }
     for checked in [
         crate::widgets::Checked::Off,
         crate::widgets::Checked::On,

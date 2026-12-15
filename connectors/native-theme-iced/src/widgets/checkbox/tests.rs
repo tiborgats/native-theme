@@ -208,7 +208,7 @@ fn checked_hover_takes_hover_check() -> TestResult {
             .and_then(|row| row.first())
             .map(|state| state.indicator.clone())
     };
-    let hovered = Look::of_widget(
+    let hovered = Look::of(
         &r.checkbox
             .indicator(WidgetState::CHECKED | WidgetState::HOVER),
         "checkbox.indicator",
@@ -216,7 +216,7 @@ fn checked_hover_takes_hover_check() -> TestResult {
     )?;
     assert_eq!(at(1, 1), Some(hovered.clone()));
     assert_ne!(at(1, 0), Some(hovered));
-    let mixed = Look::of_widget(
+    let mixed = Look::of(
         &r.checkbox
             .indicator(WidgetState::INDETERMINATE | WidgetState::HOVER),
         "checkbox.indicator",

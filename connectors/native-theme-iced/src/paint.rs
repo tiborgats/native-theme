@@ -58,44 +58,22 @@ enum Lines {
 
 impl Look {
     /// The look of `part`, the part at `home`, whose content's text is
-    /// `text`.
+    /// `text`. No line fails it (spec I1, I2, C10): a per-side stroke that
+    /// [`Stroke::prevailing`] does not reduce and whose drawn side meets a
+    /// rounded corner is drawn as no line, the fill, the corners and the
+    /// shadows kept, as `styles::*` draw one their border cannot hold.
     ///
     /// # Errors
     ///
     /// [`Unmapped`] at `home` where the part states a value the painter
     /// cannot draw: a fill of gradients alone, a stroke whose side is
-    /// painted in layers, a per-side stroke meeting a rounded corner, a
-    /// radius of a kind iced has no form for, a shadow whose numbers are not
-    /// finite, a negative blur, or an opacity other than 1, which iced
-    /// cannot lay over a group of quads.
+    /// painted in layers, a radius of a kind iced has no form for, a shadow
+    /// whose numbers are not finite, a negative blur, or an opacity other
+    /// than 1, which iced cannot lay over a group of quads.
     pub(crate) fn of(
         part: &PartStyle,
         home: &'static str,
         text: Option<&TextStyle>,
-    ) -> Mapped<Self> {
-        Self::of_with(part, home, text, Corner::Refused)
-    }
-
-    /// [`Look::of`] for a widget of ours, which no line fails (spec I2,
-    /// C10): a per-side stroke whose drawn side meets a rounded corner is
-    /// drawn as no line, as `styles::*` draw one their border cannot hold.
-    ///
-    /// # Errors
-    ///
-    /// [`Unmapped`] at `home` as [`Look::of`], but for such a stroke.
-    pub(crate) fn of_widget(
-        part: &PartStyle,
-        home: &'static str,
-        text: Option<&TextStyle>,
-    ) -> Mapped<Self> {
-        Self::of_with(part, home, text, Corner::NoLine)
-    }
-
-    fn of_with(
-        part: &PartStyle,
-        home: &'static str,
-        text: Option<&TextStyle>,
-        corner: Corner,
     ) -> Mapped<Self> {
         if part.stated.contains(PartStated::OPACITY) && part.opacity != 1.0 {
             return Err(Unmapped(home));
@@ -107,7 +85,7 @@ impl Look {
             [0.0; 4]
         };
         let line = if part.stated.contains(PartStated::STROKE) {
-            lines(&part.stroke.prevailing(), radii, home, corner)?
+            lines(&part.stroke.prevailing(), radii, home)?
         } else {
             None
         };
@@ -247,25 +225,10 @@ fn drawable(layer: &ShadowLayer) -> bool {
             .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
 }
 
-/// What [`lines`] makes of a per-side stroke whose drawn side meets a
-/// rounded corner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Corner {
-    /// [`Unmapped`], as [`part_box`] answers.
-    Refused,
-    /// No line, as a widget of ours draws it.
-    NoLine,
-}
-
 /// `stroke`, as [`Stroke::prevailing`] reduces it, as the painter draws it
-/// on corners of `radii`; a drawn side meeting a rounded corner as
-/// `corner` says.
-fn lines(
-    stroke: &Stroke,
-    radii: [f32; 4],
-    home: &'static str,
-    corner: Corner,
-) -> Mapped<Option<Lines>> {
+/// on corners of `radii`; none where a drawn side of a per-side stroke
+/// meets a rounded corner.
+fn lines(stroke: &Stroke, radii: [f32; 4], home: &'static str) -> Mapped<Option<Lines>> {
     match stroke {
         Stroke::None => Ok(None),
         Stroke::Uniform {
@@ -313,10 +276,7 @@ fn lines(
             let meets = [(3, 0), (0, 1), (1, 2), (2, 3)];
             for (radius, (before, after)) in radii.iter().zip(meets) {
                 if *radius > 0.0 && (drawn(before) || drawn(after)) {
-                    return match corner {
-                        Corner::Refused => Err(Unmapped(home)),
-                        Corner::NoLine => Ok(None),
-                    };
+                    return Ok(None);
                 }
             }
             Ok(Some(Lines::Sides {
@@ -616,14 +576,16 @@ fn shadows<Renderer: iced_core::Renderer>(
 /// learns from [`crate::widgets::window_scale`]: wrap each window's `view`
 /// in it. A part whose theme states no shadows draws none, as iced's
 /// container. A shadow whose cells a larger scale brings past the
-/// painter's cache of 8 MiB is not drawn.
+/// painter's cache of 8 MiB is not drawn. A per-side stroke that
+/// [`Stroke::prevailing`] does not reduce and whose drawn side meets a
+/// rounded corner draws no line; the fill, the corners and the shadows
+/// stay.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the part states a value the painter cannot
 /// draw: a fill of gradients alone, a stroke whose side is painted in
-/// layers, a per-side stroke meeting a rounded corner, a radius of a kind
-/// iced has no form for, a shadow whose numbers are not finite or whose
+/// layers, a radius of a kind iced has no form for, a shadow whose numbers are not finite or whose
 /// blur is negative, shadows whose cells take more than the painter's
 /// cache of 8 MiB at scale 1, or an opacity other than 1.
 pub fn part_box<'a, Message, Renderer>(

@@ -159,7 +159,7 @@ fn parts(r: &ResolvedTheme, control: Control, q: WidgetState) -> (PartStyle, Tex
 }
 
 /// The [`ToggleLook`] of `control` in `r`: in each state the indicator's
-/// look ([`Look::of_widget`]; corners where the theme states none iced's
+/// look ([`Look::of`]; corners where the theme states none iced's
 /// own, a check box's iced's `checkbox::primary`'s, a radio button's
 /// round), the check box's mark colour and opacity (`checkbox.checkmark`),
 /// the radio button's dot (`radio.dot`, round where its corners are
@@ -208,7 +208,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let state = |q: WidgetState| -> Mapped<StateLook> {
         let (indicator, label) = parts(r, control, q);
         Ok(StateLook {
-            indicator: Look::of_widget(&rounded(indicator, own_corners), home, None)?,
+            indicator: Look::of(&rounded(indicator, own_corners), home, None)?,
             mark: match control {
                 Control::Checkbox => MarkPaint::of(&r.checkbox.checkmark(q)),
                 Control::Radio => MarkPaint {
@@ -218,7 +218,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
             },
             dot: match control {
                 Control::Checkbox => None,
-                Control::Radio => Some(Look::of_widget(
+                Control::Radio => Some(Look::of(
                     &rounded(r.radio.dot(q), dot / 2.0),
                     "radio.dot",
                     None,
@@ -245,7 +245,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let (focused_part, _) = parts(r, control, WidgetState::FOCUSED);
     let ring_on_indicator = focused_part.stated.contains(PartStated::FOCUS);
     let ring_radius = if ring_on_indicator {
-        Look::of_widget(&rounded(focused_part, own_corners), home, None)?.radius()
+        Look::of(&rounded(focused_part, own_corners), home, None)?.radius()
     } else {
         0.0
     };

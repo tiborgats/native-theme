@@ -126,7 +126,7 @@ pub(crate) struct SliderLook {
 
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
 /// asked with the orientation: in each state the track's, the filled
-/// part's and the handle's look ([`Look::of_widget`]: a per-side line
+/// part's and the handle's look ([`Look::of`]: a per-side line
 /// meeting a rounded corner drawn as none; a handle whose corners the
 /// theme leaves unstated is round, as `styles::slider` draws it) and the
 /// marks' fill, past the value and up to it (`CHECKED`); the handle's
@@ -196,9 +196,9 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
     };
     let parts = |flags: WidgetState| -> Mapped<PartsLook> {
         Ok(PartsLook {
-            track: Look::of_widget(&s.track(q(flags)), "slider.track", None)?,
-            active_track: Look::of_widget(&s.active_track(q(flags)), "slider.active_track", None)?,
-            thumb: Look::of_widget(&thumb(flags), "slider.thumb", None)?,
+            track: Look::of(&s.track(q(flags)), "slider.track", None)?,
+            active_track: Look::of(&s.active_track(q(flags)), "slider.active_track", None)?,
+            thumb: Look::of(&thumb(flags), "slider.thumb", None)?,
             ticks: [
                 fill_of(&s.tick(q(flags)), "slider.tick.fill")?,
                 fill_of(&s.tick(q(flags | WidgetState::CHECKED)), "slider.tick.fill")?,

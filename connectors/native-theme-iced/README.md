@@ -703,9 +703,13 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   and one that a larger window scale brings past it is left out without a
   report, since iced gives a widget's drawing no way to report (KDE's
   window shadow, K6, is drawn up to a scale of 3, its other shadows up to
-  7 and beyond). A per-side
-  line where a drawn side meets a rounded corner, and an opacity other than
-  1, return `Unmapped` from `part_box`.
+  7 and beyond). An opacity other than 1 returns `Unmapped` from
+  `part_box`. A per-side line that does not reduce to one line all round
+  and whose drawn side meets a rounded corner is not drawn, by `part_box`
+  and every widget of the crate as by the style functions: the fill, the
+  stated corners and the shadows stay, and no error is returned (a band
+  ending square would stand outside the rounded fill; no 0.8.3 preset has
+  such a part).
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
