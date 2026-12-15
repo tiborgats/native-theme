@@ -25,6 +25,7 @@ mod scene_read;
 use scene_read::scene_quads;
 
 mod expander;
+mod line_height;
 mod part_frame;
 mod scroll_bars;
 mod splitter;
@@ -943,7 +944,8 @@ fn serif(style: native_theme::FontStyle) -> native_theme::TextPatch {
 }
 
 /// The label `text` of `r` is lettered in [`SERIF`], `drawn`, at its size
-/// and weight, one line `typography.line_height_multiplier` tall.
+/// and weight, one line tall: the line it states, else
+/// `typography.line_height_multiplier` times its size.
 fn assert_label_font(
     r: &native_theme::ResolvedTheme,
     text: &native_theme::TextStyle,
@@ -965,7 +967,8 @@ fn assert_label_font(
         Some(gpui::FontWeight(f32::from(text.weight))),
         "{what}"
     );
-    assert_eq!(style.line_height, Some(gpui::relative(line)), "{what}");
+    let want = crate::stated_line(text).map_or_else(|| gpui::relative(line), |l| px(l).into());
+    assert_eq!(style.line_height, Some(want), "{what}");
     Ok(())
 }
 
@@ -4834,7 +4837,10 @@ fn keyboard_tab_window(
 }
 
 /// [`keyboard_tab_window`] under kde-breeze with `edit` applied to the
-/// resolved theme ([`window_with_resolved`]).
+/// resolved theme ([`window_with_resolved`]), and then the tab's own focus
+/// stated as the global ring: kde-breeze states the tab's Underline
+/// (kde-more.md K164), which the tab bar does not draw (the tabs' unit), and
+/// these tests read the ring the tab draws round itself.
 fn edited_tab_window(
     cx: &mut TestAppContext,
     selected: usize,
@@ -4845,7 +4851,14 @@ fn edited_tab_window(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        edit,
+        |r| {
+            use native_theme::{PartPatch, TabRule, ThemePatch};
+            edit(r);
+            let ring = std::sync::Arc::new(r.focus_ring.clone());
+            r.apply_patch(
+                &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().focus(Some(ring)))),
+            );
+        },
         Box::new(move |_, _| {
             let activated = activated.clone();
             TabBar::new("t")
