@@ -994,3 +994,6 @@ mod wheel;
 
 pub use scroll_bar::{ScrollArea, ScrollBar, ScrollBars, scroll_area};
 pub use wheel::WheelChain;
+
+// The slider's tick marks (0.8.3 spec, the gpui part, G14).
+pub use slider::TickSide;

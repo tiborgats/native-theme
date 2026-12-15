@@ -490,6 +490,52 @@ fn edge_pixels_hold_the_shadow_by_the_share_the_box_leaves() {
     eprintln!("the edge row within {worst:.3} steps of the share the box leaves");
 }
 
+/// What lies over an edge pixel's covered share is the fill and the line
+/// composited, `1 − (1 − f)(1 − σ)`, where the line covers a whole device
+/// pixel inside the edge (S §4, the I13 review's item 2): an opaque line
+/// inside the edge with no fill and over a fill of alpha 0.5 both cover it
+/// wholly, so [`edge_pixels_hold_the_shadow_by_the_share_the_box_leaves`]'s
+/// opaque case holds for them; a line of alpha 0.4 over that fill gives 0.7.
+/// A line across the edge counts its inner half, and a line outside the
+/// edge, or one thinner than a device pixel inside it, leaves the fill alone.
+#[test]
+fn an_edge_pixel_is_drawn_under_its_fill_and_its_line() {
+    let near = |got: Option<f32>, want: f32| got.is_some_and(|got| (got - want).abs() < 1e-6);
+    let opaque = Some((1.0, 1.0));
+    assert!(near(
+        edge_cover(None, opaque, StrokeAlign::Inside, 1.0),
+        1.0
+    ));
+    assert!(near(
+        edge_cover(Some(0.5), opaque, StrokeAlign::Inside, 1.25),
+        1.0
+    ));
+    assert!(near(
+        edge_cover(Some(0.5), Some((0.4, 1.0)), StrokeAlign::Inside, 1.0),
+        0.7
+    ));
+    assert!(near(
+        edge_cover(None, Some((0.4, 2.0)), StrokeAlign::Center, 1.0),
+        0.4
+    ));
+    assert_eq!(
+        edge_cover(None, Some((0.4, 1.0)), StrokeAlign::Center, 1.0),
+        None
+    );
+    assert_eq!(
+        edge_cover(Some(0.5), opaque, StrokeAlign::Outside, 1.0),
+        Some(0.5)
+    );
+    assert_eq!(
+        edge_cover(Some(0.5), Some((1.0, 0.5)), StrokeAlign::Inside, 1.0),
+        Some(0.5)
+    );
+    assert!(near(
+        edge_cover(None, Some((1.0, 0.5)), StrokeAlign::Inside, 2.0),
+        1.0
+    ));
+}
+
 /// A mesh past [`mesh::BOUND`] is not built and leaves the cache as it was:
 /// a spread of 1e4 px and a blur of 1e9 px over every pixel, and a layer
 /// whose box is not finite; the same spread clipped to a window of 200 by

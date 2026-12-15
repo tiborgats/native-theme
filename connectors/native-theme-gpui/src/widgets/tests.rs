@@ -26,7 +26,9 @@ use scene_read::scene_quads;
 
 mod part_frame;
 mod scroll_bars;
+mod sliders;
 mod splitter;
+mod toggles;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
@@ -1533,17 +1535,30 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
         (Some(look.active), Some(look.border)),
         "the selected tab: its fill outlined in its stroke"
     );
+    // An unselected tab's fill is a frame over the bar that fades in and
+    // out (K57): read after its fade, laid over the bar.
+    let settled = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        redraw(cx);
+    };
+    let bits = |c: gpui::Hsla| {
+        let c = c.to_rgb();
+        [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+    };
+    let on_bar = |fill: Option<gpui::Hsla>| bits(fill.map_or(look.bar, |f| over(look.bar, f)));
     cx.simulate_mouse_move(centre(one), None, Modifiers::default());
-    redraw(cx);
+    settled(cx);
     assert_eq!(
-        painted(cx, one).0,
-        Some(look.hover),
+        on_bar(painted(cx, one).0),
+        bits(look.hover),
         "hovered: tab.tab(HOVER).fill"
     );
     cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
-    redraw(cx);
+    settled(cx);
     let (fill, edge) = painted(cx, one);
-    assert_eq!(fill, Some(look.idle));
+    assert_eq!(on_bar(fill), bits(look.idle));
     assert!(
         edge.is_none_or(|e| e.is_transparent()),
         "the unselected tab has no outline"
@@ -3141,7 +3156,7 @@ fn toggler(
 }
 
 #[gpui::test]
-fn a_checkbox_toggles_on_click_enter_and_space(cx: &mut TestAppContext) {
+fn a_checkbox_toggles_on_click_and_space(cx: &mut TestAppContext) {
     let (cx, value, calls) = toggler(cx, false, false);
     let at = centre(bounds(cx, "native-checkbox-indicator"));
     cx.simulate_click(at, Modifiers::default());
@@ -3150,10 +3165,10 @@ fn a_checkbox_toggles_on_click_enter_and_space(cx: &mut TestAppContext) {
     redraw(cx);
     focus_next(cx);
     activate_key(cx, "enter");
-    assert_eq!((value.get(), calls.get()), (false, 2));
+    assert_eq!((value.get(), calls.get()), (true, 1), "Enter goes on");
     redraw(cx);
     activate_key(cx, "space");
-    assert_eq!((value.get(), calls.get()), (true, 3));
+    assert_eq!((value.get(), calls.get()), (false, 2));
 }
 
 #[gpui::test]
@@ -5400,11 +5415,22 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
                 .collect();
             (fill, edge, ends)
         });
+        let bits = |c: Option<gpui::Hsla>| {
+            c.map(|c| {
+                let c = c.to_rgb();
+                [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+            })
+        };
         assert_eq!(
-            (fill, edge),
-            (Some(look.fill), Some(look.border)),
+            (bits(fill), bits(edge)),
+            (bits(Some(look.fill)), bits(Some(look.border))),
             "{at}: the checked box"
         );
+        // A theme's own mixed mark is drawn as it states it
+        // (`toggles::the_kde_mark_lies_where_breeze_draws_it`).
+        if r.marks.mixed.is_some() {
+            continue;
+        }
         let [(left, a), (right, b)] = ends.as_slice() else {
             panic!("{at}: the dash's two round ends: {ends:?}");
         };

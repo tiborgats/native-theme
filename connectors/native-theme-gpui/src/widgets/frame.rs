@@ -14,20 +14,21 @@
 mod mesh;
 mod motion;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, Corners, DispatchPhase, Div, Edges, Element, ElementId,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    StyleRefinement, Styled, Window, div, point, px,
+    StyleRefinement, Styled, Window, canvas, div, point, px,
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState};
 
 use mesh::{DeviceBox, MeshLayer};
-use motion::{Motion, mix};
+pub(crate) use motion::Motion;
+use motion::mix;
 
 use crate::{Mapped, StrokeSides, Unmapped, fill_of};
 
@@ -112,6 +113,62 @@ pub struct PartFrame {
     content: Div,
     hitbox: Option<Hitbox>,
     pressed: Option<Rc<Cell<bool>>>,
+    shared: Option<FramePointer>,
+}
+
+/// The pointer an answering [`PartFrame`] follows, shared with an element
+/// round it: the hitbox the frame answers and its press. The frame lays the
+/// hitbox where the slot holds none ([`PartFrame::sharing`]); an element
+/// that lays one before the frame ([`pointer_area`]) makes the frame answer
+/// that region. An element round the frame asks [`FramePointer::look`] in
+/// its own paint, which runs after every prepaint, and gets the look the
+/// frame shows a moment later.
+#[derive(Clone, Default)]
+pub(crate) struct FramePointer {
+    hitbox: Rc<RefCell<Option<Hitbox>>>,
+    pressed: Rc<RefCell<Option<Rc<Cell<bool>>>>>,
+}
+
+impl FramePointer {
+    /// Which of the three looks the frame that shares this slot shows:
+    /// pressed from a press on its hitbox until the button is up, else
+    /// hovered (`Hitbox::is_hovered`), else at rest.
+    pub(crate) fn look(&self, window: &Window) -> FrameLook {
+        let pressed = self.pressed.borrow().as_ref().is_some_and(|p| p.get());
+        if pressed {
+            FrameLook::Pressed
+        } else if self
+            .hitbox
+            .borrow()
+            .as_ref()
+            .is_some_and(|hitbox| hitbox.is_hovered(window))
+        {
+            FrameLook::Hovered
+        } else {
+            FrameLook::Rest
+        }
+    }
+}
+
+/// An absolute box over the whole of its parent that lays the hitbox of
+/// `pointer` in its prepaint, so a frame sharing `pointer` and laid out
+/// after it answers the parent's whole region: a check box's indicator
+/// hovered and pressed with the pointer on the box or its label, as Qt's
+/// click rectangle is the indicator united with the text's
+/// (`SE_CheckBoxClickRect`, `QCheckBox::hitButton`).
+pub(crate) fn pointer_area(pointer: &FramePointer) -> impl IntoElement + use<> {
+    let pointer = pointer.clone();
+    canvas(
+        move |bounds, window, _| {
+            let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+            *pointer.hitbox.borrow_mut() = Some(hitbox);
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// The looks a frame picks from.
@@ -196,18 +253,23 @@ impl PartFrame {
     /// painting; a frame of one look is always at [`FrameLook::Rest`].
     pub fn look(&self, window: &Window) -> FrameLook {
         if let Some(told) = self.told {
-            told
-        } else if self.pressed.as_ref().is_some_and(|pressed| pressed.get()) {
-            FrameLook::Pressed
-        } else if self
-            .hitbox
-            .as_ref()
-            .is_some_and(|hitbox| hitbox.is_hovered(window))
-        {
-            FrameLook::Hovered
-        } else {
-            FrameLook::Rest
+            return told;
         }
+        let pointer = FramePointer {
+            hitbox: Rc::new(RefCell::new(self.hitbox.clone())),
+            pressed: Rc::new(RefCell::new(self.pressed.clone())),
+        };
+        pointer.look(window)
+    }
+
+    /// Follows the pointer through `pointer`, shared with an element round
+    /// it: the frame answers the hitbox the slot holds when it is laid out,
+    /// else lays its own there, and puts its press there
+    /// ([`FramePointer`]).
+    #[must_use]
+    pub(crate) fn sharing(mut self, pointer: &FramePointer) -> Self {
+        self.shared = Some(pointer.clone());
+        self
     }
 
     fn with(looks: Looks) -> Self {
@@ -218,6 +280,7 @@ impl PartFrame {
             content: div(),
             hitbox: None,
             pressed: None,
+            shared: None,
         }
     }
 
@@ -313,7 +376,17 @@ impl Element for PartFrame {
                     (memory.clone(), memory)
                 });
                 if self.told.is_none() {
-                    self.hitbox = Some(window.insert_hitbox(bounds, HitboxBehavior::Normal));
+                    let laid = self
+                        .shared
+                        .as_ref()
+                        .and_then(|shared| shared.hitbox.borrow().clone());
+                    let hitbox = laid
+                        .unwrap_or_else(|| window.insert_hitbox(bounds, HitboxBehavior::Normal));
+                    if let Some(shared) = &self.shared {
+                        *shared.hitbox.borrow_mut() = Some(hitbox.clone());
+                        *shared.pressed.borrow_mut() = Some(memory.pressed.clone());
+                    }
+                    self.hitbox = Some(hitbox);
                     self.pressed = Some(memory.pressed);
                 }
                 Some(memory.colours)
@@ -525,10 +598,14 @@ impl Look {
         } else {
             inner
         };
-        let under = self
-            .fill
-            .filter(|_| fill_box == bounds)
-            .map(|fill| fill.a * fade);
+        let under = edge_cover(
+            self.fill
+                .filter(|_| fill_box == bounds)
+                .map(|fill| fill.a * fade),
+            border.map(|(colour, width)| (colour.a * fade, width)),
+            self.align,
+            window.scale_factor(),
+        );
         paint_outer_shadows(
             RoundBox::new(bounds, radii),
             &self.shadows,
@@ -600,6 +677,35 @@ impl Look {
         if let Some(fill) = self.fill.filter(|fill| fill.a > 0.0) {
             window.paint_quad(gpui::fill(fill_box, faded(fill)).corner_radii(corners(inner_radii)));
         }
+    }
+}
+
+/// The alpha of what a part lays over the share of an edge pixel its box
+/// covers, which the outer shadows there are drawn under ([`mesh::mesh`]):
+/// `fill`, the fill's alpha where it reaches the edge, and `line`, the alpha
+/// and width of one line on all four sides aligned `align`, where it covers
+/// the whole device pixel of `scale` inside the edge, composited as `1 − (1 −
+/// f)(1 − σ)` (S §4's edge pixel, as the I13 review's item 2 extends it to a
+/// line); `None` where neither lies there.
+fn edge_cover(
+    fill: Option<f32>,
+    line: Option<(f32, f32)>,
+    align: StrokeAlign,
+    scale: f32,
+) -> Option<f32> {
+    let inside_share = match align {
+        StrokeAlign::Inside => Some(1.0),
+        StrokeAlign::Center => Some(0.5),
+        _ => None,
+    };
+    let line = line.and_then(|(alpha, width)| {
+        let share = inside_share?;
+        (width * share * scale >= 1.0).then_some(alpha)
+    });
+    match (fill, line) {
+        (Some(fill), Some(line)) => Some(1.0 - (1.0 - fill) * (1.0 - line)),
+        (None, Some(line)) => Some(line),
+        (fill, None) => fill,
     }
 }
 
@@ -830,8 +936,8 @@ fn grown_radius(radius: f32, growth: f32) -> f32 {
 /// grown by its spread, with its corners grown as CSS's, moved by its
 /// offset and blurred by a Gaussian of half its `blur`. A pixel the part's
 /// edge crosses holds the shadow by the share the box leaves of it, once
-/// the fill of alpha `under` over the part's edge, if any, is laid over it
-/// ([`mesh::mesh`]). Only the pixels within the window's content mask are
+/// what the part lays over its edge, if anything, is laid over it: `under`,
+/// the alpha of its fill and its line there composited ([`mesh::mesh`]). Only the pixels within the window's content mask are
 /// computed, and a mesh past [`mesh::BOUND`] is not drawn. Inner layers
 /// are left to `Window::paint_inset_shadows`.
 pub(crate) fn paint_outer_shadows(

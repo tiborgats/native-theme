@@ -14100,14 +14100,22 @@ fn a_hovered_checkbox_takes_the_hover_border(cx: &mut TestAppContext) {
             .max_by_key(|(ix, q)| (q.order, *ix))
             .map(|(_, q)| q.border_color)
     };
+    // The box's look fades over `checkbox.indicator`'s transition (K52,
+    // K111), from the look of the theme drawn before too: each read waits
+    // it out.
+    let settled = |cx: &mut VisualTestContext| {
+        draw(cx);
+        cx.executor().advance_clock(Duration::from_millis(200));
+        draw(cx);
+    };
     let hover_row = |cx: &mut VisualTestContext, row: &'static str| {
         let bounds = bounds_of(cx, row);
         hover(cx, point(bounds.left() + px(8.), bounds.center().y));
-        draw(cx);
+        settled(cx);
     };
     let away = |cx: &mut VisualTestContext| {
         hover(cx, point(px(4.), px(4.)));
-        draw(cx);
+        settled(cx);
     };
     let unchecked = "basic-checkbox-unchecked";
     away(&mut cx);

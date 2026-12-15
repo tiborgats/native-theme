@@ -722,6 +722,21 @@ impl RenderOnce for TabBar {
             tab_ring(native_theme::WidgetState::NONE),
             tab_ring(native_theme::WidgetState::SELECTED),
         );
+        // An unselected tab's fill, at rest and under the pointer, and its
+        // fade between them (K57): `tab.tab`'s fill and transition alone, as
+        // an unselected tab draws no line; the hovered fill lies over the
+        // bar, as Breeze paints it.
+        let ThemeSource::Next(r) = theme;
+        let idle_fill = |state| {
+            let tab = r.tab.tab(state);
+            let mut part = native_theme::PartStyle::default();
+            part.fill = tab.fill;
+            part.transition = tab.transition;
+            part.stated = tab.stated
+                & (native_theme::PartStated::FILL | native_theme::PartStated::TRANSITION);
+            part
+        };
+        let idle_parts = super::FrameParts::of(native_theme::WidgetState::NONE, idle_fill);
         // The tab's sides from its start edge: the left in a left-to-right
         // layout, the right in a right-to-left one.
         let (pad_left, pad_right) = if rtl {
@@ -784,10 +799,28 @@ impl RenderOnce for TabBar {
                                         + f32::from(look.border_width)))
                             })
                     } else {
-                        tab.bg(look.idle)
-                            .text_color(look.idle_text)
-                            .border_color(transparent_black())
-                            .hover(move |style| style.bg(look.hover).text_color(look.hover_text))
+                        let edge = |width: Pixels| px(-f32::from(width));
+                        let fill =
+                            super::PartFrame::answering(("tab-fill", ix), &idle_parts, "tab.tab")
+                                .map(|frame| {
+                                    frame
+                                        .absolute()
+                                        .top(edge(look.border_width))
+                                        .left(edge(look.border_width))
+                                        .right(edge(look.border_width))
+                                        .bottom(edge(bottom))
+                                });
+                        match fill {
+                            Ok(fill) => tab
+                                .relative()
+                                .child(fill)
+                                .hover(move |style| style.text_color(look.hover_text)),
+                            Err(_) => tab.bg(look.idle).hover(move |style| {
+                                style.bg(look.hover).text_color(look.hover_text)
+                            }),
+                        }
+                        .text_color(look.idle_text)
+                        .border_color(transparent_black())
                     }
                 })
                 .child(font.text().child(tab.label))

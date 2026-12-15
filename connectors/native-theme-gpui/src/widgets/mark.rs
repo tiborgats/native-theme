@@ -30,6 +30,7 @@ pub struct Mark {
     stroke: Pixels,
     colour: Hsla,
     to: Placement,
+    share: f32,
 }
 
 impl Mark {
@@ -42,7 +43,25 @@ impl Mark {
             stroke,
             colour,
             to: Placement::Bottom,
+            share: 1.0,
         }
+    }
+
+    /// The mark drawn `share` (0 to 1) of the way, as a check box draws its
+    /// mark over its transition (kde-more.md K52): `Lines` the first `share`
+    /// of their whole length, in the order stated, square ends cut square at
+    /// the end reached; `Boxes` nothing below 1 and all of them at 1, as
+    /// Breeze draws the partial mark's squares only once its animation has
+    /// ended (breezehelper.cpp `renderCheckBox` at breeze v6.8.4: the
+    /// animated branch's brush is transparent).
+    #[must_use]
+    pub(crate) fn drawn(mut self, share: f32) -> Self {
+        self.share = if share.is_finite() {
+            share.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        self
     }
 
     /// An arrow pointing `to`; as stated it points down
@@ -100,13 +119,14 @@ impl RenderOnce for Mark {
             size,
             stroke,
             colour,
+            share,
             ..
         } = self;
         div().flex_none().size(size).child(
             canvas(
                 |_, _, _| {},
                 move |bounds: Bounds<Pixels>, (), window, _| {
-                    paint(&shape, bounds, size, stroke, colour, to, window);
+                    paint(&shape, bounds, (size, stroke), colour, to, share, window);
                 },
             )
             .size_full(),
@@ -114,15 +134,63 @@ impl RenderOnce for Mark {
     }
 }
 
+/// `lines` cut to the first `share` of their whole length, in order: the
+/// lines before the cut whole, the one it falls in up to the point it
+/// reaches, the rest left out.
+pub(crate) fn lines_drawn(lines: Vec<Vec<[f32; 2]>>, share: f32) -> Vec<Vec<[f32; 2]>> {
+    if share >= 1.0 {
+        return lines;
+    }
+    let length = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let total: f32 = lines
+        .iter()
+        .flat_map(|line| line.windows(2))
+        .filter_map(|pair| match pair {
+            [a, b] => Some(length(*a, *b)),
+            _ => None,
+        })
+        .sum();
+    let mut left = total * share.max(0.0);
+    let mut out = Vec::new();
+    for line in lines {
+        let Some(&first) = line.first() else {
+            continue;
+        };
+        if left <= 0.0 {
+            break;
+        }
+        let mut cut = vec![first];
+        for pair in line.windows(2) {
+            let [a, b] = match pair {
+                [a, b] => [*a, *b],
+                _ => continue,
+            };
+            let piece = length(a, b);
+            if piece <= left {
+                cut.push(b);
+                left -= piece;
+            } else {
+                let t = if piece > 0.0 { left / piece } else { 0.0 };
+                cut.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+                left = 0.0;
+                break;
+            }
+        }
+        out.push(cut);
+    }
+    out
+}
+
 /// Paints `shape` turned to `to` in the square of `size` at `bounds`'
-/// origin.
+/// origin, its strokes `stroke` wide, drawn `share` of the way
+/// ([`Mark::drawn`]).
 fn paint(
     shape: &MarkShape,
     bounds: Bounds<Pixels>,
-    size: Pixels,
-    stroke: Pixels,
+    (size, stroke): (Pixels, Pixels),
     colour: Hsla,
     to: Placement,
+    share: f32,
     window: &mut Window,
 ) {
     let side = f32::from(size);
@@ -131,7 +199,7 @@ fn paint(
     match shape {
         MarkShape::Lines { lines, round_ends } => {
             let width = f32::from(stroke);
-            for line in lines_pointing(lines, to) {
+            for line in lines_drawn(lines_pointing(lines, to), share) {
                 let style = if *round_ends {
                     StrokeOptions {
                         line_width: width,
@@ -177,6 +245,9 @@ fn paint(
             boxes,
             corner_radius,
         } => {
+            if share < 1.0 {
+                return;
+            }
             for &b in boxes.iter() {
                 let [left, top, width, height] = turned_box(b, to);
                 window.paint_quad(

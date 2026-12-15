@@ -17,7 +17,15 @@ use native_theme::{Timing, Transition};
 /// the colour it goes to and darkens nothing half-way. A curve that
 /// overshoots (a spring) mixes past either end, the result held to
 /// `0.0..=1.0`.
-pub(super) fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
+pub(crate) fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
+    // At either end the colour itself, not one carried through sRGB and
+    // back, so a finished fade draws the look's own colour.
+    if t == 0.0 {
+        return from;
+    }
+    if t == 1.0 {
+        return to;
+    }
     let (a, b) = (from.to_rgb(), to.to_rgb());
     let lerp = |x: f32, y: f32| x + (y - x) * t;
     let alpha = lerp(a.a, b.a);
@@ -37,7 +45,7 @@ pub(super) fn mix(from: Hsla, to: Hsla, t: f32) -> Hsla {
 /// A part's `transition` whose curve its parameters draw: [`Motion::of`]
 /// refuses the others.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Motion {
+pub(crate) struct Motion {
     delay: Duration,
     duration: Duration,
     timing: Timing,
@@ -51,7 +59,7 @@ impl Motion {
     /// time), a spring whose mass or stiffness is not positive or whose
     /// damping is negative, no steps, a parameter that is not finite, or a
     /// timing this crate does not know.
-    pub(super) fn of(transition: Option<Transition>) -> Option<Option<Self>> {
+    pub(crate) fn of(transition: Option<Transition>) -> Option<Option<Self>> {
         let Some(transition) = transition else {
             return Some(None);
         };
@@ -91,7 +99,7 @@ impl Motion {
     /// The motion as gpui-base's value transition, which finishes at once
     /// where the application asks for less motion (`ReducedMotion::Finish`,
     /// its default).
-    pub(super) fn policy(motion: Option<Self>) -> gpui_base::Transition {
+    pub(crate) fn policy(motion: Option<Self>) -> gpui_base::Transition {
         match motion {
             None => gpui_base::Transition::new(Duration::ZERO),
             Some(m) => gpui_base::Transition::new(m.duration)
