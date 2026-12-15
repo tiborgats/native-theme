@@ -229,6 +229,16 @@ let controls: Column<'_, Message> = column![
   in the label's (`Icon::in_text_color`), or in its own colours
   (`Icon::in_own_colors`). It needs a renderer with SVG support (iced's
   `svg` feature).
+- `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
+  groove, filled part, handle and tick marks are drawn as `slider.*` states
+  them at rest, hovered (the handle while the pointer is over the handle),
+  pressed, focused and disabled, with the handle's shadow and focus ring. It
+  takes the keyboard focus (Tab and a press): the arrows move it by `step`,
+  Page Up and Page Down by `shift_step`, Home and End to the ends; disabled,
+  it answers nothing and is no Tab stop. `ticks(values, side)` draws a mark
+  under each value, in `slider.tick(CHECKED)`'s colour up to the value;
+  where `slider.disabled_opacity` is below 1 a disabled slider fades over the
+  window's colour or `backdrop`'s.
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).
 - `part_box` — any content on a part's box (`popover.panel`,
@@ -664,7 +674,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   drawn side meets a rounded corner, and an opacity other than 1, return
   `Unmapped` from `part_box`.
 - **Focus & interaction:** iced's own `Button` and sliders do not take keyboard
-  focus, so the theme's focused line and ring reach only `widgets::Button`;
+  focus, and iced's sliders have no disabled state and draw no tick marks, so
+  the theme's focused line and ring reach only `widgets::Button`, and the
+  slider's focus, its disabled look and its marks only `widgets::Slider`;
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
   `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
   never stop, so the theme's `caret` reaches only `widgets::TextField` and
