@@ -45,7 +45,7 @@ impl Blend for Color {
         }
         let channel = |from: f32, to_channel: f32| {
             let mixed = (from * self.a).blend(&(to_channel * to.a), t);
-            (mixed.clamp(0.0, 1.0) / alpha).clamp(0.0, 1.0)
+            (mixed / alpha).clamp(0.0, 1.0)
         };
         Color {
             r: channel(self.r, to.r),
@@ -640,6 +640,17 @@ mod tests {
             assert!((look.a - at as f32 / 100.0).abs() < 1e-4, "{look:?}");
         }
         assert_eq!(fade.look(start), Color::TRANSPARENT);
+    }
+
+    /// A spring's overshoot past the colour it goes to does not darken it:
+    /// from transparent to opaque white at t = 1.1 the colour stays white.
+    #[test]
+    fn an_overshoot_does_not_darken() {
+        let white = Color::WHITE;
+        let over = Color::TRANSPARENT.blend(&white, 1.1);
+        for channel in [over.r, over.g, over.b, over.a] {
+            assert!((channel - 1.0).abs() < 1e-6, "{over:?}");
+        }
     }
 
     /// A theme resolved with `AnimationDurationFactor` 0 is
