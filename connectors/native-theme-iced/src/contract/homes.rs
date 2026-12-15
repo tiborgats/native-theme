@@ -65,186 +65,9 @@ const SWITCH_LABEL: &str = "the showcase colours the switch's label, the text it
      iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own \
      `text_color`, src/styles.rs, `toggler_from`)";
 
-/// Why no row reads a flat button's own label at rest, its own hovered,
-/// pressed, checked or focused looks or its icon's colour.
-const FLAT_BUTTON: &str = "no `styles` function draws a flat button; the iced \
-     showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label \
-     and outline and a checked one's fill, label and outline and its \
-     `icon_colour` loads an icon in the colour the theme states for it, each outside the \
-     connector; iced's button takes no keyboard focus";
-
-/// Why no row reads a toolbar button's icon colour.
-const TOOL_ICON: &str = "iced's button draws its content in one `text_color` and passes it no \
-     status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over \
-     its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar \
-     button's icon (the crate's README, Limits); an application loads the icon in a colour \
-     (`icons::to_svg_handle`)";
-
 /// The colour homes no row reads, or no patch states, that [`LEAF_HOMES`]
 /// does not name.
 const UNREAD_HOMES: &[UnreadHome] = &[
-    UnreadHome {
-        home: "button.body(CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER|CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED|CHECKED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
-        kind: "no receiver",
-        why: "an iced button takes no keyboard focus: it implements no `operate` for \
-             `Focusable`, and its status has no focused variant \
-             (`iced_widget-0.14.2/src/button.rs:257-273`, `:471-498`)",
-    },
-    UnreadHome {
-        home: "button.label(NONE; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(CHECKED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED; variant=Flat).stroke.color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(HOVER; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(PRESSED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(HOVER|CHECKED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.body(PRESSED|CHECKED; variant=Flat).fill",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(HOVER|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.label(PRESSED|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(HOVER; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(HOVER|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(NONE; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(PRESSED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "button.icon(PRESSED|CHECKED; variant=Flat).color",
-        kind: "no widget",
-        why: FLAT_BUTTON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(CHECKED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(DISABLED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(HOVER).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(HOVER|CHECKED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(NONE).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(PRESSED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
-    UnreadHome {
-        home: "toolbar.button_icon(PRESSED|CHECKED).color",
-        kind: "no receiver",
-        why: TOOL_ICON,
-    },
     UnreadHome {
         home: "menu.shortcut(NONE).color",
         kind: "no receiver",
@@ -338,15 +161,6 @@ const WINDOW_DECORATIONS: &str = "iced's window takes `decorations: bool` -- whe
 /// The colour homes no row reads that the 0.7.2 tables named by a leaf the
 /// home holds.
 const LEAF_HOMES: &[LeafHome] = &[
-    LeafHome {
-        home: "button.body(FOCUS_VISIBLE).stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "button.focus_border_color",
-        kind: "no receiver",
-        why: "an iced button takes no keyboard focus: it implements no `operate` for `Focusable`, \
-             and its status has no focused variant (`iced_widget-0.14.2/src/button.rs:257-273`, \
-             `:471-498`)",
-    },
     LeafHome {
         home: "colors.selection.foreground",
         table: "UNREAD_COLOURS",
@@ -1279,6 +1093,48 @@ impl Reading {
             "crate::radio (dot)",
             crate::radio_look(r).map(|look| look.dot.map(|(_, color)| color)),
         );
+        // What the button draws outside its style function, by kind,
+        // unchecked and checked, at rest, hovered, pressed and disabled: the
+        // focused line, the icon's colour, the shadow.
+        for kind in crate::widgets::BUTTON_KINDS {
+            let look = crate::widgets::button_look(r, kind);
+            x.accessor(
+                &format!("crate::widgets::Button ({kind:?}, ring)"),
+                look.as_ref().map(|look| look.rings),
+            );
+            for checked in [false, true] {
+                for (status, name) in ["rest", "hovered", "pressed", "disabled"]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let state = look.as_ref().map(|look| {
+                        look.states
+                            .get(usize::from(checked))
+                            .and_then(|states| states.get(status))
+                            .cloned()
+                    });
+                    let row = |what: &str| {
+                        format!(
+                            "crate::widgets::Button ({kind:?}, checked {checked}, {name}, {what})"
+                        )
+                    };
+                    x.accessor(
+                        &row("focused line"),
+                        state.as_ref().map(|s| s.as_ref().map(|s| s.focus_line)),
+                    );
+                    x.accessor(
+                        &row("icon"),
+                        state.as_ref().map(|s| s.as_ref().map(|s| s.icon_color)),
+                    );
+                    x.accessor(
+                        &row("shadow"),
+                        state
+                            .as_ref()
+                            .map(|s| s.as_ref().map(|s| s.shadows.clone())),
+                    );
+                }
+            }
+        }
         // What the text field and the text area paint over iced's: the
         // caret, the selected text, and the selection while the window is
         // in the background.
@@ -1374,6 +1230,13 @@ impl Reading {
             "styles::toolbar_button",
             flagged(|checked| styles::toolbar_button(r, checked)),
             TOOLBAR_BUTTON_STATUSES,
+            button_texts,
+        );
+        x.style(
+            s,
+            "styles::button_flat",
+            flagged(|checked| styles::button_flat(r, checked)),
+            BUTTON_TOGGLE_STATUSES,
             button_texts,
         );
         x.style(

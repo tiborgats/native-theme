@@ -41,6 +41,10 @@ pub(crate) struct Window<'a> {
 pub(crate) struct Handled {
     pub(crate) layout_invalid: bool,
     pub(crate) input_method: InputMethodShown,
+    /// How many messages the widget published.
+    pub(crate) published: usize,
+    /// Whether the widget captured the event.
+    pub(crate) captured: bool,
 }
 
 /// Whether the shell asked for the input method.
@@ -90,6 +94,30 @@ impl<'a> Window<'a> {
         self.operate(&mut focusable::focus(widget::Id::new(id)));
     }
 
+    /// `operation`, and each operation its `finish` chains to, as iced's
+    /// runtime runs one (iced_test 0.14.0 `src/emulator.rs`): `focus_next`
+    /// first counts the focusable widgets, then moves the focus.
+    pub(crate) fn operate_chained(&mut self, operation: impl Operation + 'static) {
+        let mut current: Box<dyn Operation> = Box::new(operation);
+        loop {
+            self.operate(current.as_mut());
+            let widget::operation::Outcome::Chain(next) = current.finish() else {
+                break;
+            };
+            current = next;
+        }
+    }
+
+    /// The id of the focused widget, where one with an id is focused.
+    pub(crate) fn focused(&mut self) -> Option<widget::Id> {
+        let mut find = focusable::find_focused();
+        self.operate(&mut widget::operation::black_box(&mut find));
+        match widget::operation::Operation::finish(&find) {
+            widget::operation::Outcome::Some(id) => Some(id),
+            _ => None,
+        }
+    }
+
     pub(crate) fn event(&mut self, event: Event, cursor: mouse::Cursor) -> Handled {
         let mut messages = Vec::new();
         let mut shell = Shell::new(&mut messages);
@@ -103,13 +131,18 @@ impl<'a> Window<'a> {
             &mut shell,
             &Rectangle::with_size(self.size),
         );
+        let layout_invalid = shell.is_layout_invalid();
+        let input_method = if shell.input_method().is_enabled() {
+            InputMethodShown::Enabled
+        } else {
+            InputMethodShown::Disabled
+        };
+        let captured = shell.is_event_captured();
         Handled {
-            layout_invalid: shell.is_layout_invalid(),
-            input_method: if shell.input_method().is_enabled() {
-                InputMethodShown::Enabled
-            } else {
-                InputMethodShown::Disabled
-            },
+            layout_invalid,
+            input_method,
+            published: messages.len(),
+            captured,
         }
     }
 

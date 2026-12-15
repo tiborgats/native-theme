@@ -1,0 +1,1084 @@
+//! [`Button`]: a push button in the theme's look that takes the keyboard
+//! focus, draws the theme's shadow under it and its icon in each state's
+//! colour; [`text_icon`], an icon in the text colour round it.
+
+use std::cell::Cell;
+use std::rc::Rc;
+use std::sync::Arc;
+
+use iced_core::layout::{self, Layout};
+use iced_core::renderer;
+use iced_core::svg::{self, Svg};
+use iced_core::widget::operation::Focusable as _;
+use iced_core::widget::{self, Operation, Tree, tree};
+use iced_core::{
+    Clipboard, Color, Element, Event, Length, Padding, Rectangle, Shell, Size, Theme, Vector,
+    Widget, keyboard, mouse, overlay, touch, window,
+};
+use iced_widget::button::{Status, Style};
+use native_theme::{
+    ButtonQuery, IconStated, IconStyle, PartStated, PartStyle, ResolvedTheme, ShadowLayer,
+    StyleQuery, WidgetState,
+};
+
+use super::text_field::{state_mut, state_of};
+use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::mapping::borders::{line_or_none, stroke_width};
+use crate::paint::{Look, paint_part, shadows_of};
+use crate::toolkit::styles::{Line, painted};
+use crate::{Mapped, RingHomes, part_ring_look, to_color};
+
+/// A style function of iced's button.
+type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
+
+/// What a [`Button`] is: which of the crate's style functions draws it and
+/// which part of the theme it reads beside them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ButtonKind {
+    /// The plain push button: [`crate::styles::button`], checked
+    /// [`crate::styles::button_toggle`]; `button.body`.
+    Plain,
+    /// [`crate::styles::button_primary`]; `button.body(variant=Primary)`.
+    Primary,
+    /// The dialog's default button, [`crate::styles::button_default`];
+    /// `button.body(DEFAULT)`.
+    Default,
+    /// [`crate::styles::button_flat`]; `button.body(variant=Flat)`.
+    Flat,
+    /// [`crate::styles::button_danger`];
+    /// `button.body(variant=Destructive)`.
+    Danger,
+    /// [`crate::styles::button_success`]; `button.body`.
+    Success,
+    /// [`crate::styles::button_warning`]; `button.body`.
+    Warning,
+    /// [`crate::styles::button_link`]; `button.body(variant=Link)`.
+    Link,
+    /// A toolbar's button, [`crate::styles::toolbar_button`];
+    /// `toolbar.button`.
+    Toolbar,
+}
+
+/// Every kind, for the tests and the contract's walk.
+#[cfg(test)]
+pub(crate) const KINDS: [ButtonKind; 9] = [
+    ButtonKind::Plain,
+    ButtonKind::Primary,
+    ButtonKind::Default,
+    ButtonKind::Flat,
+    ButtonKind::Danger,
+    ButtonKind::Success,
+    ButtonKind::Warning,
+    ButtonKind::Link,
+    ButtonKind::Toolbar,
+];
+
+/// The status iced's button is drawn in, as an index into a look's states.
+fn status_index(status: Status) -> usize {
+    match status {
+        Status::Active => 0,
+        Status::Hovered => 1,
+        Status::Pressed => 2,
+        Status::Disabled => 3,
+    }
+}
+
+/// The part of the theme a kind reads.
+#[derive(Clone, Copy)]
+enum Source {
+    /// `button.body` and `button.icon` at the query, with the flags every
+    /// state adds (`DEFAULT` for the default button).
+    Button(ButtonQuery, WidgetState),
+    /// `toolbar.button` and `toolbar.button_icon`.
+    Toolbar,
+}
+
+/// The homes of what a kind's look reads.
+struct Homes {
+    shadows: &'static str,
+    focus_color: &'static str,
+    focus_width: &'static str,
+}
+
+impl ButtonKind {
+    fn source(self) -> Source {
+        match self {
+            Self::Plain | Self::Success | Self::Warning => {
+                Source::Button(ButtonQuery::default(), WidgetState::NONE)
+            }
+            Self::Primary => Source::Button(ButtonQuery::primary(), WidgetState::NONE),
+            Self::Default => Source::Button(ButtonQuery::default(), WidgetState::DEFAULT),
+            Self::Flat => Source::Button(ButtonQuery::flat(), WidgetState::NONE),
+            Self::Danger => Source::Button(ButtonQuery::destructive(), WidgetState::NONE),
+            Self::Link => Source::Button(ButtonQuery::link(), WidgetState::NONE),
+            Self::Toolbar => Source::Toolbar,
+        }
+    }
+
+    fn homes(self) -> Homes {
+        let (shadows, focus_color, focus_width) = match self {
+            Self::Plain | Self::Success | Self::Warning => (
+                "button.body(NONE).shadows",
+                "button.body(FOCUS_VISIBLE).stroke.color",
+                "button.body(FOCUS_VISIBLE).stroke.width",
+            ),
+            Self::Primary => (
+                "button.body(NONE; variant=Primary).shadows",
+                "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color",
+                "button.body(FOCUS_VISIBLE; variant=Primary).stroke.width",
+            ),
+            Self::Default => (
+                "button.body(DEFAULT).shadows",
+                "button.body(FOCUS_VISIBLE|DEFAULT).stroke.color",
+                "button.body(FOCUS_VISIBLE|DEFAULT).stroke.width",
+            ),
+            Self::Flat => (
+                "button.body(NONE; variant=Flat).shadows",
+                "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color",
+                "button.body(FOCUS_VISIBLE; variant=Flat).stroke.width",
+            ),
+            Self::Danger => (
+                "button.body(NONE; variant=Destructive).shadows",
+                "button.body(FOCUS_VISIBLE; variant=Destructive).stroke.color",
+                "button.body(FOCUS_VISIBLE; variant=Destructive).stroke.width",
+            ),
+            Self::Link => (
+                "button.body(NONE; variant=Link).shadows",
+                "button.body(FOCUS_VISIBLE; variant=Link).stroke.color",
+                "button.body(FOCUS_VISIBLE; variant=Link).stroke.width",
+            ),
+            Self::Toolbar => (
+                "toolbar.button(NONE).shadows",
+                "toolbar.button(FOCUS_VISIBLE).stroke.color",
+                "toolbar.button(FOCUS_VISIBLE).stroke.width",
+            ),
+        };
+        Homes {
+            shadows,
+            focus_color,
+            focus_width,
+        }
+    }
+
+    /// Whether `checked` gives the kind a look of its own: its style
+    /// function takes it.
+    fn draws_checked(self) -> bool {
+        matches!(self, Self::Plain | Self::Flat | Self::Toolbar)
+    }
+}
+
+impl Source {
+    /// The body at `state`, asking `asked` (`NONE`: the query's default).
+    fn body(self, r: &ResolvedTheme, state: WidgetState, asked: WidgetState) -> PartStyle {
+        match self {
+            Self::Button(query, extra) => r.button.body(query.state(state | extra).asking(asked)),
+            Self::Toolbar => r.toolbar.button(StyleQuery::new(state).asking(asked)),
+        }
+    }
+
+    fn icon(self, r: &ResolvedTheme, state: WidgetState) -> IconStyle {
+        match self {
+            Self::Button(query, extra) => r.button.icon(query.state(state | extra)),
+            Self::Toolbar => r.toolbar.button_icon(state),
+        }
+    }
+}
+
+/// What a [`Button`] draws in one status outside its style function.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StateLook {
+    /// The body's shadows, front to back; none where the theme states none.
+    pub(crate) shadows: Arc<[ShadowLayer]>,
+    /// The body's line while it holds a focus that followed a key, its
+    /// stroke and width, where a rule states it for `FOCUSED`.
+    pub(crate) focus_line: Option<(Line, f32)>,
+    /// The icon's colour, where the theme states one; else the label's.
+    pub(crate) icon_color: Option<Color>,
+    /// The icon's opacity, where the theme states one; else iced's own.
+    pub(crate) icon_opacity: Option<f32>,
+}
+
+/// What a [`Button`] of a kind draws outside its style function, read once
+/// from the theme ([`button_look`]).
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ButtonLook {
+    /// Unchecked and checked, each at rest, hovered, pressed and disabled
+    /// ([`status_index`]).
+    pub(crate) states: [[StateLook; 4]; 2],
+    /// The icon's size, where the theme states one.
+    pub(crate) icon_size: Option<f32>,
+    /// The focus ring for a focus that followed no key and for one that
+    /// followed a key.
+    pub(crate) rings: (Option<RingLook>, Option<RingLook>),
+    /// Whether the button is a Tab stop and takes the focus at a press.
+    pub(crate) takes_focus: bool,
+}
+
+impl ButtonLook {
+    /// The look of a button that draws nothing beyond its style function
+    /// and takes no focus.
+    fn bare() -> Self {
+        let state = StateLook {
+            shadows: Arc::from([]),
+            focus_line: None,
+            icon_color: None,
+            icon_opacity: None,
+        };
+        Self {
+            states: std::array::from_fn(|_| std::array::from_fn(|_| state.clone())),
+            icon_size: None,
+            rings: (None, None),
+            takes_focus: false,
+        }
+    }
+
+    fn state(&self, checked: bool, status: Status) -> Option<&StateLook> {
+        self.states
+            .get(usize::from(checked))
+            .and_then(|states| states.get(status_index(status)))
+    }
+}
+
+/// The [`ButtonLook`] of a `kind` button of `r`: in each status, unchecked
+/// and checked (`CHECKED` added for every kind), the body's shadows, the
+/// body's stroke for `FOCUS_VISIBLE` where a rule states it for `FOCUSED`
+/// (`StyleQuery::asking`), the icon's colour and opacity where stated; the
+/// icon's size at rest where stated; the focus ring of the body at
+/// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); and whether it
+/// takes the focus, which a toolbar's button does not where
+/// `toolbar.button_takes_focus` is `Some(false)`.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] where the theme states a shadow the painter cannot
+/// draw, a focused stroke or a focus ring in a form iced cannot draw.
+pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonLook> {
+    let source = kind.source();
+    let homes = kind.homes();
+    let state = |flags: WidgetState| -> Mapped<StateLook> {
+        let body = source.body(r, flags, WidgetState::NONE);
+        let focused = source.body(r, flags | WidgetState::FOCUS_VISIBLE, WidgetState::FOCUSED);
+        let focus_line = if focused.from_state.contains(PartStated::STROKE) {
+            Some((
+                line_or_none(&focused, homes.focus_color)?,
+                stroke_width(&focused, homes.focus_width)?,
+            ))
+        } else {
+            None
+        };
+        let icon = source.icon(r, flags);
+        Ok(StateLook {
+            shadows: shadows_of(&body, homes.shadows)?,
+            focus_line,
+            icon_color: icon
+                .stated
+                .contains(IconStated::COLOR)
+                .then(|| to_color(icon.color)),
+            icon_opacity: icon
+                .stated
+                .contains(IconStated::OPACITY)
+                .then_some(icon.opacity),
+        })
+    };
+    let read = |flag: WidgetState| -> Mapped<[StateLook; 4]> {
+        Ok([
+            state(flag)?,
+            state(WidgetState::HOVER | flag)?,
+            state(WidgetState::PRESSED | flag)?,
+            state(WidgetState::DISABLED | flag)?,
+        ])
+    };
+    let rest = source.icon(r, WidgetState::NONE);
+    let ring_homes = match source {
+        Source::Button(..) => RingHomes::BUTTON,
+        Source::Toolbar => RingHomes::TOOLBAR_BUTTON,
+    };
+    let ring = |flags: WidgetState| {
+        part_ring_look(
+            r,
+            &source.body(r, flags, WidgetState::NONE),
+            ring_homes,
+            0.0,
+        )
+    };
+    Ok(ButtonLook {
+        states: [read(WidgetState::NONE)?, read(WidgetState::CHECKED)?],
+        icon_size: rest.stated.contains(IconStated::SIZE).then_some(rest.size),
+        rings: (
+            ring(WidgetState::FOCUSED)?,
+            ring(WidgetState::FOCUS_VISIBLE)?,
+        ),
+        takes_focus: !(kind == ButtonKind::Toolbar && r.toolbar.button_takes_focus == Some(false)),
+    })
+}
+
+/// An icon on a [`Button`], in one of two kinds a handle does not tell:
+/// drawn in one colour, or in its own colours.
+#[derive(Clone, Debug)]
+pub struct Icon {
+    handle: svg::Handle,
+    own_colors: bool,
+}
+
+impl Icon {
+    /// An icon of one colour, drawn in the state's: `button.icon(state)`'s
+    /// colour (`toolbar.button_icon(state)`'s on a toolbar's button) where
+    /// the theme states one, else the label's in that state, at the state's
+    /// opacity. iced's `Svg::color` paints every visible pixel in it.
+    #[must_use]
+    pub fn in_text_color(handle: svg::Handle) -> Self {
+        Self {
+            handle,
+            own_colors: false,
+        }
+    }
+
+    /// An icon that keeps its own colours, at the state's opacity alone.
+    #[must_use]
+    pub fn in_own_colors(handle: svg::Handle) -> Self {
+        Self {
+            handle,
+            own_colors: true,
+        }
+    }
+}
+
+/// What an icon is painted in: a colour for every visible pixel, none to
+/// keep its own, and an opacity, iced's own where none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct IconPaint {
+    color: Option<Color>,
+    opacity: Option<f32>,
+}
+
+impl IconPaint {
+    /// The paint as the renderers take it: both drop `Svg::color`'s alpha
+    /// (iced_wgpu 0.14.0 `src/image/vector.rs`, iced_tiny_skia 0.14.1
+    /// `src/vector.rs`), so a translucent colour's alpha goes into the
+    /// opacity.
+    fn svg(self, handle: &svg::Handle) -> Svg {
+        let own = Svg::new(handle.clone());
+        let opacity = self.opacity.unwrap_or(own.opacity);
+        match self.color {
+            Some(color) => own
+                .color(Color { a: 1.0, ..color })
+                .opacity(opacity * color.a.clamp(0.0, 1.0)),
+            None => own.opacity(opacity),
+        }
+    }
+}
+
+/// Where an [`IconLeaf`] learns its paint.
+enum Paint {
+    /// From the button that holds it, before it draws its content.
+    Button(Rc<Cell<IconPaint>>),
+    /// The text colour its surroundings hand down.
+    TextColor,
+}
+
+/// An svg laid out `size` square, or at its own size where `None`.
+struct IconLeaf {
+    handle: svg::Handle,
+    size: Option<f32>,
+    paint: Paint,
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for IconLeaf
+where
+    Renderer: svg::Renderer,
+{
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        _tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let size = match self.size {
+            Some(size) => Size::new(size, size),
+            None => {
+                let own = renderer.measure_svg(&self.handle);
+                Size::new(own.width as f32, own.height as f32)
+            }
+        };
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, size))
+    }
+
+    fn draw(
+        &self,
+        _tree: &Tree,
+        renderer: &mut Renderer,
+        _theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+    ) {
+        let paint = match &self.paint {
+            Paint::Button(paint) => paint.get(),
+            Paint::TextColor => IconPaint {
+                color: Some(style.text_color),
+                opacity: None,
+            },
+        };
+        let bounds = layout.bounds();
+        renderer.draw_svg(paint.svg(&self.handle), bounds, bounds);
+    }
+}
+
+/// An svg `size` logical pixels square, drawn in the text colour its
+/// surroundings hand down: on iced's own button, the label's colour in each
+/// status (`renderer::Style::text_color`, iced_widget 0.14.2
+/// `src/button.rs`, `draw`), which iced's own `Svg` does not read. A
+/// translucent colour's alpha is drawn as the icon's opacity, as the
+/// renderers drop `Svg::color`'s alpha.
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// svgs (iced's `svg` feature).
+pub fn text_icon<'a, Message, Renderer>(
+    handle: svg::Handle,
+    size: f32,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Renderer: svg::Renderer + 'a,
+{
+    Element::new(IconLeaf {
+        handle,
+        size: Some(size),
+        paint: Paint::TextColor,
+    })
+}
+
+/// A push button in the theme's look, which takes the keyboard focus.
+///
+/// Its body and label in each status are what its kind's style function
+/// gives ([`ButtonKind`]), drawn by the crate's part painter with the
+/// state's shadows the theme states under the body
+/// (`button.body(state).shadows`), so a Breeze button's shadow goes while
+/// it is pressed, checked or disabled. It reports itself to iced's focus
+/// operations, so `focus_next` and `focus_previous` reach it, takes the
+/// focus at a left press or a touch on it and loses it at one elsewhere;
+/// while it holds a focus that followed a key it draws the body's line for
+/// `FOCUS_VISIBLE` where the theme states one, and the theme's focus ring
+/// (the part's own, else `focus_ring`), which shows for a focus that
+/// followed a click only where the theme's ring is not keyboard-only. Space
+/// and Enter press it once for each press of the key. A button without a
+/// message is disabled: no Tab stop, no focus. A toolbar's button is no Tab
+/// stop where `toolbar.button_takes_focus` is `Some(false)`.
+///
+/// Its icon, before the label `button.icon_text_gap` from it, is drawn in
+/// the state's colour and opacity ([`Icon`]), as large as `button.icon`
+/// (`toolbar.button_icon`) states, else at the handle's own size. Its
+/// padding is [`crate::button_padding`] (a flat or toolbar button's own
+/// part's stated sides, iced's button padding where it states none), and
+/// the content is at least as large as the part's `min_size` leaves inside
+/// it ([`crate::button_content_min_size`]).
+///
+/// Requires the `widgets` feature (on by default) and a renderer that draws
+/// svgs (iced's `svg` feature).
+pub struct Button<'a, Message, Renderer> {
+    kind: ButtonKind,
+    /// The label; none on a button that shows its icon alone.
+    label: Option<Element<'a, Message, Theme, Renderer>>,
+    icon: Option<Icon>,
+    on_press: Option<Message>,
+    /// Enabled apart from the message, the crate's menu titles and rows;
+    /// `None`: enabled where a message is set.
+    enabled: Option<bool>,
+    checked: bool,
+    id: Option<widget::Id>,
+    style: StyleFn<'a>,
+    checked_style: StyleFn<'a>,
+    look: ButtonLook,
+    padding: Padding,
+    /// The part's least size, padding included, on each axis it states one.
+    min: [Option<f32>; 2],
+    gap: f32,
+}
+
+impl<'a, Message, Renderer> Button<'a, Message, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: svg::Renderer + 'a,
+{
+    /// A `kind` button of the theme `r` showing `label`, disabled until
+    /// [`Self::on_press_maybe`] gives it a message.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the kind's style, its
+    /// shadows, its focused line or its focus ring in a form iced cannot
+    /// draw.
+    pub fn new(
+        r: &ResolvedTheme,
+        kind: ButtonKind,
+        label: impl Into<Element<'a, Message, Theme, Renderer>>,
+    ) -> Mapped<Self> {
+        Self::of_kind(r, kind, Some(label.into()), None)
+    }
+
+    /// A `kind` button of the theme `r` showing `icon` alone, as a
+    /// toolbar's buttons do: its label colours reach the icon where the
+    /// theme states no icon colour ([`Icon`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::new`].
+    pub fn icon_only(r: &ResolvedTheme, kind: ButtonKind, icon: Icon) -> Mapped<Self> {
+        Self::of_kind(r, kind, None, Some(icon))
+    }
+
+    fn of_kind(
+        r: &ResolvedTheme,
+        kind: ButtonKind,
+        label: Option<Element<'a, Message, Theme, Renderer>>,
+        icon: Option<Icon>,
+    ) -> Mapped<Self> {
+        fn boxed<'a>(style: Mapped<impl Fn(&Theme, Status) -> Style + 'a>) -> Mapped<StyleFn<'a>> {
+            style.map(|style| Box::new(style) as StyleFn<'a>)
+        }
+        let (style, checked_style) = match kind {
+            ButtonKind::Plain => (
+                boxed(crate::styles::button(r))?,
+                boxed(crate::styles::button_toggle(r, true))?,
+            ),
+            ButtonKind::Flat => (
+                boxed(crate::styles::button_flat(r, false))?,
+                boxed(crate::styles::button_flat(r, true))?,
+            ),
+            ButtonKind::Toolbar => (
+                boxed(crate::styles::toolbar_button(r, false))?,
+                boxed(crate::styles::toolbar_button(r, true))?,
+            ),
+            ButtonKind::Primary => (
+                boxed(crate::styles::button_primary(r))?,
+                boxed(crate::styles::button_primary(r))?,
+            ),
+            ButtonKind::Default => (
+                boxed(crate::styles::button_default(r))?,
+                boxed(crate::styles::button_default(r))?,
+            ),
+            ButtonKind::Danger => (
+                boxed(crate::styles::button_danger(r))?,
+                boxed(crate::styles::button_danger(r))?,
+            ),
+            ButtonKind::Success => (
+                boxed(crate::styles::button_success(r))?,
+                boxed(crate::styles::button_success(r))?,
+            ),
+            ButtonKind::Warning => (
+                boxed(crate::styles::button_warning(r))?,
+                boxed(crate::styles::button_warning(r))?,
+            ),
+            ButtonKind::Link => (
+                boxed(crate::styles::button_link(r))?,
+                boxed(crate::styles::button_link(r))?,
+            ),
+        };
+        let rest = kind.source().body(r, WidgetState::NONE, WidgetState::NONE);
+        let padding = match kind {
+            ButtonKind::Flat | ButtonKind::Toolbar => {
+                crate::padding_with(&rest, 0.0, iced_widget::button::DEFAULT_PADDING)
+            }
+            _ => crate::button_padding(r)?,
+        };
+        let min = rest.min_size;
+        Ok(Self {
+            kind,
+            label,
+            icon,
+            on_press: None,
+            enabled: None,
+            checked: false,
+            id: None,
+            style,
+            checked_style,
+            look: button_look(r, kind)?,
+            padding,
+            min,
+            gap: r.button.icon_text_gap,
+        })
+    }
+
+    /// A button drawn by `style` alone, `padding` round `label`, that takes
+    /// no focus and looks enabled where `enabled`, with a message or
+    /// without: a menu's title or row, none of which takes the focus.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn of_style(
+        style: impl Fn(&Theme, Status) -> Style + Clone + 'a,
+        padding: Padding,
+        label: impl Into<Element<'a, Message, Theme, Renderer>>,
+        enabled: bool,
+    ) -> Self {
+        Self {
+            kind: ButtonKind::Plain,
+            label: Some(label.into()),
+            icon: None,
+            on_press: None,
+            enabled: Some(enabled),
+            checked: false,
+            id: None,
+            style: Box::new(style.clone()),
+            checked_style: Box::new(style),
+            look: ButtonLook::bare(),
+            padding,
+            min: [None, None],
+            gap: 0.0,
+        }
+    }
+
+    /// The icon before the label.
+    #[must_use]
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// The message a press sends; `None` disables the button.
+    #[must_use]
+    pub fn on_press_maybe(mut self, message: Option<Message>) -> Self {
+        self.on_press = message;
+        self
+    }
+
+    /// Whether the button is on, a toggle's state. `Plain`, `Flat` and
+    /// `Toolbar` have a look of their own for it, whose style functions
+    /// take it; another kind keeps its fill, line and label, and its part
+    /// is still asked with `CHECKED` for the shadow, the focused line and
+    /// the icon.
+    #[must_use]
+    pub fn checked(mut self, on: bool) -> Self {
+        self.checked = on;
+        self
+    }
+
+    /// The button's id, by which iced's focus operations find it.
+    #[must_use]
+    pub fn id(mut self, id: impl Into<widget::Id>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    /// The padding round the content, in place of the kind's, as iced's
+    /// `Button::padding`; the button stays at least the part's least size.
+    #[must_use]
+    pub fn padding(mut self, padding: impl Into<Padding>) -> Self {
+        self.padding = padding.into();
+        self
+    }
+}
+
+/// `content` at least as large as the least size `min` leaves inside
+/// `padding` on each axis the theme states one, centred:
+/// [`crate::at_least`] on the stated axes alone, the content the first
+/// child at each level, so that the first child's first child is it.
+fn floored<'a, Message, Renderer>(
+    content: Element<'a, Message, Theme, Renderer>,
+    [width, height]: [Option<f32>; 2],
+    padding: Padding,
+) -> Element<'a, Message, Theme, Renderer>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    let width = width.map(|w| (w - padding.left - padding.right).max(0.0));
+    let height = height.map(|h| (h - padding.top - padding.bottom).max(0.0));
+    let content = match height {
+        Some(height) => iced_widget::Row::new()
+            .push(content)
+            .push(iced_widget::Space::new().height(height))
+            .align_y(iced_core::alignment::Vertical::Center)
+            .into(),
+        None => content,
+    };
+    match width {
+        Some(width) => iced_widget::Column::new()
+            .push(content)
+            .push(iced_widget::Space::new().width(width))
+            .align_x(iced_core::alignment::Horizontal::Center)
+            .into(),
+        None => content,
+    }
+}
+
+/// The widget a [`Button`] becomes: its settings, and its content, the
+/// icon and the label, laid out at least the least content size.
+struct ButtonWidget<'a, Message, Renderer> {
+    content: Element<'a, Message, Theme, Renderer>,
+    on_press: Option<Message>,
+    enabled: bool,
+    checked: bool,
+    id: Option<widget::Id>,
+    style: StyleFn<'a>,
+    look: ButtonLook,
+    padding: Padding,
+    /// The icon's paint, which the button sets before its content draws.
+    icon: Rc<Cell<IconPaint>>,
+    own_colors: bool,
+}
+
+/// The button's own state: pressed, its focus, and the status at the last
+/// redraw request, which iced's button keeps on the widget.
+struct State {
+    pressed: bool,
+    focus: Focus,
+    status: Option<Status>,
+}
+
+impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
+    /// Whether the button is a Tab stop and takes the focus: enabled and
+    /// of a kind that does.
+    fn focusable(&self) -> bool {
+        self.enabled && self.look.takes_focus
+    }
+
+    fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
+        if !self.enabled {
+            Status::Disabled
+        } else if cursor.is_over(bounds) {
+            if state.pressed {
+                Status::Pressed
+            } else {
+                Status::Hovered
+            }
+        } else {
+            Status::Active
+        }
+    }
+}
+
+impl<Message, Renderer> Widget<Message, Theme, Renderer> for ButtonWidget<'_, Message, Renderer>
+where
+    Message: Clone,
+    Renderer: svg::Renderer,
+{
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<State>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(State {
+            pressed: false,
+            focus: Focus {
+                field: false,
+                window: true,
+                key_last: false,
+                by_key: false,
+            },
+            status: None,
+        })
+    }
+
+    fn children(&self) -> Vec<Tree> {
+        vec![Tree::new(&self.content)]
+    }
+
+    fn diff(&self, tree: &mut Tree) {
+        tree.diff_children(std::slice::from_ref(&self.content));
+    }
+
+    fn size(&self) -> Size<Length> {
+        Size::new(Length::Shrink, Length::Shrink)
+    }
+
+    fn layout(
+        &mut self,
+        tree: &mut Tree,
+        renderer: &Renderer,
+        limits: &layout::Limits,
+    ) -> layout::Node {
+        let Some(child) = tree.children.first_mut() else {
+            return layout::Node::new(Size::ZERO);
+        };
+        layout::padded(
+            limits,
+            Length::Shrink,
+            Length::Shrink,
+            self.padding,
+            |limits| self.content.as_widget_mut().layout(child, renderer, limits),
+        )
+    }
+
+    fn operate(
+        &mut self,
+        tree: &mut Tree,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn Operation,
+    ) {
+        let bounds = layout.bounds();
+        if self.focusable()
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            operation.focusable(self.id.as_ref(), bounds, &mut state.focus);
+        }
+        operation.container(self.id.as_ref(), bounds);
+        let (Some(child), Some(content)) = (tree.children.first_mut(), layout.children().next())
+        else {
+            return;
+        };
+        operation.traverse(&mut |operation| {
+            self.content
+                .as_widget_mut()
+                .operate(child, content, renderer, operation);
+        });
+    }
+
+    fn update(
+        &mut self,
+        tree: &mut Tree,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        let bounds = layout.bounds();
+        let focusable = self.focusable();
+        let before = match state_mut::<State>(tree) {
+            Some(state) => {
+                let before = state.focus;
+                if let Some(key) = key_or_pointer(event) {
+                    state.focus.key_last = key;
+                }
+                match event {
+                    Event::Window(window::Event::Focused) => state.focus.window = true,
+                    Event::Window(window::Event::Unfocused) => state.focus.window = false,
+                    _ => {}
+                }
+                if !focusable {
+                    state.focus.unfocus();
+                    state.pressed &= self.enabled;
+                }
+                before
+            }
+            None => return,
+        };
+        if let (Some(child), Some(content)) = (tree.children.first_mut(), layout.children().next())
+        {
+            self.content.as_widget_mut().update(
+                child, event, content, cursor, renderer, clipboard, shell, viewport,
+            );
+        }
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
+        if !shell.is_event_captured() {
+            match event {
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                    if cursor.is_over(bounds) {
+                        if focusable {
+                            state.focus.focus();
+                        }
+                        if self.enabled && self.on_press.is_some() {
+                            state.pressed = true;
+                            shell.capture_event();
+                        }
+                    } else {
+                        state.focus.unfocus();
+                    }
+                }
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. }) => {
+                    if state.pressed {
+                        state.pressed = false;
+                        if cursor.is_over(bounds)
+                            && let Some(message) = &self.on_press
+                        {
+                            shell.publish(message.clone());
+                        }
+                        shell.capture_event();
+                    }
+                }
+                Event::Touch(touch::Event::FingerLost { .. }) => state.pressed = false,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key:
+                        keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
+                    repeat,
+                    ..
+                }) if focusable && state.focus.field => {
+                    if !repeat && let Some(message) = &self.on_press {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                }
+                _ => {}
+            }
+        }
+        let status = self.status(state, bounds, cursor);
+        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            state.status = Some(status);
+        } else if state.status.is_some_and(|last| last != status) || state.focus != before {
+            shell.request_redraw();
+        }
+    }
+
+    /// The body through the part painter: the style function's fill and
+    /// line in the status, the line for `FOCUS_VISIBLE` while the focus
+    /// followed a key, the state's shadows under it; then the content, its
+    /// text in the style's label colour and the icon in the state's paint;
+    /// then the focus ring over all of it, round the drawn corners.
+    fn draw(
+        &self,
+        tree: &Tree,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        _style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        viewport: &Rectangle,
+    ) {
+        let Some(state) = state_of::<State>(tree) else {
+            return;
+        };
+        let status = state.status.unwrap_or(Status::Disabled);
+        let style = (self.style)(theme, status);
+        let Some(look) = self.look.state(self.checked, status) else {
+            return;
+        };
+        let focus = Focus {
+            field: state.focus.field && self.focusable(),
+            ..state.focus
+        };
+        let mut border = style.border;
+        if focus.field
+            && focus.window
+            && focus.by_key
+            && let Some((line, width)) = look.focus_line
+        {
+            border.color = line.over(painted(style.background));
+            border.width = line.width(width);
+        }
+        let bounds = layout.bounds();
+        paint_part(
+            renderer,
+            bounds,
+            &Look::of_style(style.background, border, Arc::clone(&look.shadows)),
+        );
+        self.icon.set(IconPaint {
+            color: if self.own_colors {
+                None
+            } else {
+                Some(look.icon_color.unwrap_or(style.text_color))
+            },
+            opacity: look.icon_opacity,
+        });
+        if let (Some(child), Some(content)) = (tree.children.first(), layout.children().next()) {
+            self.content.as_widget().draw(
+                child,
+                renderer,
+                theme,
+                &renderer::Style {
+                    text_color: style.text_color,
+                },
+                content,
+                cursor,
+                viewport,
+            );
+        }
+        let radius = style.border.radius.top_left;
+        let rounded = |ring: Option<RingLook>| ring.map(|ring| RingLook { radius, ..ring });
+        if let Some(ring) = focus.shown(rounded(self.look.rings.0), rounded(self.look.rings.1)) {
+            for (quad, background) in [ring.quad(bounds), ring.inner_quad(bounds)]
+                .into_iter()
+                .flatten()
+            {
+                renderer.fill_quad(quad, background);
+            }
+        }
+    }
+
+    fn mouse_interaction(
+        &self,
+        _tree: &Tree,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        _viewport: &Rectangle,
+        _renderer: &Renderer,
+    ) -> mouse::Interaction {
+        if cursor.is_over(layout.bounds()) && self.enabled && self.on_press.is_some() {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+
+    fn overlay<'b>(
+        &'b mut self,
+        tree: &'b mut Tree,
+        layout: Layout<'b>,
+        renderer: &Renderer,
+        viewport: &Rectangle,
+        translation: Vector,
+    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let child = tree.children.first_mut()?;
+        let content = layout.children().next()?;
+        self.content
+            .as_widget_mut()
+            .overlay(child, content, renderer, viewport, translation)
+    }
+}
+
+impl<'a, Message, Renderer> From<Button<'a, Message, Renderer>>
+    for Element<'a, Message, Theme, Renderer>
+where
+    Message: Clone + 'a,
+    Renderer: svg::Renderer + 'a,
+{
+    /// The button's widget: its icon, where set, before the label,
+    /// `button.icon_text_gap` from it and centred on it, the two at least
+    /// the least content size.
+    fn from(button: Button<'a, Message, Renderer>) -> Self {
+        let paint = Rc::new(Cell::new(IconPaint {
+            color: None,
+            opacity: None,
+        }));
+        let own_colors = button.icon.as_ref().is_some_and(|icon| icon.own_colors);
+        let icon = button.icon.map(|icon| {
+            Element::new(IconLeaf {
+                handle: icon.handle,
+                size: button.look.icon_size,
+                paint: Paint::Button(Rc::clone(&paint)),
+            })
+        });
+        let content: Element<'a, Message, Theme, Renderer> = match (icon, button.label) {
+            (Some(icon), Some(label)) => iced_widget::Row::new()
+                .push(icon)
+                .push(label)
+                .spacing(button.gap)
+                .align_y(iced_core::alignment::Vertical::Center)
+                .into(),
+            (Some(icon), None) => icon,
+            (None, Some(label)) => label,
+            (None, None) => iced_widget::Space::new().into(),
+        };
+        let enabled = button.enabled.unwrap_or(button.on_press.is_some());
+        let style = if button.checked && button.kind.draws_checked() {
+            button.checked_style
+        } else {
+            button.style
+        };
+        Element::new(ButtonWidget {
+            content: floored(content, button.min, button.padding),
+            on_press: button.on_press,
+            enabled,
+            checked: button.checked,
+            id: button.id,
+            style,
+            look: button.look,
+            padding: button.padding,
+            icon: paint,
+            own_colors,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -1,0 +1,529 @@
+use iced_core::time::Instant;
+use iced_core::widget::operation::focusable;
+use iced_core::{Point, keyboard::key};
+use native_theme::{
+    ButtonRule, IconPatch, Preset, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
+};
+
+use super::*;
+use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
+
+const SIZE: Size = Size::new(320.0, 120.0);
+const ID: &str = "button";
+
+type Ours = Button<'static, (), iced::Renderer>;
+
+/// `button` in a container padded so that its shadow and ring fall inside
+/// the window.
+fn framed(button: Ours) -> El<'static> {
+    iced_widget::container(Element::from(button))
+        .padding(20.0)
+        .into()
+}
+
+/// A `kind` button of `r` labelled "Label", with a message where
+/// `enabled`.
+fn labelled(r: &ResolvedTheme, kind: ButtonKind, enabled: bool) -> Mapped<Ours> {
+    Ok(Button::new(r, kind, iced_widget::text("Label").size(14.0))?
+        .on_press_maybe(enabled.then_some(()))
+        .id(ID))
+}
+
+/// The button's bounds in the window: the container's child.
+fn bounds(window: &Window<'_>) -> Option<Rectangle> {
+    Layout::new(&window.node)
+        .children()
+        .next()
+        .map(|button| button.bounds())
+}
+
+/// The window brought into `status` and redrawn.
+fn into_status(window: &mut Window<'_>, status: Status) -> Option<Rectangle> {
+    let bounds = bounds(window)?;
+    let over = mouse::Cursor::Available(bounds.center());
+    let cursor = match status {
+        Status::Active | Status::Disabled => mouse::Cursor::Unavailable,
+        Status::Hovered => over,
+        Status::Pressed => {
+            let _ = window.event(
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                over,
+            );
+            over
+        }
+    };
+    let _ = window.event(
+        Event::Window(window::Event::RedrawRequested(Instant::now())),
+        cursor,
+    );
+    Some(bounds)
+}
+
+/// `color` over `under`, by its alpha.
+fn over(under: Color, color: Color) -> Color {
+    let a = color.a;
+    Color {
+        r: color.r * a + under.r * (1.0 - a),
+        g: color.g * a + under.g * (1.0 - a),
+        b: color.b * a + under.b * (1.0 - a),
+        a: 1.0,
+    }
+}
+
+/// Whether `pixel` is `color` within two steps a channel.
+fn near(pixel: Option<[u8; 3]>, color: Color) -> bool {
+    let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round());
+    pixel.is_some_and(|got| {
+        got.iter()
+            .zip(want)
+            .all(|(&got, want)| (f32::from(got) - want).abs() <= 2.0)
+    })
+}
+
+/// How many pixels of `shot` are `color` ([`near`]).
+fn count(window: &Window<'_>, shot: &[u8], color: Color) -> usize {
+    let (w, h) = (SIZE.width as u32, SIZE.height as u32);
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| (x, y)))
+        .filter(|&(x, y)| near(window.pixel(shot, 1.0, x, y), color))
+        .count()
+}
+
+/// For each kind, checked and not, in each status, the body is the kind's
+/// style function's: its fill beside the label and its border at the left
+/// edge, over white; under the body the state's shadow where the look has
+/// one, else nothing.
+#[test]
+fn each_kind_and_state_draws_the_style_functions_look() -> TestResult {
+    let r = kde();
+    let theme = Theme::Light;
+    for kind in KINDS {
+        for checked in [false, true] {
+            for status in [
+                Status::Active,
+                Status::Hovered,
+                Status::Pressed,
+                Status::Disabled,
+            ] {
+                let button = labelled(&r, kind, status != Status::Disabled)?.checked(checked);
+                let style = if checked && kind.draws_checked() {
+                    (button.checked_style)(&theme, status)
+                } else {
+                    (button.style)(&theme, status)
+                };
+                let shadowed = button
+                    .look
+                    .state(checked, status)
+                    .is_some_and(|look| !look.shadows.is_empty());
+                let mut window = Window::new(framed(button), SIZE)?;
+                let b = into_status(&mut window, status).ok_or("no button")?;
+                let shot = window.shot(1.0);
+                let fill = over(Color::WHITE, painted(style.background));
+                let y = b.center_y() as u32;
+                let inner = (b.x + style.border.width.ceil() + 1.0) as u32;
+                let name = format!("{kind:?}, checked {checked}, {status:?}");
+                assert!(
+                    near(window.pixel(&shot, 1.0, inner, y), fill),
+                    "{name}: fill"
+                );
+                if style.border.width >= 1.0 {
+                    assert!(
+                        near(
+                            window.pixel(&shot, 1.0, b.x as u32, y),
+                            over(fill, style.border.color)
+                        ),
+                        "{name}: border"
+                    );
+                }
+                let below = window.pixel(
+                    &shot,
+                    1.0,
+                    b.center_x() as u32,
+                    (b.y + b.height).ceil() as u32,
+                );
+                assert_eq!(!near(below, Color::WHITE), shadowed, "{name}: shadow");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Breeze's button shadow (K7) is drawn at rest and hovered, and goes
+/// while the button is pressed, checked or disabled.
+#[test]
+fn the_shadow_goes_while_pressed_checked_and_disabled() -> TestResult {
+    let r = kde();
+    let look = button_look(&r, ButtonKind::Plain)?;
+    let shadowed = |checked: bool, status| {
+        look.state(checked, status)
+            .is_some_and(|state| !state.shadows.is_empty())
+    };
+    assert!(shadowed(false, Status::Active));
+    assert!(shadowed(false, Status::Hovered));
+    assert!(!shadowed(false, Status::Pressed));
+    assert!(!shadowed(false, Status::Disabled));
+    assert!(!shadowed(true, Status::Active));
+    assert!(!shadowed(true, Status::Hovered));
+    Ok(())
+}
+
+/// A press of Tab, then `focus_next`: the button holds a focus that
+/// followed a key and draws Breeze's ring, 1 px beyond its edge, and, with
+/// the ring taken away, the body's line for `FOCUS_VISIBLE` at its edge.
+#[test]
+fn a_focus_by_key_draws_the_focused_line_and_the_ring() -> TestResult {
+    let r = kde();
+    let tab = || {
+        Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(key::Named::Tab),
+            modified_key: keyboard::Key::Named(key::Named::Tab),
+            physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+            location: keyboard::Location::Standard,
+            modifiers: keyboard::Modifiers::empty(),
+            text: None,
+            repeat: false,
+        })
+    };
+    let button = labelled(&r, ButtonKind::Plain, true)?;
+    let ring = button.look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
+    let mut window = Window::new(framed(button), SIZE)?;
+    let _ = window.event(tab(), mouse::Cursor::Unavailable);
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let b = into_status(&mut window, Status::Active).ok_or("no button")?;
+    let shot = window.shot(1.0);
+    let outside = window.pixel(&shot, 1.0, b.x as u32 - 1, b.center_y() as u32);
+    assert!(near(outside, over(Color::WHITE, ring.color)), "ring");
+
+    let mut button = labelled(&r, ButtonKind::Plain, true)?;
+    let (line, width) = button.look.states[0][0]
+        .focus_line
+        .ok_or("no focused line")?;
+    button.look.rings = (None, None);
+    let theme = Theme::Light;
+    let style = (button.style)(&theme, Status::Active);
+    let mut window = Window::new(framed(button), SIZE)?;
+    let _ = window.event(tab(), mouse::Cursor::Unavailable);
+    window.operate_chained(focusable::focus_next());
+    let b = into_status(&mut window, Status::Active).ok_or("no button")?;
+    let shot = window.shot(1.0);
+    let fill = over(Color::WHITE, painted(style.background));
+    assert!(width >= 1.0);
+    assert!(
+        near(
+            window.pixel(&shot, 1.0, b.x as u32, b.center_y() as u32),
+            over(fill, line.over(painted(style.background)))
+        ),
+        "focused line"
+    );
+    Ok(())
+}
+
+/// A press on the button focuses it, and a press elsewhere takes the focus
+/// away; a focus that followed a press shows no ring where the theme's ring
+/// is keyboard-only, as Breeze's is.
+#[test]
+fn a_press_focuses_and_shows_no_keyboard_only_ring() -> TestResult {
+    let r = kde();
+    let button = labelled(&r, ButtonKind::Plain, true)?;
+    let ring = button
+        .look
+        .rings
+        .0
+        .or(button.look.rings.1)
+        .ok_or("no ring")?;
+    assert!(ring.keyboard_only);
+    let mut window = Window::new(framed(button), SIZE)?;
+    let b = bounds(&window).ok_or("no button")?;
+    let press = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press(), mouse::Cursor::Available(b.center()));
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    let _ = into_status(&mut window, Status::Active);
+    let shot = window.shot(1.0);
+    let outside = window.pixel(&shot, 1.0, b.x as u32 - 1, b.center_y() as u32);
+    assert!(near(outside, Color::WHITE), "no ring");
+    let _ = window.event(press(), mouse::Cursor::Available(Point::new(2.0, 2.0)));
+    assert_eq!(window.focused(), None);
+    Ok(())
+}
+
+const SQUARE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#ff0000"/></svg>"##;
+
+/// `r`'s `kind` button with an empty label and `icon`, a message set.
+fn with_icon(r: &ResolvedTheme, kind: ButtonKind, icon: Icon) -> Mapped<Ours> {
+    Ok(Button::new(r, kind, iced_widget::Space::new())?
+        .icon(icon)
+        .on_press_maybe(Some(()))
+        .id(ID))
+}
+
+/// KDE with the button's icon `size` and, at rest and hovered, `rest` and
+/// `hover`.
+fn icon_theme(size: f32, rest: native_theme::Color, hover: native_theme::Color) -> ResolvedTheme {
+    let patch = ThemePatch::new()
+        .button(ButtonRule::new().icon(IconPatch::new().size(size).color(rest)))
+        .button(
+            ButtonRule::new()
+                .states(WidgetState::HOVER)
+                .icon(IconPatch::new().color(hover)),
+        );
+    native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// An icon of one colour is drawn in the state's stated colour, at the
+/// stated size: hovered in the hover colour, 16 px square.
+#[test]
+fn an_icon_in_text_color_takes_the_states_colour() -> TestResult {
+    let rest = native_theme::Color::new(0.1, 0.6, 0.2, 1.0);
+    let hover = native_theme::Color::new(0.2, 0.1, 0.7, 1.0);
+    let r = icon_theme(16.0, rest, hover);
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    for (status, colour) in [(Status::Active, rest), (Status::Hovered, hover)] {
+        let button = with_icon(&r, ButtonKind::Plain, Icon::in_text_color(handle.clone()))?;
+        let mut window = Window::new(framed(button), SIZE)?;
+        let _ = into_status(&mut window, status);
+        let shot = window.shot(1.0);
+        let drawn = count(&window, &shot, to_color(colour));
+        assert!(
+            (14 * 14..=16 * 16).contains(&drawn),
+            "{status:?}: {drawn} pixels"
+        );
+    }
+    Ok(())
+}
+
+/// Where the theme states no icon colour, as Breeze states none, an icon of
+/// one colour is drawn in the label's colour in that state; where it states
+/// no size (Breeze states the small icon size, taken away here), at its
+/// handle's own size.
+#[test]
+fn an_unstated_icon_takes_the_labels_colour_and_its_own_size() -> TestResult {
+    let r = kde();
+    let icon = r.button.icon(WidgetState::HOVER);
+    assert!(!icon.stated.contains(IconStated::COLOR));
+    assert!(icon.stated.contains(IconStated::SIZE));
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let mut button = with_icon(&r, ButtonKind::Plain, Icon::in_text_color(handle))?;
+    assert_eq!(button.look.icon_size, Some(icon.size));
+    button.look.icon_size = None;
+    let label = (button.style)(&Theme::Light, Status::Hovered).text_color;
+    let mut window = Window::new(framed(button), SIZE)?;
+    let _ = into_status(&mut window, Status::Hovered);
+    let shot = window.shot(1.0);
+    let drawn = count(&window, &shot, over(Color::WHITE, label));
+    assert!((30 * 30..=32 * 32).contains(&drawn), "{drawn} pixels");
+    Ok(())
+}
+
+/// A button showing its icon alone lays no gap beside it: the icon, the
+/// first leaf of the content, sits at the button's centre at the size the
+/// toolbar states for it, and is drawn in the label's colour.
+#[test]
+fn an_icon_only_button_centres_its_icon() -> TestResult {
+    let r = kde();
+    let size = r.toolbar.button_icon(WidgetState::NONE).size;
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let button: Ours = Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?
+        .on_press_maybe(Some(()));
+    assert_eq!(button.look.icon_size, Some(size));
+    let mut window = Window::new(framed(button), SIZE)?;
+    let b = bounds(&window).ok_or("no button")?;
+    let mut leaf = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no button")?;
+    while let Some(child) = leaf.children().next() {
+        leaf = child;
+    }
+    let icon = leaf.bounds();
+    assert_eq!(icon.size(), Size::new(size, size));
+    assert!(
+        (icon.center_x() - b.center_x()).abs() < 0.5,
+        "{icon:?} in {b:?}"
+    );
+    assert!(
+        (icon.center_y() - b.center_y()).abs() < 0.5,
+        "{icon:?} in {b:?}"
+    );
+    let _ = into_status(&mut window, Status::Active);
+    Ok(())
+}
+
+/// An icon in its own colours keeps them, whatever colour the theme states.
+#[test]
+fn an_icon_in_own_colors_keeps_them() -> TestResult {
+    let r = icon_theme(
+        16.0,
+        native_theme::Color::new(0.1, 0.6, 0.2, 1.0),
+        native_theme::Color::new(0.2, 0.1, 0.7, 1.0),
+    );
+    let handle = svg::Handle::from_memory(SQUARE.as_bytes());
+    let button = with_icon(&r, ButtonKind::Plain, Icon::in_own_colors(handle))?;
+    let mut window = Window::new(framed(button), SIZE)?;
+    let _ = into_status(&mut window, Status::Hovered);
+    let shot = window.shot(1.0);
+    let red = Color::from_rgb(1.0, 0.0, 0.0);
+    assert!(count(&window, &shot, red) >= 14 * 14);
+    Ok(())
+}
+
+/// `focus_next` reaches the buttons in order and passes over Breeze's tool
+/// button (`button_takes_focus` false) and a disabled button.
+#[test]
+fn tab_reaches_buttons_in_order_passing_a_tool_button_over() -> TestResult {
+    let r = kde();
+    assert_eq!(r.toolbar.button_takes_focus, Some(false));
+    let button = |kind, id: &'static str, enabled: bool| -> Mapped<El<'static>> {
+        Ok(Button::new(&r, kind, iced_widget::text(id))?
+            .on_press_maybe(enabled.then_some(()))
+            .id(id)
+            .into())
+    };
+    let row = iced_widget::Row::new()
+        .push(button(ButtonKind::Plain, "first", true)?)
+        .push(button(ButtonKind::Toolbar, "tool", true)?)
+        .push(button(ButtonKind::Plain, "off", false)?)
+        .push(button(ButtonKind::Flat, "last", true)?);
+    let mut window = Window::new(row.into(), SIZE)?;
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new("first")));
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new("last")));
+    Ok(())
+}
+
+fn key_press(named: key::Named, repeat: bool) -> Event {
+    Event::Keyboard(keyboard::Event::KeyPressed {
+        key: keyboard::Key::Named(named),
+        modified_key: keyboard::Key::Named(named),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat,
+    })
+}
+
+/// Space and Enter press the focused button once for each press of the
+/// key: a repeat is passed over, and an unfocused button takes neither.
+#[test]
+fn space_and_enter_press_once_for_each_press() -> TestResult {
+    let r = kde();
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+    let none = mouse::Cursor::Unavailable;
+    assert_eq!(
+        window
+            .event(key_press(key::Named::Space, false), none)
+            .published,
+        0
+    );
+    window.focus(ID);
+    assert_eq!(
+        window
+            .event(key_press(key::Named::Space, false), none)
+            .published,
+        1
+    );
+    assert_eq!(
+        window
+            .event(key_press(key::Named::Space, true), none)
+            .published,
+        0
+    );
+    let enter = window.event(key_press(key::Named::Enter, false), none);
+    assert_eq!(enter.published, 1);
+    assert!(enter.captured, "the press is the button's");
+    Ok(())
+}
+
+/// A press dragged off the button before its release sends nothing; one
+/// released on it sends its message.
+#[test]
+fn a_press_dragged_off_does_nothing() -> TestResult {
+    let r = kde();
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+    let b = bounds(&window).ok_or("no button")?;
+    let on = mouse::Cursor::Available(b.center());
+    let off = mouse::Cursor::Available(Point::new(2.0, 2.0));
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = window.event(press.clone(), on);
+    assert_eq!(window.event(release.clone(), off).published, 0);
+    let _ = window.event(press, on);
+    assert_eq!(window.event(release, on).published, 1);
+    Ok(())
+}
+
+/// The crate's menu kind: a title with no message is drawn enabled, one
+/// not enabled disabled, and neither is a Tab stop.
+#[test]
+fn a_title_without_a_message_looks_enabled() -> TestResult {
+    let r = kde();
+    for (enabled, want) in [(true, Status::Active), (false, Status::Disabled)] {
+        let title: Ours = Button::of_style(
+            crate::styles::button(&r)?,
+            Padding::ZERO,
+            iced_widget::text("File"),
+            enabled,
+        )
+        .id(ID);
+        let mut window = Window::new(framed(title), SIZE)?;
+        let _ = into_status(&mut window, Status::Active);
+        let state = state_of::<State>(&window.tree).ok_or("no state")?;
+        assert_eq!(state.status, Some(want));
+        window.operate_chained(focusable::focus_next());
+        assert_eq!(window.focused(), None);
+    }
+    Ok(())
+}
+
+/// A disabled button is no Tab stop, and one disabled while it held the
+/// focus drops it at its next event.
+#[test]
+fn a_disabled_button_holds_no_focus() -> TestResult {
+    let r = kde();
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, false)?), SIZE)?;
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), None);
+
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+    window.focus(ID);
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+    window.element = framed(labelled(&r, ButtonKind::Plain, false)?);
+    window.element.as_widget().diff(&mut window.tree);
+    window.relayout();
+    let _ = window.redraw_at(Instant::now());
+    let state = state_of::<State>(&window.tree).ok_or("no state")?;
+    assert!(!state.focus.field);
+    Ok(())
+}
+
+/// A toolbar's button reads `toolbar.button_icon`, not `button.icon`.
+#[test]
+fn a_tool_buttons_icon_is_the_toolbars() -> TestResult {
+    let colour = native_theme::Color::new(0.7, 0.2, 0.3, 1.0);
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new()
+                .toolbar(ToolbarRule::new().button_icon(IconPatch::new().color(colour).size(22.0))),
+        )
+        .resolve(&ThemeContext::light());
+    let look = button_look(&r, ButtonKind::Toolbar)?;
+    assert_eq!(look.icon_size, Some(22.0));
+    assert_eq!(
+        look.state(false, Status::Active).and_then(|s| s.icon_color),
+        Some(to_color(colour))
+    );
+    let plain = button_look(&r, ButtonKind::Plain)?;
+    assert_eq!(plain.icon_size, Some(r.button.icon(WidgetState::NONE).size));
+    assert_ne!(plain.icon_size, Some(22.0));
+    assert_eq!(
+        plain
+            .state(false, Status::Active)
+            .and_then(|s| s.icon_color),
+        None
+    );
+    Ok(())
+}

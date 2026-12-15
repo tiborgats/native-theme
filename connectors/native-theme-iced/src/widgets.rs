@@ -13,11 +13,15 @@ use native_theme::{ResolvedTheme, WidgetState};
 use crate::{Mapped, fill_of};
 
 mod blink;
+mod button;
 mod text_area;
 mod text_field;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{window_scale, window_scale_changes};
+pub use button::{Button, ButtonKind, Icon, text_icon};
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) use button::{KINDS as BUTTON_KINDS, button_look};
 pub use text_area::TextArea;
 pub use text_field::TextField;
 #[cfg(all(test, feature = "iced_aw"))]

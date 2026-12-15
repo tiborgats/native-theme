@@ -46,6 +46,7 @@ combinations = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze
 [homes."button.body(CHECKED).fill"]
 leaves = ["button.checked_background"]
 moves = [
+  { row = "styles::button_flat.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
   { row = "styles::button_toggle.background", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Active)", "(true, Hovered)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Disabled)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -53,20 +54,55 @@ moves = [
 
 [homes."button.body(CHECKED).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Danger, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Danger, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Danger, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Danger, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Active)", "(true, Disabled)", "(true, Hovered)", "(true, Pressed)"] },
 ]
 
 [homes."button.body(CHECKED; variant=Flat).fill"]
-named = "UNREAD_HOMES"
-entry = "button.body(CHECKED; variant=Flat).fill"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
+]
 
 [homes."button.body(CHECKED; variant=Flat).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(CHECKED; variant=Flat).stroke.color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
+]
 
 [homes."button.body(DEFAULT).fill"]
 leaves = ["button.default_button_background"]
@@ -78,6 +114,14 @@ moves = [
 [homes."button.body(DEFAULT).stroke.color"]
 leaves = ["button.default_button_border_color"]
 moves = [
+  { row = "crate::widgets::Button (Default, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked false, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, rest, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Active"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
@@ -102,6 +146,22 @@ moves = [
 
 [homes."button.body(DISABLED).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Danger, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Danger, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button.border", statuses = ["Disabled"] },
   { row = "styles::button_danger.border", statuses = ["Disabled"] },
   { row = "styles::button_default.border", statuses = ["Disabled"] },
@@ -113,45 +173,133 @@ moves = [
 
 [homes."button.body(DISABLED; variant=Primary).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Primary, checked false, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_primary.border", statuses = ["Disabled"] },
 ]
 
 [homes."button.body(DISABLED|CHECKED).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Danger, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, disabled, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Disabled)"] },
 ]
 
 [homes."button.body(FOCUS_VISIBLE).stroke.color"]
 leaves = ["button.focus_border_color"]
-named = "UNREAD_COLOURS"
-entry = "button.focus_border_color"
-kind = "no receiver"
-why = "an iced button takes no keyboard focus: it implements no `operate` for `Focusable`, and its status has no focused variant (`iced_widget-0.14.2/src/button.rs:257-273`, `:471-498`)"
+moves = [
+  { row = "crate::widgets::Button (Danger, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Danger, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Danger, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Danger, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Danger, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Danger, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Danger, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Danger, checked true, rest, focused line)" },
+  { row = "crate::widgets::Button (Default, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Default, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Default, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Default, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Default, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Default, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Default, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Default, checked true, rest, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, rest, focused line)" },
+  { row = "crate::widgets::Button (Link, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Link, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Link, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Link, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Link, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Link, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Link, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Link, checked true, rest, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Plain, checked true, rest, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, rest, focused line)" },
+  { row = "crate::widgets::Button (Success, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Success, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Success, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Success, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Success, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Success, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Success, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Success, checked true, rest, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Warning, checked true, rest, focused line)" },
+]
 
 [homes."button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, rest, focused line)" },
+]
 
 [homes."button.body(FOCUS_VISIBLE; variant=Primary).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color"
-kind = "no receiver"
-why = "an iced button takes no keyboard focus: it implements no `operate` for `Focusable`, and its status has no focused variant (`iced_widget-0.14.2/src/button.rs:257-273`, `:471-498`)"
+moves = [
+  { row = "crate::widgets::Button (Primary, checked false, disabled, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked false, hovered, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked false, pressed, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked false, rest, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Primary, checked true, rest, focused line)" },
+]
 
 [homes."button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked true, disabled, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)" },
+  { row = "crate::widgets::Button (Flat, checked true, rest, focused line)" },
+]
 
 [homes."button.body(HOVER).fill"]
 leaves = ["button.hover_background"]
 moves = [
   { row = "styles::button.background", statuses = ["Hovered"] },
   { row = "styles::button.border", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.background", statuses = ["(false, Hovered)"] },
+  { row = "styles::button_flat.background", statuses = ["(true, Hovered)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::button_toggle.background", statuses = ["(false, Hovered)"] },
   { row = "styles::button_toggle.background", statuses = ["(true, Hovered)"], except = ["macos-monterey/light", "macos-monterey/dark"] },
   { row = "styles::button_toggle.border", statuses = ["(false, Hovered)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -161,9 +309,26 @@ moves = [
 [homes."button.body(HOVER).stroke.color"]
 leaves = ["button.hover_border_color"]
 moves = [
+  { row = "crate::widgets::Button (Danger, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Danger, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button.border", statuses = ["Hovered"] },
   { row = "styles::button_danger.border", statuses = ["Hovered"] },
   { row = "styles::button_default.border", statuses = ["Hovered"] },
+  { row = "styles::button_flat.border", statuses = ["(false, Hovered)", "(true, Hovered)"] },
   { row = "styles::button_primary.border", statuses = ["Hovered"] },
   { row = "styles::button_success.border", statuses = ["Hovered"] },
   { row = "styles::button_toggle.border", statuses = ["(false, Hovered)", "(true, Hovered)"] },
@@ -171,45 +336,57 @@ moves = [
 ]
 
 [homes."button.body(HOVER; variant=Flat).fill"]
-named = "UNREAD_HOMES"
-entry = "button.body(HOVER; variant=Flat).fill"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.background", statuses = ["(false, Hovered)"] },
+  { row = "styles::button_flat.background", statuses = ["(true, Hovered)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+]
 
 [homes."button.body(HOVER; variant=Flat).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(HOVER; variant=Flat).stroke.color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(false, Hovered)", "(true, Hovered)"] },
+]
 
 [homes."button.body(HOVER; variant=Primary).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Primary, checked false, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Hovered"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_primary.border", statuses = ["Hovered"] },
 ]
 
 [homes."button.body(HOVER|CHECKED).fill"]
 moves = [
+  { row = "styles::button_flat.background", statuses = ["(true, Hovered)"] },
   { row = "styles::button_toggle.background", statuses = ["(true, Hovered)"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Hovered)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."button.body(HOVER|CHECKED).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Danger, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(true, Hovered)"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Hovered)"] },
 ]
 
 [homes."button.body(HOVER|CHECKED; variant=Flat).fill"]
-named = "UNREAD_HOMES"
-entry = "button.body(HOVER|CHECKED; variant=Flat).fill"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.background", statuses = ["(true, Hovered)"] },
+]
 
 [homes."button.body(HOVER|CHECKED; variant=Flat).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(HOVER|CHECKED; variant=Flat).stroke.color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked true, hovered, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(true, Hovered)"] },
+]
 
 [homes."button.body(NONE).fill"]
 leaves = ["button.background_color"]
@@ -221,6 +398,7 @@ moves = [
   { row = "styles::button_default.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.background", statuses = ["Active", "Hovered", "Pressed"] },
   { row = "styles::button_primary.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -262,6 +440,7 @@ moves = [
   { row = "styles::button_default.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.background", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.background", statuses = ["Active", "Hovered", "Pressed"] },
   { row = "styles::button_primary.background", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.border", statuses = ["Active", "Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -287,6 +466,8 @@ moves = [
   { row = "styles::button.background", statuses = ["Pressed"] },
   { row = "styles::button.border", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.background", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.background", statuses = ["(false, Pressed)"] },
+  { row = "styles::button_flat.background", statuses = ["(true, Pressed)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::button_toggle.background", statuses = ["(false, Pressed)"] },
   { row = "styles::button_toggle.background", statuses = ["(true, Pressed)"], except = ["macos-monterey/light", "macos-monterey/dark"] },
   { row = "styles::button_toggle.border", statuses = ["(false, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -295,9 +476,26 @@ moves = [
 [homes."button.body(PRESSED).stroke.color"]
 leaves = ["button.hover_border_color"]
 moves = [
+  { row = "crate::widgets::Button (Danger, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Danger, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button.border", statuses = ["Pressed"] },
   { row = "styles::button_danger.border", statuses = ["Pressed"] },
   { row = "styles::button_default.border", statuses = ["Pressed"] },
+  { row = "styles::button_flat.border", statuses = ["(false, Pressed)", "(true, Pressed)"] },
   { row = "styles::button_primary.border", statuses = ["Pressed"] },
   { row = "styles::button_success.border", statuses = ["Pressed"] },
   { row = "styles::button_toggle.border", statuses = ["(false, Pressed)", "(true, Pressed)"] },
@@ -305,94 +503,105 @@ moves = [
 ]
 
 [homes."button.body(PRESSED; variant=Flat).fill"]
-named = "UNREAD_HOMES"
-entry = "button.body(PRESSED; variant=Flat).fill"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.background", statuses = ["(false, Pressed)"] },
+  { row = "styles::button_flat.background", statuses = ["(true, Pressed)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+]
 
 [homes."button.body(PRESSED; variant=Flat).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(PRESSED; variant=Flat).stroke.color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(false, Pressed)", "(true, Pressed)"] },
+]
 
 [homes."button.body(PRESSED; variant=Primary).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Primary, checked false, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_default.border", statuses = ["Pressed"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_primary.border", statuses = ["Pressed"] },
 ]
 
 [homes."button.body(PRESSED|CHECKED).fill"]
 moves = [
+  { row = "styles::button_flat.background", statuses = ["(true, Pressed)"] },
   { row = "styles::button_toggle.background", statuses = ["(true, Pressed)"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."button.body(PRESSED|CHECKED).stroke.color"]
 moves = [
+  { row = "crate::widgets::Button (Danger, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Default, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Link, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Plain, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Primary, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Success, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::Button (Warning, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(true, Pressed)"] },
   { row = "styles::button_toggle.border", statuses = ["(true, Pressed)"] },
 ]
 
 [homes."button.body(PRESSED|CHECKED; variant=Flat).fill"]
-named = "UNREAD_HOMES"
-entry = "button.body(PRESSED|CHECKED; variant=Flat).fill"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.background", statuses = ["(true, Pressed)"] },
+]
 
 [homes."button.body(PRESSED|CHECKED; variant=Flat).stroke.color"]
-named = "UNREAD_HOMES"
-entry = "button.body(PRESSED|CHECKED; variant=Flat).stroke.color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked true, pressed, focused line)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.border", statuses = ["(true, Pressed)"] },
+]
 
 [homes."button.icon(CHECKED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.icon(CHECKED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked true, disabled, icon)" },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, icon)" },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, icon)" },
+  { row = "crate::widgets::Button (Flat, checked true, rest, icon)" },
+]
 
 [homes."button.icon(HOVER; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.icon(HOVER; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked false, hovered, icon)" },
+  { row = "crate::widgets::Button (Flat, checked true, hovered, icon)" },
+]
 
 [homes."button.icon(HOVER|CHECKED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.icon(HOVER|CHECKED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked true, hovered, icon)" },
+]
 
 [homes."button.icon(NONE; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.icon(NONE; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked false, rest, icon)" },
+]
 
 [homes."button.icon(PRESSED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.icon(PRESSED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked false, pressed, icon)" },
+  { row = "crate::widgets::Button (Flat, checked true, pressed, icon)" },
+]
 
 [homes."button.icon(PRESSED|CHECKED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.icon(PRESSED|CHECKED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "crate::widgets::Button (Flat, checked true, pressed, icon)" },
+]
 
 [homes."button.label(CHECKED).color"]
 leaves = ["button.checked_text_color"]
 moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
   { row = "styles::button_toggle.text_color", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
   { row = "styles::button_toggle.text_color", statuses = ["(true, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."button.label(CHECKED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.label(CHECKED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"] },
+]
 
 [homes."button.label(DEFAULT).color"]
 leaves = ["button.default_button_text_color"]
@@ -406,6 +615,7 @@ moves = [
   { row = "styles::button.text_color", statuses = ["Disabled"] },
   { row = "styles::button_danger.text_color", statuses = ["Disabled"], except = ["adwaita/light", "adwaita/dark"] },
   { row = "styles::button_default.text_color", statuses = ["Disabled"], except = ["adwaita/light", "adwaita/dark"] },
+  { row = "styles::button_flat.text_color", statuses = ["(false, Disabled)", "(true, Disabled)"] },
   { row = "styles::button_primary.text_color", statuses = ["Disabled"], except = ["adwaita/light", "adwaita/dark"] },
   { row = "styles::button_success.text_color", statuses = ["Disabled"], except = ["adwaita/light", "adwaita/dark"] },
   { row = "styles::button_toggle.text_color", statuses = ["(false, Disabled)"] },
@@ -417,26 +627,28 @@ moves = [
 leaves = ["button.hover_text_color"]
 moves = [
   { row = "styles::button.text_color", statuses = ["Hovered"] },
+  { row = "styles::button_flat.text_color", statuses = ["(false, Hovered)"] },
+  { row = "styles::button_flat.text_color", statuses = ["(true, Hovered)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::button_toggle.text_color", statuses = ["(false, Hovered)"] },
   { row = "styles::button_toggle.text_color", statuses = ["(true, Hovered)"], except = ["macos-monterey/light", "macos-monterey/dark"] },
 ]
 
 [homes."button.label(HOVER; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.label(HOVER; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(false, Hovered)"] },
+  { row = "styles::button_flat.text_color", statuses = ["(true, Hovered)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+]
 
 [homes."button.label(HOVER|CHECKED).color"]
 moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(true, Hovered)"] },
   { row = "styles::button_toggle.text_color", statuses = ["(true, Hovered)"] },
 ]
 
 [homes."button.label(HOVER|CHECKED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.label(HOVER|CHECKED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(true, Hovered)"] },
+]
 
 [homes."button.label(NONE).color"]
 leaves = ["button.font.color"]
@@ -444,6 +656,8 @@ moves = [
   { row = "styles::button.text_color", statuses = ["Active"] },
   { row = "styles::button_default.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_default.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.text_color", statuses = ["(false, Active)"] },
+  { row = "styles::button_flat.text_color", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.text_color", statuses = ["Active", "Hovered", "Pressed"] },
   { row = "styles::button_primary.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.text_color", statuses = ["(false, Active)"] },
@@ -452,16 +666,16 @@ moves = [
 ]
 
 [homes."button.label(NONE; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.label(NONE; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(false, Active)"] },
+]
 
 [homes."button.label(NONE; variant=Primary).color"]
 leaves = ["button.primary_text_color"]
 moves = [
   { row = "styles::button_default.text_color", statuses = ["Active", "Hovered", "Pressed"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_default.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.text_color", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.text_color", statuses = ["Active", "Hovered", "Pressed"] },
   { row = "styles::button_primary.text_color", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_toggle.text_color", statuses = ["(true, Active)", "(true, Hovered)", "(true, Pressed)"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -473,26 +687,28 @@ leaves = ["button.active_text_color"]
 moves = [
   { row = "styles::button.text_color", statuses = ["Pressed"] },
   { row = "styles::button_default.text_color", statuses = ["Pressed"], except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::button_flat.text_color", statuses = ["(false, Pressed)"] },
+  { row = "styles::button_flat.text_color", statuses = ["(true, Pressed)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::button_toggle.text_color", statuses = ["(false, Pressed)"] },
   { row = "styles::button_toggle.text_color", statuses = ["(true, Pressed)"], except = ["macos-monterey/light", "macos-monterey/dark"] },
 ]
 
 [homes."button.label(PRESSED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.label(PRESSED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(false, Pressed)"] },
+  { row = "styles::button_flat.text_color", statuses = ["(true, Pressed)"], except = ["macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
+]
 
 [homes."button.label(PRESSED|CHECKED).color"]
 moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(true, Pressed)"] },
   { row = "styles::button_toggle.text_color", statuses = ["(true, Pressed)"] },
 ]
 
 [homes."button.label(PRESSED|CHECKED; variant=Flat).color"]
-named = "UNREAD_HOMES"
-entry = "button.label(PRESSED|CHECKED; variant=Flat).color"
-kind = "no widget"
-why = "no `styles` function draws a flat button; the iced showcase's own `ghost_button` draws its label at rest, its hovered and pressed fill, label and outline and a checked one's fill, label and outline and its `icon_colour` loads an icon in the colour the theme states for it, each outside the connector; iced's button takes no keyboard focus"
+moves = [
+  { row = "styles::button_flat.text_color", statuses = ["(true, Pressed)"] },
+]
 
 [homes."card.container(NONE).fill"]
 leaves = ["card.background_color"]
@@ -1004,6 +1220,15 @@ moves = [
 leaves = ["defaults.focus_ring_color"]
 moves = [
   { row = "crate::focus_ring_with" },
+  { row = "crate::widgets::Button (Danger, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Button (Default, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Button (Flat, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Button (Link, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Button (Plain, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Button (Primary, ring)", except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Button (Success, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "crate::widgets::Button (Toolbar, ring)" },
+  { row = "crate::widgets::Button (Warning, ring)", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."input.field(DISABLED).fill"]
@@ -2166,46 +2391,45 @@ moves = [
 ]
 
 [homes."toolbar.button_icon(CHECKED).color"]
-named = "UNREAD_HOMES"
-entry = "toolbar.button_icon(CHECKED).color"
-kind = "no receiver"
-why = "iced's button draws its content in one `text_color` and passes it no status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar button's icon (the crate's README, Limits); an application loads the icon in a colour (`icons::to_svg_handle`)"
+moves = [
+  { row = "crate::widgets::Button (Toolbar, checked true, disabled, icon)" },
+  { row = "crate::widgets::Button (Toolbar, checked true, hovered, icon)" },
+  { row = "crate::widgets::Button (Toolbar, checked true, pressed, icon)" },
+  { row = "crate::widgets::Button (Toolbar, checked true, rest, icon)" },
+]
 
 [homes."toolbar.button_icon(DISABLED).color"]
-named = "UNREAD_HOMES"
-entry = "toolbar.button_icon(DISABLED).color"
-kind = "no receiver"
-why = "iced's button draws its content in one `text_color` and passes it no status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar button's icon (the crate's README, Limits); an application loads the icon in a colour (`icons::to_svg_handle`)"
+moves = [
+  { row = "crate::widgets::Button (Toolbar, checked false, disabled, icon)" },
+  { row = "crate::widgets::Button (Toolbar, checked true, disabled, icon)" },
+]
 
 [homes."toolbar.button_icon(HOVER).color"]
-named = "UNREAD_HOMES"
-entry = "toolbar.button_icon(HOVER).color"
-kind = "no receiver"
-why = "iced's button draws its content in one `text_color` and passes it no status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar button's icon (the crate's README, Limits); an application loads the icon in a colour (`icons::to_svg_handle`)"
+moves = [
+  { row = "crate::widgets::Button (Toolbar, checked false, hovered, icon)" },
+  { row = "crate::widgets::Button (Toolbar, checked true, hovered, icon)" },
+]
 
 [homes."toolbar.button_icon(HOVER|CHECKED).color"]
-named = "UNREAD_HOMES"
-entry = "toolbar.button_icon(HOVER|CHECKED).color"
-kind = "no receiver"
-why = "iced's button draws its content in one `text_color` and passes it no status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar button's icon (the crate's README, Limits); an application loads the icon in a colour (`icons::to_svg_handle`)"
+moves = [
+  { row = "crate::widgets::Button (Toolbar, checked true, hovered, icon)" },
+]
 
 [homes."toolbar.button_icon(NONE).color"]
-named = "UNREAD_HOMES"
-entry = "toolbar.button_icon(NONE).color"
-kind = "no receiver"
-why = "iced's button draws its content in one `text_color` and passes it no status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar button's icon (the crate's README, Limits); an application loads the icon in a colour (`icons::to_svg_handle`)"
+moves = [
+  { row = "crate::widgets::Button (Toolbar, checked false, rest, icon)" },
+]
 
 [homes."toolbar.button_icon(PRESSED).color"]
-named = "UNREAD_HOMES"
-entry = "toolbar.button_icon(PRESSED).color"
-kind = "no receiver"
-why = "iced's button draws its content in one `text_color` and passes it no status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar button's icon (the crate's README, Limits); an application loads the icon in a colour (`icons::to_svg_handle`)"
+moves = [
+  { row = "crate::widgets::Button (Toolbar, checked false, pressed, icon)" },
+  { row = "crate::widgets::Button (Toolbar, checked true, pressed, icon)" },
+]
 
 [homes."toolbar.button_icon(PRESSED|CHECKED).color"]
-named = "UNREAD_HOMES"
-entry = "toolbar.button_icon(PRESSED|CHECKED).color"
-kind = "no receiver"
-why = "iced's button draws its content in one `text_color` and passes it no status (iced_widget 0.14.2 src/button.rs, `draw`), an `svg`'s status is the pointer over its own bounds (src/svg.rs, `Status`), so the connector gives no style for a toolbar button's icon (the crate's README, Limits); an application loads the icon in a colour (`icons::to_svg_handle`)"
+moves = [
+  { row = "crate::widgets::Button (Toolbar, checked true, pressed, icon)" },
+]
 
 [homes."toolbar.button_label(CHECKED).color"]
 moves = [
@@ -2368,6 +2592,270 @@ homes = ["tab.indicator(SELECTED).fill"]
 
 [rows."crate::warning_text_color"]
 homes = ["colors.warning.foreground"]
+
+[rows."crate::widgets::Button (Danger, checked false, disabled, focused line)"]
+homes = ["button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, checked false, hovered, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, checked false, pressed, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, checked false, rest, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Danger, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked false, disabled, focused line)"]
+homes = ["button.body(DEFAULT).stroke.color", "button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked false, hovered, focused line)"]
+homes = ["button.body(DEFAULT).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked false, pressed, focused line)"]
+homes = ["button.body(DEFAULT).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked false, rest, focused line)"]
+homes = ["button.body(DEFAULT).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DEFAULT).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DEFAULT).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DEFAULT).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Default, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DEFAULT).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Default, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked false, disabled, focused line)"]
+homes = ["button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked false, hovered, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked false, hovered, icon)"]
+homes = ["button.icon(HOVER; variant=Flat).color"]
+
+[rows."crate::widgets::Button (Flat, checked false, pressed, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked false, pressed, icon)"]
+homes = ["button.icon(PRESSED; variant=Flat).color"]
+
+[rows."crate::widgets::Button (Flat, checked false, rest, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked false, rest, icon)"]
+homes = ["button.icon(NONE; variant=Flat).color"]
+
+[rows."crate::widgets::Button (Flat, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(CHECKED; variant=Flat).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked true, disabled, icon)"]
+homes = ["button.icon(CHECKED; variant=Flat).color"]
+
+[rows."crate::widgets::Button (Flat, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(CHECKED; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Flat).stroke.color", "button.body(HOVER|CHECKED).stroke.color", "button.body(HOVER|CHECKED; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked true, hovered, icon)"]
+homes = ["button.icon(CHECKED; variant=Flat).color", "button.icon(HOVER; variant=Flat).color", "button.icon(HOVER|CHECKED; variant=Flat).color"]
+
+[rows."crate::widgets::Button (Flat, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(CHECKED; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Flat).stroke.color", "button.body(PRESSED|CHECKED).stroke.color", "button.body(PRESSED|CHECKED; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked true, pressed, icon)"]
+homes = ["button.icon(CHECKED; variant=Flat).color", "button.icon(PRESSED; variant=Flat).color", "button.icon(PRESSED|CHECKED; variant=Flat).color"]
+
+[rows."crate::widgets::Button (Flat, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(CHECKED; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Flat).stroke.color", "button.body(FOCUS_VISIBLE|CHECKED; variant=Flat).stroke.color"]
+
+[rows."crate::widgets::Button (Flat, checked true, rest, icon)"]
+homes = ["button.icon(CHECKED; variant=Flat).color"]
+
+[rows."crate::widgets::Button (Flat, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked false, disabled, focused line)"]
+homes = ["button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked false, hovered, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked false, pressed, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked false, rest, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Link, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Link, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked false, disabled, focused line)"]
+homes = ["button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked false, hovered, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked false, pressed, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked false, rest, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Plain, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked false, disabled, focused line)"]
+homes = ["button.body(DISABLED).stroke.color", "button.body(DISABLED; variant=Primary).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked false, hovered, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Primary).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked false, pressed, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Primary).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked false, rest, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED; variant=Primary).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Primary).stroke.color", "button.body(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Primary).stroke.color", "button.body(PRESSED|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(FOCUS_VISIBLE; variant=Primary).stroke.color"]
+
+[rows."crate::widgets::Button (Primary, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked false, disabled, focused line)"]
+homes = ["button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked false, hovered, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked false, pressed, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked false, rest, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Success, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Success, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Toolbar, checked false, disabled, icon)"]
+homes = ["toolbar.button_icon(DISABLED).color"]
+
+[rows."crate::widgets::Button (Toolbar, checked false, hovered, icon)"]
+homes = ["toolbar.button_icon(HOVER).color"]
+
+[rows."crate::widgets::Button (Toolbar, checked false, pressed, icon)"]
+homes = ["toolbar.button_icon(PRESSED).color"]
+
+[rows."crate::widgets::Button (Toolbar, checked false, rest, icon)"]
+homes = ["toolbar.button_icon(NONE).color"]
+
+[rows."crate::widgets::Button (Toolbar, checked true, disabled, icon)"]
+homes = ["toolbar.button_icon(CHECKED).color", "toolbar.button_icon(DISABLED).color"]
+
+[rows."crate::widgets::Button (Toolbar, checked true, hovered, icon)"]
+homes = ["toolbar.button_icon(CHECKED).color", "toolbar.button_icon(HOVER).color", "toolbar.button_icon(HOVER|CHECKED).color"]
+
+[rows."crate::widgets::Button (Toolbar, checked true, pressed, icon)"]
+homes = ["toolbar.button_icon(CHECKED).color", "toolbar.button_icon(PRESSED).color", "toolbar.button_icon(PRESSED|CHECKED).color"]
+
+[rows."crate::widgets::Button (Toolbar, checked true, rest, icon)"]
+homes = ["toolbar.button_icon(CHECKED).color"]
+
+[rows."crate::widgets::Button (Toolbar, ring)"]
+homes = ["focus_ring.stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked false, disabled, focused line)"]
+homes = ["button.body(DISABLED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked false, hovered, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked false, pressed, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked false, rest, focused line)"]
+homes = ["button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked true, disabled, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(DISABLED).stroke.color", "button.body(DISABLED|CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked true, hovered, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked true, pressed, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, checked true, rest, focused line)"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(FOCUS_VISIBLE).stroke.color"]
+
+[rows."crate::widgets::Button (Warning, ring)"]
+homes = ["focus_ring.stroke.color"]
 
 [rows."crate::widgets::TextField, TextArea (background window's selected text)"]
 homes = ["colors.selection.unfocused_foreground"]
@@ -2555,6 +3043,15 @@ homes = ["button.body(DEFAULT).fill", "button.body(DEFAULT).stroke.color", "butt
 
 [rows."styles::button_default.text_color"]
 homes = ["button.label(DEFAULT).color", "button.label(DISABLED).color", "button.label(NONE).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color"]
+
+[rows."styles::button_flat.background"]
+homes = ["button.body(CHECKED).fill", "button.body(CHECKED; variant=Flat).fill", "button.body(HOVER).fill", "button.body(HOVER; variant=Flat).fill", "button.body(HOVER|CHECKED).fill", "button.body(HOVER|CHECKED; variant=Flat).fill", "button.body(NONE).fill", "button.body(NONE; variant=Primary).fill", "button.body(PRESSED).fill", "button.body(PRESSED; variant=Flat).fill", "button.body(PRESSED|CHECKED).fill", "button.body(PRESSED|CHECKED; variant=Flat).fill"]
+
+[rows."styles::button_flat.border"]
+homes = ["button.body(CHECKED).stroke.color", "button.body(CHECKED; variant=Flat).stroke.color", "button.body(HOVER).stroke.color", "button.body(HOVER; variant=Flat).stroke.color", "button.body(HOVER|CHECKED).stroke.color", "button.body(HOVER|CHECKED; variant=Flat).stroke.color", "button.body(PRESSED).stroke.color", "button.body(PRESSED; variant=Flat).stroke.color", "button.body(PRESSED|CHECKED).stroke.color", "button.body(PRESSED|CHECKED; variant=Flat).stroke.color"]
+
+[rows."styles::button_flat.text_color"]
+homes = ["button.label(CHECKED).color", "button.label(CHECKED; variant=Flat).color", "button.label(DISABLED).color", "button.label(HOVER).color", "button.label(HOVER; variant=Flat).color", "button.label(HOVER|CHECKED).color", "button.label(HOVER|CHECKED; variant=Flat).color", "button.label(NONE).color", "button.label(NONE; variant=Flat).color", "button.label(NONE; variant=Primary).color", "button.label(PRESSED).color", "button.label(PRESSED; variant=Flat).color", "button.label(PRESSED|CHECKED).color", "button.label(PRESSED|CHECKED; variant=Flat).color"]
 
 [rows."styles::button_link.background"]
 homes = ["link.container(HOVER).fill", "link.container(NONE).fill", "link.container(PRESSED).fill"]
