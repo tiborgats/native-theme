@@ -1764,10 +1764,9 @@ moves = [
 
 [homes."splitter.handle(NONE).fill"]
 leaves = ["splitter.divider_color"]
-named = "UNREAD_COLOURS"
-entry = "splitter.divider_color"
-kind = "no receiver"
-why = "iced draws a split line only while it is hovered or picked (`iced_widget-0.14.2/src/pane_grid.rs:949-956`), never at rest, so a resting divider has no colour to take; `styles::pane_grid` draws the hovered and the picked line in `splitter.hover_color`"
+moves = [
+  { row = "widgets::pane_grid_lines.background" },
+]
 
 [homes."status_bar.bar.fill"]
 leaves = ["status_bar.background_color"]
@@ -2858,3 +2857,6 @@ homes = ["colors.accent.fill", "colors.window.background", "slider.active_track(
 
 [rows."styles::vertical_slider.rail.backgrounds.1"]
 homes = ["slider.track(NONE).fill"]
+
+[rows."widgets::pane_grid_lines.background"]
+homes = ["splitter.handle(NONE).fill"]

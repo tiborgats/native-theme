@@ -160,6 +160,16 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
     }
     let field: El<'_> = iced_widget::Space::new().into();
     check("focus_ring", crate::focus_ring(r, 4.0, field).map(drop));
+    let (panes, _) = iced_widget::pane_grid::State::new(());
+    let grid: iced_widget::PaneGrid<'_, (), iced_core::Theme, ()> =
+        iced_widget::PaneGrid::new(&panes, |_, _, _| {
+            iced_widget::pane_grid::Content::new(iced_widget::Space::new())
+        });
+    check(
+        "widgets::pane_grid_lines",
+        crate::widgets::pane_grid_lines(r, grid).map(drop),
+    );
+    check("styles::pane", styles::pane(r).map(drop));
 
     check("styles::button", styles::button(r).map(drop));
     check(

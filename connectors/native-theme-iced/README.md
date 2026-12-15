@@ -154,7 +154,7 @@ state you draw yourself matches them through it.
 | Closure shape | Functions | Passed to |
 |---|---|---|
 | `Fn(&Theme, Status) -> Style` | `button`, `button_primary`, `button_danger`, `button_success`, `button_warning`, `button_link`, `button_toggle`, `toolbar_button`, `button_default`, `text_input`, `text_editor`, `checkbox` / `checkbox_over`, `radio`, `toggler` / `toggler_over`, `pick_list`, `scrollable`, `slider`, `vertical_slider`, `segment`, `expander` | `.style(..)` (and `ComboBox::input_style(..)` for `text_input`); `_over` fades disabled controls over an explicit backdrop |
-| `Fn(&Theme) -> Style` | `container_card`, `progress_bar`, `rule`, `tooltip`, `dialog`, `toolbar`, `toolbar_rule`, `segmented_control`, `segment_separator`, `expander_frame`, `pane_grid` | `.style(..)` on containers / rules / progress bars / pane grids |
+| `Fn(&Theme) -> Style` | `container_card`, `progress_bar`, `rule`, `tooltip`, `dialog`, `toolbar`, `toolbar_rule`, `segmented_control`, `segment_separator`, `expander_frame`, `pane_grid`, `pane` | `.style(..)` on containers / rules / progress bars / pane grids / a pane's `Content` |
 | `Fn(&Theme) -> menu::Style` | `menu` | `.menu_style(..)` on `PickList` and `ComboBox` |
 | `Fn(&Theme) -> theme::Style` | `application` | `iced::application(..).style(..)` |
 | `scrollable::Scrollbar` | `scrollbar` | `.direction(Direction::Vertical(..))` |
@@ -202,6 +202,11 @@ let controls: Column<'_, Message> = column![
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
 - `pick_list_handle` — draws the platform's open chevron handle.
+- `widgets::pane_grid_lines` — a `PaneGrid` with the splitter's line at rest
+  between its panes, `splitter.divider_width` wide in
+  `splitter.handle(NONE).fill`, where iced draws a split only while it is
+  hovered or dragged; give each pane's `Content` `styles::pane`, the
+  window's fill, so the line shows in the gaps alone.
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).
 
@@ -340,7 +345,7 @@ weight. The showcase does both (`drawable_font` and `register_weight` in
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | `styles`, padding/size helpers, and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`) |
+| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`) |
 | `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |

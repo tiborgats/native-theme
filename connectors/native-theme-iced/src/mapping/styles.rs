@@ -40,7 +40,7 @@
 //! | `scrollable` | [`scrollable`]; [`scrollbar`] for its `direction` |
 //! | `progress_bar` | [`progress_bar`] |
 //! | `rule` | [`rule`]; [`toolbar_rule`] under a toolbar |
-//! | `pane_grid` | [`pane_grid`] |
+//! | `pane_grid` | [`pane_grid`]; [`pane`] for each pane's `Content::style`, inside [`crate::widgets::pane_grid_lines`] |
 //! | `tooltip` | [`tooltip`] |
 //! | `container` | [`container_card`], [`dialog`], [`toolbar`], [`segmented_control`], [`segment_separator`], [`expander_frame`]: the surfaces iced has no widget for |
 //! | `iced::application(..).style(..)` | [`application`], the window's background |
@@ -2031,6 +2031,29 @@ pub fn pane_grid(
     let s = &r.splitter;
     let color = fill_of(&s.handle(WidgetState::HOVER), "splitter.handle(HOVER).fill")?;
     Ok(old::pane_grid_from(color, s.divider_width))
+}
+
+/// A pane's own fill, for `pane_grid::Content::style(..)`: the window's
+/// background, `window.frame(normal).fill`, which [`application`] paints
+/// under the window, the theme's base style's where the theme leaves it
+/// unstated (spec §10, rule 0).
+///
+/// A pane in [`crate::widgets::pane_grid_lines`] needs a fill of its own:
+/// the grid stands on the splitter's line colour, which shows wherever a
+/// pane leaves it bare.
+///
+/// # Errors
+///
+/// [`super::Unmapped`] where the theme states the frame's fill in a form
+/// iced cannot paint (a layered fill with no fallback colour).
+pub fn pane(
+    r: &ResolvedTheme,
+) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
+    let background = fill_of(
+        &r.window.frame(WindowState::default()),
+        "window.frame(normal).fill",
+    )?;
+    Ok(old::pane_from(background))
 }
 
 /// The platform's own tooltip, for `Tooltip::style(..)`.

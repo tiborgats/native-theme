@@ -621,16 +621,6 @@ const LEAF_HOMES: &[LeafHome] = &[
         why: NO_DISABLED_SLIDER,
     },
     LeafHome {
-        home: "splitter.handle(NONE).fill",
-        table: "UNREAD_COLOURS",
-        entry: "splitter.divider_color",
-        kind: "no receiver",
-        why: "iced draws a split line only while it is hovered or picked \
-             (`iced_widget-0.14.2/src/pane_grid.rs:949-956`), never at rest, so a resting divider \
-             has no colour to take; `styles::pane_grid` draws the hovered and the picked line in \
-             `splitter.hover_color`",
-    },
-    LeafHome {
         home: "status_bar.bar.fill",
         table: "UNREAD_COLOURS",
         entry: "status_bar",
@@ -1570,6 +1560,20 @@ impl Reading {
             styles::pane_grid(r).map(statusless),
             &[()],
             pane_grid_texts,
+        );
+        x.style(
+            s,
+            "widgets::pane_grid_lines",
+            crate::widgets::pane_grid_lines_style(r).map(statusless),
+            &[()],
+            container_texts,
+        );
+        x.style(
+            s,
+            "styles::pane",
+            styles::pane(r).map(statusless),
+            &[()],
+            container_texts,
         );
         x.style(
             s,

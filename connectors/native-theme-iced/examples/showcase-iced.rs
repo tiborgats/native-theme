@@ -20591,6 +20591,17 @@ fn pane_grid_info(state: &State) -> String {
     let title_s = themed_font_row("typography.body", &next.typography.body);
     let controls_s = themed_font_row("button.label(NONE)", &next.button.label(WidgetState::NONE));
     let controls_min_s = button_min_size_row(next);
+    let split_rest_s = match native_theme_iced::fill_of(
+        &next.splitter.handle(WidgetState::NONE),
+        "splitter.handle(NONE).fill",
+    ) {
+        Ok(Some(_)) => {
+            "widgets::pane_grid_lines: the gaps between the panes in \
+             splitter.handle(NONE).fill"
+        }
+        Ok(None) => "none: splitter.handle(NONE).fill is unstated, as iced draws none",
+        Err(_) => "none: splitter.handle(NONE).fill is a form iced cannot paint",
+    };
     widget_tooltip(
         "PaneGrid",
         &status_paints(
@@ -20608,7 +20619,11 @@ fn pane_grid_info(state: &State) -> String {
         ),
         &[
             ("split width", &divider_width_s),
-            ("pane surface", "styles::container_card"),
+            ("split at rest", split_rest_s),
+            (
+                "pane surface",
+                "styles::pane, window.frame(normal).fill, the theme's base where unstated",
+            ),
             ("title bar", "styles::container_card"),
             (
                 "padding",
@@ -20886,135 +20901,143 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
 
     // ---- PaneGrid: splits the platform's splitter theme paints ----
 
-    let panes = pane_grid(&state.panes, |pane, label, _is_maximized| {
-        let focused = state.focused_pane == Some(pane);
-        let title = format!("Pane {label}");
-        // The first two panes' parts, where the tests measure them.
-        let probed = |ids: [&'static str; 2]| match label {
-            1 => Some(ids[0]),
-            2 => Some(ids[1]),
-            _ => None,
-        };
-        // Each control laid out as the Buttons page's push buttons, on the
-        // installed 0.8.0 theme: its label `button.label(NONE)`, at least
-        // [`button_floor`], padded by [`button_padding`]; their
-        // colours `native_theme_iced::styles::button`'s and `::button_danger`'s,
-        // iced's own where the theme lacks a value one needs.
-        let button_label = next.button.label(WidgetState::NONE);
-        let btn_min = button_floor(next);
-        let button_pad = button_padding(next);
-        // The first pane's controls, where the tests measure them.
-        let [split_vertical, split_horizontal, close] =
-            probes::LAYOUT_PANE_BUTTONS.map(|(id, _)| id);
-        let probed_control =
-            |id: &'static str, control: button::Button<'a, Message>| -> Element<'a, Message> {
-                match label {
-                    1 => probe(id, Length::Shrink, control),
-                    _ => control.into(),
-                }
+    // The grid, built again where the connector cannot draw its lines at
+    // rest, which it is handed to.
+    let grid = || {
+        pane_grid(&state.panes, |pane, label, _is_maximized| {
+            let focused = state.focused_pane == Some(pane);
+            let title = format!("Pane {label}");
+            // The first two panes' parts, where the tests measure them.
+            let probed = |ids: [&'static str; 2]| match label {
+                1 => Some(ids[0]),
+                2 => Some(ids[1]),
+                _ => None,
             };
-        let controls = row![
-            probed_control(
-                split_vertical,
-                button(at_least(
-                    text("split |").text(&button_label, typography),
-                    btn_min
-                ))
-                .on_press(Message::PaneSplit(pane_grid::Axis::Vertical, pane))
-                .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
-                .padding(button_pad),
-            ),
-            probed_control(
-                split_horizontal,
-                button(at_least(
-                    text("split —").text(&button_label, typography),
-                    btn_min
-                ))
-                .on_press(Message::PaneSplit(pane_grid::Axis::Horizontal, pane))
-                .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
-                .padding(button_pad),
-            ),
-            probed_control(
-                close,
-                button(at_least(
-                    text("close").text(&button_label, typography),
-                    btn_min
-                ))
-                .on_press(Message::PaneClosed(pane))
-                .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
-                    .style(s))
-                .padding(button_pad),
-            ),
-        ]
-        .spacing(gap.widget);
-        // The title on its controls' labels' centre line, as iced lays both
-        // out at the bar's top (pane_grid/title_bar.rs:275-345): each in a
-        // box as tall as the taller of a control, a button's padding round
-        // its label's line box ([`line_box`]), at least the floor's
-        // height and the padding, and the title's own line box inside that
-        // padding; the title inside the button's padding above and below,
-        // so a padding the theme states unequal moves it as it moves the
-        // labels, which `at_least` centres between them.
-        let control_height = (button_pad.y() + line_box(typography, &button_label))
-            .max(btn_min.height + button_pad.y());
-        let title_height = button_pad.y() + line_box(typography, &typography.body);
-        let bar_line = control_height.max(title_height);
-        let controls = container(controls)
-            .height(Length::Fixed(bar_line))
-            .align_y(iced::Center);
-        let controls = match probed(probes::LAYOUT_PANE_CONTROLS) {
-            Some(id) => probe(id, Length::Shrink, controls),
-            None => controls.into(),
-        };
+            // Each control laid out as the Buttons page's push buttons, on the
+            // installed 0.8.0 theme: its label `button.label(NONE)`, at least
+            // [`button_floor`], padded by [`button_padding`]; their
+            // colours `native_theme_iced::styles::button`'s and `::button_danger`'s,
+            // iced's own where the theme lacks a value one needs.
+            let button_label = next.button.label(WidgetState::NONE);
+            let btn_min = button_floor(next);
+            let button_pad = button_padding(next);
+            // The first pane's controls, where the tests measure them.
+            let [split_vertical, split_horizontal, close] =
+                probes::LAYOUT_PANE_BUTTONS.map(|(id, _)| id);
+            let probed_control =
+                |id: &'static str, control: button::Button<'a, Message>| -> Element<'a, Message> {
+                    match label {
+                        1 => probe(id, Length::Shrink, control),
+                        _ => control.into(),
+                    }
+                };
+            let controls = row![
+                probed_control(
+                    split_vertical,
+                    button(at_least(
+                        text("split |").text(&button_label, typography),
+                        btn_min
+                    ))
+                    .on_press(Message::PaneSplit(pane_grid::Axis::Vertical, pane))
+                    .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
+                    .padding(button_pad),
+                ),
+                probed_control(
+                    split_horizontal,
+                    button(at_least(
+                        text("split —").text(&button_label, typography),
+                        btn_min
+                    ))
+                    .on_press(Message::PaneSplit(pane_grid::Axis::Horizontal, pane))
+                    .themed_style(native_theme_iced::styles::button(next), |b, s| b.style(s))
+                    .padding(button_pad),
+                ),
+                probed_control(
+                    close,
+                    button(at_least(
+                        text("close").text(&button_label, typography),
+                        btn_min
+                    ))
+                    .on_press(Message::PaneClosed(pane))
+                    .themed_style(native_theme_iced::styles::button_danger(next), |b, s| b
+                        .style(s))
+                    .padding(button_pad),
+                ),
+            ]
+            .spacing(gap.widget);
+            // The title on its controls' labels' centre line, as iced lays both
+            // out at the bar's top (pane_grid/title_bar.rs:275-345): each in a
+            // box as tall as the taller of a control, a button's padding round
+            // its label's line box ([`line_box`]), at least the floor's
+            // height and the padding, and the title's own line box inside that
+            // padding; the title inside the button's padding above and below,
+            // so a padding the theme states unequal moves it as it moves the
+            // labels, which `at_least` centres between them.
+            let control_height = (button_pad.y() + line_box(typography, &button_label))
+                .max(btn_min.height + button_pad.y());
+            let title_height = button_pad.y() + line_box(typography, &typography.body);
+            let bar_line = control_height.max(title_height);
+            let controls = container(controls)
+                .height(Length::Fixed(bar_line))
+                .align_y(iced::Center);
+            let controls = match probed(probes::LAYOUT_PANE_CONTROLS) {
+                Some(id) => probe(id, Length::Shrink, controls),
+                None => controls.into(),
+            };
 
-        let title = container(text(title).body(next))
-            .padding(Padding::ZERO.top(button_pad.top).bottom(button_pad.bottom))
-            .height(Length::Fixed(bar_line))
-            .align_y(iced::Center);
-        let title_bar = pane_grid::TitleBar::new(title)
-            .controls(controls)
-            .always_show_controls()
+            let title = container(text(title).body(next))
+                .padding(Padding::ZERO.top(button_pad.top).bottom(button_pad.bottom))
+                .height(Length::Fixed(bar_line))
+                .align_y(iced::Center);
+            let title_bar = pane_grid::TitleBar::new(title)
+                .controls(controls)
+                .always_show_controls()
+                .padding(card_pad)
+                .themed_style(
+                    native_theme_iced::styles::container_card(next),
+                    |bar, style| bar.style(style),
+                );
+
+            let body = column![caption_text(
+                state,
+                if focused {
+                    "Focused. Drag the title bar onto another pane to move it."
+                } else {
+                    "Drag the split between the panes to resize."
+                },
+                None,
+            )]
+            .spacing(gap.widget)
             .padding(card_pad)
-            .themed_style(
-                native_theme_iced::styles::container_card(next),
-                |bar, style| bar.style(style),
-            );
+            .width(Fill)
+            .height(Fill);
+            let body = match probed(probes::LAYOUT_PANE_BODIES) {
+                Some(id) => probe(id, Fill, body),
+                None => body.into(),
+            };
 
-        let body = column![caption_text(
-            state,
-            if focused {
-                "Focused. Drag the title bar onto another pane to move it."
-            } else {
-                "Drag the split between the panes to resize."
-            },
-            None,
-        )]
-        .spacing(gap.widget)
-        .padding(card_pad)
+            // Each pane in the window's own fill, over which the splitter's
+            // line at rest shows in the gaps alone.
+            pane_grid::Content::new(body)
+                .title_bar(title_bar)
+                .themed_style(native_theme_iced::styles::pane(next), |content, style| {
+                    content.style(style)
+                })
+        })
         .width(Fill)
-        .height(Fill);
-        let body = match probed(probes::LAYOUT_PANE_BODIES) {
-            Some(id) => probe(id, Fill, body),
-            None => body.into(),
-        };
-
-        pane_grid::Content::new(body)
-            .title_bar(title_bar)
-            .themed_style(
-                native_theme_iced::styles::container_card(next),
-                |content, style| content.style(style),
-            )
-    })
-    .width(Fill)
-    .height(Length::Fixed(220.0))
-    .spacing(split_width)
-    .on_click(Message::PaneClicked)
-    .on_drag(Message::PaneDragged)
-    .on_resize(split_width, Message::PaneResized)
-    .themed_style(
-        native_theme_iced::styles::pane_grid(next),
-        |panes, style| panes.style(style),
-    );
+        .height(Length::Fixed(220.0))
+        .spacing(split_width)
+        .on_click(Message::PaneClicked)
+        .on_drag(Message::PaneDragged)
+        .on_resize(split_width, Message::PaneResized)
+        .themed_style(
+            native_theme_iced::styles::pane_grid(next),
+            |panes, style| panes.style(style),
+        )
+    };
+    // The lines between the panes at rest, `splitter.handle(NONE).fill`.
+    let panes =
+        native_theme_iced::widgets::pane_grid_lines(next, grid()).unwrap_or_else(|_| grid().into());
 
     let pane_demo = hoverable(
         UnlistedKey::PaneGrid,

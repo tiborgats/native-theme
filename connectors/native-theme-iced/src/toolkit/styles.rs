@@ -2830,6 +2830,37 @@ pub(crate) fn expander_frame_from(
 
 /// [`crate::styles::application`] of the window's background; `None` where the theme
 /// leaves it unstated, the base style's then (spec §10, rule 0).
+/// The fill of a pane of a pane grid, for [`crate::styles::pane`]: the
+/// window's `background`, else the theme's base style's, as
+/// [`application_from`] paints the window.
+pub(crate) fn pane_from(
+    background: Option<Color>,
+) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
+    use iced_core::theme::Base;
+    use iced_widget::container::Style;
+
+    move |theme| Style {
+        background: Some(Background::Color(
+            background.unwrap_or(theme.base().background_color),
+        )),
+        ..Style::default()
+    }
+}
+
+/// The fill under a pane grid, for [`crate::widgets::pane_grid_lines`]:
+/// `line` where the gaps between its panes are drawn as lines; nothing,
+/// as iced draws no split at rest, where `None`.
+pub(crate) fn pane_grid_lines_from(
+    line: Option<Color>,
+) -> impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<> {
+    use iced_widget::container::Style;
+
+    move |_theme| Style {
+        background: line.map(Background::Color),
+        ..Style::default()
+    }
+}
+
 pub(crate) fn application_from(
     background: Option<Color>,
 ) -> impl Fn(&Theme) -> iced_core::theme::Style + Clone + use<> {

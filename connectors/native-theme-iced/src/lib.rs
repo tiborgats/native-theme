@@ -88,6 +88,8 @@ mod tab_flares;
 mod toolkit;
 #[cfg(feature = "watch")]
 mod watch;
+#[cfg(feature = "widgets")]
+pub mod widgets;
 
 pub use mapping::*;
 

@@ -143,6 +143,22 @@ name = ["part_focus", "part_ring_look", "focus_rings_with"]
 kind = "absent"
 reason = "iced's crate root maps the ring a part states of its own (`PartStyle.focus`, FR4) for the field the application wraps, read at FOCUSED and at FOCUS_VISIBLE (`part_ring_look`), and wraps the field in the two (`focus_rings_with`; connectors/native-theme-iced/src/mapping.rs); gpui's theme-drawn controls pick a part's own ring themselves (its `widgets::part_focus`, outside `next`), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
 
+# ── the `widgets` modules ───────────────────────────────────────────────────
+# iced and gpui each publish a `widgets` module, each of widgets its toolkit
+# draws otherwise or not at all; egui publishes none.
+
+[[exception]]
+connector = ["gpui", "egui"]
+name = "widgets::pane_grid_lines"
+kind = "absent"
+reason = "iced's `PaneGrid` draws a split only while it is hovered or picked (iced_widget 0.14.2 src/pane_grid.rs, `draw`), so iced's `widgets::pane_grid_lines` sets its spacing to `splitter.divider_width` on a fill of `splitter.handle(NONE).fill`, the line at rest (connectors/native-theme-iced/src/widgets.rs); gpui's showcase draws its splitter with gpui-component's resizable panels, and egui has no pane grid"
+
+[[exception]]
+connector = ["iced", "egui"]
+name = ["widgets::focus_ring_unmapped", "widgets::part_focus", "widgets::part_ring_unmapped", "widgets::ring_stroke_color_of"]
+kind = "absent"
+reason = "gpui's theme-drawn controls draw their focus ring themselves, so its `widgets` module says which ring they draw and where they cannot (connectors/native-theme-gpui/src/widgets/mod.rs); iced's crate root maps a ring the application wraps a field in (`ring_look`, `part_focus`, `part_ring_look`, connectors/native-theme-iced/src/mapping.rs), and the egui connector's install plugin strokes the ring with no call of the application's, as the `ring_look` entry above says"
+
 # ── fonts ───────────────────────────────────────────────────────────────────
 
 [[exception]]
