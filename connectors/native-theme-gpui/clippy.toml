@@ -1,7 +1,7 @@
 # The upstream functions that panic on their input, for the connector, its
 # tests and its showcase (clippy reads the clippy.toml nearest the package's
-# manifest). Each entry is a public function of gpui-pre, gpui-fast, gpui-base
-# or gpui-component that panics on an argument's value; each reason cites the
+# manifest). Each entry is a public function of official GPUI (`gpui`), GPUI
+# Fast, gpui-base or gpui-component that panics on an argument's value; each reason cites the
 # doc line that states it, or the line that panics where no doc line does. The
 # list comes from a sweep of every comment line that mentions a panic in the
 # src/ of gpui-pre, gpui-fast, gpui-base, gpui-component, gpui-kit and the
@@ -29,18 +29,28 @@
 # the runs' lengths as the Linux one does, which the text functions' reasons
 # now name. Each reason's line is of the version it names. The list also comes
 # from the review of what the listed text functions reach. A `gpui::` path
-# resolves in both cores' `gpui` crate, so one entry covers gpui-pre and GPUI
-# Fast. Redone for GPUI Kit 0.13.0 (gpui-pre 0.3.16, gpui-fast 0.1.22,
+# resolves in both cores' `gpui` crate, so one entry covers official GPUI and
+# GPUI Fast; an entry one core lacks is `allow-invalid`, so the other core's
+# runs, where it does not resolve, stay quiet. Redone for GPUI Kit 0.13.0 (gpui-pre 0.3.16, gpui-fast 0.1.22,
 # gpui-base and gpui-component 0.13.0) the same way: gpui-pre 0.3.15 and
 # gpui-fast 0.1.20 and their sub-crates diffed against 0.3.16 and 0.1.22, and
 # gpui-base, gpui-component and gpui-kit 0.12.0 against 0.13.0. It added
 # SettingsState::reveal_item, whose panic is in the Settings' next render and
 # not in the function. SliderState::set_min, set_max and the builders min and
 # max get no entry, since each panics only under a logarithmic mapping, which
-# only the listed mapping (and its deprecated alias, scale) sets.
+# only the listed mapping (and its deprecated alias, scale) sets. Redone for
+# GPUI Kit 1.0.0 (official GPUI 0.3.0 in gpui-pre's place, gpui-fast 0.1.23,
+# gpui-base and gpui-component 1.0.0) the same way: gpui-pre 0.3.16 and its
+# sub-crates diffed against official GPUI 0.3.0's crates (gpui, gpui-macros,
+# gpui_platform and its platform crates, gpui_renderer_wgpu and
+# gpui_renderer_d3d11, gpui_scheduler, gpui_util and the rest), gpui-fast
+# 0.1.22 and its sub-crates against 0.1.23 (gpui-fast-ios read whole, as it is
+# new), and gpui-base, gpui-component and gpui-kit 0.13.0 against 1.0.0. It
+# added FontFeatureTag::expect_valid, GPUI Fast's alone. The planted counts:
+# 22 on official GPUI, 23 on GPUI Fast, 22 with no default features.
 # At each GPUI Kit upgrade the sweep and the planted-function count (one
 # temporary call per entry, one disallowed_methods error each, in the
-# gpui-pre, GPUI Fast and no-default-features clippy runs) are redone; the
+# official GPUI, GPUI Fast and no-default-features clippy runs) are redone; the
 # sweep also reads the public functions' bodies for explicit panics on their
 # arguments (panic!, assert!, indexing, slicing), which no doc line may state,
 # as StyledText::with_runs and the text system's run slicing showed.
@@ -56,6 +66,7 @@ disallowed-methods = [
     { path = "gpui::StyledText::with_default_highlights", reason = "hands the runs it builds from the highlights to with_runs, which panics if a run ends inside a character or past the text, or the runs do not cover the whole text (gpui-pre 0.3.12 src/elements/text.rs:418-429 and :526-536, gpui-fast 0.1.16 :395-406 and :503-513)" },
     { path = "gpui::StyledText::with_font_family_overrides", reason = "checks that each range starts and ends on a char boundary with debug_assert! (gpui-pre 0.3.15 src/elements/text.rs:472-473, gpui-fast 0.1.20 :473-474)" },
     { path = "gpui::ShapedLineCursor::take_until", reason = "panics if the boundary precedes the previous one, exceeds the line's length, or falls inside a UTF-8 character (gpui-pre 0.3.12 src/text_system/line.rs:279-280, gpui-fast 0.1.16 :284-285)" },
+    { path = "gpui::FontFeatureTag::expect_valid", reason = "panics, at run time, unless the tag is four ASCII letters or digits; GPUI Fast only (gpui-fast 0.1.23 src/text_system/font_features.rs:34); use FontFeatureTag::new", allow-invalid = true },
     { path = "gpui::Window::paint_image", reason = "panics if the frame_index is not valid (gpui-pre 0.3.12 src/window.rs:5296, gpui-fast 0.1.16 :5444)" },
     { path = "gpui::PriorityQueueSender::send", reason = "panics if priority is Priority::RealtimeAudio and a receiver still exists (gpui-pre 0.3.12 src/queue.rs:161, gpui-fast 0.1.16 :161)" },
     { path = "gpui::PriorityQueueSender::spin_send", reason = "panics if priority is Priority::RealtimeAudio and a receiver still exists (gpui-pre 0.3.12 src/queue.rs:175, gpui-fast 0.1.16 :175)" },
