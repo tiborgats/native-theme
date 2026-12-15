@@ -7048,7 +7048,8 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
     );
     // kde-more.md K56: 14 px in the accent, 14 px in the accent mixed 70 % towards the window
     // (breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4; computed #badcef /
-    // #294d61)
+    // #294d61); measured 2026-12-15: those colours exactly, upright bands, as the stripes are drawn
+    // (`ProgressStripes` has no slant), 1 px every 28.55 ms
     bar.indeterminate_stripes = Some(ProgressStripes::new(
         PROGRESS_BUSY_STRIPE_WIDTH,
         mix(
