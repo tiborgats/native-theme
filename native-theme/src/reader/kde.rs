@@ -613,6 +613,8 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_window_decoration_focus: color(ini, "Colors:Window", "DecorationFocus"),
         kde_window_decoration_hover: color(ini, "Colors:Window", "DecorationHover"),
         kde_title_bars_from_wm: title_bar_source(ini) == TitleBarSource::Wm,
+        kde_wm_frame: color(ini, "WM", "frame"),
+        kde_wm_inactive_frame: color(ini, "WM", "inactiveFrame"),
         ..OsColors::default()
     }
 }

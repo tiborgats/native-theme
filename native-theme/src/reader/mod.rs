@@ -239,6 +239,11 @@ pub struct OsColors {
     /// with no `[Colors:Header]` group but a `[WM]` one; KWin takes those
     /// through no inactive effect.
     pub kde_title_bars_from_wm: bool,
+    /// KDE `[WM] frame`: the window frame's colour KWin's legacy palette
+    /// gives the decoration where the title bars are `[WM]`'s.
+    pub kde_wm_frame: Option<Color>,
+    /// KDE `[WM] inactiveFrame`: that colour for an inactive window.
+    pub kde_wm_inactive_frame: Option<Color>,
 }
 
 impl OsColors {
@@ -295,6 +300,8 @@ impl OsColors {
             kde_window_decoration_focus: None,
             kde_window_decoration_hover: None,
             kde_title_bars_from_wm: false,
+            kde_wm_frame: None,
+            kde_wm_inactive_frame: None,
         }
     }
 
@@ -327,6 +334,8 @@ impl OsColors {
             kde_window_decoration_focus,
             kde_window_decoration_hover,
             kde_title_bars_from_wm: _,
+            kde_wm_frame,
+            kde_wm_inactive_frame,
         } = self;
         surfaces
             .as_ref()
@@ -352,6 +361,8 @@ impl OsColors {
                 kde_window_alternate_background,
                 kde_window_decoration_focus,
                 kde_window_decoration_hover,
+                kde_wm_frame,
+                kde_wm_inactive_frame,
             ]
             .into_iter()
             .any(Option::is_some)

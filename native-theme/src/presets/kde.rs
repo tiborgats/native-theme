@@ -475,6 +475,12 @@ struct SchemeColors {
     /// bar take their fill from: by `kwinrc`'s window border size
     /// ([`tools_area_drawn`]; kde.md R9), true in the constants.
     tools_area_drawn: bool,
+    /// The decoration's frame colour, active and inactive, which its outline
+    /// mixes, where KWin takes the title bars from `[WM]`: `[WM] frame`, else
+    /// the Window colour, and `inactiveFrame`, else the active one
+    /// (decorationpalette.cpp at kwin v6.8.4); `None` where the title bars
+    /// are the Header's or the Window set's, whose backgrounds it mixes then.
+    wm_frames: Option<[Color; 2]>,
 }
 
 /// The light scheme's constants.
@@ -1059,6 +1065,7 @@ const LIGHT: SchemeColors = SchemeColors {
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
     disabled_effects: BREEZE_DISABLED_EFFECTS,
     tools_area_drawn: true,
+    wm_frames: None,
 };
 
 /// The dark scheme's constants.
@@ -1614,6 +1621,7 @@ const DARK: SchemeColors = SchemeColors {
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
     disabled_effects: BREEZE_DISABLED_EFFECTS,
     tools_area_drawn: true,
+    wm_frames: None,
 };
 
 /// The UI font's family.
@@ -3424,6 +3432,11 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
         .kde_effects
         .and_then(|e| e.disabled)
         .unwrap_or(BREEZE_DISABLED_EFFECTS);
+    c.wm_frames = os.kde_title_bars_from_wm.then(|| {
+        let frame = os.kde_wm_frame.unwrap_or(c.window_background);
+        [frame, os.kde_wm_inactive_frame.unwrap_or(frame)]
+    });
+    let frames = c.wm_frames;
 
     derive(
         c,
@@ -3445,8 +3458,12 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
             header_fg: Laid::stated(header_fg),
             tooltip_bg: Laid::stated(tooltip.background),
             tooltip_fg: Laid::stated(tooltip.foreground),
-            title_bg: Laid::stated(title_bar.background),
-            title_inactive_bg: Laid::stated(title_bar_inactive.background),
+            title_bg: Laid::stated(frames.map_or(title_bar.background, |[active, _]| Some(active))),
+            title_inactive_bg: Laid::stated(
+                frames.map_or(title_bar_inactive.background, |[_, inactive]| {
+                    Some(inactive)
+                }),
+            ),
             palette_text: Laid::stated(view_fg),
             link: Laid::stated(os.link),
         },
@@ -3503,7 +3520,10 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
                 laid: by_palette,
                 ..in_force.title_bg
             },
-            title_inactive_bg: laid(c.title_bar_inactive_background, by_palette),
+            title_inactive_bg: Laid {
+                laid: by_palette,
+                ..in_force.title_inactive_bg
+            },
             palette_text: laid(c.view_foreground, by_palette),
             link: laid(c.link, true),
         },
@@ -4032,8 +4052,14 @@ impl Settings {
             header_fg: laid(c.header_foreground),
             tooltip_bg: laid(c.tooltip_background),
             tooltip_fg: laid(c.tooltip_foreground),
-            title_bg: laid(c.title_bar_background),
-            title_inactive_bg: laid(c.title_bar_inactive_background),
+            title_bg: laid(
+                c.wm_frames
+                    .map_or(c.title_bar_background, |[active, _]| active),
+            ),
+            title_inactive_bg: laid(
+                c.wm_frames
+                    .map_or(c.title_bar_inactive_background, |[_, inactive]| inactive),
+            ),
             palette_text: laid(c.view_foreground),
             link: laid(c.link),
         }
@@ -4291,9 +4317,11 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.tooltip_bg, s.tooltip_fg])
             .map(|[bg, fg]| mix(bg, fg, frame_contrast)),
     );
-    // kde.md B16: the decoration's outline, active and inactive, the title bar mixed with
+    // kde.md B16: the decoration's outline, active and inactive, its `ColorRole::Frame` mixed with
     // `window()->palette().text()`, the View set's text of the Active group, in both states
-    // (breezedecoration.cpp `Decoration::recalculateBorders` at breeze v6.8.4).
+    // (breezedecoration.cpp `Decoration::recalculateBorders` at breeze v6.8.4): the title bar's
+    // colour, or where the title bars are `[WM]`'s, `[WM] frame` and `inactiveFrame`
+    // ([`SchemeColors::wm_frames`]; decorationpalette.cpp at kwin v6.8.4).
     replace(
         &mut c.title_bar_frame,
         rule.given([s.title_bg, s.palette_text])

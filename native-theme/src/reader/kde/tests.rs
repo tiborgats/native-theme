@@ -549,6 +549,8 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     ("WM", "inactiveForeground", |c| {
         surfaces(c).title_bar_inactive.and_then(|s| s.foreground)
     }),
+    ("WM", "frame", |c| c.kde_wm_frame),
+    ("WM", "inactiveFrame", |c| c.kde_wm_inactive_frame),
 ];
 
 /// A kdeglobals colour value, `R,G,B` of three bytes, as the test reads it.
@@ -1353,6 +1355,10 @@ fn a_scheme_file_s_accent_keys_are_read() {
             .and_then(|t| t.background)
     };
     assert_eq!(inactive(scheme_file(groups)), rgb(1, 2, 3));
+    // The legacy palette's frame colours, which the decoration's outline mixes (kde.md B16).
+    let wm = scheme_file("[WM]\nactiveBackground=1,2,3\nframe=10,20,30\ninactiveFrame=40,50,60\n");
+    assert_eq!(wm.colors.kde_wm_frame, rgb(10, 20, 30));
+    assert_eq!(wm.colors.kde_wm_inactive_frame, rgb(40, 50, 60));
     assert_eq!(
         inactive(scheme_file(&format!(
             "[General]\nTintFactor=0.4\n\n{groups}"

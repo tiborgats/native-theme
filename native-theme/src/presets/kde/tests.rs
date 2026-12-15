@@ -3985,6 +3985,46 @@ fn a_tinted_file_tints_its_own_inactive_title_bar() {
     assert_ne!(active, Some(hex(0xd0c0e0)));
 }
 
+/// kde.md B16: where KWin takes the title bars from `[WM]`, the decoration's outline mixes the
+/// legacy palette's `ColorRole::Frame`, `[WM] frame` (else the Window colour) and `inactiveFrame`
+/// (else the active frame), with the View set's text (breezedecoration.cpp `recalculateBorders` at
+/// breeze v6.8.4; decorationpalette.cpp at kwin v6.8.4).
+#[test]
+fn a_wm_scheme_s_outline_mixes_its_wm_frame() {
+    let mut os = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: set(0xf0e0d0, 0x204060, None),
+            view: set(0xfaf0e6, 0x302010, None),
+            title_bar: set(0xc0d0e0, 0x102040, None),
+            title_bar_inactive: set(0xe0e8d0, 0x506040, None),
+            ..OsSurfaceOverrides::default()
+        }),
+        kde_title_bars_from_wm: true,
+        kde_wm_frame: Some(hex(0x8090a0)),
+        ..OsColors::default()
+    };
+    let frames = |os: &OsColors| {
+        let mut c = LIGHT;
+        lay_system_over(&mut c, os);
+        (
+            c.title_bar_frame,
+            c.title_bar_inactive_frame,
+            c.frame_contrast,
+        )
+    };
+    let text = hex(0x302010);
+    let (active, inactive, contrast) = frames(&os);
+    assert_eq!(active, mix(hex(0x8090a0), text, contrast));
+    assert_eq!(inactive, active);
+    os.kde_wm_inactive_frame = Some(hex(0x405060));
+    assert_eq!(frames(&os).1, mix(hex(0x405060), text, contrast));
+    os.kde_wm_frame = None;
+    os.kde_wm_inactive_frame = None;
+    let (active, inactive, _) = frames(&os);
+    assert_eq!(active, mix(hex(0xf0e0d0), text, contrast));
+    assert_eq!(inactive, active);
+}
+
 /// S §3.2 under an explicit accent: a background window takes the Inactive effects over the
 /// colours the accent wrote, as KColorScheme builds the Inactive group from what Plasma wrote
 /// into kdeglobals, so the effects are not undone by the accent.
