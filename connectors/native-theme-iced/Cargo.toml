@@ -81,6 +81,11 @@ iced_aw = { version = "0.14", optional = true, default-features = false, feature
 # build the example as before; `--no-default-features` skips it, and the
 # `iced_aw` sections inside it are `#[cfg(feature = "iced_aw")]`.
 [[example]]
+# The part painter on a real window, read back against S §4 (spec I1).
+name = "window-scale"
+required-features = ["widgets"]
+
+[[example]]
 name = "showcase-iced"
 required-features = ["widgets", "spinner", "system-fonts", "advanced-shaping"]
 # The showcase's own `#[cfg(test)]` module (spec §6.2) then runs under a plain
@@ -105,7 +110,7 @@ iced = { version = "0.14", features = [
     "markdown",
     "qr_code",
     # `advanced` reaches the font database iced draws text from, which the
-    # showcase reads to build fonts iced can draw (`drawable_font`).
+    # showcase reads to tell which family draws a font (`drawn_in`).
     "advanced",
 ] }
 iced_aw = { version = "0.14", default-features = false, features = [
