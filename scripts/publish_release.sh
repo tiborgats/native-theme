@@ -178,7 +178,7 @@ if [ "$(git rev-parse HEAD)" = "$commit" ]; then
         ok "$msg"
     done
 else
-    skip "stamps: HEAD is not the release commit (resumed run); publish.yml's gate checked them"
+    skip "stamps: HEAD is not the release commit (resumed run); publish.yml's gate checks them on the tag"
 fi
 
 # The release check for known errors (docs/todo_v0.8.3_kde-spec.md §5, item
