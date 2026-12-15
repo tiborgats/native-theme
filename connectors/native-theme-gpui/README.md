@@ -206,6 +206,10 @@ a theme of another name stored it.
   contrast, motion), resolve again and `apply`.
 - `to_theme(&resolved)` builds the gpui-component `Theme` alone, without
   installing it.
+- The connector draws the theme it is given. A desktop that states another
+  look for an inactive window (KDE's `window_active: false`) has it drawn
+  only where the application resolves the theme for that context and calls
+  `apply` when its window loses the focus, and again when it gets it back.
 - `cx.native_theme()` (`ActiveNativeTheme`) is the installed `NativeTheme`:
   `resolved(cx)` is the theme stored for the mode gpui-component shows,
   `accessibility()` its context as preferences.
@@ -352,6 +356,9 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Spinner` | Icon set's animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
 | `TabBar`, `Tab` | Theme bar/tab fills, hover states, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color` |
+| `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
+| `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
+| `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
 
 ```rust,no_run
 use gpui_kit::SharedString;
@@ -705,6 +712,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   bar's and the sidebar's take the stated side's colour, the toolbar draws its
   bottom side); the theme-drawn controls draw one whose sides share one
   colour on those sides, and report one of several colours `Unmapped`.
+  `widgets::PartFrame` draws a part's box itself: its fill ends at the inner
+  edge of a line laid across or outside the edge, and a per-side stroke is a
+  quad per side, each in its own colour; a round corner beside such a side is
+  `Unmapped` (Windows' darker bottom edge on its round buttons among them).
   Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
