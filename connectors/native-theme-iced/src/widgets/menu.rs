@@ -10,10 +10,12 @@
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::rc::Rc;
+use std::time::Duration;
 
 use iced_aw::menu::{Item, Menu, MenuBar};
 use iced_core::layout::{self, Layout};
 use iced_core::text::{self, Paragraph as _};
+use iced_core::time::Instant;
 use iced_core::widget::{Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Pixels, Point, Rectangle, Shell, Size,
@@ -539,6 +541,23 @@ struct Shared {
     width: Option<f32>,
     heights: Vec<f32>,
     drawn: Vec<Option<Rectangle>>,
+    /// How many menus lie above this one: 0 for a title's.
+    depth: usize,
+    /// Where a bar's rows record themselves as drawn, for its wait
+    /// ([`Delayed`]).
+    spots: Option<Spots>,
+}
+
+/// The rows of a bar's open menus as last drawn.
+type Spots = Rc<RefCell<Vec<Spot>>>;
+
+/// A row as drawn: its bounds, the depth of its menu and whether it opens
+/// a submenu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Spot {
+    bounds: Rectangle,
+    depth: usize,
+    submenu: bool,
 }
 
 /// Where a row's parts stand, from the item's leading edge.
@@ -1058,6 +1077,13 @@ where
             if let Some(slot) = shared.drawn.get_mut(self.index) {
                 *slot = Some(item);
             }
+            if let (Drawn::Row { submenu, .. }, Some(spots)) = (&self.drawn, &shared.spots) {
+                spots.borrow_mut().push(Spot {
+                    bounds: layout.bounds(),
+                    depth: shared.depth,
+                    submenu: *submenu,
+                });
+            }
         }
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
@@ -1143,11 +1169,13 @@ where
 }
 
 /// `entries` as one `iced_aw` menu of `look`, `offset` from the item that
-/// opens it where set (`iced_aw`'s own, none, where not).
+/// opens it where set (`iced_aw`'s own, none, where not), `depth` menus
+/// below a title's, its rows recorded in `spots` as drawn where set.
 fn menu_of<'a, Message, Renderer>(
     look: &Rc<MenuLook>,
     entries: Vec<Entry<'a, Message, Renderer>>,
     offset: Option<f32>,
+    (depth, spots): (usize, Option<&Spots>),
 ) -> Menu<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'a,
@@ -1179,6 +1207,8 @@ where
         width: None,
         heights: vec![0.0; count],
         drawn: vec![None; count],
+        depth,
+        spots: spots.cloned(),
     }));
     let submenu_offset = look.submenu_offset.map(|[x, _]| x);
     let items = entries
@@ -1210,7 +1240,10 @@ where
                 shared: Rc::clone(&shared),
             });
             match submenu {
-                Some(entries) => Item::with_menu(widget, menu_of(look, entries, submenu_offset)),
+                Some(entries) => Item::with_menu(
+                    widget,
+                    menu_of(look, entries, submenu_offset, (depth + 1, spots)),
+                ),
                 None => Item::new(widget),
             }
         })
@@ -1255,7 +1288,7 @@ where
 {
     let look = Rc::new(menu_look(r)?);
     let [top, _] = look.vertical;
-    Ok(menu_of(&look, entries, Some(top)))
+    Ok(menu_of(&look, entries, Some(top), (0, None)))
 }
 
 /// The `MenuBar` style to pair with [`panel`]: `crate::styles::aw::menu`'s,
@@ -1367,6 +1400,7 @@ where
 {
     let look = Rc::new(menu_look(r)?);
     let open = Rc::new(Cell::new(None));
+    let spots = Spots::default();
     let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), look.padding);
     let [top, _] = look.vertical;
     let mut roots = Vec::with_capacity(menus.len());
@@ -1377,12 +1411,20 @@ where
             title,
             true,
         );
-        roots.push(Item::with_menu(title, menu_of(&look, entries, Some(top))));
+        roots.push(Item::with_menu(
+            title,
+            menu_of(&look, entries, Some(top), (0, Some(&spots))),
+        ));
     }
     let bar = MenuBar::new(roots).style(style(r)?);
     Ok(Element::new(Titles {
         content: bar.into(),
         open,
+        spots,
+        delay: r
+            .timings
+            .menu_hover_open_ms
+            .map(|ms| Duration::from_millis(u64::from(ms))),
     }))
 }
 
@@ -1395,16 +1437,36 @@ where
 /// move over the bar while it is open, make the title under the pointer
 /// the open one (`menu_bar.rs`, `try_open_menu` in
 /// `src/widget/menu/common.rs`); the bar's titles are its layout's first
-/// child's children.
+/// child's children. Its open menus wait `timings.menu_hover_open_ms`
+/// before they open a submenu under the pointer ([`Delayed`]).
 struct Titles<'a, Message, Renderer> {
     content: Element<'a, Message, Theme, Renderer>,
     open: Rc<Cell<Option<usize>>>,
+    spots: Spots,
+    delay: Option<Duration>,
+}
+
+/// The wait of a bar's open menus: the submenu row the pointer rests on
+/// and the redraw at which it got there, and the submenu row last let
+/// open, with its menu's depth.
+#[derive(Debug, Default)]
+struct Wait {
+    resting: Option<(Rectangle, Option<Instant>)>,
+    released: Option<(Rectangle, usize)>,
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Titles<'_, Message, Renderer>
 where
     Renderer: iced_core::Renderer,
 {
+    fn tag(&self) -> tree::Tag {
+        tree::Tag::of::<Wait>()
+    }
+
+    fn state(&self) -> tree::State {
+        tree::State::new(Wait::default())
+    }
+
     fn children(&self) -> Vec<Tree> {
         vec![Tree::new(&self.content)]
     }
@@ -1531,10 +1593,188 @@ where
         viewport: &Rectangle,
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        let child = tree.children.first_mut()?;
-        self.content
-            .as_widget_mut()
-            .overlay(child, layout, renderer, viewport, translation)
+        let Tree {
+            state, children, ..
+        } = tree;
+        let child = children.first_mut()?;
+        let inner =
+            self.content
+                .as_widget_mut()
+                .overlay(child, layout, renderer, viewport, translation)?;
+        match (self.delay, state) {
+            (Some(delay), tree::State::Some(state)) => match state.downcast_mut::<Wait>() {
+                Some(wait) => Some(overlay::Element::new(Box::new(Delayed {
+                    inner,
+                    spots: Rc::clone(&self.spots),
+                    delay,
+                    wait,
+                }))),
+                None => Some(inner),
+            },
+            _ => Some(inner),
+        }
+    }
+}
+
+/// A bar's open menus, held back from a submenu row: while the pointer
+/// rests on a row that opens a submenu not yet let open, for less than
+/// `delay`, every event but a press reaches the menus with no pointer
+/// (`iced_aw` then opens and closes nothing: `rec` in iced_aw 0.14.1
+/// `src/widget/menu/menu_bar_overlay.rs`), so the menu open before stays
+/// open. The wait starts at the first redraw after the pointer got there
+/// and ends at a redraw `delay` later, which reaches the menus with the
+/// pointer and opens the submenu; a press opens it at once.
+struct Delayed<'b, Message, Renderer> {
+    inner: overlay::Element<'b, Message, Theme, Renderer>,
+    spots: Spots,
+    delay: Duration,
+    wait: &'b mut Wait,
+}
+
+impl<Message, Renderer> Delayed<'_, Message, Renderer> {
+    /// Whether `event` reaches the menus without the pointer.
+    fn holds(
+        &mut self,
+        event: &Event,
+        cursor: mouse::Cursor,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let spot = cursor.position().and_then(|point| {
+            self.spots
+                .borrow()
+                .iter()
+                .rev()
+                .find(|spot| spot.bounds.contains(point))
+                .copied()
+        });
+        let Some(spot) = spot else {
+            self.wait.resting = None;
+            return false;
+        };
+        if let Some((bounds, depth)) = self.wait.released
+            && bounds != spot.bounds
+            && spot.depth <= depth
+        {
+            self.wait.released = None;
+        }
+        let released = self.wait.released.map(|(bounds, _)| bounds) == Some(spot.bounds);
+        if !spot.submenu || released {
+            self.wait.resting = None;
+            return false;
+        }
+        let since = match self.wait.resting {
+            Some((bounds, since)) if bounds == spot.bounds => since,
+            _ => None,
+        };
+        let release = (spot.bounds, spot.depth);
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => {
+                self.wait.resting = None;
+                self.wait.released = Some(release);
+                false
+            }
+            Event::Window(window::Event::RedrawRequested(now)) => match since {
+                Some(since) if *now >= since + self.delay => {
+                    self.wait.resting = None;
+                    self.wait.released = Some(release);
+                    false
+                }
+                Some(since) => {
+                    shell.request_redraw_at(since + self.delay);
+                    true
+                }
+                None => {
+                    self.wait.resting = Some((spot.bounds, Some(*now)));
+                    shell.request_redraw_at(*now + self.delay);
+                    true
+                }
+            },
+            _ => {
+                if since.is_none() {
+                    self.wait.resting = Some((spot.bounds, None));
+                    shell.request_redraw();
+                }
+                true
+            }
+        }
+    }
+}
+
+impl<Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
+    for Delayed<'_, Message, Renderer>
+where
+    Renderer: iced_core::Renderer,
+{
+    fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
+        self.inner.as_overlay_mut().layout(renderer, bounds)
+    }
+
+    fn draw(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        style: &renderer::Style,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+    ) {
+        self.spots.borrow_mut().clear();
+        self.inner
+            .as_overlay()
+            .draw(renderer, theme, style, layout, cursor);
+    }
+
+    fn operate(
+        &mut self,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        operation: &mut dyn iced_core::widget::Operation,
+    ) {
+        self.inner
+            .as_overlay_mut()
+            .operate(layout, renderer, operation);
+    }
+
+    fn update(
+        &mut self,
+        event: &Event,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+        clipboard: &mut dyn Clipboard,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        let cursor = if self.holds(event, cursor, shell) {
+            mouse::Cursor::Unavailable
+        } else {
+            cursor
+        };
+        self.inner
+            .as_overlay_mut()
+            .update(event, layout, cursor, renderer, clipboard, shell);
+    }
+
+    fn mouse_interaction(
+        &self,
+        layout: Layout<'_>,
+        cursor: mouse::Cursor,
+        renderer: &Renderer,
+    ) -> mouse::Interaction {
+        self.inner
+            .as_overlay()
+            .mouse_interaction(layout, cursor, renderer)
+    }
+
+    fn overlay<'c>(
+        &'c mut self,
+        layout: Layout<'c>,
+        renderer: &Renderer,
+    ) -> Option<overlay::Element<'c, Message, Theme, Renderer>> {
+        self.inner.as_overlay_mut().overlay(layout, renderer)
+    }
+
+    fn index(&self) -> f32 {
+        self.inner.as_overlay().index()
     }
 }
 

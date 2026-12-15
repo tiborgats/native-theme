@@ -343,12 +343,82 @@ fn submenu_overlaps_four_and_aligns_its_first_row() -> TestResult {
     let _ = click(&mut window, file.center());
     let parent = open(&mut window).into_iter().next().ok_or("not open")?;
     let recent = *parent.rows.get(1).ok_or("no row")?;
-    hover(&mut window, recent.center());
-    hover(&mut window, recent.center());
+    let _ = shot(&mut window, mouse::Cursor::Unavailable);
+    let _ = click(&mut window, recent.center());
     let menus = open(&mut window);
     let sub = menus.get(1).ok_or("the submenu is not open")?;
     assert_eq!(sub.items.x, parent.items.x + parent.items.width - 4.0);
     assert_eq!(sub.items.y - look.vertical[0], recent.y - 4.0);
+    Ok(())
+}
+
+/// The pointer resting on a submenu row: the submenu opens at the first
+/// redraw `timings.menu_hover_open_ms` after the redraw that found it
+/// there, kde-breeze's 150 (K83), not at 100; meanwhile the row is drawn
+/// hovered. A theme stating no wait (adwaita) opens it at once.
+#[test]
+fn submenu_waits_the_stated_delay() -> TestResult {
+    use std::time::Duration;
+    for (preset, wait) in [(Preset::KdeBreeze, Some(150)), (Preset::Adwaita, None)] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(r.timings.menu_hover_open_ms, wait, "{preset:?}");
+        let entries = vec![
+            Entry::new(&r, "Open").on_press_maybe(Some(())),
+            Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
+        ];
+        let mut window = bar_of(&r, entries)?;
+        let file = *titles(&window).first().ok_or("no title")?;
+        let _ = click(&mut window, file.center());
+        let _ = shot(&mut window, mouse::Cursor::Unavailable);
+        let parent = open(&mut window).into_iter().next().ok_or("not open")?;
+        let recent = *parent.rows.get(1).ok_or("no row")?;
+        let point = recent.center();
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::CursorMoved { position: point }),
+            at(point),
+        );
+        let start = iced_core::time::Instant::now();
+        let redraw = |window: &mut Window<'_>, after: u64| {
+            let _ = send(
+                window,
+                Event::Window(window::Event::RedrawRequested(
+                    start + Duration::from_millis(after),
+                )),
+                at(point),
+            );
+            open(window).len()
+        };
+        match wait {
+            Some(wait) => {
+                assert_eq!(redraw(&mut window, 0), 1, "{preset:?} at once");
+                assert_eq!(redraw(&mut window, 100), 1, "{preset:?} after 100 ms");
+                let hovered = crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "fill")?
+                    .ok_or("no hover fill")?;
+                let panel =
+                    crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?;
+                let shot = shot(&mut window, at(point));
+                let pixel = window
+                    .pixel(
+                        &shot,
+                        1.0,
+                        (recent.x + 8.0) as u32,
+                        recent.center_y() as u32,
+                    )
+                    .ok_or("no pixel")?;
+                assert!(
+                    near(pixel, rgb(composite_over(hovered, panel))),
+                    "{pixel:?}"
+                );
+                assert_eq!(
+                    redraw(&mut window, u64::from(wait)),
+                    2,
+                    "{preset:?} at {wait}"
+                );
+            }
+            None => assert_eq!(redraw(&mut window, 0), 2, "{preset:?} at once"),
+        }
+    }
     Ok(())
 }
 
