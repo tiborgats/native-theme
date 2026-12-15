@@ -419,26 +419,12 @@ struct Look {
 
 impl Look {
     fn of(part: &PartStyle, home: &'static str) -> Mapped<Self> {
-        let sides = stroke_sides_of(part, home)?;
         let radii = if part.stated.contains(PartStated::CORNERS) {
             super::ring_corners(&part.corners, home)?
         } else {
             [0.0; 4]
         };
-        if border_colour(&sides).is_none() {
-            let [top, right, bottom, left] = sides;
-            let [top_left, top_right, bottom_right, bottom_left] = radii;
-            for (radius, a, b) in [
-                (top_left, top, left),
-                (top_right, top, right),
-                (bottom_right, bottom, right),
-                (bottom_left, bottom, left),
-            ] {
-                if radius > 0.0 && (a.is_some() || b.is_some()) {
-                    return Err(Unmapped(home));
-                }
-            }
-        }
+        let (sides, stroke) = Self::sides_of(part, radii, home)?;
         if !part.opacity.is_finite() {
             return Err(Unmapped(home));
         }
@@ -450,7 +436,7 @@ impl Look {
         Ok(Self {
             fill: fill_of(part, home)?,
             sides,
-            align: match &part.stroke {
+            align: match &stroke {
                 Stroke::Uniform { align, .. } => *align,
                 Stroke::Complex(sides) => sides.align,
                 _ => StrokeAlign::Inside,
@@ -460,6 +446,42 @@ impl Look {
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::of(part.transition).ok_or(Unmapped(home))?,
         })
+    }
+
+    /// The lines of `part`'s sides and the stroke they come from. Beside a
+    /// round corner of `radii`, sides of different colours are drawn as the
+    /// stroke's prevailing line ([`Stroke::prevailing`], the gpui spec's §10
+    /// rule 2), gpui's one border colour, where it reduces to one; where it
+    /// does not, the part is not mapped. Square corners keep each side's.
+    fn sides_of(
+        part: &PartStyle,
+        radii: [f32; 4],
+        home: &'static str,
+    ) -> Mapped<(StrokeSides, Stroke)> {
+        let sides = stroke_sides_of(part, home)?;
+        if border_colour(&sides).is_some() {
+            return Ok((sides, part.stroke.clone()));
+        }
+        let [top, right, bottom, left] = sides;
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        let rounded_beside_a_line = [
+            (top_left, top, left),
+            (top_right, top, right),
+            (bottom_right, bottom, right),
+            (bottom_left, bottom, left),
+        ]
+        .into_iter()
+        .any(|(radius, a, b)| radius > 0.0 && (a.is_some() || b.is_some()));
+        if !rounded_beside_a_line {
+            return Ok((sides, part.stroke.clone()));
+        }
+        let stroke = part.stroke.prevailing();
+        let mut prevailing = part.clone();
+        prevailing.stroke = stroke.clone();
+        let sides = stroke_sides_of(&prevailing, home)?;
+        border_colour(&sides)
+            .map(|_| (sides, stroke))
+            .ok_or(Unmapped(home))
     }
 
     /// Paints the look on the part's edge `bounds`, faded by its opacity

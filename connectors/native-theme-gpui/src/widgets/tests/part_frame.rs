@@ -228,37 +228,138 @@ fn sides_of_four_colours_are_four_quads(cx: &mut TestAppContext) {
     }
 }
 
-#[test]
-fn a_round_corner_beside_sides_of_two_colours_is_unmapped() {
-    let mut part = four_sides();
+/// A part of round corners whose sides are one width, `RED` but the side
+/// `odd`, which is `paint` `width` wide.
+fn rounded_with_one_odd_side(odd: usize, width: f32, paint: Paint) -> PartStyle {
+    let mut sides = [(); 4].map(|_| StrokeSide {
+        width: 1.0,
+        paint: Paint::Solid(RED),
+    });
+    if let Some(side) = sides.get_mut(odd) {
+        *side = StrokeSide { width, paint };
+    }
+    let [top, right, bottom, left] = sides;
+    let mut part = filled(WHITE);
+    part.stroke = Stroke::sides(top, right, bottom, left, StrokeAlign::Inside);
     part.corners.radius = CornerRadius::Uniform(4.0);
-    part.stated |= PartStated::CORNERS;
-    assert_eq!(
-        PartFrame::new(&part, "test.part").err(),
-        Some(crate::Unmapped("test.part"))
+    part.stated |= PartStated::STROKE | PartStated::CORNERS;
+    part
+}
+
+/// Beside a round corner, three sides of one colour and a fourth of
+/// another are drawn as the three's line (`Stroke::prevailing`, the gpui
+/// spec's §10 rule 2): one rounded quad with a `RED` border, no `BLUE`.
+#[gpui::test]
+fn a_round_corner_beside_three_sides_of_one_colour_draws_their_line(cx: &mut TestAppContext) {
+    let part = rounded_with_one_odd_side(2, 1.0, Paint::Solid(BLUE));
+    assert!(
+        PartFrame::new(&part, "test.part").is_ok(),
+        "three sides of one colour beside a round corner map"
     );
+    let cx = frame_window(cx, move || {
+        PartFrame::new(&part, "test.part").expect("maps")
+    });
+    let borders: Vec<Hsla> = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.border_widths.top.0 > 0.0)
+            .map(|q| q.border_color)
+            .collect()
+    });
+    assert_eq!(
+        borders,
+        vec![crate::hsla(RED)],
+        "one line, the three sides'"
+    );
+}
+
+/// Beside a round corner, sides that reduce to no one line stay
+/// `Unmapped`: two and two colours, sides of four widths and colours, and
+/// one edge drawn alone.
+#[test]
+fn a_round_corner_beside_sides_of_no_one_line_is_unmapped() {
+    let two_and_two = {
+        let mut part = rounded_with_one_odd_side(2, 1.0, Paint::Solid(BLUE));
+        if let Stroke::Complex(sides) = &part.stroke {
+            let mut sides = (**sides).clone();
+            sides.left.paint = Paint::Solid(BLUE);
+            part.stroke = Stroke::Complex(std::sync::Arc::new(sides));
+        }
+        part
+    };
+    let mut four = four_sides();
+    four.corners.radius = CornerRadius::Uniform(4.0);
+    four.stated |= PartStated::CORNERS;
+    let one_edge = {
+        let mut part = rounded_with_one_odd_side(0, 1.0, Paint::Solid(RED));
+        if let Stroke::Complex(sides) = &part.stroke {
+            let mut sides = (**sides).clone();
+            for side in [&mut sides.right, &mut sides.bottom, &mut sides.left] {
+                *side = StrokeSide::default();
+            }
+            part.stroke = Stroke::Complex(std::sync::Arc::new(sides));
+        }
+        part
+    };
+    for (what, part) in [
+        ("two and two", two_and_two),
+        ("four widths", four),
+        ("one edge alone", one_edge),
+    ] {
+        assert_eq!(
+            PartFrame::new(&part, "test.part").err(),
+            Some(crate::Unmapped("test.part")),
+            "{what}"
+        );
+    }
+}
+
+/// windows-11's button body, combo box and text field state a darker
+/// bottom side beside round corners; each maps, drawn with its other
+/// three sides' line, as 0.8.2 drew the button (`Stroke::prevailing`).
+#[test]
+fn windows_11s_rounded_fields_map_with_their_prevailing_line() {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::Windows11, &ctx);
+        for (home, part) in [
+            ("button.body", r.button.body(WidgetState::NONE)),
+            ("combo_box.field", r.combo_box.field(WidgetState::NONE)),
+            ("input.field", r.input.field(WidgetState::NONE)),
+        ] {
+            assert!(
+                matches!(part.stroke, Stroke::Complex(_))
+                    && !matches!(part.stroke.prevailing(), Stroke::Complex(_)),
+                "{home} {:?}: no per-side line that reduces to one, so this proves nothing: {:?}",
+                ctx.scheme,
+                part.stroke
+            );
+            assert!(
+                PartFrame::new(&part, home).is_ok(),
+                "{home} {:?} does not map",
+                ctx.scheme
+            );
+        }
+    }
 }
 
 /// L26: windows-11's button body, its line outside the edge and
 /// translucent: the fill ends at the edge and the line lies round it. The
-/// body states a darker bottom side beside round corners, which a frame
-/// reports `Unmapped`; the line L26 names is its other three sides',
-/// `#0000000f` outside (`Stroke::prevailing`).
+/// body states a darker bottom side beside round corners, drawn as its
+/// other three sides' line, `#0000000f` outside (`Stroke::prevailing`).
 #[gpui::test]
 fn a_translucent_line_outside_the_edge_does_not_show_the_fill(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
-    let mut part = r.button.body(WidgetState::NONE);
-    assert_eq!(
-        PartFrame::new(&part, "button.body").err(),
-        Some(crate::Unmapped("button.body")),
-        "a round corner beside sides of two colours"
+    let part = r.button.body(WidgetState::NONE);
+    assert!(
+        PartFrame::new(&part, "button.body").is_ok(),
+        "a round corner beside sides that reduce to one line maps"
     );
-    part.stroke = part.stroke.prevailing();
+    let prevailing = part.stroke.prevailing();
     let Stroke::Uniform {
         width,
         color,
         align: StrokeAlign::Outside,
-    } = part.stroke
+    } = prevailing
     else {
         panic!(
             "windows-11's button.body states a line outside the edge: {:?}",

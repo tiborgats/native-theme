@@ -155,7 +155,9 @@ front:
 2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
    showcase's `faded_surface` does. So Windows' edge is right as well.
 3. **The lines**. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
-   lacks; a round corner between two different sides is not drawn by any preset of 0.8.3, and stays `Unmapped`.
+   lacks; beside a round corner, sides of different colours are drawn as `Stroke::prevailing` where it reduces to
+   one line (§10, rule 2: windows-11's `button.body`, as 0.8.2 drew it), and stay `Unmapped` where it does not; each
+   side's own colour at a round corner is 0.8.4's (L27).
 4. **Inner shadows**, through `Window::paint_inset_shadows`, whose corners follow the spread already.
 
 On component's own surfaces `shadows_of` goes into the refinement, where the caller's style comes last: `Popover`,

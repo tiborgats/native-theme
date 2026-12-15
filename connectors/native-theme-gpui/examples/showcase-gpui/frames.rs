@@ -151,7 +151,7 @@ fn frame_info(framed: &Framed, part: &PartStyle, unmapped: Option<String>) -> Wi
     if let Some(unmapped) = unmapped {
         return info.instance(
             "drawn by",
-            format!("nothing: widgets::PartFrame cannot draw {} ({unmapped}); a round corner beside sides of two colours is Unmapped (0.8.3 spec, the gpui part, G1, The lines)", framed.home),
+            format!("nothing: widgets::PartFrame cannot draw {} ({unmapped}); beside a round corner, sides of different colours are drawn as the prevailing line (Stroke::prevailing) where it reduces to one, and are Unmapped where it does not (0.8.3 spec, the gpui part, G1, The lines); each side's own colour at a round corner waits for L27", framed.home),
         );
     }
     let info = if part.stated.contains(PartStated::FILL) {

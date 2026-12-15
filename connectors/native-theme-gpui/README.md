@@ -726,8 +726,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   colour on those sides, and report one of several colours `Unmapped`.
   `widgets::PartFrame` draws a part's box itself: its fill ends at the inner
   edge of a line laid across or outside the edge, and a per-side stroke is a
-  quad per side, each in its own colour; a round corner beside such a side is
-  `Unmapped` (Windows' darker bottom edge on its round buttons among them).
+  quad per side, each in its own colour; beside a round corner it draws the
+  prevailing line (`Stroke::prevailing`) where the sides reduce to one, the
+  fourth side's colour not drawn (Windows' darker bottom edge on its round
+  buttons, combo boxes and text fields), and reports the part `Unmapped`
+  where they do not.
   Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
