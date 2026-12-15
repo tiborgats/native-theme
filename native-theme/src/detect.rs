@@ -1240,7 +1240,7 @@ impl DetectionContext {
 
     /// Clear the cached Linux desktop environment, the desktop refined from
     /// it, and what was detected from that desktop: the icon theme, dark
-    /// mode and reduced motion.
+    /// mode, reduced motion and the accessibility preferences.
     #[cfg(target_os = "linux")]
     pub fn invalidate_linux_desktop(&self) {
         self.linux_desktop.invalidate();
@@ -1248,6 +1248,7 @@ impl DetectionContext {
         self.invalidate_icon_theme();
         self.invalidate_is_dark();
         self.invalidate_reduced_motion();
+        self.invalidate_accessibility_preferences();
     }
 
     /// Clear all cached values.
@@ -1591,7 +1592,7 @@ mod detection_context_tests {
     }
 
     /// Clearing the desktop clears what was detected from it: the icon
-    /// theme, dark mode and reduced motion; the accessibility block stays.
+    /// theme, dark mode, reduced motion and the accessibility preferences.
     #[cfg(target_os = "linux")]
     #[test]
     fn invalidating_the_desktop_clears_what_was_read_from_it() {
@@ -1602,7 +1603,7 @@ mod detection_context_tests {
         assert!(ctx.icon_theme.get().is_none(), "icon_theme");
         assert_eq!(ctx.is_dark.get(), None, "is_dark");
         assert_eq!(ctx.reduced_motion.get(), None, "reduced_motion");
-        assert!(ctx.reader_accessibility.get().is_some(), "accessibility");
+        assert!(ctx.reader_accessibility.get().is_none(), "accessibility");
     }
 
     #[test]
