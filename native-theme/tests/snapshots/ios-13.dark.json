@@ -535,6 +535,7 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 0.3,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "#000000",
@@ -630,11 +631,15 @@
     },
     "helper_text": {
       "base": {}
+    },
+    "step_arrow": {
+      "base": {}
     }
   },
   "text_area": {
     "origin": "native",
     "disabled_opacity": 0.3,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "#000000",
@@ -725,6 +730,9 @@
       }
     },
     "helper_text": {
+      "base": {}
+    },
+    "step_arrow": {
       "base": {}
     }
   },

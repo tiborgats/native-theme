@@ -724,6 +724,13 @@ tooltip_reshow_delay_ms = 30
 tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
 
+[widgets.input]
+step_column = [1.0, 16.0]
+
+[[widgets.input.rules]]
+states = ["hover"]
+step_arrow.color = "#00ff00"
+
 [widgets.dialog]
 entrance_distance = 8.0
 entrance_transition = { duration_ms = 250, delay_ms = 0, timing = "quad_in_out" }
@@ -852,6 +859,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Some(TooltipCharTime::new(50, 80))
     );
 
+    assert_eq!(resolved.input.step_column, Some([1.0, 16.0]));
+    assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
+
     let dialog = &resolved.dialog;
     assert_eq!(dialog.entrance_distance, Some(8.0));
     assert_eq!(
@@ -968,6 +978,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(timings.tooltip_reshow_delay_ms);
     differs_from_base!(timings.tooltip_linger_ms);
     differs_from_base!(timings.tooltip_hide_per_char);
+    differs_from_base!(input.step_column);
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
     differs_from_base!(dialog.button_icons);
@@ -1096,6 +1107,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.menu]\ncheck_column = [20.0, -4.0]",
             "widgets.menu.check_column[1]",
+        ),
+        (
+            "[widgets.input]\nstep_column = [-2.0, 20.0]",
+            "widgets.input.step_column[0]",
         ),
         (
             "[widgets.menu]\nsubmenu_offset = [inf, 0.0]",

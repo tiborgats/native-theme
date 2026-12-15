@@ -376,6 +376,7 @@ fn input_getters_evaluate_their_rule_sets() {
             assert_eq!(input.text(query), text.eval(&query));
             assert_eq!(input.placeholder(query), placeholder.eval(&query));
             assert_eq!(input.helper_text(query), helper_text.eval(&query));
+            assert_eq!(input.step_arrow(query), IconStyle::default());
             assert_eq!(
                 input.parts(query),
                 InputParts {
@@ -383,6 +384,7 @@ fn input_getters_evaluate_their_rule_sets() {
                     text: input.text(query),
                     placeholder: input.placeholder(query),
                     helper_text: input.helper_text(query),
+                    step_arrow: input.step_arrow(query),
                 }
             );
         }

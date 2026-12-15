@@ -827,6 +827,7 @@ impl ResolvedTheme {
             ("input.text", self.input.text.dead_rules()),
             ("input.placeholder", self.input.placeholder.dead_rules()),
             ("input.helper_text", self.input.helper_text.dead_rules()),
+            ("input.step_arrow", self.input.step_arrow.dead_rules()),
             ("text_area.field", self.text_area.field.dead_rules()),
             ("text_area.text", self.text_area.text.dead_rules()),
             (
@@ -836,6 +837,10 @@ impl ResolvedTheme {
             (
                 "text_area.helper_text",
                 self.text_area.helper_text.dead_rules(),
+            ),
+            (
+                "text_area.step_arrow",
+                self.text_area.step_arrow.dead_rules(),
             ),
             ("link.container", self.link.container.dead_rules()),
             ("link.label", self.link.label.dead_rules()),

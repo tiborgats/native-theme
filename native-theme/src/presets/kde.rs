@@ -457,6 +457,10 @@ struct SchemeColors {
     arrow: Color,
     /// That arrow from the Disabled group.
     arrow_disabled: Color,
+    /// Breeze's arrow on the view, a spin box's: Text mixed towards Base.
+    spin_arrow: Color,
+    /// That arrow from the Disabled group.
+    spin_arrow_disabled: Color,
     /// `kdeglobals` `[KDE] frameContrast`: the system's where it states it,
     /// else KColorScheme's default ([`FRAME_CONTRAST_DEFAULT`]).
     frame_contrast: f64,
@@ -1061,6 +1065,15 @@ const LIGHT: SchemeColors = SchemeColors {
     // `kde_disabled_mix`; breezehelper.cpp `arrowColor`, `arrowShade`; BreezeLight.colors
     // `[ColorEffects:Disabled]` at breeze v6.8.4)
     arrow_disabled: srgb8(0xaaac_adff),
+    // `input.step_arrow`: kde-more.md K46: arrowColor() of the view, Text mixed 15 % towards Base
+    // (breezestyle.cpp `renderSpinBoxArrow`, breezehelper.cpp `arrowColor`, `arrowShade` at
+    // breeze v6.8.4); measured #444749 (kde-more.md K46's measured line)
+    spin_arrow: srgb8(0x4447_49ff),
+    // `input.step_arrow` DISABLED: kde-more.md K46's measured line: #b5b6b7 at the bound and in a
+    // disabled spin box, the Disabled group's Text mixed 15 % towards its Base, computed in Qt's
+    // 16 bits (`kde_effects`, `kde_disabled_mix`; BreezeLight.colors `[ColorEffects:Disabled]` at
+    // breeze v6.8.4)
+    spin_arrow_disabled: srgb8(0xb5b6_b7ff),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -1617,6 +1630,12 @@ const DARK: SchemeColors = SchemeColors {
     // `menu.submenu_arrow` DISABLED: kde-more.md K43: as in the light scheme, computed in Qt's
     // 16 bits
     arrow_disabled: srgb8(0x5d5f_61ff),
+    // `input.step_arrow`: kde-more.md K46: as in the light scheme, mix(Text, Base, 0.15); measured
+    // #d9dada
+    spin_arrow: srgb8(0xd9da_daff),
+    // `input.step_arrow` DISABLED: kde-more.md K46's measured line: #555658, as in the light
+    // scheme, computed in Qt's 16 bits
+    spin_arrow_disabled: srgb8(0x5556_58ff),
     frame_contrast: FRAME_CONTRAST_DEFAULT,
     contrast: BREEZE_CONTRAST,
     change_selection_color: CHANGE_SELECTION_COLOR_DEFAULT,
@@ -2939,6 +2958,18 @@ const COMBO_MAX_ROWS: u32 = 10;
 // `combo_box.arrow_icon_size`: platform-facts.md (§2.24): renderArrow draws min(w, h, ArrowSize =
 // 10) in the 20px arrow column
 const COMBO_BOX_ARROW_SIZE: f32 = 10.0;
+
+/// The size of a spin box's arrows.
+// `input.step_arrow` size: kde-more.md K46: the same shape, 10 (breezestyle.cpp
+// `renderSpinBoxArrow`, `ArrowSize` at breeze v6.8.4); measured: strong pixels 10 x 5, as K160's
+const SPIN_BOX_ARROW_SIZE: f32 = 10.0;
+
+/// The column a spin box's step buttons stand in.
+// `input.step_column`: kde-more.md K161 (measured 2026-12-15): `SC_SpinBoxUp` and `SC_SpinBoxDown`
+// 20 x 10 each, one column of 20 whose right edge is 2 from the widget's, up above down, the
+// arrows centred in it (breezestyle.cpp `spinBoxSubControlRect`, `SpinBox_ArrowButtonWidth` 20 at
+// breeze v6.8.4)
+const SPIN_BOX_STEP_COLUMN: [f32; 2] = [2.0, 20.0];
 
 /// The width of a combo box's arrow column.
 // `combo_box.arrow_area_width`: kde.md U81: `MenuButton_IndicatorWidth` 20 (breezemetrics.h:84,
@@ -4430,6 +4461,11 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.button_bg, s.button_fg])
             .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
     );
+    replace(
+        &mut c.spin_arrow,
+        rule.given([s.view_bg, s.view_fg])
+            .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
+    );
     // kde.md U21, R7: a sidebar's hovered row, Highlight at 0.3 outlined at 0.8.
     replace(
         &mut c.sidebar_hover,
@@ -4599,6 +4635,11 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.combo_arrow_disabled,
         rule.given([s.button_bg, s.button_fg])
+            .map(|[bg, fg]| eight_bit(kde_disabled_mix(rgba(fg), rgba(bg), &fx, ARROW_SHADE))),
+    );
+    replace(
+        &mut c.spin_arrow_disabled,
+        rule.given([s.view_bg, s.view_fg])
             .map(|[bg, fg]| eight_bit(kde_disabled_mix(rgba(fg), rgba(bg), &fx, ARROW_SHADE))),
     );
     // kde-more.md K32: a disabled segment, every colour the Window set's from the Disabled group.
@@ -5016,14 +5057,17 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         status_bar: status_bar(&colors, &typography, &layout, ctx.direction),
         tooltip: tooltip(c, &colors, &typography, &layout, motion),
         window: window(c, &colors, &title_font, &layout, ctx.window_active),
-        input: input(
+        input: step_buttons(
+            input(
+                c,
+                &colors,
+                &typography,
+                &layout,
+                Edges::symmetric(INPUT_PADDING_VERTICAL, INPUT_PADDING_HORIZONTAL),
+                Some(INPUT_MIN_HEIGHT),
+                motion,
+            ),
             c,
-            &colors,
-            &typography,
-            &layout,
-            Edges::symmetric(INPUT_PADDING_VERTICAL, INPUT_PADDING_HORIZONTAL),
-            Some(INPUT_MIN_HEIGHT),
-            motion,
         ),
         text_area: input(
             c,
@@ -6576,6 +6620,40 @@ fn input(
         // field is drawn in the Disabled group's colours, not faded
         Some(roles.disabled_opacity),
     )
+}
+
+/// `input` as a spin box's field too: Breeze's step buttons, one column at
+/// the trailing end, up above down (kde-more.md K161), their arrows in the
+/// view's arrow colour, DecorationHover with the pointer on that button,
+/// pressed as hovered, the Disabled group's arrow colour at the bound and in
+/// a disabled spin box, the pointer on it or not (K46, measured).
+fn step_buttons(mut input: InputWidget, c: &SchemeColors) -> InputWidget {
+    // `input.step_arrow`: kde-more.md K46 (measured 2026-12-15, offscreen Breeze 6.8.4, Qt
+    // 6.12.1): at rest #444749 / #d9dada; the pointer on an arrow that arrow alone in hoverColor(),
+    // `[Colors:View]` DecorationHover, #3daee9; pressed the same, the focus without the pointer as
+    // at rest; at the bound arrowColor() of the Disabled group, #b5b6b7 / #555658, kept under the
+    // pointer, as the hover needs the step enabled (breezestyle.cpp `renderSpinBoxArrow` at breeze
+    // v6.8.4); K42's pen
+    input.step_arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(SPIN_BOX_ARROW_SIZE),
+            IconProp::Color(c.spin_arrow),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
+        ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
+            ],
+            [IconProp::Color(c.decoration_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.spin_arrow_disabled)],
+        )
+        .build();
+    input.step_column = Some(SPIN_BOX_STEP_COLUMN);
+    input
 }
 
 /// The line edit frame onto `builder`: the line, the corners, no shadow,

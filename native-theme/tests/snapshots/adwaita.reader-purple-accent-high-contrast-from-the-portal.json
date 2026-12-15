@@ -545,6 +545,7 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 0.4,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "srgb(0, 0, 0.023529412, 0.080000006)",
@@ -646,11 +647,15 @@
     },
     "helper_text": {
       "base": {}
+    },
+    "step_arrow": {
+      "base": {}
     }
   },
   "text_area": {
     "origin": "native",
     "disabled_opacity": 0.4,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "srgb(0, 0, 0.023529412, 0.080000006)",
@@ -747,6 +752,9 @@
       }
     },
     "helper_text": {
+      "base": {}
+    },
+    "step_arrow": {
       "base": {}
     }
   },

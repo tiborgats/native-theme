@@ -1070,9 +1070,15 @@ widget_patch! {
 
 widget_patch! {
     ruled input: InputWidget, InputPatch, InputRule<Option<InputVariant>> {
-        parts { field: PartPatch, text: TextPatch, placeholder: TextPatch, helper_text: TextPatch }
+        parts {
+            field: PartPatch,
+            text: TextPatch,
+            placeholder: TextPatch,
+            helper_text: TextPatch,
+            step_arrow: IconPatch,
+        }
         set {}
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, step_column: [f32; 2] => sizes }
     }
 }
 

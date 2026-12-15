@@ -1244,7 +1244,10 @@ macro_rules! ruled_widget {
 
 ruled_widget! {
     ButtonWidget { origin, icon_text_gap, disabled_opacity; body, label, icon }
-    InputWidget { origin, disabled_opacity; field, text, placeholder, helper_text }
+    InputWidget {
+        origin, disabled_opacity, step_column;
+        field, text, placeholder, helper_text, step_arrow
+    }
     CheckboxWidget { origin, label_gap, disabled_opacity; indicator, checkmark, label }
     RadioWidget { origin, label_gap, disabled_opacity; indicator, dot, label }
     SwitchWidget {

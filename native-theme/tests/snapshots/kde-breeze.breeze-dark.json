@@ -807,6 +807,10 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 1.0,
+    "step_column": [
+      2.0,
+      20.0
+    ],
     "field": {
       "exclusive": [
         [
@@ -934,11 +938,45 @@
     },
     "helper_text": {
       "base": {}
+    },
+    "step_arrow": {
+      "base": {
+        "size": 10.0,
+        "color": "#dbdcdc",
+        "stroke_width": 1.0
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "step_arrow": {
+            "color": "#1d99f3"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "step_arrow": {
+            "color": "#1d99f3"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "step_arrow": {
+            "color": "#5f6163"
+          }
+        }
+      ]
     }
   },
   "text_area": {
     "origin": "native",
     "disabled_opacity": 1.0,
+    "step_column": null,
     "field": {
       "exclusive": [
         [
@@ -1061,6 +1099,9 @@
       }
     },
     "helper_text": {
+      "base": {}
+    },
+    "step_arrow": {
       "base": {}
     }
   },

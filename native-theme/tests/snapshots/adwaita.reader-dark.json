@@ -545,6 +545,7 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 0.5,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.1)",
@@ -646,11 +647,15 @@
     },
     "helper_text": {
       "base": {}
+    },
+    "step_arrow": {
+      "base": {}
     }
   },
   "text_area": {
     "origin": "native",
     "disabled_opacity": 0.5,
+    "step_column": null,
     "field": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.1)",
@@ -747,6 +752,9 @@
       }
     },
     "helper_text": {
+      "base": {}
+    },
+    "step_arrow": {
       "base": {}
     }
   },
