@@ -481,6 +481,47 @@ fn between_half_checked_and_checked_the_mark_changes_at_once() {
     assert_eq!(squares(&back, mark), 3, "K37 at once again: {back:?}");
 }
 
+/// On unchecking Breeze draws no mark from the first frame (`renderCheckBox`'s `CheckAnimated` to
+/// `CheckOff`; measured 2026-12-15, `prep/all-lanes-keys-and-marks.md` item 3): under
+/// kde-breeze, in the first pass after a checked box and after a half-checked one is unchecked,
+/// neither K36 nor K37's squares are drawn.
+#[test]
+fn on_unchecking_the_mark_is_gone_at_once() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed(&theme);
+    let pass = |time: f64, checked: bool, indeterminate: bool| {
+        let add = |ui: &mut egui::Ui| {
+            let mut value = checked;
+            ui.add(CheckBox::new(&mut value, "Check").indeterminate(indeterminate))
+        };
+        let (out, r) = response(&ctx, at(time), add);
+        (flat(&out.shapes), r)
+    };
+    let marks = |shapes: &[egui::Shape], mark: egui::Rect| {
+        shapes
+            .iter()
+            .filter(|s| match s {
+                egui::Shape::Mesh(_) => true,
+                egui::Shape::Rect(r) => {
+                    r.round_to_pixels == Some(false) && mark.contains_rect(r.rect)
+                }
+                _ => false,
+            })
+            .count()
+    };
+    for (from_checked, from_half) in [(true, false), (false, true)] {
+        let _ = pass(0.0, from_checked, from_half);
+        let (before, response) = pass(0.5, from_checked, from_half);
+        let mark = Parts::of(&response)
+            .and_then(|p| p.get("mark"))
+            .expect("the mark's square");
+        assert!(marks(&before, mark) > 0, "a mark before: {before:?}");
+        let (after, _) = pass(0.501, false, false);
+        assert_eq!(marks(&after, mark), 0, "no mark at once: {after:?}");
+        let _ = pass(2.0, false, false);
+    }
+}
+
 /// In a centred, justified layout egui centres the check box's contents in its row
 /// (`egui/src/atomics/container_atom.rs`, the block aligned by `align2`): the theme's mark is
 /// drawn in the box egui paints there, K36 in a square of 16 centred on it.
