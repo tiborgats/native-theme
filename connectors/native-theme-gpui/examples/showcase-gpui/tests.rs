@@ -12954,9 +12954,9 @@ fn any_fill_inside(cx: &mut VisualTestContext, bounds: Bounds<Pixels>) -> bool {
 /// Ctrl+F (Cmd+F on macOS) in the code editor opens gpui-component's search
 /// panel (gpui-base input/base/state.rs, the `Search` binding), which holds
 /// the whole-word toggle the editor's Widget Info states: a Button named
-/// Whole Word, painting no fill at rest nor after a click turns it on
-/// (gpui-component button/button.rs, the `Self::Text` arms of
-/// `ButtonVariant`). The focus Ctrl+F moves goes to the panel's query
+/// Whole Word, painting no fill at rest nor after a click turns it on, which
+/// it then reports as on (gpui-component button/button.rs, the `Self::Text`
+/// arms of `ButtonVariant`; its `aria_toggled`). The focus Ctrl+F moves goes to the panel's query
 /// field, which is marked on neither engine, the band nor the line
 /// ([`focus_marks`]): the panel builds it `focus_bordered(false)`
 /// (gpui-component input/search.rs, `SearchPanel`), so this focus cannot
@@ -13023,6 +13023,18 @@ fn ctrl_f_opens_the_editor_search_with_the_whole_word_toggle(cx: &mut TestAppCon
         "the search panel's query field, built focus_bordered(false), is marked"
     );
     click_at(&mut cx, toggle.center());
+    let on = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_label(window, "Whole Word")
+            .into_iter()
+            .next()
+            .and_then(|button| button.checked())
+    });
+    assert_eq!(
+        on,
+        Some(true),
+        "a click leaves the whole-word toggle reporting it is not on (gpui-component \
+         input/search.rs, SearchPanel: toggled(is_whole_word))"
+    );
     assert!(
         !any_fill_inside(&mut cx, toggle),
         "the whole-word toggle paints a fill once a click turned it on"
