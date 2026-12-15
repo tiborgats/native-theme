@@ -640,8 +640,9 @@ pub struct OsFont {
     pub weight: Option<u16>,
     /// The slant.
     pub style: Option<FontStyle>,
-    /// The font width class, if reported by the OS; none of the platform
-    /// readers reports one.
+    /// The font width class, if reported by the OS: the KDE reader reports
+    /// the width of the face a font string's style name names, with
+    /// `system-fonts`; no other reader reports one.
     pub width: Option<FontWidth>,
 }
 

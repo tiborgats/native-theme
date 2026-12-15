@@ -624,6 +624,67 @@ fn fonts_as_qt_reads_them() {
     );
 }
 
+/// Two faces of Noto Sans by their style names, Regular at 400 and Light at
+/// 300, as [`crate::fonts::face_by_style_name`] finds them.
+fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
+    [("Regular", 400), ("Light", 300)]
+        .into_iter()
+        .map(|(name, weight)| crate::fonts::NamedFace {
+            families: vec!["Noto Sans".to_owned()],
+            style_name: name.to_owned(),
+            weight,
+            style: FontStyle::Normal,
+            width: 5,
+        })
+        .collect()
+}
+
+/// The UI font of a kdeglobals whose `[General] font` is `font`, with the
+/// faces of [`noto_sans_faces`] looked up by style name ([`name_faces`]).
+fn ui_font_with_named_faces(font: &str) -> Option<OsFont> {
+    let ini = parsed(&format!("[General]\nfont={font}\n"));
+    let mut overrides = overrides_from_kdeglobals(&ini, None, None);
+    let faces = noto_sans_faces();
+    name_faces(&ini, &mut overrides, &|family: &str, name: &str| {
+        crate::fonts::face_named(&faces, family, name).cloned()
+    });
+    overrides.ui_font
+}
+
+/// S §3.3 (backlog 1090, kde-more.md K100): a string's style name names the face Qt draws,
+/// whatever weight the string holds: "Light" is Noto Sans' 300 where the string says 400.
+#[test]
+fn a_style_name_names_the_face_s_weight() {
+    assert_eq!(
+        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Light"),
+        Some(OsFont {
+            family: Some(Arc::from("Noto Sans")),
+            size: Some(FontSize::Pt(10.0)),
+            weight: Some(300),
+            style: Some(FontStyle::Normal),
+            width: Some(crate::style::FontWidth::new(5)),
+        })
+    );
+}
+
+/// A style name no face of the family has leaves the string's own fields (K100).
+#[test]
+fn a_style_name_no_face_has_keeps_the_fields() {
+    assert_eq!(
+        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,Thin"),
+        os_font("Noto Sans", FontSize::Pt(10.0), 400)
+    );
+}
+
+/// The style name is compared with its case, as Qt compares it (K100).
+#[test]
+fn the_style_name_is_matched_with_its_case() {
+    assert_eq!(
+        ui_font_with_named_faces("Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1,light"),
+        os_font("Noto Sans", FontSize::Pt(10.0), 400)
+    );
+}
+
 /// The scheme of a `[Colors:Window] BackgroundNormal` by the clean-room
 /// rule; each answer but the last is the row of
 /// `tests/vectors/reader.kde_color_scheme.tsv` for the value.

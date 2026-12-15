@@ -5,9 +5,11 @@
 //! reader's functions, but the fonts by the clean-room `QFont` parser
 //! ([`qfont_from_string`]) and the scheme by the clean-room dark/light rule
 //! ([`kde_color_scheme()`]) (plan, Appendix B). Nothing but [`read`] reads a
-//! file or D-Bus, and nothing is derived: what the 0.7.2 reader derives from
-//! these settings the `kde-breeze` builder derives. Beside `kdeglobals`,
-//! [`read`] reads `kwinrc`'s window border size ([`decoration_border_size`]).
+//! file, D-Bus or the font database, and nothing is derived: what the 0.7.2
+//! reader derives from these settings the `kde-breeze` builder derives.
+//! Beside `kdeglobals`, [`read`] reads `kwinrc`'s window border size
+//! ([`decoration_border_size`]) and, with `system-fonts`, the face a font
+//! string's style name names ([`name_faces`]).
 
 use std::sync::Arc;
 
@@ -45,7 +47,9 @@ const UNNAMED_SCHEME: &str = "KDE";
 /// `GnomePortalKdeReader`) where `with_portal_accent` (else none, 0.7.2's
 /// plain `KdeReader`), as [`snapshot_from_kdeglobals`] takes them; and
 /// `kwinrc` as KConfig cascades it (`kde::read_kwinrc`), its window border
-/// size ([`decoration_border_size`]). An icon theme whose `index.theme` is
+/// size ([`decoration_border_size`]); with `system-fonts`, the system font
+/// database's face of each font string's style name ([`name_faces`],
+/// `fonts::face_by_style_name`). An icon theme whose `index.theme` is
 /// not found states no sizes. No read fails: what cannot be read is not
 /// stated.
 #[cfg_attr(not(feature = "portal"), allow(unused_variables))]
@@ -63,6 +67,12 @@ pub(crate) fn read(with_portal_accent: bool) -> Result<SystemSnapshot, Error> {
     #[cfg(not(feature = "portal"))]
     let portal_accent = None;
     let mut snapshot = snapshot_from_kdeglobals(&ini, icon_sizes, portal_accent);
+    #[cfg(feature = "system-fonts")]
+    name_faces(
+        &ini,
+        &mut snapshot.overrides,
+        &crate::fonts::face_by_style_name,
+    );
     if let Some(kwinrc) = read_kwinrc() {
         let (border_size_auto, border_size) = decoration_border_size(&kwinrc);
         snapshot.overrides.kde_decoration_border_size_auto = border_size_auto;
@@ -575,6 +585,63 @@ fn set(ini: &Ini, section: &str, muted: bool) -> Option<SurfaceColors> {
 /// ([`qfont_from_string`], [`font_of`]).
 fn font(ini: &Ini, section: &str, key: &str) -> Option<OsFont> {
     font_of(&qfont_from_string(&ini.get(section, key)?)?)
+}
+
+/// The fonts of `overrides` read from `ini` ([`overrides_from_kdeglobals`])
+/// with the face their `QFont` strings' style names name, where `face`, the
+/// lookup of a family's face by its style name, finds one
+/// ([`with_named_face`]): the UI, monospace, caption, menu, toolbar and
+/// title bar fonts.
+#[cfg(any(test, feature = "system-fonts"))]
+fn name_faces(
+    ini: &Ini,
+    overrides: &mut SystemOverrides,
+    face: &impl Fn(&str, &str) -> Option<crate::fonts::NamedFace>,
+) {
+    for (slot, section, key) in [
+        (&mut overrides.ui_font, "General", "font"),
+        (&mut overrides.monospace_font, "General", "fixed"),
+        (
+            &mut overrides.caption_font,
+            "General",
+            "smallestReadableFont",
+        ),
+        (&mut overrides.menu_font, "General", "menuFont"),
+        (&mut overrides.toolbar_font, "General", "toolBarFont"),
+        (&mut overrides.title_bar_font, "WM", "activeFont"),
+    ] {
+        let Some(fields) = ini.get(section, key).and_then(|s| qfont_from_string(&s)) else {
+            continue;
+        };
+        if let Some(font) = slot.take() {
+            *slot = Some(with_named_face(font, &fields, face));
+        }
+    }
+}
+
+/// `font`, read from `fields`, with the weight (bounded to CSS 100..=900 as
+/// [`font_of`] bounds it), style and width of the face of its family whose
+/// style name is exactly the string's, where the string has one and
+/// `face` finds such a face: Qt draws that face whatever weight and style
+/// the string holds (kde-more.md K100, K101; S §3.3, backlog 1090). Else
+/// `font` as it is.
+#[cfg(any(test, feature = "system-fonts"))]
+fn with_named_face(
+    mut font: OsFont,
+    fields: &QtFontFields,
+    face: &impl Fn(&str, &str) -> Option<crate::fonts::NamedFace>,
+) -> OsFont {
+    let family = fields.family.as_deref().filter(|family| !family.is_empty());
+    let style_name = fields.style_name.as_deref().filter(|name| !name.is_empty());
+    if let Some(found) = family
+        .zip(style_name)
+        .and_then(|(family, name)| face(family, name))
+    {
+        font.weight = Some(found.weight.clamp(100, 900));
+        font.style = Some(found.style);
+        font.width = Some(crate::style::FontWidth::new(found.width));
+    }
+    font
 }
 
 /// The font of the fields `QFont::fromString` set, `None` where it states
