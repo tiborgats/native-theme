@@ -36,7 +36,8 @@
 //!   check box, the drop-down and the expander draw, and which a stock
 //!   `egui::ComboBox` or `egui::CollapsingHeader` takes through its `icon`.
 //! * [`progress_bar::ProgressBar`]: egui's progress bar with the outline the
-//!   theme states; egui draws none.
+//!   theme states; egui draws none. Its busy form ([`progress_bar::ProgressBar::busy`])
+//!   moves the theme's stripes over the whole bar, where egui pulses its fill.
 //! * [`expander::Expander`]: an expander whose arrow side, arrow gap, body indent
 //!   and frame are the theme's; egui's `CollapsingHeader` ties the arrow, the
 //!   title and the body to one indent, leads with its arrow and frames the header
@@ -184,7 +185,10 @@ pub use native_theme_egui as connector;
 /// the outline. A mark (`marks.check`, `marks.mixed`, `marks.arrow`) is noted where
 /// [`marks::shape`] does not draw it as stated: a shape this version does not know, which the
 /// widgets draw egui's own in place of, and a line of fewer than two points or a value that is
-/// not finite, left out ([`marks::shape`]). Empty where every value they read is mapped. The switch's state glyphs are
+/// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
+/// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
+/// bar, and an `indeterminate_period_ms` of 0, where its stripes stand still. Empty where every
+/// value they read is mapped. The switch's state glyphs are
 /// [`switch::Switch::glyphs_unmapped`]'s.
 #[must_use]
 pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connector::Note> {
@@ -198,6 +202,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     marks::noted(r, &mut unmapped);
     combo_box::noted(r, &mut unmapped);
     menu::noted(r, &mut unmapped);
+    progress_bar::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }

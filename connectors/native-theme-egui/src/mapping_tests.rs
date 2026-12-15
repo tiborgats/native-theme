@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 168, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 820, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 175, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 827, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,14 +349,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 168 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
+/// the 175 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
 /// and 18 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 30 SCOPED, 6
 /// DERIVED and 1 UNMAPPABLE, Indicators 3 SCOPED
-/// and 7 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
+/// and 14 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (105 widgets-crate, 102 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (112 widgets-crate, 102 egui-limited, 2 source-void, no source-side gap; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
@@ -391,7 +391,7 @@ fn verdict_totals_match_the_specification() {
         [8, 65, 40, 34],
         [17, 101, 38, 79],
         [3, 76, 41, 27],
-        [5, 19, 15, 31],
+        [5, 19, 15, 38],
         [0, 84, 33, 20],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -404,7 +404,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(105));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(112));
     assert_eq!(tags.get("egui-limited").copied(), Some(102));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1566,4 +1566,12 @@ const MODEL_ONLY: &[&str] = &[
     "timings.tooltip_hide_per_char",
     "timings.tooltip_linger_ms",
     "timings.tooltip_reshow_delay_ms",
+    // E21: what the widgets crate's busy progress bar reads
+    "progress_bar.fill(INDETERMINATE).corners",
+    "progress_bar.fill(INDETERMINATE).fill",
+    "progress_bar.fill(INDETERMINATE).stroke.color",
+    "progress_bar.fill(INDETERMINATE).stroke.width",
+    "progress_bar.indeterminate_period_ms",
+    "progress_bar.indeterminate_stripes.color",
+    "progress_bar.indeterminate_stripes.width",
 ];

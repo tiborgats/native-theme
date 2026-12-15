@@ -24,7 +24,7 @@ that no `Style` reaches, this crate draws it:
 | `combo_box::row` | The open list's one current row, the row the pointer was on last, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
 | `radio_button::RadioButton` | Independent indicator width and dot diameter (egui ties dot size to the checkbox checkmark box) |
 | `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points) |
-| `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline) |
+| `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
 | `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
 | `menu::Item`, `menu::SubMenu`, `menu::BarTitle`, `menu::separator`, `menu::section` | A menu's rows in each state's look with the theme's two paddings, check column, icon swap, submenu arrow, delay and place, an open menu-bar title, the separator's line and a heading (egui pads an entry alike on both sides, opens a submenu at once, and draws a title from the pointer alone) |
@@ -79,7 +79,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `button::Button` | `button.body` fill, outline and corners, `button.label` colour and `button.icon` colour (the `Primary` or `Flat` variant, `DEFAULT` for a dialog's default button), or `toolbar.button`, `.button_label` and `.button_icon` for a tool button, each at the state of the pass (rest, hovered, pressed, focused by a key or otherwise, disabled), with `CHECKED` while on; `toolbar.button_takes_focus` | the `Role::Button` or `Role::Toolbar` cell's look for the state |
 | `switch::Switch` | `switch.track` & `switch.thumb` (fills, outlines, sizes, track corners; at rest, checked, hovered, disabled), `switch.label` colour (else `typography.body.color`) and size, `switch.label_gap`, `switch.label_side`, `switch.label_gap_stretches` | `egui::Checkbox` where the track size, checked thumb size, track or checked thumb fill, or one-radius track corners are unstated, or the label size is not a positive finite number |
 | `radio_button::RadioButton` | `radio.indicator` width, fill and stroke (rest, hovered, pressed), `radio.dot` diameter and checked fill, `radio.label` colour, `radio.label_gap`, `radio.disabled_opacity`, laid over its `Role::Checkbox` cell | the `Role::Checkbox` cell's circle, dot, label colour and `icon_spacing` |
-| `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side | egui's minimum width, pill radius, no outline |
+| `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side; busy: `progress_bar.indeterminate_stripes` width and colour, `progress_bar.fill(INDETERMINATE)` fill, corners and stroke, `progress_bar.track(INDETERMINATE)`, `progress_bar.indeterminate_period_ms`, `context.direction` | egui's minimum width, pill radius, no outline; busy without stripes: egui's animated bar at 0 |
 | `spinner::Spinner` | `spinner.color`, `diameter`, `stroke_width`, plus `colors.window.foreground` for freedesktop `currentColor` indicators | egui's text colour |
 | `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, and thumb rest/hover/focus outlines; with `ticks`, `slider.tick_length` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin | egui's slider dimensions and colours; a mark one point wide at the rail's edge, and none where no fill is stated |
 | `segmented_control::SegmentedControl` | `segmented_control.track` padding, `segment` hover fill, corners and whether its vertical padding is stated, `separator` fill, `colors.window.background` as the ground a disabled control fades over | no track padding; each segment rounded only where it meets the outline; with no ground, egui's own fade of a disabled `Ui` |
@@ -163,6 +163,9 @@ Forwards all `native-theme-egui` features one to one, with the same defaults
   model carries no fin geometry).
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour.
+- The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
+  two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
+  need not be (not checked on a device).
 - `Slider` and `RangeSlider` are horizontal: the marks' left, right and both
   sides of an upright slider are not drawn.
 - The `menu` rows keep egui's `Spacing::item_spacing` between them, which the

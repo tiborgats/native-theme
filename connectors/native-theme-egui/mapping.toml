@@ -4127,6 +4127,30 @@ upstream = "egui: one TextEdit style for the single- and the multi-line field; t
 
 # ---- §5.5 Indicators
 
+["progress_bar.fill(INDETERMINATE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the busy bar's corners, over the whole bar; unstated, the track's, then half the height"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's ProgressBar draws no busy fill of its own corners"
+
+["progress_bar.fill(INDETERMINATE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the busy bar's first bands (K56: Highlight); a fill stated as gradients alone is noted (fills_unmapped) and egui's animated bar at 0 drawn"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's ProgressBar pulses its fill and turns an arc"
+
+["progress_bar.fill(INDETERMINATE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the line over the busy bar's bands, where stated (K56: none)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21)"
+
+["progress_bar.fill(INDETERMINATE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the line over the busy bar's bands, where stated (K56: none)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21)"
+
 ["progress_bar.fill(NONE).fill"]
 leaf    = "progress_bar.fill_color"
 verdict = "scoped"
@@ -4199,6 +4223,24 @@ leaf    = "progress_bar.border.line_width"
 verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar (docs/archive/todo_egui-widgets-spec.md §4.9)"
+
+["progress_bar.indeterminate_period_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800); unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos())"
+
+["progress_bar.indeterminate_stripes.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the busy bar's second bands (K56: the accent mixed 70 % towards the window)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21): a texture of two bands repeated over the whole bar"
+
+["progress_bar.indeterminate_stripes.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; one band's width (K56: 14), in physical pixels times the scale in the texture"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21): a texture of two bands repeated over the whole bar"
 
 ["scrollbar.min_thumb_length"]
 leaf    = "scrollbar.min_thumb_length"
