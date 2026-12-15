@@ -83,7 +83,13 @@ jobs:
       # and version without looking at its source (72ce91e7), so a cached
       # target/ could verify a tarball against an earlier build of this
       # version's native-theme. The six crates are built from clean.
-      - run: cargo package -p native-theme -p native-theme-build -p native-theme-iced -p native-theme-gpui -p native-theme-egui -p native-theme-egui-widgets
+      - run: cargo package -p native-theme -p native-theme-build -p native-theme-iced -p native-theme-egui -p native-theme-egui-widgets
+      # The gpui connector apart, as crates.io builds it: without the
+      # workspace's gpui_platform_web patch and the egui members, in a
+      # worktree of its own (scripts/publish_gpui_alone.sh says why). It goes
+      # with the copy in tools/vendored.
+      - name: Package native-theme-gpui alone
+        run: scripts/publish_gpui_alone.sh --check
 
   # docs.rs documents a crate only after it is published, so its build is
   # emulated here first: nightly rustdoc with each crate's
@@ -135,9 +141,9 @@ jobs:
       #   native-theme-build   (no workspace deps; dev-depends on native-theme,
       #                         which must be on crates.io first)
       #   native-theme-iced    (depends on native-theme)
-      #   native-theme-gpui    (depends on native-theme)
       #   native-theme-egui    (depends on native-theme)
       #   native-theme-egui-widgets (depends on native-theme-egui)
+      #   native-theme-gpui    (depends on native-theme; last, see its step)
       #
       # Waits between publishes let the crates.io sparse index settle so the
       # next `cargo publish` can resolve the prior crate from the registry.
@@ -187,19 +193,6 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 
-      - name: Publish native-theme-gpui
-        run: |
-          OUTPUT=$(cargo publish -p native-theme-gpui 2>&1) || {
-            if echo "$OUTPUT" | grep -qiE "already exists on crates.io index|already.*uploaded|already.*published"; then
-              echo "::notice::native-theme-gpui already published, skipping"
-            else
-              echo "$OUTPUT"
-              exit 1
-            fi
-          }
-        env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-
       - name: Publish native-theme-egui
         run: |
           OUTPUT=$(cargo publish -p native-theme-egui 2>&1) || {
@@ -221,6 +214,28 @@ jobs:
           OUTPUT=$(cargo publish -p native-theme-egui-widgets 2>&1) || {
             if echo "$OUTPUT" | grep -qiE "already exists on crates.io index|already.*uploaded|already.*published"; then
               echo "::notice::native-theme-egui-widgets already published, skipping"
+            else
+              echo "$OUTPUT"
+              exit 1
+            fi
+          }
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+
+      # The gpui connector is uploaded without the workspace's
+      # gpui_platform_web patch and the egui members, from a worktree of its
+      # own (scripts/publish_gpui_alone.sh says why; it goes with the copy in
+      # tools/vendored). Last, since no crate depends on it: the script's
+      # upload form runs first here, so if it fails every other crate is up.
+      # This workflow runs only on the tag, so running it again runs the same
+      # script; the way back is the script fixed on the branch and run by hand
+      # from that checkout with the tag as its commit
+      # (`scripts/publish_gpui_alone.sh vX.Y.Z`).
+      - name: Publish native-theme-gpui
+        run: |
+          OUTPUT=$(scripts/publish_gpui_alone.sh 2>&1) || {
+            if echo "$OUTPUT" | grep -qiE "already exists on crates.io index|already.*uploaded|already.*published"; then
+              echo "::notice::native-theme-gpui already published, skipping"
             else
               echo "$OUTPUT"
               exit 1

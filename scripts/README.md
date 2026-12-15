@@ -433,6 +433,10 @@ Requires: git, gh (logged in), jq, curl, cargo
 ./scripts/publish_release.sh --title "native-theme v0.8.0 — …" --notes notes.md
 ```
 
+## publish_gpui_alone.sh
+
+`[--check] [<commit>]`: packages (`--check`, in `check_release.sh` and `publish.yml`'s package job) or uploads (`publish.yml`'s last step) `native-theme-gpui` of a commit from a worktree under `target/gpui-alone`, without the workspace's `gpui_platform_web` patch and the egui members, as crates.io builds it; it goes with `tools/vendored`.
+
 ## step_cache.sh
 
 The step cache of `check_release.sh --commit` and `--quick`, sourced by it in

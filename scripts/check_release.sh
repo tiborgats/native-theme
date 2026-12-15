@@ -966,8 +966,11 @@ fi
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Source hygiene"
 
-# TODO/FIXME scan
-TODO_HITS=$(grep -rn --include="*.rs" --exclude-dir=target "TODO\|FIXME" . 2>/dev/null || true)
+# TODO/FIXME scan. tools/vendored is upstream's code as shipped (its own TODO
+# comments included) and goes with the gpui_platform_web copy (the root
+# Cargo.toml's [patch.crates-io]).
+TODO_HITS=$(grep -rn --include="*.rs" --exclude-dir=target "TODO\|FIXME" . 2>/dev/null \
+    | grep -v '^\./tools/vendored/' || true)
 if [ -n "$TODO_HITS" ]; then
     TODO_COUNT=$(printf "%s\n" "$TODO_HITS" | wc -l)
     print_warn "$TODO_COUNT TODO/FIXME comment(s) in source"
@@ -1717,8 +1720,15 @@ else
         cargo package -p native-theme -p native-theme-build --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-iced)" \
         cargo package -p native-theme -p native-theme-iced --allow-dirty --target-dir "$PKG_TARGET"
-    run_check "package (native-theme-gpui)" \
-        cargo package -p native-theme -p native-theme-gpui --allow-dirty --target-dir "$PKG_TARGET"
+    # The gpui connector is packaged apart, as crates.io builds it: in a
+    # worktree of HEAD, without the workspace's gpui_platform_web patch and the
+    # egui members (scripts/publish_gpui_alone.sh says why). It goes with the
+    # copy in tools/vendored.
+    run_check "package (native-theme-gpui, alone, at HEAD)" \
+        scripts/publish_gpui_alone.sh --check
+    if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+        print_warn "uncommitted changes: the gpui connector's package was checked at HEAD"
+    fi
     run_check "package (native-theme-egui)" \
         cargo package -p native-theme -p native-theme-egui --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-egui-widgets)" \
@@ -1857,18 +1867,17 @@ else
     # docs/todo.md ("Dependencies: zbus 6 ..."); the line printed below keeps
     # the exclusion visible. Remove both with the move to zbus 6.
     #
-    # --exclude gpui (native-theme-gpui's name for gpui-pre): gpui-kit,
-    # gpui-base and gpui-component 0.13.0 each require gpui-pre `=0.3.16`
-    # (their Cargo.toml), so raising the connector's requirement to a newer
-    # gpui-pre, as cargo outdated does, has no resolution, and the run failed
-    # and listed nothing (gpui-pre 0.3.13, 2026-11-19). gpui-pre moves with
-    # GPUI Kit, whose own row is compared; remove both when GPUI Kit stops
-    # pinning gpui-pre exactly.
+    # --exclude gpui (official GPUI): gpui-kit, gpui-base and gpui-component
+    # 1.0.0 each require gpui `=0.3.0` (their Cargo.toml), so raising the
+    # connector's requirement to a newer gpui, as cargo outdated does, has no
+    # resolution, and the run failed and listed nothing (then gpui-pre 0.3.13,
+    # 2026-11-19). gpui moves with GPUI Kit, whose own row is compared; remove
+    # both when GPUI Kit stops pinning gpui exactly.
     OUTDATED_OUT=$(cargo outdated --workspace --depth 1 --exclude zbus,gpui 2>&1)
     OUTDATED_STATUS=$?
     set -e
     printf "${DIM}   zbus is not compared: it stays at 5, see docs/todo.md (Dependencies: zbus 6)${NC}\n"
-    printf "${DIM}   gpui-pre is not compared: GPUI Kit 0.13.0 requires it at =0.3.16${NC}\n"
+    printf "${DIM}   gpui is not compared: GPUI Kit 1.0.0 requires it at =0.3.0${NC}\n"
     # A row is outdated when Latest ($4) is a version other than Project ($2).
     # Compat ($3) is `---` when every newer release is semver-incompatible, as
     # each 0.x minor bump is, so it is not the column to read. `--workspace`
@@ -2061,9 +2070,9 @@ elif [ "$FAIL_COUNT" -eq 0 ]; then
     printf "      ${DIM}cargo publish -p native-theme${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-build${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-iced${NC}\n"
-    printf "      ${DIM}cargo publish -p native-theme-gpui${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-egui${NC}\n"
     printf "      ${DIM}cargo publish -p native-theme-egui-widgets${NC}\n"
+    printf "      ${DIM}scripts/publish_gpui_alone.sh v%s${NC}  (the gpui connector, without the workspace's patch)\n" "$CURRENT_VERSION"
     echo
     exit 0
 else
