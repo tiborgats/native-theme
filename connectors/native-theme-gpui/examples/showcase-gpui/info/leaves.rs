@@ -1625,7 +1625,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "basic.segmented",
         &["typography.line_height_multiplier"],
-        "gpui: a segment's line box, segmented_control.label(NONE)'s line_height where stated, else its size by typography.line_height_multiplier (demo::text_in)",
+        "gpui: a segment's line box, segmented_control.label(NONE)'s line_height where stated, else its size by typography.line_height_multiplier (widgets::SegmentedControl, ThemeSource::label_font)",
     ),
     (
         "basic.list",
@@ -2662,46 +2662,46 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         &["scrollbar.track(NONE).fill"],
         "gpui: gpui-base's track in every state (base_layer::scrollbar_styles)",
     ),
-    // --- segmented_control: demo::segmented -------------------------------------
+    // --- segmented_control: widgets::SegmentedControl ---------------------------
     (
         "",
         &["segmented_control.segment(SELECTED).fill"],
-        "gpui: segmented_control.segment(SELECTED).fill, the selected segment's fill; upstream's background where unstated (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.segment(SELECTED).fill, the selected segment's fill; none where unstated (widgets::SegmentedControl, PartFrame)",
     ),
     (
         "",
         &["segmented_control.label(SELECTED).color"],
-        "gpui: segmented_control.label(SELECTED).color, the selected segment's text; upstream's tab_active_foreground where unstated (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.label(SELECTED).color, the selected segment's text; upstream's tab_active_foreground where unstated (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "",
         &["segmented_control.track(NONE).fill"],
-        "gpui: segmented_control.track(NONE).fill, the control's fill; upstream's tab_bar_segmented where unstated (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.track(NONE).fill, the control's fill; none where unstated, a track drawn only where stated (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "basic.segmented.divider_",
         &["segmented_control.separator(NONE).fill"],
-        "gpui: segmented_control.separator(NONE).fill, the line left of each segment after the first; none where unstated, as upstream's segmented TabBar draws none (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.separator(NONE).fill, the line left of each segment after the first; none where unstated, as upstream's segmented TabBar draws none (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "basic.segmented.divider_",
         &["segmented_control.track(NONE).stroke.color"],
-        "gpui: not applied — the line between two segments is drawn in segmented_control.separator(NONE).fill, not in the frame's colour (demo::segmented, SegmentedLook)",
+        "gpui: not applied — the line between two segments is drawn in segmented_control.separator(NONE).fill, not in the frame's colour (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "",
         &["segmented_control.track(NONE).stroke.color"],
-        "gpui: segmented_control.track(NONE).stroke.color, the frame, none where unstated as upstream's; the lines between segments in segmented_control.separator(NONE).fill, none where unstated, as upstream's segmented TabBar draws none (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.track(NONE).stroke.color, the frame, none where unstated as upstream's; the lines between segments in segmented_control.separator(NONE).fill, none where unstated, as upstream's segmented TabBar draws none (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "",
         &["segmented_control.track(NONE).corners"],
-        "gpui: segmented_control.track(NONE).corners, the frame's corner radius; upstream's radius_lg where unstated (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.track(NONE).corners, the frame's corner radius; upstream's radius_lg where unstated (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "",
         &["segmented_control.track(NONE).stroke.width"],
-        "gpui: segmented_control.track(NONE).stroke.width, the frame's width; none where unstated, as upstream's (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.track(NONE).stroke.width, the frame's width; none where unstated, as upstream's (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "",
@@ -2709,7 +2709,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "segmented_control.track(NONE).padding.top",
             "segmented_control.track(NONE).padding.bottom",
         ],
-        "gpui: segmented_control.track(NONE)'s padding side, pads the segments inside the frame where stated; none where not, as upstream's (demo::segmented, SegmentedLook::drawn_track_padding)",
+        "gpui: segmented_control.track(NONE)'s padding side, pads the segments inside the frame where stated; none where not, as upstream's (widgets::SegmentedControl, SegmentedLook::drawn_track_padding)",
     ),
     (
         "",
@@ -2717,57 +2717,57 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
             "segmented_control.track(NONE).padding.right",
             "segmented_control.track(NONE).padding.left",
         ],
-        "gpui: segmented_control.track(NONE)'s padding side, pads the segments inside the frame, SEGMENTED_TRACK_PADDING, upstream's, where unstated (demo::segmented, SegmentedLook::drawn_track_padding)",
+        "gpui: segmented_control.track(NONE)'s padding side, pads the segments inside the frame, SEGMENTED_TRACK_PADDING, upstream's, where unstated (widgets::SegmentedControl, SegmentedLook::drawn_track_padding)",
     ),
     (
         "",
         &["segmented_control.segment(NONE).corners"],
-        "gpui: segmented_control.segment(NONE).corners, every corner of each segment's fill; where unstated an end segment's outer corners concentric with the frame and the others square (demo::segmented, SegmentedLook::segment_corners)",
+        "gpui: segmented_control.segment at each segment's state and position, the corners of its fill and line; where unstated an end segment's outer corners concentric with the frame and the others square (widgets::SegmentedControl, SegmentedLook::segment_corners)",
     ),
     (
         "",
         &["segmented_control.segment(NONE).padding.top"],
-        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment where stated; none where not, as upstream's (demo::segmented)",
+        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment inside its line where stated; none where not, as upstream's (widgets::SegmentedControl)",
     ),
     (
         "",
         &["segmented_control.segment(NONE).padding.right"],
-        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment, SEGMENT_PADDING, upstream's, where unstated (demo::segmented)",
+        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment inside its line, SEGMENT_PADDING, upstream's, where unstated (widgets::SegmentedControl)",
     ),
     (
         "",
         &["segmented_control.segment(NONE).padding.bottom"],
-        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment where stated; none where not, as upstream's (demo::segmented)",
+        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment inside its line where stated; none where not, as upstream's (widgets::SegmentedControl)",
     ),
     (
         "",
         &["segmented_control.segment(NONE).padding.left"],
-        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment, SEGMENT_PADDING, upstream's, where unstated (demo::segmented)",
+        "gpui: segmented_control.segment(NONE)'s padding side, pads each segment inside its line, SEGMENT_PADDING, upstream's, where unstated (widgets::SegmentedControl)",
     ),
     (
         "",
         &["segmented_control.label(NONE)"],
-        "gpui: segmented_control.label(NONE), each label's family, size, weight and slant; upstream's text_sm where gpui can take none (demo::segmented, demo::text_in)",
+        "gpui: segmented_control.label(NONE), each label's family, size, weight and slant; upstream's text_sm where gpui can take none (widgets::SegmentedControl, ThemeSource::label_font)",
     ),
     (
         "",
         &["segmented_control.label(NONE).color"],
-        "gpui: segmented_control.label(NONE).color, an unselected segment's text; upstream's tab_foreground where unstated (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.label(NONE).color, an unselected segment's text; upstream's tab_foreground where unstated (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "",
         &["segmented_control.segment(HOVER).fill"],
-        "gpui: segmented_control.segment(HOVER).fill, an unselected segment's fill under the pointer, where a rule states it (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.segment(HOVER).fill, a segment's fill under the pointer, where a rule states it (widgets::SegmentedControl, PartFrame)",
     ),
     (
         "",
         &["segmented_control.segment(NONE).min_size[1]"],
-        "gpui: segmented_control.segment(NONE).min_size[1], each segment's min_h; SEGMENT_HEIGHT, upstream's, where unstated (demo::segmented, SegmentedLook)",
+        "gpui: segmented_control.segment(NONE).min_size[1], each segment's min_h; SEGMENT_HEIGHT, upstream's, where unstated (widgets::SegmentedControl, SegmentedLook)",
     ),
     (
         "",
         &["segmented_control.separator_width"],
-        "gpui: segmented_control.separator_width, the line left of each segment after the first, where segmented_control.separator(NONE).fill states its colour (demo::segmented)",
+        "gpui: segmented_control.separator_width, the line left of each segment after the first, where segmented_control.separator(NONE).fill states its colour (widgets::SegmentedControl)",
     ),
     // --- separator ------------------------------------------------------------------
     (

@@ -1394,14 +1394,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:500",
+            "native-theme-gpui/widgets/mod.rs:504",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:501",
+                "native-theme-gpui/widgets/mod.rs:505",
             )
         }))
     } else {
@@ -1456,7 +1456,7 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
         })
 }
 
-/// Each side of a segment's padding as `demo::segmented` draws it: a side
+/// Each side of a segment's padding as `widgets::SegmentedControl` draws it: a side
 /// `segmented_control.segment(NONE)` states by its value, an unstated left
 /// or right by `SEGMENT_PADDING`, upstream's own, at `t`'s font size, and
 /// an unstated top or bottom by none, upstream's too.
@@ -1477,7 +1477,7 @@ pub(crate) fn segment_padding(padding: [Option<f32>; 4], t: &Theme) -> String {
     )
 }
 
-/// Each side of the track's padding round the segments as `demo::segmented`
+/// Each side of the track's padding round the segments as `widgets::SegmentedControl`
 /// draws it: a side `segmented_control.track(NONE)` states by its value, an
 /// unstated left or right by upstream's `demo::SEGMENTED_TRACK_PADDING` at
 /// `t`'s font size, an unstated top or bottom by none.
@@ -1500,7 +1500,7 @@ pub(crate) fn track_padding(padding: [Option<f32>; 4], t: &Theme) -> String {
     )
 }
 
-/// The segments' corners as `demo::segmented` draws them
+/// The segments' corners as `widgets::SegmentedControl` draws them
 /// (`SegmentedLook::segment_corners`): every corner of every segment by
 /// `segmented_control.segment(NONE).corners` where stated; else an end
 /// segment's outer corners concentric with the track and the rest square,
@@ -1594,10 +1594,10 @@ pub(crate) fn segmented_lines(
 }
 
 /// The segmented control over `labels`, the one at `selected` shown: drawn
-/// by the showcase from `native`'s `segmented_control` where a 0.8.0 theme
-/// is installed (`demo::SegmentedLook`), each value it leaves unstated
-/// upstream's own, read on `t`; upstream's segmented `TabBar` where none is
-/// (`demo::segmented`).
+/// by the connector's `widgets::SegmentedControl` from `native`'s
+/// `segmented_control` where a 0.8.0 theme is installed (`SegmentedLook`),
+/// each value it leaves unstated upstream's own, read on `t`; upstream's
+/// segmented `TabBar` where none is (`demo::segmented`).
 pub fn segmented(
     t: &Theme,
     labels: &[&'static str],
@@ -1608,12 +1608,10 @@ pub fn segmented(
     let info = match native {
         Some(r) => {
             let s = SegmentedLook::of(r);
-            let track = stated_claim("track", "segmented_control.track(NONE).fill", fill_of(&r.segmented_control.track(WidgetState::NONE), "segmented_control.track(NONE).fill"), "showcase")
-                .or_own(claim("track", "tab_bar_segmented", t.tab_bar_segmented, "showcase"));
+            let track = stated_claim("track", "segmented_control.track(NONE).fill", fill_of(&r.segmented_control.track(WidgetState::NONE), "segmented_control.track(NONE).fill"), "showcase");
             let label = stated_claim("label", "segmented_control.label(NONE).color", text_color_of(&r.segmented_control.label(WidgetState::NONE)), "showcase")
                 .unwrap_or_else(|| claim("label", "tab_foreground", t.tab_foreground, "showcase"));
-            let selected_fill = stated_claim("selected segment", "segmented_control.segment(SELECTED).fill", fill_of(&r.segmented_control.segment(WidgetState::SELECTED), "segmented_control.segment(SELECTED).fill"), "showcase")
-                .or_own(claim("selected segment", "background", t.background, "showcase"));
+            let selected_fill = stated_claim("selected segment", "segmented_control.segment(SELECTED).fill", fill_of(&r.segmented_control.segment(WidgetState::SELECTED), "segmented_control.segment(SELECTED).fill"), "showcase");
             let selected_label = stated_claim("selected label", "segmented_control.label(SELECTED).color", text_color_of(&r.segmented_control.label(WidgetState::SELECTED)), "showcase")
                 .unwrap_or_else(|| claim("selected label", "tab_active_foreground", t.tab_active_foreground, "showcase"));
             let hovered_label = stated_claim("hovered label", "segmented_control.label(HOVER).color", state_text_color_of(&r.segmented_control.label(WidgetState::HOVER)), "showcase")
@@ -1621,11 +1619,9 @@ pub fn segmented(
             // The line left of every segment but the first, where one is drawn.
             let lines = (labels.len() > 1).then_some(s.separator_width.max(0.0));
             let separators = edge_claim("separators", "segmented_control.separator(NONE).fill", fill_of(&r.segmented_control.separator(WidgetState::NONE), "segmented_control.separator(NONE).fill"), lines, "showcase");
-            let info = WidgetInfo::new("Segmented control")
-                .variant("drawn by the showcase")
-                .colors(track)
+            let info = WidgetInfo::new("SegmentedControl")
+                .variant("the connector's own")
                 .color(label)
-                .colors(selected_fill)
                 .color(selected_label)
                 .color(hovered_label)
                 .colors(edge_claim("border", "segmented_control.track(NONE).stroke.color", stroke_color_of(&r.segmented_control.track(WidgetState::NONE)), s.frame_width(), "showcase"))
@@ -1634,10 +1630,36 @@ pub fn segmented(
             let info = match hover.read {
                 Ok(Some(hover)) => info.color(hover),
                 Err(unmapped) => info.fill_unmapped(hover.role, unmapped),
-                Ok(None) => info.not_themeable("hover", "none: no rule states segmented_control.segment(HOVER).fill, and upstream's unselected segment keeps a transparent fill under the pointer (tab/tab.rs, TabVariant::hovered)"),
+                Ok(None) => info.not_themeable("hover", "none: no rule states segmented_control.segment(HOVER).fill"),
+            };
+            let info = match selected_fill.read {
+                Ok(Some(selected)) => info.color(selected),
+                Err(unmapped) => info.fill_unmapped(selected_fill.role, unmapped),
+                Ok(None) => info.not_themeable("selected segment", "none: the theme states no segmented_control.segment(SELECTED).fill"),
+            };
+            let info = match track.read {
+                Ok(Some(track)) => info.color(track),
+                Err(unmapped) => info.fill_unmapped(track.role, unmapped),
+                Ok(None) => info.not_themeable("track", "none: the theme states no segmented_control.track(NONE).fill, and a track is drawn only where one is stated"),
             };
             let [size, font, border, separators] = segmented_lines(&s, &r.typography, t);
-            info.config("why drawn", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment(SELECTED).fill, segment(HOVER).fill and the labels' colours would have no receiver there")
+            let gap = match s.gap {
+                Some(gap) if gap < 0.0 => format!(
+                    "segmented_control.segment_gap, {}px: neighbours overlap, their lines share a column; a hovered, pressed, focused or selected segment is painted last, so its line lies on top, and a click in the shared column chooses the later segment",
+                    px_text(gap)
+                ),
+                Some(gap) => format!(
+                    "segmented_control.segment_gap, {}px between neighbours",
+                    px_text(gap)
+                ),
+                None => "none: the theme states no segmented_control.segment_gap, so neighbours adjoin".to_string(),
+            };
+            info.config("why its own", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment's fills, lines, corners and motion per state and position, and the labels' colours, would have no receiver there")
+                .config("segment look", "segmented_control.segment at each segment's state and position (first, middle, last, single): fill, line, corners, shadow and motion, as the PartFrame draws them")
+                .config("gap", gap)
+                .config("keyboard", "every enabled segment is a Tab stop of its own, in order; Space or Enter chooses the focused segment; the arrow keys move nothing; a disabled segment is no Tab stop")
+                .config("focus", "the focused segment is drawn at segmented_control.segment(FOCUS_VISIBLE) after a key moved the focus; the connector's ring round it only where that state states a ring")
+                .config("direction", "right to left under a right-to-left theme: the first segment stands right-most")
                 .config("size", size)
                 .config("padding", segment_padding(s.padding, t))
                 .config("track padding", track_padding(s.track_padding, t))
@@ -1673,15 +1695,6 @@ pub fn segmented(
                 "gpui-component/tab/tab.rs:305",
             ))
             .not_themeable("font", "text_sm, the Tab's own: no native theme is installed (tab/tab.rs, RenderOnce for Tab)"),
-    };
-    let info = match native {
-        Some(r) => super::own_focus_not_drawn(
-            info,
-            &r.segmented_control.segment(WidgetState::FOCUSED),
-            "segmented_control.segment(FOCUSED).focus",
-            "the showcase draws the segments itself, as boxes that take no keyboard focus, and draws no focus look on them (demo::segmented)",
-        ),
-        None => info,
     };
     info.instance("segments", labels.join(", "))
         .instance("selected", shown)

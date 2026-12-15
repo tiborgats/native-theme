@@ -2990,3 +2990,11 @@ mod tests {
         Ok(())
     }
 }
+
+// The segmented control's look (0.8.3 spec, the gpui part, G13), declared
+// here at the end: Widget Info's claims cite the lines above by number.
+mod segmented;
+
+pub use segmented::{
+    SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SEGMENTED_TRACK_PADDING, SegmentedLook,
+};

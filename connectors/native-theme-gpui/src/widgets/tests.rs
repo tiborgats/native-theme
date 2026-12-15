@@ -27,6 +27,7 @@ use scene_read::scene_quads;
 mod part_frame;
 mod progress;
 mod scroll_bars;
+mod segmented;
 mod sliders;
 mod splitter;
 mod toggles;

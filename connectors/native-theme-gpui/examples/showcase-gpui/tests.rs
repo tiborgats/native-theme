@@ -3921,6 +3921,11 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     });
     assert!(r.is_some(), "the patched kde-breeze light does not install");
     hover(&mut cx, point(px(4.), px(4.)));
+    // The theme-drawn indicators fade to a new theme's colours over their
+    // stated transition (`PartFrame`): let them arrive.
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
     draw(&mut cx);
     for ((control, home, _), sentinel) in BASIC_FILLS
         .iter()
@@ -3946,6 +3951,10 @@ fn the_basic_controls_paint_the_themes_colours(cx: &mut TestAppContext) {
     for preset in ["kde-breeze", "material-3"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Basic);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        draw(&mut cx);
         for (control, home, part) in BASIC_FILLS {
             let want = read(&mut cx, &showcase, |_, cx| {
                 crate::support::resolved(cx).and_then(|r| drawn_fill(&part(r)))
@@ -22874,32 +22883,31 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
     let t = Theme::default();
     let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
         .resolve(&native_theme::ThemeContext::default());
-    let unstated = SegmentedLook {
-        track: None,
-        frame: None,
-        radius: None,
-        track_padding: [None; 4],
-        segment_radius: None,
-        segment_corners_unmapped: false,
-        segment_height: None,
-        padding: [None; 4],
-        selected: None,
-        hover: None,
-        font: native_theme::TextStyle::default(),
-        text: None,
-        selected_text: None,
-        hover_text: None,
-        separator: Ok(None),
-        separator_width: 1.,
-    };
-    let stated = SegmentedLook {
-        frame: Some((t.border, 2.)),
-        radius: Some(3.),
-        segment_height: Some(30.),
-        separator: Ok(Some(t.border)),
-        font: r.segmented_control.label(native_theme::WidgetState::NONE),
-        ..unstated.clone()
-    };
+    // The look is non-exhaustive: built from a preset, every field then set.
+    let mut unstated = SegmentedLook::of(&r);
+    unstated.track = None;
+    unstated.frame = None;
+    unstated.radius = None;
+    unstated.track_padding = [None; 4];
+    unstated.segment_radius = None;
+    unstated.segment_corners_unmapped = false;
+    unstated.segment_height = None;
+    unstated.padding = [None; 4];
+    unstated.selected = None;
+    unstated.hover = None;
+    unstated.font = native_theme::TextStyle::default();
+    unstated.text = None;
+    unstated.selected_text = None;
+    unstated.hover_text = None;
+    unstated.separator = Ok(None);
+    unstated.separator_width = 1.;
+    unstated.gap = None;
+    let mut stated = unstated.clone();
+    stated.frame = Some((t.border, 2.));
+    stated.radius = Some(3.);
+    stated.segment_height = Some(30.);
+    stated.separator = Ok(Some(t.border));
+    stated.font = r.segmented_control.label(native_theme::WidgetState::NONE);
     let line = |look: &SegmentedLook, what: &str| {
         let [size, font, border, separators] = segmented_lines(look, &r.typography, &t);
         match what {
@@ -22951,10 +22959,8 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
             "the {what} line {line:?} does not say {want:?}"
         );
     }
-    let padded = SegmentedLook {
-        track_padding: [Some(3.), None, Some(3.), None],
-        ..unstated.clone()
-    };
+    let mut padded = unstated.clone();
+    padded.track_padding = [Some(3.), None, Some(3.), None];
     let track = crate::info::rems_text(crate::demo::SEGMENTED_TRACK_PADDING, &t);
     for (look, want) in [
         (&unstated, "top none, unstated".to_string()),
@@ -22980,10 +22986,8 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         padded.drawn_track_padding(t.font_size),
         [3., quarter, 3., quarter]
     );
-    let rounded = SegmentedLook {
-        segment_radius: Some(6.),
-        ..unstated.clone()
-    };
+    let mut rounded = unstated.clone();
+    rounded.segment_radius = Some(6.);
     assert_eq!(rounded.segment_corners(9., 1, 3, t.font_size), [6.; 4]);
     for (look, want) in [
         (
@@ -23458,7 +23462,7 @@ fn the_tables_header_sections_take_the_hovered_and_pressed_fills(cx: &mut TestAp
 /// `typography.line_height_multiplier` tall name the route that does it
 /// (M9-031): widgets::Switch's label, the side panel's labels in
 /// demo::text_in's line box (the installed 0.8.0 theme's), the segments
-/// in demo::text_in's, the tab rows' labels in widgets::TabBar's, the
+/// in widgets::SegmentedControl's, the tab rows' labels in widgets::TabBar's, the
 /// expander's title and body, and the status bar's text in
 /// geometry::status_bar's; none says "not applied" or names gpui's own line
 /// height. The status bar's toggle and environment are `layout.widget_gap`
@@ -23472,7 +23476,7 @@ fn the_line_height_and_status_gap_routes_name_what_applies_them() {
         ("chrome.side_panel.inspector_tabs.", line, "widgets::TabBar"),
         ("chrome.page_tabs.", line, "widgets::TabBar"),
         ("basic.tabs.", line, "widgets::TabBar"),
-        ("basic.segmented.", line, "demo::text_in"),
+        ("basic.segmented.", line, "widgets::SegmentedControl"),
         ("basic.expander.", line, "demo::text_in"),
         ("chrome.status_bar", line, "geometry::status_bar"),
         ("chrome.status_bar", "layout.widget_gap", "demo::status_bar"),
@@ -25503,7 +25507,7 @@ fn look_findings(
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:500); a ring of the part's own (0.8.0 spec
+/// (native-theme-gpui/widgets/mod.rs:504); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -25534,7 +25538,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:500",
+                "native-theme-gpui/widgets/mod.rs:504",
             )
         });
     let mut wrong = Vec::new();

@@ -1,0 +1,310 @@
+//! G13's tests for the segmented control (0.8.3 spec, the gpui part, G13,
+//! Tests): the order of painting, the outer corners in both directions, the
+//! width, the keys, KDE's missing track and ring, and a click on the column
+//! two neighbours share.
+
+use std::time::Duration;
+
+#[cfg(not(feature = "gpui-fast"))]
+use gpui::MouseButton;
+use native_theme::{Direction, GroupPosition, StyleQuery, WidgetState};
+
+use super::*;
+
+/// The labels of the three segments.
+const LABELS: [&str; 3] = ["Day", "Week", "Month"];
+
+/// The segments' selectors, by index.
+const SEGMENTS: [&str; 3] = ["seg-0", "seg-1", "seg-2"];
+
+/// The labels' selectors, by index.
+const LABEL_SELECTORS: [&str; 3] = [
+    "native-segment-label-0",
+    "native-segment-label-1",
+    "native-segment-label-2",
+];
+
+/// What a control's window keeps: the chosen index and every index chosen.
+struct Chosen {
+    selected: Rc<Cell<usize>>,
+    log: Rc<RefCell<Vec<usize>>>,
+}
+
+/// A kde-breeze segmented control of three segments under `ctx`, the one
+/// at `selected` chosen, the one at `disabled` disabled.
+fn control_window(
+    cx: &mut TestAppContext,
+    ctx: ThemeContext,
+    selected: usize,
+    disabled: Option<usize>,
+) -> (&mut VisualTestContext, Chosen) {
+    let chosen = Chosen {
+        selected: Rc::new(Cell::new(selected)),
+        log: Rc::new(RefCell::new(Vec::new())),
+    };
+    let (s, l) = (chosen.selected.clone(), chosen.log.clone());
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ctx)),
+        Box::new(move |_, _| {
+            let (s2, l2) = (s.clone(), l.clone());
+            div()
+                .flex()
+                .p(px(20.))
+                .child(
+                    SegmentedControl::new("seg")
+                        .segments(LABELS.iter().enumerate().map(|(ix, label)| {
+                            Segment::new(*label)
+                                .disabled(Some(ix) == disabled)
+                                .debug_selector(move || format!("seg-{ix}"))
+                        }))
+                        .selected(s.get())
+                        .on_change(move |ix, window, _| {
+                            s2.set(*ix);
+                            l2.borrow_mut().push(*ix);
+                            window.refresh();
+                        }),
+                )
+                .into_any_element()
+        }),
+    );
+    (cx, chosen)
+}
+
+/// Draws, lets every fade end, and draws again.
+fn settle(cx: &mut VisualTestContext) {
+    redraw(cx);
+    cx.executor().advance_clock(Duration::from_millis(200));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+}
+
+/// The quads painted inside `b` (logical), in the scene's order.
+fn quads_in(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<(usize, gpui::Quad)> {
+    cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        let within = |q: &gpui::Quad| {
+            let tol = 0.01;
+            q.bounds.origin.x.0 >= b.origin.x.0 - tol
+                && q.bounds.origin.y.0 >= b.origin.y.0 - tol
+                && q.bounds.origin.x.0 + q.bounds.size.width.0
+                    <= b.origin.x.0 + b.size.width.0 + tol
+                && q.bounds.origin.y.0 + q.bounds.size.height.0
+                    <= b.origin.y.0 + b.size.height.0 + tol
+        };
+        scene_quads(window)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, q)| within(q))
+            .collect()
+    })
+}
+
+/// The segment's outline: the largest quad inside it with a border.
+fn outline(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpui::Quad> {
+    let b = bounds(cx, selector);
+    quads_in(cx, b)
+        .into_iter()
+        .map(|(_, q)| q)
+        .filter(|q| q.border_widths.top.0 > 0.)
+        .max_by(|a, b| {
+            let area = |q: &gpui::Quad| q.bounds.size.width.0 * q.bounds.size.height.0;
+            area(a).total_cmp(&area(b))
+        })
+}
+
+/// K25: a hovered, pressed, focused or selected segment is painted after
+/// the others, the later one last. Official GPUI only: GPUI Fast's scene
+/// is not in paint order (`scene_read.rs`).
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn highlighted_segments_are_painted_last(cx: &mut TestAppContext) {
+    let (cx, _) = control_window(cx, ThemeContext::light(), 1, None);
+    cx.simulate_mouse_move(point(px(900.), px(700.)), None, Modifiers::default());
+    settle(cx);
+    let last = |cx: &mut VisualTestContext| {
+        SEGMENTS.map(|selector| {
+            let b = bounds(cx, selector);
+            quads_in(cx, b).last().map(|(ix, _)| *ix)
+        })
+    };
+    let [a, b, c] = last(cx);
+    assert!(b > a && b > c, "the selected one last: {a:?} {b:?} {c:?}");
+    let third = bounds(cx, "seg-2");
+    cx.simulate_mouse_move(centre(third), None, Modifiers::default());
+    settle(cx);
+    let [a, b, c] = last(cx);
+    assert!(
+        a < b && b < c,
+        "the hovered one after the selected: {a:?} {b:?} {c:?}"
+    );
+    let first = bounds(cx, "seg-0");
+    cx.simulate_mouse_move(centre(first), None, Modifiers::default());
+    cx.simulate_mouse_down(centre(first), MouseButton::Left, Modifiers::default());
+    settle(cx);
+    let [a, b, c] = last(cx);
+    assert!(
+        c < a && a < b,
+        "the pressed and the selected after the rest: {a:?} {b:?} {c:?}"
+    );
+    cx.simulate_mouse_up(centre(first), MouseButton::Left, Modifiers::default());
+}
+
+/// K26: the outer corners are the ends' only round ones, 6 on the outer
+/// side, the middle square; right to left the first segment stands at the
+/// right with its corners there.
+#[gpui::test]
+fn outer_corners_of_first_middle_last_in_both_directions(cx: &mut TestAppContext) {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let ctx = ThemeContext::light().with_direction(direction);
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let radius = |at: GroupPosition| {
+            crate::radius_of(
+                &r.segmented_control
+                    .segment(StyleQuery::new(WidgetState::NONE).position(at)),
+            )
+        };
+        assert_eq!(radius(GroupPosition::Middle), Some(0.), "K26's middle");
+        let (cx, _) = control_window(cx, ctx, 1, None);
+        let mut by_x: Vec<(f32, &'static str)> = SEGMENTS
+            .iter()
+            .map(|s| (f32::from(bounds(cx, s).origin.x), *s))
+            .collect();
+        by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let order: Vec<&str> = by_x.iter().map(|(_, s)| *s).collect();
+        let want = match direction {
+            Direction::Rtl => ["seg-2", "seg-1", "seg-0"],
+            _ => ["seg-0", "seg-1", "seg-2"],
+        };
+        assert_eq!(order, want, "{direction:?}: the order");
+        let scale = cx.update(|window, _| window.scale_factor());
+        let corners = |cx: &mut VisualTestContext, selector| {
+            outline(cx, selector).map(|q| {
+                let c = q.corner_radii;
+                [c.top_left, c.top_right, c.bottom_right, c.bottom_left]
+                    .map(|r| (r.0 / scale * 100.).round() / 100.)
+            })
+        };
+        let [left, middle, right] = want;
+        assert_eq!(corners(cx, left), Some([6., 0., 0., 6.]), "{direction:?}");
+        assert_eq!(corners(cx, middle), Some([0.; 4]), "{direction:?}");
+        assert_eq!(corners(cx, right), Some([0., 6., 6., 0.]), "{direction:?}");
+    }
+}
+
+/// K27, K19: a segment is its label with 6 on each side (5 inside the
+/// 1-wide line), the neighbours' lines share a column, and the control is
+/// the label's line and 12 high.
+#[gpui::test]
+fn width_is_the_sum_of_segments_less_the_shared_lines(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(r.segmented_control.segment_gap, Some(-1.), "K19");
+    let (cx, _) = control_window(cx, ThemeContext::light(), 0, None);
+    let control = bounds(cx, "native-segmented");
+    let labels: Vec<Bounds<Pixels>> = LABEL_SELECTORS.iter().map(|s| bounds(cx, s)).collect();
+    let segments: f32 = labels.iter().map(|l| f32::from(l.size.width) + 12.).sum();
+    assert!(
+        (f32::from(control.size.width) - (segments - 2.)).abs() < 0.01,
+        "{control:?} for labels {labels:?}"
+    );
+    let line = labels.first().map(|l| f32::from(l.size.height));
+    assert_eq!(line.map(|l| l + 12.), Some(f32::from(control.size.height)));
+    for (s, l) in SEGMENTS.iter().zip(&labels) {
+        let segment = bounds(cx, s);
+        assert!(
+            (f32::from(segment.size.width) - f32::from(l.size.width) - 12.).abs() < 0.01,
+            "{s}: {segment:?}"
+        );
+    }
+}
+
+/// Q4 (2026-12-15): every enabled segment is a Tab stop of its own, in
+/// index order, a disabled one none; Space and Enter choose the focused
+/// one; the arrow keys choose nothing.
+#[gpui::test]
+fn every_enabled_segment_is_a_tab_stop_and_arrows_choose_nothing(cx: &mut TestAppContext) {
+    let (cx, chosen) = control_window(cx, ThemeContext::light(), 0, Some(1));
+    focus_next(cx);
+    activate_key(cx, "right");
+    activate_key(cx, "left");
+    redraw(cx);
+    assert!(chosen.log.borrow().is_empty(), "the arrows choose nothing");
+    focus_next(cx);
+    activate_key(cx, "space");
+    redraw(cx);
+    assert_eq!(
+        *chosen.log.borrow(),
+        [2],
+        "Space on the third: the second is no stop"
+    );
+    cx.update(|window, cx| window.focus_prev(cx));
+    activate_key(cx, "enter");
+    redraw(cx);
+    assert_eq!(*chosen.log.borrow(), [2, 0], "Enter on the first");
+    assert_eq!(chosen.selected.get(), 0);
+    activate_key(cx, "space");
+    redraw(cx);
+    assert_eq!(
+        *chosen.log.borrow(),
+        [2, 0],
+        "the chosen one again: nothing"
+    );
+}
+
+/// K18, K33, K24: kde-breeze draws no track round the segments and no ring
+/// round a segment focused by a key, whose line turns DecorationFocus.
+#[gpui::test]
+fn kde_draws_no_track_and_no_ring(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (cx, _) = control_window(cx, ThemeContext::light(), 1, None);
+    cx.simulate_mouse_move(point(px(900.), px(700.)), None, Modifiers::default());
+    activate_key(cx, "right");
+    focus_next(cx);
+    settle(cx);
+    let control = bounds(cx, "native-segmented");
+    let around = cx.update(|window, _| {
+        let b = control.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .any(|q| q.bounds.size.width.0 >= b.size.width.0 - 0.01 && q.bounds.intersects(&b))
+    });
+    assert!(!around, "no quad as wide as the control: no track");
+    let focused = r
+        .segmented_control
+        .segment(StyleQuery::new(WidgetState::FOCUS_VISIBLE).position(GroupPosition::First));
+    let want = crate::stroke_color_of(&focused);
+    assert!(want.is_some(), "K24 states the focused line");
+    let first = bounds(cx, "seg-0");
+    assert_eq!(
+        outline(cx, "seg-0").map(|q| q.border_color),
+        want,
+        "the focused segment's line"
+    );
+    let outside = cx.update(|window, _| {
+        let b = first.scale(window.scale_factor());
+        scene_quads(window).into_iter().any(|q| {
+            q.bounds.intersects(&b)
+                && (q.bounds.origin.x.0 < b.origin.x.0 - 0.01
+                    || q.bounds.origin.y.0 < b.origin.y.0 - 0.01)
+                && q.bounds.size.width.0 < b.size.width.0 * 3.
+        })
+    });
+    assert!(!outside, "no ring round the focused segment");
+}
+
+/// Q1 (2026-12-15): in the column two neighbours share a click chooses one
+/// segment, the later.
+#[gpui::test]
+fn a_click_on_the_shared_column_chooses_one_segment(cx: &mut TestAppContext) {
+    let (cx, chosen) = control_window(cx, ThemeContext::light(), 2, None);
+    let (first, second) = (bounds(cx, "seg-0"), bounds(cx, "seg-1"));
+    assert_eq!(
+        first.origin.x + first.size.width - second.origin.x,
+        px(1.),
+        "one shared column"
+    );
+    let shared = point(second.origin.x + px(0.5), centre(second).y);
+    cx.simulate_click(shared, Modifiers::default());
+    redraw(cx);
+    assert_eq!(*chosen.log.borrow(), [1]);
+}

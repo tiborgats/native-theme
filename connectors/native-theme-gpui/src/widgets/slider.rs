@@ -594,7 +594,9 @@ impl TickMarks {
     fn padding(&self, size: Pixels, rail: Pixels) -> (Pixels, Pixels) {
         let grow = self.growth(size, rail);
         let total = f32::from(size)
-            + f32::from(grow) * (self.above.is_some() as u8 + self.below.is_some() as u8) as f32;
+            + f32::from(grow)
+                * (f32::from(u8::from(self.above.is_some()))
+                    + f32::from(u8::from(self.below.is_some())));
         let half = f32::from(size) / 2.;
         let middle = match self.above {
             Some(above) => (f32::from(self.away)
@@ -909,7 +911,7 @@ impl RenderOnce for Slider {
             })
             .flex()
             .map(|root| {
-                let across = look.height + before + after;
+                let across = px(f32::from(look.height) + f32::from(before) + f32::from(after));
                 if vertical {
                     root.justify_center().w(across).h(VERTICAL_LENGTH)
                 } else {

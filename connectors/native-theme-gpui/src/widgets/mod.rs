@@ -128,6 +128,10 @@ pub enum Part {
     StartThumb,
     /// The tab at this index of a [`TabBar`].
     Tab(usize),
+    /// The segment at this index of a [`SegmentedControl`].
+    Segment(usize),
+    /// The line before the segment at this index: its start edge, no width, where none is drawn.
+    SegmentLine(usize),
 }
 
 /// Where a theme-drawn control reports the bounds each of its parts was
@@ -997,3 +1001,10 @@ pub use wheel::WheelChain;
 
 // The slider's tick marks (0.8.3 spec, the gpui part, G14).
 pub use slider::TickSide;
+
+// The segmented control (0.8.3 spec, the gpui part, G13).
+mod segmented;
+
+pub use segmented::{Segment, SegmentedControl};
+
+into_element!(SegmentedControl);

@@ -649,24 +649,34 @@ closes the dialog.**
 
 Ends 3139, exceptions 843, 862 (and what 177 and 3737 of the core lane need on the screen).
 
-`widgets::SegmentedControl::new(id).segments(…).selected(ix).on_change(…)`, from the showcase's `SegmentedLook` and
-`segmented`, the segments on base's `RadioGroup` and `Radio`, as our own radio group is. base's group is one Tab stop
-and moves and chooses by the arrow keys, mirrored from right to left, past disabled segments (`radio_group.rs`); its
-`ToggleGroup` has no arrow keys and every `Toggle` is a Tab stop. (component's `Toggle` changed in 1.0.0, in
+`widgets::SegmentedControl::new(id).segments(…).selected(ix).on_change(…).disabled(bool)`; a segment is
+`widgets::Segment::new(label).disabled(bool)`, and a label converts into one. From the showcase's `SegmentedLook`
+(now the crate's, beside the mapping, so a build without `widgets` reads it too) and `segmented`, the segments on
+base's `ToggleGroup` and `Toggle`, Kirigami's focus model (design ruling, 2026-12-15): every enabled segment is a
+Tab stop of its own, in index order (the group a `tab_group`, each toggle its `tab_index`); Space and Enter choose
+the focused segment, and choosing the chosen one runs nothing; the arrow keys are not consumed; a disabled segment,
+or a disabled control, is no Tab stop. base's `RadioGroup` is one Tab stop that moves and chooses by the arrow keys
+(`radio_group.rs`), which Kirigami's segments do not do. (component's `Toggle` changed in 1.0.0, in
 `button/toggle.rs`: Enter and Space reach its `on_click`, and the focused toggle's ring is painted above its
 neighbours; base's `toggle_group.rs` is unchanged.) It reads `track`, `segment(state)` (with its position in
-the group for the outer corners), `label`, `separator`, `separator_width`, `segment_gap`.
+the group for the outer corners), `label`, `separator`, `separator_width`, `segment_gap`. Under a right-to-left
+theme (`ThemeContext::direction`) the first segment stands right-most, as the preset rounds `First`'s corners on
+that side. Kirigami's least width of a segment, its height (K28), is not drawn: the model gains
+`segment_at_least_square` in the core lane after this unit's base.
 
 - With a negative `segment_gap` the neighbours overlap by that much, and a hovered, pressed, focused or selected
-  segment is painted after the others, the later one last (K25): the row lays its segments out once, asks each frame
-  which look it shows (`PartFrame::look`) and paints the highlighted ones in a second pass.
-- KDE has no track (K18), so nothing is drawn round them; a track is drawn only where one is stated, and the padding
-  of 4 px only where the theme states neither a track nor a padding.
+  segment is painted after the others, the later one last (K25): the row lays its segments out once, asks each
+  frame's shared pointer slot which look it shows (one look logic, `FramePointer::look`) and paints the highlighted
+  ones in a second pass. A click in the shared column chooses the later segment only.
+- KDE has no track (K18), so nothing is drawn round them; a track is drawn only where one is stated, and its padding
+  is the theme's on each side it states; an unstated left or right is component's rems(0.25), an unstated top or
+  bottom none, as today. Without a `segment_gap` the segments adjoin, as today.
 - Each segment is a `PartFrame::answering`: K31's shadow, K24's line, K34's fade. With `segment(FOCUS_VISIBLE)`
   stating its own line and no ring, none is drawn (K33).
 
 **Tests.** The order of painting for each state; the corners of first, middle and last, both directions; the width
-equal to the sum K27 and K28 give; one Tab stop, the arrow keys in both directions, a disabled segment.
+equal to the sum K27 gives; a Tab stop per enabled segment in order, the arrow keys choosing nothing, a disabled
+segment; KDE's missing track and ring; a click on the shared column.
 
 ### G14. Check box, radio, switch, slider, progress bar, spinner
 
@@ -676,29 +686,37 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
   `marks.mixed` (K37's three squares) at `checkbox.checkmark`'s size, colour and stroke; a shape that is not stated:
   as today. No one snaps a mark of 16 px to whole pixels; the comparison with Breeze shows whether the half pixels
   agree.
-- **Under the pointer** the box and the ring are a `PartFrame::answering`: on KDE the line changes, also of a checked
+- **Under the pointer** the box and the ring are a `PartFrame::answering` that answers the whole row's hitbox, box
+  and label, as Qt's click rectangle does: on KDE the line changes, also of a checked
   box, and the fill does not (K111).
-- **Motion:** the mark is drawn along its line and the dot grows over the part's `transition` (K52, K53), the switch's
+- **Motion:** the mark is drawn along its line and the dot grows over the part's `transition` (K52, K53); the mixed mark's squares appear when the time has passed, as
+  Breeze draws them (K52); the switch's
   handle slides by `switch.thumb`'s (K54), instead of component's springs; an unselected tab's hover fill fades by its
   own (K57). Where a theme states none, component's springs stay.
 - **558:** nothing to build: the check box, radio and slider already draw a ring stated at the indicator or handle
   round that part (`widgets/mod.rs`, `part_focus`, `states_own_focus`). The preset states it.
 - **5309, L42:** Page Up and Page Down in `stepped` (ten steps, as base's), `SliderEvent::Release` after a key's
-  `Change`, and `AccessibleAction::SetValue` by `on_a11y_action` on the thumb, with the same rounding and range rule
+  `Change`, and `AccessibleAction::SetValue` by `on_a11y_action` on the slider's root, where base registers it, with the same rounding and range rule
   as base's private handler.
-- **L74:** `Slider::ticks(every: f32)`: lines `slider.tick_length` long in `slider.tick`'s fill, the part's margin
-  away from the rail (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), off unless asked for; the first and the last stand under the handle's centre at the
-  rail's ends. Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, none is drawn.
+- **L74:** `Slider::ticks(values, side: TickSide)` (`TickSide { Above, Below, Both }`, non-exhaustive; left, right,
+  both for a vertical slider): one line at each value's handle centre, `slider.tick_length` long in `slider.tick`'s
+  fill, the part's margin away from the rail (K130: 1 on the side facing the groove, 0 on the far side; written for
+  marks below or right of it and mirrored for the other side), 8 rows above or left and 9 below or right as Breeze
+  shows them (`tick_length_above_only`), off unless asked for; a value outside the range is left out; each side with
+  marks makes the slider larger by what they reach beyond the handle (K130: 3). Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, none is drawn.
 - **385:** `widgets::Spinner` reads `kind`. `Icon`: the icon of the role `StatusBusy`, which on KDE is the cog
-  (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134), turned once
+  (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134) at
+  `Size::Medium`; the icon comes from the `Spinner`'s own icon set and theme; turned once
   per `period_ms` by gpui's `svg` transformation and still under reduced motion (K68); the arc where the icon theme has
   none. `Arc` and `None`: as today. Where `states(SpinnerStrokeWidth)` or
-  `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are component's own.
-- **Progress bar:** `indeterminate_stripes` `Some`: slanted or upright bands as the fact file's row says, two colours,
+  `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are the crate's defaults (shared §2.1):
+  component has no arc.
+- **Progress bar:** `indeterminate_stripes` `Some`: upright bands (Breeze's tile is one pixel high,
+  `renderProgressBarBusyContents`), two colours,
   moved by one pair per period, clipped to the bar's corners (K56), and still under reduced motion (shared §2.5). A
   known value jumps where the fill's `transition` is 0 (K55).
 - **L49:** the Markdown task box is drawn by base from two pictures in its own file (`text/node.rs`); no setting
-  reaches it. *Open* 6.
+  reaches it. `[toolkit]`: an extension can replace the list item but not keep its click (*Open* 6, read).
 
 **Tests.** The mark's place in the box; the slider's keys and `SetValue` against base's own for the same state; ticks
 at the ends of the rail and on both sides of the value; the icon's size, its square and its turn; the stripes' width;
@@ -924,7 +942,9 @@ already.
    be taken first, the panel is `[toolkit]`. A panel of ours carries every option component's 1.0.0 panel has, the
    whole-word toggle (`input/search.rs`, `WholeWord`) among them, so taking it over loses nothing.
 6. **L49, the Markdown task box.** *Trial:* a list item rendered by a `MarkdownExtensions` entry of ours (base
-   `text/markdown_ext.rs`). If extensions cannot replace a list item, `[toolkit]`.
+   `text/markdown_ext.rs`). If extensions cannot replace a list item, `[toolkit]`. *Result (read, G14):*
+   `[toolkit]`: an extension can replace the list item but not keep its click; the handler that toggles a task is
+   private to base's node rendering (`text/node.rs`, `task_toggle_handler`).
 7. **L175, component's own tooltips.** Those of component's widgets that have no widget of ours know one delay,
    `TooltipDefaults`, which base reads at each request (`tooltip.rs`, `request_show`). *Trial:* the host sets it to
    `tooltip_reshow_delay_ms` while its own time runs, and back; does component's next tooltip come after 20 ms, and

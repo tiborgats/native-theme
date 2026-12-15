@@ -31,8 +31,8 @@ switches:
   and fonts, plus native flat/bordered/default/toolbar button variants.
 - **Theme-drawn widgets** (`widgets::*`, feature `widgets`, default): native
   `Checkbox`, `Radio`, `RadioGroup`, `Switch`, `Slider`, `ProgressBar`,
-  `Spinner`, `TabBar`, `Tab`, and `Separator` built on `gpui-base`'s headless
-  primitives.
+  `Spinner`, `TabBar`, `Tab`, `SegmentedControl` and `Separator` built on
+  `gpui-base`'s headless primitives.
 - **Widget icons** (`icons::WidgetIcons`, feature `svg-rasterize`, default):
   serves the icons `gpui-component`'s widgets draw by its 107 `IconName`s from
   the theme's icon set (Lucide, Material, or a freedesktop icon theme) in place
@@ -349,12 +349,13 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 
 | Widget | Replaces `gpui-component` hardcoded look with |
 |---|---|
-| `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, checkmark stroke width / indeterminate dash, and exact radio dot diameter |
-| `Switch` | Theme track & thumb dimensions, corners, state fills, label side, and gap stretching |
-| `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis |
-| `ProgressBar` | Theme track/fill height, minimum width, corners, border, and indeterminate sweep |
-| `Spinner` | Icon set's animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
-| `TabBar`, `Tab` | Theme bar/tab fills, hover states, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking |
+| `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, the line under the pointer over the whole row, and exact radio dot diameter growing over the dot's `transition` |
+| `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, and the thumb sliding over its `transition` |
+| `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis, tick marks at the values the application names (`Slider::ticks`), Page Up / Page Down, `SetValue` from assistive technology, and `Release` after a key's `Change` |
+| `ProgressBar` | Theme track/fill height, minimum width, corners, border, indeterminate sweep or the theme's moving stripes, and a known value that jumps where its `transition` is 0 |
+| `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
+| `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking |
+| `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color` |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
@@ -397,8 +398,12 @@ enabled tab and reveals it, the strip scrolling a tab the bar clips into view, w
 without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
-selection to the next or previous enabled radio in it. The `Slider` takes an
-`accessibility_label`, the name a screen reader announces.
+selection to the next or previous enabled radio in it. A `SegmentedControl`
+makes every enabled segment a Tab stop of its own, in order, as Kirigami's
+segments are; Space or Enter chooses the focused one, and the arrow keys move
+nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on Space, at
+its release, as Qt's buttons do; Enter goes on to the window. The `Slider`
+takes an `accessibility_label`, the name a screen reader announces.
 
 ## Widget icons
 
@@ -507,7 +512,7 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` show their focus look
   only while the last input was the keyboard, under every theme (see
   *Limits*). The theme-drawn `Checkbox`,
-  `Radio`, `Switch` and `TabBar` draw the theme's own ring by the theme's
+  `Radio`, `Switch`, `TabBar` and `SegmentedControl` draw the theme's own ring by the theme's
   trigger (the tab bar inside the tab), and for a focus that followed a key
   press where the theme states none; the theme-drawn `Slider` draws it by the
   theme's trigger, and on any focus where the theme states none. A click on a
@@ -786,9 +791,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   which `apply` fills with the resting text colour, since the model states no
   match colour; `SearchableListItem::render_highlighted` draws a match that
   keeps the row's own text colour.
-- **`widgets::Slider`** lacks what gpui-component's `Slider` has since 0.10.0:
-  Page Up and Page Down steps, a numeric `SetValue` from assistive technology,
-  and a `Release` event after a key's `Change`.
+- **Select key:** Qt's buttons also toggle on the Select key; gpui names no
+  such key, so the theme-drawn `Checkbox`, `Radio` and `Switch` answer Space
+  alone.
+- **Markdown task box:** gpui-base draws its box and mark from two pictures in
+  its own file (`text/node.rs`); a Markdown extension can replace the list item
+  but not keep its click, whose handler is private to gpui-base's node
+  rendering, so the theme's mark does not reach it.
+- **`widgets::SegmentedControl`** does not make a segment at least as wide as
+  it is tall (Kirigami's `Layout.minimumWidth: height`).
 - **Scroll bounce and the wheel's chain** follow `layout.overscroll` and
   `layout.scroll_chaining` where the theme states them in `widgets::scroll_area`
   and `widgets::WheelChain` only. Elsewhere gpui-base bounces by build target

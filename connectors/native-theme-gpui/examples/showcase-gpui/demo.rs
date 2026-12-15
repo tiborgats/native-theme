@@ -2858,11 +2858,11 @@ pub(crate) fn folder_tab_row(
         .debug_selector(move || id.into())
 }
 
-/// A segment's side padding where `segmented_control.segment(NONE)` states
-/// none: upstream's own for a segment at the default Size, 0.75 rem at the
-/// theme's font size (tab/tab.rs:118-124, `TabVariant::inner_paddings`),
-/// which a `TabBar::segmented` would give it.
-pub(crate) const SEGMENT_PADDING: Rems = rems(0.75);
+/// The segmented control's look and gpui-component's values where the
+/// theme states none, the connector's own widget's.
+pub(crate) use native_theme_gpui::{
+    SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SEGMENTED_TRACK_PADDING, SegmentedLook,
+};
 
 /// A tab's side padding in upstream's Tab-variant `TabBar`, the padding
 /// `widgets::TabBar` gives a side `tab.tab(NONE).padding` leaves unstated:
@@ -2870,217 +2870,17 @@ pub(crate) const SEGMENT_PADDING: Rems = rems(0.75);
 /// (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
 pub(crate) const TAB_PADDING: Rems = rems(0.75);
 
-/// The track's padding left and right of its segments where
-/// `segmented_control.track(NONE)` states none: upstream's segmented
-/// `TabBar`'s at the default Size, 0.25 rem at the theme's font size, none
-/// above and below (gpui-component 1.0.0 tab/tab_bar.rs, `TabBar::render`).
-pub(crate) const SEGMENTED_TRACK_PADDING: Rems = rems(0.25);
-
-/// A segment's height where `segmented_control.segment(NONE)` states no
-/// `min_size[1]`: upstream's own for a segmented tab at the default Size,
-/// 2 rem at the theme's font size (tab/tab.rs, `TabVariant::height`).
-pub(crate) const SEGMENT_HEIGHT: Rems = rems(2.);
-
-/// A segment's label size where `segmented_control.label(NONE)` gives no
-/// font gpui can letter it in: upstream's `text_sm`, which a Tab at the
-/// default Size sets on itself (tab/tab.rs, `RenderOnce for Tab`; gpui
-/// styled.rs, `text_sm`).
-pub(crate) const SEGMENT_LABEL_SIZE: Rems = rems(0.875);
-
-/// What [`segmented`] draws under an installed 0.8.0 theme, each value read
-/// at its home, `None` where the theme states none; the control then takes
-/// upstream's segmented `TabBar`'s own for that property alone (0.8.0 spec §10,
-/// rule 0), as each field says.
-#[derive(Clone, Debug)]
-pub(crate) struct SegmentedLook {
-    /// `segmented_control.track(NONE).fill`; else upstream's
-    /// `tab_bar_segmented` (tab/tab_bar.rs, `TabBar::render`).
-    pub track: Option<Hsla>,
-    /// `segmented_control.track(NONE)`'s stroke, its colour and width, where
-    /// the theme states both; else no frame, as upstream's segmented
-    /// `TabBar` draws none (tab/tab_bar.rs, `TabBar::render`: only the Tab
-    /// and Underline bars get a line).
-    pub frame: Option<(Hsla, f32)>,
-    /// `segmented_control.track(NONE).corners`; else upstream's `radius_lg`
-    /// (tab/tab.rs, `TabVariant::tab_bar_radius`).
-    pub radius: Option<f32>,
-    /// `segmented_control.track(NONE)`'s padding round the segments, inside
-    /// the frame, top, right, bottom, left (`native_theme_gpui::padding_of`); a side it
-    /// leaves unstated is upstream's ([`Self::drawn_track_padding`]).
-    pub track_padding: [Option<f32>; 4],
-    /// `segmented_control.segment(NONE).corners`, every corner of every
-    /// segment; else an end segment's outer corners concentric with the
-    /// track and the others square ([`Self::segment_corners`]).
-    pub segment_radius: Option<f32>,
-    /// Whether the theme states `segmented_control.segment(NONE).corners` in
-    /// a form gpui cannot draw as one radius (radii that differ corner by
-    /// corner, a concentric radius): the segments are then rounded as where
-    /// the theme states none, and the Widget Info says the value is not
-    /// drawn (0.8.0 spec §10, rule 4).
-    pub segment_corners_unmapped: bool,
-    /// `segmented_control.segment(NONE).min_size[1]`; else
-    /// [`SEGMENT_HEIGHT`].
-    pub segment_height: Option<f32>,
-    /// `segmented_control.segment(NONE)`'s padding, top, right, bottom,
-    /// left (`native_theme_gpui::padding_of`); else [`SEGMENT_PADDING`] on the left and
-    /// right and none above and below, as upstream's `inner_paddings`.
-    pub padding: [Option<f32>; 4],
-    /// `segmented_control.segment(SELECTED).fill`; else upstream's
-    /// `background`, its selected segment's indicator (tab/tab_bar.rs,
-    /// `TabBar::render_indicator`).
-    pub selected: Option<Hsla>,
-    /// `segmented_control.segment(HOVER).fill` where a rule states it for
-    /// `HOVER`; else none, as upstream's unselected segment keeps a
-    /// transparent fill under the pointer (tab/tab.rs, `TabVariant::hovered`).
-    pub hover: Option<Hsla>,
-    /// `segmented_control.label(NONE)`, the labels' font where it gives one
-    /// gpui can letter them in (`text_in`); else upstream's `text_sm`
-    /// ([`SEGMENT_LABEL_SIZE`]) in the window's font.
-    pub font: native_theme::TextStyle,
-    /// `segmented_control.label(NONE).color`; else upstream's
-    /// `tab_foreground` (tab/tab.rs, `TabVariant::normal`).
-    pub text: Option<Hsla>,
-    /// `segmented_control.label(SELECTED).color`; else upstream's
-    /// `tab_active_foreground` (tab/tab.rs, `TabVariant::selected`).
-    pub selected_text: Option<Hsla>,
-    /// `segmented_control.label(HOVER).color` where a rule states it for
-    /// `HOVER`, an unselected segment's label under the pointer; else
-    /// upstream's `tab_active_foreground` (tab/tab.rs, `TabVariant::hovered`).
-    pub hover_text: Option<Hsla>,
-    /// `segmented_control.separator(NONE).fill` as `native_theme_gpui::fill_of` reads
-    /// it, the line before each segment after the first; where it is
-    /// unstated or `Unmapped` (0.8.0 spec §10, rule 4), no line, as upstream's
-    /// segmented `TabBar` draws none between its segments (tab/tab_bar.rs,
-    /// `TabBar::render`).
-    pub separator: native_theme_gpui::Mapped<Option<Hsla>>,
-    /// `segmented_control.separator_width`, the line's width where a line
-    /// is drawn.
-    pub separator_width: f32,
-}
-
-impl SegmentedLook {
-    /// The segmented control's look under `r`.
-    pub(crate) fn of(r: &native_theme::ResolvedTheme) -> Self {
-        let s = &r.segmented_control;
-        let track = s.track(WidgetState::NONE);
-        let segment = s.segment(WidgetState::NONE);
-        let segment_radius = native_theme_gpui::radius_of(&segment);
-        Self {
-            track: drawn_fill(&track),
-            frame: native_theme_gpui::stroke_color_of(&track)
-                .zip(native_theme_gpui::stroke_width_of(&track)),
-            radius: native_theme_gpui::radius_of(&track),
-            track_padding: native_theme_gpui::padding_of(&track),
-            segment_radius,
-            segment_corners_unmapped: segment_radius.is_none()
-                && segment.stated.contains(native_theme::PartStated::CORNERS),
-            segment_height: segment.min_size[1],
-            padding: native_theme_gpui::padding_of(&segment),
-            selected: drawn_fill(&s.segment(WidgetState::SELECTED)),
-            hover: drawn_state_fill(&s.segment(WidgetState::HOVER)),
-            font: s.label(WidgetState::NONE),
-            text: native_theme_gpui::text_color_of(&s.label(WidgetState::NONE)),
-            selected_text: native_theme_gpui::text_color_of(&s.label(WidgetState::SELECTED)),
-            hover_text: native_theme_gpui::state_text_color_of(&s.label(WidgetState::HOVER)),
-            separator: native_theme_gpui::fill_of(
-                &s.separator(WidgetState::NONE),
-                "segmented_control.separator(NONE).fill",
-            ),
-            separator_width: s.separator_width,
-        }
-    }
-
-    /// The frame's line width; none where no frame is drawn.
-    pub(crate) fn frame_width(&self) -> Option<f32> {
-        self.frame.map(|(_, width)| width.max(0.0))
-    }
-
-    /// The track's padding round the segments as drawn at the rem `rem`,
-    /// top, right, bottom, left: each side [`Self::track_padding`] states,
-    /// an unstated left or right [`SEGMENTED_TRACK_PADDING`] and an unstated
-    /// top or bottom none, as upstream's segmented `TabBar` pads its tabs.
-    pub(crate) fn drawn_track_padding(&self, rem: Pixels) -> [f32; 4] {
-        let [top, right, bottom, left] = self.track_padding;
-        let unstated = f32::from(SEGMENTED_TRACK_PADDING.to_pixels(rem));
-        [
-            top.unwrap_or_default(),
-            right.unwrap_or(unstated),
-            bottom.unwrap_or_default(),
-            left.unwrap_or(unstated),
-        ]
-    }
-
-    /// The corners of the segment at `ix` of `count`, top left, top right,
-    /// bottom right, bottom left, on a track of corner `radius` at the rem
-    /// `rem`: every corner [`Self::segment_radius`] where the theme states
-    /// it (adwaita's 6, every toggle's `calc($button_radius - var(---group-padding))`,
-    /// `_toggle-group.scss:29` at libadwaita 1.10.0); else, where an end
-    /// segment meets the frame, concentric with it -- `radius` less the
-    /// frame's width and the larger of the track's two paddings that meet
-    /// there ([`Self::drawn_track_padding`]), never below zero -- and square
-    /// elsewhere, so a segment's fill stays inside the rounded track.
-    pub(crate) fn segment_corners(
-        &self,
-        radius: f32,
-        ix: usize,
-        count: usize,
-        rem: Pixels,
-    ) -> [f32; 4] {
-        if let Some(stated) = self.segment_radius {
-            return [stated.max(0.0); 4];
-        }
-        let [top, right, bottom, left] = self.drawn_track_padding(rem);
-        let line = self.frame_width().unwrap_or_default();
-        let inner = |a: f32, b: f32| (radius - line - a.max(b)).max(0.0);
-        let square = f32::default();
-        let first = ix == 0;
-        let last = ix.saturating_add(1) >= count;
-        [
-            if first { inner(top, left) } else { square },
-            if last { inner(top, right) } else { square },
-            if last { inner(bottom, right) } else { square },
-            if first { inner(bottom, left) } else { square },
-        ]
-    }
-
-    /// The line between segments, its colour and width; none where the
-    /// theme states no `separator(NONE).fill` gpui can paint, as upstream
-    /// draws none.
-    pub(crate) fn separator_line(&self) -> Option<(Hsla, f32)> {
-        self.separator
-            .ok()
-            .flatten()
-            .map(|colour| (colour, self.separator_width.max(0.0)))
-    }
-}
-
-/// `label` as a segment of the theme-drawn segmented control letters it:
-/// in `segmented_control.label(NONE)` where it gives a font gpui can letter
-/// it in ([`text_in`]), else in upstream's `text_sm`.
-fn segment_label(
-    typography: &native_theme::Typography,
-    look: &SegmentedLook,
-    label: &'static str,
-) -> Div {
-    text_in(
-        typography,
-        &look.font,
-        "segmented_control.label(NONE)",
-        label,
-    )
-    .unwrap_or_else(|| div().text_size(SEGMENT_LABEL_SIZE).child(label))
-}
-
 /// The width [`segmented`] lays its control over `labels` out at under `r`,
 /// on `t`, the gpui-component theme whose own values stand where `r` states
-/// none: each label as gpui's text system shapes it in the font
-/// [`segment_label`] sets (`segmented_control.label(NONE)`'s family, weight,
+/// none: each label as gpui's text system shapes it in the font the
+/// control letters it in (`segmented_control.label(NONE)`'s family, weight,
 /// slant and size, else upstream's `text_sm` in `t`'s font), its width
 /// rounded up, as gpui's text element rounds a line's width up (gpui-pre
 /// 0.3.12 `src/elements/text.rs:772`), inside the segment's stated side
-/// padding ([`SEGMENT_PADDING`] on a side left unstated), the
-/// `separator_width` line before each segment after the first where one is
-/// drawn, and the frame's line width and the track's padding at both ends
+/// padding ([`SEGMENT_PADDING`] on a side left unstated) and its own line at
+/// rest, the `separator_width` line before each segment after the first
+/// where one is drawn, `segment_gap` between neighbours, and the frame's
+/// line width and the track's padding at both ends
 /// ([`SegmentedLook::drawn_track_padding`]), each padding snapped to the
 /// window's device pixel as gpui lays it out. The Basic page's column count
 /// holds it
@@ -3154,41 +2954,47 @@ pub(crate) fn segmented_width(
                 .ceil(),
         )
     };
-    let segments: f32 = labels.iter().map(|label| shaped(label) + padding).sum();
+    let count = labels.len();
+    // Each segment's own line at rest, at its position, lies outside its
+    // padding, on both sides.
+    let own_line = |ix: usize| {
+        let at = match (ix, count) {
+            (_, 0 | 1) => native_theme::GroupPosition::Single,
+            (0, _) => native_theme::GroupPosition::First,
+            (ix, count) if ix.saturating_add(1) >= count => native_theme::GroupPosition::Last,
+            _ => native_theme::GroupPosition::Middle,
+        };
+        let part = r
+            .segmented_control
+            .segment(native_theme::StyleQuery::new(WidgetState::NONE).position(at));
+        native_theme_gpui::stroke_width_of(&part)
+            .map(|width| snapped(width) + snapped(width))
+            .unwrap_or_default()
+    };
+    let segments: f32 = labels
+        .iter()
+        .enumerate()
+        .map(|(ix, label)| shaped(label) + padding + own_line(ix))
+        .sum();
     // No line between segments and no frame, as upstream's, take no room.
     let line: f32 = look.separator_line().iter().map(|(_, width)| width).sum();
-    let lines = labels.len().saturating_sub(1) as f32 * line;
+    let neighbours = count.saturating_sub(1) as f32;
+    let lines = neighbours * line;
+    // `segment_gap` between neighbours, a negative one their overlap.
+    let gaps = neighbours * look.gap.map(snapped).unwrap_or_default();
     let edges: f32 = look.frame_width().iter().map(|width| width + width).sum();
     let [_, track_right, _, track_left] = look.drawn_track_padding(t.font_size);
-    segments + lines + edges + snapped(track_left) + snapped(track_right)
+    segments + lines + gaps + edges + snapped(track_left) + snapped(track_right)
 }
 
 /// A segmented control over `labels`, `selected` the one shown; a click
 /// hands `on_click` the index of the segment clicked.
 ///
-/// Drawn by the showcase where a 0.8.0 theme is installed: upstream's
-/// segmented `TabBar` paints its selected segment with the window's
-/// background through a sliding indicator and its hovered one inside
-/// render (tab/tab_bar.rs, `TabBar::render_indicator`; tab/tab.rs,
-/// `TabVariant::hovered`), and labels its segments from the tab tokens, so
-/// `segmented_control.segment(SELECTED).fill`, `segment(HOVER).fill` and the
-/// labels' colours have no receiver there. Here, as [`SegmentedLook`] reads
-/// it, every segment is `segmented_control.segment(NONE).min_size[1]` tall
-/// at least, padded by the sides `segment(NONE)` states ([`SEGMENT_PADDING`]
-/// on a left or right side left unstated), in `label(NONE)`; the selected
-/// one filled with `segment(SELECTED).fill` and labelled in
-/// `label(SELECTED).color`; the others filled with `segment(HOVER).fill`
-/// and labelled in `label(HOVER).color` under the pointer; neighbours
-/// parted by a `separator_width` line in `separator(NONE).fill` where the
-/// theme states it, a box of its own between them over the track, so no
-/// segment's fill lies under a translucent line, by none where it does
-/// not; each segment rounded by
-/// `segment(NONE).corners`, else an end segment's outer corners concentric
-/// with the track's ([`SegmentedLook::segment_corners`]); the whole padded
-/// by `track(NONE)`'s padding ([`SegmentedLook::drawn_track_padding`]) and
-/// framed by its stroke on its fill. A value the theme leaves unstated is
-/// upstream's own (0.8.0 spec §10, rule 0). Without a 0.8.0 theme it is
-/// upstream's segmented `TabBar`.
+/// The connector's `widgets::SegmentedControl`, which draws it from the
+/// installed theme ([`SegmentedLook`]) and is upstream's segmented `TabBar`
+/// without one; its segments and the lines between them are elements of the
+/// list ([`elements::part_observer`]).
+#[cfg(feature = "widgets")]
 pub(crate) fn segmented(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -3197,123 +3003,43 @@ pub(crate) fn segmented(
     selected: usize,
     on_click: impl Fn(&usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let native = resolved(cx);
-    let t = cx.theme();
-    let control_info = info::layout::segmented(t, labels, selected, native);
-    let Some(r) = native else {
-        return TabBar::new(id)
-            .segmented()
-            .children(labels.iter().map(|&label| Tab::new().label(label)))
-            .selected_index(selected)
-            .on_click(on_click)
-            .info(ui, id, control_info)
-            .debug_selector(move || id.into());
-    };
-    let look = SegmentedLook::of(r);
-    let separator = look.separator_line();
-    let selected_fill = look.selected.unwrap_or(t.background);
-    let text = look.text.unwrap_or(t.tab_foreground);
-    let selected_text = look.selected_text.unwrap_or(t.tab_active_foreground);
-    let hover_text = look.hover_text.unwrap_or(t.tab_active_foreground);
-    let segment_height = look
-        .segment_height
-        .map_or(SEGMENT_HEIGHT.to_pixels(t.font_size), px);
-    let radius = look
-        .radius
-        .map_or(t.radius_lg, |radius| px(radius.max(0.0)));
-    let count = labels.len();
-    let on_click = Rc::new(on_click);
-    let segments = labels.iter().enumerate().flat_map(|(ix, &label)| {
-        let on_click = on_click.clone();
-        let active = ix == selected;
-        let listed = elements::segment_of(id, ix);
-        // The line before a segment after the first, `separator_width` wide,
-        // a box of its own as tall as the row: a segment's fill painted under
-        // its own border would lie under a translucent line, where the line
-        // lies on the track between the two.
-        let line = separator.filter(|_| ix > 0).map(|(line, width)| {
-            div()
-                .relative()
-                .flex_none()
-                .self_stretch()
-                .w(px(width))
-                .bg(line)
-                .children(
-                    listed
-                        .and_then(|(_, divider)| divider)
-                        .map(|divider| elements::record(ui, divider)),
-                )
-                .into_any_element()
-        });
-        let [top_left, top_right, bottom_right, bottom_left] = look
-            .segment_corners(f32::from(radius), ix, count, t.font_size)
-            .map(px);
-        let segment = padded(
-            div().id((id, ix)),
-            look.padding,
-            Some(SEGMENT_PADDING.to_pixels(t.font_size)),
-            None,
-        )
-        .rounded_tl(top_left)
-        .rounded_tr(top_right)
-        .rounded_br(bottom_right)
-        .rounded_bl(bottom_left)
+    let control_info = info::layout::segmented(cx.theme(), labels, selected, resolved(cx));
+    div()
+        .id(id)
         .flex()
-        .flex_none()
-        .items_center()
-        .min_h(segment_height)
-        .map(|segment| match (active, look.hover) {
-            (true, _) => segment.bg(selected_fill).text_color(selected_text),
-            (false, Some(hover)) => segment
-                .text_color(text)
-                .hover(move |style| style.bg(hover).text_color(hover_text)),
-            (false, None) => segment
-                .text_color(text)
-                .hover(move |style| style.text_color(hover_text)),
-        })
-        .child(segment_label(&r.typography, &look, label))
-        // The segment; where no line is drawn, the divider is the segment's
-        // left edge, no width.
-        .children(listed.map(|(segment, divider)| {
-            div()
-                .absolute()
-                .inset_0()
-                .child(elements::record(ui, segment))
-                .children(divider.filter(|_| separator.is_none()).map(|divider| {
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .left_0()
-                        .w_0()
-                        .child(elements::record(ui, divider))
-                }))
-        }))
-        .on_click(move |_, window, cx| on_click(&ix, window, cx))
-        .into_any_element();
-        line.into_iter().chain(std::iter::once(segment))
-    });
-    // The segments stay on one row at their own widths, as the platforms'
-    // segmented controls do; the Basic page's column count gives the control
-    // a column it overruns by at most the section gap less
-    // `layout.widget_gap` (`pages::basic::basic_column_count`, M9-166).
-    // The track pads them inside its frame, a side it leaves unstated by
-    // upstream's padding.
-    padded(
-        h_flex(),
-        look.track_padding,
-        Some(SEGMENTED_TRACK_PADDING.to_pixels(t.font_size)),
-        Some(px(0.)),
-    )
-    .bg(look.track.unwrap_or(t.tab_bar_segmented))
-    .when_some(look.frame, |track, (line, width)| {
-        track.border(px(width.max(0.0))).border_color(line)
-    })
-    .rounded(radius)
-    .overflow_hidden()
-    .children(segments)
-    .info(ui, id, control_info)
-    .debug_selector(move || id.into())
+        .child(
+            native_theme_gpui::widgets::SegmentedControl::new(id)
+                .segments(labels.iter().copied())
+                .selected(selected)
+                .on_change(on_click)
+                .when_some(elements::part_observer(ui, id), |control, observer| {
+                    control.on_part_bounds(observer)
+                }),
+        )
+        .info(ui, id, control_info)
+        .debug_selector(move || id.into())
+}
+
+/// A segmented control over `labels`, `selected` the one shown; a click
+/// hands `on_click` the index of the segment clicked: upstream's segmented
+/// `TabBar`, as the connector's widgets are off.
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn segmented(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    labels: &[&'static str],
+    selected: usize,
+    on_click: impl Fn(&usize, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let control_info = info::layout::segmented(cx.theme(), labels, selected, resolved(cx));
+    TabBar::new(id)
+        .segmented()
+        .children(labels.iter().map(|&label| Tab::new().label(label)))
+        .selected_index(selected)
+        .on_click(on_click)
+        .info(ui, id, control_info)
+        .debug_selector(move || id.into())
 }
 
 /// gpui-base's `HANDLE_PADDING` (resizable/resize_handle.rs:12): the padding
