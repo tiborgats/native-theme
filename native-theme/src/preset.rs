@@ -414,23 +414,25 @@ impl Theme {
     /// [`crate::detect::accessibility_preferences`] where the read succeeds
     /// ([`crate::detect::accessibility_from_context`]), as 0.7.2's
     /// `SystemTheme::from_system` filled it (`read_through_pipeline`): a
-    /// later `accessibility_preferences()` does not run the reader again. A
-    /// read the cache was invalidated or filled during is not stored.
+    /// later `accessibility_preferences()` does not run the reader again. The
+    /// same read fills the cache of [`crate::detect::prefers_reduced_motion`]
+    /// with the block's `reduce_motion`, so the two agree. A read a cache was
+    /// invalidated or filled during is not stored in it.
     fn read_cached(
         detection: &crate::detect::DetectionContext,
         read: impl FnOnce() -> Result<SystemRead, Error>,
     ) -> Result<SystemRead, Error> {
         let fill = detection.begin_reader_accessibility();
+        let motion_fill = detection.begin_reduced_motion();
         let read = read();
         if let Ok(read) = &read {
             let context = match read {
                 SystemRead::Snapshot(snapshot) => &snapshot.context,
                 SystemRead::PresetOnly(_, context) => context,
             };
-            detection.store_reader_accessibility(
-                fill,
-                crate::detect::accessibility_from_context(context),
-            );
+            let accessibility = crate::detect::accessibility_from_context(context);
+            detection.store_reduced_motion(motion_fill, accessibility.reduce_motion);
+            detection.store_reader_accessibility(fill, accessibility);
         }
         read
     }
@@ -1764,6 +1766,25 @@ mod tests {
             crate::detect::accessibility_from_context(theme.context())
         );
         assert_eq!(cached.text_scaling_factor.to_bits(), 1.5f32.to_bits());
+        Ok(())
+    }
+
+    /// A system read stores the reduced motion its context states over the one cached before,
+    /// so `prefers_reduced_motion` agrees with `accessibility_preferences` (backlog 1911).
+    #[test]
+    fn a_system_read_refreshes_the_reduced_motion_slot() -> Result<(), Box<dyn std::error::Error>> {
+        let detection = crate::detect::DetectionContext::new();
+        detection.store_reduced_motion(detection.begin_reduced_motion(), false);
+        assert!(!detection.prefers_reduced_motion());
+        Theme::read_cached(&detection, || {
+            Ok(SystemRead::from(SystemSnapshot::new(
+                Preset::Adwaita,
+                ThemeContext::default().with_motion(crate::MotionPreference::None),
+                SystemOverrides::default(),
+            )))
+        })?;
+        assert!(detection.prefers_reduced_motion());
+        assert!(detection.accessibility_preferences().reduce_motion);
         Ok(())
     }
 

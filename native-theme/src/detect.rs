@@ -670,6 +670,11 @@ fn detect_is_dark_inner() -> bool {
 /// `watch::on_theme_change` (with the `watch` feature), which invalidates
 /// caches automatically before invoking your callback.
 ///
+/// A system read ([`Theme::from_system`](crate::Theme::from_system),
+/// `from_system_with_preset`) stores the reduced motion its context states,
+/// as it stores [`accessibility_preferences()`]'s block, so the two agree
+/// after it.
+///
 /// # Platform Behavior
 ///
 /// Each platform's read is the one its theme reader makes, so the result is
@@ -721,7 +726,8 @@ pub fn detect_reduced_motion() -> bool {
 ///
 /// The cache holds the accessibility preferences of the last platform reader
 /// run: [`Theme::from_system`](crate::Theme::from_system) and
-/// `from_system_with_preset` fill it, and where neither has run since the
+/// `from_system_with_preset` fill it, and [`prefers_reduced_motion()`]'s
+/// cache with its `reduce_motion`; where neither has run since the
 /// last [`invalidate_caches()`], the first call runs the reader itself.
 /// [`invalidate_caches()`] clears it. A reader that fails is not reported:
 /// the preferences used without a reader (the defaults, with the platform's
@@ -1045,6 +1051,19 @@ impl DetectionContext {
     #[must_use]
     pub fn prefers_reduced_motion(&self) -> bool {
         self.reduced_motion.get_or_fill(detect_reduced_motion_inner)
+    }
+
+    /// Begin a platform read whose reduced motion
+    /// [`store_reduced_motion`](Self::store_reduced_motion) stores.
+    pub(crate) fn begin_reduced_motion(&self) -> CacheFill<bool> {
+        self.reduced_motion.begin_fill()
+    }
+
+    /// Store the reduced motion a platform reader's context just stated,
+    /// unless the cache was invalidated or filled since the read began
+    /// (`fill`).
+    pub(crate) fn store_reduced_motion(&self, fill: CacheFill<bool>, reduced: bool) {
+        self.reduced_motion.finish_fill(fill, reduced);
     }
 
     /// The OS accessibility preferences (cached), as
