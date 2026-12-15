@@ -1188,6 +1188,24 @@
         },
         {
           "states": [
+            "pressed",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#694526"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "indeterminate"
+          ],
+          "indicator": {
+            "fill": "#694526"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "indicator": {
@@ -1403,6 +1421,15 @@
               "width": 1.0,
               "color": "#f67400"
             }
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#694526"
           }
         },
         {

@@ -314,7 +314,7 @@ function gets its source (C7, checks 2 and 3).
 | KDE R1, R3 to R9, D11, D30, D39, B2, B3, B9, B16 | their rows |
 | the segmented control, K21 to K24 and K32 | the Window set |
 | arrows K43, K44; stripes K56; the sidebar's line S2; the card's second shadow K14 | their rows' formulas |
-| the pressed check box and radio button, which no row names | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp) |
+| the pressed check box and radio button | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp); checked or partial, the Highlight at Blend_Value 0.3 laid on it as on the checked fill (kde-more.md K165, measured) |
 
 Each is computed by the same function the preset uses for Breeze's own colours. The reader has to read more
 for it: `[Colors:Button] DecorationHover` (D39), `[Colors:Header][Inactive]` (R1, B17), `[Colors:Window]
