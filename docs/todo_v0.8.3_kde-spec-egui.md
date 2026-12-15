@@ -302,7 +302,7 @@ asks for a frame. The rest of the function stays. *Tests:* the text's and the ar
 *Decided:* our own range slider, assembled, not egui's overlaid, because `slider_core::paint_handle` takes the fill at rest from
 the rail's slot, and an opaque handle painted over it would still show egui's outline at its edge. Each handle is a response of
 its own, so Tab and a screen reader reach both. *Tests:* both handles' fill and outline by state; handles do not cross; keys
-and `SetValue` per handle; a mark for each value, at the handle's centre and 2 px from the rail, on each side; passed and other marks, enabled and
+and `SetValue` per handle; a mark for each value, at the handle's centre and 1 px from the rail (K130's margin), on each side; passed and other marks, enabled and
 disabled. *Waits for:* E9. **M**
 
 ## E7 — Tables: frame, header, rows
