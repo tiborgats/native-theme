@@ -1,4 +1,7 @@
-//! A part's box as its theme states it (0.8.3 spec, the gpui part, G1).
+//! A part's box as its theme states it (0.8.3 spec, the gpui part, G1):
+//! [`PartFrame`] paints a part's outer shadows, its fill, its line and its
+//! inner shadows, and picks the look at rest, hovered or pressed while it
+//! is painted.
 //!
 //! gpui's list of shadows (`Styled::shadow`) can neither cut the part's box
 //! out of its outer shadows nor round a spread layer's corners: it paints
@@ -8,14 +11,639 @@
 //! draws the outer shadows as CSS Backgrounds and Borders Level 3 §6.1
 //! draws a box shadow, as a mesh of quads outside the part.
 
-#![cfg_attr(not(test), allow(dead_code))]
-
 mod mesh;
+mod motion;
 
-use gpui::{Bounds, Pixels, Window, point, px};
-use native_theme::ShadowLayer;
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Bounds, BoxShadow, Corners, DispatchPhase, Div, Edges, Element, ElementId,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    StyleRefinement, Styled, Window, div, point, px,
+};
+use gpui_base::{Interpolate, Presence, TransitionState};
+use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState};
 
 use mesh::{DeviceBox, MeshLayer};
+use motion::{Motion, mix};
+
+use crate::{Mapped, StrokeSides, Unmapped, fill_of, stroke_sides_of};
+
+/// A part's looks: at `state`, and with HOVER and with PRESSED added to it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FrameParts {
+    /// The look at rest.
+    pub rest: PartStyle,
+    /// The look under the pointer.
+    pub hovered: PartStyle,
+    /// The look from a press on it until the button is up.
+    pub pressed: PartStyle,
+}
+
+impl FrameParts {
+    /// The part `part` gives at `state`, and at `state` with HOVER and with
+    /// PRESSED added.
+    pub fn of(state: WidgetState, part: impl Fn(WidgetState) -> PartStyle) -> Self {
+        Self {
+            rest: part(state),
+            hovered: part(state | WidgetState::HOVER),
+            pressed: part(state | WidgetState::PRESSED),
+        }
+    }
+}
+
+/// Which of the three looks a [`PartFrame`] shows in this frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameLook {
+    /// At rest.
+    Rest,
+    /// Under the pointer.
+    Hovered,
+    /// From a press on it until the button is up.
+    Pressed,
+}
+
+/// A box drawn as its part states it; the content is its child, styled as a
+/// `div` is ([`Styled`], [`ParentElement`]), and lies over the box.
+///
+/// From the back to the front it paints the part's outer shadows, cut out
+/// of its box; its fill; its line, by its alignment: inside the edge,
+/// across it, or outside it; and its inner shadows
+/// (`Window::paint_inset_shadows`). A fill under a line that lies across or
+/// outside the edge ends at the line's inner edge, so a translucent line
+/// shows what lies under the part, not the fill (the connector's README,
+/// Limits, L26). One colour on all four sides is gpui's border; any other
+/// line is one quad per side that draws one (L28), and a round corner
+/// beside such a side is [`Unmapped`]. The part's `opacity` fades what the
+/// frame paints; the content's own parts state their own. What the part
+/// leaves unstated is not painted: no fill, no line, no shadow, square
+/// corners.
+pub struct PartFrame {
+    looks: Looks,
+    appear: Option<ElementId>,
+    content: Div,
+    hitbox: Option<Hitbox>,
+    pressed: Option<Rc<Cell<bool>>>,
+}
+
+/// The looks a frame picks from.
+enum Looks {
+    One(Box<Look>),
+    Three {
+        id: ElementId,
+        rest: Box<Look>,
+        hovered: Box<Look>,
+        pressed: Box<Look>,
+    },
+}
+
+impl PartFrame {
+    /// One look, for a part that does not answer the pointer by itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] at `home` where the part states what gpui cannot
+    /// draw: a fill or a side in gradients alone, a concentric corner, a
+    /// round corner beside a side that draws a line of its own (sides not
+    /// all four of one colour), an opacity that is not finite, or a
+    /// transition whose curve its parameters do not draw.
+    pub fn new(part: &PartStyle, home: &'static str) -> Mapped<Self> {
+        Ok(Self::with(Looks::One(Box::new(Look::of(part, home)?))))
+    }
+
+    /// Three looks, picked when it is painted: pressed from a press on it
+    /// until the button is up, else hovered (`Hitbox::is_hovered`), else at
+    /// rest. Between two looks the colours are mixed over the new look's
+    /// `transition`; with 0 ms or none stated the look changes at once, and
+    /// so it does where the application asks for less motion
+    /// (`App::reduce_motion`).
+    ///
+    /// # Errors
+    ///
+    /// As [`PartFrame::new`], for any of the three.
+    pub fn answering(
+        id: impl Into<ElementId>,
+        parts: &FrameParts,
+        home: &'static str,
+    ) -> Mapped<Self> {
+        Ok(Self::with(Looks::Three {
+            id: id.into(),
+            rest: Box::new(Look::of(&parts.rest, home)?),
+            hovered: Box::new(Look::of(&parts.hovered, home)?),
+            pressed: Box::new(Look::of(&parts.pressed, home)?),
+        }))
+    }
+
+    /// Fades in by the part's `transition` when it is first drawn: a panel.
+    /// The shadow fades with the panel, and, cut out under the box, never
+    /// shows through it.
+    #[must_use]
+    pub fn appearing(mut self, id: impl Into<ElementId>) -> Self {
+        self.appear = Some(id.into());
+        self
+    }
+
+    /// Which of the three looks it shows in this frame: asked while
+    /// painting; a frame of one look is always at [`FrameLook::Rest`].
+    pub fn look(&self, window: &Window) -> FrameLook {
+        if self.pressed.as_ref().is_some_and(|pressed| pressed.get()) {
+            FrameLook::Pressed
+        } else if self
+            .hitbox
+            .as_ref()
+            .is_some_and(|hitbox| hitbox.is_hovered(window))
+        {
+            FrameLook::Hovered
+        } else {
+            FrameLook::Rest
+        }
+    }
+
+    fn with(looks: Looks) -> Self {
+        Self {
+            looks,
+            appear: None,
+            content: div(),
+            hitbox: None,
+            pressed: None,
+        }
+    }
+
+    /// The look at rest.
+    fn rest(&self) -> &Look {
+        match &self.looks {
+            Looks::One(look) => look,
+            Looks::Three { rest, .. } => rest,
+        }
+    }
+}
+
+impl Styled for PartFrame {
+    fn style(&mut self) -> &mut StyleRefinement {
+        self.content.style()
+    }
+}
+
+impl ParentElement for PartFrame {
+    fn extend(&mut self, elements: impl IntoIterator<Item = AnyElement>) {
+        self.content.extend(elements);
+    }
+}
+
+/// What a frame keeps from one frame to the next: whether a press on it
+/// holds, and its colours on their way to the look it shows.
+#[derive(Clone, Default)]
+struct Memory {
+    pressed: Rc<Cell<bool>>,
+    colours: TransitionState<Look>,
+}
+
+/// A [`PartFrame`]'s content laid out, and the share of its appearing fade
+/// passed, where it appears.
+pub struct Laid {
+    content: AnyElement,
+    shown: Option<f32>,
+}
+
+/// An answering [`PartFrame`]'s colours on their way to the look it shows.
+pub struct Colours(Option<TransitionState<Look>>);
+
+impl Element for PartFrame {
+    type RequestLayoutState = Laid;
+    type PrepaintState = Colours;
+
+    fn id(&self) -> Option<ElementId> {
+        match &self.looks {
+            Looks::One(_) => None,
+            Looks::Three { id, .. } => Some(id.clone()),
+        }
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let mut content = std::mem::replace(&mut self.content, div());
+        let shown = self.appear.clone().map(|id| {
+            let shown = Presence::new(id, true)
+                .transition(Motion::policy(self.rest().motion))
+                .sample(window, cx)
+                .progress;
+            let style = content.style();
+            style.opacity = Some(style.opacity.map_or(shown, |own| own * shown));
+            shown
+        });
+        let mut content = content.into_any_element();
+        let layout = content.request_layout(window, cx);
+        (layout, Laid { content, shown })
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        laid: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let colours = match (&self.looks, id) {
+            (Looks::Three { .. }, Some(id)) => {
+                self.hitbox = Some(window.insert_hitbox(bounds, HitboxBehavior::Normal));
+                let memory = window.with_element_state(id, |memory: Option<Memory>, _| {
+                    let memory = memory.unwrap_or_default();
+                    (memory.clone(), memory)
+                });
+                self.pressed = Some(memory.pressed);
+                Some(memory.colours)
+            }
+            _ => None,
+        };
+        laid.content.prepaint(window, cx);
+        Colours(colours)
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        laid: &mut Self::RequestLayoutState,
+        colours: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let picked = self.look(window);
+        let look = match &self.looks {
+            Looks::One(look) => Look::clone(look),
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => {
+                let target = Look::clone(match picked {
+                    FrameLook::Rest => rest,
+                    FrameLook::Hovered => hovered,
+                    FrameLook::Pressed => pressed,
+                });
+                match colours.0.as_ref() {
+                    Some(colours) => {
+                        let policy = Motion::policy(target.motion);
+                        colours.sample(target, policy, window, cx).value
+                    }
+                    None => target,
+                }
+            }
+        };
+        look.paint(bounds, laid.shown, window);
+        if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
+            listen(hitbox, pressed, picked, window);
+        }
+        laid.content.paint(window, cx);
+    }
+}
+
+/// The listeners of an answering frame, as gpui's `div` has them for its
+/// hover and active styles (gpui `elements/div.rs`, `Interactivity::paint`):
+/// a press on it holds until the button is up anywhere, and its view is
+/// drawn again only where the look `shown` changes.
+fn listen(hitbox: Hitbox, pressed: Rc<Cell<bool>>, shown: FrameLook, window: &mut Window) {
+    {
+        let pressed = pressed.clone();
+        window.on_mouse_event(move |_: &MouseUpEvent, phase, window, _| {
+            if phase == DispatchPhase::Capture && pressed.get() {
+                pressed.set(false);
+                window.refresh();
+            }
+        });
+    }
+    {
+        let hitbox = hitbox.clone();
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, _| {
+            if phase == DispatchPhase::Bubble
+                && !window.default_prevented()
+                && event.button == MouseButton::Left
+                && hitbox.is_hovered(window)
+            {
+                pressed.set(true);
+                if shown != FrameLook::Pressed {
+                    window.refresh();
+                }
+            }
+        });
+    }
+    let view = window.current_view();
+    let was_hovered = shown == FrameLook::Hovered;
+    window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+        if phase == DispatchPhase::Capture
+            && shown != FrameLook::Pressed
+            && hitbox.is_hovered(window) != was_hovered
+        {
+            cx.notify(view);
+        }
+    });
+}
+
+/// One look of a part, as a frame paints it.
+#[derive(Clone, Debug, PartialEq)]
+struct Look {
+    fill: Option<Hsla>,
+    sides: StrokeSides,
+    align: StrokeAlign,
+    /// Top left, top right, bottom right, bottom left.
+    radii: [f32; 4],
+    /// The model's list, the front one first.
+    shadows: Vec<ShadowLayer>,
+    opacity: f32,
+    motion: Option<Motion>,
+}
+
+impl Look {
+    fn of(part: &PartStyle, home: &'static str) -> Mapped<Self> {
+        let sides = stroke_sides_of(part, home)?;
+        let radii = if part.stated.contains(PartStated::CORNERS) {
+            super::ring_corners(&part.corners, home)?
+        } else {
+            [0.0; 4]
+        };
+        if border_colour(&sides).is_none() {
+            let [top, right, bottom, left] = sides;
+            let [top_left, top_right, bottom_right, bottom_left] = radii;
+            for (radius, a, b) in [
+                (top_left, top, left),
+                (top_right, top, right),
+                (bottom_right, bottom, right),
+                (bottom_left, bottom, left),
+            ] {
+                if radius > 0.0 && (a.is_some() || b.is_some()) {
+                    return Err(Unmapped(home));
+                }
+            }
+        }
+        if !part.opacity.is_finite() {
+            return Err(Unmapped(home));
+        }
+        let shadows = if part.stated.contains(PartStated::SHADOWS) {
+            part.shadows.as_deref().unwrap_or_default().to_vec()
+        } else {
+            Vec::new()
+        };
+        Ok(Self {
+            fill: fill_of(part, home)?,
+            sides,
+            align: match &part.stroke {
+                Stroke::Uniform { align, .. } => *align,
+                Stroke::Complex(sides) => sides.align,
+                _ => StrokeAlign::Inside,
+            },
+            radii,
+            shadows,
+            opacity: part.opacity.clamp(0.0, 1.0),
+            motion: Motion::of(part.transition).ok_or(Unmapped(home))?,
+        })
+    }
+
+    /// Paints the look on the part's edge `bounds`, faded by its opacity
+    /// and by `shown`, the share of an appearing fade passed.
+    fn paint(&self, bounds: Bounds<Pixels>, shown: Option<f32>, window: &mut Window) {
+        let fade = match shown {
+            Some(shown) => (self.opacity * shown).clamp(0.0, 1.0),
+            None => self.opacity,
+        };
+        if fade <= 0.0 {
+            return;
+        }
+        let faded = |colour: Hsla| Hsla {
+            a: colour.a * fade,
+            ..colour
+        };
+        let widths = self.sides.map(|side| side.map(|(_, width)| width));
+        let half = widths.map(|width| width.map(|width| width / 2.0));
+        let (grow, inset) = match self.align {
+            StrokeAlign::Center => (half, half),
+            StrokeAlign::Outside => (widths, [None; 4]),
+            _ => ([None; 4], widths),
+        };
+        let inward = inset.map(|width| width.map(|width| -width));
+        let inner = moved(bounds, inward);
+        let inner_radii = adjusted(self.radii, inward);
+        let border = border_colour(&self.sides);
+        let combined = border.is_some() && matches!(self.align, StrokeAlign::Inside);
+        let fill_box = if combined || matches!(self.align, StrokeAlign::Outside) {
+            bounds
+        } else {
+            inner
+        };
+        let opaque =
+            fill_box == bounds && fade >= 1.0 && self.fill.is_some_and(|fill| fill.a >= 1.0);
+        paint_outer_shadows(
+            RoundBox::new(bounds, self.radii),
+            &self.shadows,
+            opaque,
+            fade,
+            window,
+        );
+        match (border, combined) {
+            (Some((colour, width)), true) => {
+                let quad = gpui::fill(bounds, self.fill.map(faded).unwrap_or_default());
+                window.paint_quad(
+                    quad.corner_radii(corners(self.radii))
+                        .border_widths(edges([width; 4]))
+                        .border_color(faded(colour)),
+                );
+            }
+            (Some((colour, width)), false) => {
+                self.paint_fill(fill_box, inner_radii, &faded, window);
+                window.paint_quad(
+                    gpui::fill(moved(bounds, grow), gpui::transparent_black())
+                        .corner_radii(corners(adjusted(self.radii, grow)))
+                        .border_widths(edges([width; 4]))
+                        .border_color(faded(colour)),
+                );
+            }
+            (None, _) => {
+                self.paint_fill(fill_box, inner_radii, &faded, window);
+                let under = |colour: Hsla| match (self.align, self.fill) {
+                    (StrokeAlign::Inside, Some(fill)) => crate::colors::over(fill, colour),
+                    _ => colour,
+                };
+                for (band, side) in side_bands(moved(bounds, grow), widths)
+                    .into_iter()
+                    .zip(self.sides)
+                {
+                    if let (Some(band), Some((colour, _))) = (band, side) {
+                        window.paint_quad(gpui::fill(band, faded(under(colour))));
+                    }
+                }
+            }
+        }
+        let inner_layers: Vec<BoxShadow> = self
+            .shadows
+            .iter()
+            .rev()
+            .filter(|layer| layer.inset)
+            .map(|layer| BoxShadow {
+                color: faded(crate::hsla(layer.color)),
+                offset: point(px(layer.offset_x), px(layer.offset_y)),
+                blur_radius: px(layer.blur.max(0.0) / 2.0),
+                spread_radius: px(layer.spread),
+                inset: true,
+            })
+            .collect();
+        if !inner_layers.is_empty() {
+            window.paint_inset_shadows(inner, corners(inner_radii), &inner_layers);
+        }
+    }
+
+    /// Paints the fill, where there is one, on `fill_box`, whose corners
+    /// are `inner_radii` where it lies inside the part's edge.
+    fn paint_fill(
+        &self,
+        fill_box: Bounds<Pixels>,
+        inner_radii: [f32; 4],
+        faded: &impl Fn(Hsla) -> Hsla,
+        window: &mut Window,
+    ) {
+        if let Some(fill) = self.fill.filter(|fill| fill.a > 0.0) {
+            window.paint_quad(gpui::fill(fill_box, faded(fill)).corner_radii(corners(inner_radii)));
+        }
+    }
+}
+
+/// The colour and width of a line drawn on all four sides in one colour and
+/// width, which gpui's border draws; `None` for any other line or none.
+fn border_colour(sides: &StrokeSides) -> Option<(Hsla, f32)> {
+    let [first, rest @ ..] = sides;
+    let first = (*first)?;
+    rest.iter()
+        .all(|side| *side == Some(first))
+        .then_some(first)
+}
+
+/// The colours of `self` mixed `t` of the way to `to`'s ([`mix`]), its
+/// opacity likewise; the rest is `to`'s at once. A fill or a side that one
+/// look has and the other has not is mixed with a transparent one of its
+/// colour; lists of shadows that differ in length or kind are `to`'s.
+impl Interpolate for Look {
+    fn interpolate(&self, to: &Self, t: f32) -> Self {
+        let clear = |colour: Hsla| Hsla { a: 0.0, ..colour };
+        let mixed = |from: Option<Hsla>, target: Option<Hsla>| match (from, target) {
+            (Some(a), Some(b)) => Some(mix(a, b, t)),
+            (None, Some(b)) => Some(mix(clear(b), b, t)),
+            (Some(a), None) => Some(mix(a, clear(a), t)),
+            (None, None) => None,
+        };
+        let mut out = to.clone();
+        out.fill = mixed(self.fill, to.fill);
+        out.opacity = self.opacity + (to.opacity - self.opacity) * t;
+        for (side, (from, target)) in out.sides.iter_mut().zip(self.sides.iter().zip(to.sides)) {
+            let width = target.or(*from).map(|(_, width)| width);
+            *side = mixed(from.map(|(c, _)| c), target.map(|(c, _)| c)).zip(width);
+        }
+        let alike = self.shadows.len() == to.shadows.len()
+            && self
+                .shadows
+                .iter()
+                .zip(&to.shadows)
+                .all(|(a, b)| a.inset == b.inset);
+        if alike {
+            for (layer, from) in out.shadows.iter_mut().zip(&self.shadows) {
+                let colour = mix(crate::hsla(from.color), crate::hsla(layer.color), t).to_rgb();
+                layer.color = native_theme::Color::new(colour.r, colour.g, colour.b, colour.a);
+            }
+        }
+        out
+    }
+}
+
+/// `bounds` with each side, top, right, bottom, left, moved out by `by`
+/// (in where negative); a side without a number stays.
+fn moved(bounds: Bounds<Pixels>, by: [Option<f32>; 4]) -> Bounds<Pixels> {
+    let [top, right, bottom, left] = by;
+    let [l, t, r, b] = sides_of(bounds);
+    let out = |at: f32, by: Option<f32>, sign: f32| px(by.map_or(at, |by| at + sign * by));
+    Bounds::from_corners(
+        point(out(l, left, -1.0), out(t, top, -1.0)),
+        point(out(r, right, 1.0), out(b, bottom, 1.0)),
+    )
+}
+
+/// The left, top, right and bottom of `bounds`, in pixels.
+fn sides_of(bounds: Bounds<Pixels>) -> [f32; 4] {
+    [bounds.left(), bounds.top(), bounds.right(), bounds.bottom()].map(f32::from)
+}
+
+/// The box from `(left, top)` to `(right, bottom)`, in pixels.
+fn from_sides(left: f32, top: f32, right: f32, bottom: f32) -> Bounds<Pixels> {
+    Bounds::from_corners(point(px(left), px(top)), point(px(right), px(bottom)))
+}
+
+/// Corner radii `radii` of a box whose sides moved out by `by` ([`moved`]):
+/// a round corner grows by the more its two sides moved out, or shrinks by
+/// the more they moved in, never below 0; a square one stays square, and
+/// so does a corner whose sides stay.
+fn adjusted(radii: [f32; 4], by: [Option<f32>; 4]) -> [f32; 4] {
+    let [top, right, bottom, left] = by;
+    let pairs = [(top, left), (top, right), (bottom, right), (bottom, left)];
+    let mut out = radii;
+    for (radius, (a, b)) in out.iter_mut().zip(pairs) {
+        let moved = match (a, b) {
+            (Some(a), Some(b)) if a + b >= 0.0 => Some(a.max(b)),
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (one, other) => one.or(other),
+        };
+        if let (Some(by), true) = (moved, *radius > 0.0) {
+            *radius = (*radius + by).max(0.0);
+        }
+    }
+    out
+}
+
+/// The bands of a line in a box `outer` whose sides draw lines `widths`
+/// wide, top, right, bottom, left: top and bottom across the whole width,
+/// left and right between them; `None` on a side that draws none.
+fn side_bands(outer: Bounds<Pixels>, widths: [Option<f32>; 4]) -> [Option<Bounds<Pixels>>; 4] {
+    let [top, right, bottom, left] = widths;
+    let [l, t, r, b] = sides_of(outer);
+    let below_top = top.map_or(t, |top| t + top);
+    let above_bottom = bottom.map_or(b, |bottom| b - bottom);
+    [
+        top.map(|top| from_sides(l, t, r, t + top)),
+        right.map(|right| from_sides(r - right, below_top, r, above_bottom)),
+        bottom.map(|bottom| from_sides(l, b - bottom, r, b)),
+        left.map(|left| from_sides(l, below_top, l + left, above_bottom)),
+    ]
+}
+
+/// Top left, top right, bottom right, bottom left as gpui's.
+fn corners([top_left, top_right, bottom_right, bottom_left]: [f32; 4]) -> Corners<Pixels> {
+    Corners {
+        top_left: px(top_left),
+        top_right: px(top_right),
+        bottom_right: px(bottom_right),
+        bottom_left: px(bottom_left),
+    }
+}
+
+/// Top, right, bottom, left as gpui's.
+fn edges([top, right, bottom, left]: [f32; 4]) -> Edges<Pixels> {
+    Edges {
+        top: px(top),
+        right: px(right),
+        bottom: px(bottom),
+        left: px(left),
+    }
+}
 
 /// A box with rounded corners in logical pixels; radii top left, top
 /// right, bottom right, bottom left, fitted to the box (CSS §4.5).
@@ -84,14 +712,16 @@ impl RoundBox {
         .fitted()
     }
 
-    /// The box in device pixels of `scale`.
-    fn device(&self, scale: f32) -> DeviceBox {
+    /// The box in device pixels of `scale`, moved by `-origin` device
+    /// pixels.
+    fn device(&self, scale: f32, origin: [f64; 2]) -> DeviceBox {
         let d = |v: f32| f64::from(v) * f64::from(scale);
+        let [x, y] = origin;
         DeviceBox {
-            left: d(self.left),
-            top: d(self.top),
-            right: d(self.right),
-            bottom: d(self.bottom),
+            left: d(self.left) - x,
+            top: d(self.top) - y,
+            right: d(self.right) - x,
+            bottom: d(self.bottom) - y,
             radii: self.radii.map(d),
         }
     }
@@ -113,38 +743,56 @@ fn grown_radius(radius: f32, growth: f32) -> f32 {
 }
 
 /// Paints `layers` (the model's list, the front one first) outside `part`,
-/// cut out of its box: each layer's box is the part's grown by its spread,
-/// with its corners grown as CSS's, moved by its offset and blurred by a
-/// Gaussian of half its `blur`. A pixel the part's edge crosses is painted
-/// where `opaque` (the part's fill covers its share), else left out with
-/// the box. Inner layers are left to `Window::paint_inset_shadows`.
+/// cut out of its box, faded by `fade`: each layer's box is the part's
+/// grown by its spread, with its corners grown as CSS's, moved by its
+/// offset and blurred by a Gaussian of half its `blur`. A pixel the part's
+/// edge crosses is painted where `opaque` (the part's fill covers its
+/// share), else left out with the box. Inner layers are left to
+/// `Window::paint_inset_shadows`.
 pub(crate) fn paint_outer_shadows(
     part: RoundBox,
     layers: &[ShadowLayer],
     opaque: bool,
+    fade: f32,
     window: &mut Window,
 ) {
+    if layers.iter().all(|layer| layer.inset) {
+        return;
+    }
     let scale = window.scale_factor();
-    for patch in outer_mesh(part, layers, opaque, scale).iter() {
-        let logical = |device: i32| px(device as f32 / scale);
+    let (patches, [x, y]) = outer_mesh(part, layers, opaque, scale);
+    let logical =
+        |device: i32, origin: f64| px(((f64::from(device) + origin) / f64::from(scale)) as f32);
+    for patch in patches.iter() {
         let [r, g, b, a] = patch.color;
         window.paint_quad(gpui::fill(
             Bounds::from_corners(
-                point(logical(patch.x0), logical(patch.y0)),
-                point(logical(patch.x1), logical(patch.y1)),
+                point(logical(patch.x0, x), logical(patch.y0, y)),
+                point(logical(patch.x1, x), logical(patch.y1, y)),
             ),
-            gpui::Rgba { r, g, b, a },
+            gpui::Rgba {
+                r,
+                g,
+                b,
+                a: a * fade,
+            },
         ));
     }
 }
 
-/// The mesh [`paint_outer_shadows`] paints at `scale`.
+/// The mesh [`paint_outer_shadows`] paints at `scale`, and the whole device
+/// pixels it is moved by: it is built for the part's place within a device
+/// pixel, so a part moved by whole pixels finds it in the cache.
 fn outer_mesh(
     part: RoundBox,
     layers: &[ShadowLayer],
     opaque: bool,
     scale: f32,
-) -> std::rc::Rc<[mesh::Patch]> {
+) -> (Rc<[mesh::Patch]>, [f64; 2]) {
+    let origin = [
+        (f64::from(part.left) * f64::from(scale)).floor(),
+        (f64::from(part.top) * f64::from(scale)).floor(),
+    ];
     let outer: Vec<MeshLayer> = layers
         .iter()
         .rev()
@@ -152,12 +800,15 @@ fn outer_mesh(
         .map(|layer| MeshLayer {
             shape: part
                 .shadow(layer.spread, layer.offset_x, layer.offset_y)
-                .device(scale),
+                .device(scale, origin),
             sigma: f64::from(layer.blur.max(0.0)) / 2.0 * f64::from(scale),
             color: [layer.color.r, layer.color.g, layer.color.b, layer.color.a],
         })
         .collect();
-    mesh::mesh(&part.device(scale), &outer, opaque)
+    (
+        mesh::mesh(&part.device(scale, origin), &outer, opaque),
+        origin,
+    )
 }
 
 #[cfg(test)]

@@ -24,6 +24,8 @@ use super::*;
 mod scene_read;
 use scene_read::scene_quads;
 
+mod part_frame;
+
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
 fn presets() -> [(native_theme::Preset, native_theme::ThemeContext); 2] {

@@ -14,10 +14,7 @@
 
 use std::sync::Arc;
 
-use gpui::{
-    AppContext as _, Context, HeadlessAppContext, IntoElement, NoopTextSystem, ParentElement as _,
-    Render, Styled as _, Window, canvas, div, point, px, size,
-};
+use gpui::{AppContext as _, Context, HeadlessAppContext, NoopTextSystem, Render, canvas, size};
 use native_theme::{Color, ShadowLayer};
 use native_theme_test_fixtures::shadow::{Layer, Place, RoundedBox, Shadow};
 
@@ -176,7 +173,7 @@ impl Render for Trial {
                         ),
                         [case.radius; 4],
                     );
-                    paint_outer_shadows(part, &case.layers, false, window);
+                    paint_outer_shadows(part, &case.layers, false, 1.0, window);
                 },
             )
             .size_full(),

@@ -67,6 +67,7 @@ macro_rules! into_element {
 
 mod checkbox;
 mod frame;
+mod mark;
 mod progress;
 mod separator;
 mod slider;
@@ -75,14 +76,18 @@ mod switch;
 mod tab_bar;
 #[cfg(test)]
 mod tests;
+mod tooltip;
 
 pub use checkbox::{Checkbox, CheckboxLook, Radio, RadioGroup};
+pub use frame::{FrameLook, FrameParts, PartFrame};
+pub use mark::Mark;
 pub use progress::{ProgressBar, ProgressBarLook};
 pub use separator::{Separator, SeparatorLook};
 pub use slider::{Slider, SliderLook, ThumbOutline};
 pub use spinner::{Spinner, SpinnerLook};
 pub use switch::{Switch, SwitchLabelFont, SwitchLabelHome, SwitchLook};
 pub use tab_bar::{Tab, TabBar, TabIndicator, TabLook};
+pub use tooltip::Tooltip;
 
 into_element!(
     Checkbox,
@@ -93,7 +98,8 @@ into_element!(
     ProgressBar,
     Spinner,
     TabBar,
-    Separator
+    Separator,
+    Mark
 );
 
 use std::rc::Rc;

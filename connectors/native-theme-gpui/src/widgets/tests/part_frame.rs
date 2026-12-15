@@ -1,0 +1,514 @@
+//! G1's tests (0.8.3 spec, the gpui part, G1, Tests): a part's box, its
+//! looks and its marks, read from the painted scene.
+
+use std::sync::Arc;
+
+use gpui::{Hsla, MouseButton, Rgba};
+use native_theme::{
+    Color, CornerRadius, MarkShape, Paint, PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign,
+    StrokeSide, Timing, Transition,
+};
+
+use super::*;
+
+const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+const GREEN: Color = Color::new(0.0, 1.0, 0.0, 1.0);
+const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);
+const BLACK: Color = Color::new(0.0, 0.0, 0.0, 1.0);
+const WHITE: Color = Color::new(1.0, 1.0, 1.0, 1.0);
+
+/// A part stating only its fill, `colour`.
+fn filled(colour: Color) -> PartStyle {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(colour);
+    part.stated = PartStated::FILL;
+    part
+}
+
+/// A shadow layer of `colour`, moved by `(x, y)`, with no blur or spread.
+fn sharp(colour: Color, x: f32, y: f32) -> ShadowLayer {
+    ShadowLayer {
+        offset_x: x,
+        offset_y: y,
+        color: colour,
+        ..ShadowLayer::default()
+    }
+}
+
+/// `part` with the shadow list `layers` stated.
+fn shadowed(mut part: PartStyle, layers: Vec<ShadowLayer>) -> PartStyle {
+    part.shadows = Some(layers.into());
+    part.stated |= PartStated::SHADOWS;
+    part
+}
+
+/// A window drawing a frame of `part` 100 by 40, 20 px into the harness,
+/// the box reported as "frame".
+fn frame_window(
+    cx: &mut TestAppContext,
+    frame: impl Fn() -> PartFrame + 'static,
+) -> &mut VisualTestContext {
+    window_with(
+        cx,
+        None,
+        Box::new(move |_, _| {
+            frame()
+                .m(px(20.))
+                .w(px(100.))
+                .h(px(40.))
+                .child(div().size_full().debug_selector(|| "frame".into()))
+                .into_any_element()
+        }),
+    )
+}
+
+/// The colour of the quad that paints the device point `(x, y)` last, in
+/// paint order on official GPUI (on GPUI Fast, any quad there).
+fn colour_at(cx: &mut VisualTestContext, x: f32, y: f32) -> Option<Rgba> {
+    cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .rev()
+            .find(|q| {
+                let b = q.bounds;
+                b.origin.x.0 <= x
+                    && x < b.origin.x.0 + b.size.width.0
+                    && b.origin.y.0 <= y
+                    && y < b.origin.y.0 + b.size.height.0
+                    && !q.background.is_transparent()
+            })
+            .and_then(|q| q.background.as_solid())
+            .map(Hsla::to_rgb)
+    })
+}
+
+/// Whether `a` and `b` are the same colour within a step of 255.
+fn same(a: Rgba, b: Color) -> bool {
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+        .iter()
+        .all(|(x, y)| (x - y).abs() <= 1.0 / 255.0)
+}
+
+/// The frame's box in device pixels.
+fn device_box(cx: &mut VisualTestContext) -> Bounds<gpui::ScaledPixels> {
+    let b = bounds(cx, "frame");
+    cx.update(|window, _| b.scale(window.scale_factor()))
+}
+
+#[test]
+fn shadows_of_tells_an_unstated_list_from_none() {
+    let unstated = filled(WHITE);
+    let none = shadowed(filled(WHITE), Vec::new());
+    assert_eq!(
+        crate::shadows_of(&unstated),
+        None,
+        "unstated: the toolkit's own"
+    );
+    assert_eq!(crate::shadows_of(&none), Some(Vec::new()), "stated as none");
+}
+
+#[gpui::test]
+fn a_part_without_shadows_paints_none_outside_its_box(cx: &mut TestAppContext) {
+    for part in [filled(WHITE), shadowed(filled(WHITE), Vec::new())] {
+        let cx = frame_window(cx, move || {
+            PartFrame::new(&part, "test").expect("a white box maps")
+        });
+        let b = device_box(cx);
+        let outside = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| !q.background.is_transparent())
+                .filter(|q| !b.contains(&q.bounds.origin))
+                .count()
+        });
+        assert_eq!(outside, 0, "nothing painted outside the box");
+    }
+}
+
+#[gpui::test]
+fn of_two_shadow_layers_the_first_lies_in_front(cx: &mut TestAppContext) {
+    let part = shadowed(
+        PartStyle::default(),
+        vec![sharp(RED, 6.0, 6.0), sharp(BLUE, 10.0, 10.0)],
+    );
+    let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+    let b = device_box(cx);
+    let s = cx.update(|window, _| window.scale_factor());
+    let (right, bottom) = (
+        b.origin.x.0 + b.size.width.0,
+        b.origin.y.0 + b.size.height.0,
+    );
+    let both = colour_at(cx, right + 4.5 * s, bottom + 4.5 * s);
+    assert!(
+        both.is_some_and(|c| same(c, RED)),
+        "where both lie: {both:?}"
+    );
+    let back = colour_at(cx, right + 8.5 * s, bottom + 8.5 * s);
+    assert!(
+        back.is_some_and(|c| same(c, BLUE)),
+        "the back one alone: {back:?}"
+    );
+}
+
+/// A white part with four sides of four colours, 1, 2, 3 and 4 px wide,
+/// inside its edge, and a grey shadow below it.
+fn four_sides() -> PartStyle {
+    let side = |width, paint| StrokeSide { width, paint };
+    let mut part = shadowed(
+        filled(WHITE),
+        vec![sharp(Color::new(0.5, 0.5, 0.5, 1.0), 0.0, 5.0)],
+    );
+    part.stroke = Stroke::sides(
+        side(1.0, Paint::Solid(RED)),
+        side(2.0, Paint::Solid(GREEN)),
+        side(3.0, Paint::Solid(BLUE)),
+        side(4.0, Paint::Solid(BLACK)),
+        StrokeAlign::Inside,
+    );
+    part.stated |= PartStated::STROKE;
+    part
+}
+
+#[gpui::test]
+fn sides_of_four_colours_are_four_quads(cx: &mut TestAppContext) {
+    let cx = frame_window(cx, || PartFrame::new(&four_sides(), "test").expect("maps"));
+    let b = bounds(cx, "frame");
+    let quads = cx.update(|window, _| {
+        let s = window.scale_factor();
+        let at = |l: f32, t: f32, r: f32, bt: f32| {
+            gpui::Bounds::from_corners(point(px(l), px(t)), point(px(r), px(bt))).scale(s)
+        };
+        let [l, t, r, bt] = [b.left(), b.top(), b.right(), b.bottom()].map(f32::from);
+        let expected = [
+            (at(l, t, r, t + 1.0), RED),
+            (at(r - 2.0, t + 1.0, r, bt - 3.0), GREEN),
+            (at(l, bt - 3.0, r, bt), BLUE),
+            (at(l, t + 1.0, l + 4.0, bt - 3.0), BLACK),
+            (at(l + 4.0, t + 1.0, r - 2.0, bt - 3.0), WHITE),
+        ];
+        let painted = scene_quads(window);
+        expected.map(|(bounds, colour)| {
+            painted
+                .iter()
+                .position(|q| {
+                    q.bounds == bounds
+                        && q.background
+                            .as_solid()
+                            .is_some_and(|c| same(c.to_rgb(), colour))
+                })
+                .map(|index| (index, painted.len()))
+        })
+    });
+    for (side, found) in ["top", "right", "bottom", "left", "fill"].iter().zip(quads) {
+        assert!(found.is_some(), "the {side} is painted as stated");
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    {
+        let order: Vec<usize> = quads.iter().flatten().map(|(i, _)| *i).collect();
+        let fill = order[4];
+        assert!(
+            order[..4].iter().all(|side| *side > fill),
+            "the fill before the lines: {order:?}"
+        );
+        let grey = cx.update(|window, _| {
+            scene_quads(window).iter().position(|q| {
+                q.background
+                    .as_solid()
+                    .is_some_and(|c| same(c.to_rgb(), Color::new(0.5, 0.5, 0.5, 1.0)))
+            })
+        });
+        assert!(
+            grey.is_some_and(|shadow| shadow < fill),
+            "the shadow before the fill: {grey:?}, {order:?}"
+        );
+    }
+}
+
+#[test]
+fn a_round_corner_beside_sides_of_two_colours_is_unmapped() {
+    let mut part = four_sides();
+    part.corners.radius = CornerRadius::Uniform(4.0);
+    part.stated |= PartStated::CORNERS;
+    assert_eq!(
+        PartFrame::new(&part, "test.part").err(),
+        Some(crate::Unmapped("test.part"))
+    );
+}
+
+/// L26: windows-11's button body, its line outside the edge and
+/// translucent: the fill ends at the edge and the line lies round it. The
+/// body states a darker bottom side beside round corners, which a frame
+/// reports `Unmapped`; the line L26 names is its other three sides',
+/// `#0000000f` outside (`Stroke::prevailing`).
+#[gpui::test]
+fn a_translucent_line_outside_the_edge_does_not_show_the_fill(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let mut part = r.button.body(WidgetState::NONE);
+    assert_eq!(
+        PartFrame::new(&part, "button.body").err(),
+        Some(crate::Unmapped("button.body")),
+        "a round corner beside sides of two colours"
+    );
+    part.stroke = part.stroke.prevailing();
+    let Stroke::Uniform {
+        width,
+        color,
+        align: StrokeAlign::Outside,
+    } = part.stroke
+    else {
+        panic!(
+            "windows-11's button.body states a line outside the edge: {:?}",
+            part.stroke
+        );
+    };
+    assert!(color.a < 1.0, "a translucent line: {color:?}");
+    let fill = crate::fill(&part, "button.body.fill").expect("a fill of one colour");
+    let drawn = part.clone();
+    let cx = frame_window(cx, move || {
+        PartFrame::new(&drawn, "button.body").expect("maps")
+    });
+    let b = bounds(cx, "frame");
+    let (fills, lines) = cx.update(|window, _| {
+        let s = window.scale_factor();
+        let grown = Bounds::from_corners(
+            point(b.left() - px(width), b.top() - px(width)),
+            point(b.right() + px(width), b.bottom() + px(width)),
+        )
+        .scale(s);
+        let painted = scene_quads(window);
+        let fills = painted
+            .iter()
+            .filter(|q| q.bounds == b.scale(s) && q.background.as_solid() == Some(fill))
+            .count();
+        let lines: Vec<_> = painted
+            .iter()
+            .filter(|q| q.bounds == grown && q.border_widths.top.0 > 0.0)
+            .map(|q| {
+                (
+                    q.background.is_transparent(),
+                    q.border_color,
+                    q.border_widths.top.0 / s,
+                )
+            })
+            .collect();
+        (fills, lines)
+    });
+    assert_eq!(fills, 1, "the fill on the part's edge");
+    assert_eq!(
+        lines,
+        vec![(true, crate::hsla(color), width)],
+        "the line round it, over nothing of the fill"
+    );
+}
+
+/// Three looks differing in their fill: red at rest, green hovered, blue
+/// pressed, each changing at once.
+fn three_looks(hovered: PartStyle) -> FrameParts {
+    FrameParts {
+        rest: filled(RED),
+        hovered,
+        pressed: filled(BLUE),
+    }
+}
+
+#[gpui::test]
+fn the_look_follows_the_pointer_and_the_press(cx: &mut TestAppContext) {
+    let parts = three_looks(filled(GREEN));
+    let cx = frame_window(cx, move || {
+        PartFrame::answering("answering", &parts, "test").expect("maps")
+    });
+    let b = bounds(cx, "frame");
+    let centre = b.center();
+    let fill_now = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        let d = device_box(cx);
+        colour_at(
+            cx,
+            d.origin.x.0 + d.size.width.0 / 2.0,
+            d.origin.y.0 + d.size.height.0 / 2.0,
+        )
+    };
+    let looks = [
+        ("at rest", RED),
+        ("hovered", GREEN),
+        ("pressed", BLUE),
+        ("after the release", GREEN),
+        ("left", RED),
+    ];
+    let mut seen = Vec::new();
+    seen.push(fill_now(cx));
+    cx.simulate_mouse_move(centre, None, Modifiers::default());
+    seen.push(fill_now(cx));
+    cx.simulate_mouse_down(centre, MouseButton::Left, Modifiers::default());
+    seen.push(fill_now(cx));
+    cx.simulate_mouse_up(centre, MouseButton::Left, Modifiers::default());
+    seen.push(fill_now(cx));
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    seen.push(fill_now(cx));
+    for ((when, want), got) in looks.iter().zip(seen) {
+        assert!(got.is_some_and(|c| same(c, *want)), "{when}: {got:?}");
+    }
+}
+
+#[gpui::test]
+fn half_way_through_a_transition_the_colours_are_half_mixed(cx: &mut TestAppContext) {
+    let mut hovered = filled(BLUE);
+    hovered.transition = Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    });
+    hovered.stated |= PartStated::TRANSITION;
+    let parts = three_looks(hovered);
+    let cx = frame_window(cx, move || {
+        PartFrame::answering("fading", &parts, "test").expect("maps")
+    });
+    let centre = bounds(cx, "frame").center();
+    cx.simulate_mouse_move(centre, None, Modifiers::default());
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(100));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    let d = device_box(cx);
+    let got = colour_at(
+        cx,
+        d.origin.x.0 + d.size.width.0 / 2.0,
+        d.origin.y.0 + d.size.height.0 / 2.0,
+    );
+    assert!(
+        got.is_some_and(|c| same(c, Color::new(0.5, 0.0, 0.5, 1.0))),
+        "red half way to blue, mixed as KColorUtils::mix: {got:?}"
+    );
+}
+
+/// A window drawing `mark` at 20, 20 under the box "mark".
+fn mark_window(cx: &mut TestAppContext, mark: Mark) -> &mut VisualTestContext {
+    window_with(
+        cx,
+        None,
+        Box::new(move |_, _| {
+            div()
+                .m(px(20.))
+                .debug_selector(|| "mark".into())
+                .child(mark.clone())
+                .into_any_element()
+        }),
+    )
+}
+
+#[gpui::test]
+fn a_mark_of_boxes_is_turned_to_each_side(cx: &mut TestAppContext) {
+    let shape = MarkShape::Boxes {
+        boxes: Arc::from([[0.0, 0.0, 0.5, 0.25]]),
+        corner_radius: 0.0,
+    };
+    // The box [left, top, width, height] in the 16 px square, as the arrow
+    // points down (as stated), up, left and right.
+    let ways = [
+        (gpui_base::Placement::Bottom, [0.0, 0.0, 8.0, 4.0]),
+        (gpui_base::Placement::Top, [8.0, 12.0, 8.0, 4.0]),
+        (gpui_base::Placement::Left, [12.0, 0.0, 4.0, 8.0]),
+        (gpui_base::Placement::Right, [0.0, 0.0, 4.0, 8.0]),
+    ];
+    for (to, [l, t, w, h]) in ways {
+        let mark = Mark::new(&shape, px(16.), px(1.), crate::hsla(RED)).pointing(to);
+        let cx = mark_window(cx, mark);
+        for scale in [1.0, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let origin = bounds(cx, "mark").origin;
+            let want = Bounds::new(
+                point(origin.x + px(l), origin.y + px(t)),
+                gpui::size(px(w), px(h)),
+            )
+            .scale(scale);
+            let painted = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.background.as_solid() == Some(crate::hsla(RED)))
+                    .map(|q| q.bounds)
+                    .collect::<Vec<_>>()
+            });
+            assert_eq!(painted, vec![want], "{to:?} at scale {scale}");
+        }
+    }
+}
+
+#[gpui::test]
+fn a_mark_of_round_lines_has_a_disc_on_each_point(cx: &mut TestAppContext) {
+    let shape = MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.25, 0.5], [0.5, 0.75], [0.75, 0.25]])]),
+        round_ends: true,
+    };
+    let mark = Mark::new(&shape, px(16.), px(2.), crate::hsla(RED));
+    let cx = mark_window(cx, mark);
+    for scale in [1.0, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let origin = bounds(cx, "mark").origin;
+        let want: Vec<_> = [[4.0, 8.0], [8.0, 12.0], [12.0, 4.0]]
+            .map(|[x, y]| {
+                Bounds::new(
+                    point(origin.x + px(x - 1.0), origin.y + px(y - 1.0)),
+                    gpui::size(px(2.), px(2.)),
+                )
+                .scale(scale)
+            })
+            .to_vec();
+        let discs = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid() == Some(crate::hsla(RED)))
+                .map(|q| q.bounds)
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            discs, want,
+            "a disc as wide as the line on each point at scale {scale}"
+        );
+    }
+}
+
+#[test]
+fn an_arrow_to_one_side_points_to_the_other_from_right_to_left() {
+    let way = |to| {
+        Mark::new(
+            &MarkShape::Boxes {
+                boxes: Arc::from([]),
+                corner_radius: 0.0,
+            },
+            px(1.),
+            px(1.),
+            crate::hsla(RED),
+        )
+        .pointing(to)
+    };
+    use gpui_base::Placement::{Bottom, Left, Right, Top};
+    for (to, rtl) in [(Left, Right), (Right, Left), (Top, Top), (Bottom, Bottom)] {
+        assert_eq!(way(to).way(true), rtl);
+        assert_eq!(way(to).way(false), to);
+    }
+}
+
+/// The tooltip under kde-breeze paints `tooltip.panel`'s fill.
+#[gpui::test]
+fn the_tooltip_draws_its_panel(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let fill = crate::fill(&r.tooltip.panel, "tooltip.panel.fill").expect("a fill");
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(|_, cx| {
+            cx.new(|_| Tooltip::new("Saves the file"))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let painted = cx.update(|window, _| {
+        scene_quads(window)
+            .iter()
+            .any(|q| q.background.as_solid() == Some(fill))
+    });
+    assert!(painted, "the panel's fill");
+}
