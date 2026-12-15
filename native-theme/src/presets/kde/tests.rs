@@ -3940,6 +3940,7 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ),
         ("disabled_frame", c.disabled_frame, 0x998875),
         ("arrow_disabled", c.arrow_disabled, 0x211d19),
+        ("switch_disabled_off", c.switch_disabled_off, 0xb9aec4),
     ] {
         assert_eq!(got, hex(want), "{name}");
     }
@@ -3969,6 +3970,29 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
     ] {
         assert_eq!(got, hex(want), "background window: {name}");
     }
+}
+
+/// kde.md B16: the window's outline mixes the title bar with the View set's text, not the title
+/// bar's own: a dark header over a light view takes the view's dark text (breezedecoration.cpp
+/// `Decoration::recalculateBorders` at breeze v6.8.4; KColorUtils' mix at the default frame
+/// contrast 0.2).
+#[test]
+fn the_window_outline_mixes_the_title_bar_with_the_view_s_text() {
+    let mut c = LIGHT;
+    lay_system_over(
+        &mut c,
+        &OsColors {
+            surfaces: Some(OsSurfaceOverrides {
+                view: set(0xffffff, 0x232629, None),
+                title_bar: set(0x2a2e32, 0xfcfcfc, None),
+                title_bar_inactive: set(0x2a2e32, 0xfcfcfc, None),
+                ..OsSurfaceOverrides::default()
+            }),
+            ..OsColors::default()
+        },
+    );
+    assert_eq!(c.title_bar_frame, hex(0x292c30));
+    assert_eq!(c.title_bar_inactive_frame, hex(0x292c30));
 }
 
 /// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,

@@ -248,7 +248,7 @@ use crate::platform::kde_selection_inactive::kde_selection_inactive;
 use crate::platform::kde_shade::{KdeShadeRole, kde_shade};
 use crate::platform::kirigami_lerp::kirigami_lerp;
 use crate::platform::qt_lighter::{qt_darker, qt_lighter};
-use crate::platform::qt_tint::{qt_tint, tint_stored};
+use crate::platform::qt_tint::{qt_tint, tint_stored, tint_stored_wide, to_8bit};
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
     Motion, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
@@ -4001,7 +4001,7 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.button_bg, s.button_fg, s.highlight])
             .map(|[bg, fg, hl]| {
                 let off = tint_stored(fg.to_srgb8(), bg.to_srgb8(), SWITCH_OFF_TINT_ALPHA);
-                switch_on_track(off, hl)
+                switch_on_track(off, held(rgba(hl)))
             }),
     );
     derive_s_3_2(c, s, rule);
@@ -4177,44 +4177,53 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         }),
     );
     // The Disabled Highlight: the Disabled Selection set reads the Window set
-    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4), so Disabled Window's background.
-    let disabled_highlight = rule
-        .given([s.window_bg])
-        .map(|[bg]| disabled(bg, bg, background, &fx));
-    replace(&mut c.switch_disabled_on_frame, disabled_highlight);
-    replace(&mut c.segment_disabled, disabled_highlight);
+    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4), so Disabled Window's background, in
+    // 16 bits.
+    let disabled_window = s
+        .window_bg
+        .value
+        .map(|bg| disabled_q(bg, bg, background, &fx));
+    let disabled_highlight = rule.given([s.window_bg]).and(disabled_window);
+    replace(
+        &mut c.switch_disabled_on_frame,
+        disabled_highlight.map(eight_bit),
+    );
+    replace(&mut c.segment_disabled, disabled_highlight.map(eight_bit));
     // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight.
     replace(
         &mut c.checkbox_disabled_checked,
-        rule.given([s.window_bg, s.button_bg]).map(|[window, bg]| {
-            over(
-                translucent(disabled(window, window, background, &fx), BLEND_VALUE),
-                disabled(bg, bg, background, &fx),
-            )
+        rule.given([s.window_bg, s.button_bg]).and_then(|[_, bg]| {
+            disabled_window.map(|window| {
+                over(
+                    translucent(eight_bit(window), BLEND_VALUE),
+                    disabled(bg, bg, background, &fx),
+                )
+            })
         }),
     );
-    // kde.md R5, D6: the switch's tracks on the Disabled Button set.
+    // kde.md R5, D6: the switch's tracks on the Disabled Button set, `Qt.tint` of the
+    // `QColor`s Kirigami.Theme gives the QML, the Disabled group's in Qt's 16 bits
+    // (SwitchIndicator.qml `blendBackgroundWithTextColorWithRatio` at qqc2-desktop-style
+    // v6.31.0).
+    let disabled_off = |bg: Color, fg: Color| {
+        tint_stored_wide(
+            held(disabled_q(fg, bg, foreground, &fx)),
+            held(disabled_q(bg, bg, background, &fx)),
+            SWITCH_OFF_TINT_ALPHA,
+        )
+    };
     replace(
         &mut c.switch_disabled_off,
         rule.given([s.button_bg, s.button_fg]).map(|[bg, fg]| {
-            let [r, g, b, a] = qt_tint(
-                disabled(fg, bg, foreground, &fx).to_srgb8(),
-                disabled(bg, bg, background, &fx).to_srgb8(),
-                SWITCH_OFF_TINT_ALPHA,
-            );
+            let [r, g, b, a] = disabled_off(bg, fg).map(to_8bit);
             Color::from_srgb8(r, g, b, a)
         }),
     );
     replace(
         &mut c.switch_disabled_on,
         rule.given([s.button_bg, s.button_fg, s.window_bg])
-            .map(|[bg, fg, window]| {
-                let off = tint_stored(
-                    disabled(fg, bg, foreground, &fx).to_srgb8(),
-                    disabled(bg, bg, background, &fx).to_srgb8(),
-                    SWITCH_OFF_TINT_ALPHA,
-                );
-                switch_on_track(off, disabled(window, window, background, &fx))
+            .and_then(|[bg, fg, _]| {
+                disabled_window.map(|window| switch_on_track(disabled_off(bg, fg), held(window)))
             }),
     );
     // kde.md R5: the tools area's Disabled WindowText, the Header set's.
@@ -4271,11 +4280,11 @@ fn interpolate(one: Color, two: Color, balance: f64) -> Option<Color> {
 
 /// qqc2-desktop-style's switch on track: `Qt.alpha(highlight, 0.5)` laid
 /// over the off track `off`, Qt's 16-bit channels ([`tint_stored`]), both at
-/// the precision `QColor` stores them, in exact arithmetic, rounded once to
-/// 8 bits (SwitchIndicator.qml:53-63 at v6.31.0; docs/platform-facts.md
-/// §2.21; 0.7.2's `switch_on_track`, `src/kde/colors.rs`).
-fn switch_on_track(off: [u16; 4], highlight: Color) -> Color {
-    let wide = highlight.to_srgb8().map(|c| u16::from_be_bytes([c, c]));
+/// the precision `QColor` stores them (`highlight` as [`held`] gives it), in
+/// exact arithmetic, rounded once to 8 bits (SwitchIndicator.qml:53-63 at
+/// v6.31.0; docs/platform-facts.md §2.21; 0.7.2's `switch_on_track`,
+/// `src/kde/colors.rs`).
+fn switch_on_track(off: [u16; 4], highlight: [u16; 4]) -> Color {
     // `QColor::setAlphaF`'s `qRound(alpha · 65535)` in single precision.
     let alpha = (SWITCH_ON_ALPHA * f32::from(u16::MAX) + 0.5) as u16;
     let (alpha, inverse) = (f64::from(alpha), f64::from(u16::MAX.saturating_sub(alpha)));
@@ -4286,7 +4295,7 @@ fn switch_on_track(off: [u16; 4], highlight: Color) -> Color {
         let numerator = (f64::from(h) * alpha + f64::from(o) * inverse) * 255.0;
         (numerator / (max * max)).round() as u8
     };
-    let [hr, hg, hb, _] = wide;
+    let [hr, hg, hb, _] = highlight;
     let [or, og, ob, _] = off;
     Color::from_srgb8(channel(hr, or), channel(hg, og), channel(hb, ob), u8::MAX)
 }
@@ -4316,6 +4325,12 @@ fn rgba(c: Color) -> [f32; 4] {
 fn eight_bit([r, g, b, a]: [f32; 4]) -> Color {
     let [r, g, b, a] = Color::new(r, g, b, a).to_srgb8();
     Color::from_srgb8(r, g, b, a)
+}
+
+/// A kernel's colour as `QColor` holds it, its 16-bit channels: each channel
+/// as read, the held value over 65535, times 65535 and rounded.
+fn held(c: [f32; 4]) -> [u16; 4] {
+    c.map(|x| (x.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16)
 }
 
 /// `KColorUtils::mix(a, b, bias)` in 8 bits.

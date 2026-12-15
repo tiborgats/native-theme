@@ -1540,7 +1540,7 @@
             "disabled"
           ],
           "track": {
-            "fill": "#35393e",
+            "fill": "#353a3e",
             "stroke": {
               "width": 1.0,
               "color": "#3a3f44"
@@ -1553,7 +1553,7 @@
             "checked"
           ],
           "track": {
-            "fill": "#32363b",
+            "fill": "#32373b",
             "stroke": {
               "width": 1.0,
               "color": "#2f3338"
