@@ -893,7 +893,8 @@ fn install_observer_once(cx: &mut App) {
 /// (`focus_ring.trigger`), `apply` leaves the band off: while it is on,
 /// gpui-component draws it on any focus round a text field, a `Select` and a
 /// `Combobox`, a click's included, and since 0.13.0 round a `Button`, `Checkbox`,
-/// `Radio`, `Switch` and `Toggle` only while the last input was the keyboard, so
+/// `Radio`, `Switch` and `Toggle` only while the last input was the keyboard, as since
+/// 1.0.0 inside an `Accordion` header and round a `Stepper` step, so
 /// this is what keeps the first three without a band after a click. Before a
 /// window's `Root` builds its content, this sets `Theme::focus_ring` for that window:
 /// on while its focus is one that followed a key press

@@ -2591,7 +2591,14 @@ pub fn rating(t: &Theme, value: usize, disabled: bool) -> WidgetInfo {
     if disabled {
         info
     } else {
-        info.instance("click", "a star above the value sets it there, and one at or below it clears down to the star before (rating.rs, Rating::render); the showcase keeps the value")
+        info.color(claim(
+            "focus ring, a 2px shadow",
+            "ring",
+            t.ring,
+            "gpui-component/rating.rs:139",
+        ))
+        .not_themeable("focus look", "each star is a Tab stop, rounded at the theme's radius and given a box shadow in ring, spread 2px with no blur and no offset, while the last input was the keyboard (gpui-component/rating.rs, Rating::render, focus_visible); whatever Theme::focus_ring says, and no part's ring reaches it")
+        .instance("click", "a star above the value sets it there, and one at or below it clears down to the star before (rating.rs, Rating::render); the showcase keeps the value")
     }
 }
 
@@ -2875,6 +2882,7 @@ pub fn color_picker(t: &Theme) -> WidgetInfo {
         .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
         .not_themeable("swatch", "the picked colour itself, edged with it darkened by 30%: background and input frame only an empty swatch, and this one starts with a value (color_picker.rs, ColorPickerButton)")
         .not_themeable("palette grid", "the rows under the featured swatches are gpui-component's own colour scales, not the platform's (color_picker.rs, color_palettes)")
+        .not_themeable("swatch focus", "each swatch of the open palette takes a Tab stop and shows no focus look: gpui-base's ColorSwatch tracks focus with a tab stop by default, and gpui-component builds the palette's swatches with no focus style, which the caller cannot reach (gpui-base/color_picker.rs, RenderOnce for ColorSwatch; gpui-component/color_picker.rs, ColorPicker::render_item)")
 }
 
 /// A `ColorSelect`, empty until a colour is `picked`.

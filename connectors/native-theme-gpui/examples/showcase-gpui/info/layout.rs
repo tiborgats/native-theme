@@ -12,7 +12,7 @@ use native_theme_gpui::widgets::{SeparatorLook, TabLook};
 use native_theme_gpui::{fill_of, padding_of, state_fill_of, state_text_color_of, text_color_of};
 
 use super::{
-    WidgetInfo,
+    ColorClaim, WidgetInfo,
     chrome::{GhostContent, chrome_icon_note, ghost_colours},
     claim, edge_claim, icon_color_of, px_text, stated_claim, stroke_color_of, stroke_width_of,
 };
@@ -460,6 +460,51 @@ fn upstream_accordion(
         } else {
             "an item's content springs open and shut on spring_control; the chevron turns at once (gpui-component/accordion.rs, AccordionItem::render)"
         })
+        .color(accordion_ring(t))
+        .not_themeable("focus look", "each header is a Tab stop, marked inside its edge since the card clips its items: while Theme::focus_ring is on, a band FOCUS_RING_WIDTH, 3px, wide in ring with its alpha set to 0.5, otherwise a 1px line in ring (gpui-component/accordion.rs, AccordionItem::render; gpui-component/styled.rs, focus_ring_inside). It is drawn only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible), from the global ring alone: no part's own ring reaches it")
+}
+
+/// The mark upstream's Accordion draws inside a header that has the
+/// keyboard focus, under `t`'s `Theme::focus_ring` (gpui-component
+/// styled.rs, `focus_ring_inside`).
+pub(crate) fn accordion_ring(t: &Theme) -> ColorClaim {
+    if t.focus_ring {
+        claim(
+            "focus band inside the header, ring at 50%",
+            "ring",
+            t.ring.alpha(0.5),
+            "gpui-component/styled.rs:388",
+        )
+    } else {
+        claim(
+            "focus line inside the header",
+            "ring",
+            t.ring,
+            "gpui-component/styled.rs:390",
+        )
+    }
+}
+
+/// The mark upstream's Stepper draws round a step that has the keyboard
+/// focus, under `t`'s `Theme::focus_ring`: a trigger has no border, so with
+/// the ring off it is the line at its edge (gpui-component styled.rs,
+/// `focus_style`, `FocusLine::Edge`).
+pub(crate) fn stepper_ring(t: &Theme) -> ColorClaim {
+    if t.focus_ring {
+        claim(
+            "focus band round the step, ring at 50%",
+            "ring",
+            t.ring.alpha(0.5),
+            "gpui-component/styled.rs:285",
+        )
+    } else {
+        claim(
+            "focus line at the step's edge",
+            "ring",
+            t.ring,
+            "gpui-component/styled.rs:300",
+        )
+    }
 }
 
 /// A card: a Fill `GroupBox` with no title, on the 0.8.0 model. `native` is
@@ -884,8 +929,9 @@ pub fn native_expander(
         info,
         &r.expander.header(WidgetState::FOCUSED),
         "expander.header(FOCUSED).focus",
-        "which gpui cannot hand to gpui-component: upstream's Accordion gives its title rows no focus handle and draws no focus look of its own (gpui-component 0.13.0 accordion.rs:98-158, RenderOnce for Accordion; :280-390, RenderOnce for AccordionItem)",
-    );
+        "which gpui cannot hand to gpui-component: upstream's Accordion draws its own mark inside a focused header from the global ring alone and takes no part's ring (gpui-component/accordion.rs, AccordionItem::render; gpui-component/styled.rs, focus_ring_inside)",
+    )
+    .color(accordion_ring(t));
     let fill = stated_claim(
         "fill",
         "expander.container(NONE).fill",
@@ -1950,7 +1996,9 @@ pub fn stepper(
     };
     let info = info
         .not_themeable("indicator size", "24px for Size::Medium (stepper/item.rs, StepperItem::render icon_size)")
-        .not_themeable("separator", "drawn by the item, absolute (stepper/item.rs: StepperItem::render builds it, StepperSeparator::render positions it)");
+        .not_themeable("separator", "drawn by the item, absolute (stepper/item.rs: StepperItem::render builds it, StepperSeparator::render positions it)")
+        .color(stepper_ring(t))
+        .not_themeable("focus look", "each step is a Tab stop, marked as a control is: while Theme::focus_ring is on, a band FOCUS_RING_WIDTH, 3px, wide outside the step in ring with its alpha set to 0.5, otherwise a 1px line at its edge in ring, the step having no border to tint (gpui-component/stepper/trigger.rs, StepperTrigger; gpui-component/styled.rs, focus_style). It is drawn only while the last input was the keyboard (gpui-component/styled.rs, is_focus_visible)");
     let info = match kind {
         StepperKind::Icons => info
             .instance("indicator", "each step's icon, which keeps its own size inside the circle; a step given no icon shows its number (stepper/trigger.rs, StepperTrigger)")

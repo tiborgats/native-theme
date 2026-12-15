@@ -31805,6 +31805,164 @@ fn focus_marks(
     })
 }
 
+/// Click `at`, then press Tab and Shift+Tab, which bring the focus back to
+/// what the click focused: the (band, line) counts of [`focus_marks`] round
+/// `bounds` after the click and after the keys, and whether
+/// `Theme::focus_ring` was on after the keys (the connector's `Root` plugin
+/// sets it as the focus moves).
+fn marks_after_click_and_tab(
+    cx: &mut VisualTestContext,
+    bounds: Bounds<Pixels>,
+    at: Point<Pixels>,
+) -> ((usize, usize), (usize, usize), bool) {
+    click_at(cx, at);
+    let (band, line) = focus_marks(cx, bounds);
+    let clicked = (band.len(), line.len());
+    press(cx, "tab");
+    press(cx, "shift-tab");
+    let on = cx.update(|_, cx| Theme::global(cx).focus_ring);
+    let (band, line) = focus_marks(cx, bounds);
+    (clicked, (band.len(), line.len()), on)
+}
+
+/// An upstream Accordion marks a header that has the keyboard focus inside
+/// its edge (gpui-component accordion.rs, `AccordionItem::render`;
+/// styled.rs, `focus_ring_inside`): on the Layout page, under kde-breeze and
+/// adwaita, a clicked header is marked nowhere, and after Tab and Shift+Tab
+/// bring the focus back by key, it is marked with the band or the line
+/// `Theme::focus_ring` names, the colour the Accordion's Widget Info claims.
+#[gpui::test]
+fn an_accordion_header_shows_its_ring_after_tab_not_after_a_click(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Layout);
+        let accordion = bounds_of(&mut cx, "layout-accordion");
+        let at = point(accordion.left() + px(12.), accordion.top() + px(12.));
+        let (clicked, keyed, on) = marks_after_click_and_tab(&mut cx, accordion, at);
+        assert_eq!(
+            (clicked, keyed),
+            ((0, 0), if on { (1, 0) } else { (0, 1) }),
+            "{preset}: the Accordion's (band, line) marks after a click and after Tab and \
+             Shift+Tab"
+        );
+        let (claimed, ring) = read(&mut cx, &showcase, |_, cx| {
+            let t = Theme::global(cx);
+            (crate::info::layout::accordion_ring(t).value, t.ring)
+        });
+        assert_eq!(
+            claimed,
+            if on {
+                ring.alpha(UPSTREAM_BAND_ALPHA)
+            } else {
+                ring
+            },
+            "{preset}: the Accordion's Widget Info claims another ring colour"
+        );
+    }
+}
+
+/// An upstream Stepper marks a step that has the keyboard focus as a
+/// control (gpui-component stepper/trigger.rs, `StepperTrigger`; styled.rs,
+/// `focus_style`): on the Layout page, under kde-breeze and adwaita, a
+/// clicked step is marked nowhere, and after Tab and Shift+Tab bring the
+/// focus back by key, it is marked with the band or the line
+/// `Theme::focus_ring` names, the colour the Stepper's Widget Info claims.
+#[gpui::test]
+fn a_stepper_step_shows_its_ring_after_tab_not_after_a_click(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Layout);
+        let stepper = bounds_of(&mut cx, PROBE_STEPPER);
+        let at = point(stepper.left() + px(8.), stepper.center().y);
+        let (clicked, keyed, on) = marks_after_click_and_tab(&mut cx, stepper, at);
+        assert_eq!(
+            (clicked, keyed),
+            ((0, 0), if on { (1, 0) } else { (0, 1) }),
+            "{preset}: the Stepper's (band, line) marks after a click and after Tab and \
+             Shift+Tab"
+        );
+        let (claimed, ring) = read(&mut cx, &showcase, |_, cx| {
+            let t = Theme::global(cx);
+            (crate::info::layout::stepper_ring(t).value, t.ring)
+        });
+        assert_eq!(
+            claimed,
+            if on {
+                ring.alpha(UPSTREAM_BAND_ALPHA)
+            } else {
+                ring
+            },
+            "{preset}: the Stepper's Widget Info claims another ring colour"
+        );
+    }
+}
+
+/// An upstream Rating marks a star that has the keyboard focus with a box
+/// shadow in `ring`, spread 2px (gpui-component rating.rs, `Rating::render`):
+/// on the Inputs page, under kde-breeze and adwaita, a clicked star casts no
+/// shadow in `ring`, and after Tab and Shift+Tab bring the focus back by key,
+/// one inside the Rating grown by those 2px, in the colour its Widget Info
+/// claims. Read on GPUI Fast alone, which lets a test read the scene's
+/// shadows.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_rating_star_shows_its_ring_after_tab_not_after_a_click(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    for preset in ["kde-breeze", "adwaita"] {
+        use_preset(&mut cx, &showcase, preset);
+        show(&mut cx, &showcase, Page::Inputs);
+        let rating = bounds_of(&mut cx, PROBE_RATING);
+        let ring = read(&mut cx, &showcase, |_, cx| Theme::global(cx).ring);
+        let rings = |cx: &mut VisualTestContext| {
+            cx.update(|window, _| {
+                let spread = px(2.);
+                let grown = Bounds {
+                    origin: point(rating.left() - spread, rating.top() - spread),
+                    size: size(
+                        rating.size.width + spread * 2.,
+                        rating.size.height + spread * 2.,
+                    ),
+                }
+                .scale(window.scale_factor());
+                scene_shadows(window)
+                    .into_iter()
+                    .filter(|shadow| {
+                        shadow.color == ring
+                            && shadow.bounds.left() >= grown.left()
+                            && shadow.bounds.top() >= grown.top()
+                            && shadow.bounds.right() <= grown.right()
+                            && shadow.bounds.bottom() <= grown.bottom()
+                    })
+                    .count()
+            })
+        };
+        click_at(&mut cx, point(rating.left() + px(8.), rating.center().y));
+        let clicked = rings(&mut cx);
+        press(&mut cx, "tab");
+        press(&mut cx, "shift-tab");
+        let keyed = rings(&mut cx);
+        assert_eq!(
+            (clicked, keyed),
+            (0, 1),
+            "{preset}: the Rating's shadows in ring after a click and after Tab and Shift+Tab"
+        );
+        let claimed = read(&mut cx, &showcase, |_, cx| {
+            crate::info::inputs::rating(Theme::global(cx), 0, false)
+                .colors
+                .iter()
+                .find(|c| c.role.starts_with("focus ring"))
+                .map(|c| c.value)
+        });
+        assert_eq!(
+            claimed,
+            Some(ring),
+            "{preset}: the Rating's Widget Info claims another ring colour"
+        );
+    }
+}
+
 /// An upstream Toggle marks its focus only while the last input was the
 /// keyboard (gpui-component/styled.rs, `is_focus_visible`): on the Buttons
 /// page, under kde-breeze and adwaita, a clicked Toggle is painted no mark;

@@ -680,7 +680,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   Breeze's draws its shortcut text itself in `menu.shortcut(state)`, as the
   showcase's menu bar does), `AppMenuBar`'s bar and titles, a
   hovered `ListItem` or `DataTable` row's outline and the header's separators,
-  and an open `Select`'s fill and frame. The `widgets` module replaces the
+  an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
+  swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
+  `ColorPicker` builds gpui-base's `ColorSwatch` with no focus style). The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
   separator; the roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)

@@ -814,7 +814,8 @@ pub(crate) fn restore_capped(native: &CappedNatives, to: &mut Theme) -> bool {
 /// only where `keyboard_only`: where the ring has a width, and the platform does not show
 /// it for keyboard focus only. While it is on, gpui-component draws the band on any focus
 /// round a text field, a `Select` and a `Combobox`, and since 0.13.0 round a `Button`,
-/// `Checkbox`, `Radio`, `Switch` and `Toggle` only while the last input was the keyboard;
+/// `Checkbox`, `Radio`, `Switch` and `Toggle` only while the last input was the keyboard,
+/// as since 1.0.0 inside an `Accordion` header and round a `Stepper` step;
 /// it offers no way to keep the first three without a band after a click, so where the
 /// platform shows its ring for keyboard focus only the band starts off, and the
 /// connector's `Root` plugin (`FocusBand`) turns it on for a focus that followed a key
@@ -826,7 +827,8 @@ pub(crate) fn focus_band(width: f32, keyboard_only: bool) -> bool {
 /// The colour of `ThemeColor::ring`: the theme's ring `ring` where the band is on for any
 /// focus (`band`, [`focus_band`]). Elsewhere that colour without its alpha: `ring` there
 /// colours what gpui-component draws in it at the token's own alpha, a focused control's
-/// border or 1 px line and a keyboard-focused `Tab`'s 2 px inset ring (the band the `Root`
+/// border or 1 px line, a keyboard-focused `Tab`'s 2 px inset ring and, since 1.0.0, a
+/// keyboard-focused `Rating` star's 2 px shadow (the band the `Root`
 /// plugin turns on and a `Slider`'s thumb ring set their own alpha).
 pub(crate) fn ring_colour(ring: Hsla, band: bool) -> Hsla {
     if band { ring } else { Hsla { a: 1.0, ..ring } }
