@@ -81,7 +81,8 @@ VirtualList = "a layout wrapper with no visual surface: it lays out the items it
 # one widget that needs a GPU pipeline the application supplies (spec §6a.3).
 # "Paints nothing" was read as the absence of any `fill_quad` call.
 [iced_widget]
-float = "a positioning wrapper: it lifts its child and its only `Style` is a drop shadow the default class leaves fully transparent, so it paints nothing unless the application asks (float.rs:413-432, :163)"
+combo_box = "the connector's own `widgets::ComboBox` is the editable combo box, drawn in the theme's look on the Selection page, and the Theme row is a choice among fixed rows, the connector's `widgets::DropDown`, as Breeze's own theme switch is a QComboBox that is not editable; iced's searchable `combo_box` is a text input over a menu (combo_box.rs) that the connector's widget takes the place of"
+float ="a positioning wrapper: it lifts its child and its only `Style` is a drop shadow the default class leaves fully transparent, so it paints nothing unless the application asks (float.rs:413-432, :163)"
 keyed = "`Column` with continuity hints for reconciliation; it paints nothing of its own (keyed.rs:1-40, keyed/column.rs)"
 lazy = "caches a view between updates; it paints nothing of its own (lazy.rs)"
 pin = "positions a child at fixed coordinates inside its bounds; it paints nothing of its own (pin.rs:1-3)"
