@@ -2930,21 +2930,26 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
         &["spinner.stroke_width"],
         "gpui: spinner.stroke_width, the arc's stroke, for a set with no indicator (SpinnerLook::of_size)",
     ),
-    // --- splitter: demo::resize_handles --------------------------------------------
+    // --- splitter: widgets::splitter_handle -----------------------------------------
     (
         "",
         &["splitter.handle(NONE).fill"],
-        "gpui: gpui-base's resize handle colour (base_layer::resizable_theme)",
+        "gpui: the line at rest (widgets::splitter_handle), and gpui-base's resize handle colour (base_layer::resizable_theme)",
     ),
     (
         "",
         &["splitter.divider_width"],
-        "gpui: the painted line's width (demo::resize_handles)",
+        "gpui: the line's width (widgets::splitter_handle, widgets::splitter_reserve)",
     ),
     (
         "",
         &["splitter.handle(HOVER).fill"],
-        "gpui: the line under the pointer and while dragged (demo::resize_handles, base_layer)",
+        "gpui: the line under the pointer (widgets::splitter_handle), and gpui-base's while dragged (base_layer::resizable_theme)",
+    ),
+    (
+        "",
+        &["splitter.handle(PRESSED).fill"],
+        "gpui: the line from a press through the drag (widgets::splitter_handle)",
     ),
     // --- status_bar: upstream's StatusBar, demo::status_bar -----------------------
     (

@@ -678,7 +678,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Out of the caller's reach:** parts gpui-component draws itself, after or
   inside the caller's style: checkbox and radio indicators (their unchecked
   border takes `muted_foreground`), the switch, the slider,
-  separator thickness, splitter width, a button's icon gap, the hover of the
+  separator thickness, the splitter's width and colours in the handles
+  gpui-component draws inside its own widgets (a dock's outer edge,
+  `Settings`' divider), a button's icon gap, the hover of the
   flat buttons it builds internally (`accent`), a `Tab`'s height, radius and
   text size, `PopupMenu` rows (a hovered item's outline, the pressed item, the
   rows' inset, gap, padding and height, and a shortcut's own colour,
@@ -691,7 +693,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
   `ColorPicker` builds gpui-base's `ColorSwatch` with no focus style). The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
-  separator; the roadmap's
+  separator, and draws a splitter's line in the groups `widgets::h_resizable`
+  and `v_resizable` build and in a dock's splits (`widgets::DockSkin`); the
+  roadmap's
   [Upstream receivers for the gpui connector](../../ROADMAP.md#upstream-receivers-for-the-gpui-connector)
   lists the changes proposed upstream.
 - **`DataTable` scroll bar width & cell selection:** `DataTable` sizes its

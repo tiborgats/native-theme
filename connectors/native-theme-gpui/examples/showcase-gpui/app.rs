@@ -5,6 +5,8 @@ use gpui::{
     KeyBinding, ParentElement, Pixels, Render, SharedString, Styled, Subscription, Task, Window,
     actions, div, prelude::*,
 };
+#[cfg(not(feature = "widgets"))]
+use gpui_component::h_resizable;
 use gpui_component::{
     ActiveTheme, IconName, IconNamed as _, ResizableState,
     attachment::AttachmentStatus,
@@ -14,7 +16,7 @@ use gpui_component::{
     command::CommandState,
     diff::{DiffFile, DiffState},
     grid_layout::{GridArea, GridLayoutState},
-    h_flex, h_resizable,
+    h_flex,
     input::{
         EditorState, InlineToken, InputState, NumberInputEvent, OtpState, StepAction, TextareaState,
     },
@@ -31,6 +33,8 @@ use gpui_component::{
     tree::{TreeItem, TreeState},
     v_flex,
 };
+#[cfg(feature = "widgets")]
+use native_theme_gpui::widgets::h_resizable;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::time::Duration;
@@ -2854,11 +2858,6 @@ impl Render for Showcase {
         });
         // The content panel carries the handle on its left edge (gpui-base
         // resizable/panel.rs, `ResizablePanel::render`).
-        let handles = side_panel
-            .is_some()
-            .then_some((CHROME_HANDLE, "side panel | content"))
-            .into_iter()
-            .collect();
         // The content starts after the splitter's line, which the handle
         // draws over the content panel's leading edge (`demo::HANDLE_SIZE`
         // wide; gpui-base resizable/panel.rs, `ResizablePanel::render`).
@@ -2874,7 +2873,11 @@ impl Render for Showcase {
             .collect();
         let body = h_resizable("body")
             .with_state(&self.body_layout)
-            .with_handle_appearance(demo::resize_handles(&self.info_ui, handles))
+            .with_handle_appearance(demo::splitter_handle(
+                &self.info_ui,
+                CHROME_HANDLE,
+                "side panel | content",
+            ))
             .children(panels);
 
         let shown = self

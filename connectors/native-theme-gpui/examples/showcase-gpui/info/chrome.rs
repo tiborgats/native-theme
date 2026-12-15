@@ -1775,53 +1775,31 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
 }
 
 /// A handle of the window's resizable group (showcase-app spec §1.1, §4.3.5), between the
-/// panels `between` names. `base` is gpui-base's theme, where the handle's
-/// colours live; `native` the installed 0.8.0 theme.
-pub fn resize_handle(
-    base: &gpui_base::Theme,
-    between: &'static str,
-    native: Option<&NtTheme>,
-) -> WidgetInfo {
-    let info = WidgetInfo::new("ResizeHandle")
-        .variant(between)
-        .color(claim(
-            "line",
-            "handle",
-            base.resizable.handle.unwrap_or(base.tokens.colors.border),
-            "gpui-base/resizable/resize_handle.rs:543",
-        ))
-        .color(claim(
-            "line while pressed",
-            "active_handle",
-            base.resizable
-                .active_handle
-                .unwrap_or(base.tokens.colors.ring),
-            "gpui-base/resizable/resize_handle.rs:540",
-        ))
-        .instance(
-            "colour source",
-            "handle and active_handle are gpui-base's fields, always filled: upstream projects border and drag_border into them (theme/mod.rs, Theme::base_theme), and the connector then writes the platform's splitter.handle(NONE).fill and splitter.handle(HOVER).fill over both (native-theme-gpui/mapping.rs, resizable_theme), and installs no 0.8.0 theme that leaves either unstated (native-theme-gpui/mapping.rs, Installed::of). Only where the installed theme has no variant for the current colour mode are border and drag_border written back (native-theme-gpui/lib.rs, base_overrides_for). So the fallbacks gpui-base reads for an unset field, border at rest and ring while pressed, never apply here (gpui-base/resizable/resize_handle.rs, handle_color)",
-        )
-        .instance(
-            "drawn by",
-            "the showcase, which with_handle_appearance hands the painted part of each handle to (resizable/panel.rs, with_handle_appearance): it paints the colour upstream would (resizable/resize_handle.rs, handle_color) and lays this info over the hit area. The drag and the cursor stay upstream's",
-        );
+/// panels `between` names, under the installed 0.8.0 theme `native`, or
+/// gpui-component's `t` where none is.
+pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("ResizeHandle").variant(between).instance(
+        "hit area",
+        "the line's box, 1px past the boundary, with 4px on each side, gpui-base's band, which keeps the cursor and the drag and tells the renderer whether the pointer is on it, pressed or dragging (gpui-base/resizable/resize_handle.rs, ResizeHandle, ResizeHandleState); this info lies over it",
+    );
+    #[cfg(not(feature = "widgets"))]
+    let native = native.filter(|_| false);
     let info = match native {
-        Some(r) => info.config(
-            "width",
-            format!(
-                "splitter.divider_width, {}px, which the showcase paints the line at, reaching from the boundary back over the side panel's edge: the handle itself lays out 1px wide with 4px of padding on each side, upstream's constants (resizable/resize_handle.rs, HANDLE_SIZE), and is absolutely placed, so the side panel's content keeps clear of the line by the width beyond that 1px (demo.rs, splitter_reserve), and the line takes a margin of neither panel",
-                px_text(r.splitter.divider_width)
-            ),
-        ),
-        None => info.not_themeable(
-            "width",
-            "a 1px line, upstream's HANDLE_SIZE: no native theme is installed, so there is no splitter.divider_width (resizable/resize_handle.rs, HANDLE_SIZE)",
-        ),
-    };
-    let hover = native
-        .map(|r| {
-            stated_claim(
+        Some(r) => info
+            .instance(
+                "drawn by",
+                "native_theme_gpui::widgets::splitter_handle, which widgets::h_resizable installs (native-theme-gpui/widgets/splitter.rs, splitter_handle): splitter.handle in a PartFrame at the state gpui-base tells, its colours mixed over the look's transition, where the theme states one",
+            )
+            .colors(stated_claim(
+                "line",
+                "splitter.handle(NONE).fill",
+                fill_of(
+                    &r.splitter.handle(WidgetState::NONE),
+                    "splitter.handle(NONE).fill",
+                ),
+                "showcase",
+            ))
+            .colors(stated_claim(
                 "line under the pointer",
                 "splitter.handle(HOVER).fill",
                 fill_of(
@@ -1829,21 +1807,44 @@ pub fn resize_handle(
                     "splitter.handle(HOVER).fill",
                 ),
                 "showcase",
-            )
-        })
-        .unwrap_or_default();
-    let info = match hover.read {
-        Err(unmapped) => info.fill_unmapped("hover", unmapped),
-        Ok(Some(hover)) => info
-            .color(hover)
+            ))
+            .colors(stated_claim(
+                "line pressed and dragged",
+                "splitter.handle(PRESSED).fill",
+                fill_of(
+                    &r.splitter.handle(WidgetState::PRESSED),
+                    "splitter.handle(PRESSED).fill",
+                ),
+                "showcase",
+            ))
             .config(
-                "hover",
-                "splitter.handle(HOVER).fill under the pointer, through the group the handle is named in (resizable/resize_handle.rs, ResizeHandle); while it is pressed, active_handle, which the connector fills with the same colour",
+                "width",
+                format!(
+                    "splitter.divider_width, {}px, from the boundary back over the side panel's edge: the handle gives its line a 1px box past the boundary and lays it out absolutely (native-theme-gpui/widgets/splitter.rs, HANDLE_SIZE), so the side panel's content keeps clear of the line by the width beyond that 1px (native-theme-gpui/widgets/splitter.rs, splitter_reserve), and the line takes a margin of neither panel",
+                    px_text(r.splitter.divider_width)
+                ),
             ),
-        Ok(None) => info.not_themeable(
-            "hover",
-            "none: a hovered handle keeps its resting colour, upstream's own; no native theme states a splitter.handle(HOVER).fill to paint (resizable/resize_handle.rs, ResizeHandleState)",
-        ),
+        None => info
+            .instance(
+                "drawn by",
+                "gpui-component's resize_handle_appearance: no native theme the connector's splitter draws is installed (gpui-component/resizable.rs, resize_handle_appearance)",
+            )
+            .color(claim(
+                "line",
+                "border",
+                t.border,
+                "gpui-component/resizable.rs:119",
+            ))
+            .color(claim(
+                "pill under the pointer",
+                "muted_foreground",
+                t.muted_foreground,
+                "gpui-component/resizable.rs:134",
+            ))
+            .not_themeable(
+                "width",
+                "a 1px hairline, and under the pointer a 3px pill along it, 20px long hovered, 28px pressed and 44px dragged, at 35%, 60% and 90% (gpui-component/resizable.rs, INDICATOR_THICKNESS, indicator): literals",
+            ),
     };
     info
         .instance(

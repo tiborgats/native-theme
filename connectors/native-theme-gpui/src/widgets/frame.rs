@@ -106,6 +106,7 @@ pub enum FrameLook {
 /// corners.
 pub struct PartFrame {
     looks: Looks,
+    told: Option<FrameLook>,
     appear: Option<ElementId>,
     content: Div,
     hitbox: Option<Hitbox>,
@@ -160,6 +161,25 @@ impl PartFrame {
         }))
     }
 
+    /// Three looks, the one shown told by its owner, which follows the
+    /// pointer itself (a resize handle's band, a scroll bar's handle): the
+    /// frame lays no hitbox of its own and listens to nothing. Between two
+    /// looks the colours are mixed as [`PartFrame::answering`] mixes them.
+    ///
+    /// # Errors
+    ///
+    /// As [`PartFrame::new`], for any of the three.
+    pub fn told(
+        id: impl Into<ElementId>,
+        parts: &FrameParts,
+        look: FrameLook,
+        home: &'static str,
+    ) -> Mapped<Self> {
+        let mut frame = Self::answering(id, parts, home)?;
+        frame.told = Some(look);
+        Ok(frame)
+    }
+
     /// Fades in by the part's `transition` when it is first drawn: a panel.
     /// The shadow fades with the panel, and, cut out under the box, never
     /// shows through it.
@@ -172,7 +192,9 @@ impl PartFrame {
     /// Which of the three looks it shows in this frame: asked while
     /// painting; a frame of one look is always at [`FrameLook::Rest`].
     pub fn look(&self, window: &Window) -> FrameLook {
-        if self.pressed.as_ref().is_some_and(|pressed| pressed.get()) {
+        if let Some(told) = self.told {
+            told
+        } else if self.pressed.as_ref().is_some_and(|pressed| pressed.get()) {
             FrameLook::Pressed
         } else if self
             .hitbox
@@ -188,6 +210,7 @@ impl PartFrame {
     fn with(looks: Looks) -> Self {
         Self {
             looks,
+            told: None,
             appear: None,
             content: div(),
             hitbox: None,
@@ -282,12 +305,14 @@ impl Element for PartFrame {
     ) -> Self::PrepaintState {
         let colours = match (&self.looks, id) {
             (Looks::Three { .. }, Some(id)) => {
-                self.hitbox = Some(window.insert_hitbox(bounds, HitboxBehavior::Normal));
                 let memory = window.with_element_state(id, |memory: Option<Memory>, _| {
                     let memory = memory.unwrap_or_default();
                     (memory.clone(), memory)
                 });
-                self.pressed = Some(memory.pressed);
+                if self.told.is_none() {
+                    self.hitbox = Some(window.insert_hitbox(bounds, HitboxBehavior::Normal));
+                    self.pressed = Some(memory.pressed);
+                }
                 Some(memory.colours)
             }
             _ => None,

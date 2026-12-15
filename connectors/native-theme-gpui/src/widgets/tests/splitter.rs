@@ -1,0 +1,325 @@
+//! G5's tests (0.8.3 spec, the gpui part, G5, Tests): a splitter's line,
+//! a group's and a dock's, read from the painted scene.
+
+use gpui::{Axis, Hsla, MouseButton, Rgba};
+use gpui_base::{HandleEdge, resizable_panel};
+use native_theme::{Color, Paint, PartPatch, ResolvedTheme, SplitterRule, ThemePatch, WidgetState};
+
+use super::*;
+
+const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
+const GREEN: Color = Color::new(0.0, 1.0, 0.0, 1.0);
+const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);
+
+/// The line's width the tests state, wider than the handle's own pixel.
+const WIDTH: f32 = 3.0;
+
+/// `r` with its splitter's line `WIDTH` wide and filled red at rest, green
+/// under the pointer and blue while pressed.
+fn three_fills(r: &mut ResolvedTheme) {
+    let fill = |c| PartPatch::new().fill(Paint::Solid(c));
+    r.apply_patch(
+        &ThemePatch::new()
+            .splitter(SplitterRule::new().handle(fill(RED)))
+            .splitter(
+                SplitterRule::new()
+                    .states(WidgetState::HOVER)
+                    .handle(fill(GREEN)),
+            )
+            .splitter(
+                SplitterRule::new()
+                    .states(WidgetState::PRESSED)
+                    .handle(fill(BLUE)),
+            ),
+    );
+    r.splitter.divider_width = WIDTH;
+}
+
+/// Whether `a` and `b` are the same colour within a step of 255.
+fn same(a: Rgba, b: Color) -> bool {
+    [(a.r, b.r), (a.g, b.g), (a.b, b.b), (a.a, b.a)]
+        .iter()
+        .all(|(x, y)| (x - y).abs() <= 1.0 / 255.0)
+}
+
+/// The line's bounds and the colour of the last quad painted over its
+/// whole box, after a redraw.
+fn line(cx: &mut VisualTestContext) -> (Bounds<Pixels>, Option<Rgba>) {
+    redraw(cx);
+    let b = bounds(cx, "native-splitter-line");
+    let colour = cx.update(|window, _| {
+        let d = b.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .rev()
+            .filter(|q| q.bounds == d && !q.background.is_transparent())
+            .find_map(|q| q.background.as_solid())
+            .map(Hsla::to_rgb)
+    });
+    (b, colour)
+}
+
+/// A window with two panels, 100 px each way, in `group`, under kde-breeze
+/// patched by `three_fills`.
+fn group_window(
+    cx: &mut TestAppContext,
+    group: fn(&'static str) -> gpui_base::ResizablePanelGroup,
+) -> &mut VisualTestContext {
+    window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        three_fills,
+        Box::new(move |_, _| {
+            div()
+                .size(px(200.))
+                .child(
+                    group("group")
+                        .child(resizable_panel().size(px(100.)).child(div().size_full()))
+                        .child(resizable_panel().child(div().size_full())),
+                )
+                .into_any_element()
+        }),
+    )
+}
+
+/// The line at rest, under the pointer, pressed and dragged: its colour
+/// each time, and its extent across the boundary.
+fn rest_hover_press_drag(cx: &mut VisualTestContext, axis: Axis) {
+    let (rest, colour) = line(cx);
+    let across = if axis == Axis::Horizontal {
+        rest.size.width
+    } else {
+        rest.size.height
+    };
+    assert_eq!(across, px(WIDTH), "the line's width across the boundary");
+    assert!(colour.is_some_and(|c| same(c, RED)), "at rest: {colour:?}");
+    let on = rest.center();
+    cx.simulate_mouse_move(on, None, Modifiers::default());
+    let (_, colour) = line(cx);
+    assert!(
+        colour.is_some_and(|c| same(c, GREEN)),
+        "hovered: {colour:?}"
+    );
+    cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::default());
+    let (_, colour) = line(cx);
+    assert!(colour.is_some_and(|c| same(c, BLUE)), "pressed: {colour:?}");
+    let away = on + point(px(10.), px(10.));
+    cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
+    let (_, colour) = line(cx);
+    assert!(colour.is_some_and(|c| same(c, BLUE)), "dragged: {colour:?}");
+    cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
+}
+
+#[gpui::test]
+fn a_groups_line_has_the_themes_width_and_colour(cx: &mut TestAppContext) {
+    let cx = group_window(cx, |id| crate::widgets::h_resizable(id));
+    let (line, _) = line(cx);
+    assert_eq!(
+        line.right(),
+        px(101.),
+        "the line ends at the handle's pixel past the boundary and grows back over the first panel"
+    );
+    rest_hover_press_drag(cx, Axis::Horizontal);
+}
+
+#[gpui::test]
+fn a_vertical_groups_line_has_the_themes_height_and_colour(cx: &mut TestAppContext) {
+    let cx = group_window(cx, |id| crate::widgets::v_resizable(id));
+    rest_hover_press_drag(cx, Axis::Vertical);
+}
+
+/// A handle inside its container's trailing edge, as a dock's edge: its
+/// line grows inward from the edge.
+#[gpui::test]
+fn a_hugging_handles_line_grows_inward(cx: &mut TestAppContext) {
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        three_fills,
+        Box::new(|_, _| {
+            div()
+                .relative()
+                .size(px(100.))
+                .debug_selector(|| "container".into())
+                .child(
+                    gpui_base::resize_handle::<(), gpui::Empty>("edge", Axis::Horizontal)
+                        .inside(HandleEdge::Trailing)
+                        .with_appearance(crate::widgets::splitter_handle()),
+                )
+                .into_any_element()
+        }),
+    );
+    let (line, colour) = line(cx);
+    let container = bounds(cx, "container");
+    assert_eq!(line.right(), container.right(), "on the container's edge");
+    assert_eq!(line.size.width, px(WIDTH), "inward");
+    assert!(colour.is_some_and(|c| same(c, RED)), "at rest: {colour:?}");
+}
+
+/// With no native theme installed the renderer is gpui-component's: its
+/// hairline in `border`.
+#[gpui::test]
+fn with_no_theme_the_handle_is_gpui_components(cx: &mut TestAppContext) {
+    let cx = window_with(
+        cx,
+        None,
+        Box::new(|_, _| {
+            div()
+                .size(px(200.))
+                .child(
+                    crate::widgets::h_resizable("group")
+                        .child(resizable_panel().size(px(100.)).child(div().size_full()))
+                        .child(resizable_panel().child(div().size_full())),
+                )
+                .into_any_element()
+        }),
+    );
+    let border = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).border);
+    assert!(
+        cx.debug_bounds("native-splitter-line").is_none(),
+        "no line of ours"
+    );
+    let hairline = cx.update(|window, _| {
+        let s = window.scale_factor();
+        scene_quads(window).into_iter().any(|q| {
+            q.background.as_solid() == Some(border)
+                && q.bounds.origin.x.0 == 100.0 * s
+                && q.bounds.size.width.0 == s
+        })
+    });
+    assert!(
+        hairline,
+        "gpui-component's 1 px hairline in border at the boundary"
+    );
+}
+
+/// A dock area with our skin and two panels in a split draws the split's
+/// line from the theme.
+#[gpui::test]
+fn the_docks_split_has_the_themes_line(cx: &mut TestAppContext) {
+    use gpui_base::dock::DockArea;
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    three_fills(&mut r);
+    let area: Rc<RefCell<Option<Entity<DockArea>>>> = Rc::default();
+    let built = area.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let area = built
+                .borrow_mut()
+                .get_or_insert_with(|| docked_area(window, cx))
+                .clone();
+            div().size(px(200.)).child(area).into_any_element()
+        }),
+    );
+    redraw(cx);
+    let (_, colour) = line(cx);
+    assert!(
+        colour.is_some_and(|c| same(c, RED)),
+        "the split's line: {colour:?}"
+    );
+}
+
+/// A dock area wearing `widgets::DockSkin`, its centre split in two panels.
+fn docked_area(window: &mut Window, cx: &mut gpui::App) -> Entity<gpui_base::dock::DockArea> {
+    use gpui_base::dock::DockLayout;
+    let (area, _) = crate::widgets::DockSkin::dock_area("dock", None, window, cx);
+    let mut split = DockLayout::h_split();
+    for _ in 0..2 {
+        let panel = cx.new(|cx| Plain(cx.focus_handle()));
+        split = split.child(DockLayout::tabs().panel(panel), None);
+    }
+    area.update(cx, |area, cx| area.set_center(split, window, cx));
+    area
+}
+
+/// A panel that draws nothing.
+struct Plain(gpui::FocusHandle);
+
+impl gpui_base::dock::Panel for Plain {
+    fn panel_name(&self) -> &'static str {
+        "Plain"
+    }
+}
+
+impl gpui_component::dock::Panel for Plain {}
+
+impl gpui::EventEmitter<gpui_base::dock::PanelEvent> for Plain {}
+
+impl gpui::Focusable for Plain {
+    fn focus_handle(&self, _: &gpui::App) -> gpui::FocusHandle {
+        self.0.clone()
+    }
+}
+
+impl Render for Plain {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full()
+    }
+}
+
+/// Every hook of gpui-base's `DockAreaRenderer`, read from its source,
+/// is one `widgets::DockSkin` writes out: a hook gpui-base adds at an
+/// upgrade is noticed here.
+#[test]
+fn every_hook_of_the_dock_renderer_is_forwarded() {
+    const WRITTEN: [&str; 8] = [
+        "frame",
+        "split_frame",
+        "center_frame",
+        "render_split_handle",
+        "closed_dock_extent",
+        "render_dock",
+        "build_placeholder",
+        "tab_group_renderer",
+    ];
+    let source = std::fs::read_to_string(gpui_base_root().join("src/dock/dock_area.rs"))
+        .expect("gpui-base's dock_area.rs reads");
+    let start = source
+        .find("pub trait DockAreaRenderer")
+        .expect("gpui-base declares DockAreaRenderer");
+    let body = &source[start..];
+    let end = body.find("\n}").expect("the trait ends");
+    let hooks: Vec<&str> = body[..end]
+        .lines()
+        .filter_map(|line| line.trim_start().strip_prefix("fn "))
+        .filter_map(|rest| rest.split(['(', '<']).next())
+        .collect();
+    let mut sorted = hooks.clone();
+    sorted.sort_unstable();
+    let mut written = WRITTEN.to_vec();
+    written.sort_unstable();
+    assert_eq!(sorted, written, "gpui-base's hooks against DockSkin's");
+    let ours = include_str!("../dock.rs");
+    for hook in WRITTEN {
+        assert!(
+            ours.contains(&format!("    fn {hook}(")),
+            "DockSkin writes out {hook}"
+        );
+    }
+}
+
+/// gpui-base's source folder, as `cargo metadata` finds it.
+fn gpui_base_root() -> std::path::PathBuf {
+    let out = std::process::Command::new(env!("CARGO"))
+        .args(["metadata", "--format-version", "1"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .output()
+        .expect("cargo metadata runs");
+    let json: serde_json::Value =
+        serde_json::from_slice(&out.stdout).expect("cargo metadata prints JSON");
+    let manifest = json["packages"]
+        .as_array()
+        .expect("packages")
+        .iter()
+        .find(|p| p["name"] == "gpui-base")
+        .and_then(|p| p["manifest_path"].as_str())
+        .expect("gpui-base is in the graph");
+    std::path::Path::new(manifest)
+        .parent()
+        .expect("a folder")
+        .to_path_buf()
+}

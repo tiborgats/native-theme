@@ -1,12 +1,6 @@
 //! Demo helpers the pages share.
 
-use std::{
-    cell::{Cell, RefCell},
-    num::NonZeroU32,
-    ops::Range,
-    rc::Rc,
-    time::Duration,
-};
+use std::{cell::RefCell, num::NonZeroU32, ops::Range, rc::Rc, time::Duration};
 
 use gpui::DefiniteLength;
 use gpui::{
@@ -135,13 +129,12 @@ use crate::support::{
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
-    CHROME_SPLITTER_LINE, CHROME_THEME_SETTINGS, DATA_TABLE_HEADER, FEEDBACK_LIVE_BUTTON,
-    FEEDBACK_LIVE_REGION, INPUTS_GROUP_COPY, LAYOUT_SETTINGS_REVEAL, LAYOUT_SETTINGS_WORD_WRAP,
-    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
-    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE,
-    OVERLAYS_DIALOG_FOOTER, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY,
-    PROBE_CAROUSEL_LAST, PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
-    STATUS_MIDDLE, TREE_DEMO, probe,
+    CHROME_THEME_SETTINGS, DATA_TABLE_HEADER, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION,
+    INPUTS_GROUP_COPY, LAYOUT_SETTINGS_REVEAL, LAYOUT_SETTINGS_WORD_WRAP, OVERLAY_ABOUT_LINK,
+    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
+    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER,
+    PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PREF_REDUCE_TRANSPARENCY, PROBE_CAROUSEL_LAST,
+    PROBE_SETTINGS_ROW, Page, STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, probe,
 };
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
@@ -3329,119 +3322,90 @@ pub(crate) fn segmented(
 /// upstream, so the showcase names it again to cover the handle's hit area.
 const HANDLE_PADDING: Pixels = px(4.);
 
-/// gpui-base's `HANDLE_SIZE` (resizable/resize_handle.rs:13): the width of a
-/// resize handle's line, between its paddings; `pub(crate)` upstream as well.
+/// The box a resize handle gives its renderer's element across the
+/// boundary: the connector's `widgets::HANDLE_SIZE`, gpui-base's own.
+#[cfg(feature = "widgets")]
+pub(crate) const HANDLE_SIZE: Pixels = native_theme_gpui::widgets::HANDLE_SIZE;
+
+/// gpui-base's `HANDLE_SIZE` (resizable/resize_handle.rs:13), `pub(crate)`
+/// upstream, which the connector names where its `widgets` are on.
+#[cfg(not(feature = "widgets"))]
 pub(crate) const HANDLE_SIZE: Pixels = px(1.);
 
 /// The room the side panel keeps clear at its right edge for the splitter's
-/// line: the installed 0.8.0 theme's `splitter.divider_width` beyond the
-/// `HANDLE_SIZE` the handle's own line takes, where the theme states it
-/// wider. The handle is absolutely
-/// placed (resizable/resize_handle.rs, `ResizeHandle`), so no layout makes
-/// room for a wider line; [`resize_handles`] paints it from the boundary
+/// line: `native_theme_gpui::widgets::splitter_reserve` of the installed
+/// 0.8.0 theme, whose line the connector's handle draws from the boundary
 /// back over this strip, so it takes neither panel's content or margin.
+/// None without the `widgets` feature, where gpui-component's 1 px line is
+/// drawn.
 pub(crate) fn splitter_reserve(cx: &App) -> Option<Pixels> {
-    let width = value(cx, |r| px(r.splitter.divider_width))?;
-    (width > HANDLE_SIZE).then(|| px(f32::from(width) - f32::from(HANDLE_SIZE)))
+    #[cfg(feature = "widgets")]
+    return resolved(cx).and_then(native_theme_gpui::widgets::splitter_reserve);
+    #[cfg(not(feature = "widgets"))]
+    {
+        let _ = cx;
+        None
+    }
 }
 
-/// What each handle of a horizontal resizable group paints: upstream's line
-/// in upstream's colour, with an info target over the handle's whole hit
-/// area.
+/// What the handle `id` between the two panels `between` paints: the
+/// connector's line (`native_theme_gpui::widgets::splitter_handle`; without
+/// the `widgets` feature gpui-component's, `resize_handle_appearance`),
+/// with an info target over the handle's whole hit area beside it.
 ///
-/// That area is the line, which starts at the boundary, and `HANDLE_PADDING`
-/// on either side of it: the handle is `straddle_extent` wide, its line padded
-/// by `HANDLE_PADDING` each side, absolutely placed `HANDLE_PADDING` left of
-/// the boundary (gpui-base 0.9.1 resizable/resize_handle.rs:283, :298,
-/// :340-346). gpui lays boxes out border-box (taffy 0.15.1 style/mod.rs:882;
-/// official GPUI's taffy.rs never sets it), so taffy's clamp of an absolute box's
-/// min size to its padding (compute/oof.rs:515-516) does not bite: 9px over 8.
-///
-/// `handles` names the group's handles in order, as `(id, between)`. The
-/// renderer is not told which handle it draws (resizable/resize_handle.rs,
-/// `ResizeHandleContext`), and the group lays its handles out in panel
-/// order, once each per frame, so the renderer counts them; build it anew
-/// for every frame. A handle past the end of `handles` keeps upstream's own
-/// line. The target is the handle's child, so a press on it is still the
-/// handle's and starts its drag.
-pub(crate) fn resize_handles(
+/// That area is the line's box, which starts at the boundary, and
+/// `HANDLE_PADDING` on either side of it: the handle is `straddle_extent`
+/// wide, its box padded by `HANDLE_PADDING` each side, absolutely placed
+/// `HANDLE_PADDING` left of the boundary (gpui-base
+/// resizable/resize_handle.rs, `ResizeHandle::request_layout`). gpui lays
+/// boxes out border-box (taffy 0.15.1 style/mod.rs:882; official GPUI's
+/// taffy.rs never sets it), so taffy's clamp of an absolute box's min size
+/// to its padding (compute/oof.rs:515-516) does not bite: 9px over 8. The
+/// target is the handle's child, so a press on it is still the handle's
+/// and starts its drag.
+pub(crate) fn splitter_handle(
     ui: &Entity<InfoRegistry>,
-    handles: Vec<(&'static str, &'static str)>,
+    id: &'static str,
+    between: &'static str,
 ) -> ResizeHandleRenderer {
     let ui = ui.clone();
-    let next = Cell::new(0usize);
+    #[cfg(feature = "widgets")]
+    let inner = native_theme_gpui::widgets::splitter_handle();
+    #[cfg(not(feature = "widgets"))]
+    let inner = gpui_component::resizable::resize_handle_appearance();
     Rc::new(
-        move |handle: &ResizeHandleContext, _window: &mut Window, cx: &mut App| {
-            // One call per handle, in panel order, every frame: each panel
-            // after the first builds the handle on its left edge as it
-            // renders (resizable/panel.rs:398-403), and each handle calls
-            // this once as it lays itself out (resizable/resize_handle.rs:
-            // 238-247). A panel given `visible(false)` returns before it
-            // builds its handle (resizable/panel.rs:322) and would shift the
-            // count, so an absent panel is left out of the group instead.
-            let ix = next.get();
-            next.set(ix.saturating_add(1));
-            if handle.axis() != Axis::Horizontal {
-                return None;
-            }
-            let (id, between) = handles.get(ix).copied()?;
-            let base = gpui_base::Theme::global(cx);
-            // gpui-base's `handle_color` (resizable/resize_handle.rs:536-545).
-            let line = if handle.is_active() {
-                base.resizable
-                    .active_handle
-                    .unwrap_or(base.tokens.colors.ring)
-            } else {
-                base.resizable.handle.unwrap_or(base.tokens.colors.border)
-            };
-            // The installed 0.8.0 theme's splitter: its line
-            // `splitter.divider_width` wide, widened back over the strip the
-            // panel before the boundary keeps clear for it
-            // (`splitter_reserve`), since the handle holds its line in
-            // HANDLE_SIZE; `splitter.handle(HOVER).fill` under the pointer,
-            // through the group upstream names the handle
-            // (resizable/resize_handle.rs, `ResizeHandle`), where the theme
-            // states one; else upstream's resting colour stays.
-            let native = resolved(cx);
-            let splitter = native.map(|r| {
-                let s = &r.splitter;
-                (
-                    px(s.divider_width),
-                    drawn_fill(&s.handle(WidgetState::HOVER)),
-                )
-            });
-            let line_info = info::resize_handle(&base, between, native);
+        move |handle: &ResizeHandleContext, window: &mut Window, cx: &mut App| {
+            let line = inner(handle, window, cx)?;
+            let info = info::resize_handle(cx.theme(), between, resolved(cx));
+            // The element list's box of the line: where the connector's
+            // line lies, from the boundary back over the panel before it,
+            // `splitter.divider_width` wide; the handle's own pixel for
+            // gpui-component's hairline.
+            let width = HANDLE_SIZE + splitter_reserve(cx).unwrap_or_default();
+            let recorded = div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(width)
+                .child(elements::record(&ui, "chrome.splitter"));
             let target = div()
                 .size_full()
-                .info(&ui, id, line_info)
+                .info(&ui, id, info)
                 .absolute()
                 .top_0()
                 .bottom_0()
                 .left(-HANDLE_PADDING)
                 .right(-HANDLE_PADDING)
                 .debug_selector(move || id.into());
-            let painted = match splitter {
-                Some((width, hover)) => div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(width)
-                    .bg(line)
-                    .debug_selector(|| CHROME_SPLITTER_LINE.into())
-                    .when_some(hover.filter(|_| !handle.is_active()), |line, hover| {
-                        line.group_hover("handle", move |style| style.bg(hover))
-                    }),
-                None => div().size_full().bg(line),
-            }
-            .child(elements::record(&ui, "chrome.splitter"));
             Some(
                 div()
                     .flex_none()
                     .relative()
                     .h_full()
                     .w(HANDLE_SIZE)
-                    .child(painted)
+                    .child(line)
+                    .child(recorded)
                     .child(target)
                     .into_any_element(),
             )

@@ -980,3 +980,10 @@ pub use mark::Mark;
 pub use tooltip::Tooltip;
 
 into_element!(Mark);
+
+// The splitter and the dock's splits (0.8.3 spec, the gpui part, G5).
+mod dock;
+mod splitter;
+
+pub use dock::DockSkin;
+pub use splitter::{HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, v_resizable};

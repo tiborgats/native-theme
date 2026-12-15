@@ -24,10 +24,11 @@ pub fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry> {
 /// the splitter's handle fill at rest and hovered
 /// (`splitter.handle(NONE).fill`, `splitter.handle(HOVER).fill`). Upstream
 /// projects `border` / `drag_border` into the same two slots
-/// (gpui-component `src/theme/mod.rs:481-482`); the handle width is a
-/// constant upstream (gpui-base `src/resizable/resize_handle.rs:13`), out of
-/// the caller's reach: upstream work (ROADMAP.md, *Upstream receivers for the
-/// gpui connector*).
+/// (gpui-component `src/theme/mod.rs:481-482`); gpui-base's own line is a
+/// constant 1 px (gpui-base `src/resizable/resize_handle.rs:13`), and
+/// `splitter.divider_width` is drawn by the connector's own renderer,
+/// [`crate::widgets::splitter_handle`], which `crate::widgets::h_resizable`,
+/// `v_resizable` and `DockSkin` install.
 ///
 /// They reach every handle gpui-base draws with its built-in line: groups
 /// built with `gpui_base::h_resizable` / `v_resizable` (re-exported as

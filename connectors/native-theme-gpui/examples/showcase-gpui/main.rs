@@ -366,8 +366,10 @@ pub(crate) const CONTENT_SCROLL: &str = "content-scroll";
 /// panel, so `dragging_the_handle_resizes_both_panels` can measure it.
 pub(crate) const CONTENT_PANEL: &str = "content-panel";
 
-/// The debug selector of the line the side panel's resize handle paints.
-pub(crate) const CHROME_SPLITTER_LINE: &str = "chrome-splitter-line";
+/// The debug selector of the line the side panel's resize handle paints:
+/// the connector's `widgets::splitter_handle` tags its line so.
+#[cfg(test)]
+pub(crate) const CHROME_SPLITTER_LINE: &str = "native-splitter-line";
 
 /// The debug selector of the box a capture lays over the whole window so
 /// the pointer hovers nothing (`Showcase::pointer_shield`).
