@@ -7843,6 +7843,9 @@ impl Severity {
     }
 }
 
+/// What a click on an Alert's close button runs ([`severity_alert`]).
+pub(crate) type OnClose = std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
 /// An `Alert` of `severity` reading `message`, titled with the severity's
 /// name, with upstream's close button running `on_close` where given.
 pub(crate) fn severity_alert(
@@ -7851,7 +7854,7 @@ pub(crate) fn severity_alert(
     id: &'static str,
     severity: Severity,
     message: &'static str,
-    on_close: Option<std::rc::Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>>,
+    on_close: Option<OnClose>,
 ) -> Stateful<Div> {
     let alert = match severity {
         Severity::Info => Alert::info(id, message),

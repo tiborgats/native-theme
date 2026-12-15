@@ -220,7 +220,7 @@ impl Showcase {
             this.live_count = this.live_count.saturating_add(1);
             cx.notify();
         });
-        let on_close: std::rc::Rc<dyn Fn(&gpui::ClickEvent, &mut Window, &mut App)> =
+        let on_close: demo::OnClose =
             std::rc::Rc::new(cx.listener(|this, _: &gpui::ClickEvent, _w, cx| {
                 this.success_alert_closed = true;
                 cx.notify();
