@@ -117,7 +117,7 @@ line in this file at `04b7a6339`, the commit that added `todo_v0.8.3_kde-spec.md
 |---|---|---|---|---|---|---|---|---|---|
 | L117 | iced README, Limits | iced has no popover and no status bar | E | The connector has style functions for the dialog and the tool bar an application builds, and none for these two, so their stated look reaches nobody | iced | S | NEW | contract/homes.rs (`popover.*`, `status_bar.*`: no row reads them) | 0.8.3 |
 | L118 | iced README, Limits | No entrance animation of a dialog | E | As in egui | iced | M | NEW | snapshots dialog.entrance. Way round: a wrapper of our own that fades and scales its content | 0.8.3 |
-| L119 | iced README, Limits | No colour of the window's title bar, only light or dark | U | The window system: winit hands iced a flag, and the system draws the bar | iced | - | - | iced_core 0.14.0 window/settings.rs, per contract/homes.rs | 0.8.3 |
+| L119 | iced README, Limits | No colour of the window's title bar, only light or dark | U | The window system: winit hands iced a flag, and the system draws the bar | iced | - | - | iced_core 0.14.0 window/settings.rs, per contract/homes.rs; design run 6 (kwin v6.8.4 `src/x11window.cpp`, `src/xdgshellwindow.cpp`): KWin 6.8.4 takes a window's scheme as a colour scheme file, by the X11 property `_KDE_NET_WM_COLOR_SCHEME` or the Wayland object `org_kde_kwin_server_decoration_palette`; the second needs `unsafe` | 0.8.3 |
 | L120 | iced README, Limits | One colour and width per border; any other per-side stroke is `Unmapped` | E | As in gpui: Windows' darker edge is missing, a line on one side is not drawn | iced | M | NEW | README. Way round: lines of our own over the widget | 0.8.3+0.8.4 |
 | L121 | iced README, Limits | Continuous corners are drawn as circles | E | As in gpui | iced | L | NEW | iced's canvas can draw the curve (not tried) | 0.8.4 |
 | L122 | iced README, Limits | A gradient falls back or is `Unmapped` | E | As in gpui | iced | M | NEW | iced's `Background` has a linear gradient, which the connector does not use (iced_core 0.14.0 background.rs) | 0.8.4 |
@@ -253,17 +253,28 @@ Not read from a comment: the limit that the decision on widget heights of 2026-1
 |---|---|---|---|---|---|---|---|---|
 | presets/kde.rs, `button`, `even_up` | A push button's label of several lines at a font whose text line is odd | E | The label states one line rounded up to even, so n lines take n times the even line, where Qt rounds the n lines' sum up to even once: two lines at Noto Sans 9 pt (line 17) 36 where Qt's text is 34, the button 52 where Qt's is 50; at 11 pt 60 where 58, at 13.5 pt 68 where 66; at an even line nothing differs | native-theme, connectors | M | NEW | K180: two-line `QPushButton` 50, 52, 56, 58, 60, 66, 68 at 9 to 14 pt, Hack 10 pt 48; `fm.size` of two and three lines (measured, `kde-measure/design-run-5/`) | 0.8.3 |
 
+## The KDE specification's motion, calendar and centred text (design run 6, 2026-12-15)
+
+Not read from a comment: the limits that design run 6 leaves (kde-more.md K186 to K191).
+
+| file, heading | limit | class | what is wrong | crate | size | already in | checked how | release |
+|---|---|---|---|---|---|---|---|---|
+| widgets/calendar.rs; the connectors' month view | The year selector's frame is not measured | M | KDE opens the year field in `KPopupFrame` (`QFrame::Box \| Raised`); the connectors draw it in `menu.panel`'s frame | connectors | S | NEW | K187: kpopupframe.cpp read, the frame not measured | 0.8.3 |
+| widgets/dialog.rs, `entrance`; the connectors' dialogs | `ScaleFade`'s start scale is not stated | E | A dialog whose entrance is `ScaleFade` with a stated transition is drawn as `Fade`, nothing scaled (no 0.8.3 preset states it); the field (`entrance_scale`) belongs to 0.8.4's specification, with a value | native-theme, connectors | M | NEW | design run 6, R7: the model states no scale to start from | 0.8.4 |
+| style.rs, `TextStyle::centre_baseline`; widgets/calendar.rs | The baseline rule and the calendar are measured at scale 1 and left to right only | M | K188's formula and K187's sizes and places are not measured at other scales nor right to left (the sources: the same formula in device pixels; `paintEvent` lays the columns from the right; all sizes logical) | native-theme, connectors | S | NEW | K187, K188: `kde-measure/design-run-6/` holds scale 1 only, left to right | 0.8.3 |
+| the connectors' state changes (`checkbox.indicator`, `radio.indicator`) | Breeze's per-flag precedence of two fades is not drawn | E | Breeze keeps one opacity per flag and shows one by precedence (`breezewidgetstateengine.h` `frameAnimationMode`, `buttonAnimationMode`); the model has one transition per part and state, so the look differs from Breeze's while two flags change within the same 100 ms | native-theme, connectors | L | NEW | design run 6, R1; K186 | 0.8.3 |
+
 ## Counts
 
 | class | rows | NEW | NEW, S | NEW, M | NEW, L |
 |---|---|---|---|---|---|
-| E | 125 | 75 | 31 | 34 | 10 |
-| M | 25 | 19 | 15 | 3 | 1 |
+| E | 127 | 77 | 31 | 35 | 11 |
+| M | 27 | 21 | 17 | 3 | 1 |
 | V | 5 | 0 | 0 | 0 | 0 |
 | U | 1 | 0 | 0 | 0 | 0 |
 | D | 9 | 0 | 0 | 0 | 0 |
 | F | 22 | 0 | 0 | 0 | 0 |
-| all | 187 | 94 | 46 | 37 | 11 |
+| all | 191 | 98 | 48 | 38 | 12 |
 
 Several NEW rows need one piece of work: a Button of our own for gpui (four rows) and for egui (four), a menu item (three)
 and a table header and row (three) for egui, a text field for iced (three), and the border of one side in each connector
