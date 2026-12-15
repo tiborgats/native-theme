@@ -332,7 +332,8 @@ impl Look {
     ///   label colour so stated in a form egui cannot draw keeps the one stated at rest while on,
     ///   as egui's selected button keeps its fill and label in every state; an outline so stated
     ///   is the scope's own. A tool button that is on whose label colour the toolbar so states
-    ///   in neither is lettered in `button.label(CHECKED).color` where a rule for `CHECKED`
+    ///   in neither is lettered, disabled, in the toolbar's disabled label where a rule for
+    ///   `DISABLED` states it, else in `button.label(CHECKED).color` where a rule for `CHECKED`
     ///   states it, the checked button text the table of homes keeps for both
     ///   (`button.checked_text_color`).
     ///
@@ -396,12 +397,23 @@ impl Look {
         .flatten()
         .or(rest_label)
         .or_else(|| {
+            if kind != ButtonKind::Tool || !on {
+                return None;
+            }
             // a tool button that is on, whose checked label the toolbar states for no state:
-            // the checked button text a rule for `CHECKED` states, the table of homes' one
-            // home of both (`button.checked_text_color`)
-            (kind == ButtonKind::Tool && on)
-                .then(|| reads::state_text_color_of(&r.button.label(held)))
-                .flatten()
+            // disabled, the toolbar's disabled label where a rule for `DISABLED` states one (the
+            // tool bar's disabled text, which the checked button text would hide); else the
+            // checked button text a rule for `CHECKED` states, the table of homes' one home of
+            // both (`button.checked_text_color`)
+            let off = r.toolbar.button_label(
+                StyleQuery::new(state.difference(WidgetState::CHECKED))
+                    .asking(WidgetState::DISABLED),
+            );
+            if state.contains(WidgetState::DISABLED) && off.from_state.contains(TextStated::COLOR) {
+                reads::text_color_of(&off)
+            } else {
+                reads::state_text_color_of(&r.button.label(held))
+            }
         });
         let (stroke_color, stroke_width) =
             if ruled(rest_pen, body.from_state.contains(PartStated::STROKE)) {

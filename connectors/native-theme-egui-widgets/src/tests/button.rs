@@ -59,15 +59,8 @@ fn painted(out: &egui::FullOutput, rect: egui::Rect, text: &str) -> Painted {
     (frame, label)
 }
 
-/// The theme's answer for a push button (`button.body` and `.label`) or a tool button
-/// (`toolbar.button` and `.button_label`) at `state`, `CHECKED` in it where the button is on:
-/// the fill, the outline's colour and width, and the label's colour, each where the theme states
-/// it for that state (spec §10, rules 0 and 0a), `None` where it does not, and the scope's own
-/// look of the state is drawn there. Off at rest, the resting values by every rule; off in
-/// another state, those a rule for the state states (spec §2, `from_state`); on, those a rule
-/// for `CHECKED` states at rest and, in another state, the state's answer where the theme states
-/// the value for `CHECKED` by either of spec §2's two queries, a fill or a label colour stated
-/// in no form egui can draw keeping the resting one.
+/// What a button draws in at one state: the fill, the outline's colour and width, and the
+/// label's colour, each `None` where the scope's own look of the state is drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Answer {
     fill: Option<egui::Color32>,
@@ -75,67 +68,65 @@ struct Answer {
     label: Option<egui::Color32>,
 }
 
+/// Where a value of [`Answer`] comes from: the scope's own look, the theme's value of the
+/// button's own part at the very state, or (a tool button's label) the checked button text,
+/// `button.label(CHECKED).color`.
+#[derive(Clone, Copy, Debug)]
+enum Source {
+    Scope,
+    Own,
+    CheckedText,
+}
+
+/// kde-breeze light's answer for a push button (`button.body` and `.label`) or a tool button
+/// (`toolbar.button` and `.button_label`) at `state`, `CHECKED` in it where the button is on,
+/// written out from the preset's rules (`presets/kde.rs`, `button` and `toolbar`) by spec §10,
+/// rules 0 and 0a, and §2, not computed: which of fill, outline and label the theme states for
+/// the state, read at the state's own query, else the scope's own. The push button's rules:
+/// HOVER, CHECKED, PRESSED and DISABLED state a fill, HOVER, PRESSED, FOCUS_VISIBLE and
+/// DISABLED an outline, every state but FOCUS_VISIBLE a label colour. The tool button's: HOVER,
+/// PRESSED and CHECKED a fill and an outline, HOVER and PRESSED with CHECKED an outline; its
+/// label HOVER, PRESSED and DISABLED, none CHECKED, so on it is lettered in the checked button
+/// text, disabled in the toolbar's disabled label.
 fn answer(r: &Resolved, tool: bool, state: S) -> Answer {
-    use native_theme_egui::native_theme::{PartStated, StyleQuery, TextStated};
+    use Source::{CheckedText, Own, Scope};
+    use native_theme_egui::native_theme::StyleQuery;
     use native_theme_egui::{
         fill_of, state_text_color_of, stroke_color_of, stroke_width_of, text_color_of,
     };
-    let parts = |state: S, asked: S| {
-        if tool {
-            let q = StyleQuery::new(state).asking(asked);
-            (r.toolbar.button(q), r.toolbar.button_label(q))
-        } else {
-            let q = ButtonQuery::new(state).asking(asked);
-            (r.button.body(q), r.button.label(q))
-        }
-    };
-    let fill = |body| fill_of(body, "the button's fill").ok().flatten();
-    let pen = |body| stroke_color_of(body).zip(stroke_width_of(body));
     let on = state.contains(S::CHECKED);
-    let held = state & S::CHECKED;
-    if state == S::NONE {
-        let (body, label) = parts(state, S::NONE);
-        return Answer {
-            fill: fill(&body),
-            pen: pen(&body),
-            label: text_color_of(&label),
-        };
-    }
-    let (rest_body, rest_label) = parts(held, S::NONE);
-    let (body, label) = parts(state, held);
-    let rest_fill = rest_body
-        .from_state
-        .contains(PartStated::FILL)
-        .then(|| fill(&rest_body))
-        .flatten()
-        .filter(|_| on);
-    let rest_text = rest_label
-        .from_state
-        .contains(TextStated::COLOR)
-        .then(|| text_color_of(&rest_label))
-        .flatten()
-        .filter(|_| on);
-    let rest_pen = on
-        && rest_body.from_state.contains(PartStated::STROKE)
-        && stroke_width_of(&rest_body).is_some();
-    let checked_text = || {
-        (tool && on)
-            .then(|| state_text_color_of(&r.button.label(ButtonQuery::new(held))))
-            .flatten()
+    let rest = state.difference(S::CHECKED);
+    let focus = rest == S::FOCUS_VISIBLE;
+    let (fill, pen, label) = match (tool, on) {
+        (false, false) if focus => (Scope, Own, Scope),
+        (false, false) => (Own, Own, Own),
+        (false, true) => (Own, Scope, Own),
+        (true, false) if rest == S::NONE || focus => (Scope, Scope, Scope),
+        (true, false) if rest == S::DISABLED => (Scope, Scope, Own),
+        (true, false) => (Own, Own, Own),
+        (true, true) if rest == S::DISABLED => (Own, Own, Own),
+        (true, true) => (Own, Own, CheckedText),
     };
+    let (body, text) = if tool {
+        let q = StyleQuery::new(state);
+        (r.toolbar.button(q), r.toolbar.button_label(q))
+    } else {
+        let q = ButtonQuery::new(state);
+        (r.button.body(q), r.button.label(q))
+    };
+    let checked_text = state_text_color_of(&r.button.label(ButtonQuery::new(S::CHECKED)));
     Answer {
-        fill: (rest_fill.is_some() || body.from_state.contains(PartStated::FILL))
-            .then(|| fill(&body))
-            .flatten()
-            .or(rest_fill),
-        pen: (rest_pen || body.from_state.contains(PartStated::STROKE))
-            .then(|| pen(&body))
+        fill: matches!(fill, Own)
+            .then(|| fill_of(&body, "the button's fill").ok().flatten())
             .flatten(),
-        label: (rest_text.is_some() || label.from_state.contains(TextStated::COLOR))
-            .then(|| text_color_of(&label))
-            .flatten()
-            .or(rest_text)
-            .or_else(checked_text),
+        pen: matches!(pen, Own)
+            .then(|| stroke_color_of(&body).zip(stroke_width_of(&body)))
+            .flatten(),
+        label: match label {
+            Scope => None,
+            Own => text_color_of(&text),
+            CheckedText => checked_text,
+        },
     }
 }
 
@@ -201,6 +192,11 @@ fn a_button_that_is_on_takes_each_states_look() -> TestResult {
         answer(&r, false, S::NONE),
         answer(&r, false, S::CHECKED),
         "the test proves nothing"
+    );
+    assert_ne!(
+        answer(&r, true, S::DISABLED | S::CHECKED).label,
+        answer(&r, true, S::CHECKED).label,
+        "a disabled tool button that is on is lettered as one that is enabled"
     );
     let drives = [
         (Drive::Rest, S::NONE, true),
@@ -279,14 +275,17 @@ fn a_button_that_is_on_takes_each_states_look() -> TestResult {
 #[test]
 fn a_button_focused_by_the_program_takes_the_focused_look() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
+    use native_theme_egui::native_theme::PartStated;
     let r = light(&theme);
-    let (focused, visible) = (
-        answer(&r, false, S::FOCUSED),
-        answer(&r, false, S::FOCUS_VISIBLE),
-    );
-    assert_eq!(focused.pen, None, "kde-breeze states a FOCUSED outline");
+    let ruled = |state| {
+        r.button
+            .body(ButtonQuery::new(state))
+            .from_state
+            .contains(PartStated::STROKE)
+    };
+    assert!(!ruled(S::FOCUSED), "kde-breeze states a FOCUSED outline");
     assert!(
-        visible.pen.is_some(),
+        ruled(S::FOCUS_VISIBLE),
         "kde-breeze pens no focus that followed a key"
     );
     let ctx = installed(&theme);
@@ -446,30 +445,39 @@ fn a_checked_look_takes_a_rule_for_its_state_with_checked() -> TestResult {
 }
 
 /// A tool button that is on whose label colour the toolbar states for `CHECKED` by neither of
-/// spec §2's two queries is lettered in the checked button text, `button.label(CHECKED).color`,
-/// where a rule for `CHECKED` states it, in every state ([`Look::of`]); where the toolbar states
-/// its own, that one. On every preset, with a rule for `CHECKED` stating the button's checked
-/// label patched in.
+/// spec §2's two queries is lettered, disabled, in the toolbar's disabled label where a rule for
+/// `DISABLED` states one (the tool bar's disabled text), else in the checked button text,
+/// `button.label(CHECKED).color`, where a rule for `CHECKED` states it ([`Look::of`]); a rule
+/// for `HOVER` or `PRESSED` alone does not change it; where the toolbar states its own, that one. On every preset, with a rule for `CHECKED` stating the
+/// button's checked label patched in, and one for `DISABLED` stating the toolbar's.
 #[test]
 fn a_tool_button_that_is_on_falls_back_to_the_checked_button_text() -> TestResult {
-    use native_theme_egui::native_theme::ThemePatch;
+    use native_theme_egui::native_theme::{StyleQuery, TextStated, ThemePatch};
     let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
     let grey = egui::Color32::from_rgb(0x10, 0x10, 0x10);
+    let dim = egui::Color32::from_rgb(0x20, 0x20, 0x20);
     let button = "[[widgets.button.rules]]\nstates = [\"checked\"]\nlabel.color = \"#ff00ff\"\n";
     let toolbar =
         "[[widgets.toolbar.rules]]\nstates = [\"checked\"]\nbutton_label.color = \"#101010\"\n";
     let stateless = "[[widgets.toolbar.rules]]\nstates = []\nbutton_label.color = \"#101010\"\n";
+    let disabled =
+        "[[widgets.toolbar.rules]]\nstates = [\"disabled\"]\nbutton_label.color = \"#202020\"\n";
     let mut misses = Vec::new();
     for (patch, want, what) in [
         (
             format!("{stateless}{button}"),
-            magenta,
+            Some(magenta),
             "the toolbar states none",
         ),
         (
             format!("{button}{toolbar}"),
-            grey,
+            Some(grey),
             "the toolbar states its own",
+        ),
+        (
+            format!("{stateless}{button}{disabled}"),
+            None,
+            "the toolbar states its disabled label",
         ),
     ] {
         let patch = ThemePatch::from_toml(&patch)?;
@@ -477,10 +485,33 @@ fn a_tool_button_that_is_on_falls_back_to_the_checked_button_text() -> TestResul
             let r = NtTheme::preset(preset)
                 .with_patch(patch.clone())
                 .resolve(&ThemeContext::light());
-            for state in [S::NONE, S::HOVER, S::HOVER | S::PRESSED, S::FOCUS_VISIBLE] {
+            for state in [
+                S::NONE,
+                S::HOVER,
+                S::HOVER | S::PRESSED,
+                S::FOCUS_VISIBLE,
+                S::DISABLED,
+            ] {
+                let label = r.toolbar.button_label(StyleQuery::new(state));
+                let want = match want {
+                    // a rule for `DISABLED` states the toolbar's disabled label (kde-breeze's)
+                    Some(fallback)
+                        if fallback == magenta
+                            && state == S::DISABLED
+                            && label.from_state.contains(TextStated::COLOR) =>
+                    {
+                        native_theme_egui::text_color_of(&label)
+                    }
+                    Some(want) => Some(want),
+                    None if state == S::DISABLED => Some(dim),
+                    None => continue,
+                };
                 let look = Look::of(&r, ButtonKind::Tool, S::CHECKED | state, &mut Vec::new());
-                if look.label != Some(want) {
-                    misses.push(format!("{what}, {preset:?}, {state:?}: {:?}", look.label));
+                if look.label != want {
+                    misses.push(format!(
+                        "{what}, {preset:?}, {state:?}: {:?}, want {want:?}",
+                        look.label
+                    ));
                 }
             }
             let off = Look::of(&r, ButtonKind::Tool, S::HOVER, &mut Vec::new());
