@@ -1504,6 +1504,7 @@ mod tests {
             pub(super) fn variant_name(icon: &IconName) -> &'static str {
                 match icon {
                     $(IconName::$variant => stringify!($variant),)*
+                    _ => "a variant this list lacks",
                 }
             }
         };
