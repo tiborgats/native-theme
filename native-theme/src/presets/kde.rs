@@ -7972,8 +7972,9 @@ fn sidebar(
             // item view draws no ring, and KDE's side panels are item views (kde.md U21)
             PartProp::Focus(None),
         ])
-        // the line in the colour of `list.container`'s, `[Colors:Window]`'s border (kde.md D12,
-        // U27; breezehelper.cpp `frameOutlineColor` at breeze v6.8.4)
+        // `sidebar.border.color`: kde-more.md K167 (measured 2026-12-15): the frame's colour,
+        // `list.container`'s line, the window's border colour (kde.md D12, U27; breezehelper.cpp
+        // `frameOutlineColor` at breeze v6.8.4)
         .base(roles.window.border.map(inner_edge))
         .build();
     // Pressed, the hovered item's fill: KDE's side panels are item views (KIO's Places view draws
