@@ -228,7 +228,7 @@ draws none, and its README names the parts an application reads for its own.
 
 | new widget of `ResolvedTheme` | parts | KDE |
 |---|---|---|
-| `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`), `title_padding: Option<Edges>` | K112 to K114 |
+| `group_box` | `container`, `title` (text), `title_align: Option<TitleAlign>` (`Start`, `Center`, `End`), `title_padding: Option<Edges>`. `container.padding` is the content's distance from the line. With a title, the title stands `title_padding.top` below the line's inner edge and, by `title_align`, `title_padding.left` or `.right` from its sides (`Center`: centred between the two), and the content starts `title_padding.bottom` below the title, in place of `container.padding.top`; without a title `container.padding` applies on all four sides. It is the dialog's rule (`header_padding`: where both are stated, `panel.padding` is the content's alone) | K112 to K114: `title_padding` top 5, sides 1, bottom 10; `container.padding` 7 |
 | `message` | `container`, `label`, `icon`, each asked with a `StatusKind`, a new enum (`Error`, `Warning`, `Success`, `Information`) | K117, K118: the status colour as line, its 20 % tint as fill, normal text |
 | `tag` | `container`, `label`, with states | K122 |
 | `badge` | `container`, `label`, with a `StatusKind` | K123 |
@@ -270,7 +270,10 @@ the segments' own lines, the chosen segment pale grey in a blue line with normal
 part of KDE draws from it any more; gpui's scrim does today and changes to `colors.scrim` with it (its G12). The status colours (backlog 1005): `fill` and `standalone` are the scheme's status colour, `foreground` is unstated
 (§2.1), and what the connectors draw as a message, a tag or a badge reads §2.7's parts instead of putting text
 on the fill. `slider.tick` is K129 and K130: the state `CHECKED` is a passed
-mark, and the 2 px to the groove are the part's margin; a checked box under the pointer K111, the menu separator's margins K86
+mark, and the room to the groove is the part's margin, written for marks below a horizontal groove (right of a vertical
+one), the side facing the groove first: `margin.top` 1 and `margin.bottom` 0 (vertical: `margin.left` 1, `margin.right`
+0), the one free row Breeze leaves (its 2 px count from the groove's last row; measured). A connector mirrors the margin
+for marks on the other side. `tick_length` is the painted length, 9 (measured); a checked box under the pointer K111, the menu separator's margins K86
 and K87. `colors.find_highlight` is K71, `colors.scrim` K63, the caret's width K73.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's

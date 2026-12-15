@@ -278,7 +278,7 @@ asks for a frame. The rest of the function stays. *Tests:* the text's and the ar
   `#[non_exhaustive] pub enum TickSide { Above, Below, Both }`: for an upright slider left, right and both. Which side is the
   application's choice, as in Qt; without the call there is no mark.
 - A mark is `slider.tick_length` long, in `slider.tick`'s fill, as wide as `slider.tick`'s least width, else one point. It stands
-  at the handle's centre for its value, as far from the rail as `slider.tick`'s margin says (K130: 2 px), else at the rail's edge. A
+  at the handle's centre for its value, as far from the rail as `slider.tick`'s margin says (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), else at the rail's edge. A
   passed mark, up to and with the value, asks `slider.tick` with `CHECKED` (K129: the accent; the others a separator's grey, all of them
   when disabled); in a range slider the passed ones are those from the low to the high value.
 
@@ -414,9 +414,12 @@ pub fn shadow_shape(rect: egui::Rect, corners: [f32; 4], layers: &[ShadowLayer],
 `inset` picks the inner layers, which are painted over the fill, or the outer ones, painted under it.
 
 - **An outset layer is a mesh of our own** (`Shape::Mesh`, coloured vertices). Its inner ring of vertices is the part's outline,
-  the next rings lie outside it, out to three sigma. So nothing is painted inside the part. Each vertex has the colour the
-  Gaussian's formula gives at its place: along one axis in closed form, across the rounded corners summed. The rings stand closer
-  than 0.18 sigma, which keeps the straight line between two vertices within a quarter of 1/255. A negative spread (K3: -2, K6:
+  the next rings lie outside it, out to three sigma beyond the shadow's own box (the part moved by the offset and grown by the
+  spread), not beyond the part. So nothing is painted inside the part. Each vertex has the colour the
+  Gaussian's formula gives at its place: along one axis in closed form, across the rounded corners summed. The rings stand
+  0.09 sigma apart: T2 measured 0.18 sigma at up to 1.12/255 (the mesh alone 0.26 to 0.39 steps off, the vertices' and the
+  pixel's 8 bits adding the rest) and 0.09 sigma at most 0.97/255 (O2). Along the straight sides the vertices may stand
+  farther apart than the rings, as the colour does not change along them. A negative spread (K3: -2, K6:
   -3) and a fractional offset (K8: 0.71) need nothing more, as only the formula changes.
 - **A layer without blur** is the band between the part's outline and the moved, grown box, with epaint's 1 px soft edge.
 - **An inner layer** is the same mesh, inwards. Meshes are kept by size, corners and layers, so a still window computes none.
@@ -704,7 +707,9 @@ width at 1 and 2 pixels per point; still under reduced motion; a known value jum
 - **Group box** (K112 to K114). egui's is `Ui::group`: a line and a margin of 6, no fill and no title, and it takes no frame. *Built:* a new
   surface `Surface::GroupBox` (`Surface` is `#[non_exhaustive]`) from `group_box.container`, for `native_frame`, and
   `pub fn group_box<R>(ui: &mut egui::Ui, title: Option<&str>, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R>` in the widgets
-  crate: that frame, with the title inside it at the top, in `group_box.title`, placed by `title_align` with `title_padding` round it. A preset that states no
+  crate: that frame, with the title inside it at the top, in `group_box.title`, placed by `title_align` at `title_padding` from the line's
+  inner edge, and the content inside `group_box.container`'s padding, its top `title_padding.bottom` below the title in place of
+  `padding.top`; without a title the padding on all four sides (shared §2.7). A preset that states no
   part of it gets `Ui::group` under a plain title.
 - **Message, tag, badge, breadcrumb** (K117 to K123, K125, K126): egui has none of them, and neither crate of ours draws one. An application
   that makes its own reads `message`, `tag`, `badge` and `breadcrumb` from the theme, with the public readers `fill_of`,
