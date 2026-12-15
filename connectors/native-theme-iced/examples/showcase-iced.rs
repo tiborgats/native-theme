@@ -7871,6 +7871,123 @@ fn focus_ring<'a>(
     }
 }
 
+/// A single-line field on the installed 0.8.0 theme showing `value`, and
+/// `placeholder` while `value` is empty: the connector's `TextField`, which
+/// paints the theme's caret, its blink and the selected text's colour and
+/// draws its own focus ring; iced's `TextInput` in
+/// `native_theme_iced::styles::text_input` and [`focus_ring`] where the
+/// connector maps no field for the theme. Its text `input.text(NONE)`, its
+/// padding [`input_padding`], at least `input.field(NONE).min_size[1]` tall
+/// ([`control_line`]), `width` wide; disabled where `on_input` is none
+/// (iced's `TextInput::on_input`), its widget id `id` where given.
+fn themed_text_field<'a>(
+    r: &native_theme::ResolvedTheme,
+    placeholder: &'a str,
+    value: &'a str,
+    on_input: Option<fn(String) -> Message>,
+    id: Option<&'static str>,
+    secure: bool,
+    width: Length,
+) -> Element<'a, Message> {
+    let field = r.input.field(WidgetState::NONE);
+    let label = r.input.text(WidgetState::NONE);
+    let padding = input_padding(r);
+    let line = control_line(r, &label, field.min_size[1], padding);
+    match native_theme_iced::widgets::TextField::new(r, placeholder, value) {
+        Ok(ours) => {
+            let ours = ours
+                .size(label.size_px)
+                .line_height(line)
+                .themed_font(&label, |ours, font| ours.font(font))
+                .padding(padding)
+                .secure(secure)
+                .width(width);
+            let ours = match on_input {
+                Some(on_input) => ours.on_input(on_input),
+                None => ours,
+            };
+            match id {
+                Some(id) => ours.id(id).into(),
+                None => ours.into(),
+            }
+        }
+        Err(_) => {
+            let own = text_input(placeholder, value)
+                .size(label.size_px)
+                .line_height(line)
+                .themed_font(&label, |own, font| own.font(font))
+                .themed_style(native_theme_iced::styles::text_input(r), |own, style| {
+                    own.style(style)
+                })
+                .padding(padding)
+                .secure(secure)
+                .width(width);
+            let own = match on_input {
+                Some(on_input) => own.on_input(on_input),
+                None => own,
+            };
+            let own = match id {
+                Some(id) => own.id(id),
+                None => own,
+            };
+            focus_ring(r, RingPart::Input, field_radius(&field), own)
+        }
+    }
+}
+
+/// A multi-line field editing `content` on the installed 0.8.0 theme: the
+/// connector's `TextArea`, which paints the theme's caret, its blink and
+/// the selected text's colour and draws its own focus ring; iced's
+/// `TextEditor` in `native_theme_iced::styles::text_editor` and
+/// [`focus_ring`] where the connector maps no area for the theme. Its text
+/// `text_area.text(NONE)` in lines `line` tall, its padding
+/// [`text_area_padding`], `width` wide where given, else as wide as its
+/// room, and `height` tall.
+fn themed_text_area<'a>(
+    r: &native_theme::ResolvedTheme,
+    content: &'a text_editor::Content,
+    on_action: fn(text_editor::Action) -> Message,
+    line: f32,
+    width: Option<f32>,
+    height: Length,
+) -> Element<'a, Message> {
+    let label = r.text_area.text(WidgetState::NONE);
+    let padding = text_area_padding(r);
+    match native_theme_iced::widgets::TextArea::new(r, content) {
+        Ok(area) => {
+            let area = area
+                .on_action(on_action)
+                .size(label.size_px)
+                .line_height(iced::Pixels(line))
+                .themed_font(&label, |area, font| area.font(font))
+                .padding(padding)
+                .height(height);
+            match width {
+                Some(width) => area.width(width).into(),
+                None => area.into(),
+            }
+        }
+        Err(_) => {
+            let area = text_editor(content)
+                .on_action(on_action)
+                .size(label.size_px)
+                .line_height(iced::Pixels(line))
+                .themed_font(&label, |area, font| area.font(font))
+                .themed_style(native_theme_iced::styles::text_editor(r), |area, style| {
+                    area.style(style)
+                })
+                .padding(padding)
+                .height(height);
+            let area = match width {
+                Some(width) => area.width(width),
+                None => area,
+            };
+            let radius = field_radius(&r.text_area.field(WidgetState::NONE));
+            focus_ring(r, RingPart::TextArea, radius, area)
+        }
+    }
+}
+
 /// The drop-down arrow's size as [`arrow_handle`] has it drawn:
 /// `combo_box.chevron(NONE).size` where the installed 0.8.0 theme states
 /// it; else iced's own, the renderer's default text size (iced_widget
@@ -9440,11 +9557,25 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             Drawing::only(TOGGLER, &["Disabled", "is_toggled: true"], &[])
         }
         _ if under("basic.text_inputs.disabled") => Drawing::only(TEXT_INPUT, &["Disabled"], &[]),
-        _ if under("basic.text_inputs.focused") => Drawing::only(TEXT_INPUT, &["Focused"], &[]),
+        // The connector's `TextField`, focused: iced's field in
+        // `styles::text_input`, and over it the theme's caret.
+        _ if under("basic.text_inputs.focused") => Drawing::only(
+            &[
+                "styles::text_input.",
+                "crate::widgets::TextField, TextArea (caret)",
+            ],
+            &["Focused"],
+            &[],
+        ),
         _ if under("basic.text_inputs") || under("basic.number_input") => {
             Drawing::enabled(TEXT_INPUT)
         }
-        _ if under("basic.text_area") => Drawing::enabled(&["styles::text_editor."]),
+        // The connector's `TextArea`: iced's editor in `styles::text_editor`,
+        // and over it the caret and the selected text in its own colours.
+        _ if under("basic.text_area") => Drawing::enabled(&[
+            "styles::text_editor.",
+            "crate::widgets::TextField, TextArea (",
+        ]),
         // The Theme row is a field in the drop-down's look, never drawn open,
         // which selects typed text in the text field's selection
         // ([`theme_picker_style`]).
@@ -16205,44 +16336,38 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         .into(),
     );
 
-    // The text fields on the installed 0.8.0 theme: their text
-    // `input.text(NONE)`, their padding [`input_padding`], at least
-    // `input.field(NONE).min_size[1]` tall ([`control_line`]).
-    let input_field = next.input.field(WidgetState::NONE);
+    // The text fields on the installed 0.8.0 theme ([`themed_text_field`]),
+    // [`BASIC_WIDTH`] wide.
     let input_label = next.input.text(WidgetState::NONE);
-    let input_size = input_label.size_px;
-    let inp_pad = input_padding(next);
-    let input_line = control_line(next, &input_label, input_field.min_size[1], inp_pad);
-    let field = |placeholder: &'a str, value: &'a str| {
-        text_input(placeholder, value)
-            .size(input_size)
-            .line_height(input_line)
-            .themed_font(&input_label, |field, font| field.font(font))
-            .themed_style(
-                native_theme_iced::styles::text_input(next),
-                |field, style| field.style(style),
-            )
-            .padding(inp_pad)
-            .width(Length::Fixed(BASIC_WIDTH))
+    let field = |placeholder: &'a str,
+                 value: &'a str,
+                 on_input: Option<fn(String) -> Message>,
+                 id: Option<&'static str>| {
+        themed_text_field(
+            next,
+            placeholder,
+            value,
+            on_input,
+            id,
+            false,
+            Length::Fixed(BASIC_WIDTH),
+        )
     };
     // The text a field shows, `shown` (its value, or its placeholder while
     // empty), as the input's text style sets it.
     let input_text = |shown: &str| {
         MeasuredText::new(
             shown.to_string(),
-            input_size,
+            input_label.size_px,
             line_box(&next.typography, &input_label),
             measured_font(&input_label),
         )
     };
-    // The focus ring's curves: the field's own corners.
-    let input_radius = field_radius(&input_field);
     // A field and its text: the text sits in the field's first layout node,
     // the line inside its padding (iced_widget 0.14.2 `src/text_input.rs`,
-    // `layout`).
-    // Each field with the theme's focus ring round it while it is focused
-    // ([`focus_ring`]).
-    let fielded = |id: &'static str, field: text_input::TextInput<'a, Message>, shown: &str| {
+    // `layout`). Each field draws the theme's focus ring round it while it
+    // is focused.
+    let fielded = |id: &'static str, field: Element<'a, Message>, shown: &str| {
         let field = tagged(id, field);
         let field = match listed_part(id, "text") {
             Some(text_id) => field.text_part(text_id, input_text(shown), |layout| {
@@ -16250,7 +16375,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             }),
             None => field,
         };
-        focus_ring(next, RingPart::Input, input_radius, field)
+        Element::from(field)
     };
     // A field with no `on_input` is a disabled one (text_input.rs:170).
     let inputs = group(
@@ -16262,7 +16387,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 Length::Shrink,
                 fielded(
                     "basic.text_inputs.placeholder",
-                    field("Placeholder", &state.basic_hint).on_input(Message::BasicHintChanged),
+                    field(
+                        "Placeholder",
+                        &state.basic_hint,
+                        Some(Message::BasicHintChanged),
+                        None,
+                    ),
                     if state.basic_hint.is_empty() {
                         "Placeholder"
                     } else {
@@ -16272,12 +16402,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             ),
             fielded(
                 "basic.text_inputs.filled",
-                field("", &state.basic_text).on_input(Message::BasicTextChanged),
+                field("", &state.basic_text, Some(Message::BasicTextChanged), None),
                 &state.basic_text,
             ),
             fielded(
                 "basic.text_inputs.disabled",
-                field("", "Disabled"),
+                field("", "Disabled", None, None),
                 "Disabled"
             ),
             // A field holding the keyboard focus from the start (`boot`
@@ -16285,9 +16415,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             // row).
             fielded(
                 "basic.text_inputs.focused",
-                field("", &state.basic_focused)
-                    .id(FOCUSED_INPUT_ID)
-                    .on_input(Message::BasicFocusedChanged),
+                field(
+                    "",
+                    &state.basic_focused,
+                    Some(Message::BasicFocusedChanged),
+                    Some(FOCUSED_INPUT_ID),
+                ),
                 &state.basic_focused,
             ),
         ]
@@ -16298,14 +16431,24 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // The number input: the field and its text only (the list's note), the
     // field iced_aw's `NumberInput` in the input's style, its text the
     // field's text node (`NumberInput::layout` lays the text input out
-    // first, iced_aw 0.14.1 `src/widget/number_input.rs:584`).
+    // first, iced_aw 0.14.1 `src/widget/number_input.rs:584`). Its text, padding
+    // and height as [`themed_text_field`] sets a field's.
+    #[cfg(feature = "iced_aw")]
+    let input_field = next.input.field(WidgetState::NONE);
+    #[cfg(feature = "iced_aw")]
+    let inp_pad = input_padding(next);
     #[cfg(feature = "iced_aw")]
     let number = tagged(
         "basic.number_input.field",
         iced_aw::NumberInput::new(&state.basic_number, .., Message::BasicNumberChanged)
             .step(1)
-            .set_size(input_size)
-            .line_height(input_line)
+            .set_size(input_label.size_px)
+            .line_height(control_line(
+                next,
+                &input_label,
+                input_field.min_size[1],
+                inp_pad,
+            ))
             .themed_font(&input_label, |field, font| field.font(font))
             .padding(inp_pad)
             .themed_style(
@@ -16324,12 +16467,12 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // NumberInput hands an operation to its field (iced_aw 0.14.1
     // `src/widget/number_input.rs:587-602`).
     #[cfg(feature = "iced_aw")]
-    let number = focus_ring(next, RingPart::Input, input_radius, number);
+    let number = focus_ring(next, RingPart::Input, field_radius(&input_field), number);
     // Without iced_aw, the value in a plain field.
     #[cfg(not(feature = "iced_aw"))]
     let number = fielded(
         "basic.number_input.field",
-        field("", &state.basic_number_text),
+        field("", &state.basic_number_text, None, None),
         &state.basic_number_text,
     );
     let number = group("basic.number_input.heading", "Number input", number);
@@ -16570,50 +16713,39 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     // padding (docs/platform-facts.md §2.29).
     // On the installed 0.8.0 theme: the lines of `text_area.text(NONE)`
     // ([`line_box`]), the padding [`text_area_padding`].
-    let area_field = next.text_area.field(WidgetState::NONE);
     let area_label = next.text_area.text(WidgetState::NONE);
     let area_size = area_label.size_px;
     let area_line = line_box(&next.typography, &area_label);
     let area_pad = text_area_padding(next);
-    // The field with the theme's focus ring round it while it is focused,
-    // its curves the field's own corners.
-    let area_radius = field_radius(&area_field);
-    let ringed = |field: Tagged<'a>| focus_ring(next, RingPart::TextArea, area_radius, field);
+    // The field draws the theme's focus ring round it while it is focused
+    // ([`themed_text_area`]).
     let text_area = group(
         "basic.text_area.heading",
         "Text area",
         probe(
             probes::BASIC_TEXT_AREA,
             Length::Shrink,
-            ringed(
-                tagged(
-                    "basic.text_area.field",
-                    text_editor(&state.basic_text_area)
-                        .on_action(Message::BasicTextAreaAction)
-                        .size(area_size)
-                        .line_height(iced::Pixels(area_line))
-                        .themed_font(&area_label, |area, font| area.font(font))
-                        .themed_style(
-                            native_theme_iced::styles::text_editor(next),
-                            |area, style| area.style(style),
-                        )
-                        .padding(area_pad)
-                        .width(BASIC_WIDE)
-                        .height(Length::Fixed(
-                            BASIC_TEXT_AREA_LINES * area_line + area_pad.y(),
-                        )),
-                )
-                // The text: the three lines inside the padding.
-                .text_part(
-                    "basic.text_area.field.text",
-                    MeasuredText::new(
-                        state.basic_text_area.text(),
-                        area_size,
-                        area_line,
-                        measured_font(&area_label),
-                    ),
-                    move |l| Some(l.bounds().shrink(area_pad)),
+            tagged(
+                "basic.text_area.field",
+                themed_text_area(
+                    next,
+                    &state.basic_text_area,
+                    Message::BasicTextAreaAction,
+                    area_line,
+                    Some(BASIC_WIDE),
+                    Length::Fixed(BASIC_TEXT_AREA_LINES * area_line + area_pad.y()),
                 ),
+            )
+            // The text: the three lines inside the padding.
+            .text_part(
+                "basic.text_area.field.text",
+                MeasuredText::new(
+                    state.basic_text_area.text(),
+                    area_size,
+                    area_line,
+                    measured_font(&area_label),
+                ),
+                move |l| Some(l.bounds().shrink(area_pad)),
             ),
         ),
     );
@@ -18921,46 +19053,33 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
         state,
     );
 
-    // The fields as the Basic page's text fields are, on the installed 0.8.0
-    // theme: their text `input.text(NONE)`, their padding
-    // [`input_padding`], at least `input.field(NONE).min_size[1]` tall
-    // ([`control_line`]), the focus ring round each following the
-    // field's corners ([`field_radius`], [`focus_ring`]); their
-    // colours and corners `native_theme_iced::styles::text_input`'s.
+    // The fields as the Basic page's text fields are
+    // ([`themed_text_field`]); their colours and corners
+    // `native_theme_iced::styles::text_input`'s.
     let input_field = next.input.field(WidgetState::NONE);
-    let input_label = next.input.text(WidgetState::NONE);
-    let inp_pad = input_padding(next);
-    let input_line = control_line(next, &input_label, input_field.min_size[1], inp_pad);
-    let input_radius = field_radius(&input_field);
     // The corners the caption names: the field's own where the theme
     // states them, iced's own field's where not.
     let radius = match native_theme_iced::radius_of(&input_field) {
         Some(radius) => format!("input.field(NONE).corners: {radius:.0}px"),
         None => format!("corners: iced's own {ICED_FIELD_RADIUS:.0}px"),
     };
-    let field = |placeholder: &'static str| {
-        text_input(placeholder, &state.text_input_value)
-            .on_input(Message::TextInputChanged)
-            .size(input_label.size_px)
-            .line_height(input_line)
-            .themed_font(&input_label, |field, font| field.font(font))
-            .themed_style(
-                native_theme_iced::styles::text_input(next),
-                |field, style| field.style(style),
-            )
-            .padding(inp_pad)
+    let themed_field = |placeholder: &'static str, secure: bool, id: Option<&'static str>| {
+        themed_text_field(
+            next,
+            placeholder,
+            &state.text_input_value,
+            Some(Message::TextInputChanged),
+            id,
+            secure,
+            Fill,
+        )
     };
 
     let single_line = hoverable(
         UnlistedKey::TextInput,
         column![
             title("TextInput (single line)"),
-            focus_ring(
-                next,
-                RingPart::Input,
-                input_radius,
-                field("Type something here...").id(TEXT_INPUT_ID)
-            ),
+            themed_field("Type something here...", false, Some(TEXT_INPUT_ID)),
             caption_text(
                 state,
                 format!("Characters: {}  |  {radius}", state.text_input_value.len()),
@@ -18975,22 +19094,16 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
         UnlistedKey::SecureTextInput,
         column![
             title("TextInput (secure / password)"),
-            focus_ring(
-                next,
-                RingPart::Input,
-                input_radius,
-                field("Password field...").secure(true)
-            ),
+            themed_field("Password field...", true, None),
         ]
         .spacing(gap.widget)
         .into(),
     );
 
-    // The editor as the Basic page's text area is: the lines of
-    // `text_area.text(NONE)` ([`line_box`]), the padding
+    // The editor as the Basic page's text area is ([`themed_text_area`]):
+    // the lines of `text_area.text(NONE)` ([`line_box`]), the padding
     // [`text_area_padding`], the focus ring following the field's
     // corners; the showcase's own 180 px tall.
-    let area_field = next.text_area.field(WidgetState::NONE);
     let area_label = next.text_area.text(WidgetState::NONE);
     let multi_line = hoverable(
         UnlistedKey::TextEditor,
@@ -18999,21 +19112,13 @@ fn view_inputs(state: &State) -> Element<'_, Message> {
             probe(
                 probes::TEXT_EDITOR,
                 Fill,
-                focus_ring(
+                themed_text_area(
                     next,
-                    RingPart::TextArea,
-                    field_radius(&area_field),
-                    text_editor(&state.text_editor_content)
-                        .on_action(Message::EditorAction)
-                        .size(area_label.size_px)
-                        .line_height(iced::Pixels(line_box(typography, &area_label)))
-                        .themed_font(&area_label, |area, font| area.font(font))
-                        .themed_style(
-                            native_theme_iced::styles::text_editor(next),
-                            |area, style| { area.style(style) }
-                        )
-                        .padding(text_area_padding(next))
-                        .height(Length::Fixed(180.0)),
+                    &state.text_editor_content,
+                    Message::EditorAction,
+                    line_box(typography, &area_label),
+                    None,
+                    Length::Fixed(180.0),
                 ),
             ),
             caption_text(
@@ -36679,8 +36784,9 @@ mod tests {
             "on the 0.8.0 model no style row draws the ring: native_theme_iced::styles::text_input \
              draws no focus ring, an inset one included, and its focused border is \
              input.field(FOCUSED).stroke.color or iced's own (next/styles.rs, \
-             `input_source`); native_theme_iced::focus_ring paints the ring over \
-             the field (native_theme_iced::part_focus's ring, focus_ring_route)",
+             `input_source`); native_theme_iced::widgets::TextField paints the ring over \
+             the field as native_theme_iced::focus_rings_with does \
+             (native_theme_iced::part_focus's ring, focus_ring_route)",
         ),
         (
             "basic.icons.edit",
@@ -42129,11 +42235,16 @@ mod tests {
     /// colours there); its radio, on the 0.8.0 model, through
     /// [`themed_radio`] (`next/mod.rs` `radio`, the 0.8.0 `styles::radio`);
     /// the showcase's tooltips, all built by [`showcase_tooltip`], with
-    /// `styles::tooltip`.
+    /// `styles::tooltip`; the text fields, through [`themed_text_field`] (the
+    /// connector's `TextField`, or iced's field), with `styles::text_input`;
+    /// the text areas, through [`themed_text_area`] (the connector's
+    /// `TextArea`, or iced's editor), with `styles::text_editor`.
     const DRAWN_THROUGH: &[(&str, &str)] = &[
         ("switch", "styles::toggler"),
         ("themed_radio", "styles::radio"),
         ("showcase_tooltip", "styles::tooltip"),
+        ("themed_text_field", "styles::text_input"),
+        ("themed_text_area", "styles::text_editor"),
     ];
 
     /// The 0.8.0 style functions that paint another's colours, each with
