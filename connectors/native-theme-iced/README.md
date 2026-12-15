@@ -256,8 +256,12 @@ let controls: Column<'_, Message> = column![
   takes the keyboard focus (Tab and a press): the arrows move it by `step`,
   Page Up and Page Down by `shift_step`, Home and End to the ends; disabled,
   it answers nothing and is no Tab stop. `ticks(values, side)` draws a mark
-  under each value, in `slider.tick(CHECKED)`'s colour up to the value;
-  where `slider.disabled_opacity` is below 1 a disabled slider fades over the
+  under each value, in `slider.tick(CHECKED)`'s colour up to the value.
+  The handle is centred in its space, `slider.thumb`'s size with its margin
+  on both sides, whose ends are the slider's (kde-breeze: 20 across, 23 with
+  marks on one side, 26 with both, the end marks 10 inside); with marks
+  above (left of) the groove alone, the groove lies 1 px nearer them and the
+  slider's edge cuts them, as Breeze draws them. Where `slider.disabled_opacity` is below 1 a disabled slider fades over the
   window's colour or `backdrop`'s.
 - `Spinner` (feature `spinner`, default) — plays the icon set's animated
   loading indicator (or a rotating arc for sets without one).

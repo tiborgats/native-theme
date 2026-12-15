@@ -26,6 +26,13 @@ use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
 /// `slider.tick`: a 1 px line (spec I5, U51).
 const MARK_LINE: f32 = 1.0;
 
+/// How far the handle's space and the groove lie toward marks that stand
+/// above (left of) the groove alone, the widget's edge cutting the marks by
+/// as much: S §3.1, which leaves this shift to the connector as no field
+/// names the marks' side; kde-more.md K130's measured row (in 23 rows the
+/// groove at 9 to 14, the marks at 0 to 7, row 22 empty).
+const ABOVE_ALONE_SHIFT: f32 = 1.0;
+
 /// Which side of the groove a [`Slider`]'s tick marks stand on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -95,6 +102,9 @@ pub(crate) struct SliderLook {
     pub(crate) disabled: PartsLook,
     /// The handle's size along the slider and across it.
     handle: [f32; 2],
+    /// The handle's space along the slider and across it: its size with
+    /// `slider.thumb`'s margin on both sides, in which it is centred.
+    space: [f32; 2],
     /// The groove's thickness across the slider.
     groove: f32,
     /// A mark's length, across the slider.
@@ -120,7 +130,8 @@ pub(crate) struct SliderLook {
 /// meeting a rounded corner drawn as none; a handle whose corners the
 /// theme leaves unstated is round, as `styles::slider` draws it) and the
 /// marks' fill, past the value and up to it (`CHECKED`); the handle's
-/// least size, iced's own handle's where unstated; the groove's least size
+/// least size, iced's own handle's where unstated, and its space, that size
+/// with `slider.thumb`'s margin on both sides; the groove's least size
 /// across the slider (its height horizontal, its width vertical), iced's
 /// own rail's where unstated; a mark `slider.tick_length` long and as thick
 /// as `slider.tick`'s least size along the slider, 1 px where unstated;
@@ -153,11 +164,19 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             iced_widget::slider::Slider::<f32, (), Theme>::DEFAULT_HEIGHT,
         ],
     };
-    let [along, across] = screen(s.thumb(q(WidgetState::NONE)).min_size);
+    let rest = s.thumb(q(WidgetState::NONE));
+    let [along, across] = screen(rest.min_size);
     let handle = [
         along.unwrap_or(iced_handle[0]),
         across.unwrap_or(iced_handle[1]),
     ];
+    let m = rest.margin;
+    let [around, beside] = if vertical {
+        [m.top + m.bottom, m.left + m.right]
+    } else {
+        [m.left + m.right, m.top + m.bottom]
+    };
+    let space = [handle[0] + around, handle[1] + beside];
     let radius = handle[0].min(handle[1]) / 2.0;
     let [_, groove] = screen(s.track(q(WidgetState::NONE)).min_size);
     let tick = s.tick(q(WidgetState::NONE));
@@ -207,6 +226,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
         states: [row(POINTER[0])?, row(POINTER[1])?, row(POINTER[2])?],
         disabled: parts(WidgetState::DISABLED)?,
         handle,
+        space,
         groove: groove.unwrap_or(iced.rail.width),
         tick_length: s.tick_length,
         tick_thickness: thickness.unwrap_or(MARK_LINE),
@@ -435,15 +455,17 @@ where
         self.looks.get(usize::from(self.vertical))
     }
 
-    /// The slider's geometry in `bounds`: across it, the handle, the
-    /// groove and, on each side that has them, the marks with their
-    /// margins.
+    /// The slider's geometry in `bounds`: across it, the handle's space,
+    /// the groove and, on each side that has them, the marks with their
+    /// margins; where marks stand above (left of) the groove alone and
+    /// reach beyond the handle's space, the groove's centre
+    /// [`ABOVE_ALONE_SHIFT`] nearer them.
     fn geometry(&self, bounds: Rectangle) -> Option<Geometry> {
         let look = self.look()?;
         let side = self.ticks.1;
         let marked = !self.ticks.0.is_empty();
-        let [_, handle] = look.handle;
-        let half = (handle / 2.0).max(look.groove / 2.0);
+        let [_, space] = look.space;
+        let half = (space / 2.0).max(look.groove / 2.0);
         let reach =
             look.groove / 2.0 + look.tick_margin[0] + look.tick_length + look.tick_margin[1];
         let extent = |shown: bool| {
@@ -454,33 +476,39 @@ where
             }
         };
         let before = extent(side.above());
+        let shift = if side == TickSide::Above {
+            ABOVE_ALONE_SHIFT.min(before - half)
+        } else {
+            0.0
+        };
         Some(Geometry {
             bounds,
             vertical: self.vertical,
-            centre: before,
+            centre: before - shift,
             across: before + extent(side.below()),
         })
     }
 
-    /// Where `value` puts the handle's centre, from the slider's start.
+    /// Where `value` puts the handle's centre, from the slider's start: the
+    /// centre of the handle's space, which ends at the slider's ends.
     fn position(&self, geometry: &Geometry, value: f64) -> Option<f32> {
-        let [handle, _] = self.look()?.handle;
+        let [space, _] = self.look()?.space;
         let (start, end) = self.ends();
-        let travel = (geometry.length() - handle).max(0.0);
+        let travel = (geometry.length() - space).max(0.0);
         let fraction = if end > start {
             ((value - start) / (end - start)).clamp(0.0, 1.0)
         } else {
             0.0
         };
-        Some(handle / 2.0 + travel * fraction as f32)
+        Some(space / 2.0 + travel * fraction as f32)
     }
 
     /// The value the pointer at `point` gives, on the step from the start.
     fn locate(&self, geometry: &Geometry, point: Point) -> Option<f64> {
-        let [handle, _] = self.look()?.handle;
+        let [space, _] = self.look()?.space;
         let (start, end) = self.ends();
-        let travel = geometry.length() - handle;
-        let at = geometry.along(point) - handle / 2.0;
+        let travel = geometry.length() - space;
+        let at = geometry.along(point) - space / 2.0;
         let fraction = if travel > 0.0 {
             f64::from((at / travel).clamp(0.0, 1.0))
         } else {
@@ -776,26 +804,33 @@ where
         let (values, side) = &self.ticks;
         let scale = crate::scale::current();
         // A mark starts on a whole pixel along the slider, so that a line
-        // as thin as one is drawn whole, on the pixel its value's position
-        // falls on.
-        let whole = |at: f32| {
+        // as thin as one is drawn whole: centred on its value's position
+        // `centre` (on the screen, from the left or the top), a line of an
+        // odd number of pixels on the pixel that starts there, as Breeze
+        // draws its 1 px marks (kde-more.md K130: at 10 for a centre 10 from
+        // the end), with no tie for rounding to break.
+        let start = |centre: f32| {
             if scale.is_finite() && scale > 0.0 {
-                (at * scale).round() / scale
+                ((centre * scale) - (look.tick_thickness * scale / 2.0).floor()).round() / scale
             } else {
-                at
+                centre - look.tick_thickness / 2.0
             }
         };
+        // A mark the slider's edge cuts is drawn as far as the edge.
         let mark = |at: f32, over: f32| {
+            let from = over.max(0.0);
+            let length = (over + look.tick_length).min(geometry.across) - from;
             let mut bounds = geometry.rect(
                 (at - look.tick_thickness / 2.0, look.tick_thickness),
-                (over, look.tick_length),
+                (from, length),
             );
+            let b = geometry.bounds;
             if geometry.vertical {
-                bounds.y = whole(bounds.y);
+                bounds.y = start(b.y + b.height - at);
             } else {
-                bounds.x = whole(bounds.x);
+                bounds.x = start(b.x + at);
             }
-            bounds
+            (length > 0.0).then_some(bounds)
         };
         let toward = look.groove / 2.0 + look.tick_margin[0];
         let sides = [
@@ -814,10 +849,10 @@ where
                 continue;
             };
             for (shown, over) in sides {
-                if shown {
+                if let Some(bounds) = mark(at, over).filter(|_| shown) {
                     renderer.fill_quad(
                         Quad {
-                            bounds: mark(at, over),
+                            bounds,
                             snap: true,
                             ..Quad::default()
                         },

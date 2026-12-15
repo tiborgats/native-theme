@@ -20414,7 +20414,9 @@ fn slider_widget_rows(
                  orientation={o}), <state> rest, hovered or pressed, each unfocused, \
                  focused or focused by key; the handle hovered while the pointer is over the \
                  handle, the other parts while it is over the slider; the handle's every \
-                 shadow layer"
+                 shadow layer; the handle centred in its space, slider.thumb(NONE).min_size \
+                 with slider.thumb(NONE).margin on both sides, the space's ends at the \
+                 slider's"
             ),
         ),
         (
@@ -20439,7 +20441,9 @@ fn slider_widget_rows(
                 "crate::widgets::Slider ({o}, marks, <state>) — slider.tick(<state>|CHECKED) \
                  up to the value, slider.tick(<state>) beyond it, slider.tick_length long, \
                  slider.tick(NONE).min_size across (1 where unstated), slider.tick(NONE).margin \
-                 from the groove, the first and the last under the handle's centre at the ends"
+                 from the groove, the first and the last under the handle's centre at the ends; \
+                 marks above (left) alone lay the groove 1 px nearer them and the slider's \
+                 edge cuts them (S §3.1)"
             ),
         ));
     }
@@ -27836,64 +27840,69 @@ mod tests {
     /// gives.
     const READ_ICON_THEME: &str = "the-read-icon-theme";
 
+    /// The icon theme a fake read states for the scheme it was not read in
+    /// (`SystemOverrides::other_scheme_icon_theme`, the other global
+    /// theme's), a name no preset gives.
+    const OTHER_ICON_THEME: &str = "the-other-scheme-icon-theme";
+
     /// Under `default`, each colour mode draws its icons from that mode's
-    /// icon theme, the desktop's read resolved in the mode's scheme: the
-    /// icon theme the system states where it was read in that scheme, the
-    /// preset's own in the other, as `kde-breeze` drops the system's icon
-    /// theme in the scheme it was not read in. Dark chosen on a light
-    /// desktop takes the preset's `breeze-dark`, not the light desktop's
-    /// icon theme.
+    /// icon theme, the desktop's read resolved in the mode's scheme: KDE has
+    /// one icon theme setting, so the icon theme the system states holds in
+    /// both schemes (backlog 1671), and in the scheme it was not read in the
+    /// other global theme's where the read names one (kde-more.md K103).
+    /// Dark chosen on a light desktop takes that one, also after a switch
+    /// to the OS theme made in Dark.
     #[test]
     fn the_os_theme_takes_each_modes_icon_theme() -> Result<(), String> {
-        fn breeze_light() -> native_theme::Result<native_theme::Theme> {
+        fn breeze_light(other: Option<&str>) -> native_theme::Result<native_theme::Theme> {
             let mut system = native_theme::SystemOverrides::default();
             system.scheme = Some(Scheme::Light);
             system.icon_theme = Some(Arc::from(READ_ICON_THEME));
+            system.other_scheme_icon_theme = other.map(Arc::from);
             os_read_of(Preset::KdeBreeze, |_| {}).map(|read| read.with_system_overrides(system))
         }
-        let dark = native_theme::Theme::preset(Preset::KdeBreeze)
-            .resolve(&ThemeContext::dark())
-            .icons
-            .theme
-            .as_deref()
-            .map(str::to_owned);
-        if dark.as_deref() != Some("breeze-dark") {
-            return Err(format!(
-                "kde-breeze names the dark icon theme {dark:?} on the 0.8.0 model, not \
-                 breeze-dark"
-            ));
+        fn one_setting() -> native_theme::Result<native_theme::Theme> {
+            breeze_light(None)
         }
-        let mut state = started_with_os("the_os_theme_takes_each_modes_icon_theme", breeze_light);
-        assert_eq!(
-            state.current_icon_theme.as_deref(),
-            Some(READ_ICON_THEME),
-            "the OS theme in its own (light) mode"
-        );
-        for (mode, wanted) in [
-            (AppColorMode::Dark, "breeze-dark"),
-            (AppColorMode::Light, READ_ICON_THEME),
+        fn with_other() -> native_theme::Result<native_theme::Theme> {
+            breeze_light(Some(OTHER_ICON_THEME))
+        }
+        for (read, dark) in [
+            (one_setting as fn() -> _, READ_ICON_THEME),
+            (with_other, OTHER_ICON_THEME),
         ] {
-            let _ = update(&mut state, Message::ColorModeSelected(mode));
+            let mut state = started_with_os("the_os_theme_takes_each_modes_icon_theme", read);
             assert_eq!(
                 state.current_icon_theme.as_deref(),
-                Some(wanted),
-                "the OS theme installed in {mode}"
+                Some(READ_ICON_THEME),
+                "the OS theme in its own (light) mode"
+            );
+            for (mode, wanted) in [
+                (AppColorMode::Dark, dark),
+                (AppColorMode::Light, READ_ICON_THEME),
+            ] {
+                let _ = update(&mut state, Message::ColorModeSelected(mode));
+                assert_eq!(
+                    state.current_icon_theme.as_deref(),
+                    Some(wanted),
+                    "the OS theme installed in {mode}"
+                );
+            }
+            let _ = update(
+                &mut state,
+                Message::ThemeSelected(ThemeChoice::Preset("material-3".to_owned())),
+            );
+            let _ = update(&mut state, Message::ColorModeSelected(AppColorMode::Dark));
+            let _ = update(
+                &mut state,
+                Message::ThemeSelected(ThemeChoice::OsTheme(String::new())),
+            );
+            assert_eq!(
+                state.current_icon_theme.as_deref(),
+                Some(dark),
+                "a switch to the OS theme in Dark"
             );
         }
-        let _ = update(
-            &mut state,
-            Message::ThemeSelected(ThemeChoice::Preset("material-3".to_owned())),
-        );
-        let _ = update(&mut state, Message::ColorModeSelected(AppColorMode::Dark));
-        let _ = update(
-            &mut state,
-            Message::ThemeSelected(ThemeChoice::OsTheme(String::new())),
-        );
-        assert_eq!(
-            state.current_icon_theme.as_deref(),
-            Some("breeze-dark"),
-            "a switch to the OS theme in Dark"
-        );
         Ok(())
     }
 
@@ -34962,8 +34971,10 @@ mod tests {
     /// ([`view_range`]): kde-breeze with, on the 0.8.0 theme only, a 13 px
     /// progress bar girth, a 30 px slider handle, a body on a 23 px line, a
     /// 19 px caption on a 29 px line, a 15 px widget gap, a 21 px section gap
-    /// and a 4 px separator lays the slider out 30 tall ([`slider_girth`],
-    /// 30 across upright too), the body texts 23 tall, the caption 29 tall, the
+    /// and a 4 px separator lays the slider out 32 tall, its handle's space
+    /// (the handle with kde-breeze's `slider.thumb` margin of 1 on each
+    /// side; iced's own slider, where drawn, [`slider_girth`]'s 30, 30
+    /// across upright too), the body texts 23 tall, the caption 29 tall, the
     /// first progress bar 13 tall between its two labels (each a widget gap
     /// from it), the slider's value a widget gap past the slider, and the
     /// first group's title 15 + 4 + 21 px under the header's description.
@@ -35002,9 +35013,9 @@ mod tests {
         let slider = probe_bounds(&mut ui, probes::SLIDER);
         let found = texts(&mut ui);
         drop(ui);
-        if !near(slider.height, 30.0) {
+        if !near(slider.height, 32.0) {
             faults.push(format!(
-                "the slider is {slider:?}, not as tall as its 30 px handle"
+                "the slider is {slider:?}, not as tall as its 30 px handle's 32 px space"
             ));
         }
         let at = |label: &str| {
@@ -36167,8 +36178,9 @@ mod tests {
     /// 13 px track for the progress bar, a 50 × 26 px track, a 20 px thumb,
     /// a 15 px label gap and a 20 px label on a 27 px line for the switch,
     /// and a 20 px body text on a 26 px line spliced in, lays them out at
-    /// those sizes: the slider as tall as its thumb, its parts the rail and
-    /// the thumb; the bar 13 tall; the switch its track, the thumb inset by
+    /// those sizes: the slider as tall as its thumb's space (the thumb with
+    /// kde-breeze's `slider.thumb` margin of 1 on each side), its parts the
+    /// rail and the thumb; the bar 13 tall; the switch its track, the thumb inset by
     /// 3, the label 15 past the switch and its own line box tall, not the
     /// body's.
     #[test]
@@ -36223,7 +36235,7 @@ mod tests {
         let gap = |b: &Rectangle| b.x - switch.x - switch.width;
         type Measure<'m> = &'m dyn Fn(&Rectangle) -> f32;
         let checks: [(&str, &str, Measure<'_>, f32); 9] = [
-            ("basic.slider.control", "height", &height, 22.0),
+            ("basic.slider.control", "height", &height, 24.0),
             ("basic.slider.control.track", "height", &height, 9.0),
             ("basic.slider.control.thumb", "width", &width, 22.0),
             ("basic.progress_bar.bar", "height", &height, 13.0),
