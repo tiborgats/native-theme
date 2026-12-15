@@ -524,6 +524,51 @@ fn a_tool_button_that_is_on_falls_back_to_the_checked_button_text() -> TestResul
     Ok(())
 }
 
+/// A rule for `DEFAULT` alone states no value for a default button's passing state: spec §2's two
+/// queries ask about the passing flags (under the pointer, pressed, focused, disabled), not the
+/// held `DEFAULT` ([`Look::of`]). On every preset, a fill patched in by a rule for `DEFAULT`
+/// alone is the default button's at rest, and no fill of a passing state where the preset
+/// states none for that state.
+#[test]
+fn a_rule_for_default_alone_states_no_passing_state() -> TestResult {
+    use native_theme_egui::native_theme::ThemePatch;
+    let magenta = egui::Color32::from_rgb(0xff, 0, 0xff);
+    let patch = ThemePatch::from_toml(
+        "[[widgets.button.rules]]\nstates = [\"default\"]\nbody.fill = \"#ff00ff\"\n",
+    )?;
+    let fill = |r: &Resolved, state| Look::of(r, ButtonKind::Default, state, &mut Vec::new()).fill;
+    let (mut cases, mut misses) = (0, Vec::new());
+    for &preset in Preset::ALL {
+        let plain = NtTheme::preset(preset).resolve(&ThemeContext::light());
+        let r = NtTheme::preset(preset)
+            .with_patch(patch.clone())
+            .resolve(&ThemeContext::light());
+        if fill(&r, S::DEFAULT) != Some(magenta) {
+            misses.push(format!("{preset:?}: at rest {:?}", fill(&r, S::DEFAULT)));
+        }
+        for state in [
+            S::HOVER,
+            S::HOVER | S::PRESSED,
+            S::FOCUS_VISIBLE,
+            S::DISABLED,
+        ] {
+            if fill(&plain, S::DEFAULT | state).is_some() {
+                continue;
+            }
+            cases += 1;
+            if let Some(drawn) = fill(&r, S::DEFAULT | state) {
+                misses.push(format!("{preset:?}, {state:?}: {drawn:?}"));
+            }
+        }
+    }
+    assert!(
+        cases > 0,
+        "every preset states every fill: the test proves nothing"
+    );
+    assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
 /// Under a preset that states no fill and no label colour for a push button that is on (no rule
 /// for `CHECKED` states either), the button that is on is egui's own selected button at rest:
 /// filled and lettered in its scope's `selection`, which the connector themes, and so it differs

@@ -362,13 +362,22 @@ impl Look {
                 body,
             };
         }
-        let (rest_body, rest_label, _) = Self::parts(r, kind, held, WidgetState::NONE);
-        let asked = if on {
-            WidgetState::CHECKED
-        } else {
-            WidgetState::NONE
-        };
+        // the button's passing flags, which a rule for `DEFAULT` alone does not state a value
+        // for (spec §2's two queries ask about these)
+        let passing = state.difference(held);
+        let (rest_body, rest_label, _) = Self::parts(r, kind, held, WidgetState::CHECKED);
+        let asked = if on { WidgetState::CHECKED } else { passing };
         let (body, label, icon) = Self::parts(r, kind, state, asked);
+        // off, a rule for the passing flags alone also states a value for them
+        let (body_ruled, label_ruled) = if on {
+            (body.from_state, label.from_state)
+        } else {
+            let (alone_body, alone_label, _) = Self::parts(r, kind, passing, WidgetState::NONE);
+            (
+                body.from_state | alone_body.from_state,
+                label.from_state | alone_label.from_state,
+            )
+        };
         // whether the theme states a property for this state: off, a rule for the state; at
         // rest while on, a rule for `CHECKED`; else stated so at rest while on, or the state's
         // own query asking `CHECKED`
@@ -382,16 +391,13 @@ impl Look {
         let (_, rest_width) = pen_of(&rest_body);
         let rest_pen =
             on && rest_body.from_state.contains(PartStated::STROKE) && rest_width.is_some();
-        let fill = ruled(
-            rest_fill.is_some(),
-            body.from_state.contains(PartStated::FILL),
-        )
-        .then(|| reads::fill(&body, fill_home, unmapped))
-        .flatten()
-        .or(rest_fill);
+        let fill = ruled(rest_fill.is_some(), body_ruled.contains(PartStated::FILL))
+            .then(|| reads::fill(&body, fill_home, unmapped))
+            .flatten()
+            .or(rest_fill);
         let label_color = ruled(
             rest_label.is_some(),
-            label.from_state.contains(TextStated::COLOR),
+            label_ruled.contains(TextStated::COLOR),
         )
         .then(|| reads::text_color_of(&label))
         .flatten()
@@ -416,14 +422,14 @@ impl Look {
             }
         });
         let (stroke_color, stroke_width) =
-            if ruled(rest_pen, body.from_state.contains(PartStated::STROKE)) {
+            if ruled(rest_pen, body_ruled.contains(PartStated::STROKE)) {
                 pen_of(&body)
             } else {
                 (None, None)
             };
         let corners = ruled(
             rest_body.from_state.contains(PartStated::CORNERS),
-            body.from_state.contains(PartStated::CORNERS),
+            body_ruled.contains(PartStated::CORNERS),
         )
         .then(|| reads::corners(&body, corners_home, unmapped))
         .flatten();
