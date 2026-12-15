@@ -7055,6 +7055,80 @@ fn the_basic_list_labels_are_placed_as_painted_centred_down_their_rows() {
     }
 }
 
+/// The Basic page's selected tab is rounded on its two top corners by the radius kde-breeze
+/// states for `tab.tab(SELECTED)`, in both schemes: the one filled rectangle at its place in the
+/// selected tab's fill; and its line along the top keeps to those corners: the tab's own
+/// rounded shape in the line's colour, clipped to the line's band, not a band whose own corners
+/// epaint would clamp to half its thickness, square over the tab's corners.
+#[test]
+fn the_basic_selected_tab_takes_its_stated_corners() -> Result<(), String> {
+    use native_theme::WidgetState;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let harness = open_page_under(Page::Basic, theme, "kde-breeze");
+        let r = harness
+            .state()
+            .atlas
+            .resolved(theme)
+            .cloned()
+            .ok_or("kde-breeze's 0.8.0 theme is installed")?;
+        let selected = r.tab.tab(WidgetState::SELECTED);
+        let radius = native_theme_egui::radius_of(&selected).ok_or("no stated corners")?;
+        let fill = native_theme_egui::fill_of(&selected, "tab.tab(SELECTED).fill")
+            .map_err(|e| format!("{e:?}"))?
+            .ok_or("no stated fill")?;
+        let top = native_theme_egui::convert::to_corner_radius(egui::CornerRadius::ZERO, radius);
+        let place = element_rect(&harness, "basic.tabs.one")?;
+        let found: Vec<egui::CornerRadius> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == fill && near_rect(rect.rect, place) => {
+                    Some(rect.corner_radius)
+                }
+                _ => None,
+            })
+            .collect();
+        let rounded = egui::CornerRadius {
+            sw: 0,
+            se: 0,
+            ..top
+        };
+        assert_eq!(found, [rounded], "{theme:?}");
+        let line = crate::demo::indicator_line(&r).ok_or("kde-breeze states the tab's line")?;
+        if !line.top {
+            return Err("kde-breeze's line is not on top: the test proves nothing".into());
+        }
+        let band: Vec<(egui::Rect, egui::CornerRadius, egui::Rect)> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill == line.colour && rect.rect.intersects(place) =>
+                {
+                    Some((rect.rect, rect.corner_radius, clipped.clip_rect))
+                }
+                _ => None,
+            })
+            .collect();
+        let [(rect, corners, clip)] = band.as_slice() else {
+            return Err(format!("{theme:?}: the line's shapes {band:?}"));
+        };
+        assert!(near_rect(*rect, place), "{theme:?}: {rect:?} at {place:?}");
+        assert_eq!(*corners, rounded, "{theme:?}");
+        assert!(
+            near(clip.top(), place.top()) || clip.top() < place.top(),
+            "{theme:?}: {clip:?}"
+        );
+        assert!(
+            near(clip.bottom(), place.top() + line.width),
+            "{theme:?}: {clip:?}"
+        );
+    }
+    Ok(())
+}
+
 /// M9-110: the Basic list's and table's fills keep inside their frame's rounded corners, on the
 /// 0.8.0 model; a highlight that states its corners (kde-breeze's list, issue #4's L4, and its
 /// table, square) is the row inset by its margin, rounded by them, whatever it meets. The

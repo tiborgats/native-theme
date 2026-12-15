@@ -254,24 +254,43 @@ where the theme states none). Text sizes are already scaled by
 
 A stroke on some sides only, which no one `egui::Stroke` holds, is read side
 by side with `edge_strokes_of` and drawn with `paint_edges`, a line per side
-the theme states one on, over a box the application frames itself. A side
-panel's width is the application's in egui (`Panel::default_size`); open it at
-the theme's where it states one:
+the theme states one on, over a box the application frames itself. A text
+field's line on some sides only is such a stroke: `input_frame` then gives a
+frame with no stroke, its margin holding each side's line, and the
+application paints the lines of the field's state over it. A side panel's
+width is the application's in egui (`Panel::default_size`); open it at the
+theme's where it states one:
 
 ```rust,no_run
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{ResolvedTheme, WidgetState};
+use native_theme_egui::{NativeThemeUiExt, Role, RoleVariant};
 
-fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme) {
+fn sidebar(ui: &mut egui::Ui, t: &ResolvedTheme, filter: &mut String) {
     let panel = egui::Panel::left("sidebar").resizable(true);
     let panel = match t.sidebar.width {
         Some(width) => panel.default_size(width),
         None => panel,
     };
     panel.show_inside(ui, |ui| {
-        let card = t.card.container(WidgetState::NONE);
-        let response = ui.label("A card the application frames itself");
-        native_theme_egui::paint_edges(ui.painter(), response.rect, &card);
+        let id = egui::Id::unique("filter");
+        ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+            let field = egui::TextEdit::singleline(filter).id(id);
+            let response = match native_theme_egui::input_frame(ui, id, t) {
+                Ok(frame) => ui.add(field.frame(frame)),
+                Err(_) => ui.add(field),
+            };
+            let state = if response.has_focus() {
+                WidgetState::FOCUSED
+            } else {
+                WidgetState::NONE
+            };
+            let line = t.input.field(state);
+            // a line on some sides only: input_frame strokes none of them
+            if native_theme_egui::stroke_width_of(&line).is_none() {
+                native_theme_egui::paint_edges(ui.painter(), response.rect, &line);
+            }
+        });
     });
 }
 ```
@@ -542,8 +561,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   edge that faces the content (a status bar's top, a toolbar's bottom, a side
   bar's right or left), is drawn as the panel's separator line. Any other
   per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
-  the application paints itself, and the progress bar of
-  `native-theme-egui-widgets`, draw it side by side with `paint_edges`. A
+  the application paints itself, a text field in the frame of `input_frame`,
+  and the progress bar of `native-theme-egui-widgets`, draw it side by side
+  with `paint_edges`. A
   translucent `Inside` or `Center` stroke is composited over the fill
   (`stroke_color_over` does the same for a stroke the application hands a
   widget).

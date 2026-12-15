@@ -105,26 +105,47 @@ fn input_cell_margin(button: &Padded, input: &Padded) -> egui::Margin {
 
 /// A widget's padding as the field margins read it: its four sides, top, right, bottom,
 /// left, each `None` where unstated, and its border's line width, `None` where the theme
-/// states no stroke.
+/// states no stroke or one egui cannot draw as one; and where that border is a line on some
+/// sides only ([`crate::edge_strokes_of`]), its width side by side, `None` on a side with no
+/// line.
 pub(crate) struct Padded {
     pub sides: [Option<f32>; 4],
     pub line_width: Option<f32>,
+    pub edges: Option<[Option<f32>; 4]>,
 }
 
 impl Padded {
     /// The padding measured from the outside of the border
-    /// ([`padding_with_line`]); a stroke the theme states none of adds no width.
+    /// ([`padding_with_line`]); a stroke the theme states none of adds no width, and neither
+    /// does one on some sides only, as the atlas's cells take it.
     fn outside(&self) -> [Option<f32>; 4] {
         match self.line_width {
             Some(width) => padding_with_line(self.sides, width),
             None => padding_with_line(self.sides, 0.0),
         }
     }
+
+    /// [`Self::outside`], but for a border on some sides only each side's own line, which the
+    /// frame leaves to the caller to paint inside its margin.
+    fn framed(&self) -> [Option<f32>; 4] {
+        let Some([top, right, bottom, left]) = self.edges else {
+            return self.outside();
+        };
+        let one = |side: Option<f32>, line: Option<f32>| {
+            let [side, ..] = match line {
+                Some(width) => padding_with_line([side, None, None, None], width),
+                None => padding_with_line([side, None, None, None], 0.0),
+            };
+            side
+        };
+        let [t, r, b, l] = self.sides;
+        [one(t, top), one(r, right), one(b, bottom), one(l, left)]
+    }
 }
 
 /// [`crate::input_margin`] from the button's and the single-line field's paddings.
 pub(crate) fn input_margin_from(button: &Padded, input: &Padded) -> egui::Margin {
-    to_margin(input_cell_margin(button, input), input.outside())
+    to_margin(input_cell_margin(button, input), input.framed())
 }
 
 /// [`crate::text_area_margin`] from [`crate::input_margin`] and the multi-line
@@ -135,11 +156,13 @@ pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> 
 
 /// What [`crate::input_frame`] and [`crate::text_area_frame`] read: the margin
 /// before the state's `expansion − stroke.width`, the focused stroke's colour where the theme
-/// states one, and the field's own border, where it has one.
+/// states one, the field's own border, where it has one, and whether the frame strokes no side,
+/// the field's line lying on some sides only, which the caller paints.
 pub(crate) struct FieldFrameSource {
     pub margin: egui::Margin,
     pub focus: Option<egui::Color32>,
     pub own: Option<OwnBorder>,
+    pub strokeless: bool,
 }
 
 /// A field's own border: its width in every state, its resting colour and its corner radius,
@@ -198,6 +221,11 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource) -
             }),
         ),
         None => (stroke, state.corner_radius),
+    };
+    let stroke = if src.strokeless {
+        egui::Stroke::NONE
+    } else {
+        stroke
     };
     // egui's own frame for a mutable text, built as `StyleProvider<TextEditStyle>` builds it
     // (`egui-0.37.0/src/theme/default_style.rs`)

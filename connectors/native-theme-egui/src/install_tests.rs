@@ -2381,6 +2381,7 @@ mod t18_accessors {
             &Padded {
                 sides: [Some(5.0), None, Some(5.0), Some(5.0)],
                 line_width: Some(2.0),
+                edges: None,
             },
         );
         assert_eq!(
@@ -2448,6 +2449,7 @@ mod t18_accessors {
         let button = Padded {
             sides: crate::padding_of(&body),
             line_width: crate::stroke_width_of(&body),
+            edges: None,
         };
         let sides = [Some(3.0), None, Some(f32::NAN), Some(7.0)];
         let m = input_margin_from(
@@ -2455,6 +2457,7 @@ mod t18_accessors {
             &Padded {
                 sides,
                 line_width: Some(1.5),
+                edges: None,
             },
         );
         assert_eq!((m.left, m.top), (9, 5));
@@ -5312,6 +5315,46 @@ fn a_parts_own_ring_is_shown_as_its_trigger_says() -> Result<(), Box<dyn std::er
             rings_on(&seen, field.layer_id, global.stroke).is_empty(),
             "{trigger:?}: the global ring is not drawn"
         );
+    }
+    Ok(())
+}
+
+/// The selected tab, a `Button::selected` in the `Role::Tab` scope, is drawn with the corners
+/// kde-breeze states for `tab.tab(SELECTED)`, in both schemes; the unselected one beside it
+/// too, its corners being the scope's.
+#[test]
+fn the_selected_tab_takes_its_stated_corners() -> TestResult {
+    use native_theme::WidgetState;
+    let atlas = preset_atlas(Preset::KdeBreeze)?;
+    for (theme, ctx_of) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = NtTheme::preset(Preset::KdeBreeze).resolve(&ctx_of);
+        let selected = r.tab.tab(WidgetState::SELECTED);
+        let radius = crate::radius_of(&selected).ok_or("kde-breeze states the tab's corners")?;
+        let fill = crate::fill_of(&selected, "tab.tab(SELECTED).fill")?
+            .ok_or("kde-breeze states the selected tab's fill")?;
+        let want = crate::convert::to_corner_radius(egui::CornerRadius::ZERO, radius);
+        assert_ne!(want, egui::CornerRadius::ZERO, "the test proves nothing");
+        let ctx = bare_context();
+        ctx.set_theme(theme);
+        atlas.install(&ctx);
+        let out = pass(&ctx, egui::RawInput::default(), |ui| {
+            ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+                let _ = ui.add(egui::Button::new("Tab").selected(true));
+            });
+        });
+        let drawn: Vec<&RectShape> = out
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) if rect.fill == fill => Some(rect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(drawn.len(), 1, "{theme:?}: {drawn:?}");
+        assert_eq!(drawn[0].corner_radius, want, "{theme:?}");
     }
     Ok(())
 }

@@ -284,11 +284,15 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// on it or outside it as the stroke lies; the sides the theme states none on get nothing. The
 /// top and bottom lines run the whole length of the box with their neighbours' widths beyond
 /// its corners where those lie outside, the left and right ones between them, so no two
-/// overlap. The sides are straight: a box's corner radius is not followed. For a box whose
-/// stroke egui cannot draw as one, so that egui's frame or widget is given none: a line on
-/// one side of a field, a panel or a frame the application paints itself.
+/// overlap. Each rectangle's edges are rounded to the painter's physical pixels
+/// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
+/// into its neighbour's, and two that meet share their edge. The sides are straight: a box's
+/// corner radius is not followed. For a box whose stroke egui cannot draw as one, so that
+/// egui's frame or widget is given none: a line on one side of a field, a panel or a frame the
+/// application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
     use crate::style::line::LineAlign;
+    use egui::emath::GuiRounding as _;
     let align = match &part.stroke {
         Stroke::Uniform { align, .. } => LineAlign::of(*align),
         Stroke::Complex(sides) => LineAlign::of(sides.align),
@@ -331,7 +335,9 @@ pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) 
             egui::Rect::from_x_y_ranges(rect.max.x - in_r..=rect.max.x + out_r, y0..=y1),
         ),
     ];
+    let pixels_per_point = painter.pixels_per_point();
     for (stroke, band) in sides {
+        let band = band.round_to_pixels(pixels_per_point);
         if let Some(stroke) = stroke
             && band.is_positive()
         {
@@ -1288,7 +1294,35 @@ fn padded(part: &PartStyle, width_home: &'static str) -> Mapped<crate::accessors
     Ok(crate::accessors::Padded {
         sides: padding_of(part),
         line_width: line_width(part, width_home)?,
+        edges: None,
     })
+}
+
+/// [`padded`], or for a stroke on some sides only, which no one `egui::Stroke` holds, the
+/// padding with that stroke's lines side by side ([`edge_lines`]).
+fn padded_by_side(part: &PartStyle, width_home: &'static str) -> Mapped<crate::accessors::Padded> {
+    match edge_lines(part) {
+        Some(edges) => Ok(crate::accessors::Padded {
+            sides: padding_of(part),
+            line_width: None,
+            edges: Some(edges),
+        }),
+        None => padded(part, width_home),
+    }
+}
+
+/// A part's stroke side by side, top, right, bottom, left, each side's width where it has a
+/// line, where the theme states a line on some sides that egui's one stroke cannot hold
+/// ([`stroke_width_of`] gives none) and [`edge_strokes_of`] reads one; `None` otherwise.
+fn edge_lines(part: &PartStyle) -> Option<[Option<f32>; 4]> {
+    if stroke_width_of(part).is_some() {
+        return None;
+    }
+    let sides = edge_strokes_of(part);
+    sides
+        .iter()
+        .any(Option::is_some)
+        .then(|| sides.map(|side| side.map(|s| s.width)))
 }
 
 /// A dialog's default button where the theme gives it a look of its own:
@@ -1411,7 +1445,10 @@ pub(crate) fn egui_scheme(r: &ResolvedTheme) -> egui::Theme {
 /// platform's padding lies inside the border (spec §7.2): a margin handed to
 /// `TextEdit::margin` becomes the frame's inner margin less the stroke's
 /// width (`egui-0.37.0/src/widgets/text_edit/builder.rs:693-704`), and
-/// [`input_frame`] takes the stroke out of it the same way. A side the theme
+/// [`input_frame`] takes the stroke out of it the same way; where the field's
+/// line lies on some sides only ([`edge_strokes_of`]), each stated side plus
+/// that side's own line, which [`paint_edges`] paints inside the margin of
+/// [`input_frame`]'s strokeless frame. A side the theme
 /// leaves unstated is the «input» cell's `spacing.button_padding`
 /// component, the padding egui's own `TextEdit` frame takes in that scope
 /// (`egui-0.37.0/src/theme/default_style.rs`,
@@ -1426,15 +1463,14 @@ pub(crate) fn egui_scheme(r: &ResolvedTheme) -> egui::Theme {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the button's or the field's stroke is per side and
-/// not reduced.
+/// [`Unmapped`] where the button's stroke is per side and not reduced.
 pub fn input_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
     Ok(crate::accessors::input_margin_from(
         &padded(
             &r.button.body(WidgetState::NONE),
             "button.body(NONE).stroke.width",
         )?,
-        &padded(
+        &padded_by_side(
             &r.input.field(WidgetState::NONE),
             "input.field(NONE).stroke.width",
         )?,
@@ -1526,21 +1562,35 @@ pub fn text_area_margin(r: &ResolvedTheme) -> Mapped<egui::Margin> {
 /// with a half-point stroke (spec §5.4) it is half a point less on every
 /// side, in egui's own frame and this one alike.
 ///
+/// Where `input.field(NONE)` states a line on some sides only, which no one
+/// `egui::Stroke` holds ([`edge_strokes_of`]), the frame strokes no side, as
+/// egui's would draw its one stroke on all four: its margin is
+/// [`input_margin`], each stated side's padding plus that side's own line,
+/// and the caller paints the lines of the field's state inside it with
+/// [`paint_edges`] on the field's rect.
+///
 /// # Errors
 ///
-/// [`Unmapped`] where [`input_margin`] is, or the focused stroke is per side
-/// and not reduced.
+/// [`Unmapped`] where [`input_margin`] is, or, where the resting stroke is
+/// one egui draws, the focused stroke is per side and not reduced.
 pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egui::Frame> {
+    let strokeless = edge_lines(&r.input.field(WidgetState::NONE)).is_some();
+    let focus = if strokeless {
+        None
+    } else {
+        state_line_color(
+            &r.input.field(WidgetState::FOCUSED),
+            "input.field(FOCUSED).stroke.color",
+        )?
+    };
     Ok(crate::accessors::field_frame(
         ui,
         id,
         &crate::accessors::FieldFrameSource {
             margin: input_margin(r)?,
-            focus: state_line_color(
-                &r.input.field(WidgetState::FOCUSED),
-                "input.field(FOCUSED).stroke.color",
-            )?,
+            focus,
             own: None,
+            strokeless,
         },
     ))
 }
@@ -1589,6 +1639,7 @@ pub fn text_area_frame(
                 color,
                 radius: radius_of(&field),
             }),
+            strokeless: false,
         },
     );
     Ok((frame, notes))

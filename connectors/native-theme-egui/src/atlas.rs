@@ -474,9 +474,12 @@ impl ThemeAtlas {
     /// (`epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), so text above the cap would be
     /// invisible; it asserts that a glyph fits its font atlas
     /// (`epaint-0.38.0/src/texture_atlas.rs:226-231`), a panic in release builds too, whose
-    /// width is `max_texture_side` (`epaint-0.38.0/src/text/glyph_atlas.rs:221`). So the cap is
-    /// `floor((min(max_texture_side, 1024) − 2 − (1/2 + 1/128) × u) / (pixels_per_point × e))`,
-    /// the lower of its value for the widest glyph and for the tallest: that side, less the two
+    /// width is `max_texture_side` (`epaint-0.38.0/src/text/glyph_atlas.rs:221`), and a full
+    /// atlas writes the next glyph from a third of its height down, where one taller than a
+    /// third of an atlas under 2048 px wide can reach past the image's end, a panic too. So the
+    /// cap is `floor((s − 2 − (1/2 + 1/128) × u) / (pixels_per_point × e))`, `s` 1024 where
+    /// `max_texture_side` is at least 2048 and a third of it below, the lower of its value for
+    /// the widest glyph and for the tallest: that side, less the two
     /// pixels by which epaint rounds a glyph's outline box out
     /// (`epaint-0.38.0/src/text/font_face.rs:147-149`) and the growth of a glyph `u` em long
     /// when TrueType hinting rounds its pixels per em up to an integer
@@ -521,7 +524,7 @@ impl ThemeAtlas {
     /// non-default script groups (CJK, Indic) — and any under a `FontTweak::hinting_target` the
     /// application changed, a `TextFormat::coords` variation the application sets on a run, and
     /// a face the application adds to the `Context` itself. Where `max_texture_side` is at
-    /// least 1024, a glyph one of them makes larger than 1024 px is not drawn; the program goes
+    /// least 2048, a glyph one of them makes larger than 1024 px is not drawn; the program goes
     /// on.
     #[must_use]
     pub fn text_size_cap(&self) -> Option<f32> {

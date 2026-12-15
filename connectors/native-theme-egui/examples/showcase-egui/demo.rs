@@ -2395,8 +2395,10 @@ pub(crate) fn indicator_line(r: &native_theme::ResolvedTheme) -> Option<TabLine>
 
 /// The selected tab's line, where the theme states one ([`TabLook::line`]; docs/platform-facts.md
 /// §2.11): a strip that thick across the tab's outer edge on that side, over its outline, as
-/// Breeze fills its strip from the tab's frame; on top, rounded as the tab's top corners are.
-/// egui's `Button` draws no such line, so the showcase paints it over the tab.
+/// Breeze fills its strip from the tab's frame; on top, rounded as the tab's top corners are:
+/// the tab's own rounded shape filled and clipped to the strip, since epaint clamps a
+/// rectangle's corners to half its shorter side, which would leave a thin strip square over
+/// the tab's corners. egui's `Button` draws no such line, so the showcase paints it over the tab.
 fn tab_indicator(
     ui: &egui::Ui,
     tab: egui::Rect,
@@ -2406,18 +2408,17 @@ fn tab_indicator(
     let Some(TabLine { colour, width, top }) = line else {
         return;
     };
-    let (rect, radius) = if top {
-        (
-            egui::Rect::from_min_max(tab.min, egui::pos2(tab.max.x, tab.min.y + width)),
-            top_corners,
-        )
+    if top {
+        let strip = egui::Rect::from_min_max(tab.min, egui::pos2(tab.max.x, tab.min.y + width));
+        let painter = ui.painter();
+        painter
+            .with_clip_rect(painter.clip_rect().intersect(strip))
+            .rect_filled(tab, top_corners, colour);
     } else {
-        (
-            egui::Rect::from_min_max(egui::pos2(tab.min.x, tab.max.y - width), tab.max),
-            egui::CornerRadius::ZERO,
-        )
-    };
-    ui.painter().rect_filled(rect, radius, colour);
+        let strip = egui::Rect::from_min_max(egui::pos2(tab.min.x, tab.max.y - width), tab.max);
+        ui.painter()
+            .rect_filled(strip, egui::CornerRadius::ZERO, colour);
+    }
 }
 
 /// `tab.active_outward_corner_radius` of the installed 0.8.0 theme `r`, the radius the selected

@@ -1538,7 +1538,11 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
             fill: state_fill_at(&i.field(S::DISABLED), "input.field(DISABLED).fill", notes),
             outline: None,
             align: LineAlign::Outside,
-            border: None,
+            border: state_edge(
+                &i.field(S::DISABLED),
+                "input.field(DISABLED).stroke.width",
+                notes,
+            ),
         },
         slider_track: state_fill_at(
             &r.slider.track(S::DISABLED),

@@ -120,26 +120,27 @@ fn outline_over(
 
 /// `entry`'s outline where a rule states one for the disabled state (`line`, lying at `align`):
 /// its width over the entry's ([`stroke`]) and its colour drawn over the fill the entry paints
-/// (`painted`, [`Line::over`]), each where stated.
+/// (`painted`, [`Line::over`]; over none where the entry's fills paint nothing under it), each
+/// where stated.
 fn stated_outline(
     entry: &mut WidgetVisuals,
     (line, align): (StateLine, LineAlign),
-    painted: FillField,
+    painted: Option<FillField>,
     notes: &mut Vec<Note>,
 ) {
     if let Some((width, path)) = line.width {
         entry.bg_stroke = stroke(path, entry.bg_stroke, entry.bg_stroke.color, width, notes);
     }
     if let Some(color) = line.color {
-        let fill = match painted {
+        let fill = painted.map(|painted| match painted {
             FillField::Bg => entry.bg_fill,
             FillField::Weak => entry.weak_bg_fill,
-        };
+        });
         entry.bg_stroke.color = Line {
             color: to_color32(color),
             align,
         }
-        .over(Some(fill));
+        .over(fill);
     }
 }
 
@@ -453,7 +454,7 @@ pub(crate) fn selected_disabled_cell(
         );
     }
     if let Some(border) = k.disabled_border {
-        stated_outline(&mut v.widgets.inactive, border, FillField::Bg, notes);
+        stated_outline(&mut v.widgets.inactive, border, Some(FillField::Bg), notes);
     }
     // A disabled mark the theme states is drawn in its own colour. egui 0.37.0 letters the
     // label in the mark's `fg_stroke` where `override_text_color` is unset
@@ -493,7 +494,12 @@ pub(crate) fn disabled_cell(
                 outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Weak);
             }
             if let Some(border) = d.border {
-                stated_outline(&mut v.widgets.inactive, border, FillField::Weak, notes);
+                stated_outline(
+                    &mut v.widgets.inactive,
+                    border,
+                    Some(FillField::Weak),
+                    notes,
+                );
             }
             labels(&mut v.widgets, d.text);
             if let Some(fill) = src.primary.fill {
@@ -526,7 +532,7 @@ pub(crate) fn disabled_cell(
                 outline_over(&mut v.widgets.inactive, d.outline, d.align, FillField::Bg);
             }
             if let Some(border) = d.border {
-                stated_outline(&mut v.widgets.inactive, border, FillField::Bg, notes);
+                stated_outline(&mut v.widgets.inactive, border, Some(FillField::Bg), notes);
             }
             if let Some(text) = d.text.map(to_color32) {
                 v.override_text_color = Some(text);
@@ -535,11 +541,17 @@ pub(crate) fn disabled_cell(
         }
         // A `TextEdit` fills from `Visuals::text_edit_bg_color()`
         // (`egui/src/widgets/text_edit/builder.rs:739`) and takes its text colour from
-        // `inactive` in every state (`:480-483`).
+        // `inactive` in every state (`:480-483`). A disabled field is in egui's `Inactive` state and
+        // outlines from `inactive.bg_stroke` (egui 0.38.0 `src/theme/default_style.rs`,
+        // `StyleProvider<TextEditStyle>`): the outline a rule states for the disabled state where
+        // one does, over no fill, as the resting field's cell writes its own; else the resting one.
         Role::Input => {
             let d = &src.input;
             if let Some((fill, _)) = d.fill {
                 v.text_edit_bg_color = Some(to_color32(fill));
+            }
+            if let Some(border) = d.border {
+                stated_outline(&mut v.widgets.inactive, border, None, notes);
             }
             labels(&mut v.widgets, d.text);
         }

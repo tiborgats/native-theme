@@ -3026,8 +3026,8 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
 
 /// `paint_edges` on a field (0.8.3 spec, the egui part, E8): a line on one side at a time,
 /// 1 and 2 px wide, inside the edge, centred on it or outside it, is one rectangle of the
-/// line's colour along that side, in that band, and nothing is painted on the other three;
-/// `edge_strokes_of` gives that side alone.
+/// line's colour along that side, in that band on whole pixels, and nothing is painted on the
+/// other three; `edge_strokes_of` gives that side alone.
 #[test]
 fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::error::Error>> {
     use native_theme::{InputRule, WidgetPatchMap};
@@ -3095,11 +3095,163 @@ fn paint_edges_paints_the_one_side_a_field_states() -> Result<(), Box<dyn std::e
                     .collect();
                 assert_eq!(painted.len(), 1, "{at}: {painted:?}");
                 let rect = painted.first().ok_or("nothing painted")?;
+                // on whole pixels at the context's one pixel per point
+                let band = egui::emath::GuiRounding::round_to_pixels(band, 1.0);
                 assert_eq!(rect.rect, band, "{at}");
                 assert_eq!(rect.fill, colour, "{at}");
                 assert_eq!(rect.stroke, egui::Stroke::NONE, "{at}");
             }
         }
+    }
+    Ok(())
+}
+
+/// `input_frame` on a field whose line is on one side, which no one `egui::Stroke` holds: a
+/// frame with no stroke, as egui's frame would draw the line on every side, whose margin is the
+/// field's padding on each side plus that side's line, so the caller paints the line with
+/// `paint_edges` inside it; `input_margin` the same margin. A line on one side, 1 and 2 px.
+#[test]
+fn input_frame_leaves_a_line_on_one_side_to_paint_edges() -> Result<(), Box<dyn std::error::Error>>
+{
+    use crate::{NativeThemeUiExt as _, Role, RoleVariant};
+    use native_theme::{InputRule, WidgetPatchMap};
+    for side in 0..4 {
+        for width in [1.0_f32, 2.0] {
+            let at = format!("{width} px on side {side}");
+            let patch =
+                ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+                    native_theme::InputPatch::new().rule(InputRule::new().field(
+                        PartPatch::new().stroke(one_side(side, width, StrokeAlign::Inside)),
+                    )),
+                ));
+            let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+            let atlas = atlas_of(&theme)?;
+            let r = theme.resolve(&ThemeContext::light());
+            let field = r.input.field(WidgetState::NONE);
+            let padding = super::padding_of(&field);
+            let margin = super::input_margin(&r).map_err(|e| format!("{at}: {e:?}"))?;
+            let got = [margin.top, margin.right, margin.bottom, margin.left];
+            for (i, (got, pad)) in got.into_iter().zip(padding).enumerate() {
+                let pad = pad.ok_or("kde-breeze states the field's padding")?;
+                let line = if i == side { width } else { 0.0 };
+                assert_eq!(f32::from(got), (pad + line).round(), "{at}: side {i}");
+            }
+            let ctx = egui::Context::default();
+            ctx.set_theme(egui::Theme::Light);
+            atlas.install(&ctx);
+            let id = egui::Id::unique("field");
+            let mut frame = None;
+            let _ = crate::install_tests::pass(&ctx, egui::RawInput::default(), |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    frame = Some(super::input_frame(ui, id, &r));
+                });
+            });
+            let frame = frame
+                .ok_or("no pass")?
+                .map_err(|e| format!("{at}: {e:?}"))?;
+            assert_eq!(frame.stroke, egui::Stroke::NONE, "{at}");
+            assert_eq!(
+                frame.total_margin(),
+                egui::epaint::MarginF32::from(margin),
+                "{at}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// `paint_edges` at 1.5 pixels per point, on a box off the pixel grid: each side's band lies on
+/// whole physical pixels, so no band ends a fraction of a pixel into its neighbour's or leaves
+/// a sliver beside it, and a 1 px line is still painted on every side.
+#[test]
+fn paint_edges_puts_each_band_on_whole_pixels() -> Result<(), Box<dyn std::error::Error>> {
+    use native_theme::{InputRule, WidgetPatchMap};
+    let ppp = 1.5_f32;
+    let field = egui::Rect::from_min_max(egui::pos2(10.2, 20.1), egui::pos2(110.4, 50.3));
+    let line = Stroke::uniform(1.0, LINE);
+    let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(
+        native_theme::InputPatch::new().rule(InputRule::new().field(PartPatch::new().stroke(line))),
+    ));
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let part = r.input.field(WidgetState::NONE);
+    let ctx = egui::Context::default();
+    let mut input = egui::RawInput::default();
+    if let Some(viewport) = input.viewports.get_mut(&egui::ViewportId::ROOT) {
+        viewport.native_pixels_per_point = Some(ppp);
+    }
+    let out = crate::install_tests::pass(&ctx, input, |ui| {
+        super::paint_edges(ui.painter(), field, &part);
+    });
+    let painted: Vec<egui::Rect> = out
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(rect) => Some(rect.rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(painted.len(), 4, "{painted:?}");
+    for band in painted {
+        for edge in [band.min.x, band.min.y, band.max.x, band.max.y] {
+            let px = edge * ppp;
+            assert!(
+                (px - px.round()).abs() < 1e-3,
+                "{band:?}: {edge} off the grid"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A disabled text field is outlined in the line a rule states for `input.field(DISABLED)`, not
+/// in the resting field's: the `Input` role's `Disabled` cell writes it into the entry a disabled
+/// `TextEdit` outlines from, `inactive.bg_stroke`, at the width the rule states. kde-breeze with
+/// the rule laid over it, as the preset states none yet.
+#[test]
+fn a_disabled_field_takes_the_disabled_line() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    use native_theme::{InputRule, RuleSelector, WidgetPatchMap};
+    let mut disabled = RuleSelector::default();
+    disabled.required_states = WidgetState::DISABLED;
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().input(
+            native_theme::InputPatch::new().rule(
+                InputRule::new()
+                    .selector(disabled)
+                    .field(PartPatch::new().stroke(Stroke::uniform(2.0, LINE))),
+            ),
+        ),
+    );
+    let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    let atlas = atlas_of(&theme)?;
+    for (scheme, ctx) in [
+        (egui::Theme::Light, ThemeContext::light()),
+        (egui::Theme::Dark, ThemeContext::dark()),
+    ] {
+        let r = theme.resolve(&ctx);
+        let disabled = r.input.field(WidgetState::DISABLED);
+        assert!(
+            disabled
+                .from_state
+                .contains(native_theme::PartStated::STROKE),
+            "{scheme:?}: a rule states the disabled field's line"
+        );
+        let line = super::stroke_color_of(&disabled).ok_or("no disabled line colour")?;
+        let width = super::stroke_width_of(&disabled).ok_or("no disabled line width")?;
+        let rest = super::stroke_color_of(&r.input.field(WidgetState::NONE))
+            .ok_or("no resting line colour")?;
+        assert_ne!(line, rest, "{scheme:?}: the two lines differ");
+        let mut cell = egui::Style::default();
+        atlas
+            .role_modifier(scheme, Role::Input, RoleVariant::Disabled)
+            .apply(&mut cell);
+        assert_eq!(
+            cell.visuals.widgets.inactive.bg_stroke,
+            egui::Stroke::new(width, line),
+            "{scheme:?}"
+        );
     }
     Ok(())
 }

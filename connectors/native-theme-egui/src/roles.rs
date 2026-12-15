@@ -406,7 +406,7 @@ mod tests {
 
     /// The fields of the 0.8.0 `ResolvedTheme` that are no widget: the theme's identity and
     /// context, its global tokens and the application's own tokens.
-    const GLOBAL_FIELDS: [&str; 14] = [
+    const GLOBAL_FIELDS: [&str; 15] = [
         "name",
         "preset",
         "context",
@@ -419,6 +419,7 @@ mod tests {
         "focus_ring",
         "caret",
         "elevations",
+        "marks",
         "custom_colors",
         "custom_metrics",
     ];

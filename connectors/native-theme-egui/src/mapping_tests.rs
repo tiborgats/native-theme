@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 101, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 753, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 103, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 755, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,8 +349,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 101 rows of [`MODEL_ONLY`] (Surfaces 2 SCOPED, Buttons 3 DIRECT, 53 SCOPED and 5
-/// UNMAPPABLE, Inputs 12 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED and 1
+/// the 103 rows of [`MODEL_ONLY`] (Surfaces 2 SCOPED, Buttons 3 DIRECT, 53 SCOPED and 5
+/// UNMAPPABLE, Inputs 14 SCOPED and 1 UNMAPPABLE, Indicators 3 SCOPED, Chrome 21 SCOPED and 1
 /// UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
@@ -389,7 +389,7 @@ fn verdict_totals_match_the_specification() {
         [19, 3, 43, 10],
         [8, 63, 40, 16],
         [17, 101, 38, 79],
-        [3, 58, 35, 27],
+        [3, 60, 35, 27],
         [5, 19, 15, 24],
         [0, 79, 33, 18],
     ];
@@ -1350,8 +1350,8 @@ const HOMES: &[&str] = &[
 /// colours it found once T10 dropped the resting text colours' hovered and pressed sinks, which
 /// rule 0 leaves to egui's own (the check mark's, the combo box's, the expander's, the segmented
 /// control's, the sidebar's and the tool button's hovered and pressed, the tab's pressed); and
-/// the seven it writes that no bundled preset states yet (the disabled push button's and check
-/// box's outline, the disabled tool button's capsule, the dragged splitter), so that a preset
+/// the nine it writes that no bundled preset states yet (the disabled push button's, check
+/// box's and text field's outline, the disabled tool button's capsule, the dragged splitter), so that a preset
 /// stating one is mapped; the fifteen T10c found moved once T2 dropped the resting outline
 /// widths' and fills' hovered and pressed sinks (the hovered and pressed outline widths of the
 /// push button, focus ring included, the check box, the combo box, the text field and the
@@ -1406,6 +1406,8 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.field(PRESSED).fill",
     "combo_box.field(PRESSED).stroke.color",
     "expander.header(PRESSED).fill",
+    "input.field(DISABLED).stroke.color",
+    "input.field(DISABLED).stroke.width",
     "input.field(PRESSED).stroke.color",
     "menu.item(HOVER).stroke.width",
     "menu.shortcut(NONE).color",

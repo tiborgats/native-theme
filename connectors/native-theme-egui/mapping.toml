@@ -3201,6 +3201,18 @@ leaf    = "input.disabled_background"
 verdict = "scoped"
 sinks   = [{ path = "visuals.text_edit_bg_color", scope = "input", variant = "disabled", when = "stated; else the resting field fill stays" }]
 
+["input.field(DISABLED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), over no fill, as the resting field's cell writes its own (style::variants::stated_outline); with none, the resting outline stays, and egui dims it by disabled_alpha (0.8.0 spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "input", variant = "disabled", when = "a rule states the stroke for DISABLED; else input.field(NONE).stroke.color" }]
+probe   = "#ff000080"
+
+["input.field(DISABLED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no disabled outline; the width a rule states for DISABLED (mapping::build::variant_source, state_edge) over the entry's (style::variants::stated_outline); with none, the resting width stays"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "input", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting width stays" }]
+probe   = 2.0
+
 ["input.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
 verdict   = "derived"

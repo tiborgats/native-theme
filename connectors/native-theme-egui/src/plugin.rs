@@ -277,6 +277,21 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
 /// through `vello_cpu`), adding less than one pixel on each.
 const GLYPH_BOX_ROUNDING: usize = 2;
 
+/// The narrowest font atlas in which a glyph of [`egui::epaint::text::MAX_GLYPH_SIZE`] stays
+/// inside the atlas's image once the atlas overflows. epaint's atlas is `max_texture_side` =
+/// `W` wide; its image starts 32 rows tall and doubles while a row would end at or past its
+/// last row, as long as the row ends within `max(W, H)` rows, `H` the image's height
+/// (`TextureAtlas::allocate`, `ColorImage::grow_to_min_height`,
+/// `epaint-0.38.0/src/texture_atlas.rs`, `src/image.rs`). A row that would end past that
+/// restarts at row `H / 3` without growing the image, and the glyph's `h` rows are written from
+/// there (`GlyphAtlas::allocate_bitmap`, `src/text/glyph_atlas.rs`), past the image's end where
+/// fewer are left, which `ColorImage`'s indexing asserts, a panic. A row overflows only where it
+/// starts below `W − h`, inside the image, so then `H > W − h`, a power of two. From 2048 px
+/// wide, with `h` ≤ 1024: `H > 1024`, so `H` ≥ 2048, and `H / 3 + 1024` ≤ `H`. Narrower, with
+/// `h` ≤ `W / 3`: `H > 2W/3`, and `H / 3 + W / 3` < `H / 3 + H / 2` < `H`; so `W / 3` is the
+/// side there ([`derive_text_size_cap`]).
+const FULL_GLYPH_ATLAS_WIDTH: usize = 2048;
+
 /// How many pixels per em TrueType hinting can add to the size it draws at: skrifa's
 /// interpreter rounds the pixels per em to an integer for a face whose `head` does not allow
 /// fractional sizes (`skrifa-0.44.0/src/outline/glyf/mod.rs:175-186`), through
@@ -291,10 +306,12 @@ const HINTED_PPEM_ROUNDING: f32 = 0.5 + 1.0 / 128.0;
 /// `pixels_per_point × extent.em`, floored; the lower of the widest glyph's cap and the
 /// tallest's. That side is [`egui::epaint::text::MAX_GLYPH_SIZE`], 1024 px, past which epaint
 /// skips a glyph in either direction (`GlyphAtlas::allocate_bitmap`,
-/// `epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), so a larger one is not drawn; and
-/// `max_texture_side` where that is smaller, the font atlas's width
-/// (`epaint-0.38.0/src/text/glyph_atlas.rs:221`), since epaint asserts that a glyph fits it
-/// (`TextureAtlas::allocate`, `epaint-0.38.0/src/texture_atlas.rs:226-231`). `None` where a
+/// `epaint-0.38.0/src/text/glyph_atlas.rs:392-394`), so a larger one is not drawn; and a third
+/// of `max_texture_side`, the font atlas's width (`epaint-0.38.0/src/text/glyph_atlas.rs:221`),
+/// where that is under [`FULL_GLYPH_ATLAS_WIDTH`]: epaint asserts that a glyph fits the width
+/// (`TextureAtlas::allocate`, `epaint-0.38.0/src/texture_atlas.rs:226-231`), and a full atlas
+/// writes a glyph from a third of its height down, in which a glyph taller than a third of
+/// the width can reach past the image's end ([`FULL_GLYPH_ATLAS_WIDTH`]). `None` where a
 /// cap is not a positive normal `f32`: an atlas too narrow for the slack, a `pixels_per_point`
 /// or extent that is zero, negative or not finite, or a cap below one point.
 ///
@@ -312,16 +329,19 @@ const HINTED_PPEM_ROUNDING: f32 = 0.5 + 1.0 / 128.0;
 /// backward-compatibility check (`glyf/hint/engine/outline.rs:611-663`); the autohinter's
 /// other script groups (CJK, Indic), fitted horizontally; and a face whose
 /// `FontTweak::hinting_target` the application changed. Where the side is `MAX_GLYPH_SIZE`,
-/// a `max_texture_side` of at least 1024, a glyph such hinting moves past it at a size just
+/// a `max_texture_side` of at least 2048, a glyph such hinting moves past it at a size just
 /// under the cap is one glyph epaint skips; the program goes on.
 pub(crate) fn derive_text_size_cap(
     max_texture_side: usize,
     pixels_per_point: f32,
     largest: LargestGlyph,
 ) -> Option<f32> {
-    let side = max_texture_side
-        .min(egui::epaint::text::MAX_GLYPH_SIZE)
-        .saturating_sub(GLYPH_BOX_ROUNDING);
+    let side = if max_texture_side < FULL_GLYPH_ATLAS_WIDTH {
+        max_texture_side.checked_div(3)?
+    } else {
+        max_texture_side.min(egui::epaint::text::MAX_GLYPH_SIZE)
+    };
+    let side = side.saturating_sub(GLYPH_BOX_ROUNDING);
     let side = f32::from(u16::try_from(side).ok()?); // at most 1022: exact
     let cap_of = |extent: GlyphExtent| {
         let room = side - HINTED_PPEM_ROUNDING * extent.unscaled_em;
@@ -1082,8 +1102,16 @@ mod tests {
             height: extent(0.25),
         };
         assert_eq!(derive_text_size_cap(2048, 1.0, half), Some(2042.0));
-        // An atlas narrower than 1024 px: its width, less the slack.
-        assert_eq!(derive_text_size_cap(512, 1.0, glyph(1.0, 1.0)), Some(509.0));
+        // An atlas narrower than 2048 px: a third of its width, less the slack.
+        assert_eq!(derive_text_size_cap(512, 1.0, glyph(1.0, 1.0)), Some(167.0));
+        assert_eq!(
+            derive_text_size_cap(1024, 1.0, glyph(1.0, 1.0)),
+            Some(338.0)
+        );
+        assert_eq!(
+            derive_text_size_cap(2047, 1.0, glyph(1.0, 1.0)),
+            Some(679.0)
+        );
         // Nothing to divide by, or no extent: no cap.
         assert_eq!(derive_text_size_cap(2, 1.0, glyph(1.0, 1.0)), None);
         assert_eq!(derive_text_size_cap(0, 1.0, glyph(1.0, 1.0)), None);
@@ -1098,6 +1126,34 @@ mod tests {
         assert_eq!(derive_text_size_cap(2048, 1.0, glyph(2048.0, 1.0)), None);
         assert_eq!(derive_text_size_cap(2048, 1.0, glyph(1.0, 2048.0)), None);
         assert_eq!(derive_text_size_cap(2048, 2048.0, glyph(1.0, 1.0)), None);
+    }
+
+    /// The review of E1: in epaint's own atlas 1024 px wide, two glyphs 700 px square, which
+    /// the cap of 1024 px less the slack let through, overflow it and restart a third of the
+    /// way down, where the second's rows reach past the image's end (`ColorImage`'s indexing
+    /// asserts there); glyphs as large as the side [`derive_text_size_cap`] takes there, a third
+    /// of the width, stay inside the image through every overflow, and so do glyphs of
+    /// `MAX_GLYPH_SIZE` in an atlas 2048 px wide. Each allocation's rows are compared with the
+    /// image's height; nothing is written.
+    #[test]
+    fn a_glyph_at_the_side_stays_inside_an_overflowed_atlas() {
+        use egui::epaint::{TextOptions, TextureAtlas};
+        let past = |width: usize, glyph: usize, count: usize| {
+            let mut atlas = TextureAtlas::new([width, 32], TextOptions::default());
+            (0..count).any(|_| {
+                let ((_, y), image) = atlas.allocate((glyph, glyph));
+                y + glyph > image.height()
+            })
+        };
+        assert!(
+            past(1024, 700, 2),
+            "two 700 px glyphs reach past a 1024 px atlas"
+        );
+        assert!(!past(1024, 1024 / 3, 64));
+        assert!(!past(1536, 1536 / 3, 64));
+        assert!(!past(2047, 2047 / 3, 64));
+        assert!(!past(2048, egui::epaint::text::MAX_GLYPH_SIZE, 64));
+        assert!(!past(4096, egui::epaint::text::MAX_GLYPH_SIZE, 64));
     }
 
     /// M7-04: `capped` hands the same `Arc` back when no size is above the cap, and lowers
