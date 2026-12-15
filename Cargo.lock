@@ -6101,6 +6101,7 @@ dependencies = [
  "egui_kittest",
  "epaint_default_fonts",
  "jiff 1.1.1",
+ "libm",
  "muda",
  "native-theme",
  "native-theme-egui-widgets",
