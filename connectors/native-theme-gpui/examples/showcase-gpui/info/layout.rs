@@ -580,7 +580,7 @@ fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
             ))
             .not_themeable("hover", "transparent: a Tab-variant tab paints no hover fill, and the Tab sets its hover style itself, which replaces one a caller gives (tab/tab.rs, TabVariant::hovered and RenderOnce for Tab), so tab.tab(HOVER).fill has no receiver")
             .not_themeable("edges", "the selected tab's 1px sides and the bar's 1px bottom rule in border, px literals set inside render (tab/tab.rs, TabVariant::selected; tab/tab_bar.rs, RenderOnce for TabBar), while the model's tab.tab(SELECTED).stroke states the tab's own edge")
-            .not_themeable("padding", "the tab's inner padding is a px literal per variant and Size on a child the Tab builds (tab/tab.rs, TabVariant::inner_paddings), so a caller's padding adds to it rather than replacing it, and the model's tab.tab(NONE).padding is not applied")
+            .not_themeable("padding", format!("the tab's inner padding, {} on each side at the default Size, is a rem multiple per variant and Size at the theme's font size on a child the Tab builds (tab/tab.rs, TabVariant::inner_paddings), so a caller's padding adds to it rather than replacing it, and the model's tab.tab(NONE).padding is not applied", super::rems_text(crate::demo::TAB_PADDING, t)))
             .not_themeable("focus ring", UPSTREAM_TAB_RING)
 }
 
@@ -656,15 +656,15 @@ pub fn folder_tab_row(
             t.tab_active_foreground,
             "showcase",
         ))
-        .config("corner radius", format!("{}px drawn: radius_lg, {}px{}, at the default size this bar takes, capped at a third of its {}px tab height; Theme::radius, {}px{}, at XSmall and Small, capped the same way (tab/tab.rs, FolderTabMetrics::new)", px_text(t.radius_lg.as_f32().min(FOLDER_TAB_HEIGHT.as_f32() / 3.0)), px_text(t.radius_lg.as_f32()), from("corner_radius_lg"), px_text(FOLDER_TAB_HEIGHT.as_f32()), px_text(t.radius.as_f32()), from("corner_radius")))
+        .config("corner radius", format!("{}px drawn: radius_lg, {}px{}, at the default size this bar takes, capped at a third of its {} tab height; Theme::radius, {}px{}, at XSmall and Small, capped the same way (tab/tab.rs, FolderTabMetrics::new)", px_text(t.radius_lg.min(FOLDER_TAB_HEIGHT.to_pixels(t.font_size) / 3.).as_f32()), px_text(t.radius_lg.as_f32()), from("corner_radius_lg"), super::rems_text(FOLDER_TAB_HEIGHT, t), px_text(t.radius.as_f32()), from("corner_radius")))
         .not_themeable("outward corners", "the theme's tab.active_outward_corner_radius: upstream's Folder curves at Theme::radius / radius_lg, capped at a third of the height (tab/tab.rs, FolderTabMetrics::new); widgets::TabBar draws the theme's")
         .not_themeable("one radius", "the selected tab's top corners and its curves out into the panel take the same radius, so a theme cannot give them two (tab/tab.rs, FolderTabMetrics); nor can it reach the curves alone: upstream's Folder has no seam for a theme's tab shape. Only on a tab narrower than three radii do the two differ: its top corners shrink to a third of its width, keeping a third of the top flat (tab/tab.rs, folder_tab_shape)")
         .not_themeable("hover", "an inset fill in secondary, a button token, which the connector maps from button.body(NONE).fill, so tab.tab(HOVER).fill has no receiver (tab/tab.rs, RenderOnce for Tab)")
         .not_themeable("outline", "none: the selected tab's shape is a filled path, stroked by nothing (tab/tab.rs, folder_tab_shape), so the model's tab.tab(SELECTED).stroke is not drawn")
         .not_themeable("separator", "1px wide in border, a px literal set inside render (tab/tab.rs, RenderOnce for Tab), drawn between two tabs neither of which is selected or hovered (tab/tab_bar.rs, RenderOnce for TabBar)")
-        .not_themeable("padding", "px literals per Size (tab/tab.rs, FolderTabMetrics::new): the bar's space above the tabs is 2, 4, 4 and 8px at XSmall, Small, the default size and Large, the tab's side padding 8, 8, 12 and 16px and the separator 12, 12, 16 and 16px tall, so the model's tab.tab(NONE).padding is not applied")
-        .not_themeable("gap", "4px between two tabs, holding their separator: FOLDER_TAB_GAP, a px literal (tab/tab.rs)")
-        .not_themeable("height", "32px at the default size (20, 24 and 36px at XSmall, Small and Large), its content 24px tall (16, 18 and 28px), as Segmented's: px literals per Size (tab/tab.rs, TabVariant::height and TabVariant::inner_height)")
+        .not_themeable("padding", format!("rem multiples per Size at the theme's font size (tab/tab.rs, FolderTabMetrics::new): the bar's space above the tabs is 0.125, 0.25, 0.25 and 0.5 rem at XSmall, Small, the default size and Large ({} at the default size), the tab's side padding 0.5, 0.5, 0.75 and 1 rem ({}) and the separator 0.75, 0.75, 1 and 1 rem tall ({}), so the model's tab.tab(NONE).padding is not applied", super::rems_text(crate::demo::FOLDER_TOP_PADDING, t), super::rems_text(crate::demo::FOLDER_PADDING_X, t), super::rems_text(crate::demo::FOLDER_SEPARATOR_HEIGHT, t)))
+        .not_themeable("gap", format!("{} between two tabs, holding their separator: FOLDER_TAB_GAP, a rem multiple (tab/tab.rs)", super::rems_text(crate::demo::FOLDER_TAB_GAP, t)))
+        .not_themeable("height", format!("{} at the default size (1.25, 1.5 and 2.25 rem at XSmall, Small and Large), its content 1.5 rem tall (1, 1.125 and 1.75 rem), as Segmented's: rem multiples per Size at the theme's font size (tab/tab.rs, TabVariant::height and TabVariant::inner_height)", super::rems_text(FOLDER_TAB_HEIGHT, t)))
         .not_themeable("focus ring", UPSTREAM_TAB_RING);
     let info = match native {
         Some(r) => info
@@ -1156,7 +1156,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             "tab.tab(SELECTED).stroke.color",
             stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:362",
+            "native-theme-gpui/widgets/tab_bar.rs:361",
         ))
         .color(claim(
             "rule under the bar",
@@ -1184,7 +1184,7 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:374",
+                    "native-theme-gpui/widgets/tab_bar.rs:373",
                 ),
             },
         )
@@ -1200,11 +1200,11 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             "native-theme-gpui/widgets/tab_bar.rs:266",
         ));
     let [top, right, bottom, left] = padding_of(&r.tab.tab(WidgetState::NONE));
-    let across = |stated: Option<f32>, drawn: Pixels| match stated {
+    let across = |stated: Option<f32>| match stated {
         Some(v) => format!("{}px", px_text(v)),
         None => format!(
-            "upstream's {}px (tab/tab.rs, TabVariant::inner_paddings)",
-            px_text(drawn.as_f32())
+            "upstream's {} (tab/tab.rs, TabVariant::inner_paddings)",
+            super::rems_text(crate::demo::TAB_PADDING, t)
         ),
     };
     let up_down = |stated: Option<f32>| match stated {
@@ -1257,8 +1257,8 @@ pub fn native_tab_row(t: &Theme, r: &NtTheme, variant: &'static str) -> WidgetIn
             "padding",
             format!(
                 "tab.tab(NONE).padding: left {}, right {}; top and bottom {} and {}",
-                across(left, look.padding_left),
-                across(right, look.padding_right),
+                across(left),
+                across(right),
                 up_down(top),
                 up_down(bottom)
             ),
@@ -1409,36 +1409,36 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 
 /// Each side of a segment's padding as `demo::segmented` draws it: a side
 /// `segmented_control.segment(NONE)` states by its value, an unstated left
-/// or right by `SEGMENT_PADDING`, upstream's own, and an unstated top or
-/// bottom by none, upstream's too.
-pub(crate) fn segment_padding(padding: [Option<f32>; 4]) -> String {
+/// or right by `SEGMENT_PADDING`, upstream's own, at `t`'s font size, and
+/// an unstated top or bottom by none, upstream's too.
+pub(crate) fn segment_padding(padding: [Option<f32>; 4], t: &Theme) -> String {
     let [top, right, bottom, left] = padding;
+    let unstated = super::rems_text(SEGMENT_PADDING, t);
     let side = |name: &str, stated: Option<f32>, across: bool| match (stated, across) {
         (Some(v), _) => format!("{name} {}px", px_text(v)),
-        (None, true) => format!("{name} {}px, unstated", px_text(SEGMENT_PADDING.as_f32())),
+        (None, true) => format!("{name} {unstated}, unstated"),
         (None, false) => format!("{name} none, unstated"),
     };
     format!(
-        "segmented_control.segment(NONE).padding per side: {}; {}; {}; {}. An unstated left or right side takes {}px and an unstated top or bottom none, upstream's own for a segment at the default Size (tab/tab.rs, TabVariant::inner_paddings)",
+        "segmented_control.segment(NONE).padding per side: {}; {}; {}; {}. An unstated left or right side takes {unstated} and an unstated top or bottom none, upstream's own for a segment at the default Size (tab/tab.rs, TabVariant::inner_paddings)",
         side("top", top, false),
         side("right", right, true),
         side("bottom", bottom, false),
         side("left", left, true),
-        px_text(SEGMENT_PADDING.as_f32()),
     )
 }
 
 /// Each side of the track's padding round the segments as `demo::segmented`
 /// draws it: a side `segmented_control.track(NONE)` states by its value, an
-/// unstated left or right by upstream's `demo::SEGMENTED_TRACK_PADDING`, an
-/// unstated top or bottom by none.
-pub(crate) fn track_padding(padding: [Option<f32>; 4]) -> String {
+/// unstated left or right by upstream's `demo::SEGMENTED_TRACK_PADDING` at
+/// `t`'s font size, an unstated top or bottom by none.
+pub(crate) fn track_padding(padding: [Option<f32>; 4], t: &Theme) -> String {
     let [top, right, bottom, left] = padding;
     let side = |name: &str, stated: Option<f32>, across: bool| match (stated, across) {
         (Some(v), _) => format!("{name} {}px", px_text(v)),
         (None, true) => format!(
-            "{name} {}px, unstated: upstream's segmented TabBar's (tab/tab_bar.rs, TabBar::render)",
-            px_text(crate::demo::SEGMENTED_TRACK_PADDING)
+            "{name} {}, unstated: upstream's segmented TabBar's (tab/tab_bar.rs, TabBar::render)",
+            super::rems_text(crate::demo::SEGMENTED_TRACK_PADDING, t)
         ),
         (None, false) => format!("{name} none, unstated"),
     };
@@ -1486,8 +1486,8 @@ pub(crate) fn segmented_lines(
             px_text(height)
         ),
         None => format!(
-            "each segment at least {}px tall, upstream's own for a segmented tab at the default Size: the theme states no segmented_control.segment(NONE).min_size[1] (tab/tab.rs, TabVariant::height)",
-            px_text(crate::demo::SEGMENT_HEIGHT.as_f32())
+            "each segment at least {} tall, upstream's own for a segmented tab at the default Size: the theme states no segmented_control.segment(NONE).min_size[1] (tab/tab.rs, TabVariant::height)",
+            super::rems_text(crate::demo::SEGMENT_HEIGHT, t)
         ),
     };
     let font = match native_theme_gpui::label_font_unmapped(
@@ -1590,8 +1590,8 @@ pub fn segmented(
             let [size, font, border, separators] = segmented_lines(&s, &r.typography, t);
             info.config("why drawn", "upstream's segmented TabBar fills its selected segment with the window's background through a sliding indicator and its hovered one inside render, and labels its segments from the tab tokens (tab/tab_bar.rs, TabBar::render_indicator; tab/tab.rs, TabVariant::hovered), so segmented_control.segment(SELECTED).fill, segment(HOVER).fill and the labels' colours would have no receiver there")
                 .config("size", size)
-                .config("padding", segment_padding(s.padding))
-                .config("track padding", track_padding(s.track_padding))
+                .config("padding", segment_padding(s.padding, t))
+                .config("track padding", track_padding(s.track_padding, t))
                 .config("segment corners", segment_corners(&s))
                 .config("font", font)
                 .config("border", border)

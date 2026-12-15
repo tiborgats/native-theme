@@ -8,7 +8,7 @@ use gpui::{
     AnyElement, App, BorderStyle, Bounds, ContentMask, ElementId, Hsla, InteractiveElement as _,
     IntoElement, ParentElement, Pixels, RenderOnce, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, StyleRefinement, Styled, Window, canvas, div, point,
-    prelude::FluentBuilder as _, px, quad, size, transparent_black,
+    prelude::FluentBuilder as _, px, quad, rems, size, transparent_black,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, Tab as BaseTab, Tabs as BaseTabs};
 use gpui_component::StyledExt as _;
@@ -17,10 +17,10 @@ use native_theme::TabIndicatorSide;
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
 use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
 
-/// A tab's side padding where `tab.tab(NONE).padding` states none:
-/// gpui-component's for a tab at the default `Size` (tab/tab.rs:118-124,
-/// `TabVariant::inner_paddings`).
-const TAB_PADDING: f32 = 12.;
+/// A tab's side padding where `tab.tab(NONE).padding` states none: gpui-component's for a
+/// tab at the default `Size`, 0.75 rem at the theme's font size, the window's rem under
+/// gpui-component's `Root` (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
+const TAB_PADDING: gpui::Rems = rems(0.75);
 
 /// What a tab bar paints, from `TabWidget`, the selected tab's shape
 /// included: rounded on its top corners and, where the theme states
@@ -61,10 +61,10 @@ pub struct TabLook {
     pub min_width: Pixels,
     /// `tab.tab(NONE).min_size[1]`.
     pub min_height: Pixels,
-    /// `tab.tab(NONE).padding` left, gpui-component's 12px where unstated.
-    pub padding_left: Pixels,
-    /// `tab.tab(NONE).padding` right, gpui-component's 12px where unstated.
-    pub padding_right: Pixels,
+    /// `tab.tab(NONE).padding` left; `None` where unstated, for gpui-component's 0.75 rem.
+    pub padding_left: Option<Pixels>,
+    /// `tab.tab(NONE).padding` right; `None` where unstated, for gpui-component's 0.75 rem.
+    pub padding_right: Option<Pixels>,
     /// `tab.tab(NONE).padding` top, where stated.
     pub padding_top: Option<Pixels>,
     /// `tab.tab(NONE).padding` bottom, where stated.
@@ -274,7 +274,6 @@ impl TabLook {
     }
 
     fn from_reads(t: &TabReads) -> Option<Self> {
-        let unstated = px(TAB_PADDING);
         let [top, right, bottom, left] = t.padding;
         let (border_width, border_sides) = super::line_widths(t.border_widths)?;
         Some(Self {
@@ -291,8 +290,8 @@ impl TabLook {
             radius: length(t.radius)?,
             min_width: length(t.min_width)?,
             min_height: length(t.min_height)?,
-            padding_left: side(left).ok()?.unwrap_or(unstated),
-            padding_right: side(right).ok()?.unwrap_or(unstated),
+            padding_left: side(left).ok()?,
+            padding_right: side(right).ok()?,
             padding_top: side(top).ok()?,
             padding_bottom: side(bottom).ok()?,
             gap: side(t.item_gap).ok()?.unwrap_or(px(TAB_GAP)),
@@ -477,8 +476,8 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// variants add a primary underline or a frame in `border`
 /// (tab/tab.rs, `TabVariant`), whatever the platform draws. Every tab is at
 /// least `tab.tab(NONE).min_size`'s width by its height, padded by its stated padding
-/// sides (gpui-component's 12px on a side left unstated), in `tab.label`'s
-/// family, size, weight and style, `item_gap` from its neighbours (none
+/// sides (gpui-component's 0.75 rem at the theme's font size on a side left
+/// unstated), in `tab.label`'s family, size, weight and style, `item_gap` from its neighbours (none
 /// where unstated, as gpui-component's). The tabs scroll sideways where they
 /// do not fit, a clicked tab into view
 /// ([`track_scroll`](Self::track_scroll)), or wrap onto a further row with
@@ -757,8 +756,14 @@ impl RenderOnce for TabBar {
                 .flex_none()
                 .min_w(look.min_width)
                 .min_h(look.min_height)
-                .pl(pad_left)
-                .pr(pad_right)
+                .map(|tab| match pad_left {
+                    Some(pad) => tab.pl(pad),
+                    None => tab.pl(TAB_PADDING),
+                })
+                .map(|tab| match pad_right {
+                    Some(pad) => tab.pr(pad),
+                    None => tab.pr(TAB_PADDING),
+                })
                 .when_some(look.padding_top, |tab, top| tab.pt(top))
                 .when_some(look.padding_bottom, |tab, bottom| tab.pb(bottom))
                 // Every tab keeps the outline's width, so a label sits where

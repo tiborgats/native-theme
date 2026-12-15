@@ -4337,11 +4337,15 @@ fn kde_breezes_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut T
         return;
     };
     let line = px(segmented.frame_width().unwrap_or_default());
-    assert_eq!(crate::demo::SEGMENTED_TRACK_PADDING, 4.);
-    assert_eq!(
-        day.left() - control.left(),
-        line + px(4.),
-        "{day:?} in {control:?}"
+    assert_eq!(crate::demo::SEGMENTED_TRACK_PADDING, gpui::rems(0.25));
+    // 0.25 rem at the theme's font size, within the device pixel the
+    // layout snaps each edge to.
+    let (font_size, scale) =
+        cx.update(|window, cx| (Theme::global(cx).font_size, window.scale_factor()));
+    let padding = f32::from(day.left() - control.left() - line);
+    assert!(
+        (padding - 0.25 * f32::from(font_size)).abs() * scale <= 1.,
+        "{day:?} in {control:?}: {padding} at {font_size:?}"
     );
     assert_eq!(day.top() - control.top(), line, "{day:?} in {control:?}");
     let accordion = read(&mut cx, &showcase, |_, cx| Theme::global(cx).accordion);
@@ -10279,6 +10283,87 @@ fn the_folder_tab_bar_paints_its_bar_and_separators_in_their_claims(cx: &mut Tes
         2,
         "fewer than two bundled presets map an opaque tab_bar and border: {checked:?}"
     );
+}
+
+/// The Folder bar on Layout under `preset`'s light theme measures as
+/// gpui-component 1.0.0 lays it out in rems at the theme's font size: each
+/// separator between two unselected tabs, a 1px quad in `border`, is 1 rem
+/// tall (tab/tab.rs, `FolderTabMetrics::new`, `separator_height`); the
+/// bar, `layout-folder-tabs-bar`, is the row's top padding, 0.25 rem
+/// (`FolderTabMetrics::new`, `top_padding`, put above the tabs by
+/// tab/tab_bar.rs, `TabBar::render`), over a tab as tall as 2 rem
+/// (tab/tab.rs, `TabVariant::height`) or the preset's
+/// `tab.tab(NONE).min_size[1]` where `demo::tab` sets a larger one as the
+/// tab's `min_h` (`min_h_binds`), within the device pixel the layout snaps
+/// it to.
+fn assert_folder_row_measures_in_rems(cx: &mut TestAppContext, preset: &str, min_h_binds: bool) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, preset);
+    show(&mut cx, &showcase, Page::Layout);
+    hover(&mut cx, point(px(4.), px(4.)));
+    draw(&mut cx);
+    let min_h = read(&mut cx, &showcase, |_, cx| {
+        crate::support::value(cx, |r| {
+            r.tab.tab(native_theme::WidgetState::NONE).min_size[1]
+        })
+    });
+    assert!(min_h.is_some(), "{preset}: no 0.8.0 theme is installed");
+    let min_h = min_h.flatten().unwrap_or_default();
+    let (font_size, border, scale) = cx.update(|window, cx| {
+        let t = Theme::global(cx);
+        (f32::from(t.font_size), t.border, window.scale_factor())
+    });
+    let bar = bounds_of(&mut cx, "layout-folder-tabs-bar");
+    let second = bounds_of(&mut cx, FOLDER_TAB_SECOND);
+    let third = bounds_of(&mut cx, FOLDER_TAB_THIRD);
+    let separators = cx.update(|window, _| {
+        let (second, third) = (second.scale(scale), third.scale(scale));
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid() == Some(border)
+                    && (q.bounds.size.width.0 - scale).abs() < 0.01
+                    && q.bounds.left() >= second.right()
+                    && q.bounds.right() <= third.left()
+            })
+            .map(|q| q.bounds.size.height.0)
+            .collect::<Vec<_>>()
+    });
+    assert!(
+        !separators.is_empty(),
+        "{preset}: no separator between the second and the third Folder tab"
+    );
+    for height in separators {
+        assert!(
+            (height - font_size * scale).abs() < 0.01,
+            "{preset}: a separator {height} device px tall, not 1 rem of {font_size}px at scale {scale}"
+        );
+    }
+    assert_eq!(
+        min_h > 2. * font_size,
+        min_h_binds,
+        "{preset}: the case this covers, a min_h of {min_h}px against 2 rem of {font_size}px"
+    );
+    let want = 0.25 * font_size + (2. * font_size).max(min_h);
+    assert!(
+        (f32::from(bar.size.height) - want).abs() * scale <= 1.,
+        "{preset}: the Folder bar is {:?} tall, not {want}px",
+        bar.size.height
+    );
+}
+
+/// [`assert_folder_row_measures_in_rems`] under kde-breeze, whose stated
+/// tab `min_size[1]`, 30px, is more than 2 rem of its 13px font.
+#[gpui::test]
+fn the_folder_row_measures_in_rems_under_kde_breeze(cx: &mut TestAppContext) {
+    assert_folder_row_measures_in_rems(cx, "kde-breeze", true);
+}
+
+/// [`assert_folder_row_measures_in_rems`] under macos-tahoe, whose stated
+/// tab `min_size[1]`, 24px, is less than 2 rem of its 13px font.
+#[gpui::test]
+fn the_folder_row_measures_in_rems_under_macos_tahoe(cx: &mut TestAppContext) {
+    assert_folder_row_measures_in_rems(cx, "macos-tahoe", false);
 }
 
 /// A click on a Folder tab selects it, the showcase keeping the state; a
@@ -21978,7 +22063,8 @@ fn the_container_margin_routes_say_none_where_it_is_unstated() {
 /// The segmented control's padding line says what pads each side of a
 /// segment (M9-048): a stated `segmented_control.segment(NONE)` padding side
 /// by its value, an unstated left or right by `SEGMENT_PADDING`, upstream's
-/// 12px, and an unstated top or bottom by nothing -- under material-3, which
+/// 0.75 rem at the theme's font size, and an unstated top or bottom by
+/// nothing -- under material-3, which
 /// states only the horizontal sides, in both modes (the line of the
 /// control's info), and with its left side taken out (the line itself).
 #[test]
@@ -22001,7 +22087,7 @@ fn the_segmented_controls_padding_line_names_each_side() {
             (
                 "left unstated",
                 spliced,
-                crate::info::layout::segment_padding(spliced),
+                crate::info::layout::segment_padding(spliced, &t),
             ),
         ] {
             let [top, right, bottom, left] = padding;
@@ -22016,8 +22102,8 @@ fn the_segmented_controls_padding_line_names_each_side() {
                     (None, true) => {
                         cases.0 = true;
                         format!(
-                            "{side} {}px, unstated",
-                            px_text(crate::demo::SEGMENT_PADDING.as_f32())
+                            "{side} {}, unstated",
+                            crate::info::rems_text(crate::demo::SEGMENT_PADDING, &t)
                         )
                     }
                     (None, false) => {
@@ -22134,28 +22220,36 @@ fn a_segmented_control_the_theme_leaves_unstated_names_upstreams_own() {
         track_padding: [Some(3.), None, Some(3.), None],
         ..unstated.clone()
     };
+    let track = crate::info::rems_text(crate::demo::SEGMENTED_TRACK_PADDING, &t);
     for (look, want) in [
-        (&unstated, "top none, unstated"),
+        (&unstated, "top none, unstated".to_string()),
         (
             &unstated,
-            "left 4px, unstated: upstream's segmented TabBar's",
+            format!("left {track}, unstated: upstream's segmented TabBar's"),
         ),
-        (&padded, "top 3px"),
-        (&padded, "right 4px, unstated"),
+        (&padded, "top 3px".to_string()),
+        (&padded, format!("right {track}, unstated")),
     ] {
-        let line = crate::info::layout::track_padding(look.track_padding);
+        let line = crate::info::layout::track_padding(look.track_padding, &t);
         assert!(
-            line.contains(want),
+            line.contains(&want),
             "the track padding line {line:?} does not say {want:?}"
         );
     }
-    assert_eq!(unstated.drawn_track_padding(), [0., 4., 0., 4.]);
-    assert_eq!(padded.drawn_track_padding(), [3., 4., 3., 4.]);
+    let quarter = 0.25 * f32::from(t.font_size);
+    assert_eq!(
+        unstated.drawn_track_padding(t.font_size),
+        [0., quarter, 0., quarter]
+    );
+    assert_eq!(
+        padded.drawn_track_padding(t.font_size),
+        [3., quarter, 3., quarter]
+    );
     let rounded = SegmentedLook {
         segment_radius: Some(6.),
         ..unstated.clone()
     };
-    assert_eq!(rounded.segment_corners(9., 1, 3), [6.; 4]);
+    assert_eq!(rounded.segment_corners(9., 1, 3, t.font_size), [6.; 4]);
     for (look, want) in [
         (
             &unstated,
@@ -22203,16 +22297,17 @@ fn segment_corners_gpui_cannot_draw_are_named_not_drawn() -> Result<(), String> 
         "{line:?}"
     );
     assert!(!line.contains("not stated"), "{line:?}");
-    let [top, right, bottom, left] = look.drawn_track_padding();
+    let rem = Theme::default().font_size;
+    let [top, right, bottom, left] = look.drawn_track_padding(rem);
     let line = look.frame_width().unwrap_or_default();
     let inner = |a: f32, b: f32| (9. - line - a.max(b)).max(0.);
     assert_eq!(
-        look.segment_corners(9., 0, 3),
+        look.segment_corners(9., 0, 3, rem),
         [inner(top, left), 0., 0., inner(bottom, left)]
     );
-    assert_eq!(look.segment_corners(9., 1, 3), [0.; 4]);
+    assert_eq!(look.segment_corners(9., 1, 3, rem), [0.; 4]);
     assert_eq!(
-        look.segment_corners(9., 2, 3),
+        look.segment_corners(9., 2, 3, rem),
         [0., inner(top, right), inner(bottom, right), 0.]
     );
     Ok(())

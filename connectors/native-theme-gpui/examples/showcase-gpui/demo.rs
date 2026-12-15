@@ -2775,11 +2775,31 @@ fn tab(r: &native_theme::ResolvedTheme, label: &'static str) -> Tab {
 /// grows with the text.
 const FOLDER_PANEL_HEIGHT: Rems = rems(4.);
 
-/// A Folder tab's height at the default Size, upstream's px literal, which
-/// it keeps private (tab/tab.rs, `TabVariant::height`, the arm every
-/// variant but Underline takes): its corner radius is capped at a third of
-/// it (tab/tab.rs, `FolderTabMetrics::new`).
-pub(crate) const FOLDER_TAB_HEIGHT: Pixels = px(32.);
+/// A Folder tab's height at the default Size, 2 rem at the theme's font
+/// size, upstream's, which it keeps private (tab/tab.rs,
+/// `TabVariant::height`, the arm every variant but Underline takes): its
+/// corner radius is capped at a third of it (tab/tab.rs,
+/// `FolderTabMetrics::new`).
+pub(crate) const FOLDER_TAB_HEIGHT: Rems = rems(2.);
+
+/// The Folder bar's space above its tabs at the default Size, 0.25 rem at
+/// the theme's font size, upstream's, which it keeps private (tab/tab.rs,
+/// `FolderTabMetrics::new`).
+pub(crate) const FOLDER_TOP_PADDING: Rems = rems(0.25);
+
+/// A Folder tab's side padding at the default Size, 0.75 rem at the theme's
+/// font size, upstream's (tab/tab.rs, `FolderTabMetrics::new`).
+pub(crate) const FOLDER_PADDING_X: Rems = rems(0.75);
+
+/// The height of the separator between two Folder tabs at the default
+/// Size, 1 rem at the theme's font size, upstream's (tab/tab.rs,
+/// `FolderTabMetrics::new`).
+pub(crate) const FOLDER_SEPARATOR_HEIGHT: Rems = rems(1.);
+
+/// The room between two Folder tabs that holds their separator, 0.25 rem
+/// at the theme's font size: upstream's `FOLDER_TAB_GAP`, which it keeps
+/// private (tab/tab.rs).
+pub(crate) const FOLDER_TAB_GAP: Rems = rems(0.25);
 
 /// A `TabBar` of upstream's `TabVariant::Folder` over `labels`, `selected`
 /// the one shown and `disabled` the one that takes no click, above a panel
@@ -2792,7 +2812,8 @@ pub(crate) const FOLDER_TAB_HEIGHT: Pixels = px(32.);
 /// child in `tab.label(NONE)` ([`text_in`]) where the theme gives a
 /// font gpui can letter it in, else upstream's own label; each tab at least
 /// `tab.tab(NONE)`'s stated least width and height. Upstream's Folder has no
-/// seam for the theme's tab shape; `widgets::TabBar` draws that.
+/// seam for the theme's tab shape; `widgets::TabBar` draws that. The bar
+/// is tagged `{id}-bar`.
 pub(crate) fn folder_tab_row(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -2813,13 +2834,17 @@ pub(crate) fn folder_tab_row(
             .debug_selector(move || format!("{id}-tab-{ix}"))
     });
     let shown = labels.get(selected).copied().unwrap_or("none");
+    // The bar in a box of its own, which changes none of its sizes, tagged
+    // `{id}-bar` for the tests: upstream's `TabBar` takes no debug selector.
     v_flex()
         .child(
-            TabBar::new(id)
-                .folder()
-                .children(tabs)
-                .selected_index(selected)
-                .on_click(on_click),
+            div().debug_selector(move || format!("{id}-bar")).child(
+                TabBar::new(id)
+                    .folder()
+                    .children(tabs)
+                    .selected_index(selected)
+                    .on_click(on_click),
+            ),
         )
         .child(
             h_flex()
@@ -2834,21 +2859,27 @@ pub(crate) fn folder_tab_row(
 }
 
 /// A segment's side padding where `segmented_control.segment(NONE)` states
-/// none: upstream's own for a segment at the default Size
-/// (tab/tab.rs:118-124, `TabVariant::inner_paddings`), which a
-/// `TabBar::segmented` would give it.
-pub(crate) const SEGMENT_PADDING: Pixels = px(12.);
+/// none: upstream's own for a segment at the default Size, 0.75 rem at the
+/// theme's font size (tab/tab.rs:118-124, `TabVariant::inner_paddings`),
+/// which a `TabBar::segmented` would give it.
+pub(crate) const SEGMENT_PADDING: Rems = rems(0.75);
+
+/// A tab's side padding in upstream's Tab-variant `TabBar`, the padding
+/// `widgets::TabBar` gives a side `tab.tab(NONE).padding` leaves unstated:
+/// 0.75 rem at the theme's font size at the default Size
+/// (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
+pub(crate) const TAB_PADDING: Rems = rems(0.75);
 
 /// The track's padding left and right of its segments where
 /// `segmented_control.track(NONE)` states none: upstream's segmented
-/// `TabBar`'s at the default Size, none above and below
-/// (gpui-component 0.10.0 tab/tab_bar.rs, `TabBar::render`).
-pub(crate) const SEGMENTED_TRACK_PADDING: f32 = 4.;
+/// `TabBar`'s at the default Size, 0.25 rem at the theme's font size, none
+/// above and below (gpui-component 1.0.0 tab/tab_bar.rs, `TabBar::render`).
+pub(crate) const SEGMENTED_TRACK_PADDING: Rems = rems(0.25);
 
 /// A segment's height where `segmented_control.segment(NONE)` states no
-/// `min_size[1]`: upstream's own for a segmented tab at the default Size
-/// (tab/tab.rs, `TabVariant::height`).
-pub(crate) const SEGMENT_HEIGHT: Pixels = px(32.);
+/// `min_size[1]`: upstream's own for a segmented tab at the default Size,
+/// 2 rem at the theme's font size (tab/tab.rs, `TabVariant::height`).
+pub(crate) const SEGMENT_HEIGHT: Rems = rems(2.);
 
 /// A segment's label size where `segmented_control.label(NONE)` gives no
 /// font gpui can letter it in: upstream's `text_sm`, which a Tab at the
@@ -2964,34 +2995,41 @@ impl SegmentedLook {
         self.frame.map(|(_, width)| width.max(0.0))
     }
 
-    /// The track's padding round the segments as drawn, top, right, bottom,
-    /// left: each side [`Self::track_padding`] states, an unstated left or
-    /// right [`SEGMENTED_TRACK_PADDING`] and an unstated top or bottom
-    /// none, as upstream's segmented `TabBar` pads its tabs.
-    pub(crate) fn drawn_track_padding(&self) -> [f32; 4] {
+    /// The track's padding round the segments as drawn at the rem `rem`,
+    /// top, right, bottom, left: each side [`Self::track_padding`] states,
+    /// an unstated left or right [`SEGMENTED_TRACK_PADDING`] and an unstated
+    /// top or bottom none, as upstream's segmented `TabBar` pads its tabs.
+    pub(crate) fn drawn_track_padding(&self, rem: Pixels) -> [f32; 4] {
         let [top, right, bottom, left] = self.track_padding;
+        let unstated = f32::from(SEGMENTED_TRACK_PADDING.to_pixels(rem));
         [
             top.unwrap_or_default(),
-            right.unwrap_or(SEGMENTED_TRACK_PADDING),
+            right.unwrap_or(unstated),
             bottom.unwrap_or_default(),
-            left.unwrap_or(SEGMENTED_TRACK_PADDING),
+            left.unwrap_or(unstated),
         ]
     }
 
     /// The corners of the segment at `ix` of `count`, top left, top right,
-    /// bottom right, bottom left, on a track of corner `radius`: every
-    /// corner [`Self::segment_radius`] where the theme states it (adwaita's
-    /// 6, every toggle's `calc($button_radius - var(---group-padding))`,
+    /// bottom right, bottom left, on a track of corner `radius` at the rem
+    /// `rem`: every corner [`Self::segment_radius`] where the theme states
+    /// it (adwaita's 6, every toggle's `calc($button_radius - var(---group-padding))`,
     /// `_toggle-group.scss:29` at libadwaita 1.10.0); else, where an end
     /// segment meets the frame, concentric with it -- `radius` less the
     /// frame's width and the larger of the track's two paddings that meet
     /// there ([`Self::drawn_track_padding`]), never below zero -- and square
     /// elsewhere, so a segment's fill stays inside the rounded track.
-    pub(crate) fn segment_corners(&self, radius: f32, ix: usize, count: usize) -> [f32; 4] {
+    pub(crate) fn segment_corners(
+        &self,
+        radius: f32,
+        ix: usize,
+        count: usize,
+        rem: Pixels,
+    ) -> [f32; 4] {
         if let Some(stated) = self.segment_radius {
             return [stated.max(0.0); 4];
         }
-        let [top, right, bottom, left] = self.drawn_track_padding();
+        let [top, right, bottom, left] = self.drawn_track_padding(rem);
         let line = self.frame_width().unwrap_or_default();
         let inner = |a: f32, b: f32| (radius - line - a.max(b)).max(0.0);
         let square = f32::default();
@@ -3043,7 +3081,8 @@ fn segment_label(
 /// padding ([`SEGMENT_PADDING`] on a side left unstated), the
 /// `separator_width` line before each segment after the first where one is
 /// drawn, and the frame's line width and the track's padding at both ends
-/// ([`SegmentedLook::drawn_track_padding`]). The Basic page's column count
+/// ([`SegmentedLook::drawn_track_padding`]), each padding snapped to the
+/// window's device pixel as gpui lays it out. The Basic page's column count
 /// holds it
 /// (M9-166): the segments stay on one row.
 pub(crate) fn segmented_width(
@@ -3077,8 +3116,18 @@ pub(crate) fn segmented_width(
             SEGMENT_LABEL_SIZE.to_pixels(window.rem_size()),
         ),
     };
+    // gpui snaps each length a style states to the device pixel, a midpoint
+    // toward zero (gpui 0.3.0 src/taffy.rs, `to_taffy`; src/util.rs,
+    // `round_to_device_pixel`): a rem's fraction of a pixel is laid out so.
+    let scale = window.scale_factor();
+    let snapped = |v: f32| {
+        let device = v * scale;
+        (device.abs() - 0.5).ceil().copysign(device) / scale
+    };
     let [_, right, _, left] = look.padding;
-    let side = |stated: Option<f32>| stated.unwrap_or(f32::from(SEGMENT_PADDING));
+    let side = |stated: Option<f32>| {
+        snapped(stated.unwrap_or(f32::from(SEGMENT_PADDING.to_pixels(t.font_size))))
+    };
     let padding = side(left) + side(right);
     #[allow(
         clippy::disallowed_methods,
@@ -3110,8 +3159,8 @@ pub(crate) fn segmented_width(
     let line: f32 = look.separator_line().iter().map(|(_, width)| width).sum();
     let lines = labels.len().saturating_sub(1) as f32 * line;
     let edges: f32 = look.frame_width().iter().map(|width| width + width).sum();
-    let [_, track_right, _, track_left] = look.drawn_track_padding();
-    segments + lines + edges + track_left + track_right
+    let [_, track_right, _, track_left] = look.drawn_track_padding(t.font_size);
+    segments + lines + edges + snapped(track_left) + snapped(track_right)
 }
 
 /// A segmented control over `labels`, `selected` the one shown; a click
@@ -3166,7 +3215,9 @@ pub(crate) fn segmented(
     let text = look.text.unwrap_or(t.tab_foreground);
     let selected_text = look.selected_text.unwrap_or(t.tab_active_foreground);
     let hover_text = look.hover_text.unwrap_or(t.tab_active_foreground);
-    let segment_height = look.segment_height.map_or(SEGMENT_HEIGHT, px);
+    let segment_height = look
+        .segment_height
+        .map_or(SEGMENT_HEIGHT.to_pixels(t.font_size), px);
     let radius = look
         .radius
         .map_or(t.radius_lg, |radius| px(radius.max(0.0)));
@@ -3194,12 +3245,13 @@ pub(crate) fn segmented(
                 )
                 .into_any_element()
         });
-        let [top_left, top_right, bottom_right, bottom_left] =
-            look.segment_corners(f32::from(radius), ix, count).map(px);
+        let [top_left, top_right, bottom_right, bottom_left] = look
+            .segment_corners(f32::from(radius), ix, count, t.font_size)
+            .map(px);
         let segment = padded(
             div().id((id, ix)),
             look.padding,
-            Some(SEGMENT_PADDING),
+            Some(SEGMENT_PADDING.to_pixels(t.font_size)),
             None,
         )
         .rounded_tl(top_left)
@@ -3250,7 +3302,7 @@ pub(crate) fn segmented(
     padded(
         h_flex(),
         look.track_padding,
-        Some(px(SEGMENTED_TRACK_PADDING)),
+        Some(SEGMENTED_TRACK_PADDING.to_pixels(t.font_size)),
         Some(px(0.)),
     )
     .bg(look.track.unwrap_or(t.tab_bar_segmented))

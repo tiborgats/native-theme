@@ -872,7 +872,7 @@ fn a_tab_bar_paints_tab_theme() -> crate::Mapped<()> {
     }
     let look = TabLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::dark()))?;
     assert_ne!(look.idle, look.bar);
-    assert_eq!(look.padding_left, px(8.));
+    assert_eq!(look.padding_left, Some(px(8.)));
     Ok(())
 }
 
@@ -1387,6 +1387,91 @@ fn a_spinner_of_every_size_is_the_platforms() -> crate::Mapped<()> {
         }
     }
     Ok(())
+}
+
+/// The connector's tab bar and gpui-component's own, side by side inside
+/// gpui-component's `Root`, which sets the window's rem to
+/// `Theme::font_size`: each one tab, the connector's with an empty label.
+struct TabPaddings;
+
+impl Render for TabPaddings {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .child(
+                TabBar::new("native-tabs")
+                    .child(Tab::new("").debug_selector(|| "native-tab".into())),
+            )
+            .child(
+                gpui_component::tab::TabBar::new("upstream-tabs").child(
+                    gpui_component::tab::Tab::new()
+                        .debug_selector(|| "upstream-tab".into())
+                        .child(div().debug_selector(|| "upstream-child".into())),
+                ),
+            )
+    }
+}
+
+/// gpui-component 1.0.0 pads a tab of its default size 0.75 rem on each
+/// side (tab/tab.rs, `TabVariant::inner_paddings`), and `Root` sets the rem
+/// to `Theme::font_size`: the connector's tab, where the theme states no
+/// side padding, is padded the same. The theme is macos-tahoe's light one,
+/// which states no `tab.tab(NONE).padding` and whose font, 13 px, is not
+/// gpui's 16 px rem, so a padding taken at 16 px would differ; its tab's
+/// least width is set to 0 so it does not bind. Upstream's padding is its
+/// child's offset in its tab less the tab's 1 px start border, which a tab
+/// of the `Tab` variant keeps in a bar (tab/tab.rs:180-184,
+/// `TabVariant::normal` and `TabVariant::selected`; tab/tab_bar.rs,
+/// `TabBar::render`, `tab_bar_prefix`).
+#[gpui::test]
+fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let mut r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().min_size([Some(0.), None]))),
+    );
+    let look = mapped(TabLook::of(&r), "macos-tahoe's tab bar");
+    let Some(look) = look else {
+        return;
+    };
+    assert_eq!(
+        (look.padding_left, look.padding_right),
+        (None, None),
+        "macos-tahoe states no tab side padding"
+    );
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = cx.add_window(|window, cx| {
+        let view = cx.new(|_| TabPaddings);
+        gpui_component::Root::new(view, window, cx)
+    });
+    let cx = &mut VisualTestContext::from_window(handle.into(), cx);
+    redraw(cx);
+    let font_size = cx.update(|_, cx| gpui_component::Theme::global(cx).font_size);
+    assert!(
+        (f32::from(font_size) - 16.).abs() > 1.,
+        "the font is not gpui's default rem: {font_size:?}"
+    );
+    let rem = 0.75 * f32::from(font_size);
+    let upstream =
+        f32::from(bounds(cx, "upstream-child").left() - bounds(cx, "upstream-tab").left()) - 1.;
+    let tab = bounds(cx, "native-tab");
+    let native = (f32::from(tab.size.width) - 2. * f32::from(look.border_width)) / 2.;
+    let scale = cx.update(|window, _| window.scale_factor());
+    let within = |a: f32, b: f32| (a - b).abs() * scale <= 0.5;
+    assert!(
+        within(upstream, rem),
+        "upstream's: {upstream} against {rem}"
+    );
+    assert!(
+        within(native, upstream),
+        "the connector's: {native} against {upstream}"
+    );
 }
 
 #[gpui::test]

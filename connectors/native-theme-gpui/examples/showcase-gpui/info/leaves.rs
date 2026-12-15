@@ -3212,7 +3212,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["tab.tab(NONE).padding.right"],
-        "gpui: pads each tab, gpui-component's 12px where unstated (TabLook)",
+        "gpui: pads each tab, gpui-component's 0.75 rem at the theme's font size where unstated (TabLook)",
     ),
     (
         "",
@@ -3222,7 +3222,7 @@ pub const HOW: &[(&str, &[&str], &str)] = &[
     (
         "",
         &["tab.tab(NONE).padding.left"],
-        "gpui: pads each tab, gpui-component's 12px where unstated (TabLook)",
+        "gpui: pads each tab, gpui-component's 0.75 rem at the theme's font size where unstated (TabLook)",
     ),
     (
         "",
