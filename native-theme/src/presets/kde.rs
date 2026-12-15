@@ -210,6 +210,7 @@ use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{ArrowSide, DialogButtonOrder, LabelSide, LayoutMetrics, TabIndicatorSide};
+use crate::marks::Marks;
 use crate::motion::{CaretSpec, DialogEntranceStyle, MotionTokens, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -234,6 +235,7 @@ use crate::query::{
     ButtonVariant, Contrast, Direction, ListVariant, Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsColors, OsFont, SystemOverrides};
+use crate::required::Unstated;
 use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
 };
@@ -2892,6 +2894,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         border_width: BORDER_WIDTH,
         border_opacity: BORDER_OPACITY,
         shadow_enabled: SHADOW_ENABLED,
+        scroll_edge_fade: None,
+        scroll_chaining: None,
+        overscroll: None,
         cursor_size_px: system.and_then(|s| s.cursor_size_px),
         cursor_theme: system.and_then(|s| s.cursor_theme.clone()),
     };
@@ -2926,6 +2931,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: None,
             tooltip_reshow_ms: None,
+            tooltip_reshow_delay_ms: None,
+            tooltip_linger_ms: None,
             double_click_ms: system.and_then(|s| s.double_click_ms),
             drag_threshold_px: system.and_then(|s| s.drag_threshold_px),
             scrollbar_auto_hide_ms: None,
@@ -2969,6 +2976,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             shape: None,
         },
         elevations: Arc::from([]),
+        marks: Marks::default(),
+        unstated: Unstated::default(),
         button: button(c, &colors, &typography, &layout),
         checkbox: checkbox(c, &colors, &typography, &layout),
         radio: radio(c, &colors, &typography, &layout),
@@ -3122,6 +3131,7 @@ fn roles(
         ),
         find_highlight: None,
         scrim: None,
+        spelling_error: None,
         // `defaults.accent_text_color`: platform-facts.md (§2.1.3), [Colors:Selection]
         // ForegroundNormal, the selection's foreground.
         accent: AccentColors {
@@ -3338,6 +3348,7 @@ fn typography(
         fallbacks: Arc::from([]),
         emoji_family: None,
         rendering: TextRendering::default(),
+        composition_underline: None,
         font_dpi: dpi,
         font_whole_pixels: Some(FONT_WHOLE_PIXELS),
     }

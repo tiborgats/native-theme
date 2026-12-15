@@ -87,7 +87,7 @@ jobs:
       - name: Strict panic lints (native-theme)
         if: matrix.package == 'native-theme'
         run: |
-          bash scripts/check_strict_panic.sh -p native-theme --lib --features kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml
+          bash scripts/check_strict_panic.sh -p native-theme --lib --features kde,portal,system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,toml,__reader-cases
           bash scripts/check_strict_panic.sh -p native-theme --lib --no-default-features
           bash scripts/check_strict_panic.sh -p native-theme-test-fixtures --lib
           bash scripts/check_strict_panic.sh -p native-theme-showcase-support --lib

@@ -103,6 +103,7 @@ fn resolved_theme_serializes() -> TestResult {
         "focus_ring",
         "caret",
         "elevations",
+        "marks",
         "window",
         "button",
         "input",

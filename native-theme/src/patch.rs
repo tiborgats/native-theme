@@ -16,15 +16,20 @@ use std::sync::Arc;
 use super::color::Color;
 use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
-use super::layout::{ArrowSide, DialogButtonOrder, LabelSide, TabIndicatorSide};
+use super::layout::LayoutMetrics;
+use super::layout::{
+    ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide,
+};
+use super::marks::{MarkShape, Marks};
 use super::motion::{DialogEntranceStyle, Timing, Transition};
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
     ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
     Surface, TabVariant, WidgetState,
 };
+use super::required::RequiredValue;
 use super::roles::{
-    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, SurfaceColors,
+    AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 use super::rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleSelector, RuleSet, TextProp,
@@ -37,9 +42,10 @@ use super::typography::Typography;
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
-    ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
-    SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget,
+    ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
+    SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
+    SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
+    TooltipWidget,
 };
 
 /// A struct of sparse fields, its `new()` (the patch that states nothing) and
@@ -201,11 +207,15 @@ macro_rules! sparse {
 /// direct metrics and the rules); for a static widget, its entry (the direct
 /// metrics and an unconditional patch per part). A metric of `set` is a plain
 /// field of the widget, one of `opt` an `Option`; each names the check
-/// [`validate`](ThemePatch::validate) runs on it.
+/// [`validate`](ThemePatch::validate) runs on it. A ruled part marked
+/// `as signed` may have a negative padding (KDE spec §2: it stands for a
+/// line's width), which is checked as finite only; a `fixed` part of a ruled
+/// widget is a style that holds in every state, patched unconditionally.
 macro_rules! widget_patch {
     (
         ruled $widget:ident : $Widget:ident, $Patch:ident, $Rule:ident<$M:ty> {
-            parts { $( $part:ident : $PartPatch:ident ),* $(,)? }
+            parts { $( $part:ident : $PartPatch:ident $(as $mode:ident)? ),* $(,)? }
+            $( fixed { $( $fixed:ident : $FixedPatch:ident ),* $(,)? } )?
             set { $( $set:ident : $set_ty:ty => $set_check:ident ),* $(,)? }
             opt { $( $opt:ident : $opt_ty:ty => $opt_check:ident ),* $(,)? }
         }
@@ -242,6 +252,10 @@ macro_rules! widget_patch {
                     #[doc = concat!("`", stringify!($opt), "`, where stated.")]
                     $opt: opt $opt_ty,
                 )*
+                $($(
+                    #[doc = concat!("The properties of `", stringify!($fixed), "`.")]
+                    $fixed: all $FixedPatch,
+                )*)?
                 /// The rules, appended in order.
                 rules: list $Rule,
             }
@@ -260,19 +274,35 @@ macro_rules! widget_patch {
                         check::$opt_check(&format!("{path}.{}", stringify!($opt)), value)?;
                     }
                 )*
+                $($( self.$fixed.check(&format!("{path}.{}", stringify!($fixed)))?; )*)?
                 for (index, rule) in self.rules.iter().enumerate() {
-                    $( rule.$part.check(&format!("{path}.rules[{index}].{}", stringify!($part)))?; )*
+                    $(
+                        PartCheck::check_part(
+                            &rule.$part,
+                            &format!("{path}.rules[{index}].{}", stringify!($part)),
+                            padding_check!($($mode)?),
+                        )?;
+                    )*
                 }
                 Ok(())
             }
 
-            /// Sets the metrics this patch states and appends its rules to
-            /// each part, in order; a rule that states nothing of a part
-            /// appends nothing to it. A value that is not finite is left
-            /// out.
+            /// Sets the metrics this patch states, applies each fixed part's
+            /// properties onto the part and appends its rules to each ruled
+            /// part, in order; a rule that states nothing of a part appends
+            /// nothing to it. A value that is not finite is left out.
             fn apply_to(&self, widget: &mut $Widget) {
                 $( if let Some(value) = self.$set.filter(Finite::all_finite) { widget.$set = value; } )*
-                $( if let Some(value) = self.$opt.filter(Finite::all_finite) { widget.$opt = Some(value); } )*
+                $(
+                    if let Some(value) = self.$opt.as_ref().filter(|value| value.all_finite()).cloned() {
+                        widget.$opt = Some(value);
+                    }
+                )*
+                $($(
+                    for prop in self.$fixed.to_props().filter(Finite::all_finite) {
+                        widget.$fixed.apply(&prop);
+                    }
+                )*)?
                 $(
                     widget.$part.append(self.rules.iter().filter_map(|rule| {
                         let props: Vec<_> = rule.$part.to_props().filter(Finite::all_finite).collect();
@@ -285,6 +315,7 @@ macro_rules! widget_patch {
         impl RescaledWidget for $Widget {
             fn rescale(&mut self, rescale: &Rescale) {
                 $( rescale.rules(&mut self.$part); )*
+                $($( rescale.style(&mut self.$fixed); )*)?
             }
         }
 
@@ -396,7 +427,11 @@ macro_rules! widget_patch {
             /// out.
             fn apply_to(&self, widget: &mut $Widget) {
                 $( if let Some(value) = self.$set.filter(Finite::all_finite) { widget.$set = value; } )*
-                $( if let Some(value) = self.$opt.filter(Finite::all_finite) { widget.$opt = Some(value); } )*
+                $(
+                    if let Some(value) = self.$opt.as_ref().filter(|value| value.all_finite()).cloned() {
+                        widget.$opt = Some(value);
+                    }
+                )*
                 $(
                     for prop in self.$part.to_props().filter(Finite::all_finite) {
                         widget.$part.apply(&prop);
@@ -481,8 +516,30 @@ impl PartPatch {
         .flatten()
     }
 
-    /// The first invalid value, its path under `path`.
+    /// The first invalid value, its path under `path`; its padding a size.
     fn check(&self, path: &str) -> Result<(), Error> {
+        self.check_part(path, check::size)
+    }
+}
+
+/// The checks of a part's patch, its padding's sides by `padding`: a size,
+/// or a finite number for a part whose padding may be negative.
+trait PartCheck {
+    fn check_part(&self, path: &str, padding: check::Side) -> Result<(), Error>;
+}
+
+/// The check of a ruled part's padding: `signed` where it may be negative.
+macro_rules! padding_check {
+    () => {
+        check::size
+    };
+    (signed) => {
+        check::finite
+    };
+}
+
+impl PartCheck for PartPatch {
+    fn check_part(&self, path: &str, padding_side: check::Side) -> Result<(), Error> {
         let at = |field: &str| format!("{path}.{field}");
         if let Some(fill) = &self.fill {
             check::paint(&at("fill"), fill)?;
@@ -505,7 +562,7 @@ impl PartPatch {
             check::transform(&at("transform"), transform)?;
         }
         if let Some(padding) = &self.padding {
-            check::edges(&at("padding"), padding, check::size)?;
+            check::edges(&at("padding"), padding, padding_side)?;
         }
         if let Some(margin) = &self.margin {
             check::edges(&at("margin"), margin, check::finite)?;
@@ -598,12 +655,7 @@ impl TextPatch {
             check::size(&at("optical_size"), size)?;
         }
         if let Some(decoration) = &self.decoration {
-            if let Some(color) = &decoration.color {
-                check::color(&at("decoration.color"), color)?;
-            }
-            if let Some(thickness) = &decoration.thickness {
-                check::size(&at("decoration.thickness"), thickness)?;
-            }
+            check::decoration(&at("decoration"), decoration)?;
         }
         Ok(())
     }
@@ -663,6 +715,18 @@ impl IconPatch {
             check::size(&at("stroke_width"), width)?;
         }
         Ok(())
+    }
+}
+
+impl PartCheck for TextPatch {
+    fn check_part(&self, path: &str, _padding: check::Side) -> Result<(), Error> {
+        self.check(path)
+    }
+}
+
+impl PartCheck for IconPatch {
+    fn check_part(&self, path: &str, _padding: check::Side) -> Result<(), Error> {
+        self.check(path)
     }
 }
 
@@ -757,6 +821,8 @@ sparse! {
         find_highlight: opt Color,
         /// `scrim`.
         scrim: opt Color,
+        /// `spelling_error`.
+        spelling_error: opt Color,
         /// `accent`.
         accent: all AccentPatch,
         /// `focus_ring`.
@@ -868,6 +934,7 @@ impl ColorPatch {
             [
                 ("find_highlight", &self.find_highlight),
                 ("scrim", &self.scrim),
+                ("spelling_error", &self.spelling_error),
                 ("focus_ring", &self.focus_ring),
                 ("caret", &self.caret),
                 ("link", &self.link),
@@ -888,6 +955,74 @@ impl ColorPatch {
             status.check(&at(field))?;
         }
         Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The layout's and the marks' patches
+// ---------------------------------------------------------------------------
+
+sparse! {
+    /// A sparse [`LayoutMetrics`](super::LayoutMetrics): the scrolling
+    /// behaviour it states.
+    pub struct LayoutPatch {
+        /// `scroll_edge_fade`.
+        scroll_edge_fade: opt bool,
+        /// `scroll_chaining`.
+        scroll_chaining: opt bool,
+        /// `overscroll`.
+        overscroll: opt bool,
+    }
+}
+
+impl LayoutPatch {
+    /// The flags it states written.
+    fn apply_to(&self, layout: &mut LayoutMetrics) {
+        set_some(&mut layout.scroll_edge_fade, self.scroll_edge_fade);
+        set_some(&mut layout.scroll_chaining, self.scroll_chaining);
+        set_some(&mut layout.overscroll, self.overscroll);
+    }
+}
+
+sparse! {
+    /// A sparse [`Marks`]: each shape it states replaces the resolved one.
+    pub struct MarksPatch {
+        /// `check`.
+        check: opt MarkShape,
+        /// `mixed`.
+        mixed: opt MarkShape,
+        /// `arrow`.
+        arrow: opt MarkShape,
+    }
+}
+
+impl MarksPatch {
+    /// The first invalid value, its path under `path` (not `check`, which is
+    /// the setter of the check mark).
+    fn check_shapes(&self, path: &str) -> Result<(), Error> {
+        for (field, shape) in [
+            ("check", &self.check),
+            ("mixed", &self.mixed),
+            ("arrow", &self.arrow),
+        ] {
+            if let Some(shape) = shape {
+                check::mark(&format!("{path}.{field}"), shape)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The shapes it states written, where finite.
+    fn apply_to(&self, marks: &mut Marks) {
+        for (slot, shape) in [
+            (&mut marks.check, &self.check),
+            (&mut marks.mixed, &self.mixed),
+            (&mut marks.arrow, &self.arrow),
+        ] {
+            if let Some(shape) = shape.as_ref().filter(|shape| shape.all_finite()) {
+                *slot = Some(shape.clone());
+            }
+        }
     }
 }
 
@@ -953,7 +1088,10 @@ widget_patch! {
     ruled progress_bar: ProgressBarWidget, ProgressBarPatch, ProgressBarRule<()> {
         parts { track: PartPatch, fill: PartPatch }
         set {}
-        opt { indeterminate_period_ms: u32 => none }
+        opt {
+            indeterminate_period_ms: u32 => none,
+            indeterminate_stripes: ProgressStripes => stripes,
+        }
     }
 }
 
@@ -995,8 +1133,13 @@ widget_patch! {
             submenu_arrow: IconPatch,
             separator: PartPatch,
         }
+        fixed { section_label: TextPatch }
         set { icon_text_gap: f32 => size }
-        opt {}
+        opt {
+            check_style: MenuCheckStyle => none,
+            check_column: [f32; 2] => sizes,
+            submenu_offset: [f32; 2] => finites,
+        }
     }
 }
 
@@ -1020,7 +1163,11 @@ widget_patch! {
             header_separator: PartPatch,
         }
         set { grid_color: Color => color }
-        opt {}
+        opt {
+            grid_shown: bool => none,
+            alternate_rows: bool => none,
+            ascending_arrow_up: bool => none,
+        }
     }
 }
 
@@ -1034,7 +1181,7 @@ widget_patch! {
             section_header: TextPatch,
         }
         set {}
-        opt { item_gap: f32 => size }
+        opt { item_gap: f32 => size, width: f32 => size }
     }
 }
 
@@ -1048,15 +1195,25 @@ widget_patch! {
             separator: PartPatch,
         }
         set {}
-        opt { item_gap: f32 => size }
+        opt { item_gap: f32 => size, button_takes_focus: bool => none }
     }
 }
 
 widget_patch! {
     ruled combo_box: ComboBoxWidget, ComboBoxPatch, ComboBoxRule<()> {
-        parts { field: PartPatch, label: TextPatch, chevron: IconPatch }
+        parts {
+            field: PartPatch,
+            label: TextPatch,
+            list: PartPatch as signed,
+            chevron: IconPatch,
+        }
         set {}
-        opt { arrow_area_width: f32 => size, disabled_opacity: f32 => unit }
+        opt {
+            arrow_area_width: f32 => size,
+            disabled_opacity: f32 => unit,
+            row_padding: Edges => padding,
+            max_rows: u32 => none,
+        }
     }
 }
 
@@ -1064,7 +1221,7 @@ widget_patch! {
     ruled segmented_control: SegmentedControlWidget, SegmentedControlPatch, SegmentedControlRule<()> {
         parts { track: PartPatch, segment: PartPatch, label: TextPatch, separator: PartPatch }
         set { separator_width: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt { disabled_opacity: f32 => unit, segment_gap: f32 => finite }
     }
 }
 
@@ -1128,6 +1285,14 @@ widget_patch! {
         opt {
             button_order: DialogButtonOrder => none,
             entrance: DialogEntranceStyle => none,
+            entrance_distance: f32 => size,
+            entrance_transition: Transition => transition,
+            placement: DialogPlacement => none,
+            button_icons: bool => none,
+            header_padding: Edges => padding,
+            footer_padding: Edges => padding,
+            area_line: Stroke => stroke,
+            close_button: bool => none,
         }
     }
 }
@@ -1136,7 +1301,7 @@ widget_patch! {
     static tooltip: TooltipWidget, TooltipPatch {
         parts { panel: PartPatch, text: TextPatch }
         set {}
-        opt {}
+        opt { glides: bool => none }
     }
 }
 
@@ -1149,7 +1314,7 @@ widget_patch! {
             min_diameter: f32 => size,
             stroke_width: f32 => size,
         }
-        opt { period_ms: u32 => none }
+        opt { period_ms: u32 => none, kind: SpinnerKind => none, room: f32 => size }
     }
 }
 
@@ -1339,7 +1504,34 @@ finite_without_numbers!(
     LabelSide,
     DialogButtonOrder,
     DialogEntranceStyle,
+    DialogPlacement,
+    MenuCheckStyle,
+    SpinnerKind,
 );
+
+impl Finite for ProgressStripes {
+    fn all_finite(&self) -> bool {
+        self.width.is_finite() && self.color.all_finite()
+    }
+}
+
+impl Finite for TextDecoration {
+    fn all_finite(&self) -> bool {
+        self.color.all_finite() && self.thickness.all_finite()
+    }
+}
+
+impl Finite for MarkShape {
+    fn all_finite(&self) -> bool {
+        match self {
+            Self::Lines { lines, .. } => lines.all_finite(),
+            Self::Boxes {
+                boxes,
+                corner_radius,
+            } => boxes.all_finite() && corner_radius.is_finite(),
+        }
+    }
+}
 
 impl Finite for f32 {
     fn all_finite(&self) -> bool {
@@ -1491,7 +1683,11 @@ impl Finite for Transition {
                 stiffness,
                 damping,
             } => [mass, stiffness, damping].all_finite(),
-            Timing::Linear | Timing::Steps(_) | Timing::SineInOut | Timing::ExpoOut => true,
+            Timing::Linear
+            | Timing::Steps(_)
+            | Timing::SineInOut
+            | Timing::ExpoOut
+            | Timing::QuadInOut => true,
         }
     }
 }
@@ -1626,6 +1822,7 @@ impl ColorPatch {
         self.text_selection.apply_to(&mut roles.text_selection);
         set_some(&mut roles.find_highlight, self.find_highlight);
         set_some(&mut roles.scrim, self.scrim);
+        set_some(&mut roles.spelling_error, self.spelling_error);
         self.accent.apply_to(&mut roles.accent);
         set(&mut roles.focus_ring, self.focus_ring);
         set(&mut roles.caret, self.caret);
@@ -1723,6 +1920,27 @@ impl Rescale {
         );
     }
 
+    /// A padding: each side scaled but a negative one, which stands for a
+    /// line's width and lines are not scaled (KDE spec §2).
+    fn padding(&self, edges: &mut Edges) {
+        let Some(k) = self.spacing else {
+            return;
+        };
+        let side = |value: f32| if value < 0.0 { value } else { scaled(value, k) };
+        *edges = Edges::new(
+            side(edges.top),
+            side(edges.right),
+            side(edges.bottom),
+            side(edges.left),
+        );
+    }
+
+    fn optional_padding(&self, edges: &mut Option<Edges>) {
+        if let Some(edges) = edges {
+            self.padding(edges);
+        }
+    }
+
     fn gap(&self, gap: &mut f32) {
         if let Some(k) = self.spacing {
             *gap = scaled(*gap, k);
@@ -1815,6 +2033,12 @@ impl Rescale {
         self.optional_gap(&mut theme.expander.arrow_gap);
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
+        self.optional_padding(&mut theme.dialog.header_padding);
+        self.optional_padding(&mut theme.dialog.footer_padding);
+        self.optional_padding(&mut theme.combo_box.row_padding);
+        if let Some(column) = &mut theme.menu.check_column {
+            column.iter_mut().for_each(|length| self.gap(length));
+        }
 
         let window = &mut theme.window;
         window.edit_parts(|part| self.style(part), |text| self.style(text));
@@ -1848,17 +2072,15 @@ impl Rescaled for PartStyle {
     /// size.
     fn rescale(&mut self, rescale: &Rescale) {
         rescale.corners(&mut self.corners);
-        rescale.edges(&mut self.padding);
+        rescale.padding(&mut self.padding);
         rescale.edges(&mut self.margin);
     }
 
     fn rescale_prop(prop: &mut PartProp, rescale: &Rescale) {
         match prop {
             PartProp::Corners(corners) => rescale.corners(corners),
-            PartProp::Padding(edges)
-            | PartProp::PaddingSides(edges, _)
-            | PartProp::Margin(edges)
-            | PartProp::MarginSides(edges, _) => rescale.edges(edges),
+            PartProp::Padding(edges) | PartProp::PaddingSides(edges, _) => rescale.padding(edges),
+            PartProp::Margin(edges) | PartProp::MarginSides(edges, _) => rescale.edges(edges),
             _ => {}
         }
     }
@@ -1933,7 +2155,13 @@ impl ResolvedTheme {
         if let Some(rescale) = Rescale::new(patch, &self.typography) {
             rescale.theme(self);
         }
+        if let Some(decoration) = patch.composition_underline.filter(Finite::all_finite) {
+            self.typography.composition_underline = Some(decoration);
+        }
+        patch.layout.apply_to(&mut self.layout);
+        patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
+        self.state_required(patch);
         self.custom_colors.extend(
             patch
                 .custom_colors
@@ -1948,6 +2176,46 @@ impl ResolvedTheme {
                 .filter(|(_, value)| value.is_finite())
                 .map(|(key, value)| (key.clone(), *value)),
         );
+    }
+}
+
+impl ResolvedTheme {
+    /// The [`RequiredValue`]s `patch` sets, finite, taken out of the
+    /// unstated set: set, they are stated, also at the default.
+    fn state_required(&mut self, patch: &ThemePatch) {
+        let spinner = &patch.widget_rules.spinner;
+        let colors = &patch.color_overrides;
+        let stated = [
+            (
+                RequiredValue::SpinnerStrokeWidth,
+                spinner.stroke_width.is_some_and(f32::is_finite),
+            ),
+            (
+                RequiredValue::SpinnerMinDiameter,
+                spinner.min_diameter.is_some_and(f32::is_finite),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Error),
+                colors.error.foreground.is_some_and(|c| c.all_finite()),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Warning),
+                colors.warning.foreground.is_some_and(|c| c.all_finite()),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Success),
+                colors.success.foreground.is_some_and(|c| c.all_finite()),
+            ),
+            (
+                RequiredValue::StatusForeground(StatusKind::Information),
+                colors.info.foreground.is_some_and(|c| c.all_finite()),
+            ),
+        ];
+        for (value, set) in stated {
+            if set {
+                self.unstated.remove(value);
+            }
+        }
     }
 }
 
@@ -2000,8 +2268,15 @@ pub struct ThemePatch {
     /// The monospace font family, replacing the resolved one wherever it
     /// stands.
     pub monospace_family: Option<Arc<str>>,
+    /// The underline of text being composed by an input method, replacing
+    /// the resolved one.
+    pub composition_underline: Option<TextDecoration>,
     /// The colour roles it replaces.
     pub color_overrides: ColorPatch,
+    /// The layout's scrolling behaviour it states.
+    pub layout: LayoutPatch,
+    /// The mark shapes it replaces.
+    pub marks: MarksPatch,
     /// Per widget: the rules appended to a ruled widget's parts, the
     /// unconditional patches of a static widget's parts, and the direct
     /// metrics.
@@ -2014,8 +2289,8 @@ pub struct ThemePatch {
 }
 
 /// A theme patch as a TOML file lays it out (spec §7): `[metrics]`,
-/// `[typography]`, `[colors]`, `[widgets]`, `[custom_colors]` and
-/// `[custom_metrics]`, each may be left out.
+/// `[typography]`, `[colors]`, `[layout]`, `[marks]`, `[widgets]`,
+/// `[custom_colors]` and `[custom_metrics]`, each may be left out.
 #[cfg(feature = "serde")]
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -2026,6 +2301,10 @@ pub(crate) struct PatchFile {
     pub(crate) typography: TypographySection,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) colors: ColorPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) layout: LayoutPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) marks: MarksPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) widgets: WidgetPatchMap,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -2054,6 +2333,8 @@ pub(crate) struct TypographySection {
     font_family: Option<Arc<str>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     monospace_family: Option<Arc<str>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    composition_underline: Option<TextDecoration>,
 }
 
 #[cfg(feature = "serde")]
@@ -2064,7 +2345,10 @@ impl From<PatchFile> for ThemePatch {
             spacing_scale: file.metrics.spacing_scale,
             font_family: file.typography.font_family,
             monospace_family: file.typography.monospace_family,
+            composition_underline: file.typography.composition_underline,
             color_overrides: file.colors,
+            layout: file.layout,
+            marks: file.marks,
             widget_rules: file.widgets,
             custom_colors: file.custom_colors,
             custom_metrics: file.custom_metrics,
@@ -2083,8 +2367,11 @@ impl From<ThemePatch> for PatchFile {
             typography: TypographySection {
                 font_family: patch.font_family,
                 monospace_family: patch.monospace_family,
+                composition_underline: patch.composition_underline,
             },
             colors: patch.color_overrides,
+            layout: patch.layout,
+            marks: patch.marks,
             widgets: patch.widget_rules,
             custom_colors: patch.custom_colors,
             custom_metrics: patch.custom_metrics,
@@ -2187,10 +2474,31 @@ impl ThemePatch {
         self
     }
 
+    /// This patch with the underline of text being composed `decoration`.
+    #[must_use]
+    pub fn composition_underline(mut self, decoration: TextDecoration) -> Self {
+        self.composition_underline = Some(decoration);
+        self
+    }
+
     /// This patch with its colour overrides replaced.
     #[must_use]
     pub fn color_overrides(mut self, colors: ColorPatch) -> Self {
         self.color_overrides = colors;
+        self
+    }
+
+    /// This patch with its layout patch replaced.
+    #[must_use]
+    pub fn layout(mut self, layout: LayoutPatch) -> Self {
+        self.layout = layout;
+        self
+    }
+
+    /// This patch with its marks patch replaced.
+    #[must_use]
+    pub fn marks(mut self, marks: MarksPatch) -> Self {
+        self.marks = marks;
         self
     }
 
@@ -2236,7 +2544,11 @@ impl ThemePatch {
         if let Some(scale) = &self.spacing_scale {
             check::size("metrics.spacing_scale", scale)?;
         }
+        if let Some(decoration) = &self.composition_underline {
+            check::decoration("typography.composition_underline", decoration)?;
+        }
         self.color_overrides.check("colors")?;
+        self.marks.check_shapes("marks")?;
         self.widget_rules.check("widgets")?;
         for (key, color) in &self.custom_colors {
             check::color(&format!("custom_colors.{key}"), color)?;
@@ -2252,9 +2564,13 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, Paint,
-        PaintLayer, ShadowLayer, Stroke, Timing, Transform, Transition,
+        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape, Paint,
+        PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
+        Transition,
     };
+
+    /// The check of one number, a side of [`edges`].
+    pub(super) type Side = fn(&str, &f32) -> Result<(), Error>;
 
     fn invalid(path: &str, reason: &str) -> Error {
         Error::InvalidTheme {
@@ -2444,15 +2760,69 @@ pub(crate) mod check {
     }
 
     /// The four sides of `edges`, each checked by `side`.
-    pub(super) fn edges(
-        path: &str,
-        edges: &Edges,
-        side: fn(&str, &f32) -> Result<(), Error>,
-    ) -> Result<(), Error> {
+    pub(super) fn edges(path: &str, edges: &Edges, side: Side) -> Result<(), Error> {
         side(&format!("{path}.top"), &edges.top)?;
         side(&format!("{path}.right"), &edges.right)?;
         side(&format!("{path}.bottom"), &edges.bottom)?;
         side(&format!("{path}.left"), &edges.left)
+    }
+
+    /// A padding: four sizes.
+    pub(super) fn padding(path: &str, value: &Edges) -> Result<(), Error> {
+        edges(path, value, size)
+    }
+
+    /// A pair of sizes.
+    pub(super) fn sizes(path: &str, value: &[f32; 2]) -> Result<(), Error> {
+        value.iter().try_for_each(|number| size(path, number))
+    }
+
+    /// A pair of finite numbers.
+    pub(super) fn finites(path: &str, value: &[f32; 2]) -> Result<(), Error> {
+        value.iter().try_for_each(|number| finite(path, number))
+    }
+
+    /// A progress bar's stripes: a size and a colour.
+    pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
+        size(&format!("{path}.width"), &value.width)?;
+        self::color(&format!("{path}.color"), &value.color)
+    }
+
+    /// A text decoration: its colour and thickness, where stated.
+    pub(super) fn decoration(path: &str, value: &TextDecoration) -> Result<(), Error> {
+        if let Some(color) = &value.color {
+            self::color(&format!("{path}.color"), color)?;
+        }
+        if let Some(thickness) = &value.thickness {
+            size(&format!("{path}.thickness"), thickness)?;
+        }
+        Ok(())
+    }
+
+    /// A mark's shape: finite points, the boxes' sizes and their corner
+    /// radius sizes.
+    pub(super) fn mark(path: &str, value: &MarkShape) -> Result<(), Error> {
+        match value {
+            MarkShape::Lines { lines, .. } => {
+                for (index, line) in lines.iter().enumerate() {
+                    for point in line.iter() {
+                        finites(&format!("{path}.lines[{index}]"), point)?;
+                    }
+                }
+                Ok(())
+            }
+            MarkShape::Boxes {
+                boxes,
+                corner_radius,
+            } => {
+                for (index, [left, top, width, height]) in boxes.iter().enumerate() {
+                    let at = format!("{path}.boxes[{index}]");
+                    finites(&at, &[*left, *top])?;
+                    sizes(&at, &[*width, *height])?;
+                }
+                size(&format!("{path}.corner_radius"), corner_radius)
+            }
+        }
     }
 
     /// A `[width, height]` pair, each stated dimension a size.

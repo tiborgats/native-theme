@@ -15,6 +15,9 @@ pub struct ToolbarWidget {
     /// The space between adjacent items, in logical pixels; `None` where no
     /// source states it.
     pub item_gap: Option<f32>,
+    /// Whether a button takes the keyboard focus (is a Tab stop); `None`
+    /// where no source states it.
+    pub button_takes_focus: Option<bool>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -52,6 +55,7 @@ impl ToolbarWidget {
         Self {
             origin,
             item_gap,
+            button_takes_focus: None,
             bar,
             button,
             button_label,
