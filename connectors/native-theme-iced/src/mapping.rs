@@ -434,17 +434,22 @@ pub fn disabled_text_color(r: &ResolvedTheme) -> IcedColor {
 }
 
 /// The focus ring's stroke width, in logical pixels
-/// (`focus_ring.stroke.width`); 0 where the ring has no stroke.
+/// (`focus_ring.stroke.width`); 0 where the ring has no stroke. A stroke
+/// per side whose sides differ gives the width the connector's ring draws
+/// all round, its widest painted side's (`ring_stroke`, a `[toolkit]`
+/// limit: iced's `Border` has one width).
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the ring's stroke is per side.
+/// [`Unmapped`] where every side of a stroke per side that has a width is
+/// painted with a gradient alone.
 pub fn focus_ring_width(r: &ResolvedTheme) -> Mapped<f32> {
-    match &r.focus_ring.stroke {
-        Stroke::None => Ok(0.0),
-        Stroke::Uniform { width, .. } => Ok(*width),
-        _ => Err(Unmapped("focus_ring.stroke.width")),
-    }
+    Ok(
+        match ring_stroke(&r.focus_ring.stroke, "focus_ring.stroke.width")? {
+            Some((width, _)) => width,
+            None => 0.0,
+        },
+    )
 }
 
 /// The gap between an element's edge and its focus ring, in logical pixels
@@ -559,19 +564,27 @@ pub fn dialog_button_gap(r: &ResolvedTheme) -> f32 {
     r.dialog.button_gap
 }
 
+/// iced's own scroll bar width: `Scrollbar::new()` is `Scrollbar::default()`,
+/// `width: 10.0` (iced_widget 0.14.2 `src/scrollable.rs:330-346`), a field
+/// the crate exposes no getter for.
+const ICED_SCROLLBAR_WIDTH: f32 = 10.0;
+
 /// The vertical scroll bar's groove
 /// width, in logical pixels (`scrollbar.track(NONE; orientation=Vertical)
-/// .min_size[0]`).
+/// .min_size[0]`), iced's own (10) where the theme states none, as
+/// `styles::scrollbar` (feature `widgets`) then leaves it.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no groove width.
+/// None: a theme that states no groove width gets iced's own.
 pub fn scrollbar_groove_width(r: &ResolvedTheme) -> Mapped<f32> {
     let vertical = StyleQuery::<()>::new(WidgetState::NONE).orientation(Orientation::Vertical);
-    stated(
-        r.scrollbar.track(vertical).min_size[0],
-        "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
-    )
+    scrollbar_groove_width_of(r.scrollbar.track(vertical).min_size[0])
+}
+
+/// [`scrollbar_groove_width`] of the groove's least width.
+fn scrollbar_groove_width_of(width: Option<f32>) -> Mapped<f32> {
+    Ok(width.unwrap_or(ICED_SCROLLBAR_WIDTH))
 }
 
 /// The fill of a hovered column-header section, where a rule states one
@@ -1143,7 +1156,7 @@ pub fn control_line_height(
 /// (`switch.thumb(CHECKED).min_size[0]`) and off
 /// (`switch.thumb(NONE).min_size[0]`).
 #[cfg(feature = "widgets")]
-pub(crate) fn switch_look(r: &ResolvedTheme) -> Mapped<crate::SwitchLook> {
+pub(crate) fn switch_look(r: &ResolvedTheme) -> crate::SwitchLook {
     let s = &r.switch;
     switch_look_of(
         s.track(WidgetState::NONE).min_size,
@@ -1153,19 +1166,41 @@ pub(crate) fn switch_look(r: &ResolvedTheme) -> Mapped<crate::SwitchLook> {
 }
 
 /// [`switch_look`] of the least sizes of the track, the checked thumb and
-/// the unchecked one, each `Unmapped` where unstated.
+/// the unchecked one, each iced's own toggler's where unstated (spec §10,
+/// rule 0): the track as iced lays out a toggler with no label, the
+/// track's height where stated and `Toggler::DEFAULT_SIZE` where not
+/// (iced_widget 0.14.2 `src/toggler.rs:111`, `:272-287`), and a thumb as
+/// iced's own draws it in that track, inset on each side by its default
+/// style's `padding_ratio` of the track's height, rounded (`:444-455`).
 #[cfg(feature = "widgets")]
 fn switch_look_of(
     [track_width, track_height]: [Option<f32>; 2],
     [thumb_on, _]: [Option<f32>; 2],
     [thumb_off, _]: [Option<f32>; 2],
-) -> Mapped<crate::SwitchLook> {
-    Ok(crate::SwitchLook {
-        track_width: stated(track_width, "switch.track(NONE).min_size[0]")?,
-        track_height: stated(track_height, "switch.track(NONE).min_size[1]")?,
-        thumb_diameter: stated(thumb_on, "switch.thumb(CHECKED).min_size[0]")?,
-        unchecked_thumb_diameter: stated(thumb_off, "switch.thumb(NONE).min_size[0]")?,
-    })
+) -> crate::SwitchLook {
+    use iced_core::Widget;
+    use iced_widget::toggler;
+
+    type IcedToggler = iced_widget::Toggler<'static, (), iced_core::Theme, ()>;
+    let mut iced = IcedToggler::new(false);
+    if let Some(height) = track_height {
+        iced = iced.size(height);
+    }
+    let mut tree = iced_core::widget::Tree::new(&iced as &dyn Widget<(), iced_core::Theme, ()>);
+    let limits = iced_core::layout::Limits::new(iced_core::Size::ZERO, iced_core::Size::INFINITE);
+    let track = iced.layout(&mut tree, &(), &limits).size();
+    let height = track_height.unwrap_or(track.height);
+    // iced's default style states its ratio alike in every theme and status
+    // (`src/toggler.rs:611`); the light theme stands for them all.
+    let status = toggler::Status::Active { is_toggled: false };
+    let ratio = toggler::default(&iced_core::Theme::Light, status).padding_ratio;
+    let iced_thumb = height - 2.0 * (ratio * height).round();
+    crate::SwitchLook {
+        track_width: track_width.unwrap_or(track.width),
+        track_height: height,
+        thumb_diameter: thumb_on.unwrap_or(iced_thumb),
+        unchecked_thumb_diameter: thumb_off.unwrap_or(iced_thumb),
+    }
 }
 
 /// A switch at the platform's size: a track `switch.track(NONE).min_size`
@@ -1237,7 +1272,7 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     Ok(crate::switch_from(
-        switch_look(r)?,
+        switch_look(r),
         styles::toggler_over(r, backdrop)?,
         is_toggled,
         on_toggle,
@@ -1573,11 +1608,40 @@ where
 
 /// A focus ring's stroke (`focus_ring.stroke`, or its `inner_stroke` at
 /// `home`): its width and colour, `None` where the theme states none.
+///
+/// A stroke per side is read as [`Stroke::prevailing`] gives it (spec §10,
+/// rule 2), and one that does not reduce is drawn all round in its widest
+/// painted side's width and colour, of sides equally wide the first of top,
+/// right, bottom and left; a layered paint gives its fallback colour. The
+/// ring is drawn as an iced `Border`, one width and one colour on every side
+/// (iced_core 0.14.0 `src/border.rs:6-15`), and a ring whose sides differ
+/// round rounded corners needs a path, which a quad does not draw: that the
+/// sides are not drawn apart is a `[toolkit]` limit. The widest side is the
+/// one taken because a focus ring is there to be seen: the ring is never
+/// thinner than the widest line the theme draws for it, and shows wherever
+/// the theme shows one, as a line on one edge alone.
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where no side is painted in a colour: every side
+/// with a width a gradient alone.
 pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<(f32, IcedColor)>> {
-    match stroke {
-        Stroke::None => Ok(None),
-        Stroke::Uniform { width, color, .. } => Ok(Some((*width, to_color(*color)))),
-        _ => Err(Unmapped(home)),
+    let sides = match stroke.prevailing() {
+        Stroke::None => return Ok(None),
+        Stroke::Uniform { width, color, .. } => return Ok(Some((width, to_color(color)))),
+        Stroke::Complex(sides) => sides,
+    };
+    let drawn = [&sides.top, &sides.right, &sides.bottom, &sides.left]
+        .into_iter()
+        .filter(|side| side.width > 0.0 && !matches!(side.paint, native_theme::Paint::None));
+    let widest = drawn
+        .clone()
+        .filter_map(|side| Some((side.width, side.paint.fallback_color()?)))
+        .reduce(|widest, side| if side.0 > widest.0 { side } else { widest });
+    match widest {
+        Some((width, color)) => Ok(Some((width, to_color(color)))),
+        None if drawn.count() > 0 => Err(Unmapped(home)),
+        None => Ok(None),
     }
 }
 
@@ -1594,8 +1658,9 @@ pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the indicator is not a ring (`focus_ring.kind`), or a
-/// stroke is per side or the corners concentric (`borders::corner_radii`).
+/// [`Unmapped`] where the indicator is not a ring (`focus_ring.kind`), a
+/// stroke per side is painted with gradients alone (`ring_stroke`), or the
+/// corners are concentric (`borders::corner_radii`).
 #[cfg(feature = "widgets")]
 pub fn ring_look(r: &ResolvedTheme, radius: f32) -> Mapped<Option<RingLook>> {
     indicator_look(&r.focus_ring, &RingHomes::GLOBAL, radius)
@@ -1611,9 +1676,9 @@ pub fn ring_look(r: &ResolvedTheme, radius: f32) -> Mapped<Option<RingLook>> {
 pub struct RingHomes {
     /// The indicator's `kind`.
     pub kind: &'static str,
-    /// Its `stroke`, stated per side.
+    /// Its `stroke`, stated per side in gradients alone.
     pub stroke: &'static str,
-    /// Its `inner_stroke`, stated per side.
+    /// Its `inner_stroke`, stated per side in gradients alone.
     pub inner_stroke: &'static str,
     /// Its `corners`, concentric.
     pub corners: &'static str,
@@ -1753,8 +1818,8 @@ fn indicator_look(
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the indicator is not a ring, a stroke is per side or
-/// the corners concentric.
+/// [`Unmapped`] where the indicator is not a ring, a stroke per side is
+/// painted with gradients alone, or the corners are concentric.
 #[cfg(feature = "widgets")]
 pub fn focus_ring<'a, Message, Renderer>(
     r: &ResolvedTheme,

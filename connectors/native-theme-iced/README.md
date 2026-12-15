@@ -192,7 +192,8 @@ let controls: Column<'_, Message> = column![
 ### Helper widgets
 
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
-  Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze).
+  Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
+  size the theme leaves unstated is iced's own `Toggler`'s.
 - `radio` — draws `radio.dot` at its exact theme diameter and `radio.indicator`
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
@@ -543,7 +544,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced blinks the
   caret 500 ms on and 500 ms off and never stops, so the theme's `caret`
   timings reach nothing. `focus_ring` supports `Ring` indicators only
-  (`Fill`/`Underline` return `Unmapped`).
+  (`Fill`/`Underline` return `Unmapped`), and draws a ring one width and
+  colour all round: a per-side ring stroke that `Stroke::prevailing` does not
+  reduce, a line on one edge among them, is drawn all round in its widest
+  painted side's width and colour, which `focus_ring_width` gives too.
 - **Scrollbars, lists, menus, icons:** `scrollable::Rail` cannot draw a
   single-edge border or distinguish track-hover from thumb-hover; `iced_aw`'s
   `Sidebar` and `SelectionList` styles have no border radius, and a

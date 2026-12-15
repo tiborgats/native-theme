@@ -11,11 +11,11 @@
 use std::sync::Arc;
 
 use native_theme::{
-    ButtonRule, CardRule, CheckboxRule, Color, ComboBoxRule, Contrast, ExpanderRule, InputRule,
-    LinkRule, ListRule, MenuBarRule, MenuRule, Paint, PartPatch, PartStyle, Preset,
-    ProgressBarRule, RadioRule, ResolvedTheme, ScrollbarRule, SegmentedControlRule, ShadowLayer,
-    SidebarRule, SliderRule, SplitterRule, Stroke, StrokeAlign, StrokeSide, SwitchRule, TabRule,
-    Theme, ThemeContext, ThemePatch, ToolbarRule,
+    ButtonRule, CardRule, CheckboxRule, Color, ComboBoxRule, Contrast, ExpanderRule,
+    FocusIndicator, FocusKind, InputRule, LinkRule, ListRule, MenuBarRule, MenuRule, Paint,
+    PartPatch, PartStyle, Preset, ProgressBarRule, RadioRule, ResolvedTheme, ScrollbarRule,
+    SegmentedControlRule, ShadowLayer, SidebarRule, SliderRule, SplitterRule, Stroke, StrokeAlign,
+    StrokeSide, SwitchRule, TabRule, Theme, ThemeContext, ThemePatch, ToolbarRule,
 };
 
 /// Every scheme, contrast and window state, each in the default context
@@ -413,6 +413,25 @@ fn shadowed_panels() -> ThemePatch {
     patch.widget_rules(widgets)
 }
 
+/// A patch that rings the parts that state a ring of their own (the text
+/// field, the text area and the button, read at `FOCUSED`) with `stroke`,
+/// inside and outside alike.
+fn ringed_parts(stroke: &Stroke) -> ThemePatch {
+    let ring = FocusIndicator::new(
+        FocusKind::Ring,
+        stroke.clone(),
+        stroke.clone(),
+        1.0,
+        None,
+        None,
+    );
+    let p = || PartPatch::new().focus(Some(Arc::new(ring.clone())));
+    ThemePatch::new()
+        .input(InputRule::new().field(p()))
+        .text_area(InputRule::new().field(p()))
+        .button(ButtonRule::new().body(p()))
+}
+
 /// No least width on every part a resolved theme holds as one style; a
 /// ruled part's least width a patch can only state, not take away.
 fn no_least_width(r: &mut ResolvedTheme) {
@@ -469,4 +488,49 @@ fn every_preset_maps_with_no_least_width() {
 fn every_preset_maps_with_two_shadow_layers_on_every_panel_and_the_tooltip() {
     let failed = all_failures(every_preset_with("", &shadowed_panels(), |_| ()));
     assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// The global ring, its inner ring and each part's own ring with a line on
+/// one edge alone.
+#[test]
+fn every_preset_maps_with_a_focus_ring_on_one_edge() {
+    let failed: Vec<String> = (0..4)
+        .flat_map(|side| {
+            let stroke = one_edge(side);
+            let patch = ringed_parts(&stroke);
+            all_failures(every_preset_with(
+                &format!("ring edge {side}: "),
+                &patch,
+                |r| {
+                    r.focus_ring.stroke = stroke.clone();
+                    r.focus_ring.inner_stroke = stroke.clone();
+                },
+            ))
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+/// No least width on the ruled parts the connector sizes from: no public
+/// route takes one away (a `PartPatch`'s `min_size` keeps a `None`
+/// dimension, a theme file is a preset patched, and a resolved widget's
+/// rules are the core's own), so their readers are mapped with none, and
+/// give iced's own: its scroll bar 10 wide (iced_widget 0.14.2
+/// `src/scrollable.rs:330-340`), and its toggler at `DEFAULT_SIZE` 16, a
+/// track twice as wide, a thumb inset by `(0.1 * 16).round()` on each side
+/// (`src/toggler.rs:111`, `:287`, `:444-455`, `:611`).
+#[test]
+fn every_ruled_least_width_maps_when_unstated() -> Result<(), crate::Unmapped> {
+    assert_eq!(super::scrollbar_groove_width_of(None)?, 10.0);
+    #[cfg(feature = "widgets")]
+    assert_eq!(
+        super::switch_look_of([None, None], [None, None], [None, None]),
+        crate::SwitchLook {
+            track_width: 32.0,
+            track_height: 16.0,
+            thumb_diameter: 12.0,
+            unchecked_thumb_diameter: 12.0,
+        }
+    );
+    Ok(())
 }

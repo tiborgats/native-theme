@@ -248,13 +248,16 @@ fn a_ring_with_no_stated_corners_floors_its_inner_corners_before_the_width() -> 
 }
 
 /// A focus indicator iced's ring cannot draw is [`Unmapped`]: a fill or an
-/// underline, an inner stroke per side, concentric corners; continuous
-/// corners are drawn circular (spec §10, rule 2).
+/// underline, a stroke per side painted with gradients alone, concentric
+/// corners; continuous corners are drawn circular (spec §10, rule 2). A
+/// stroke per side is drawn all round, as [`Stroke::prevailing`] reduces
+/// it, or else in its widest painted side's width and colour.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_focus_indicator_iced_cannot_draw_is_unmapped() -> TestResult {
     use native_theme::{
-        CornerRadius, Corners, FocusIndicator, FocusKind, Paint, Stroke, StrokeAlign, StrokeSide,
+        CornerRadius, Corners, FocusIndicator, FocusKind, GradientStop, Paint, PaintLayer, Stroke,
+        StrokeAlign, StrokeSide,
     };
 
     let ring = || {
@@ -287,9 +290,49 @@ fn a_focus_indicator_iced_cannot_draw_is_unmapped() -> TestResult {
         r.focus_ring.inner_stroke =
             Stroke::sides(side(), side(), side(), side(), StrokeAlign::Inside);
         assert_eq!(
+            super::ring_look(&r, 4.0)?.and_then(|look| look.inner),
+            Some((super::to_color(INNER), 1.0)),
+            "{preset:?}: four equal sides"
+        );
+        let wide = StrokeSide {
+            width: 3.0,
+            paint: Paint::Solid(OUTER),
+        };
+        r.focus_ring.inner_stroke =
+            Stroke::sides(side(), side(), wide, side(), StrokeAlign::Inside);
+        assert_eq!(
+            super::ring_look(&r, 4.0)?.and_then(|look| look.inner),
+            Some((super::to_color(OUTER), 3.0)),
+            "{preset:?}: the widest side"
+        );
+        let gradient = || StrokeSide {
+            width: 1.0,
+            paint: Paint::layers([PaintLayer::LinearGradient {
+                angle_deg: 0.0,
+                stops: std::sync::Arc::from([
+                    GradientStop {
+                        offset: 0.0,
+                        color: OUTER,
+                    },
+                    GradientStop {
+                        offset: 1.0,
+                        color: INNER,
+                    },
+                ]),
+                blend: native_theme::BlendMode::default(),
+            }]),
+        };
+        r.focus_ring.inner_stroke = Stroke::sides(
+            gradient(),
+            gradient(),
+            gradient(),
+            gradient(),
+            StrokeAlign::Inside,
+        );
+        assert_eq!(
             super::ring_look(&r, 4.0).err(),
             Some(Unmapped("focus_ring.inner_stroke")),
-            "{preset:?}"
+            "{preset:?}: gradients alone"
         );
         r.focus_ring = ring();
         r.focus_ring.corners = Some(Corners::continuous(4.0));
@@ -551,32 +594,33 @@ fn every_radius_form_is_read_as_iced_rounds_it() -> TestResult {
     Ok(())
 }
 
-/// A switch whose theme states no unchecked thumb diameter is
-/// [`Unmapped`], not drawn with the checked thumb's; every preset states
-/// both.
+/// A switch whose theme states no unchecked thumb diameter draws iced's own
+/// toggler's thumb in its track, not the checked thumb's: a 20 track insets
+/// iced's thumb by `(0.1 * 20).round()` on each side (iced_widget 0.14.2
+/// `src/toggler.rs:444-455`, `:611`); every preset states both.
 #[cfg(feature = "widgets")]
 #[test]
-fn an_unstated_unchecked_thumb_is_unmapped() -> TestResult {
+fn an_unstated_unchecked_thumb_is_iceds_own() {
     let track = [Some(40.0), Some(20.0)];
-    let on = [Some(16.0), Some(16.0)];
-    assert_eq!(
-        super::switch_look_of(track, on, [None, Some(12.0)]).err(),
-        Some(Unmapped("switch.thumb(NONE).min_size[0]"))
-    );
-    let look = super::switch_look_of(track, on, [Some(12.0), None])?;
+    let on = [Some(18.0), Some(18.0)];
+    let look = super::switch_look_of(track, on, [None, Some(12.0)]);
     assert_eq!(
         (look.thumb_diameter, look.unchecked_thumb_diameter),
-        (16.0, 12.0)
+        (18.0, 16.0)
+    );
+    let look = super::switch_look_of(track, on, [Some(12.0), None]);
+    assert_eq!(
+        (look.thumb_diameter, look.unchecked_thumb_diameter),
+        (18.0, 12.0)
     );
     for (preset, r) in every_preset() {
         let [off, _] = r.switch.thumb(native_theme::WidgetState::NONE).min_size;
         assert_eq!(
-            Some(super::switch_look(&r)?.unchecked_thumb_diameter),
+            Some(super::switch_look(&r).unchecked_thumb_diameter),
             off,
             "{preset:?}"
         );
     }
-    Ok(())
 }
 
 /// A radio whose theme states no circle width is laid out at iced's own
@@ -1597,7 +1641,7 @@ fn button_content_min_size_is_the_minimum_inside_the_padding() -> TestResult {
 fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() -> TestResult {
     use iced_core::widget::Tree;
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let s = super::switch_look(&r)?;
+    let s = super::switch_look(&r);
     assert!(
         s.thumb_diameter > s.track_height,
         "kde-breeze's thumb no longer overhangs its track"
@@ -1646,7 +1690,7 @@ fn a_thumb_taller_than_its_track_sits_flush_with_its_ends() -> TestResult {
 #[test]
 fn a_press_on_the_thumbs_overhang_toggles_the_switch() -> TestResult {
     let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
-    let s = super::switch_look(&r)?;
+    let s = super::switch_look(&r);
     let overhang = (s.thumb_diameter - s.track_height) / 2.0;
     assert!(
         overhang > 0.0,
