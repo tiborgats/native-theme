@@ -41,10 +41,11 @@ pub(crate) fn drawable(asked: Font) -> Font {
 /// [`drawable`] over the database `db` and the platform's common fallback
 /// families `fallbacks`, a face's `wght` range read by `axis`
 /// ([`weight_axis`] outside the tests): [`in_family`] where the family has
-/// a face iced can draw; where the database holds the family only at
-/// weights iced cannot ask for, iced's generic family, which cosmic-text
-/// draws in its place: monospace for a monospaced family, else sans-serif
-/// ([`in_sans_serif`]).
+/// a face iced can draw; where the database holds the family at the width
+/// asked for only at weights iced cannot ask for, iced's generic family,
+/// which cosmic-text draws in its place: monospace for a monospaced family,
+/// else sans-serif ([`in_sans_serif`]); as asked where it holds no face of
+/// the family at that width.
 pub(crate) fn drawable_in(
     db: &mut fontdb::Database,
     fallbacks: &[&str],
@@ -57,9 +58,12 @@ pub(crate) fn drawable_in(
     if let Some(font) = in_family(db, family, asked, &axis) {
         return font;
     }
+    let stretch = face_stretch(asked.stretch);
     let monospaced: Vec<bool> = db
         .faces()
-        .filter(|face| face.families.iter().any(|(held, _)| held == family))
+        .filter(|face| {
+            face.stretch == stretch && face.families.iter().any(|(held, _)| held == family)
+        })
         .map(|face| face.monospaced)
         .collect();
     if monospaced.is_empty() {
@@ -616,6 +620,26 @@ mod tests {
             (font.family, font.weight),
             (Family::Monospace, Weight::Bold)
         );
+    }
+
+    /// A family the database holds at no face of the width asked for is
+    /// drawn as asked, not in the generic family, also where its faces of
+    /// another width lie only between iced's weights.
+    #[test]
+    fn a_family_held_at_another_width_alone_is_drawn_as_asked() {
+        let fallbacks = ["System Sans"];
+        for weight in [400, 350] {
+            let mut db = database(&[("Theme Sans", weight), ("System Sans", 400)]);
+            let condensed = Font {
+                stretch: Stretch::UltraCondensed,
+                ..asked("Theme Sans", 400)
+            };
+            assert_eq!(
+                drawable_in(&mut db, &fallbacks, condensed, no_axis),
+                condensed,
+                "{weight}"
+            );
+        }
     }
 
     /// A family the database does not hold, and a generic family, are
