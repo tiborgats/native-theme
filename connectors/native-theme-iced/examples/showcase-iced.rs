@@ -1632,9 +1632,7 @@ fn load_all_icons(
         .map(|&role| {
             let data = match set {
                 IconSet::Freedesktop => {
-                    // A style sheet's classes in the theme's colours, as
-                    // `native_theme_iced::icons::themed_icon_to_svg_handle`
-                    // loads them.
+                    // A style sheet's classes in the theme's colours.
                     let mut l = FreedesktopLoader::new(role)
                         .scheme_colors(IconColors::from_theme(r))
                         .color_opt(fg);

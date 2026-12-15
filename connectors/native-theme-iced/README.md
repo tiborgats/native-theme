@@ -520,11 +520,12 @@ let _icon: Option<Element<'_, Message>> =
 `icons::role_icon_to_svg_handle(&resolved, role, size)`, and
 `icons::themed_icon_to_svg_handle(&resolved, &provider, size)` for any
 `IconProvider`, take the set, the icon theme and the text colour from the
-resolved theme, and load a freedesktop icon with the theme's colours for the
-classes of its `current-color-scheme` style sheet (`ColorScheme-Text` and the
-others, `IconColors::from_theme`), as KDE recolours Breeze's icons in the
-user's colour scheme. The functions above take no theme and keep a style
-sheet's stock colours. Each colour is a different SVG, and iced's cache keys a
+resolved theme. They hand the theme's colours for the classes of a
+freedesktop icon's `current-color-scheme` style sheet (`ColorScheme-Text` and
+the others, `IconColors::from_theme`), with which KDE recolours Breeze's icons
+in the user's colour scheme, to the icon's load; until native-theme's loader
+takes them there, a style sheet keeps its stock colours, as it does in the
+functions above. Each colour is a different SVG, and iced's cache keys a
 handle by its bytes.
 
 ### Animated spinners

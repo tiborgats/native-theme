@@ -40,8 +40,8 @@ use std::borrow::Cow;
 use native_theme::ResolvedTheme;
 use native_theme::icons::IconSet;
 use native_theme::icons::{
-    AnimatedIcon, FreedesktopLoader, IconColors, IconData, IconProvider, IconRole, RgbaData,
-    colorize_monochrome_svg, fill_current_color, load_custom_icon_in,
+    AnimatedIcon, IconColors, IconData, IconProvider, IconRole, RgbaData, colorize_monochrome_svg,
+    fill_current_color, load_custom_icon_in,
 };
 
 /// Converted animation frames with timing metadata.
@@ -150,8 +150,8 @@ pub fn custom_icon_to_svg_handle(
 
 /// The icon of `role` in the theme `r`, as an iced SVG handle: from the
 /// icon set and the icon theme it names (`icons.set`, `icons.theme`), in its
-/// window text colour (`colors.window.foreground`), and a freedesktop icon
-/// in the user's colours too, as [`themed_icon_to_svg_handle`] loads it.
+/// window text colour (`colors.window.foreground`), as
+/// [`themed_icon_to_svg_handle`] loads it.
 /// `None` where the set has no SVG icon for the role, as
 /// [`custom_icon_to_svg_handle`] gives it.
 ///
@@ -168,76 +168,55 @@ pub fn role_icon_to_svg_handle(
 }
 
 /// [`role_icon_to_svg_handle`] for any [`IconProvider`]: its icon in the
-/// theme `r`'s icon set and icon theme, in its window text colour.
+/// theme `r`'s icon set and icon theme, in its window text colour, as
+/// [`custom_icon_to_svg_handle`] loads it for them. The handle is made from
+/// the icon's bytes, which iced's cache keys it by, so an icon in other
+/// colours is another handle.
 ///
-/// A freedesktop icon is loaded with the theme's colours for the classes of
-/// its `current-color-scheme` style sheet
-/// ([`FreedesktopLoader::scheme_colors`] of [`IconColors::from_theme`]), as
-/// KDE recolours Breeze's icons in the user's colour scheme; a symbolic one
-/// is drawn in the text colour. Otherwise the icon is loaded and coloured
-/// as [`custom_icon_to_svg_handle`] loads it, which takes no theme and so
-/// keeps a style sheet's stock colours. The handle is made from the icon's
-/// bytes, which iced's cache keys it by, so an icon in other colours is
-/// another handle.
+/// The theme's colours for the classes of a freedesktop icon's
+/// `current-color-scheme` style sheet ([`IconColors::from_theme`]), with
+/// which KDE recolours Breeze's icons in the user's colour scheme, are
+/// handed to the one place the icon is loaded ([`ThemedLoad::load`]); they
+/// colour it once native-theme's loader takes them there.
 #[must_use]
 pub fn themed_icon_to_svg_handle(
     r: &ResolvedTheme,
     provider: &(impl IconProvider + ?Sized),
     size: Option<u32>,
 ) -> Option<iced_core::svg::Handle> {
-    let set = r.icons.set;
-    let color = r.colors.window.foreground;
-    let data = match (set, provider.icon_name(IconSet::Freedesktop)) {
-        (IconSet::Freedesktop, Some(name)) => freedesktop_loader(r, name, size)
-            .load()
-            .map(|data| fill_freedesktop(data, color)),
-        _ => None,
-    };
-    let data = match (set, data) {
-        (_, Some(data)) => data,
-        (IconSet::Freedesktop, None) => {
-            let svg = provider.icon_svg(IconSet::Freedesktop)?;
-            IconData::Svg(match color {
-                Some(color) => Cow::Owned(colorize_monochrome_svg(&svg, color)),
-                None => svg,
-            })
-        }
-        (set, None) => load_custom_icon_in(provider, set, r.icons.theme.as_deref(), color, size)?,
-    };
-    into_svg_handle(data, None)
+    into_svg_handle(ThemedLoad::of(r, size).load(provider)?, None)
 }
 
-/// The loader of the freedesktop icon `name` in the theme `r`: in its icon
-/// theme, at `size` where given, a symbolic icon in its window text colour
-/// and a style sheet's classes in its colours ([`IconColors::from_theme`]).
-fn freedesktop_loader<'a>(
-    r: &'a ResolvedTheme,
-    name: &'a str,
+/// What an icon is loaded with in a theme: its icon set and icon theme, its
+/// window text colour, and its colours for a style sheet's classes.
+#[derive(Debug, PartialEq)]
+struct ThemedLoad<'a> {
+    set: IconSet,
+    icon_theme: Option<&'a str>,
+    color: Option<native_theme::Color>,
+    colours: IconColors,
     size: Option<u32>,
-) -> FreedesktopLoader<'a> {
-    let loader = FreedesktopLoader::new(name)
-        .scheme_colors(IconColors::from_theme(r))
-        .color_opt(r.colors.window.foreground);
-    let loader = match size {
-        Some(size) => loader.size(size),
-        None => loader,
-    };
-    match r.icons.theme.as_deref() {
-        Some(theme) => loader.theme(theme),
-        None => loader,
-    }
 }
 
-/// A freedesktop SVG's `currentColor` filled in `color` where the document
-/// sets no `color` of its own ([`fill_current_color`]), as
-/// [`custom_icon_to_svg_handle`] fills it; anything else unchanged.
-fn fill_freedesktop(data: IconData, color: Option<native_theme::Color>) -> IconData {
-    match (data, color) {
-        (IconData::Svg(svg), Some(color)) => {
-            let filled = fill_current_color(&svg, color).into_owned();
-            IconData::Svg(Cow::Owned(filled))
+impl<'a> ThemedLoad<'a> {
+    /// The theme `r`'s: `icons.set`, `icons.theme`,
+    /// `colors.window.foreground` and [`IconColors::from_theme`], at `size`.
+    fn of(r: &'a ResolvedTheme, size: Option<u32>) -> Self {
+        Self {
+            set: r.icons.set,
+            icon_theme: r.icons.theme.as_deref(),
+            color: r.colors.window.foreground,
+            colours: IconColors::from_theme(r),
+            size,
         }
-        (data, _) => data,
+    }
+
+    /// `provider`'s icon, loaded as [`load_custom_icon_in`] loads it. It
+    /// takes `colours` when native-theme's variant of it that takes
+    /// [`IconColors`] lands; until then a style sheet keeps its stock
+    /// colours.
+    fn load(&self, provider: &(impl IconProvider + ?Sized)) -> Option<IconData> {
+        load_custom_icon_in(provider, self.set, self.icon_theme, self.color, self.size)
     }
 }
 
@@ -836,23 +815,25 @@ mod tests {
         }
     }
 
-    /// The loader of a freedesktop icon takes the theme's colours for its
-    /// style sheet, `IconColors::from_theme`, and the theme's icon theme.
+    /// An icon is loaded with the theme's set, icon theme and window text
+    /// colour, and its colours for a style sheet's classes,
+    /// `IconColors::from_theme`, are handed over to the load.
     #[test]
-    fn the_loader_takes_the_themes_colours() {
+    fn the_load_takes_the_themes_colours() {
         let r = red_scheme(IconSet::Freedesktop, Some("scheme"));
+        let red = Some(native_theme::Color::from_srgb8(255, 0, 0, 255));
         let colours = IconColors::from_theme(&r);
+        assert_eq!(colours.text, red);
         assert_eq!(
-            colours.text,
-            Some(native_theme::Color::from_srgb8(255, 0, 0, 255))
+            ThemedLoad::of(&r, Some(32)),
+            ThemedLoad {
+                set: IconSet::Freedesktop,
+                icon_theme: Some("scheme"),
+                color: red,
+                colours,
+                size: Some(32),
+            }
         );
-        let loader = format!("{:?}", freedesktop_loader(&r, "folder", Some(32)));
-        assert!(
-            loader.contains(&format!("scheme_colors: Some({colours:?})")),
-            "{loader}"
-        );
-        assert!(loader.contains("theme: Some(\"scheme\")"), "{loader}");
-        assert!(loader.contains("size: 32"), "{loader}");
     }
 
     /// A Breeze icon whose `current-color-scheme` style sheet colours its
@@ -892,7 +873,7 @@ mod tests {
     /// ([`crate::icon_fixture`]).
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
     #[test]
-    #[ignore = "waits for the core's N7: FreedesktopLoader::scheme_colors does not yet write the colours into the style sheet"]
+    #[ignore = "waits for native-theme's `load_custom_icon_in` variant that takes `IconColors` (N7)"]
     fn a_fixture_icon_under_a_red_scheme_is_red() -> std::io::Result<()> {
         const NAME: &str = "icons::tests::a_fixture_icon_under_a_red_scheme_is_red";
         if crate::icon_fixture::in_child() {
