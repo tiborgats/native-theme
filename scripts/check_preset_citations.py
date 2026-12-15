@@ -51,6 +51,28 @@ read: one followed by `:` and a number cites a line, which the rule refuses
 nothing else; and every section either form names must be a `###` or
 `####` heading of the facts file. A citation with no source, a `(uncited)`
 not in the form above, or a TOML that does not exist is refused too.
+
+Corrected presets
+-----------------
+A builder in CORRECTED (below) is one whose preset a release of 0.8.3 to
+0.8.5 corrected (docs/todo_v0.8.3_kde-spec.md §5, item 6). Its preset joins
+the list with the commit that ends the last `(uncited)` in it, since this
+check runs in every gate. In such a builder:
+
+- `(uncited)` is refused, in any comment;
+- a citation whose source is `no platform source` needs its reason after it
+  (`no platform source: <reason>`), and stands only beside a value left
+  unstated or "none" (the code lines after the comment, up to the first that
+  ends in `,`, `;`, `)`, `]` or `}`, hold `None`: `None`, `Paint::None`,
+  `Stroke::None`) or beside one made by a rule of the rationale's C2 (its
+  reason names `C2`);
+- a shared default needs a citation where it is used: in a widget's function
+  (one that returns a `…Widget`), every code line that takes a colour role
+  (`roles.`), a value of the layout (`layout.`) or the layout's radius or
+  line through a helper (`corners(layout`, `outline(layout`) has a citation in
+  the comment directly above it, or directly above the line that opens the
+  list or call it stands in (the nearest line above it, inside the function,
+  that is indented less).
 """
 
 from __future__ import annotations
@@ -67,6 +89,11 @@ PRESETS_TAG = "v0.7.2"
 PRESETS = "native-theme/src/presets"
 BUILDERS = Path("native-theme/src/presets")
 FACTS = Path("docs/platform-facts.md")
+
+# The corrected presets' builders, by file name (see "Corrected presets"
+# above). Empty until the commit that ends the last `(uncited)` in kde.rs
+# (kde-breeze), which adds "kde.rs".
+CORRECTED: frozenset[str] = frozenset()
 
 ROW = re.compile(r"\|\s*`([a-z0-9_.]+)`\s*\|")
 CHAPTER = re.compile(r"##\s+Chapter\s+(\d+)\b")
@@ -142,12 +169,14 @@ def comment_runs(lines: list[str], pattern: re.Pattern) -> list[list[tuple[int, 
     return runs
 
 
-def builder_citations(name: str, text: str) -> list[tuple[int, str]]:
-    """The citations of a builder: each one's line and source, its lines
-    joined by a space."""
-    out: list[tuple[int, str]] = []
+def citations(text: str) -> list[tuple[int, str, str, int]]:
+    """The citations of a builder: each one's line, its keys (as written),
+    its source (its lines joined by a space) and the last line of the comment
+    it stands in."""
+    out: list[tuple[int, str, str, int]] = []
     for run in comment_runs(text.splitlines(), RS_COMMENT):
-        current: tuple[int, list[str]] | None = None
+        run_end = run[-1][0]
+        current: tuple[int, str, list[str]] | None = None
         i = 0
         while i < len(run):
             number, line = run[i]
@@ -159,16 +188,146 @@ def builder_citations(name: str, text: str) -> list[tuple[int, str]]:
             m = RS_HEAD.match(head)
             if m:
                 if current is not None:
-                    out.append((current[0], " ".join(current[1]).strip()))
-                current = (number, [m.group(3)])
+                    out.append((current[0], current[1], " ".join(current[2]).strip(), run_end))
+                current = (number, m.group(1), [m.group(3)])
                 i = j + 1
                 continue
             if current is not None:
-                current[1].append(line)
+                current[2].append(line)
             i += 1
         if current is not None:
-            out.append((current[0], " ".join(current[1]).strip()))
+            out.append((current[0], current[1], " ".join(current[2]).strip(), run_end))
     return out
+
+
+def builder_citations(name: str, text: str) -> list[tuple[int, str]]:
+    """The citations of a builder: each one's line and source, its lines
+    joined by a space."""
+    return [(number, source) for number, _, source, _ in citations(text)]
+
+
+NO_SOURCE = re.compile(r"^no platform source\b(?P<reason>.*)$")
+REASON_LEAD = re.compile(r"^[\s:;,.(—–-]+")
+VALUE_END = re.compile(r"[,;)\]}]$")
+TRAILING_COMMENT = re.compile(r"\s*//.*$")
+NONE_VALUE = re.compile(r"\bNone\b")
+SHARED_DEFAULT = re.compile(r"\broles\.\w|\blayout\.\w|\b(?:corners|outline)\(\s*layout\b")
+WIDGET_FN = re.compile(r"->\s*\w*Widget\b[^{]*\{\s*$")
+FN_START = re.compile(r"^(\s*)(?:pub(?:\([^)]*\))?\s+)?fn\s+\w+")
+
+
+def key_count(keys: str) -> int:
+    """How many values a citation's keys name: one per key, a key's braces
+    multiplying it by their alternatives (`defaults.{danger,warning}_text_color`
+    names two)."""
+    total = 0
+    for key in re.findall(RS_KEY, keys):
+        n = 1
+        for alternatives in re.findall(r"\{([^}]*)\}", key):
+            n *= alternatives.count(",") + 1
+        total += n
+    return total
+
+
+def no_platform_source_values(text: str) -> int:
+    """How many values a builder's citations say `no platform source` for."""
+    return sum(key_count(keys) for _, keys, source, _ in citations(text) if NO_SOURCE.match(source))
+
+
+def value_lines(lines: list[str], after: int) -> str:
+    """The code a comment ending on line `after` (from 1) stands beside: the
+    code lines below it, up to the first that ends a value."""
+    out: list[str] = []
+    for line in lines[after:]:
+        code = TRAILING_COMMENT.sub("", line).rstrip()
+        if not code.strip():
+            if out:
+                break
+            continue
+        out.append(code)
+        if VALUE_END.search(code):
+            break
+    return "\n".join(out)
+
+
+def check_corrected(name: str, text: str) -> None:
+    """The rules a corrected preset's builder meets beyond every builder's
+    ("Corrected presets" above)."""
+    lines = text.splitlines()
+    for run in comment_runs(lines, RS_ANY_COMMENT):
+        for number, line in run:
+            if "(uncited)" in line:
+                raise InputError(f"{name}:{number}: `(uncited)` in a corrected preset")
+    cited_runs = {run_end for _, _, _, run_end in citations(text)}
+    for number, _, source, run_end in citations(text):
+        m = NO_SOURCE.match(source)
+        if not m:
+            continue
+        reason = REASON_LEAD.sub("", m.group("reason")).strip()
+        if not reason:
+            raise InputError(f"{name}:{number}: `no platform source` without its reason")
+        if "C2" in reason:
+            continue
+        if not NONE_VALUE.search(value_lines(lines, run_end)):
+            raise InputError(
+                f"{name}:{number}: `no platform source` beside a value that is stated, not "
+                "unstated or none, and not made by a rule of C2"
+            )
+    for start, end in widget_functions(lines):
+        for index in range(start + 1, end):
+            line = lines[index]
+            if RS_ANY_COMMENT.match(line) or not SHARED_DEFAULT.search(line):
+                continue
+            if not cited_above(lines, index, start, cited_runs):
+                raise InputError(
+                    f"{name}:{index + 1}: a shared default without a citation where it is used: "
+                    f"{line.strip()}"
+                )
+
+
+def widget_functions(lines: list[str]) -> list[tuple[int, int]]:
+    """The widget functions' first and closing lines (indexes from 0): a `fn`
+    whose signature returns a `…Widget`, up to the `}` at its indentation."""
+    out: list[tuple[int, int]] = []
+    index = 0
+    while index < len(lines):
+        m = FN_START.match(lines[index])
+        if not m:
+            index += 1
+            continue
+        indent = m.group(1)
+        sig = index
+        while sig < len(lines) and not lines[sig].rstrip().endswith("{") and not lines[sig].rstrip().endswith(";"):
+            sig += 1
+        if sig >= len(lines) or not WIDGET_FN.search(" ".join(lines[index : sig + 1])):
+            index = sig + 1
+            continue
+        end = sig + 1
+        while end < len(lines) and lines[end].rstrip() != f"{indent}}}":
+            end += 1
+        out.append((index, end))
+        index = end + 1
+    return out
+
+
+def indentation(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def cited_above(lines: list[str], index: int, start: int, cited_runs: set[int]) -> bool:
+    """Whether a citation stands directly above line `index`, or directly
+    above the nearest line above it, after the function's line `start`, that
+    is indented less."""
+    if index in cited_runs:  # the comment's last line (from 1) is the line above
+        return True
+    own = indentation(lines[index])
+    for above in range(index - 1, start, -1):
+        line = lines[above]
+        if not line.strip() or RS_ANY_COMMENT.match(line):
+            continue
+        if indentation(line) < own:
+            return above in cited_runs
+    return False
 
 
 def check_builder_facts(name: str, text: str, facts: Facts) -> None:
@@ -188,9 +347,14 @@ def check_builder_facts(name: str, text: str, facts: Facts) -> None:
                     raise InputError(f"{where}: platform-facts.md has no section §{section}")
 
 
-def check_builder(name: str, text: str, facts: Facts, presets: frozenset[str]) -> Counter:
-    """One builder's citations, counted by kind."""
+def check_builder(
+    name: str, text: str, facts: Facts, presets: frozenset[str], corrected: bool = False
+) -> Counter:
+    """One builder's citations, counted by kind; a corrected preset's builder
+    checked by the rules of corrected presets too."""
     check_builder_facts(name, text, facts)
+    if corrected:
+        check_corrected(name, text)
     counts: Counter = Counter()
     for number, source in builder_citations(name, text):
         where = f"{name}:{number}"
@@ -214,9 +378,18 @@ def check_builder(name: str, text: str, facts: Facts, presets: frozenset[str]) -
 
 
 def count_builder_citations(
-    builders: dict[str, str], facts: Facts, presets: frozenset[str]
+    builders: dict[str, str],
+    facts: Facts,
+    presets: frozenset[str],
+    corrected: frozenset[str] = frozenset(),
 ) -> dict[str, Counter]:
-    return {name: check_builder(name, text, facts, presets) for name, text in builders.items()}
+    unknown = sorted(corrected - builders.keys())
+    if unknown:
+        raise InputError(f"CORRECTED names no builder: {', '.join(unknown)}")
+    return {
+        name: check_builder(name, text, facts, presets, name in corrected)
+        for name, text in builders.items()
+    }
 
 
 def load_preset_names(tag: str, root: str) -> frozenset[str]:
@@ -289,6 +462,29 @@ const A: u8 = 0;
 """
 
 
+SELF_TEST_CORRECTED = """const A: u8 = 0;
+fn button(roles: &ColorRoles, layout: &LayoutMetrics) -> ButtonWidget {
+    let body = RuleBuilder::new()
+        // `button.border.color`, `button.border.corner_radius`: platform-facts.md (§2.3), the
+        // frame and its corners
+        .base([
+            outline(layout, roles.window.border),
+            corners(layout),
+        ])
+        // `button.hover_background`: platform-facts.md (§2.3), no hover fill
+        .rule(HOVER, [fill(roles.button.background)]);
+    // `button.{shadow,glow}`: no platform source: Breeze draws none, so it is none
+    let shadow = Shadows::None;
+    // `button.min_width`: no platform source, made by C2's rule (the larger source wins)
+    let width = 80.0;
+    ButtonWidget::new(body, shadow, width)
+}
+fn helper(layout: &LayoutMetrics) -> f32 {
+    layout.border_width
+}
+"""
+
+
 def self_test() -> int:
     failures = []
     Facts(SELF_TEST_FACTS)
@@ -318,6 +514,46 @@ def self_test() -> int:
             failures.append(f"{label}: accepted")
         except InputError:
             pass
+    corrected = frozenset({"p.rs"})
+    try:
+        count_builder_citations({"p.rs": SELF_TEST_CORRECTED}, facts, presets, corrected)
+    except InputError as err:
+        failures.append(f"a corrected builder that meets the rules: refused ({err})")
+    if no_platform_source_values(SELF_TEST_CORRECTED) != 3:
+        failures.append(
+            f"values without a platform source: got {no_platform_source_values(SELF_TEST_CORRECTED)}, want 3"
+        )
+    try:
+        count_builder_citations({"p.rs": SELF_TEST_BUILDER}, facts, presets, frozenset({"q.rs"}))
+        failures.append("a corrected builder that does not exist: accepted")
+    except InputError:
+        pass
+    for label, builder in (
+        ("a corrected builder with `(uncited)`", "// `a`: 0.7.2 p.toml (uncited)\nconst A: u8 = 0;\n"),
+        ("a corrected builder with `no platform source` and no reason", "// `a`: no platform source\nnone: None,\n"),
+        (
+            "a corrected builder with `no platform source` beside a stated value",
+            "// `a`: no platform source: nobody measured it\nconst A: f32 = 4.0;\n",
+        ),
+        (
+            "a corrected builder with a shared default used uncited",
+            "fn tooltip(roles: &ColorRoles) -> TooltipWidget {\n    let x = 1;\n    fill(roles.window.background)\n}\n",
+        ),
+        (
+            "a corrected builder with a layout helper uncited in a list",
+            "fn card(layout: &LayoutMetrics) -> CardWidget {\n    // `card.border.color`: platform-facts.md (§2.3), the line\n"
+            "    let x = 1;\n    CardWidget::new([\n        outline(layout, RED),\n        corners(layout),\n    ])\n}\n",
+        ),
+    ):
+        try:
+            count_builder_citations({"p.rs": builder}, facts, presets, corrected)
+            failures.append(f"{label}: accepted")
+        except InputError:
+            pass
+        try:
+            count_builder_citations({"p.rs": builder}, facts, presets)
+        except InputError as err:
+            failures.append(f"{label}, not corrected: refused ({err})")
     for failure in failures:
         print(f"self-test FAIL: {failure}", file=sys.stderr)
     if not failures:
@@ -334,7 +570,7 @@ def main(argv: list[str]) -> int:
     try:
         facts = Facts(read_text(FACTS))
         builder_counts = count_builder_citations(
-            load_builders(BUILDERS), facts, load_preset_names(PRESETS_TAG, PRESETS)
+            load_builders(BUILDERS), facts, load_preset_names(PRESETS_TAG, PRESETS), CORRECTED
         )
     except (OSError, InputError) as err:
         print(f"error: {err}", file=sys.stderr)
@@ -342,9 +578,11 @@ def main(argv: list[str]) -> int:
     for name, c in builder_counts.items():
         print(
             f"{BUILDERS / name}: {c['citations']} citations, {c['facts']} platform-facts.md, "
-            f"{c['uncited']} uncited, {c['other']} other",
+            f"{c['uncited']} uncited, {c['other']} other"
+            + (", corrected" if name in CORRECTED else ""),
             file=sys.stderr,
         )
+    print(f"corrected presets: {', '.join(sorted(CORRECTED)) or 'none yet'}", file=sys.stderr)
     return 0
 
 
