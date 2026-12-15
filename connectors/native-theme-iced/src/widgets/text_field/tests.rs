@@ -81,6 +81,14 @@ impl<'a> Window<'a> {
         );
     }
 
+    /// `element` in place of the window's, its widgets' state kept as
+    /// iced's runtime keeps it across a view: diffed, then laid out.
+    pub(crate) fn rebuild(&mut self, element: El<'a>) {
+        self.element = element;
+        self.tree.diff(self.element.as_widget());
+        self.relayout();
+    }
+
     pub(crate) fn operate(&mut self, operation: &mut dyn Operation) {
         self.element.as_widget_mut().operate(
             &mut self.tree,

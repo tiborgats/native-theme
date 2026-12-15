@@ -223,6 +223,30 @@ fn checkbox_states() -> TestResult {
     Ok(())
 }
 
+/// From mixed to checked and back Breeze starts no animation
+/// (`drawIndicatorCheckBoxPrimitive`, measured 2026-12-15): the first
+/// frame after the change shows the end state's mark whole, as a box
+/// built in that state draws it.
+#[test]
+fn mixed_and_checked_swap_at_once() -> TestResult {
+    let r = kde();
+    for (from, to) in [(Checked::Mixed, Checked::On), (Checked::On, Checked::Mixed)] {
+        let now = Instant::now();
+        let mut window = Window::new(checkbox(&r, from, true)?, SIZE)?;
+        let _ = window.redraw_at(now);
+        window.rebuild(checkbox(&r, to, true)?);
+        let _ = window.redraw_at(now);
+        let changed = window.shot(1.0);
+        let mut fresh = Window::new(checkbox(&r, to, true)?, SIZE)?;
+        let _ = fresh.redraw_at(now);
+        assert!(
+            changed == fresh.shot(1.0),
+            "{from:?} to {to:?}: the first frame is not the end state"
+        );
+    }
+    Ok(())
+}
+
 /// K111: a checked box under the pointer takes the hovered line, which
 /// Breeze's colours hide (the hover line is the checked one); a rule for
 /// `HOVER` in another colour shows it on a checked box too.
