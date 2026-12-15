@@ -1846,6 +1846,13 @@ impl RingHomes {
         inner_stroke: "switch.track(FOCUSED).focus.inner_stroke",
         corners: "switch.track(FOCUSED).focus.corners",
     };
+    /// The expander header's own, `expander.header`.
+    pub const EXPANDER_HEADER: Self = Self {
+        kind: "expander.header(FOCUSED).focus.kind",
+        stroke: "expander.header(FOCUSED).focus.stroke",
+        inner_stroke: "expander.header(FOCUSED).focus.inner_stroke",
+        corners: "expander.header(FOCUSED).focus.corners",
+    };
 }
 
 /// The focus indicator the connector draws round the part `part`, read at

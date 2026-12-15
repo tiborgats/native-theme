@@ -16158,7 +16158,7 @@ fn expander_header<'a>(
             None => title.into(),
         }
     };
-    let head = button(
+    let content = || {
         row![]
             .push((!trailing).then(arrow))
             .push(tag_title(
@@ -16171,13 +16171,26 @@ fn expander_header<'a>(
             .push(trailing.then(arrow))
             .spacing(arrow_gap)
             .align_y(iced::Center)
-            .height(Fill),
-    )
-    .padding(x_pad)
-    .width(Fill)
-    .height(Length::Fixed(x_height))
-    .themed_style(expander_style(r), |head, style| head.style(style))
-    .on_press(toggle);
+            .width(Fill)
+            .height(Fill)
+    };
+    // The connector's header, a Tab stop that Space and Enter toggle, as
+    // KDE's KCollapsibleGroupBox; iced's button where it maps none.
+    let ours = expander_style(r)
+        .and_then(|style| native_theme_iced::widgets::Button::expander_header(r, style, content()));
+    let head: Element<'a, Message> = match ours {
+        Ok(ours) => container(ours.on_press_maybe(Some(toggle)).padding(x_pad))
+            .width(Fill)
+            .height(Length::Fixed(x_height))
+            .into(),
+        Err(_) => button(content())
+            .padding(x_pad)
+            .width(Fill)
+            .height(Length::Fixed(x_height))
+            .themed_style(expander_style(r), |head, style| head.style(style))
+            .on_press(toggle)
+            .into(),
+    };
     let head = mouse_area(head)
         .on_enter(Message::BasicExpanderHovered(Some(id)))
         .on_exit(Message::BasicExpanderHovered(None));
@@ -16196,7 +16209,7 @@ fn expander_header<'a>(
 /// rule 0).
 fn expander_style(
     r: &native_theme::ResolvedTheme,
-) -> native_theme_iced::Mapped<impl Fn(&Theme, button::Status) -> button::Style + use<>> {
+) -> native_theme_iced::Mapped<impl Fn(&Theme, button::Status) -> button::Style + Clone + use<>> {
     let pressed = r.expander.header_label(WidgetState::PRESSED);
     let pressed = pressed
         .from_state
@@ -50398,7 +50411,12 @@ mod tests {
             // A Basic table header section's content is its cell
             // (`basic_table`'s `cell`), whose text the loop above sizes.
             let header_cell = label.starts_with("cell(");
+            // An expander header's content where the connector maps none
+            // (`expander_header`'s `content`) is the row of its arrow and its
+            // title, the text the loop above sizes.
+            let expander_row = label.starts_with("content()");
             if !label.starts_with("text(")
+                && !expander_row
                 && !label.starts_with("rich_text(")
                 && !composite
                 && !icon

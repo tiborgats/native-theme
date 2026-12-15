@@ -478,6 +478,37 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
     Ok(())
 }
 
+/// The expander's header on kde-breeze, as KCollapsibleGroupBox: Tab
+/// reaches it, Space and Enter each toggle it once, and the focus that
+/// followed the key draws the theme's ring (`focus_ring`: the header
+/// states none of its own) 1 px beyond its edge.
+#[test]
+fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult {
+    let r = kde();
+    let header: Ours = Button::expander_header(
+        &r,
+        crate::styles::expander(&r)?,
+        iced_widget::text("Details").size(14.0),
+    )?
+    .on_press_maybe(Some(()))
+    .id(ID);
+    let ring = header.look.rings.1.ok_or("no ring at FOCUS_VISIBLE")?;
+    let mut window = Window::new(framed(header), SIZE)?;
+    let none = mouse::Cursor::Unavailable;
+    let _ = window.event(key_press(key::Named::Tab, false), none);
+    window.operate_chained(focusable::focus_next());
+    assert_eq!(window.focused(), Some(widget::Id::new(ID)), "Tab");
+    for key in [key::Named::Space, key::Named::Enter] {
+        let pressed = window.event(key_press(key, false), none);
+        assert_eq!(pressed.published, 1, "{key:?} toggles");
+    }
+    let b = into_status(&mut window, Status::Active).ok_or("no header")?;
+    let shot = window.shot(1.0);
+    let outside = window.pixel(&shot, 1.0, b.x as u32 - 1, b.center_y() as u32);
+    assert!(near(outside, over(Color::WHITE, ring.color)), "ring");
+    Ok(())
+}
+
 /// A press dragged off the button before its release sends nothing; one
 /// released on it sends its message.
 #[test]

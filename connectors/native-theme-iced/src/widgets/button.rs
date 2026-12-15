@@ -607,7 +607,6 @@ where
     /// A button drawn by `style` alone, `padding` round `label`, that takes
     /// no focus and looks enabled where `enabled`, with a message or
     /// without: a menu's title or row, none of which takes the focus.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn of_style(
         style: impl Fn(&Theme, Status) -> Style + Clone + 'a,
         padding: Padding,
@@ -629,6 +628,52 @@ where
             min: [None, None],
             gap: 0.0,
         }
+    }
+
+    /// The header of the platform's own expander, drawn by `style` (the
+    /// header's, [`crate::styles::expander`]), `label` in it: a Tab stop
+    /// that Space and Enter press, as KDE's `KCollapsibleGroupBox`
+    /// (kwidgetsaddons v6.31.0), ringed while it holds the focus by
+    /// `expander.header(FOCUSED)`'s focus indicator where the theme states
+    /// one, else the theme's `focus_ring`. Its padding is
+    /// `expander.header(NONE)`'s stated sides, iced's button padding on the
+    /// others; disabled until [`Self::on_press_maybe`] gives it a message.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the ring in a form iced
+    /// cannot draw.
+    pub fn expander_header(
+        r: &ResolvedTheme,
+        style: impl Fn(&Theme, Status) -> Style + Clone + 'a,
+        label: impl Into<Element<'a, Message, Theme, Renderer>>,
+    ) -> Mapped<Self> {
+        let ring = |flags: WidgetState| {
+            crate::part_ring_look(
+                r,
+                &r.expander.header(flags),
+                crate::RingHomes::EXPANDER_HEADER,
+                0.0,
+            )
+        };
+        let rings = (
+            ring(WidgetState::FOCUSED)?,
+            ring(WidgetState::FOCUS_VISIBLE)?,
+        );
+        let mut button = Self::of_style(
+            style,
+            crate::padding_with(
+                &r.expander.header(WidgetState::NONE),
+                0.0,
+                iced_widget::button::DEFAULT_PADDING,
+            ),
+            label,
+            true,
+        );
+        button.enabled = None;
+        button.look.rings = rings;
+        button.look.takes_focus = true;
+        Ok(button)
     }
 
     /// The icon before the label.

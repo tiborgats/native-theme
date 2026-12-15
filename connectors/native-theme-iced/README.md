@@ -259,7 +259,10 @@ let controls: Column<'_, Message> = column![
   theme's icon size in the icon colour the theme states for each state, or
   in the label's (`Icon::in_text_color`), or in its own colours
   (`Icon::in_own_colors`). It needs a renderer with SVG support (iced's
-  `svg` feature).
+  `svg` feature). `Button::expander_header` is an expander's header in
+  `styles::expander`: a Tab stop that Space and Enter toggle, as KDE's
+  `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED)`'s focus where
+  the theme states one, else the theme's `focus_ring`.
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
