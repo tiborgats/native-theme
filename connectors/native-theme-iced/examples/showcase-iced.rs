@@ -5223,12 +5223,23 @@ fn tool_icon_stated(r: &native_theme::ResolvedTheme, selected: bool) -> Option<C
 /// as it loads, the one colour iced draws it in ([`flat_icon_stated`]):
 /// `button.icon(NONE;variant=Flat).color` where stated, and while
 /// `selected` `button.icon(CHECKED;variant=Flat).color` where a rule states
-/// it for `CHECKED`; else the label [`ghost_button`] gives it at rest,
-/// which is its label in every status while `selected`. An OS icon theme's
-/// icons keep theirs.
+/// it for `CHECKED`; else the label `native_theme_iced::styles::button_flat`
+/// gives it at rest, which is its label in every status while `selected`,
+/// and iced's own button's where the connector maps no style
+/// (`native_theme_iced::Unmapped`; the button is then iced's own,
+/// [`Dressed`]). An OS icon theme's icons keep theirs.
 fn icon_colour(r: &native_theme::ResolvedTheme, theme: &Theme, selected: bool) -> Color {
-    flat_icon_stated(r, selected)
-        .unwrap_or_else(|| ghost_button(r, selected)(theme, button::Status::Active).text_color)
+    if let Some(colour) = flat_icon_stated(r, selected) {
+        return colour;
+    }
+    match native_theme_iced::styles::button_flat(r, selected) {
+        Ok(style) => style(theme, button::Status::Active).text_color,
+        Err(_) => {
+            use button::Catalog as _;
+            let class = <Theme as button::Catalog>::default();
+            theme.style(&class, button::Status::Active).text_color
+        }
+    }
 }
 
 /// The colour `r` states for a flat button's icon, `selected` or not: at
@@ -5278,23 +5289,6 @@ fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -> T {
     }
 }
 
-/// A flat button in the platform's button state colours, `selected` a
-/// toggle that is on: the connector's `native_theme_iced::styles::button_flat`,
-/// which reads the flat button's homes ([`flat`], `variant=Flat`), and
-/// iced's own flat button, `button::text`, where the connector maps none
-/// (spec §10, rule 0). The toolbar's buttons take
-/// `native_theme_iced::styles::toolbar_button`.
-fn ghost_button(
-    r: &native_theme::ResolvedTheme,
-    selected: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let flat = native_theme_iced::styles::button_flat(r, selected).ok();
-    move |theme, status| match &flat {
-        Some(flat) => flat(theme, status),
-        None => button::text(theme, status),
-    }
-}
-
 /// The padding of a flat button: the sides
 /// `button.body(NONE;variant=Flat).padding` states ([`flat`]), iced's own
 /// button padding, `button::DEFAULT_PADDING`, on a side it leaves unstated.
@@ -5316,7 +5310,7 @@ fn flat(state: WidgetState) -> ButtonQuery {
 
 /// The query of a flat button checked in `state`, `CHECKED | state`,
 /// asking `CHECKED` (`StyleQuery::asking`): the second of the spec's two
-/// queries for the checked look [`ghost_button`] keeps its own way of
+/// queries for the checked look `styles::button_flat` keeps its own way of
 /// showing, the first `flat(CHECKED)` (spec §2, `from_state`).
 fn flat_checked(state: WidgetState) -> ButtonQuery {
     flat(WidgetState::CHECKED | state).asking(WidgetState::CHECKED)
@@ -6797,7 +6791,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
                     |b, s| b.style(s),
                 )
             } else {
-                button.style(ghost_button(r, spec.selected))
+                button.themed_style(
+                    native_theme_iced::styles::button_flat(r, spec.selected),
+                    |b, s| b.style(s),
+                )
             }
         }
         None => {
@@ -6809,7 +6806,10 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
                     |b, s| b.style(s),
                 )
             } else {
-                button.style(ghost_button(r, spec.selected))
+                button.themed_style(
+                    native_theme_iced::styles::button_flat(r, spec.selected),
+                    |b, s| b.style(s),
+                )
             }
         }
     }
@@ -8502,7 +8502,10 @@ fn page_menu(state: &State) -> Element<'_, Message> {
             "chrome.page_tabs.menu",
             button(caret)
                 .padding(ghost_padding(state.shown()))
-                .style(ghost_button(state.shown(), false))
+                .themed_style(
+                    native_theme_iced::styles::button_flat(state.shown(), false),
+                    |b, s| b.style(s),
+                )
                 .on_press(Message::MenuOpened),
         ),
         sized_menu(Menu::new(rows), width)
@@ -9154,7 +9157,10 @@ fn element_info_view<'a>(
     let line = line_box(&r.typography, &label);
     let copy = button(text("Copy").text(&label, &r.typography))
         .padding(ghost_padding(r))
-        .style(copy_button(ghost_button(r, false), r))
+        .themed_style(
+            native_theme_iced::styles::button_flat(r, false).map(|flat| copy_button(flat, r)),
+            |b, s| b.style(s),
+        )
         .on_press(Message::Copy(copied.to_owned()));
     let mut body = column![
         row![
@@ -9240,7 +9246,7 @@ fn element_info_view<'a>(
     body.into()
 }
 
-/// Widget Info's Copy button: flat, `ghost` (a [`ghost_button`]), its label
+/// Widget Info's Copy button: flat, `ghost` (a `styles::button_flat`), its label
 /// the side panel's text colour at rest, `sidebar.item_label(NONE).color`,
 /// where the other flat buttons' is `button.label(NONE;variant=Flat).color`; `ghost`'s
 /// own where the theme leaves it unstated.
@@ -10324,7 +10330,7 @@ fn disabled_tool_route(
 
 /// The route of a flat button's label colour where it shows the icon set's
 /// icon in the label's place: [`icon_button`] colours the icon as it loads,
-/// so no status of `ghost_button` reaches it.
+/// so no status of `styles::button_flat` reaches it.
 const ICON_FOR_LABEL: &str = "not drawn: the set's icon stands in for the label, its colour \
                               fixed as it loads (icon_button)";
 
@@ -10380,7 +10386,7 @@ const OS_DISABLED_TINT: &str = "disabled_tool_tint: the OS icon theme's icon dra
      toolbar.button_icon(DISABLED).color where a rule states it for DISABLED, else \
      toolbar.button_label(DISABLED).color where a rule states it (icon_button)";
 
-/// The flat variant's home that [`ghost_button`] reads for a flat button's
+/// The flat variant's home that `styles::button_flat` reads for a flat button's
 /// listed colour home `home`: `None` for a home it does not read.
 fn ghost_home(home: &str) -> Option<&'static str> {
     Some(match home {
@@ -10400,7 +10406,7 @@ fn ghost_home(home: &str) -> Option<&'static str> {
 /// The push button's home under whose name [`ghost_route`] or
 /// [`button_home_route`] routes the flat variant's own home `home` of a
 /// flat button at rest, hovered, pressed or checked, the flat home
-/// [`ghost_button`] reads ([`ghost_home`]; its corners,
+/// `styles::button_flat` reads ([`ghost_home`]; its corners,
 /// `button.body(NONE;variant=Flat).corners`): `None` for any other home.
 fn flat_state_home(home: &str) -> Option<&'static str> {
     Some(match home {
@@ -10418,7 +10424,7 @@ fn flat_state_home(home: &str) -> Option<&'static str> {
     })
 }
 
-/// The flat variant's home that [`ghost_button`] or [`ghost_padding`] reads
+/// The flat variant's home that `styles::button_flat` or [`ghost_padding`] reads
 /// on a flat button in place of the push button's listed home `home`, which
 /// neither reads: its label at rest, its hovered, pressed and checked fill
 /// and label, its hovered and pressed outline, its corners and its padding.
@@ -10440,7 +10446,7 @@ fn push_on_flat_route(flat: &str) -> String {
     let reader = if flat.contains(".padding.") {
         "ghost_padding"
     } else {
-        "ghost_button"
+        "styles::button_flat"
     };
     format!(
         "not drawn: {reader} reads the flat variant's {flat} on a flat button in its place, not \
@@ -10449,7 +10455,7 @@ fn push_on_flat_route(flat: &str) -> String {
 }
 
 /// The route of a flat button's listed colour home `home` under `r`: what
-/// [`ghost_button`] draws of its flat variant's ([`ghost_home`]), `selected` or not,
+/// `styles::button_flat` draws of its flat variant's ([`ghost_home`]), `selected` or not,
 /// where its label shows or, `icon`, the set's icon in its place, which
 /// [`icon_colour`] colours as it loads, an OS icon theme's (`os_icon`)
 /// keeping its own. A home the theme leaves unstated is iced's own flat
@@ -10552,47 +10558,49 @@ fn ghost_route(
                 "icon_colour: the icon's colour, set as the icon loads, button.label(NONE;variant=Flat).color"
             }
             (false, true) if checked_label => {
-                "not drawn: the toggle is selected, drawn checked, and ghost_button gives its label \
+                "not drawn: the toggle is selected, drawn checked, and styles::button_flat gives its label \
                  button.label(CHECKED;variant=Flat).color"
             }
             (false, true) if !checked => {
                 "not drawn: the toggle is selected, drawn checked, and no rule states \
-                 button.body(CHECKED;variant=Flat).fill, so ghost_button draws it as the connector's \
+                 button.body(CHECKED;variant=Flat).fill, so styles::button_flat draws it as the connector's \
                  primary button in the same status, its fill and label \
                  (native_theme_iced::styles::button_primary, iced's own button::primary where the connector maps \
                  none)"
             }
             (false, true) => {
-                "ghost_button: the label's text_color while selected, in every status, \
+                "styles::button_flat: the label's text_color while selected, in every status, \
                  button.label(NONE;variant=Flat).color, on button.body(CHECKED;variant=Flat).fill, where \
                  button.label(CHECKED;variant=Flat).color is unstated"
             }
             (false, false) => {
-                "ghost_button: the label's text_color at rest, and pressed where \
+                "styles::button_flat: the label's text_color at rest, and pressed where \
                  button.label(PRESSED;variant=Flat).color is unstated, button.label(NONE;variant=Flat).color"
             }
         },
         "button.body(HOVER).fill" => match (selected, hover) {
             (true, _) if hover_checked => {
-                "ghost_button: the Hovered fill while selected, the theme's answer for \
+                "styles::button_flat: the Hovered fill while selected, the theme's answer for \
                  button.body(CHECKED|HOVER;variant=Flat).fill (spec §10, rule 0), which is \
                  button.body(HOVER;variant=Flat).fill where the rule stating it follows every \
                  rule for CHECKED"
             }
             (true, _) => {
                 "not drawn: the toggle is selected, no rule for CHECKED, alone or with HOVER, \
-                 states button.body(CHECKED;variant=Flat).fill, and ghost_button draws it as the \
+                 states button.body(CHECKED;variant=Flat).fill, and styles::button_flat draws it as the \
                  connector's primary button under the pointer (spec §10, rule 0a)"
             }
             (false, false) => {
                 "not drawn: button.body(HOVER;variant=Flat).fill is unstated, and iced's own \
                  flat button (button::text) has no fill"
             }
-            (false, true) => "ghost_button: the Hovered fill, button.body(HOVER;variant=Flat).fill",
+            (false, true) => {
+                "styles::button_flat: the Hovered fill, button.body(HOVER;variant=Flat).fill"
+            }
         },
         "button.label(HOVER).color" => match (selected, icon) {
             (true, false) if hover_checked_label => {
-                "ghost_button: the Hovered text_color while selected, the theme's answer for \
+                "styles::button_flat: the Hovered text_color while selected, the theme's answer for \
                  button.label(CHECKED|HOVER;variant=Flat).color (spec §10, rule 0), which is \
                  button.label(HOVER;variant=Flat).color where the rule stating it follows every \
                  rule for CHECKED"
@@ -10603,7 +10611,7 @@ fn ghost_route(
             }
             (true, false) => {
                 "not drawn: the toggle is selected, no rule for CHECKED, alone or with HOVER, \
-                 states button.label(CHECKED;variant=Flat).color, and ghost_button letters it \
+                 states button.label(CHECKED;variant=Flat).color, and styles::button_flat letters it \
                  under the pointer in the label at rest on a stated checked fill, else as the \
                  connector's primary button under the pointer (spec §10, rule 0a)"
             }
@@ -10614,19 +10622,19 @@ fn ghost_route(
                  label is iced's own flat button's (button::text)"
             }
             (false, false) => {
-                "ghost_button: the Hovered text_color, button.label(HOVER;variant=Flat).color"
+                "styles::button_flat: the Hovered text_color, button.label(HOVER;variant=Flat).color"
             }
         },
         "button.body(PRESSED).fill" => match (selected, pressed) {
             (true, _) if pressed_checked => {
-                "ghost_button: the Pressed fill while selected, the theme's answer for \
+                "styles::button_flat: the Pressed fill while selected, the theme's answer for \
                  button.body(CHECKED|PRESSED;variant=Flat).fill (spec §10, rule 0), which is \
                  button.body(PRESSED;variant=Flat).fill where the rule stating it follows every \
                  rule for CHECKED"
             }
             (true, _) => {
                 "not drawn: the toggle is selected, no rule for CHECKED, alone or with PRESSED, \
-                 states button.body(CHECKED;variant=Flat).fill, and ghost_button draws it as the \
+                 states button.body(CHECKED;variant=Flat).fill, and styles::button_flat draws it as the \
                  connector's primary button while pressed (spec §10, rule 0a)"
             }
             (false, false) => {
@@ -10634,13 +10642,13 @@ fn ghost_route(
                  flat button (button::text) has no fill"
             }
             (false, true) => {
-                "ghost_button: the Pressed fill, button.body(PRESSED;variant=Flat).fill"
+                "styles::button_flat: the Pressed fill, button.body(PRESSED;variant=Flat).fill"
             }
         },
         "button.label(PRESSED).color" => match (selected, icon) {
             (_, true) if os_icon => OS_ICON_COLOURS,
             (true, false) if pressed_checked_label => {
-                "ghost_button: the Pressed text_color while selected, the theme's answer for \
+                "styles::button_flat: the Pressed text_color while selected, the theme's answer for \
                  button.label(CHECKED|PRESSED;variant=Flat).color (spec §10, rule 0), which is \
                  button.label(PRESSED;variant=Flat).color where the rule stating it follows \
                  every rule for CHECKED"
@@ -10651,33 +10659,33 @@ fn ghost_route(
             }
             (true, false) => {
                 "not drawn: the toggle is selected, no rule for CHECKED, alone or with PRESSED, \
-                 states button.label(CHECKED;variant=Flat).color, and ghost_button letters it \
+                 states button.label(CHECKED;variant=Flat).color, and styles::button_flat letters it \
                  pressed in the label at rest on a stated checked fill, else as the connector's \
                  primary button while pressed (spec §10, rule 0a)"
             }
             _ if !pressed_label => {
                 "not drawn: button.label(PRESSED;variant=Flat).color is unstated, so \
-                 ghost_button keeps the label at rest pressed, as iced's own flat button \
+                 styles::button_flat keeps the label at rest pressed, as iced's own flat button \
                  (button::text) does"
             }
             (false, true) => ICON_FOR_LABEL,
             (false, false) => {
-                "ghost_button: the Pressed text_color, button.label(PRESSED;variant=Flat).color"
+                "styles::button_flat: the Pressed text_color, button.label(PRESSED;variant=Flat).color"
             }
         },
         "button.body(CHECKED).fill" => match (selected, checked) {
             (false, _) => {
-                "not drawn: the toggle is not selected, and ghost_button draws the checked look \
+                "not drawn: the toggle is not selected, and styles::button_flat draws the checked look \
                  only while it is"
             }
             (true, false) => {
-                "not drawn: button.body(CHECKED;variant=Flat).fill is unstated, so ghost_button \
+                "not drawn: button.body(CHECKED;variant=Flat).fill is unstated, so styles::button_flat \
                  fills the selected toggle as the connector's primary button in the same status \
                  (native_theme_iced::styles::button_primary, iced's own button::primary where the \
                  connector maps none; spec §10, rule 0a)"
             }
             (true, true) => {
-                "ghost_button: the fill while selected, at rest, and under the pointer and \
+                "styles::button_flat: the fill while selected, at rest, and under the pointer and \
                  pressed where no rule for HOVER or PRESSED follows it, \
                  button.body(CHECKED;variant=Flat).fill"
             }
@@ -10685,11 +10693,11 @@ fn ghost_route(
         "button.label(CHECKED).color" => match (selected, icon) {
             (_, true) if os_icon => OS_ICON_COLOURS,
             (false, _) => {
-                "not drawn: the toggle is not selected, and ghost_button draws the checked look \
+                "not drawn: the toggle is not selected, and styles::button_flat draws the checked look \
                  only while it is"
             }
             _ if !checked_label => {
-                "not drawn: button.label(CHECKED;variant=Flat).color is unstated, so ghost_button \
+                "not drawn: button.label(CHECKED;variant=Flat).color is unstated, so styles::button_flat \
                  letters the selected toggle in the label at rest on a stated checked fill, else in \
                  the connector's primary button's label (spec §10, rule 0a)"
             }
@@ -10698,31 +10706,31 @@ fn ghost_route(
                  button.label(CHECKED;variant=Flat).color"
             }
             (true, false) => {
-                "ghost_button: the label's text_color while selected, at rest, and under the \
+                "styles::button_flat: the label's text_color while selected, at rest, and under the \
                  pointer and pressed where no rule for HOVER or PRESSED follows it, \
                  button.label(CHECKED;variant=Flat).color"
             }
         },
         "button.body(HOVER).stroke.color" if hover_edge && selected && hover_checked_edge => {
-            "ghost_button: the open toggle's Hovered border's colour, the theme's answer for \
+            "styles::button_flat: the open toggle's Hovered border's colour, the theme's answer for \
              (CHECKED|HOVER;variant=Flat), a rule for CHECKED, alone or with HOVER, stating its \
              stroke, which \
              button.body(HOVER;variant=Flat).stroke.color gives where its rule follows every rule \
              for CHECKED, on the bounds over the padding (part_border)"
         }
         "button.body(PRESSED).stroke.color" if pressed_edge && selected && pressed_checked_edge => {
-            "ghost_button: the open toggle's Pressed border's colour, the theme's answer for \
+            "styles::button_flat: the open toggle's Pressed border's colour, the theme's answer for \
              (CHECKED|PRESSED;variant=Flat), a rule for CHECKED, alone or with PRESSED, stating \
              its stroke, which \
              button.body(PRESSED;variant=Flat).stroke.color gives where its rule follows every \
              rule for CHECKED, on the bounds over the padding (part_border)"
         }
         "button.body(HOVER).stroke.color" if hover_edge => {
-            "ghost_button: the Hovered border's colour, button.body(HOVER;variant=Flat).stroke.color, \
+            "styles::button_flat: the Hovered border's colour, button.body(HOVER;variant=Flat).stroke.color, \
              on the bounds over the padding (part_border)"
         }
         "button.body(HOVER).stroke.color" if selected && hover_checked_edge => {
-            "not drawn: button.body(HOVER;variant=Flat).stroke is unstated, so ghost_button \
+            "not drawn: button.body(HOVER;variant=Flat).stroke is unstated, so styles::button_flat \
              outlines the open toggle under the pointer by the theme's answer for \
              (CHECKED|HOVER;variant=Flat), the stroke a rule for CHECKED, alone or with HOVER, \
              states"
@@ -10730,7 +10738,7 @@ fn ghost_route(
         "button.body(PRESSED).stroke.color"
             if !pressed_edge && selected && pressed_checked_edge =>
         {
-            "not drawn: button.body(PRESSED;variant=Flat).stroke is unstated, so ghost_button \
+            "not drawn: button.body(PRESSED;variant=Flat).stroke is unstated, so styles::button_flat \
              outlines the open toggle pressed by the theme's answer for \
              (CHECKED|PRESSED;variant=Flat), the stroke a rule for CHECKED, alone or with \
              PRESSED, states"
@@ -10740,20 +10748,20 @@ fn ghost_route(
              border is iced's own flat button's (button::text)"
         }
         "button.body(PRESSED).stroke.color" if pressed_edge => {
-            "ghost_button: the Pressed border's colour, button.body(PRESSED;variant=Flat).stroke.color, \
+            "styles::button_flat: the Pressed border's colour, button.body(PRESSED;variant=Flat).stroke.color, \
              on the bounds over the padding (part_border)"
         }
         "button.body(PRESSED).stroke.color" => {
             "not drawn: button.body(PRESSED;variant=Flat).stroke is unstated, so the Pressed \
              border is iced's own flat button's (button::text)"
         }
-        _ => "not drawn: ghost_button reads no such colour",
+        _ => "not drawn: styles::button_flat reads no such colour",
     };
     route.to_owned()
 }
 
 /// The route of Widget Info's Copy button's colour home `home` under `r`:
-/// what [`copy_button`] draws, a [`ghost_button`] lettered at rest in the
+/// what [`copy_button`] draws, a `styles::button_flat` lettered at rest in the
 /// side panel's label colour, `sidebar.item_label(NONE).color`, where the
 /// theme states it; [`ghost_route`]'s for every other home and status.
 fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
@@ -10767,15 +10775,15 @@ fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
             "copy_button: the label at rest, sidebar.item_label(NONE).color".to_owned()
         }
         "sidebar.item_label(NONE).color" => "not drawn: sidebar.item_label(NONE).color is \
-                                             unstated, so the label at rest is ghost_button's"
+                                             unstated, so the label at rest is styles::button_flat's"
             .to_owned(),
         "button.label(NONE).color" if sidebar && pressed_label => {
             "not drawn: copy_button letters the label at rest in \
-             sidebar.item_label(NONE).color, and ghost_button pressed in \
+             sidebar.item_label(NONE).color, and styles::button_flat pressed in \
              button.label(PRESSED;variant=Flat).color"
                 .to_owned()
         }
-        "button.label(NONE).color" if sidebar => "ghost_button: the label's text_color pressed, \
+        "button.label(NONE).color" if sidebar => "styles::button_flat: the label's text_color pressed, \
              where button.label(PRESSED;variant=Flat).color is unstated, \
              button.label(NONE;variant=Flat).color; at rest copy_button letters it in \
              sidebar.item_label(NONE).color"
@@ -10785,7 +10793,7 @@ fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
 }
 
 /// Whether the list's id `id` names a flat button's element, drawn in
-/// [`ghost_button`]: the page tabs' menu, the side-panel toggle, each with
+/// `styles::button_flat`: the page tabs' menu, the side-panel toggle, each with
 /// its icon, and Widget Info's Copy.
 fn flat_element(id: &str) -> bool {
     id.starts_with("chrome.page_tabs.menu")
@@ -10841,7 +10849,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
     // status of `home` (under the pointer, pressed, else at rest) by the
     // spec's two queries, `CHECKED` alone or the status's query asking
     // `CHECKED` ([`flat_checked`]), which the open toggle's states take
-    // ([`ghost_button`]).
+    // (`styles::button_flat`).
     let status = if home.contains("(HOVER") {
         WidgetState::HOVER
     } else if home.contains("(PRESSED") {
@@ -10903,12 +10911,12 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
     let no_icon = format!("not drawn: {named} shows its label, the icon set having no icon for it");
     let rest_icon = format!(
         "icon_colour: the icon's colour, set as it loads, in every status, \
-         button.icon(NONE;variant=Flat).color where stated, else the label ghost_button gives \
+         button.icon(NONE;variant=Flat).color where stated, else the label styles::button_flat gives \
          {closed} at rest (icon_button)"
     );
     let route = match home {
         "button.body(NONE).corners" if flat => {
-            "ghost_button: button::Style::border.radius, button.body(NONE;variant=Flat).corners, \
+            "styles::button_flat: button::Style::border.radius, button.body(NONE;variant=Flat).corners, \
              iced's own flat button's (button::text) where unstated"
         }
         "button.body(NONE).corners" if tool => {
@@ -10921,19 +10929,19 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         }
         "button.body(PRESSED; variant=Flat).stroke.width" if flat && selected && checked_edge => {
             "not drawn: the toggle is open and a rule for CHECKED, alone or with PRESSED, states \
-             button.body(CHECKED;variant=Flat).stroke, so ghost_button outlines it pressed by \
+             button.body(CHECKED;variant=Flat).stroke, so styles::button_flat outlines it pressed by \
              the theme's answer for button.body(CHECKED|PRESSED;variant=Flat), its width \
              included (part_border), which button.body(PRESSED;variant=Flat).stroke.width gives \
              where its rule follows every rule for CHECKED"
         }
         "button.body(PRESSED; variant=Flat).stroke.width" if flat => {
-            "ghost_button: the Pressed border's width, button.body(PRESSED;variant=Flat).stroke's \
+            "styles::button_flat: the Pressed border's width, button.body(PRESSED;variant=Flat).stroke's \
              where a rule states it for the state, on the bounds over the padding (part_border); \
              iced's own flat button's (button::text) where none does"
         }
         "button.body(HOVER; variant=Flat).stroke.width" if flat && selected && checked_edge => {
             "not drawn: the toggle is open and a rule for CHECKED, alone or with HOVER, states \
-             button.body(CHECKED;variant=Flat).stroke, so ghost_button outlines it under the \
+             button.body(CHECKED;variant=Flat).stroke, so styles::button_flat outlines it under the \
              pointer by the theme's answer for button.body(CHECKED|HOVER;variant=Flat), its \
              width included (part_border), which \
              button.body(HOVER;variant=Flat).stroke.width gives where its rule follows every rule \
@@ -10942,7 +10950,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         "button.body(HOVER; variant=Flat).stroke.width" | "button.body(HOVER).stroke.width"
             if flat =>
         {
-            "ghost_button: the Hovered border's width, button.body(HOVER;variant=Flat).stroke's \
+            "styles::button_flat: the Hovered border's width, button.body(HOVER;variant=Flat).stroke's \
              where a rule states it for the state, on the bounds over the padding (part_border); \
              iced's own flat button's (button::text) where none does"
         }
@@ -10958,7 +10966,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         | "button.label(PRESSED|CHECKED; variant=Flat).color"
             if flat && !selected =>
         {
-            "not drawn: the toggle is closed, and ghost_button draws the checked look only while \
+            "not drawn: the toggle is closed, and styles::button_flat draws the checked look only while \
              it is open"
         }
         "button.body(CHECKED; variant=Flat).stroke.color"
@@ -10970,7 +10978,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             if flat && !checked_edge =>
         {
             "not drawn: no rule for CHECKED, alone or with the status, states \
-             button.body(CHECKED;variant=Flat).stroke, so ghost_button outlines the open toggle \
+             button.body(CHECKED;variant=Flat).stroke, so styles::button_flat outlines the open toggle \
              as the closed one in the same status, by button.body(HOVER;variant=Flat).stroke \
              and button.body(PRESSED;variant=Flat).stroke"
         }
@@ -10978,7 +10986,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         | "button.body(CHECKED; variant=Flat).stroke.width"
             if flat =>
         {
-            "ghost_button: the open toggle's border at rest, \
+            "styles::button_flat: the open toggle's border at rest, \
              button.body(CHECKED;variant=Flat).stroke.color and its width, as iced draws it over \
              the checked fill (part_border)"
         }
@@ -10986,7 +10994,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         | "button.body(HOVER|CHECKED; variant=Flat).stroke.width"
             if flat =>
         {
-            "ghost_button: the open toggle's Hovered border, the theme's answer for \
+            "styles::button_flat: the open toggle's Hovered border, the theme's answer for \
              button.body(CHECKED|HOVER;variant=Flat).stroke.color and its width, a rule for \
              CHECKED, alone or with HOVER, stating button.body(CHECKED;variant=Flat).stroke.color \
              (part_border)"
@@ -10995,7 +11003,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         | "button.body(PRESSED|CHECKED; variant=Flat).stroke.width"
             if flat =>
         {
-            "ghost_button: the open toggle's Pressed border, the theme's answer for \
+            "styles::button_flat: the open toggle's Pressed border, the theme's answer for \
              button.body(CHECKED|PRESSED;variant=Flat).stroke.color and its width, a rule for \
              CHECKED, alone or with PRESSED, stating \
              button.body(CHECKED;variant=Flat).stroke.color (part_border)"
@@ -11005,18 +11013,18 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             if flat && !checked_fill =>
         {
             "not drawn: no rule for CHECKED, alone or with the status, states \
-             button.body(CHECKED;variant=Flat).fill, so ghost_button fills the open toggle as \
+             button.body(CHECKED;variant=Flat).fill, so styles::button_flat fills the open toggle as \
              the connector's primary button in the same status \
              (native_theme_iced::styles::button_primary, iced's own button::primary where the \
              connector maps none; spec §10, rule 0a)"
         }
         "button.body(HOVER|CHECKED; variant=Flat).fill" if flat => {
-            "ghost_button: the open toggle's Hovered fill, the theme's answer for \
+            "styles::button_flat: the open toggle's Hovered fill, the theme's answer for \
              button.body(CHECKED|HOVER;variant=Flat).fill, a rule for CHECKED, alone or with \
              HOVER, stating button.body(CHECKED;variant=Flat).fill"
         }
         "button.body(PRESSED|CHECKED; variant=Flat).fill" if flat => {
-            "ghost_button: the open toggle's Pressed fill, the theme's answer for \
+            "styles::button_flat: the open toggle's Pressed fill, the theme's answer for \
              button.body(CHECKED|PRESSED;variant=Flat).fill, a rule for CHECKED, alone or with \
              PRESSED, stating button.body(CHECKED;variant=Flat).fill"
         }
@@ -11037,17 +11045,17 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             if flat && !checked_label =>
         {
             "not drawn: no rule for CHECKED, alone or with the status, states \
-             button.label(CHECKED;variant=Flat).color, so ghost_button letters the open toggle \
+             button.label(CHECKED;variant=Flat).color, so styles::button_flat letters the open toggle \
              in the label at rest on a stated checked fill, else in the connector's primary \
              button's label in the same status (spec §10, rule 0a)"
         }
         "button.label(HOVER|CHECKED; variant=Flat).color" if flat => {
-            "ghost_button: the open toggle's Hovered text_color, the theme's answer for \
+            "styles::button_flat: the open toggle's Hovered text_color, the theme's answer for \
              button.label(CHECKED|HOVER;variant=Flat).color, a rule for CHECKED, alone or with \
              HOVER, stating button.label(CHECKED;variant=Flat).color"
         }
         "button.label(PRESSED|CHECKED; variant=Flat).color" if flat => {
-            "ghost_button: the open toggle's Pressed text_color, the theme's answer for \
+            "styles::button_flat: the open toggle's Pressed text_color, the theme's answer for \
              button.label(CHECKED|PRESSED;variant=Flat).color, a rule for CHECKED, alone or with \
              PRESSED, stating button.label(CHECKED;variant=Flat).color"
         }
@@ -11103,7 +11111,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         "button.icon(NONE; variant=Flat).color" if flat && selected => {
             "not drawn: the toggle is open, and icon_colour loads its icon in \
              button.icon(CHECKED;variant=Flat).color where a rule states it for CHECKED, a colour \
-             stated at rest being no checked one, else in the label ghost_button gives the open \
+             stated at rest being no checked one, else in the label styles::button_flat gives the open \
              toggle at rest"
         }
         "button.icon(NONE; variant=Flat).color" if flat => rest_icon.as_str(),
@@ -11114,7 +11122,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         "button.icon(CHECKED; variant=Flat).color" if flat => {
             "icon_colour: the icon's colour while open, set as it loads, in every status, \
              button.icon(CHECKED;variant=Flat).color where a rule states it for CHECKED, else \
-             the label ghost_button gives the open toggle at rest (icon_button)"
+             the label styles::button_flat gives the open toggle at rest (icon_button)"
         }
         "toolbar.button(NONE).stroke.width" if edit_on && checked_tool_edge => {
             "not drawn: the switch is on, and a rule states toolbar.button(CHECKED).stroke for \
@@ -11212,7 +11220,7 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
              toolbar.button_icon(NONE).size; its own size where unstated"
         }
         "layout.corner_radius" if id == "chrome.info.copy" => {
-            "not drawn: copy_button rounds the Copy button as ghost_button rounds it, by \
+            "not drawn: copy_button rounds the Copy button as styles::button_flat rounds it, by \
              button.body(NONE;variant=Flat).corners, iced's own flat button's (button::text) \
              where unstated"
         }
@@ -14431,7 +14439,9 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
     let pad = ghost_padding(state.shown());
     let copy = button(text("Copy").text(&native_theme_iced::text_scale(r).caption, &r.typography))
         .padding(Padding::ZERO.left(pad.left).right(pad.right))
-        .style(ghost_button(r, false))
+        .themed_style(native_theme_iced::styles::button_flat(r, false), |b, s| {
+            b.style(s)
+        })
         .on_press(Message::Copy(info.to_owned()));
     let mut body = column![
         row![
@@ -30131,10 +30141,11 @@ mod tests {
     /// sites are covered by the second half of the test, which asks every
     /// public style function for at least one caller.
     ///
-    /// A button in a role the connector has no class for -- a flat button, a
-    /// menu row, a tab, a list row, a table's header section -- wears the
-    /// showcase's own style function for that role, built from that role's
-    /// theme leaves alone: `ghost_button`, `menu_row` (`menu_title`, a menu
+    /// A flat button wears the connector's `styles::button_flat`. A button in
+    /// a role the connector has no class for -- a menu row, a tab, a list
+    /// row, a table's header section -- wears the showcase's own style
+    /// function for that role, built from that role's theme leaves alone:
+    /// `menu_row` (`menu_title`, a menu
     /// bar's title, is a menu row), `tab_style`, `list_row`,
     /// `header_section_style`. A line in a
     /// widget's own colour wears `line_style`, the separator's style in that
@@ -30153,11 +30164,11 @@ mod tests {
                 "styles::button_background",
                 "styles::button_toggle",
                 "styles::button_default",
+                "styles::button_flat",
                 "styles::toolbar_button",
                 "styles::segment",
                 "styles::expander",
                 "expander_style",
-                "ghost_button",
                 "menu_row",
                 "menu_title",
                 "tab_style",
@@ -30251,8 +30262,6 @@ mod tests {
     const RULE_0_SOURCES: &[(&str, &str)] = &[
         ("button::primary", "fn button_info("),
         ("button::primary", "fn disabled_buttons_info("),
-        ("button::primary", "fn ghost_button("),
-        ("button::text", "fn ghost_button("),
         ("button::text", "fn menu_row("),
         ("button::text", "fn menu_title("),
         ("button::text", "fn tab_style("),
@@ -30304,7 +30313,7 @@ mod tests {
     /// brace.
     #[test]
     fn a_rule_0_source_ends_at_its_own_closing_brace() {
-        let source = "fn ghost_button() {\n    button::text(t, s);\n}\n\
+        let source = "fn tab_style() {\n    button::text(t, s);\n}\n\
                       fn after() {\n    button::text(t, s);\n}\n\
                       mod tests {\n    fn a_selected_flat_button_is_drawn_checked() {\n        \
                       button::primary(t, s);\n    }\n\n    \
@@ -39233,12 +39242,18 @@ mod tests {
             "info_inks" => format!("{:?}", info_inks(r)),
             "swatch_frame" => format!("{:?}", swatch_frame(r)),
             "splitter" => format!("{:?}", [false, true].map(|h| splitter_colour(r, h))),
-            "ghost_button" => [false, true]
-                .map(|selected| buttons(&theme, &ghost_button(r, selected)))
+            "styles::button_flat" => [false, true]
+                .map(|selected| {
+                    native_theme_iced::styles::button_flat(r, selected)
+                        .map_or_else(|e| format!("{e:?}"), |style| buttons(&theme, &style))
+                })
                 .join("|"),
-            "copy_button" => buttons(&theme, &copy_button(ghost_button(r, false), r)),
+            "copy_button" => native_theme_iced::styles::button_flat(r, false).map_or_else(
+                |e| format!("{e:?}"),
+                |flat| buttons(&theme, &copy_button(flat, r)),
+            ),
             // The colour it gives a bundled set's icon on a flat button; its
-            // label is `ghost_button`'s, which the route names as well.
+            // label is `styles::button_flat`'s, which the route names as well.
             "icon_colour" => format!(
                 "{:?}",
                 [false, true].map(|selected| icon_colour(r, &theme, selected))
@@ -39388,7 +39403,7 @@ mod tests {
     /// What a flat button shows in its label's place.
     #[derive(Clone, Copy, PartialEq)]
     enum Shows {
-        /// Its label, in `ghost_button`'s text colour.
+        /// Its label, in `styles::button_flat`'s text colour.
         Label,
         /// A bundled set's icon, in `icon_colour`'s.
         BundledIcon,
@@ -39396,7 +39411,7 @@ mod tests {
         OsIcon,
     }
 
-    /// What `ghost_button` and the icon draw of a flat button under `r`, as
+    /// What `styles::button_flat` and the icon draw of a flat button under `r`, as
     /// text: the fill and the outline's colour in each status a pointer can
     /// give it, the label's colour where the label shows, the icon's where
     /// `icon_button` colours it.
@@ -39405,7 +39420,10 @@ mod tests {
             Ok(theme) => theme,
             Err(error) => return format!("no iced theme: {error:?}"),
         };
-        let style = ghost_button(r, selected);
+        let style = match native_theme_iced::styles::button_flat(r, selected) {
+            Ok(style) => style,
+            Err(error) => return format!("no flat button: {error:?}"),
+        };
         let mut drawn = String::new();
         for status in [
             button::Status::Active,
@@ -39424,7 +39442,7 @@ mod tests {
         drawn
     }
 
-    /// [`in_state`], which [`ghost_button`] gives each property: the stated
+    /// [`in_state`], which `styles::button_flat` gives each property: the stated
     /// value; else iced's own where iced changes it in the status; else the
     /// theme's at rest.
     #[test]
@@ -39439,7 +39457,7 @@ mod tests {
         (border.width, (border.width > 0.0).then_some(border.color))
     }
 
-    /// [`ghost_button`] outlines a hovered and a pressed flat button that is
+    /// `styles::button_flat` outlines a hovered and a pressed flat button that is
     /// not selected (a selected one: [`a_selected_flat_button_is_drawn_checked`])
     /// by the stroke a rule states for the
     /// state, `button.body(HOVER;variant=Flat).stroke` and
@@ -39470,7 +39488,8 @@ mod tests {
             for (name, r) in [(label.clone(), r), (format!("{label}, patched"), patched)] {
                 let theme = native_theme_iced::to_theme(&r)
                     .map_err(|error| format!("{name}: no iced theme: {error:?}"))?;
-                let style = ghost_button(&r, false);
+                let style = native_theme_iced::styles::button_flat(&r, false)
+                    .map_err(|error| format!("{name}: no flat button: {error:?}"))?;
                 for (status, state) in [
                     (button::Status::Hovered, WidgetState::HOVER),
                     (button::Status::Pressed, WidgetState::PRESSED),
@@ -39575,7 +39594,11 @@ mod tests {
                 let checked_label =
                     native_theme_iced::state_text_color_of(&b.label(flat(WidgetState::CHECKED)));
                 let at_rest = native_theme_iced::text_color_of(&b.label(flat(WidgetState::NONE)));
-                let (on, off) = (ghost_button(&r, true), ghost_button(&r, false));
+                let flat_style = |selected| {
+                    native_theme_iced::styles::button_flat(&r, selected)
+                        .map_err(|error| format!("{name}: no flat button: {error:?}"))
+                };
+                let (on, off) = (flat_style(true)?, flat_style(false)?);
                 for status in [
                     button::Status::Active,
                     button::Status::Hovered,
@@ -40053,7 +40076,7 @@ mod tests {
 
     /// A push button's home that a flat button lists and does not read is
     /// routed not drawn, naming the flat variant's home read in its place,
-    /// and moves nothing [`ghost_button`] draws where stated for the push
+    /// and moves nothing `styles::button_flat` draws where stated for the push
     /// button alone; its flat variant's own home moves it.
     #[test]
     fn a_flat_buttons_push_homes_move_nothing_it_draws() -> Result<(), String> {
@@ -40081,7 +40104,7 @@ mod tests {
             Some(true),
             "a rule naming no variant"
         );
-        let drawn_route = format!("ghost_button: the Hovered fill, {flat}");
+        let drawn_route = format!("styles::button_flat: the Hovered fill, {flat}");
         assert_eq!(
             push_route_faults(&r, leaf, &flat, &drawn_route, drawn).len(),
             1,
@@ -40104,7 +40127,7 @@ mod tests {
     /// Widget Info's Copy button's routes ([`copy_route`]) of the flat
     /// variant's label at rest, `button.label(NONE; variant=Flat).color`, of
     /// the side panel's label colour it is lettered in, and of the flat
-    /// states it takes from [`ghost_button`], each colour home the element
+    /// states it takes from `styles::button_flat`, each colour home the element
     /// lists, hold to what [`copy_button`] draws on every preset of the 0.8.0
     /// model in both schemes ([`flat_leaf_faults`]): each home stated in two
     /// colours in turn moves the drawing where the route says it is drawn
@@ -40305,7 +40328,7 @@ mod tests {
     /// a check mark the theme states no line for, an `iced_aw` widget the
     /// build has not, a flat button's or a tab's colour its drawing function
     /// does not draw in the state shown (its homes stated in
-    /// `ghost_button`, `native_theme_iced::styles::toolbar_button`, the icon's colour
+    /// `styles::button_flat`, `native_theme_iced::styles::toolbar_button`, the icon's colour
     /// and `tab_style`), an OS icon theme's icon called
     /// coloured by `icon_button`, a closed tab's line or frame, a spinner's
     /// arc or tint where the set's indicator is drawn. `laid` is what the
@@ -46771,7 +46794,7 @@ mod tests {
     /// such route names the function that draws it, a function on the 0.8.0
     /// model ([`drawn_by`]), and the homes it draws, each of which moves
     /// what the function draws in at least one combination
-    /// ([`hand_route_faults`]): `ghost_button` on
+    /// ([`hand_route_faults`]): `styles::button_flat` on
     /// `button.label(HOVER;variant=Flat).color`, `menu_row` on
     /// `menu.item(HOVER).fill`. The routes are those of each of
     /// [`route_states`].
