@@ -89,11 +89,11 @@ fn each_reader_fixture_s_theme_is_its_snapshot() -> TestResult {
         }
     }
     fixtures.sort();
-    // breeze-dark, breeze-light, custom-accent, high-dpi, malformed-values,
-    // minimal, missing-groups.
+    // breeze-dark, breeze-light, custom-accent, font-rendering, high-dpi,
+    // malformed-values, minimal, missing-groups.
     assert_eq!(
         fixtures.len(),
-        7,
+        8,
         "the .ini fixtures of tests/fixtures/kde/"
     );
     let mut differing = Vec::new();

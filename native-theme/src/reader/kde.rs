@@ -29,6 +29,7 @@ use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
 use crate::style::{FontSize, FontStyle};
+use crate::typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering};
 
 /// The theme's name where kdeglobals states no `[General] ColorScheme`, as
 /// the 0.7.2 reader names it (`kde::read_kde_ini`).
@@ -157,6 +158,7 @@ pub(crate) fn overrides_from_kdeglobals(
         toolbar_font: font(ini, "General", "toolBarFont"),
         title_bar_font: font(ini, "WM", "activeFont"),
         font_dpi: Some(crate::detect::LINUX_FONT_DPI),
+        text_rendering: text_rendering(ini),
         icon_theme,
         icon_sizes,
         // A non-finite factor refused.
@@ -183,6 +185,54 @@ fn scheme(ini: &Ini) -> Scheme {
 fn animation_duration_factor(ini: &Ini) -> Option<f32> {
     ini.get("KDE", "AnimationDurationFactor")
         .and_then(|value| value.trim().parse::<f32>().ok())
+}
+
+/// The font rendering `ini` states in `[General]`, where Plasma's font
+/// settings write the user's choice before handing it to fontconfig
+/// (plasma-workspace v6.8.4 `kcms/fonts/fontsaasettings.cpp`
+/// `FontAASettingsStore::save`), each key in the spelling of
+/// `kcms/fonts/kxftconfig.cpp` `KXftConfig::toStr`: `XftAntialias` (a
+/// KConfig boolean), `XftHintStyle` (`hintnone`, `hintslight`, `hintmedium`,
+/// `hintfull`) and `XftSubPixel` (`none`, `rgb`, `bgr`, `vrgb`, `vbgr`). A
+/// key that is missing, empty (the settings' "vendor default") or spelt
+/// otherwise states nothing. Antialiasing is `None` where `XftAntialias` is
+/// false, else greyscale where `XftSubPixel` is `none` and by subpixel where
+/// it names an order; with no subpixel key it is fontconfig's own default,
+/// which kdeglobals does not state. `None` where no field is stated.
+fn text_rendering(ini: &Ini) -> Option<TextRendering> {
+    let subpixel_order = ini
+        .get("General", "XftSubPixel")
+        .and_then(|value| match value.trim() {
+            "none" => Some(SubpixelOrder::None),
+            "rgb" => Some(SubpixelOrder::Rgb),
+            "bgr" => Some(SubpixelOrder::Bgr),
+            "vrgb" => Some(SubpixelOrder::Vrgb),
+            "vbgr" => Some(SubpixelOrder::Vbgr),
+            _ => None,
+        });
+    let antialiasing = match kconfig_bool(ini.get("General", "XftAntialias")) {
+        Some(false) => Some(Antialiasing::None),
+        Some(true) => subpixel_order.map(|order| match order {
+            SubpixelOrder::None => Antialiasing::Grayscale,
+            _ => Antialiasing::Subpixel,
+        }),
+        None => None,
+    };
+    let hinting = ini
+        .get("General", "XftHintStyle")
+        .and_then(|value| match value.trim() {
+            "hintnone" => Some(FontHinting::None),
+            "hintslight" => Some(FontHinting::Slight),
+            "hintmedium" => Some(FontHinting::Medium),
+            "hintfull" => Some(FontHinting::Full),
+            _ => None,
+        });
+    stated(TextRendering::new(
+        antialiasing,
+        hinting,
+        subpixel_order,
+        None,
+    ))
 }
 
 /// The colours, contrast scalars and colour effects `ini` states.
