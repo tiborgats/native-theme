@@ -726,9 +726,8 @@ fn a_chevron_of_no_stated_size_widens_nothing_and_sizes_no_handle() -> TestResul
 }
 
 /// A flare radius that is not positive and finite draws no flares, whatever
-/// the theme states for the tab: the radius is checked before the selected
-/// tab is read, which a stroke per side `Stroke::prevailing` does not reduce
-/// makes unreadable.
+/// the theme states for the tab; a stroke per side `Stroke::prevailing`
+/// does not reduce outlines the flares 0 wide, with no strip (spec I2).
 #[cfg(feature = "widgets")]
 #[test]
 fn a_flare_radius_that_is_not_positive_and_finite_draws_none() -> TestResult {
@@ -737,7 +736,9 @@ fn a_flare_radius_that_is_not_positive_and_finite_draws_none() -> TestResult {
     let patch = ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().stroke(two_and_two())));
     for (preset, mut r) in every_preset_with(&patch) {
         r.tab.active_outward_corner_radius = Some(4.0);
-        assert!(super::tab_flares_look(&r).is_err(), "{preset:?}");
+        let look = super::tab_flares_look(&r)?.ok_or("a radius of 4 draws flares")?;
+        assert_eq!(look.width, 0.0, "{preset:?}");
+        assert!(!look.strip, "{preset:?}");
         for radius in [
             None,
             Some(0.0),
@@ -788,7 +789,9 @@ fn two_and_two() -> native_theme::Stroke {
 /// three sides' colour (spec §10, rule 2): on every preset and scheme,
 /// `styles::button` gives in every status what it gives for a uniform
 /// stroke of that colour, width and alignment, and the part reads give that
-/// colour and width; a 2 + 2 stays unmapped.
+/// colour and width; a 2 + 2, which iced's one border cannot draw, is the
+/// border of width 0 a stroke stated as none gives, with the stated corners
+/// (spec I2).
 #[cfg(feature = "widgets")]
 #[test]
 fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
@@ -805,9 +808,15 @@ fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
     )));
     let reduced = every_preset_with(&body(three_and_one()));
     let unreduced = every_preset_with(&body(two_and_two()));
-    for (((preset, stated), (_, r)), (_, per_side)) in uniform.iter().zip(&reduced).zip(&unreduced)
+    let none = every_preset_with(&body(Stroke::None));
+    for ((((preset, stated), (_, r)), (_, per_side)), (_, no_stroke)) in
+        uniform.iter().zip(&reduced).zip(&unreduced).zip(&none)
     {
         let (drawn, expected) = (super::styles::button(r)?, super::styles::button(stated)?);
+        let (unreducible, no_line) = (
+            super::styles::button(per_side)?,
+            super::styles::button(no_stroke)?,
+        );
         for status in [
             Status::Active,
             Status::Hovered,
@@ -819,6 +828,13 @@ fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
                 expected(&IcedTheme::Light, status),
                 "{preset:?} {status:?}"
             );
+            let border = unreducible(&IcedTheme::Light, status).border;
+            assert_eq!(
+                border,
+                no_line(&IcedTheme::Light, status).border,
+                "{preset:?} {status:?}"
+            );
+            assert_eq!(border.width, 0.0, "{preset:?} {status:?}");
         }
         let part = r.button.body(WidgetState::NONE);
         assert_eq!(
@@ -827,12 +843,12 @@ fn a_three_and_one_stroke_draws_as_its_prevailing_colour() -> TestResult {
             "{preset:?}"
         );
         assert_eq!(super::stroke_width_of(&part), Some(1.0), "{preset:?}");
-        assert!(
-            super::styles::button(per_side).is_err(),
-            "{preset:?}: a 2 + 2 stroke is drawn"
-        );
         assert_eq!(
             super::stroke_width_of(&per_side.button.body(WidgetState::NONE)),
+            Some(0.0)
+        );
+        assert_eq!(
+            super::stroke_color_of(&per_side.button.body(WidgetState::NONE)),
             None
         );
     }
@@ -1189,6 +1205,54 @@ fn the_toolbar_helpers_return_their_leaves() -> TestResult {
     Ok(())
 }
 
+/// The rule under a toolbar is the bar's bottom line (spec I2): of a stroke
+/// per side, `toolbar_border_line_width` is the bottom side's width and
+/// `styles::toolbar_rule` its colour, a 3 + 1 stroke's other bottom colour
+/// included; a stroke with no bottom side is no rule, 0 wide and
+/// transparent.
+#[cfg(feature = "widgets")]
+#[test]
+fn the_toolbar_rule_is_the_bars_bottom_side() -> TestResult {
+    use iced_core::theme::Theme as IcedTheme;
+    use native_theme::{Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ToolbarRule};
+
+    let side = |width: f32, color: Option<Color>| StrokeSide {
+        width,
+        paint: color.map_or(Paint::None, Paint::Solid),
+    };
+    let bar =
+        |stroke| ThemePatch::new().toolbar(ToolbarRule::new().bar(PartPatch::new().stroke(stroke)));
+    let bottom_only = Stroke::sides(
+        side(0.0, None),
+        side(0.0, None),
+        side(2.0, Some(INNER)),
+        side(0.0, None),
+        StrokeAlign::Inside,
+    );
+    let top_only = Stroke::sides(
+        side(1.0, Some(OUTER)),
+        side(0.0, None),
+        side(0.0, None),
+        side(0.0, None),
+        StrokeAlign::Inside,
+    );
+    for (stroke, width, color) in [
+        (bottom_only, 2.0, super::to_color(INNER)),
+        (three_and_one(), 1.0, super::to_color(INNER)),
+        (top_only, 0.0, iced_core::Color::TRANSPARENT),
+    ] {
+        for (preset, r) in every_preset_with(&bar(stroke.clone())) {
+            assert_eq!(super::toolbar_border_line_width(&r)?, width, "{preset:?}");
+            assert_eq!(
+                super::styles::toolbar_rule(&r)?(&IcedTheme::Light).color,
+                color,
+                "{preset:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The arrow is `expander.arrow(NONE).color` where the theme states one,
 /// and the header label's colour where it does not, each case on some
 /// preset.
@@ -1290,7 +1354,7 @@ fn a_padding_fills_unstated_sides_from_iceds_default() -> TestResult {
             iced_widget::button::DEFAULT_PADDING,
         ),
     ] {
-        let pad = super::padding_inside(&partly_stated(part), default, "h")?;
+        let pad = super::padding_inside(&partly_stated(part), default);
         assert_eq!(pad.top, 2.0, "{what}: a stated zero, inside the border");
         assert_eq!(pad.left, 9.0, "{what}: a stated side, inside the border");
         assert_eq!(
@@ -1339,8 +1403,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.button.body(WidgetState::NONE),
                 iced_widget::button::DEFAULT_PADDING,
-                "h"
-            )?,
+            ),
             "{preset:?} button"
         );
         assert_eq!(
@@ -1348,8 +1411,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.input.field(input),
                 iced_widget::text_input::DEFAULT_PADDING,
-                "h"
-            )?,
+            ),
             "{preset:?} input"
         );
         assert_eq!(
@@ -1357,8 +1419,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.text_area.field(input),
                 iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
-                "h"
-            )?,
+            ),
             "{preset:?} text area"
         );
         assert_eq!(
@@ -1366,8 +1427,7 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
             super::padding_inside(
                 &r.combo_box.field(WidgetState::NONE),
                 iced_widget::button::DEFAULT_PADDING,
-                "h"
-            )?,
+            ),
             "{preset:?} combo box"
         );
     }
@@ -1391,7 +1451,7 @@ fn the_dialog_and_toolbar_paddings_are_the_stated_sides() -> TestResult {
 
     let default = iced_core::Padding::new(7.0);
     let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    let line = super::line_width(&r.dialog.panel, "h")?;
+    let line = super::line_width(&r.dialog.panel);
     let padding = super::dialog_padding(&r, default)?;
     assert_eq!(
         (padding.top, padding.right, padding.bottom, padding.left),
@@ -1399,7 +1459,7 @@ fn the_dialog_and_toolbar_paddings_are_the_stated_sides() -> TestResult {
     );
     let mut panel = r.dialog.panel.clone();
     panel.stated = panel.stated.difference(PartStated::PADDING_TOP);
-    assert_eq!(super::padding_inside(&panel, default, "h")?.top, 7.0);
+    assert_eq!(super::padding_inside(&panel, default).top, 7.0);
 
     let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
     let padding = super::toolbar_padding(&r, default);

@@ -24,7 +24,7 @@ palette.
    `tab_flares`, `Spinner`) cover details iced cannot express in `Style`.
 
 A value the theme may leave unstated, or state in a form iced cannot draw
-(gradient-only fills, non-reducible per-side strokes, concentric corners),
+(gradient-only fills, concentric corners),
 comes back as `Mapped<T>`: `Ok(value)`, or `Err(Unmapped)` whose `home()`
 names the theme property (such as `button.body(NONE).stroke.width`). Where the
 theme states nothing for a value iced has a default of its own for, iced's
@@ -234,8 +234,7 @@ Ok(container(iced_aw::Spinner::new()).style(styles::aw::spinner(resolved)))
   `text_area_padding`, and `combo_box_padding` (feature `widgets`, default) add
   the border stroke width so content sits inside the border as native toolkits
   expect; a side the theme does not state keeps iced's own default padding for
-  that widget, and each is `Unmapped` where the part's stroke is per side and
-  does not reduce to one.
+  that widget; a per-side stroke that does not reduce to one adds no width.
   iced's size setters take the extent itself, so a platform minimum passed to
   `Button::height` would make the button exactly that tall: a single-line
   control reaches its minimum height through `control_line_height`, and a
@@ -531,8 +530,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   containers.
 - **Strokes, corners, fills, shadows:** `Border` holds one colour and width
   (a per-side stroke of one width whose sides are solid, at least three of them
-  one colour, is drawn uniform in that colour via `Stroke::prevailing`; others
-  return `Unmapped`). Continuous (squircle) corners render circular; concentric
+  one colour, is drawn uniform in that colour via `Stroke::prevailing`; any
+  other, a line on one edge among them, is drawn as no line, a border 0 wide
+  with the stated corners, and never fails the theme; the rule under a toolbar
+  is its bar's bottom side). Continuous (squircle) corners render circular; concentric
   radii return `Unmapped`. Layered fills use their fallback solid colour
   (gradient-only fills return `Unmapped`). `Shadow` supports one outset layer
   without spread (inset and additional layers are dropped), and `iced_aw`'s

@@ -122,6 +122,9 @@ native-theme = { workspace = true, features = [
     "lucide-icons",
     "watch",
     "toml",
+    # `reader_cases()`, the readers' test data, which every public
+    # function must map (spec I2, C10).
+    "__reader-cases",
 ] }
 # Reads back the PNG an `iced_test` snapshot writes (the Spinner's arc test).
 image = { version = "0.25.10", default-features = false, features = ["png"] }

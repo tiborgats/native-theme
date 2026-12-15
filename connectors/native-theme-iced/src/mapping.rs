@@ -52,6 +52,8 @@ pub(crate) mod borders;
 pub mod styles;
 
 #[cfg(test)]
+mod every_theme;
+#[cfg(test)]
 mod tests;
 
 use std::fmt;
@@ -184,15 +186,28 @@ pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<Iced
     }
 }
 
+/// `stroke` as iced's one border draws it: as [`Stroke::prevailing`] gives
+/// it (spec §10, rule 2), and a per-side stroke that does not reduce to one,
+/// a line on one edge among them, as no stroke, a border 0 wide that keeps
+/// the part's corners. So such a line never fails the theme; it is not
+/// drawn (the README's *Limits*).
+pub(crate) fn border_stroke(stroke: &Stroke) -> Stroke {
+    match stroke.prevailing() {
+        Stroke::Complex(_) => Stroke::None,
+        reduced => reduced,
+    }
+}
+
 /// A part's stroke colour as stated, where stated as one stroke of one
 /// colour, in any alignment; `None` where it is not stated, or stated in a
 /// form iced cannot draw. The style functions take it with its alignment
 /// and composite it over the fill each state paints (the module's doc), so
 /// this is the theme's colour, not always the one iced draws. A per-side
 /// stroke is read as [`Stroke::prevailing`] gives it (spec §10, rule 2): a
-/// fourth side's other colour is not drawn.
+/// fourth side's other colour is not drawn; one that does not reduce has no
+/// colour iced draws.
 pub fn stroke_color_of(part: &PartStyle) -> Option<IcedColor> {
-    match &part.stroke.prevailing() {
+    match &border_stroke(&part.stroke) {
         Stroke::Uniform { color, .. } if part.stated.contains(PartStated::STROKE) => {
             Some(to_color(*color))
         }
@@ -211,14 +226,14 @@ pub fn state_stroke_color_of(part: &PartStyle) -> Option<IcedColor> {
 }
 
 /// A part's stroke width, where stated as one stroke, in any alignment, or
-/// as none, which is no width; `None` where it is not stated, or stated in
-/// a form iced cannot draw (a per-side stroke [`Stroke::prevailing`] does
-/// not reduce).
+/// as none, which is no width, as is a per-side stroke
+/// [`Stroke::prevailing`] does not reduce, which iced's one border cannot
+/// draw; `None` where it is not stated.
 pub fn stroke_width_of(part: &PartStyle) -> Option<f32> {
     if !part.stated.contains(PartStated::STROKE) {
         return None;
     }
-    match &part.stroke.prevailing() {
+    match &border_stroke(&part.stroke) {
         Stroke::None => Some(0.0),
         Stroke::Uniform { width, .. } => Some(*width),
         _ => None,
@@ -833,33 +848,61 @@ pub fn toolbar_item_gap(r: &ResolvedTheme) -> Option<f32> {
 }
 
 /// The height of the rule under a toolbar in logical pixels
-/// (`toolbar.bar(NONE).stroke.width`), for `rule::horizontal`
+/// (`toolbar.bar(NONE).stroke.width`, of a stroke per side its bottom
+/// side's), for `rule::horizontal`
 /// (`styles::toolbar_rule` styles it): the toolbar's edge is this one line,
 /// not a frame. 0 draws none.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the theme states no stroke for the bar, or a stroke
-/// per side and not reduced.
+/// [`Unmapped`] where the theme states no stroke for the bar.
 pub fn toolbar_border_line_width(r: &ResolvedTheme) -> Mapped<f32> {
     let bar = r.toolbar.bar(WidgetState::NONE);
     if !bar.stated.contains(PartStated::STROKE) {
         return Err(Unmapped("toolbar.bar(NONE).stroke.width"));
     }
-    line_width(&bar, "toolbar.bar(NONE).stroke.width")
+    Ok(match bottom_side(&bar.stroke) {
+        Stroke::Uniform { width, .. } => width,
+        _ => 0.0,
+    })
+}
+
+/// The line on the bottom edge of `stroke`, as one stroke: a uniform stroke
+/// or none as it is, and of a stroke per side its bottom side, in its
+/// colour, or the colour a toolkit that paints one colour renders in place
+/// of a layered paint ([`Paint::fallback_color`]); no stroke where that
+/// side is 0 wide or has no colour. The rule under a toolbar is that line
+/// (spec I2).
+pub(crate) fn bottom_side(stroke: &Stroke) -> Stroke {
+    let Stroke::Complex(sides) = stroke else {
+        return stroke.clone();
+    };
+    let bottom = &sides.bottom;
+    let color = match &bottom.paint {
+        Paint::Solid(color) => Some(*color),
+        paint => paint.fallback_color(),
+    };
+    match color {
+        Some(color) if bottom.width > 0.0 => Stroke::Uniform {
+            width: bottom.width,
+            color,
+            align: sides.align,
+        },
+        _ => Stroke::None,
+    }
 }
 
 /// A part's stroke width as iced outlines it: the stated one, a stated
-/// `Stroke::None` no width, and the width of iced's own border,
+/// `Stroke::None` no width, as is a stroke iced's one border cannot draw
+/// ([`border_stroke`]), and the width of iced's own border,
 /// `Border::default()`, where the theme states none (spec §10, rule 0).
-fn line_width(part: &PartStyle, home: &'static str) -> Mapped<f32> {
+fn line_width(part: &PartStyle) -> f32 {
     if !part.stated.contains(PartStated::STROKE) {
-        return Ok(iced_core::Border::default().width);
+        return iced_core::Border::default().width;
     }
-    match &part.stroke.prevailing() {
-        Stroke::None => Ok(0.0),
-        Stroke::Uniform { width, .. } => Ok(*width),
-        _ => Err(Unmapped(home)),
+    match border_stroke(&part.stroke) {
+        Stroke::Uniform { width, .. } => width,
+        _ => 0.0,
     }
 }
 
@@ -895,12 +938,8 @@ fn padding_with(part: &PartStyle, extra: f32, default: iced_core::Padding) -> ic
 /// side reaches iced as the side plus the line width, and the content sits
 /// where the platform puts it. An unstated side is `default`'s, the widget's
 /// own geometry, measured as iced measures it.
-fn padding_inside(
-    part: &PartStyle,
-    default: iced_core::Padding,
-    home: &'static str,
-) -> Mapped<iced_core::Padding> {
-    Ok(padding_with(part, line_width(part, home)?, default))
+fn padding_inside(part: &PartStyle, default: iced_core::Padding) -> iced_core::Padding {
+    padding_with(part, line_width(part), default)
 }
 
 /// The padding inside a dialog's border as an iced
@@ -913,12 +952,13 @@ fn padding_inside(
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the panel's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 pub fn dialog_padding(
     r: &ResolvedTheme,
     default: iced_core::Padding,
 ) -> Mapped<iced_core::Padding> {
-    padding_inside(&r.dialog.panel, default, "dialog.panel.stroke.width")
+    Ok(padding_inside(&r.dialog.panel, default))
 }
 
 /// The padding of a toolbar's bar as an iced
@@ -943,14 +983,14 @@ pub fn toolbar_padding(r: &ResolvedTheme, default: iced_core::Padding) -> iced_c
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the body's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn button_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
-    padding_inside(
+    Ok(padding_inside(
         &r.button.body(WidgetState::NONE),
         iced_widget::button::DEFAULT_PADDING,
-        "button.body(NONE).stroke.width",
-    )
+    ))
 }
 
 /// The padding inside a text input's border (`input.field(NONE)`), as an
@@ -963,14 +1003,14 @@ pub fn button_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the field's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn input_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
-    padding_inside(
+    Ok(padding_inside(
         &r.input.field(InputQuery::from(WidgetState::NONE)),
         iced_widget::text_input::DEFAULT_PADDING,
-        "input.field(NONE).stroke.width",
-    )
+    ))
 }
 
 /// The padding inside a text editor's border (`text_area.field(NONE)`), as
@@ -986,14 +1026,14 @@ pub fn input_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the field's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn text_area_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
-    padding_inside(
+    Ok(padding_inside(
         &r.text_area.field(InputQuery::from(WidgetState::NONE)),
         iced_core::Padding::new(crate::TEXT_EDITOR_PADDING),
-        "text_area.field(NONE).stroke.width",
-    )
+    ))
 }
 
 /// The padding inside a drop-down's border (`combo_box.field(NONE)`), as an
@@ -1014,7 +1054,8 @@ pub fn text_area_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the field's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn combo_box_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
     combo_box_padding_with(r, chevron_size(r))
@@ -1026,11 +1067,7 @@ pub fn combo_box_padding(r: &ResolvedTheme) -> Mapped<iced_core::Padding> {
 fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<iced_core::Padding> {
     let c = &r.combo_box;
     let field = c.field(WidgetState::NONE);
-    let pad = padding_inside(
-        &field,
-        iced_widget::button::DEFAULT_PADDING,
-        "combo_box.field(NONE).stroke.width",
-    )?;
+    let pad = padding_inside(&field, iced_widget::button::DEFAULT_PADDING);
     Ok(
         match (
             field.stated.contains(PartStated::PADDING_RIGHT),
@@ -1056,7 +1093,8 @@ fn combo_box_padding_with(r: &ResolvedTheme, chevron: Option<f32>) -> Mapped<ice
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where the body's stroke is per side and not reduced.
+/// None: a stroke per side that [`Stroke::prevailing`] does not reduce,
+/// which iced's one border cannot draw, adds no width.
 #[cfg(feature = "widgets")]
 pub fn button_content_min_size(r: &ResolvedTheme) -> Mapped<[Option<f32>; 2]> {
     let [width, height] = r.button.body(WidgetState::NONE).min_size;
@@ -1438,13 +1476,12 @@ pub(crate) fn tab_flares_look(r: &ResolvedTheme) -> Mapped<Option<crate::tab_fla
     };
     let tab = t.tab(WidgetState::SELECTED);
     let selected = fill(&tab, "tab.tab(SELECTED).fill")?;
-    let (width, outline) = match &tab.stroke.prevailing() {
+    let (width, outline) = match &border_stroke(&tab.stroke) {
         _ if !tab.stated.contains(PartStated::STROKE) => {
             return Err(Unmapped("tab.tab(SELECTED).stroke"));
         }
-        Stroke::None => (0.0, IcedColor::TRANSPARENT),
         Stroke::Uniform { width, color, .. } => (*width, to_color(*color)),
-        _ => return Err(Unmapped("tab.tab(SELECTED).stroke")),
+        _ => (0.0, IcedColor::TRANSPARENT),
     };
     let bottom_line = tab_indicator_look(r)?
         .is_some_and(|look| look.align == iced_core::alignment::Vertical::Bottom);

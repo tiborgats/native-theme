@@ -7,7 +7,7 @@ use iced_core::Border;
 use iced_core::border::Radius;
 use native_theme::{CornerRadius, Corners, PartStated, PartStyle, Stroke, StrokeAlign};
 
-use super::{Mapped, Unmapped, radius_of, stated, stroke_width_of, to_color};
+use super::{Mapped, Unmapped, border_stroke, radius_of, stated, stroke_width_of, to_color};
 use crate::toolkit::styles::{Line, LineAlign, Outline, PartOutline};
 
 /// A stroke's alignment as the shared style functions take it.
@@ -23,9 +23,10 @@ fn line_align(align: StrokeAlign, home: &'static str) -> Mapped<LineAlign> {
 /// A part's stroke, where stated as one stroke of one colour: its colour as
 /// stated and where it lies, which the style function composites over the
 /// fill it paints. A per-side stroke is read as [`Stroke::prevailing`]
-/// gives it (spec §10, rule 2).
+/// gives it (spec §10, rule 2), and one that does not reduce as none
+/// ([`border_stroke`]).
 pub(crate) fn line(part: &PartStyle, home: &'static str) -> Mapped<Line> {
-    match &part.stroke.prevailing() {
+    match &border_stroke(&part.stroke) {
         Stroke::Uniform { color, align, .. } if part.stated.contains(PartStated::STROKE) => {
             Ok(Line {
                 align: line_align(*align, home)?,
@@ -36,10 +37,11 @@ pub(crate) fn line(part: &PartStyle, home: &'static str) -> Mapped<Line> {
     }
 }
 
-/// [`line()`], or, where the part states no stroke (`Stroke::None`), no
-/// stroke ([`Line::none`]), which iced draws 0 wide.
+/// [`line()`], or, where the part states no stroke (`Stroke::None`) or one
+/// iced's one border cannot draw ([`border_stroke`]), no stroke
+/// ([`Line::none`]), which iced draws 0 wide with the stated corners.
 pub(crate) fn line_or_none(part: &PartStyle, home: &'static str) -> Mapped<Line> {
-    match part.stroke.prevailing() {
+    match border_stroke(&part.stroke) {
         Stroke::None if part.stated.contains(PartStated::STROKE) => Ok(Line::none()),
         _ => line(part, home),
     }

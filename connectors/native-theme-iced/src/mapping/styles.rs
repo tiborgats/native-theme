@@ -74,8 +74,8 @@ use super::borders::{
     stroke_width,
 };
 use super::{
-    Mapped, Unmapped, fill, fill_of, padding_of, state_fill_of, state_text_color, stated,
-    text_color_of, to_color,
+    Mapped, Unmapped, border_stroke, bottom_side, fill, fill_of, padding_of, state_fill_of,
+    state_text_color, stated, text_color_of, to_color,
 };
 use crate::toolkit::styles::{
     self as old, ButtonSource, CheckFills, CheckboxSource, CheckedBorders, CheckedStates,
@@ -494,8 +494,8 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button(
     r: &ResolvedTheme,
@@ -534,8 +534,8 @@ pub fn button(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_toggle(
     r: &ResolvedTheme,
@@ -592,8 +592,8 @@ pub fn button_toggle(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn toolbar_button(
     r: &ResolvedTheme,
@@ -631,8 +631,8 @@ pub fn toolbar_button(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_primary(
     r: &ResolvedTheme,
@@ -652,8 +652,8 @@ pub fn button_primary(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_default(
     r: &ResolvedTheme,
@@ -673,8 +673,8 @@ pub fn button_default(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_danger(
     r: &ResolvedTheme,
@@ -699,8 +699,8 @@ pub fn button_danger(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_success(
     r: &ResolvedTheme,
@@ -725,8 +725,8 @@ pub fn button_success(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states no window background or
-/// foreground, or states a value in a form iced cannot draw (a per-side
-/// stroke not reduced, a concentric radius); a value at rest it leaves
+/// foreground, or states a value in a form iced cannot draw (a concentric
+/// radius); a value at rest it leaves
 /// unstated is iced's own class's (spec §10, rule 0).
 pub fn button_warning(
     r: &ResolvedTheme,
@@ -848,7 +848,7 @@ macro_rules! input_source {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own field's (spec §10, rule
 /// 0).
 pub fn text_input(
@@ -878,7 +878,7 @@ fn text_input_source(r: &ResolvedTheme) -> Mapped<InputSource> {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own text area's (spec §10,
 /// rule 0).
 pub fn text_editor(
@@ -1030,7 +1030,7 @@ fn checkbox_source(r: &ResolvedTheme) -> Mapped<CheckboxSource> {
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a value at
+/// fallback colour, a concentric radius); a value at
 /// rest it leaves unstated is iced's own box's (spec §10, rule 0).
 pub fn checkbox(
     r: &ResolvedTheme,
@@ -1047,7 +1047,7 @@ pub fn checkbox(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a value at rest it leaves unstated is iced's own
 /// box's (spec §10, rule 0).
 pub fn checkbox_over(
@@ -1079,7 +1079,7 @@ pub fn checkbox_over(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own radio's (spec §10, rule
 /// 0).
 pub fn radio(
@@ -1258,7 +1258,7 @@ fn switch_source(r: &ResolvedTheme) -> Mapped<SwitchSource> {
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a fill at rest
+/// fallback colour, a concentric radius); a fill at rest
 /// it leaves unstated is iced's own switch's (spec §10, rule 0).
 pub fn toggler(
     r: &ResolvedTheme,
@@ -1275,7 +1275,7 @@ pub fn toggler(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a fill at rest it leaves unstated is iced's own
 /// switch's (spec §10, rule 0).
 pub fn toggler_over(
@@ -1304,7 +1304,7 @@ pub fn toggler_over(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced); a
+/// draw (a layered fill with no fallback colour); a
 /// value at rest it leaves unstated is iced's own field's (spec §10, rule
 /// 0).
 pub fn pick_list(
@@ -1410,7 +1410,7 @@ fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
         )
     };
     let (line, width) = if frame.stated.contains(PartStated::STROKE) {
-        let line = match frame.stroke.prevailing() {
+        let line = match border_stroke(&frame.stroke) {
             Stroke::None => None,
             _ => Some(line(frame, color_home)?),
         };
@@ -1438,9 +1438,10 @@ fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
 
 /// A part's stroke at rest as the slider's thumb takes it: its width and
 /// its stroke where stated, `None` for each where not or where the stroke
-/// is none.
+/// is none or one iced's one border cannot draw.
 fn thumb_edge(part: &PartStyle) -> Mapped<(Option<f32>, Option<Line>)> {
-    if !part.stated.contains(PartStated::STROKE) || matches!(part.stroke.prevailing(), Stroke::None)
+    if !part.stated.contains(PartStated::STROKE)
+        || matches!(border_stroke(&part.stroke), Stroke::None)
     {
         return Ok((None, None));
     }
@@ -1694,7 +1695,7 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
         separator: if separator.stated.contains(PartStated::FILL) {
             Some(fill(&separator, "segmented_control.separator(NONE).fill")?)
         } else if !track.stated.contains(PartStated::STROKE)
-            || matches!(track.stroke.prevailing(), Stroke::None)
+            || matches!(border_stroke(&track.stroke), Stroke::None)
         {
             None
         } else {
@@ -1766,7 +1767,7 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a value at
+/// fallback colour, a concentric radius); a value at
 /// rest it leaves unstated is iced's own container's (spec §10, rule 0).
 pub fn segmented_control(
     r: &ResolvedTheme,
@@ -1789,7 +1790,7 @@ pub fn segmented_control(
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius).
+/// fallback colour, a concentric radius).
 pub fn segment_separator(
     r: &ResolvedTheme,
     disabled: bool,
@@ -1827,7 +1828,7 @@ pub fn segment_separator(
 ///
 /// [`super::Unmapped`] where the theme states no window background, or
 /// states a value in a form iced cannot draw (a layered fill with no
-/// fallback colour, a per-side stroke not reduced, a concentric radius); a fill or a
+/// fallback colour, a concentric radius); a fill or a
 /// label at rest it leaves unstated is iced's own segment's (spec §10, rule
 /// 0).
 pub fn segment(
@@ -1883,7 +1884,7 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a label or a frame property it leaves unstated is
 /// iced's own (spec §10, rule 0).
 pub fn expander(
@@ -1911,7 +1912,7 @@ pub fn expander(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the theme states a value in a form iced cannot
-/// draw (a layered fill with no fallback colour, a per-side stroke not reduced, a
+/// draw (a layered fill with no fallback colour, a
 /// concentric radius); a frame property it leaves unstated is iced's own
 /// container's (spec §10, rule 0).
 pub fn expander_frame(
@@ -1982,26 +1983,24 @@ pub fn rule(r: &ResolvedTheme) -> impl Fn(&Theme) -> iced_widget::rule::Style + 
 /// [`crate::toolbar_border_line_width`] gives `rule::horizontal`.
 /// `radius`, `fill_mode` and `snap` are iced's, as [`rule`]'s are.
 ///
-/// The toolbar's stroke colour as stated,
+/// The toolbar's stroke colour as stated, of a stroke per side its bottom
+/// side's, since the rule under the bar is that line (spec I2),
 /// iced's own rule's where the theme leaves it unstated (spec §10, rule 0);
-/// a stroke stated as none is no rule, drawn transparent. The rule is a
-/// line of its own under the bar, not a border over the bar's fill, so no
-/// fill is composited under it.
+/// a stroke stated as none, or a bottom side 0 wide, is no rule, drawn
+/// transparent. The rule is a line of its own under the bar, not a border
+/// over the bar's fill, so no fill is composited under it.
 ///
 /// # Errors
 ///
-/// [`super::Unmapped`] where the theme states a toolbar stroke per side and
-/// [`Stroke::prevailing`] does not reduce it: iced's rule is one line (spec
-/// §10, rule 4).
+/// None: every stroke the theme states has a bottom side.
 pub fn toolbar_rule(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::rule::Style + Clone + use<>> {
     let bar = r.toolbar.bar(WidgetState::NONE);
-    let line = match &bar.stroke.prevailing() {
+    let line = match bottom_side(&bar.stroke) {
         _ if !bar.stated.contains(PartStated::STROKE) => None,
-        Stroke::None => Some(iced_core::Color::TRANSPARENT),
-        Stroke::Uniform { color, .. } => Some(to_color(*color)),
-        _ => return Err(Unmapped("toolbar.bar(NONE).stroke.color")),
+        Stroke::Uniform { color, .. } => Some(to_color(color)),
+        _ => Some(iced_core::Color::TRANSPARENT),
     };
     Ok(old::rule_from(line))
 }
@@ -2053,8 +2052,8 @@ pub fn pane_grid(
 /// # Errors
 ///
 /// [`super::Unmapped`] where the panel's fill or border is stated in a form
-/// iced cannot draw (a layered fill with no fallback colour, a per-side
-/// stroke not reduced, a concentric radius).
+/// iced cannot draw (a layered fill with no fallback colour, a concentric
+/// radius).
 pub fn tooltip(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
