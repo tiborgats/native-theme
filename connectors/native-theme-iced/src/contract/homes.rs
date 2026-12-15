@@ -58,10 +58,6 @@ struct UnreadHome {
     why: &'static str,
 }
 
-/// Why iced draws no disabled radio button.
-const NO_DISABLED_RADIO: &str = "iced 0.14's radio has no disabled status (iced_widget \
-     0.14.2 src/radio.rs, `Status`: Active and Hovered), so `styles::radio` draws none";
-
 /// Why no row reads the switch's label colour.
 const SWITCH_LABEL: &str = "the showcase colours the switch's label, the text it lays beside \
      iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own \
@@ -77,21 +73,6 @@ const UNREAD_HOMES: &[UnreadHome] = &[
              (`iced_widget-0.14.2/src/overlay/menu.rs:598-611`), and an `iced_aw` menu's items \
              are the consumer's own widgets (`iced_aw-0.14.1/src/widget/menu/menu_tree.rs:830`): \
              the iced showcase letters its rows' shortcut itself",
-    },
-    UnreadHome {
-        home: "radio.indicator(DISABLED).fill",
-        kind: "no receiver",
-        why: NO_DISABLED_RADIO,
-    },
-    UnreadHome {
-        home: "radio.indicator(DISABLED|CHECKED).fill",
-        kind: "no receiver",
-        why: NO_DISABLED_RADIO,
-    },
-    UnreadHome {
-        home: "radio.label(DISABLED).color",
-        kind: "no receiver",
-        why: NO_DISABLED_RADIO,
     },
     UnreadHome {
         home: "switch.label(CHECKED).color",
@@ -1168,6 +1149,60 @@ impl Reading {
                 );
             }
         }
+        // What the check box and the radio button draw, by the check's
+        // state, the pointer's and the focus's, and disabled: the box or
+        // the circle, the mark's or the dot's paint, the label's colour;
+        // and the focus ring.
+        for (control, name, checks) in [
+            (
+                crate::widgets::Control::Checkbox,
+                "Checkbox",
+                &["off", "on", "mixed"][..],
+            ),
+            (crate::widgets::Control::Radio, "Radio", &["off", "on"][..]),
+        ] {
+            let look = crate::widgets::toggle_look(r, control);
+            x.accessor(
+                &format!("crate::widgets::{name} (ring)"),
+                look.as_ref().map(|look| look.rings),
+            );
+            for (c, check) in checks.iter().enumerate() {
+                for (p, pointer) in ["rest", "hovered", "pressed"].into_iter().enumerate() {
+                    for (f, focus) in ["", ", focused", ", focused by key"]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let state = look.as_ref().map(|look| {
+                            look.states
+                                .get(c)
+                                .and_then(|row| row.get(p))
+                                .and_then(|row| row.get(f))
+                                .cloned()
+                        });
+                        x.accessor(
+                            &format!("crate::widgets::{name} ({check}, {pointer}{focus})"),
+                            state,
+                        );
+                    }
+                }
+                x.accessor(
+                    &format!("crate::widgets::{name} ({check}, disabled)"),
+                    look.as_ref().map(|look| look.disabled.get(c).cloned()),
+                );
+            }
+        }
+        x.accessor("crate::switch (ring)", crate::mapping::switch_rings(r));
+        // The expander's arrow at rest and hovered: its paint where stated.
+        for (state, name) in [(WidgetState::NONE, "rest"), (WidgetState::HOVER, "hovered")] {
+            x.accessor(
+                &format!("crate::widgets::expander_arrow ({name})"),
+                crate::widgets::MarkPaint::of(&r.expander.arrow(state)),
+            );
+        }
+        x.accessor(
+            "crate::widgets::number_arrows",
+            crate::widgets::StepColors::of(r),
+        );
         // What the text field and the text area paint over iced's: the
         // caret, the selected text, and the selection while the window is
         // in the background.

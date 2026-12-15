@@ -210,6 +210,28 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
         "widgets::Slider::new",
         crate::widgets::Slider::<f32, ()>::new(r, 0.0..=1.0, 0.0, |_| ()).map(drop),
     );
+    for checked in [
+        crate::widgets::Checked::Off,
+        crate::widgets::Checked::On,
+        crate::widgets::Checked::Mixed,
+    ] {
+        check(
+            "widgets::Checkbox::new",
+            crate::widgets::Checkbox::<(), ()>::new(r, "", checked).map(drop),
+        );
+    }
+    for selected in [false, true] {
+        check(
+            "widgets::Radio::new",
+            crate::widgets::Radio::<(), ()>::new(r, "", selected).map(drop),
+        );
+    }
+    for (expanded, hovered) in [(false, false), (true, true)] {
+        check(
+            "widgets::expander_arrow",
+            crate::widgets::expander_arrow::<(), ()>(r, expanded, hovered).map(drop),
+        );
+    }
     for flag in [false, true] {
         check(
             "styles::button_flat",

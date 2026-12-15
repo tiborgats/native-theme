@@ -197,7 +197,27 @@ let controls: Column<'_, Message> = column![
 
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
-  size the theme leaves unstated is iced's own `Toggler`'s.
+  size the theme leaves unstated is iced's own `Toggler`'s. It takes the
+  keyboard focus (Tab and a press; Space and Enter toggle it once per key
+  press) and draws the focus ring round its track.
+- `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
+  and mixed) and a radio button whose box or circle, mark or dot and label
+  are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
+  while checked), pressed, focused and disabled; the mark is `marks.check`
+  or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
+  iced's own check glyph. They take the keyboard focus (Tab and a press; a
+  click, Space and Enter toggle once per press; a click on a mixed box asks
+  `true`), and draw the focus ring round the indicator where its part
+  states one, else round the whole control.
+- `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
+  (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its
+  points, sharp at every scale; the expander's disclosure arrow, turned by
+  `expander.arrow_side` and coloured as `expander.arrow` states it at rest
+  and, where the application says the header is hovered, under the
+  pointer (the renderer's own chevron where the theme states no arrow).
+- `widgets::number_arrows` (feature `iced_aw`) — `iced_aw`'s `NumberInput`
+  with `marks.arrow` up and down at its step buttons, in the field's text
+  colour, in place of its font's letters.
 - `radio` — draws `radio.dot` at its exact theme diameter and `radio.indicator`
   width.
 - `focus_ring` / `focus_ring_with` / `focus_rings_with` — paints the theme's
@@ -686,6 +706,19 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   focus, and iced's sliders have no disabled state and draw no tick marks, so
   the theme's focused line and ring reach only `widgets::Button`, and the
   slider's focus, its disabled look and its marks only `widgets::Slider`;
+  iced's `Checkbox` draws a glyph of its icon font, has no mixed state and
+  takes no focus, and iced's `Radio` has no disabled state and takes no
+  focus, so the theme's marks, a mixed box, the indicators' focus ring and
+  a disabled radio button reach only `widgets::Checkbox` and
+  `widgets::Radio` (and `styles::checkbox`, `styles::radio` and
+  the `radio` helper keep iced's own look for those). iced has no mark for a
+  mixed box: where the theme states no `marks.mixed` (all but
+  `kde-breeze`), a mixed `widgets::Checkbox` draws its box alone, in the
+  mixed state's fill and line. iced's button tells its content no status,
+  so `expander_arrow` takes the hovered state from the application.
+  `iced_aw`'s `NumberInput` keeps `ignore_buttons` private:
+  `number_arrows` paints its arrows at the step buttons' places whether
+  they show or not;
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
   `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
   never stop, so the theme's `caret` reaches only `widgets::TextField` and
