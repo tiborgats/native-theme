@@ -1579,7 +1579,7 @@ pub(crate) fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry>
     Ok(geometry_of(&ScrollbarSource {
         groove_width: s.track(vertical).min_size[0],
         thumb_width: s.thumb(vertical).min_size[0],
-        corner_radius: r.layout.corner_radius,
+        corner_radius: radius_of(&s.thumb(vertical)).unwrap_or(r.layout.corner_radius),
         min_thumb_length: s.min_thumb_length,
         track: fill(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill")?,
         border: hsla(stated(r.colors.window.border, "colors.window.border")?),

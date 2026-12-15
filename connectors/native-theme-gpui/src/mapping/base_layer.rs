@@ -12,7 +12,8 @@ use super::Mapped;
 use crate::toolkit::base_layer::ScrollbarGeometry;
 
 /// The scrollbar's geometry, from the 0.8.0 model: the vertical track's and
-/// thumb's widths, the layout's corner radius, the thumb's minimum length,
+/// thumb's widths, the thumb's corner radius (the layout's where the thumb
+/// states none), the thumb's minimum length,
 /// the track's fill, the window's border colour, and the thumb's fill at
 /// rest, hovered and pressed.
 pub fn scrollbar_geometry(r: &ResolvedTheme) -> Mapped<ScrollbarGeometry> {

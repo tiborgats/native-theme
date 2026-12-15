@@ -44,9 +44,13 @@ pub struct ScrollbarGeometry {
     /// proportional thumb still loses `2 × inset` along the axis, which the
     /// one inset gpui-base takes for both directions cannot avoid.
     pub thumb_inset: Pixels,
-    /// `layout.corner_radius`, mirroring upstream's projection
-    /// (gpui-component `src/theme/mod.rs:449-469`); the theme has no
-    /// scrollbar radius and platform-facts records none.
+    /// `scrollbar.thumb(NONE; orientation=Vertical).corners` where stated
+    /// as one radius (a pill as gpui-component's full radius, which
+    /// gpui-base clamps to half the thumb, `clamp_thumb_radius`), else
+    /// `layout.corner_radius`, upstream's projection (gpui-component
+    /// `src/theme/mod.rs:449-469`). gpui-base draws square ends wherever
+    /// `theme.tokens.radius.md` is 0, whatever this says (`scrollbar.rs`,
+    /// `Element for Scrollbar`, `paint`).
     pub thumb_radius: Pixels,
     /// `scrollbar.min_thumb_length`, the drawn thumb's minimum length along
     /// the axis (see `thumb_inset` for what gpui-base is given).
@@ -78,6 +82,8 @@ pub(crate) struct ScrollbarSource {
     /// `None` where the theme states none: gpui-base's own,
     /// [`UPSTREAM_THUMB_WIDTH`].
     pub(crate) thumb_width: Option<f32>,
+    /// The thumb's own corner radius, the layout's where the theme states
+    /// none for the thumb.
     pub(crate) corner_radius: f32,
     pub(crate) min_thumb_length: f32,
     pub(crate) track: Hsla,
@@ -248,7 +254,8 @@ mod tests {
             assert_eq!(g.track_width, px(groove), "{at}");
             assert_eq!(g.thumb_width, px(thumb), "{at}");
             assert_eq!(g.thumb_inset, px(((groove - thumb) / 2.0).max(0.0)), "{at}");
-            assert_eq!(g.thumb_radius, px(r.layout.corner_radius.max(0.0)), "{at}");
+            let corner = crate::radius_of(&s.thumb(vertical())).unwrap_or(r.layout.corner_radius);
+            assert_eq!(g.thumb_radius, px(corner.max(0.0)), "{at}");
             assert_eq!(g.min_thumb_length, px(s.min_thumb_length), "{at}");
             assert_eq!(
                 g.track,
@@ -283,6 +290,30 @@ mod tests {
             stated_thumbs > 0,
             "no preset states the thumb's fill at rest, so the thumb is not checked"
         );
+        Ok(())
+    }
+
+    /// 3813: the thumb's own corners where the theme states them, KDE's
+    /// pill as gpui-component's full radius, which gpui-base clamps to half
+    /// the thumb; the layout's radius only where they are unstated.
+    #[test]
+    fn a_stated_thumb_corner_is_the_thumb_radius() -> Mapped<()> {
+        let kde = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        assert_eq!(
+            crate::base_layer::scrollbar_geometry(&kde)?.thumb_radius,
+            px(crate::mapping::PILL_RADIUS),
+            "kde-breeze's pill"
+        );
+        let unstated = every_resolved()
+            .into_iter()
+            .find(|(_, r)| crate::radius_of(&r.scrollbar.thumb(vertical())).is_none());
+        if let Some((at, r)) = unstated {
+            assert_eq!(
+                crate::base_layer::scrollbar_geometry(&r)?.thumb_radius,
+                px(r.layout.corner_radius),
+                "{at}: the layout's radius"
+            );
+        }
         Ok(())
     }
 
