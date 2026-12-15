@@ -235,18 +235,24 @@ moves = [
 [homes."button.body(NONE).stroke.color"]
 leaves = ["button.border.color"]
 moves = [
-  { row = "styles::button.border", statuses = ["Active", "Disabled"] },
-  { row = "styles::button_danger.border", statuses = ["Active", "Disabled"] },
+  { row = "styles::button.border", statuses = ["Active"] },
+  { row = "styles::button.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::button_danger.border", statuses = ["Active"] },
+  { row = "styles::button_danger.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
   { row = "styles::button_default.border", statuses = ["Active"], except = ["kde-breeze/light", "kde-breeze/dark"] },
-  { row = "styles::button_default.border", statuses = ["Disabled"], except = ["windows-11/light", "windows-11/dark"] },
+  { row = "styles::button_default.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
   { row = "styles::button_default.border", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.border", statuses = ["Active"] },
-  { row = "styles::button_primary.border", statuses = ["Disabled"], except = ["windows-11/light", "windows-11/dark"] },
+  { row = "styles::button_primary.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
   { row = "styles::button_primary.border", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
-  { row = "styles::button_success.border", statuses = ["Active", "Disabled"] },
-  { row = "styles::button_toggle.border", statuses = ["(false, Active)", "(false, Disabled)"] },
-  { row = "styles::button_toggle.border", statuses = ["(true, Active)", "(true, Disabled)"], except = ["windows-11/light", "windows-11/dark"] },
-  { row = "styles::button_warning.border", statuses = ["Active", "Disabled"] },
+  { row = "styles::button_success.border", statuses = ["Active"] },
+  { row = "styles::button_success.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::button_toggle.border", statuses = ["(false, Active)"] },
+  { row = "styles::button_toggle.border", statuses = ["(false, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::button_toggle.border", statuses = ["(true, Active)"], except = ["windows-11/light", "windows-11/dark"] },
+  { row = "styles::button_toggle.border", statuses = ["(true, Disabled)"], except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
+  { row = "styles::button_warning.border", statuses = ["Active"] },
+  { row = "styles::button_warning.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."button.body(NONE; variant=Primary).fill"]
@@ -271,7 +277,7 @@ moves = [
   { row = "styles::button_default.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
   { row = "styles::button_default.border", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::button_primary.border", statuses = ["Active"] },
-  { row = "styles::button_primary.border", statuses = ["Disabled"], except = ["windows-11/light", "windows-11/dark"] },
+  { row = "styles::button_primary.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark"] },
   { row = "styles::button_primary.border", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
@@ -768,7 +774,7 @@ leaves = ["defaults.surface_color"]
 moves = [
   { row = "extended.background.weak.color" },
   { row = "styles::checkbox.background", statuses = ["Hovered { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
-  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox.border", statuses = ["Hovered { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::toggler.foreground", statuses = ["Hovered { is_toggled: false }"] },
 ]
@@ -1033,7 +1039,8 @@ moves = [
 [homes."input.field(NONE).stroke.color"]
 leaves = ["input.border.color"]
 moves = [
-  { row = "styles::text_input.border", statuses = ["Active", "Disabled"] },
+  { row = "styles::text_input.border", statuses = ["Active"] },
+  { row = "styles::text_input.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."input.placeholder(NONE).color"]
@@ -1334,8 +1341,8 @@ why = "a drop-down, the one surface the popover's fill could reach, is filled fr
 [homes."popover.panel.stroke.color"]
 leaves = ["popover.border.color"]
 moves = [
-  { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"] },
-  { row = "styles::menu.border" },
+  { row = "styles::aw::menu.menu.border", statuses = ["Active", "Disabled", "Focused", "Hovered", "Pressed", "Selected"], except = ["kde-breeze/light", "kde-breeze/dark"] },
+  { row = "styles::menu.border", except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."popover.text.color"]
@@ -1588,7 +1595,7 @@ moves = [
 [homes."segmented_control.track(NONE).stroke.color"]
 leaves = ["segmented_control.border.color"]
 moves = [
-  { row = "styles::segment_separator.background", statuses = ["false", "true"], except = ["adwaita/light", "adwaita/dark", "material-3/light", "material-3/dark"] },
+  { row = "styles::segment_separator.background", statuses = ["false", "true"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::segmented_control.border", statuses = ["false", "true"] },
 ]
 
@@ -2024,7 +2031,8 @@ moves = [
 [homes."text_area.field(NONE).stroke.color"]
 leaves = ["text_area.border.color"]
 moves = [
-  { row = "styles::text_editor.border", statuses = ["Active", "Disabled"] },
+  { row = "styles::text_editor.border", statuses = ["Active"] },
+  { row = "styles::text_editor.border", statuses = ["Disabled"], except = ["kde-breeze/light", "kde-breeze/dark"] },
 ]
 
 [homes."text_area.placeholder(NONE).color"]

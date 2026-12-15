@@ -12025,6 +12025,16 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
              else popover.panel), iced_aw's own where unstated"
                 .to_owned()
         }
+        "popover.panel.shadows"
+            if r.menu
+                .panel(WidgetState::NONE)
+                .stated
+                .contains(PartStated::SHADOWS) =>
+        {
+            "not drawn: menu.panel(NONE).shadows is stated, and menu_bar_style shadows the panel \
+             by it"
+                .to_owned()
+        }
         "popover.panel.shadows" => {
             "menu_bar_style: menu_shadow, the first outset layer of menu.panel(NONE).shadows, \
              else of popover.panel.shadows, iced_aw's own where both are unstated"
@@ -30392,8 +30402,9 @@ mod tests {
     /// model's presets the same as on 0.7.2's (0.7.2's
     /// `tooltip.border.padding` plus its line width where its four sides are
     /// alike), `tooltip.panel.padding` plus the stroke where all four sides are
-    /// alike (kde-breeze's 3 and 1, macos-monterey's 4 and 0.5), iced's own
-    /// where they are not (adwaita, windows-11); four sides of 6 a patch
+    /// alike (macos-monterey's 4 and 0.5), iced's own where they are not
+    /// (kde-breeze's 3 above and below and 4 beside, kde.md U42 and B7; adwaita,
+    /// windows-11); four sides of 6 a patch
     /// states give 6 plus the stroke, and so they do with the panel's fill
     /// unstated, the bubble keeping the theme's border (iced's own fill
     /// only, spec §10, rule 0).
@@ -30409,7 +30420,7 @@ mod tests {
         )?;
         let mut failures = Vec::new();
         for (preset, expected) in [
-            ("kde-breeze", Some(3.0 + 1.0)),
+            ("kde-breeze", None),
             ("macos-monterey", Some(4.0 + 0.5)),
             ("adwaita", None),
             ("windows-11", None),
@@ -30874,8 +30885,10 @@ mod tests {
 
     /// The Display page's four tooltips take the tooltip's theme, as the
     /// chrome's and the Basic page's do (M9-089): the installed 0.8.0
-    /// kde-breeze's `tooltip.panel.padding` (3 on every side) spliced 10
-    /// wider moves each tip 10 further from its button, its
+    /// kde-breeze's `tooltip.panel.padding`, its sides beside spliced to its
+    /// 3 above and below (iced's tooltip takes one padding for all four
+    /// sides, [`tooltip_padding`]), spliced 10 wider moves each tip 10
+    /// further from its button, its
     /// `tooltip.panel.max_size` width spliced to half the narrowest tip
     /// wraps every tip inside it, and each tip, its text in `tooltip.text`,
     /// is one line of its line box tall ([`line_box`]), a spliced line
@@ -30883,13 +30896,20 @@ mod tests {
     #[test]
     fn the_display_tooltips_take_the_tooltip_theme() -> Result<(), String> {
         const WIDER: f32 = 10.0;
-        let base = display_tips("kde-breeze", |_| {})?;
-        let kde_next = loaded("kde-breeze", false).shown().clone();
+        let uniform = |r: &mut native_theme::ResolvedTheme| {
+            let p = &mut r.tooltip.panel.padding;
+            p.left = p.top;
+            p.right = p.top;
+        };
+        let base = display_tips("kde-breeze", uniform)?;
+        let mut kde_next = loaded("kde-breeze", false).shown().clone();
+        uniform(&mut kde_next);
         let stated = tooltip_padding(&kde_next)
-            .ok_or("kde-breeze states no uniform tooltip padding on the 0.8.0 model")?;
+            .ok_or("kde-breeze states no tooltip padding on the 0.8.0 model")?;
         let mut failures = Vec::new();
 
         let wider = |r: &mut native_theme::ResolvedTheme| {
+            uniform(r);
             let p = &mut r.tooltip.panel.padding;
             for side in [&mut p.top, &mut p.right, &mut p.bottom, &mut p.left] {
                 *side += WIDER;
@@ -30922,6 +30942,7 @@ mod tests {
             .fold(f32::INFINITY, f32::min);
         let max_width = (narrowest / 2.0).floor();
         let wrapped = display_tips("kde-breeze", |r| {
+            uniform(r);
             r.tooltip.panel.max_size[0] = Some(max_width);
         })?;
         for (side, ((_, before), (_, after))) in ["top", "bottom", "left", "right"]
@@ -30940,6 +30961,7 @@ mod tests {
         let line = line_box(&kde_next.typography, &kde_next.tooltip.text);
         let taller_line = line + 7.0;
         let taller = display_tips("kde-breeze", |r| {
+            uniform(r);
             let text = &mut r.tooltip.text;
             text.line_height = taller_line;
             text.stated = text.stated.union(TextStated::LINE_HEIGHT);
@@ -31514,7 +31536,7 @@ mod tests {
     ///   only where the bar floats over the rows (adwaita, macos-tahoe):
     ///   kde-breeze's bar takes its groove beside them. Where the 0.8.0
     ///   home `list.highlight(SELECTED)` states a margin and corners
-    ///   (kde-breeze's 1 / 2 px and 4.5 px, adwaita patched with 3 / 4 / 5 /
+    ///   (kde-breeze's 1 / 2 px and 5 px, kde.md B11, adwaita patched with 3 / 4 / 5 /
     ///   6 px and 7 px), every fill is the whole row inset by the margin and
     ///   rounded by the corners, which the view's clip cuts.
     #[test]
@@ -31546,14 +31568,14 @@ mod tests {
         let mut faults = Vec::new();
         // The selected row's highlight as each case states it, margin
         // (top, right, bottom, left) and corners: kde-breeze's 1 and 2 px
-        // and 4.5 px (issue #4's L4), adwaita patched with a margin and
+        // (issue #4's L4) and 5 px (kde.md B11), adwaita patched with a margin and
         // corners of the test's own, the others none.
         const PATCHED: &str = "[[widgets.list.rules]]\nstates = [\"selected\"]\n\
              highlight.margin = { top = 3.0, right = 4.0, bottom = 5.0, left = 6.0 }\n\
              highlight.corners = 7.0\n";
         for (preset, patch, want_margin, want_corners) in [
             ("adwaita", None, None, None),
-            ("kde-breeze", None, Some([1.0, 2.0, 1.0, 2.0]), Some(4.5)),
+            ("kde-breeze", None, Some([1.0, 2.0, 1.0, 2.0]), Some(5.0)),
             ("macos-tahoe", None, None, None),
             (
                 "adwaita",
@@ -39171,7 +39193,9 @@ mod tests {
     /// and on each with the popover's shadows stated none. Issue #4's
     /// leftovers, E4: kde-breeze states the menu's panel padding, so the
     /// popover's padding lines say they are not drawn, and growing the
-    /// popover's padding moves no padding of the panel.
+    /// popover's padding moves no padding of the panel; it states the menu
+    /// panel's shadows too (kde-more.md K1), so the popover's shadow line
+    /// says it is not drawn.
     #[test]
     fn the_menus_panel_lines_name_what_pads_and_shadows_it() {
         let Some(element) = elements::element("chrome.menu.theme") else {
@@ -39254,9 +39278,10 @@ mod tests {
                 }
             }
         }
-        if overridden != 4 {
+        if overridden != 5 {
             failures.push(format!(
-                "{overridden} of the panel's lines are not drawn, want the popover's four sides"
+                "{overridden} of the panel's lines are not drawn, want the popover's four sides \
+                 and its shadows"
             ));
         }
         let shadows_none =
@@ -43014,6 +43039,9 @@ mod tests {
         match kind {
             " unstated" => !stated,
             " none" => stated && matches!(p.stroke.prevailing(), Stroke::None),
+            " per side and not reduced" => {
+                stated && matches!(p.stroke.prevailing(), Stroke::Complex(_))
+            }
             ".width 0" => {
                 stated
                     && matches!(p.stroke.prevailing(), Stroke::Uniform { width, .. } if width == 0.0)
@@ -43819,10 +43847,11 @@ mod tests {
     /// Issue #4's leftovers, E1 (docs/issues/0004_kde-leftovers-rationale.md):
     /// under kde-breeze a hovered menu row is outlined in Breeze's
     /// `focusOutlineColor()`, #399acc light and #5abaec dark, 1 px wide and
-    /// rounded 4.5 as its highlight, filled `menu.item(HOVER).fill`; E2: a
+    /// rounded 5 as its highlight (kde.md B11), filled
+    /// `menu.item(HOVER).fill`; E2: a
     /// pressed one is filled `menu.item(PRESSED).fill`, Breeze's #3daee9,
     /// lettered #ffffff light and #fcfcfc dark, and outlined in its fill's
-    /// colour, 1 px wide and rounded 4.5, as the 0.8.0 preset's `PRESSED`
+    /// colour, 1 px wide and rounded 5, as the 0.8.0 preset's `PRESSED`
     /// rule states it (Breeze keeps the item's frame and draws its edge in
     /// the fill's colour, `native-theme/src/presets/kde.rs`, `menu`)
     /// and the pressed row is asked with `PRESSED` alone; at rest and
@@ -43851,7 +43880,7 @@ mod tests {
             let border = hovered.border;
             if color_to_hex(border.color) != outline
                 || border.width != 1.0
-                || border.radius != iced::border::Radius::new(4.5)
+                || border.radius != iced::border::Radius::new(5.0)
             {
                 failures.push(format!("{label}: the hovered row's border is {border:?}"));
             }
@@ -43869,7 +43898,7 @@ mod tests {
                 || color_to_hex(pressed.text_color) != pressed_text
                 || color_to_hex(pressed.border.color) != "#3daee9"
                 || pressed.border.width != 1.0
-                || pressed.border.radius != iced::border::Radius::new(4.5)
+                || pressed.border.radius != iced::border::Radius::new(5.0)
             {
                 failures.push(format!("{label}: the pressed row is {pressed:?}"));
             }
@@ -44327,8 +44356,9 @@ mod tests {
     /// `menu.panel(NONE).padding` inside the popover's line
     /// ([`menu_popup_padding`]): under kde-breeze light 3 + 1 = 4 on every
     /// side, the Theme menu's first row 4 px in from the panel's outer edge,
-    /// where the line, `popover.panel.stroke.color` stated in a colour of its
-    /// own, is the first pixel and the panel's fill,
+    /// where the line, `menu.panel(NONE).stroke.color` (the menu's own line,
+    /// which [`menu_frame`] takes over the popover's) stated in a colour of
+    /// its own, is the first pixel and the panel's fill,
     /// `menu.panel(NONE).fill` stated too, the three after it. Under adwaita,
     /// which states no panel padding, the padding is the popover's.
     #[test]
@@ -44336,7 +44366,7 @@ mod tests {
         let [frame, panel] = ["#9b1357", "#579b13"].map(spliced_colour);
         let (state, image, rects, scale) = theme_menu_frame("kde-breeze", 1.0, |state| {
             if let Some(patched) =
-                with_home(&state.resolved, "popover.panel.stroke.color", "#9b1357")
+                with_home(&state.resolved, "menu.panel(NONE).stroke.color", "#9b1357")
                     .and_then(|r| with_home(&r, "menu.panel(NONE).fill", "#579b13"))
             {
                 state.resolved = patched;
@@ -44414,8 +44444,10 @@ mod tests {
     /// `LIST_EDGES`): #3daee9cc over the #3daee94d hover fill, 1 px wide, on
     /// the fill's shape; its button draws no border (`LIST_ROW_BORDERS`). A
     /// command palette row, whose button draws its own fill, is outlined by
-    /// its button; a selected row is not outlined. Under adwaita, which
-    /// states no outline, the hovered row's fill has none.
+    /// its button; a selected row under the pointer or pressed is outlined
+    /// 1 px in its own fill's colour, as `list.highlight(SELECTED | HOVER)`
+    /// states it (kde.md D38). Under adwaita, which states no outline, the
+    /// hovered row's fill has none.
     #[test]
     fn a_hovered_list_row_is_outlined_once() {
         let size = Size::new(WINDOW_SIZE.0, 2000.0);
@@ -44520,10 +44552,24 @@ mod tests {
             if palette != want.unwrap_or_default() {
                 failures.push(format!("{label}: a hovered palette row draws {palette:?}"));
             }
+            let (_, selected_edge, _) =
+                list_lit(&r.list, WidgetState::SELECTED.union(WidgetState::HOVER));
+            if preset == "kde-breeze" && selected_edge.map(|b| b.width) != Some(1.0) {
+                failures.push(format!(
+                    "{label}: a hovered selected row's outline is {selected_edge:?}"
+                ));
+            }
             for status in [button::Status::Hovered, button::Status::Pressed] {
                 let selected = list_row(&r, true, true)(theme, status).border;
-                if selected.width != 0.0 {
-                    failures.push(format!("{label}: a selected row, {status:?}, is outlined"));
+                let drawn = match selected_edge {
+                    Some(want) => selected == want,
+                    None => selected.width == 0.0,
+                };
+                if !drawn {
+                    failures.push(format!(
+                        "{label}: a selected row, {status:?}, draws {selected:?}, want \
+                         {selected_edge:?}"
+                    ));
                 }
             }
         }
@@ -47287,15 +47333,14 @@ mod tests {
     /// step 2) gives `style` of `typography` at the text scale `scale`: its
     /// unscaled size (`defined_size`) converted at `typography.font_dpi`,
     /// times the scale, rounded by [`qt_whole_px`] where
-    /// `font_whole_pixels`; its line box,
-    /// for a `Typography` slot whose source states no line height,
-    /// `line_height_multiplier` times the size before the rounding (spec §4,
-    /// `Typography`), and for a widget's text part that states none, the
-    /// size by the multiplier (spec §5, "A text part's `line_height`").
+    /// `font_whole_pixels`; its line box `line_height_multiplier` times that
+    /// size: for a widget's text part that states no line height (spec §5,
+    /// "A text part's `line_height`"), and for kde-breeze's `Typography`
+    /// slots, whose line box is 1.36 times the whole-pixel size Qt draws
+    /// (kde.md D37, the KDE preset's `line_height_px`).
     fn scaled_by_rule(
         typography: &Typography,
         style: &TextStyle,
-        slot: bool,
         scale: f32,
     ) -> Result<(f32, f32), String> {
         let defined = style
@@ -47307,13 +47352,7 @@ mod tests {
         } else {
             unrounded
         };
-        let multiplier = typography.line_height_multiplier;
-        let line = if slot {
-            multiplier * unrounded
-        } else {
-            size * multiplier
-        };
-        Ok((size, line))
+        Ok((size, size * typography.line_height_multiplier))
     }
 
     /// The user's text-scaling factor reaches every text alike: at 1 and at
@@ -47343,9 +47382,8 @@ mod tests {
                     typography.body
                 ));
             }
-            let (label_size, label_line) = scaled_by_rule(typography, &label_style, false, factor)?;
-            let (body_size, body_line) =
-                scaled_by_rule(typography, &typography.body, true, factor)?;
+            let (label_size, label_line) = scaled_by_rule(typography, &label_style, factor)?;
+            let (body_size, body_line) = scaled_by_rule(typography, &typography.body, factor)?;
             let sizes = (label_style.size_px, typography.body.size_px);
             if !near(sizes.0, label_size) || !near(sizes.1, body_size) {
                 return Err(format!(

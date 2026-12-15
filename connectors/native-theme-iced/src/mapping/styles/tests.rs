@@ -62,8 +62,9 @@ fn background_color(b: Option<Background>) -> Option<IcedColor> {
 
 /// A button whose theme states no disabled opacity draws each disabled
 /// colour the theme states as stated, and fades only the ones it leaves to
-/// iced, as iced's own classes do; its stroke is laid over the fill so
-/// painted.
+/// iced, as iced's own classes do; its stroke, `button.body(DISABLED)`'s
+/// where a rule states it for `DISABLED`, else the one at rest, is laid
+/// over the fill so painted.
 #[test]
 fn a_button_with_no_disabled_opacity_halves_only_what_the_theme_leaves_to_iced() -> TestResult {
     let (mut stated, mut left) = (0, 0);
@@ -87,7 +88,11 @@ fn a_button_with_no_disabled_opacity_halves_only_what_the_theme_leaves_to_iced()
             text_color(&r.button.label(WidgetState::NONE), "label")?
                 .scale_alpha(ICED_DISABLED_BUTTON_ALPHA)
         };
-        let stroke = line_or_none(&r.button.body(WidgetState::NONE), "stroke")?;
+        let stroke = if body.from_state.contains(PartStated::STROKE) {
+            line_or_none(&body, "stroke")?
+        } else {
+            line_or_none(&r.button.body(WidgetState::NONE), "stroke")?
+        };
 
         assert_eq!(
             background_color(style.background),
@@ -3868,8 +3873,10 @@ fn an_application_keeps_iceds_own_per_property() -> TestResult {
 }
 
 /// The toolbar's rule keeps iced's own rule per property (spec §10, rule
-/// 0): the bar's stroke colour where stated, else iced's own rule's colour;
-/// the corners, the fill mode and the snapping iced's own either way.
+/// 0): the colour of the bar's bottom side where its stroke is stated
+/// (transparent where that side draws no line), else iced's own rule's
+/// colour; the corners, the fill mode and the snapping iced's own either
+/// way.
 #[test]
 fn a_toolbar_rule_keeps_iceds_own_per_property() -> TestResult {
     use crate::toolkit::styles::rule_from;
@@ -3878,11 +3885,15 @@ fn a_toolbar_rule_keeps_iceds_own_per_property() -> TestResult {
         let own = iced_widget::rule::default(&theme);
         let bar = r.toolbar.bar(WidgetState::NONE);
         let stated = super::toolbar_rule(&r)?(&theme);
-        assert_eq!(
-            stated.color,
-            super::super::stroke_color_of(&bar).unwrap_or(own.color),
-            "{preset:?}"
-        );
+        let expected = if bar.stated.contains(PartStated::STROKE) {
+            match super::super::bottom_side(&bar.stroke) {
+                Stroke::Uniform { color, .. } => to_color(color),
+                _ => IcedColor::TRANSPARENT,
+            }
+        } else {
+            own.color
+        };
+        assert_eq!(stated.color, expected, "{preset:?}");
 
         let s = rule_from(None)(&theme);
         assert_eq!(s.color, own.color, "{preset:?}");

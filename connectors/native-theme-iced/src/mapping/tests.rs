@@ -93,13 +93,18 @@ fn the_public_part_reads_are_the_mappings_own() -> TestResult {
 const OUTER: Color = Color::new(0.1, 0.2, 0.9, 1.0);
 const INNER: Color = Color::new(0.9, 0.8, 0.1, 1.0);
 
-/// A stated period is the spinner's; no preset states one, and a period of
-/// 0 is no period iced can turn by.
+/// A stated period is the spinner's, each preset's own included
+/// (kde-breeze's 2000 ms, kde.md B10), and a period of 0 is no period iced
+/// can turn by.
 #[cfg(feature = "spinner")]
 #[test]
 fn the_spinner_turns_once_per_stated_period() -> TestResult {
     for (preset, mut r) in every_preset() {
-        assert_eq!(super::spinner_look(&r)?.period_ms, None, "{preset:?}");
+        assert_eq!(
+            super::spinner_look(&r)?.period_ms,
+            r.spinner.period_ms.and_then(std::num::NonZeroU32::new),
+            "{preset:?}"
+        );
         r.spinner.period_ms = Some(1_200);
         assert_eq!(
             super::spinner_look(&r)?.period_ms,
@@ -1537,8 +1542,8 @@ fn combo_box_padding_centres_the_chevron_in_its_column() -> TestResult {
     Ok(())
 }
 
-/// kde-breeze states a 32px minimum for the text input and the combo box,
-/// and a 13px body font (10 pt in whole pixels, as Qt rounds it) at a 1.36
+/// kde-breeze states a 28px minimum for the text input (kde.md U44) and a
+/// 30px one for the combo box (U80), and a 13px body font (10 pt in whole pixels, as Qt rounds it) at a 1.36
 /// line height: each control's line box fills the minimum inside its
 /// padding, and the theme's own line box stands where it is taller.
 #[cfg(feature = "widgets")]
@@ -1557,34 +1562,36 @@ fn control_line_height_reaches_the_stated_minimum() -> TestResult {
     let input_pad = super::input_padding(&r)?;
     let [_, input_min] = r.input.field(WidgetState::NONE).min_size;
     let [_, combo_min] = r.combo_box.field(WidgetState::NONE).min_size;
-    for (what, size, min, pad) in [
+    for (what, size, min, stated, pad) in [
         (
             "input",
             r.input.text(WidgetState::NONE).size_px,
             input_min,
+            28.0,
             input_pad,
         ),
         (
             "combo box",
             r.combo_box.label(WidgetState::NONE).size_px,
             combo_min,
+            30.0,
             super::combo_box_padding(&r)?,
         ),
     ] {
         let min = min.ok_or(format!("kde-breeze states no {what} least height"))?;
-        assert_eq!(min, 32.0, "{what}: kde-breeze's stated minimum");
+        assert_eq!(min, stated, "{what}: kde-breeze's stated minimum");
         let height = line(size, min, pad) + pad.top + pad.bottom;
         let own = size * multiplier + pad.top + pad.bottom;
         assert_eq!(height, min.max(own), "{what}: {height} for {min}");
     }
-    // The input is 6 + 1 top and bottom: the theme's 13 x 1.36 = 17.68
-    // line box is below the 18 the minimum leaves, which it fills; a 40px
-    // minimum leaves 26.
+    // The input is 6 + 1 top and bottom: the 28px minimum leaves 14, below
+    // the theme's 13 x 1.36 = 17.68 line box, which stands; a 40px minimum
+    // leaves 26, which the line box fills.
     let size = r.input.text(WidgetState::NONE).size_px;
     let own = size * multiplier;
-    assert!(own < 18.0, "the input's own line box is {own}");
+    assert!(own > 14.0, "the input's own line box is {own}");
     let input_min = input_min.ok_or("kde-breeze states no input least height")?;
-    assert_eq!(line(size, input_min, input_pad), 18.0);
+    assert_eq!(line(size, input_min, input_pad), own);
     assert_eq!(line(size, 40.0, input_pad), 26.0);
     // A minimum below the theme's own line box leaves that line box.
     let body = r.typography.body.size_px;

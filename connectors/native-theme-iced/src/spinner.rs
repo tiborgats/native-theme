@@ -381,7 +381,8 @@ mod tests {
         assert!((quarter - 0.25 * TAU).abs() < 1e-4, "got {quarter}");
         let unstated = arc_start(at, ARC_PERIOD_MS);
         assert!((unstated - 0.3 * TAU).abs() < 1e-4, "got {unstated}");
-        let r = resolved(native_theme::Preset::KdeBreeze, false);
+        let mut r = resolved(native_theme::Preset::KdeBreeze, false);
+        r.spinner.period_ms = None;
         let look = crate::spinner_look(&r)?;
         assert_eq!(look.period_ms, None);
         let spinner = Spinner::of_look(look, IconSet::SfSymbols, None);
