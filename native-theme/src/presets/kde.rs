@@ -2656,6 +2656,21 @@ const TOOLBAR_PADDING_BOTTOM: f32 = 5.0;
 // `button.body.corners.*` 5px in every variant but `circular`
 const TOOLBAR_BUTTON_CORNER_RADIUS: f32 = 5.0;
 
+/// The room round a toolbar button's visible box, inside its widget box.
+// `toolbar.button` margin: kde-more.md K149: Breeze draws a tool button's frame inside
+// `shadowedRect`, the widget's rectangle less 1 a side (`PenWidth::Shadow` 1.001, held as 1, as the
+// push button's focus band holds it) (breezehelper.cpp `Helper::renderButtonFrame`, breezehelper.h
+// `shadowedRect`, breezemetrics.h at breeze v6.8.4); measured 2026-12-15: a 34 x 34 widget, a
+// visible 32 x 32 frame 1 px in (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
+const TOOLBAR_BUTTON_MARGIN: f32 = 1.0;
+
+/// A toolbar button's padding, from its line's inner edge to its content.
+// `toolbar.button` padding: kde-more.md K149: `ToolButton_MarginWidth` 6 a side round an
+// auto-raised tool button's content (breezestyle.cpp `toolButtonSizeFromContents`, breezemetrics.h
+// at breeze v6.8.4), less the 1 px `shadowedRect` inset and the 1 px line: 4; measured 2026-12-15:
+// 4 px from the line to the 22 px icon (`docs/evidence/breeze-offscreen/2026-12-15/widgets_light.png`)
+const TOOLBAR_BUTTON_PADDING: f32 = 4.0;
+
 /// A hovered toolbar button's fill.
 // `toolbar.button_hover_background`: platform-facts.md (§2.13): a hovered flat button's fill is
 // alphaColor(Highlight, 0), nothing (breezehelper.cpp:688-691 at breeze f0b1d75); its hover
@@ -6822,7 +6837,9 @@ fn tab(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, motion: Mo
 /// `defaults.border.corner_radius`), no shadow and
 /// ToolBar_ItemMargin's padding; its items edge to edge. Its buttons are
 /// flat, rounded as the push button's frame
-/// ([`TOOLBAR_BUTTON_CORNER_RADIUS`]): nothing at rest; hovered, a transparent fill outlined in Highlight;
+/// ([`TOOLBAR_BUTTON_CORNER_RADIUS`]), their box 1 inside the widget's
+/// ([`TOOLBAR_BUTTON_MARGIN`]) and their content 4 inside the line
+/// ([`TOOLBAR_BUTTON_PADDING`]): nothing at rest; hovered, a transparent fill outlined in Highlight;
 /// pressed, Highlight at the blend alpha, outlined so; checked, ButtonText at
 /// 0.125 in the plain button pen, outlined in Highlight under the pointer and
 /// pressed (0.7.2's `button_checked_border_color`); each outline at the
@@ -6862,6 +6879,8 @@ fn toolbar(
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Corners(Corners::uniform(TOOLBAR_BUTTON_CORNER_RADIUS)),
+            PartProp::Margin(Edges::all(TOOLBAR_BUTTON_MARGIN)),
+            PartProp::Padding(Edges::all(TOOLBAR_BUTTON_PADDING)),
             fade(CONTROL_TRANSITION, motion),
         ])
         .rule(
