@@ -647,6 +647,7 @@ fn noto_sans_faces() -> Vec<crate::fonts::NamedFace> {
         .map(|(name, weight)| crate::fonts::NamedFace {
             families: vec!["Noto Sans".to_owned()],
             style_name: name.to_owned(),
+            own_names: Vec::new(),
             weight,
             style: FontStyle::Normal,
             width: 5,
