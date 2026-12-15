@@ -3589,24 +3589,27 @@ fn view(state: &State) -> Element<'_, Message> {
 /// The content panel (showcase-layout S3): the page tab row at its top, under it the
 /// theme-error banner where a theme failed to load, then the page, which
 /// scrolls, inside the installed 0.8.0 theme's `layout.window_margin`
-/// (a container's own padding, none, where that is unstated), its scroll bar
-/// `native_theme_iced::styles::scrollbar` in `native_theme_iced::styles::scrollable`.
+/// (a container's own padding, none, where that is unstated), in the
+/// connector's scroll area ([`scrolled`]).
 fn content_panel(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let window = r.layout.window_margin.map_or(Padding::ZERO, Padding::from);
-    let tab_content: Element<'_, Message> = match state.active_tab {
-        Tab::Basic => view_basic(state),
-        Tab::Buttons => view_buttons(state),
-        Tab::Inputs => view_inputs(state),
-        Tab::Selection => view_selection(state),
-        Tab::Range => view_range(state),
-        Tab::Display => view_display(state),
-        Tab::Layout => view_layout(state),
-        Tab::Graphics => view_graphics(state),
-        #[cfg(feature = "iced_aw")]
-        Tab::Extra => view_extra(state),
-        Tab::Icons => view_icons(state),
-        Tab::ThemeMap => view_theme_map(state),
+    let tab_content = || -> Element<'_, Message> {
+        let page = match state.active_tab {
+            Tab::Basic => view_basic(state),
+            Tab::Buttons => view_buttons(state),
+            Tab::Inputs => view_inputs(state),
+            Tab::Selection => view_selection(state),
+            Tab::Range => view_range(state),
+            Tab::Display => view_display(state),
+            Tab::Layout => view_layout(state),
+            Tab::Graphics => view_graphics(state),
+            #[cfg(feature = "iced_aw")]
+            Tab::Extra => view_extra(state),
+            Tab::Icons => view_icons(state),
+            Tab::ThemeMap => view_theme_map(state),
+        };
+        container(page).padding(window).width(Fill).into()
     };
 
     let mut panel = column![
@@ -3633,17 +3636,7 @@ fn content_panel(state: &State) -> Element<'_, Message> {
     // The Basic page lays its columns out against this margin and bar
     // (`basic_column_count`).
     panel
-        .push(
-            scrollable(container(tab_content).padding(window).width(Fill))
-                .direction(scrollable::Direction::Vertical(
-                    native_theme_iced::styles::scrollbar(r),
-                ))
-                .themed_style(
-                    native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
-                    |bar, style| bar.style(style),
-                )
-                .height(Fill),
-        )
+        .push(scrolled(r, Length::Shrink, Fill, tab_content))
         .into()
 }
 
@@ -5713,6 +5706,44 @@ fn view_focus(window_active: bool) -> WidgetState {
 /// handle is the one of a view without the focus (spec §5, S3).
 const SCROLLED_VIEW: WidgetState = WidgetState::UNFOCUSED_VIEW;
 
+/// `content`, scrolled vertically, `width` wide and `height` tall, in the
+/// connector's scroll area, `native_theme_iced::widgets::scroll`, of a view
+/// without the keyboard focus ([`SCROLLED_VIEW`]): the groove
+/// `scrollbar.track(NONE)` with its line on the inner edge, the handle
+/// `scrollbar.thumb` in the pointer's state (off the bar, `HOVER_WITHIN` on
+/// the groove, `HOVER` on the handle, `PRESSED` held) at least
+/// `scrollbar.min_thumb_length` long, beside the content or over it as
+/// `scrollbar.overlay_mode` says, the wheel handed on at the end as
+/// `layout.scroll_chaining` says. Where the connector maps no bars for the
+/// theme, iced's own `scrollable` in `native_theme_iced::styles::scrollable`
+/// and `styles::scrollbar`, `content` built again for it.
+fn scrolled<'a>(
+    r: &native_theme::ResolvedTheme,
+    width: Length,
+    height: Length,
+    content: impl Fn() -> Element<'a, Message>,
+) -> Element<'a, Message> {
+    match native_theme_iced::widgets::scroll(
+        r,
+        SCROLLED_VIEW,
+        native_theme_iced::widgets::Scroll::Vertical,
+        content(),
+    ) {
+        Ok(area) => area.width(width).height(height).into(),
+        Err(_) => scrollable(content())
+            .direction(scrollable::Direction::Vertical(
+                native_theme_iced::styles::scrollbar(r),
+            ))
+            .themed_style(
+                native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
+                |bar, style| bar.style(style),
+            )
+            .width(width)
+            .height(height)
+            .into(),
+    }
+}
+
 /// What a list row in `state` is drawn in where a rule states it for the
 /// state (spec §2, `from_state`): `list.highlight(state).fill`, its stroke
 /// as iced draws it over that fill ([`part_border`]), and
@@ -5999,19 +6030,20 @@ fn bar_width_route(stated: bool, home: &str, setter: &str) -> String {
 
 /// The route of the page's scrollbar's groove width under `r`, the
 /// installed 0.8.0 theme ([`content_panel`]): the home
-/// `native_theme_iced::styles::scrollbar` reads and the room [`basic_column_count`]
-/// keeps for it, or that it is unstated and iced's own width is drawn.
+/// `native_theme_iced::widgets::scroll` lays its groove out by
+/// ([`scrolled`]) and the room [`basic_column_count`] keeps for it, or that
+/// it is unstated and iced's own width is drawn.
 fn page_bar_width_route(r: &native_theme::ResolvedTheme) -> String {
     let home = "scrollbar.track(NONE; orientation=Vertical).min_size[0]";
     let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
     if r.scrollbar.track(vertical).min_size[0].is_some() {
         format!(
-            "native_theme_iced::styles::scrollbar: Scrollbar::width, {home}; basic_column_count: the \
-             room a bar beside the page takes"
+            "native_theme_iced::widgets::scroll: the groove's width, {home}, beside the page where it \
+             scrolls; basic_column_count: the room a bar beside the page takes"
         )
     } else {
         format!(
-            "not drawn: {home} is unstated; the bar keeps iced's own Scrollbar::width, \
+            "not drawn: {home} is unstated; the groove keeps iced's own Scrollbar::width, \
              {ICED_SCROLLBAR_WIDTH} px (bar_widths)"
         )
     }
@@ -7557,28 +7589,19 @@ fn side_panel(state: &State) -> Element<'_, Message> {
     let settings = container(tagged("chrome.side_panel.settings", settings))
         .padding(content)
         .width(Fill);
-    let body = match state.inspector_tab {
-        InspectorTab::Widget => inspector_widget(state),
-        InspectorTab::Theme => inspector_theme(state),
+    let body = || -> Element<'_, Message> {
+        let body = match state.inspector_tab {
+            InspectorTab::Widget => inspector_widget(state),
+            InspectorTab::Theme => inspector_theme(state),
+        };
+        container(body).padding(content).width(Fill).into()
     };
     container(
         column![
             settings,
             tagged("chrome.side_panel.separator", separator_line(r)),
             inspector_tabs(state),
-            tagged(
-                "chrome.side_panel.inspector",
-                scrollable(container(body).padding(content).width(Fill))
-                    .direction(scrollable::Direction::Vertical(
-                        native_theme_iced::styles::scrollbar(r),
-                    ))
-                    .themed_style(
-                        native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
-                        |bar, style| bar.style(style),
-                    )
-                    .width(Fill)
-                    .height(Fill)
-            ),
+            tagged("chrome.side_panel.inspector", scrolled(r, Fill, Fill, body)),
         ]
         .width(Fill)
         .height(Fill),
@@ -13786,10 +13809,10 @@ fn page_home_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String
             return Some(page_bar_width_route(r));
         }
         "scrollbar.overlay_mode" => {
-            "native_theme_iced::styles::scrollbar: no spacing beside the content, \
-             scrollbar.overlay_mode; native_theme_iced::styles::scrollable: a floating bar transparent \
-             at rest and shown under the pointer, iced having no reveal on scroll; \
-             basic_column_count: the room a bar beside the page takes"
+            "native_theme_iced::widgets::scroll: the bar beside the page, or over it and drawn while \
+             the pointer is over the page or holds the handle, scrollbar.overlay_mode, no model \
+             field stating a reveal on scroll (scrolled); basic_column_count: the room a bar beside \
+             the page takes"
         }
         "tab.tab(NONE).min_size[0]" if cfg!(feature = "iced_aw") => {
             "basic_tabs_width: the two tabs a column holds, each aw_tab_width wide, at \
@@ -14569,8 +14592,8 @@ fn dialog_padding(state: &State) -> Padding {
 /// over the entries it matches in their groups, each group headed in the
 /// caption ([`caption_text`]) and `colors.window.foreground_muted`,
 /// each entry a list row ([`list_row`]) in `list.item_label(NONE)`, padded
-/// by [`list_row_padding`]. Enter runs the first entry; running one
-/// closes the palette.
+/// by [`list_row_padding`], in the connector's scroll area ([`scrolled`]).
+/// Enter runs the first entry; running one closes the palette.
 fn command_palette(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let gap = Gaps::from_next(&r.layout);
@@ -14594,35 +14617,27 @@ fn command_palette(state: &State) -> Element<'_, Message> {
     let item = r.list.item_label(WidgetState::NONE);
     let row_pad = list_row_padding(r);
     let (_, muted) = info_inks(r);
-    let mut groups = column![].spacing(gap.widget);
-    for (group, entries) in palette_groups(state) {
-        if entries.is_empty() {
-            continue;
+    let groups = || -> Element<'_, Message> {
+        let mut groups = column![].spacing(gap.widget);
+        for (group, entries) in palette_groups(state) {
+            if entries.is_empty() {
+                continue;
+            }
+            groups = groups.push(caption_text(state, group, muted));
+            groups = groups.push(column(entries.into_iter().map(|entry| {
+                button(text(entry.label).text(&item, &r.typography))
+                    .padding(row_pad)
+                    .width(Fill)
+                    .style(list_row(r, false, state.window_active))
+                    .on_press(Message::PaletteRun(Box::new(entry.action)))
+                    .into()
+            })));
         }
-        groups = groups.push(caption_text(state, group, muted));
-        groups = groups.push(column(entries.into_iter().map(|entry| {
-            button(text(entry.label).text(&item, &r.typography))
-                .padding(row_pad)
-                .width(Fill)
-                .style(list_row(r, false, state.window_active))
-                .on_press(Message::PaletteRun(Box::new(entry.action)))
-                .into()
-        })));
-    }
-    column![
-        query,
-        scrollable(groups)
-            .direction(scrollable::Direction::Vertical(
-                native_theme_iced::styles::scrollbar(r)
-            ))
-            .themed_style(
-                native_theme_iced::styles::scrollable(r, SCROLLED_VIEW),
-                |bar, style| bar.style(style),
-            )
-            .height(Length::Shrink),
-    ]
-    .spacing(gap.widget)
-    .into()
+        groups.into()
+    };
+    column![query, scrolled(r, Length::Shrink, Length::Shrink, groups)]
+        .spacing(gap.widget)
+        .into()
 }
 
 /// What the Preferences dialog's High contrast row says: the switch shows
