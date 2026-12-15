@@ -369,7 +369,7 @@ fn look_and_feel_files(
 }
 
 /// The colour scheme file `text` as Plasma writes it into `kdeglobals`
-/// without an accent (kde-more.md K145 to K147; colorsapplicator.cpp
+/// without an accent (kde-more.md K156 to K158; colorsapplicator.cpp
 /// `applyScheme` at plasma-workspace v6.8.4): its colours as [`os_colors`]
 /// reads them, but `[Colors:Header][Inactive]` the `[Colors:Window]` keys
 /// where the file has both groups, and the title bars from `[WM]`, which
@@ -428,7 +428,7 @@ const COLOUR_SET_KEYS: [&str; 12] = [
 /// automatic switch is on ([`other_look_and_feel`]), `other`, the other global
 /// theme's files ([`look_and_feel_files`]): its scheme file for the other
 /// scheme, its colours with `[General] AccentColor` laid in as Plasma lays it
-/// when it switches ([`kde_scheme_under_accent`]; kde-more.md K104 (3), K145),
+/// when it switches ([`kde_scheme_under_accent`]; kde-more.md K104 (3), K156),
 /// as the other scheme's entry of `color_schemes`, and the icon theme it names
 /// with its sizes as the other scheme's (backlog 1671).
 pub(crate) fn lay_scheme_files(

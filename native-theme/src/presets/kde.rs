@@ -3598,7 +3598,7 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color) {
 }
 
 /// The colours of the scheme file `file` with the accent `accent` laid in as
-/// Plasma's `applyScheme()` lays it (kde-more.md K145 to K147;
+/// Plasma's `applyScheme()` lays it (kde-more.md K156 to K158;
 /// colorsapplicator.cpp `applyScheme` at plasma-workspace v6.8.4): each colour
 /// the file states or the accent writes is the entry Plasma writes into
 /// kdeglobals ([`kde_accent_written`]), with the file's `TintFactor` and

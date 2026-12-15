@@ -3822,7 +3822,7 @@ fn a_badge_on_a_fill_as_light_as_its_text_starts_from_black() {
 /// Backlog 5727 b (S §3.3): kdeglobals holds the scheme with the system's accent laid in, so an
 /// explicit accent goes into the scheme's own file where it was found. Without a tint the six
 /// settings it writes are those [`lay_accent_over`] writes over the same colours; with the file's
-/// `TintFactor` every other colour is tinted too (kde-more.md K145, K146).
+/// `TintFactor` every other colour is tinted too (kde-more.md K156, K157).
 #[test]
 fn an_explicit_accent_is_laid_into_the_scheme_s_own_file() {
     let accent = hex(0xe06030);
@@ -3909,7 +3909,7 @@ fn an_explicit_accent_is_laid_into_the_scheme_s_own_file() {
     );
 }
 
-/// kde-more.md K147: where KWin takes the title bars from `[WM]`, Plasma writes there, with the
+/// kde-more.md K158: where KWin takes the title bars from `[WM]`, Plasma writes there, with the
 /// file's `TintFactor`, the Window set's background tinted by it, the same colour the tint gives
 /// the Window set; with an accent-coloured title bar, the accent over the Window set's background,
 /// which the selection is over a View set of the same background.

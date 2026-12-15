@@ -112,7 +112,7 @@ pub struct SystemOverrides {
     /// KDE: the colour scheme files of the schemes, where found: the one `[General] ColorScheme`
     /// names for the scheme read, and with `[KDE] AutomaticLookAndFeel` on, the other global
     /// theme's. An explicit accent is laid into a file's colours as Plasma lays it
-    /// (kde-more.md K145 to K147); `kdeglobals` holds them with the system's accent laid in
+    /// (kde-more.md K156 to K158); `kdeglobals` holds them with the system's accent laid in
     /// already.
     pub kde_scheme_files: Vec<(Scheme, KdeSchemeFile)>,
     /// The pointer cursor theme.
@@ -360,7 +360,7 @@ impl OsColors {
 
 /// A KDE colour scheme file (`color-schemes/*.colors`, or a global theme's `contents/colors`) as
 /// Plasma writes it into `kdeglobals` without an accent, with the two keys of its `[General]`
-/// group an accent reads (kde-more.md K145 to K147).
+/// group an accent reads (kde-more.md K156 to K158).
 #[derive(Clone, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct KdeSchemeFile {

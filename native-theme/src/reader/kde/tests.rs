@@ -1264,7 +1264,7 @@ fn a_package_without_colors_names_its_scheme_in_defaults() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K104 (3), K145: kdeglobals' `[General] AccentColor` is laid into the other scheme
+/// kde-more.md K104 (3), K156: kdeglobals' `[General] AccentColor` is laid into the other scheme
 /// as Plasma lays it when it switches: the decorations and the active text are the accent, the
 /// selection the accent over the View set's background; the scheme file itself keeps its colours.
 #[test]
@@ -1299,7 +1299,7 @@ fn the_accent_is_laid_into_the_other_scheme() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md K146, K147: a scheme file's `TintFactor` and `TitlebarIsAccentColored` (else
+/// kde-more.md K157, K158: a scheme file's `TintFactor` and `TitlebarIsAccentColored` (else
 /// `accentActiveTitlebar`), read as KConfig reads them.
 #[test]
 fn a_scheme_file_s_accent_keys_are_read() {
