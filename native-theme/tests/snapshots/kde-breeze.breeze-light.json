@@ -98,10 +98,10 @@
       "standalone": null
     },
     "focus_ring": "#3daee94d",
-    "caret": "#3daee9",
+    "caret": "#232629",
     "link": "#2980b9",
     "link_visited": "#9b59b6",
-    "disabled_text": "#707d8a",
+    "disabled_text": "#a0a1a3",
     "shadow": "#00000038",
     "disabled_opacity": 1.0,
     "error": {

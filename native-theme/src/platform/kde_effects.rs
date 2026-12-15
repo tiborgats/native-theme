@@ -19,13 +19,6 @@ pub(crate) enum KdeGroup {
     )]
     Active,
     /// The inactive group: its effects where enabled.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "a group of the vector table; kde-breeze runs no inactive effects"
-        )
-    )]
     Inactive,
     /// The disabled group.
     Disabled,
@@ -95,13 +88,6 @@ fn effects_q(
 }
 
 /// [`effects_q`] on model colours: the result as Qt stores it, read once.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "kde-breeze's Disabled colours are constants checked against it (N5 derives them)"
-    )
-)]
 pub(crate) fn kde_effects(
     c: Rgba,
     background: Rgba,
@@ -122,13 +108,6 @@ pub(crate) fn kde_effects(
 /// its background `background`, both taken through the disabled group's `effects` first (the
 /// foreground's contrast effect against `background`); the two stay in Qt's 16-bit storage until
 /// the mix is read once.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "kde-breeze's Disabled colours are constants checked against it (N5 derives them)"
-    )
-)]
 pub(crate) fn kde_disabled_mix(
     foreground: Rgba,
     background: Rgba,

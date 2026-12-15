@@ -1,11 +1,10 @@
 use super::*;
 
-use crate::platform::kde_effects::{KdeGroup, kde_disabled_mix, kde_effects};
 use crate::preset::Theme;
 use crate::query::{
     ButtonKind, ButtonQuery, Contrast, ListQuery, MotionPreference, StatusQuery, StyleQuery,
 };
-use crate::reader::{KdeColorEffect, KdeContrastEffect, KdeIntensityEffect, KdeStateEffects};
+use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
 use crate::style::{IconStated, PartStated};
 
@@ -174,18 +173,40 @@ fn the_constant_colours_are_their_8_bit_channels() {
     }
 }
 
+/// kde.md R4: QLineEdit draws its cursor in the View set's text, under a
+/// system's DecorationFocus and an explicit accent too; a palette states its own.
 #[test]
-fn the_caret_is_the_window_text_else_the_system_s_decoration_focus() {
+fn the_caret_is_the_view_text() {
     for theme in both_schemes() {
-        // 0.7.2: `input.caret_color` is `defaults.text_color` where unstated.
         assert_eq!(
             Some(theme.colors.caret),
-            theme.colors.window.foreground,
+            theme.colors.view.foreground,
             "{:?}",
             theme.context.scheme
         );
     }
-    assert_eq!(with_system(None).colors.caret, DECORATION_FOCUS);
+    let view_text = |theme: &ResolvedTheme| theme.colors.view.foreground;
+    let theme = with_system(None);
+    assert_ne!(theme.colors.caret, DECORATION_FOCUS);
+    assert_eq!(Some(theme.colors.caret), view_text(&theme));
+    let mut overrides = system(None);
+    for (_, os) in &mut overrides.color_schemes {
+        os.surfaces = Some(OsSurfaceOverrides {
+            view: Some(SurfaceColors::new(
+                None,
+                Some(hex(0x102030)),
+                None,
+                None,
+                None,
+            )),
+            ..OsSurfaceOverrides::default()
+        });
+    }
+    assert_eq!(light_with(overrides).colors.caret, hex(0x102030));
+    let accented = Theme::preset(Preset::KdeBreeze)
+        .with_accent(PORTAL_ACCENT)
+        .resolve(&ThemeContext::light());
+    assert_eq!(Some(accented.colors.caret), view_text(&accented));
 }
 
 #[test]
@@ -1178,7 +1199,6 @@ fn the_focused_handle_is_derived_to_breeze_s_measured_pixels() {
             Some(hex(focused_bar_hover))
         );
         let stated = |value| Laid::stated(Some(value));
-        let unstated = Laid::stated(None);
         let mut c = breeze;
         c.scrollbar_thumb_focused = None;
         c.scrollbar_thumb_focused_bar_hover = None;
@@ -1186,17 +1206,8 @@ fn the_focused_handle_is_derived_to_breeze_s_measured_pixels() {
             &mut c,
             &Settings {
                 window_bg: stated(breeze.window_background),
-                window_fg: unstated,
-                view_bg: unstated,
-                view_fg: unstated,
-                button_bg: unstated,
-                button_fg: unstated,
-                highlight: unstated,
-                highlight_fg: unstated,
                 focus: stated(breeze.accent),
-                hover: unstated,
-                header_bg: unstated,
-                header_fg: unstated,
+                ..Settings::default()
             },
             Recompute::WhereEveryInputIsLaid,
         );
@@ -2153,7 +2164,6 @@ const KEPT: &[Field] = &[
     ("switch_off", |c| c.switch_off),
     ("toolbar_button_checked", |c| c.toolbar_button_checked),
     ("list_alternate_row", |c| c.list_alternate_row),
-    ("disabled_text", |c| c.disabled_text),
     ("shadow", |c| c.shadow),
     ("button_disabled_background", |c| {
         c.button_disabled_background
@@ -2161,45 +2171,78 @@ const KEPT: &[Field] = &[
     ("button_disabled_foreground", |c| {
         c.button_disabled_foreground
     }),
-    ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
-    ("checkbox_disabled_foreground", |c| {
-        c.checkbox_disabled_foreground
-    }),
-    ("view_disabled_background", |c| c.view_disabled_background),
-    ("view_disabled_foreground", |c| c.view_disabled_foreground),
-    ("link_pressed", |c| c.link_pressed),
-    ("groove", |c| c.groove),
-    ("groove_disabled", |c| c.groove_disabled),
     ("button_disabled_frame", |c| c.button_disabled_frame),
-    ("disabled_frame", |c| c.disabled_frame),
+    ("checkbox_pressed", |c| c.checkbox_pressed),
     ("combo_arrow", |c| c.combo_arrow),
     ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
     ("window_alternate", |c| c.window_alternate),
-    ("segment_disabled", |c| c.segment_disabled),
     ("segment_disabled_selected", |c| c.segment_disabled_selected),
-    ("segment_disabled_frame", |c| c.segment_disabled_frame),
-    ("segment_disabled_selected_frame", |c| {
-        c.segment_disabled_selected_frame
-    }),
-    ("segment_disabled_foreground", |c| {
-        c.segment_disabled_foreground
-    }),
     ("find_highlight", |c| c.find_highlight),
     ("switch_disabled_off", |c| c.switch_disabled_off),
-    ("switch_disabled_on", |c| c.switch_disabled_on),
     ("switch_disabled_frame", |c| c.switch_disabled_frame),
-    ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
     ("scrollbar_track", |c| c.scrollbar_track),
-    ("tab_background", |c| c.tab_background),
-    ("tab_selected_background", |c| c.tab_selected_background),
-    ("tab_text", |c| c.tab_text),
-    ("tab_frame", |c| c.tab_frame),
-    ("sidebar_hover", |c| c.sidebar_hover),
-    ("sidebar_hover_frame", |c| c.sidebar_hover_frame),
-    ("arrow", |c| c.arrow),
-    ("arrow_disabled", |c| c.arrow_disabled),
-    ("card_shade", |c| c.card_shade),
 ];
+
+/// Under the palette, a colour of S §3.2 derived from the slots that replace
+/// its settings, by its function: each named with the function's colour on
+/// the palette's settings.
+fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
+    let fx = BREEZE_DISABLED_EFFECTS;
+    let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
+    let (window, text) = (p.window_bg, p.foreground);
+    let disabled_window = disabled(window, window, background, &fx);
+    vec![
+        ("disabled_text", disabled(text, window, foreground, &fx)),
+        (
+            "checkbox_disabled_foreground",
+            disabled(text, window, foreground, &fx),
+        ),
+        (
+            "checkbox_disabled_checked",
+            over(
+                translucent(disabled_window, BLEND_VALUE),
+                LIGHT.button_disabled_background,
+            ),
+        ),
+        ("groove", overlay(window, text, GROOVE_ALPHA)),
+        ("tab_background", darker(window, TAB_DARKER)),
+        ("tab_selected_background", window),
+        ("tab_text", text),
+        ("link_pressed", darker(p.link, LINK_PRESSED_DARKER)),
+        ("arrow", mix(text, window, ARROW_SHADE)),
+        (
+            "arrow_disabled",
+            eight_bit(kde_disabled_mix(rgba(text), rgba(window), &fx, ARROW_SHADE)),
+        ),
+        ("segment_disabled", disabled_window),
+        ("switch_disabled_on_frame", disabled_window),
+        (
+            "segment_disabled_selected_frame",
+            disabled(p.accent, window, KdeRoleKind::Decoration, &fx),
+        ),
+        (
+            "segment_disabled_foreground",
+            disabled(p.foreground_muted, window, foreground, &fx),
+        ),
+        ("sidebar_hover", translucent(p.selection_bg, BLEND_VALUE)),
+        (
+            "sidebar_hover_frame",
+            translucent(p.selection_bg, LIST_HOVER_OUTLINE_ALPHA),
+        ),
+        (
+            "view_disabled_background",
+            disabled(p.view_bg, p.view_bg, background, &fx),
+        ),
+        (
+            "view_disabled_foreground",
+            disabled(text, p.view_bg, foreground, &fx),
+        ),
+        (
+            "card_shade",
+            darker(p.view_bg.with_alpha(CARD_SHADE_ALPHA), CARD_SHADE_DARKER),
+        ),
+    ]
+}
 
 /// The names of the [`KEPT`] colours of `got` that differ from `want`'s.
 fn moved(got: &SchemeColors, want: &SchemeColors) -> Vec<&'static str> {
@@ -2271,9 +2314,9 @@ fn an_explicit_accent_writes_plasma_s_measured_colours() {
             Some(hex(decoration)),
             "{what}: DecorationHover"
         );
-        // The accent's text is the selection's, the caret DecorationFocus.
+        // The accent's text is the selection's; the caret stays the View set's text (kde.md R4).
         assert_eq!(colors.accent.foreground, hex(text), "{what}");
-        assert_eq!(colors.caret, hex(decoration), "{what}");
+        assert_eq!(Some(colors.caret), colors.view.foreground, "{what}");
         assert_eq!(colors.text_selection.background, hex(selection), "{what}");
         assert_eq!(colors.focus_ring, focus_ring_of(hex(selection)), "{what}");
         assert_eq!(colors.info.origin, RoleOrigin::Native, "{what}");
@@ -2302,6 +2345,31 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
     assert_eq!(c.toolbar_border, LIGHT.toolbar_border);
     assert_eq!(c.title_bar_background, LIGHT.title_bar_background);
     assert_ne!(c.accent, LIGHT.accent);
+    // Plasma writes the accent into every set's decorations; the colours that read them,
+    // the link or the selection follow.
+    for decoration in [
+        c.window_decoration_focus,
+        c.window_decoration_hover,
+        c.button_decoration_hover,
+    ] {
+        assert_eq!(decoration, accent);
+    }
+    assert_eq!(c.link_pressed, darker(c.link, LINK_PRESSED_DARKER));
+    assert_eq!(c.sidebar_hover, translucent(selection, BLEND_VALUE));
+    assert_eq!(
+        c.sidebar_hover_frame,
+        translucent(selection, LIST_HOVER_OUTLINE_ALPHA)
+    );
+    assert_eq!(
+        c.segment_disabled_selected_frame,
+        disabled(
+            accent,
+            LIGHT.window_background,
+            KdeRoleKind::Decoration,
+            &BREEZE_DISABLED_EFFECTS
+        )
+    );
+    assert_eq!(c.caret, None);
     assert_eq!(
         c.scrollbar_thumb_focused,
         Some(overlay(
@@ -2374,8 +2442,64 @@ fn a_palette_replaces_the_settings_its_slots_name() {
         ("positive", c.success, p.success),
         ("active", c.info, p.info),
         ("border", c.window_border, p.border),
+        ("tab frame", c.tab_frame, p.border),
+        ("tooltip frame", c.tooltip_frame, p.border),
+        ("title bar frame", c.title_bar_frame, p.border),
+        (
+            "inactive title bar frame",
+            c.title_bar_inactive_frame,
+            p.border,
+        ),
+        ("header text", c.header_foreground, p.foreground),
+        (
+            "Window DecorationFocus",
+            c.window_decoration_focus,
+            p.accent,
+        ),
+        (
+            "Window DecorationHover",
+            c.window_decoration_hover,
+            p.accent,
+        ),
+        (
+            "Button DecorationHover",
+            c.button_decoration_hover,
+            p.accent,
+        ),
     ] {
         assert_eq!(got, want, "{name}");
+    }
+    let fields: Vec<Field> = vec![
+        ("disabled_text", |c| c.disabled_text),
+        ("checkbox_disabled_foreground", |c| {
+            c.checkbox_disabled_foreground
+        }),
+        ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
+        ("groove", |c| c.groove),
+        ("tab_background", |c| c.tab_background),
+        ("tab_selected_background", |c| c.tab_selected_background),
+        ("tab_text", |c| c.tab_text),
+        ("link_pressed", |c| c.link_pressed),
+        ("arrow", |c| c.arrow),
+        ("arrow_disabled", |c| c.arrow_disabled),
+        ("segment_disabled", |c| c.segment_disabled),
+        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("segment_disabled_selected_frame", |c| {
+            c.segment_disabled_selected_frame
+        }),
+        ("segment_disabled_foreground", |c| {
+            c.segment_disabled_foreground
+        }),
+        ("sidebar_hover", |c| c.sidebar_hover),
+        ("sidebar_hover_frame", |c| c.sidebar_hover_frame),
+        ("view_disabled_background", |c| c.view_disabled_background),
+        ("view_disabled_foreground", |c| c.view_disabled_foreground),
+        ("card_shade", |c| c.card_shade),
+    ];
+    for ((name, want), (field_name, field)) in s_3_2_under_the_palette(&p).into_iter().zip(fields) {
+        assert_eq!(name, field_name);
+        assert_eq!(field(&c), want, "{name}");
+        assert_ne!(field(&c), field(&LIGHT), "{name}");
     }
     assert_eq!(c.title_bar_foreground, Some(p.foreground));
     assert_eq!(c.view_foreground_muted, Some(p.foreground_muted));
@@ -2439,7 +2563,16 @@ fn a_palette_states_its_roles_and_their_widgets() {
     assert_eq!(colors.window.foreground_muted, Some(p.foreground_muted));
     assert_eq!(colors.window.border, Some(p.border));
     assert_eq!(colors.window.divider, Some(p.divider));
-    assert_eq!(colors.disabled_text, p.foreground_muted);
+    // kde.md R3: the Disabled group's text of the palette's window.
+    assert_eq!(
+        colors.disabled_text,
+        disabled(
+            p.foreground,
+            p.window_bg,
+            KdeRoleKind::Foreground,
+            &BREEZE_DISABLED_EFFECTS
+        )
+    );
     assert_eq!(colors.accent.fill, p.accent);
     assert_eq!(colors.accent.foreground, p.accent_fg);
     assert_eq!(colors.selection.background, p.selection_bg);
@@ -2548,11 +2681,62 @@ fn an_explicit_accent_over_a_palette() {
 /// Each derived colour computed again on Breeze's own settings, against the
 /// preset's constant: the ones that do not reproduce it (spec §8, *Palette*,
 /// *Derived values*: a derivation on Breeze's own settings need not give the
-/// measured constant). `toolbar_border` is not computed: the preset states
-/// no `[Colors:Header] ForegroundNormal`.
+/// measured constant); S §3.2's colours among them, each by the function its
+/// constant's citation states.
 #[test]
 fn derivations_on_breeze_s_own_settings() {
     const DERIVED: &[Field] = &[
+        ("toolbar_border", |c| c.toolbar_border),
+        ("window_border", |c| c.window_border),
+        ("tab_frame", |c| c.tab_frame),
+        ("tooltip_frame", |c| c.tooltip_frame),
+        ("title_bar_frame", |c| c.title_bar_frame),
+        ("title_bar_inactive_frame", |c| c.title_bar_inactive_frame),
+        ("groove", |c| c.groove),
+        ("groove_disabled", |c| c.groove_disabled),
+        ("disabled_text", |c| c.disabled_text),
+        ("checkbox_disabled_foreground", |c| {
+            c.checkbox_disabled_foreground
+        }),
+        ("button_disabled_background", |c| {
+            c.button_disabled_background
+        }),
+        ("button_disabled_foreground", |c| {
+            c.button_disabled_foreground
+        }),
+        ("button_disabled_frame", |c| c.button_disabled_frame),
+        ("switch_disabled_frame", |c| c.switch_disabled_frame),
+        ("view_disabled_background", |c| c.view_disabled_background),
+        ("view_disabled_foreground", |c| c.view_disabled_foreground),
+        ("disabled_frame", |c| c.disabled_frame),
+        ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
+        ("switch_disabled_off", |c| c.switch_disabled_off),
+        ("switch_disabled_on", |c| c.switch_disabled_on),
+        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("toolbar_button_disabled_foreground", |c| {
+            c.toolbar_button_disabled_foreground
+        }),
+        ("tab_background", |c| c.tab_background),
+        ("tab_selected_background", |c| c.tab_selected_background),
+        ("tab_text", |c| c.tab_text),
+        ("link_pressed", |c| c.link_pressed),
+        ("arrow", |c| c.arrow),
+        ("combo_arrow", |c| c.combo_arrow),
+        ("arrow_disabled", |c| c.arrow_disabled),
+        ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
+        ("segment_disabled", |c| c.segment_disabled),
+        ("segment_disabled_selected", |c| c.segment_disabled_selected),
+        ("segment_disabled_frame", |c| c.segment_disabled_frame),
+        ("segment_disabled_selected_frame", |c| {
+            c.segment_disabled_selected_frame
+        }),
+        ("segment_disabled_foreground", |c| {
+            c.segment_disabled_foreground
+        }),
+        ("sidebar_hover", |c| c.sidebar_hover),
+        ("sidebar_hover_frame", |c| c.sidebar_hover_frame),
+        ("card_shade", |c| c.card_shade),
+        ("checkbox_pressed", |c| c.checkbox_pressed),
         ("focus_ring", |c| c.focus_ring),
         ("selection_unfocused_background", |c| {
             c.selection_unfocused_background
@@ -2592,31 +2776,13 @@ fn derivations_on_breeze_s_own_settings() {
         (Scheme::Light, LIGHT, BREEZE_LIGHT_DIFFERENCES),
         (Scheme::Dark, DARK, BREEZE_DARK_DIFFERENCES),
     ] {
-        let laid = |value| Laid {
-            value: Some(value),
-            laid: true,
-        };
+        // That each derivation runs, rather than keeping the constant, is
+        // `a_scheme_unlike_breeze_moves_every_derived_colour`'s.
         let mut c = breeze;
         derive(
             &mut c,
-            &Settings {
-                window_bg: laid(breeze.window_background),
-                window_fg: laid(breeze.window_foreground),
-                view_bg: laid(breeze.view_background),
-                view_fg: laid(breeze.view_foreground),
-                button_bg: laid(breeze.button_background),
-                button_fg: laid(breeze.button_foreground),
-                highlight: laid(breeze.selection_background),
-                highlight_fg: laid(breeze.selection_foreground),
-                focus: laid(breeze.accent),
-                hover: laid(breeze.decoration_hover),
-                header_bg: laid(breeze.toolbar_background),
-                header_fg: Laid {
-                    value: None,
-                    laid: false,
-                },
-            },
-            Recompute::WhereAnInputIsLaid,
+            &Settings::in_force(&breeze),
+            Recompute::WhereEveryInputIsLaid,
         );
         let differences: Vec<String> = DERIVED
             .iter()
@@ -2624,7 +2790,6 @@ fn derivations_on_breeze_s_own_settings() {
             .map(|(name, field)| format!("{name} {} {}", field(&c), field(&breeze)))
             .collect();
         assert_eq!(differences, expected, "{scheme:?}");
-        assert_eq!(c.toolbar_border, breeze.toolbar_border);
     }
 }
 
@@ -2732,10 +2897,6 @@ fn breeze_disabled_effects() -> KdeStateEffects {
     )
 }
 
-/// `arrowShade`: Breeze's arrow is its text mixed 15 % towards its background
-/// (breezehelper.cpp `arrowColor` at breeze v6.8.4; kde-more.md K43, K44).
-const ARROW_SHADE: f64 = 0.15;
-
 /// The Disabled group's colour of a role of `kind` of the Window set of `c`, held in 8 bits.
 fn window_disabled(c: &SchemeColors, own: Color, kind: KdeRoleKind) -> Color {
     eight_bit(kde_effects(
@@ -2749,7 +2910,8 @@ fn window_disabled(c: &SchemeColors, own: Color, kind: KdeRoleKind) -> Color {
 
 /// The colours kept in Qt's 16 bits through the Disabled group's effects, each named, from its
 /// function on the scheme's own colours, then the preset's constant (kde-more.md K32, K43, K44).
-/// The Window set's DecorationFocus is the View set's, `accent`, in both Breeze schemes.
+/// The Window set's DecorationFocus is the View set's, `accent`, in both Breeze schemes; the
+/// builder reads the Window set's own (`window_decoration_focus`).
 fn sixteen_bit_colours(c: &SchemeColors) -> Vec<(&'static str, Color, Color)> {
     let effects = breeze_disabled_effects();
     let window = |own, kind| {
@@ -2827,6 +2989,7 @@ fn sixteen_bit_colours(c: &SchemeColors) -> Vec<(&'static str, Color, Color)> {
 /// submenu's arrow takes its own.
 #[test]
 fn the_disabled_colours_are_kept_in_qt_s_16_bits() {
+    assert_eq!(BREEZE_DISABLED_EFFECTS, breeze_disabled_effects());
     for (scheme, c) in [(Scheme::Light, LIGHT), (Scheme::Dark, DARK)] {
         let differences: Vec<String> = sixteen_bit_colours(&c)
             .into_iter()
@@ -3566,6 +3729,421 @@ fn the_breadcrumb_is_a_field_of_flat_parts() {
         assert_eq!(breadcrumb.item_label(WidgetState::SELECTED).weight, 700);
         assert_eq!(breadcrumb.arrow_room, Some(16.0));
     }
+}
+
+// ---------------------------------------------------------------------------
+// N5: the colours follow the user's scheme (S §3.2; kde.md R3 to R9, D39; kde-more.md K21-K24)
+// ---------------------------------------------------------------------------
+
+/// A set of `background` and `foreground`, its muted text `muted` where given.
+fn set(background: u32, foreground: u32, muted: Option<u32>) -> Option<SurfaceColors> {
+    Some(SurfaceColors::new(
+        Some(hex(background)),
+        Some(hex(foreground)),
+        muted.map(hex),
+        None,
+        None,
+    ))
+}
+
+/// A light scheme whose every set, decoration, scalar and Disabled amount differs from
+/// Breeze's (S §3.2, test 2).
+fn unlike_breeze() -> OsColors {
+    let mut os = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: set(0xf0e0d0, 0x204060, Some(0x806040)),
+            view: set(0xfaf0e6, 0x302010, Some(0x907050)),
+            header: set(0xd0c0e0, 0x402030, None),
+            tooltip: set(0xf8f0c0, 0x403000, None),
+            title_bar: set(0xc0d0e0, 0x102040, None),
+            title_bar_inactive: set(0xe0e8d0, 0x506040, None),
+            button: set(0xe8e0f0, 0x201030, None),
+            ..OsSurfaceOverrides::default()
+        }),
+        selection: Some(OsSelectionColors::new(
+            Some(hex(0x40a060)),
+            Some(hex(0xf0fff0)),
+            None,
+            None,
+        )),
+        link: Some(hex(0x1060c0)),
+        link_visited: Some(hex(0x8040a0)),
+        status: Some([
+            Some(hex(0xc02040)),
+            Some(hex(0xd08000)),
+            Some(hex(0x208040)),
+            Some(hex(0x2080c0)),
+        ]),
+        alternate_row_background: Some(hex(0xf0e8e0)),
+        kde_decoration_focus: Some(hex(0xc03080)),
+        kde_decoration_hover: Some(hex(0x30a0a0)),
+        kde_frame_contrast: Some(0.3),
+        kde_contrast: Some(5),
+        kde_effects: Some(KdeColorEffects::new(
+            None,
+            Some(KdeStateEffects::new(
+                true,
+                KdeIntensityEffect::Shade,
+                -0.2,
+                KdeColorEffect::Desaturate,
+                0.3,
+                hex(0x383838),
+                KdeContrastEffect::Tint,
+                0.5,
+            )),
+            true,
+        )),
+        ..OsColors::default()
+    };
+    os.kde_button_decoration_hover = Some(hex(0xa04020));
+    os.kde_window_alternate_background = Some(hex(0xe0d0c0));
+    os.kde_window_decoration_focus = Some(hex(0x8030c0));
+    os.kde_window_decoration_hover = Some(hex(0x20a050));
+    os
+}
+
+/// [`unlike_breeze`] as a light system's.
+fn unlike_breeze_system() -> SystemOverrides {
+    SystemOverrides {
+        color_schemes: vec![((Scheme::Light, Contrast::Normal), unlike_breeze())],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    }
+}
+
+/// S §3.2, test 2: under a scheme unlike Breeze every colour the section derives moves from
+/// the preset's constant, and so do the settings it reads.
+#[test]
+fn a_scheme_unlike_breeze_moves_every_derived_colour() {
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    let fields: &[Field] = &[
+        ("window_border", |c| c.window_border),
+        ("tab_frame", |c| c.tab_frame),
+        ("tooltip_frame", |c| c.tooltip_frame),
+        ("title_bar_frame", |c| c.title_bar_frame),
+        ("title_bar_inactive_frame", |c| c.title_bar_inactive_frame),
+        ("toolbar_border", |c| c.toolbar_border),
+        ("groove", |c| c.groove),
+        ("groove_disabled", |c| c.groove_disabled),
+        ("disabled_text", |c| c.disabled_text),
+        ("checkbox_disabled_foreground", |c| {
+            c.checkbox_disabled_foreground
+        }),
+        ("button_disabled_background", |c| {
+            c.button_disabled_background
+        }),
+        ("button_disabled_foreground", |c| {
+            c.button_disabled_foreground
+        }),
+        ("button_disabled_frame", |c| c.button_disabled_frame),
+        ("switch_disabled_frame", |c| c.switch_disabled_frame),
+        ("view_disabled_background", |c| c.view_disabled_background),
+        ("view_disabled_foreground", |c| c.view_disabled_foreground),
+        ("disabled_frame", |c| c.disabled_frame),
+        ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
+        ("switch_disabled_off", |c| c.switch_disabled_off),
+        ("switch_disabled_on", |c| c.switch_disabled_on),
+        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("toolbar_button_disabled_foreground", |c| {
+            c.toolbar_button_disabled_foreground
+        }),
+        ("tab_background", |c| c.tab_background),
+        ("tab_selected_background", |c| c.tab_selected_background),
+        ("tab_text", |c| c.tab_text),
+        ("link_pressed", |c| c.link_pressed),
+        ("arrow", |c| c.arrow),
+        ("combo_arrow", |c| c.combo_arrow),
+        ("arrow_disabled", |c| c.arrow_disabled),
+        ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
+        ("segment_disabled", |c| c.segment_disabled),
+        ("segment_disabled_selected", |c| c.segment_disabled_selected),
+        ("segment_disabled_frame", |c| c.segment_disabled_frame),
+        ("segment_disabled_selected_frame", |c| {
+            c.segment_disabled_selected_frame
+        }),
+        ("segment_disabled_foreground", |c| {
+            c.segment_disabled_foreground
+        }),
+        ("sidebar_hover", |c| c.sidebar_hover),
+        ("sidebar_hover_frame", |c| c.sidebar_hover_frame),
+        ("card_shade", |c| c.card_shade),
+        ("checkbox_pressed", |c| c.checkbox_pressed),
+        ("window_alternate", |c| c.window_alternate),
+        ("button_decoration_hover", |c| c.button_decoration_hover),
+        ("window_decoration_focus", |c| c.window_decoration_focus),
+        ("window_decoration_hover", |c| c.window_decoration_hover),
+        ("header_foreground", |c| c.header_foreground),
+    ];
+    let kept: Vec<&str> = fields
+        .iter()
+        .filter(|(_, field)| field(&c) == field(&LIGHT))
+        .map(|(name, _)| *name)
+        .collect();
+    assert_eq!(kept, Vec::<&str>::new());
+    // Each by its function on the scheme: one of each kind.
+    let fx = unlike_breeze().kde_effects.and_then(|e| e.disabled);
+    assert_eq!(fx, Some(c.disabled_effects));
+    assert_eq!(c.window_border, mix(hex(0xf0e0d0), hex(0x204060), 0.3));
+    assert_eq!(
+        c.disabled_text,
+        disabled(
+            hex(0x204060),
+            hex(0xf0e0d0),
+            KdeRoleKind::Foreground,
+            &c.disabled_effects
+        )
+    );
+    assert_eq!(c.tab_background, darker(hex(0xf0e0d0), TAB_DARKER));
+    assert_eq!(
+        c.checkbox_pressed,
+        darker(hex(0xe8e0f0), CHECK_PRESSED_DARKER)
+    );
+}
+
+/// kde.md R3: the disabled text role is the Disabled group's WindowText, from the system's
+/// colours and its `[ColorEffects:Disabled]`.
+#[test]
+fn the_disabled_text_is_the_disabled_window_text() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        assert_eq!(theme.colors.disabled_text, c.disabled_text);
+    }
+    let theme = light_with(unlike_breeze_system());
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    assert_eq!(theme.colors.disabled_text, c.disabled_text);
+    assert_ne!(theme.colors.disabled_text, LIGHT.disabled_text);
+}
+
+/// kde.md R8: a menu item's icon is the icon theme's small size, 16 where it states none.
+#[test]
+fn the_menu_icon_is_the_icon_theme_s_small_size() {
+    for theme in both_schemes() {
+        assert_eq!(theme.menu.icon(WidgetState::NONE).size, MENU_ICON_SIZE);
+    }
+    let theme = light_with(SystemOverrides {
+        scheme: Some(Scheme::Light),
+        icon_theme: Some(Arc::from("Papirus")),
+        icon_sizes: Some(IconSizes::new(None, Some(22.0), None, None, None)),
+        ..SystemOverrides::default()
+    });
+    assert_eq!(theme.menu.icon(WidgetState::NONE).size, 22.0);
+}
+
+/// kde.md R9: where `kwinrc` turns the automatic border size off and names a size with sides,
+/// the tool bar and the menu bar take the window's fill, active or not, and keep their line;
+/// `None` and `NoSides`, the automatic size, and no key at all keep the tools area.
+#[test]
+fn a_window_border_size_hides_the_tools_area() {
+    let with = |auto: Option<bool>, size: Option<&str>, window_active: bool| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                kde_decoration_border_size_auto: auto,
+                kde_decoration_border_size: size.map(Arc::from),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_window_active(window_active))
+    };
+    let fill = |theme: &ResolvedTheme| {
+        (
+            solid(&theme.toolbar.bar(WidgetState::NONE).fill),
+            solid(&theme.menu_bar.bar(WidgetState::NONE).fill),
+        )
+    };
+    let window = Some(LIGHT.window_background);
+    for active in [true, false] {
+        for size in [None, Some("Normal"), Some("Large"), Some("Tiny")] {
+            let theme = with(Some(false), size, active);
+            assert_eq!(fill(&theme), (window, window), "{size:?} {active}");
+            let plain = with(None, None, active);
+            assert_eq!(
+                theme.toolbar.bar(WidgetState::NONE).stroke,
+                plain.toolbar.bar(WidgetState::NONE).stroke,
+                "{size:?} {active}"
+            );
+        }
+        let header = if active {
+            LIGHT.toolbar_background
+        } else {
+            LIGHT.title_bar_inactive_background
+        };
+        for (auto, size) in [
+            (Some(false), Some("None")),
+            (Some(false), Some("NoSides")),
+            (Some(true), Some("Large")),
+            (None, Some("Large")),
+            (None, None),
+        ] {
+            assert_eq!(
+                fill(&with(auto, size, active)),
+                (Some(header), Some(header)),
+                "{auto:?} {size:?} {active}"
+            );
+        }
+    }
+}
+
+/// kde.md D39: the switch's hovered and focused lines are the Button set's DecorationHover, not
+/// the View set's.
+#[test]
+fn the_switch_follows_the_button_set_s_hover_colour() {
+    let hover = hex(0xa04020);
+    let theme = light_with(system_with(|os| {
+        os.kde_decoration_hover = Some(hex(0x30a0a0));
+        os.kde_button_decoration_hover = Some(hover);
+    }));
+    for state in [WidgetState::HOVER, WidgetState::FOCUS_VISIBLE] {
+        assert_eq!(
+            outline_color(&theme.switch.track(state).stroke),
+            Some(hover),
+            "{state:?}"
+        );
+        assert_eq!(
+            outline_color(&theme.switch.thumb(state).stroke),
+            Some(hover),
+            "{state:?}"
+        );
+    }
+}
+
+/// kde-more.md K24, K122: the segment's highlighted line is the Window set's DecorationFocus and
+/// the tag's hovered line its DecorationHover, not the View set's.
+#[test]
+fn the_segment_and_the_tag_follow_the_window_set_s_decorations() {
+    let theme = light_with(unlike_breeze_system());
+    assert_eq!(
+        outline_color(&theme.segmented_control.segment(WidgetState::HOVER).stroke),
+        Some(hex(0x8030c0))
+    );
+    assert_eq!(
+        outline_color(&theme.tag.container(WidgetState::HOVER).stroke),
+        Some(hex(0x20a050))
+    );
+}
+
+/// The widgets N10 added follow the user's scheme: the group box, the message, the tag, the
+/// badge and the breadcrumb each move with the Window, View and Highlight colours.
+#[test]
+fn the_message_tag_badge_group_box_and_breadcrumb_follow_the_scheme() {
+    let [plain, _] = both_schemes();
+    let theme = light_with(unlike_breeze_system());
+    let error = StatusQuery::from(StatusKind::Error);
+    for (name, got, want) in [
+        (
+            "group_box",
+            theme.group_box.container(WidgetState::NONE),
+            plain.group_box.container(WidgetState::NONE),
+        ),
+        (
+            "message",
+            theme.message.container(error),
+            plain.message.container(error),
+        ),
+        (
+            "tag",
+            theme.tag.container(WidgetState::CHECKED),
+            plain.tag.container(WidgetState::CHECKED),
+        ),
+        (
+            "badge",
+            theme.badge.container(error),
+            plain.badge.container(error),
+        ),
+        (
+            "breadcrumb",
+            theme.breadcrumb.container(WidgetState::NONE),
+            plain.breadcrumb.container(WidgetState::NONE),
+        ),
+    ] {
+        assert_ne!(got.fill, want.fill, "{name}");
+    }
+    assert_ne!(
+        theme.badge.label(error).color,
+        plain.badge.label(error).color
+    );
+    assert_ne!(
+        theme.message.label(error).color,
+        plain.message.label(error).color
+    );
+}
+
+/// S §3.2, a background window: with the system's `[ColorEffects:Inactive]` on, an inactive
+/// window's settings are KColorScheme's Inactive group's and every colour is derived again from
+/// them; an active window, and Breeze's own group (`Enable=false`), change nothing.
+#[test]
+fn a_background_window_takes_the_inactive_effects() {
+    let effects = KdeStateEffects::new(
+        true,
+        KdeIntensityEffect::Shade,
+        0.1,
+        KdeColorEffect::Desaturate,
+        0.5,
+        hex(0x707070),
+        KdeContrastEffect::Fade,
+        0.2,
+    );
+    let with = |effects: KdeStateEffects, window_active: bool| {
+        let mut os = unlike_breeze();
+        os.kde_effects = os
+            .kde_effects
+            .map(|e| KdeColorEffects::new(Some(effects), e.disabled, e.change_selection_color));
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+                scheme: Some(Scheme::Light),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_window_active(window_active))
+    };
+    let plain_active = light_with(unlike_breeze_system());
+    let plain_inactive = Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(unlike_breeze_system())
+        .resolve(&ThemeContext::light().with_window_active(false));
+    assert!(with(effects, true) == plain_active);
+    let off = KdeStateEffects {
+        enabled: false,
+        ..effects
+    };
+    assert!(with(off, false) == plain_inactive);
+
+    let inactive = with(effects, false);
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    let window = c.window_background;
+    let effected = |own: Color, kind| {
+        eight_bit(kde_effects(
+            rgba(own),
+            rgba(window),
+            KdeGroup::Inactive,
+            kind,
+            &effects,
+        ))
+    };
+    let window_bg = effected(window, KdeRoleKind::Background);
+    let window_fg = effected(c.window_foreground, KdeRoleKind::Foreground);
+    assert_ne!(window_bg, window);
+    assert_eq!(inactive.colors.window.background, Some(window_bg));
+    assert_eq!(inactive.colors.window.foreground, Some(window_fg));
+    assert_eq!(
+        inactive.colors.window.border,
+        Some(mix(window_bg, window_fg, c.frame_contrast))
+    );
+    let title = c.title_bar_inactive_background;
+    assert_eq!(
+        solid(
+            &inactive
+                .window
+                .title_bar(crate::window::WindowState::default())
+                .fill
+        ),
+        Some(eight_bit(kde_effects(
+            rgba(title),
+            rgba(title),
+            KdeGroup::Inactive,
+            KdeRoleKind::Background,
+            &effects,
+        )))
+    );
 }
 
 /// A 1 px line in `color` on a part's bottom edge alone, inside it.

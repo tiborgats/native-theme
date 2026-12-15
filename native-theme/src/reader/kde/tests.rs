@@ -268,6 +268,8 @@ fn an_empty_file_states_only_the_scheme_the_font_dpi_and_the_name() {
 /// light, none light) and `[KDE] AnimationDurationFactor` (0 in the two dark
 /// Breeze files).
 const FIXTURE_CONTEXTS: &[(&str, Scheme, MotionPreference)] = &[
+    ("BreezeDark.colors", Scheme::Dark, MotionPreference::Full),
+    ("BreezeLight.colors", Scheme::Light, MotionPreference::Full),
     ("breeze-dark.ini", Scheme::Dark, MotionPreference::None),
     ("breeze-index.theme", Scheme::Light, MotionPreference::Full),
     ("breeze-light.ini", Scheme::Light, MotionPreference::Full),
@@ -575,9 +577,10 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
         }
         files = files.saturating_add(1);
     }
-    // breeze-dark, breeze-index.theme, breeze-light, custom-accent,
-    // font-rendering, high-dpi, malformed-values, minimal, missing-groups.
-    assert_eq!(files, 9, "the fixtures of tests/fixtures/kde/");
+    // BreezeDark.colors, BreezeLight.colors, breeze-dark, breeze-index.theme,
+    // breeze-light, custom-accent, font-rendering, high-dpi, malformed-values,
+    // minimal, missing-groups.
+    assert_eq!(files, 11, "the fixtures of tests/fixtures/kde/");
     Ok(())
 }
 
@@ -896,6 +899,29 @@ fn the_button_set_s_hover_and_the_window_s_alternate_are_read() {
     let none = os_colors_of("[Colors:Window]\nBackgroundNormal=1,2,3\n").unwrap_or_default();
     assert_eq!(none.kde_button_decoration_hover, None);
     assert_eq!(none.kde_window_alternate_background, None);
+}
+
+const BREEZE_LIGHT_COLORS: &str = include_str!("../../../tests/fixtures/kde/BreezeLight.colors");
+const BREEZE_DARK_COLORS: &str = include_str!("../../../tests/fixtures/kde/BreezeDark.colors");
+
+/// S §3.2, test 1: Breeze's own colour schemes read as a kdeglobals file give the preset: every
+/// colour the builder derives from a scheme is, on Breeze's, its constant (the theme's name is
+/// the file's, which states none).
+#[test]
+fn breeze_s_own_scheme_through_the_reader_is_the_preset() {
+    for (content, scheme) in [
+        (BREEZE_LIGHT_COLORS, Scheme::Light),
+        (BREEZE_DARK_COLORS, Scheme::Dark),
+    ] {
+        let overrides = overrides_from_kdeglobals(&parsed(content), None, None);
+        assert_eq!(overrides.scheme, Some(scheme));
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let preset = crate::preset::Theme::preset(Preset::KdeBreeze);
+        let plain = preset.clone().resolve(&ctx);
+        let mut read = preset.with_system_overrides(overrides).resolve(&ctx);
+        read.name = plain.name.clone();
+        assert_eq!(read, plain, "{scheme:?}");
+    }
 }
 
 /// kde.md R9: `kwinrc`'s `[org.kde.kdecoration2]` `BorderSizeAuto` and `BorderSize`, as written,

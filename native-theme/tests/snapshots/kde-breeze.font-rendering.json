@@ -24,7 +24,7 @@
     "view": {
       "background": "#ffffff",
       "foreground": "#232629",
-      "foreground_muted": null,
+      "foreground_muted": "#707d8a",
       "border": null,
       "divider": null
     },
