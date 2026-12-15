@@ -10,11 +10,13 @@ use crate::combo_box;
 
 /// The rows of the last pass of a drop-down, by their index: each row's rectangle, where it was
 /// drawn; and the clock, a quarter of a second on at each pass, so that a popup's fade in is
-/// over in the pass after it opens and a press and its release are a click.
+/// over in the pass after it opens and a press and its release are a click; `stock` where the
+/// drop-down is egui's own `ComboBox`.
 #[derive(Default)]
 struct Rows {
     rects: RefCell<Vec<egui::Rect>>,
     clock: Cell<f64>,
+    stock: bool,
 }
 
 impl Rows {
@@ -34,16 +36,24 @@ fn list(
     rows.rects.borrow_mut().clear();
     rows.clock.set(rows.clock.get() + 0.25);
     input.time = Some(rows.clock.get());
+    let add = |ui: &mut egui::Ui| {
+        for i in 0..n {
+            let r = combo_box::row(ui, i == chosen, format!("Row {i}"));
+            rows.rects.borrow_mut().push(r.rect);
+        }
+    };
     response(ctx, input, |ui| {
-        ComboBox::from_id_salt("list")
-            .selected_text(format!("Row {chosen}"))
-            .show_ui(ui, |ui| {
-                for i in 0..n {
-                    let r = combo_box::row(ui, i == chosen, format!("Row {i}"));
-                    rows.rects.borrow_mut().push(r.rect);
-                }
-            })
-            .response
+        if rows.stock {
+            egui::ComboBox::from_id_salt("list")
+                .selected_text(format!("Row {chosen}"))
+                .show_ui(ui, add)
+                .response
+        } else {
+            ComboBox::from_id_salt("list")
+                .selected_text(format!("Row {chosen}"))
+                .show_ui(ui, add)
+                .response
+        }
     })
 }
 
@@ -96,18 +106,31 @@ fn open(ctx: &egui::Context, shape: (usize, usize), rows: &Rows) -> egui::FullOu
 /// K132).
 #[test]
 fn the_list_has_one_current_row() -> TestResult {
+    one_current_row(false)
+}
+
+/// [`combo_box::row`] in egui's own `ComboBox`: the list opened again shows the chosen row too.
+#[test]
+fn the_list_of_a_stock_combo_box_has_one_current_row() -> TestResult {
+    one_current_row(true)
+}
+
+fn one_current_row(stock: bool) -> TestResult {
     let fill = current_fill()?;
     let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
-    let rows = Rows::default();
+    let rows = Rows {
+        stock,
+        ..Rows::default()
+    };
     let shape = (6, 3);
     let out = open(&ctx, shape, &rows);
     let chosen = rows.borrow()[3];
     assert_eq!(highlighted(&out, fill, &rows), vec![chosen], "opened");
     // over the line: the list's padding is -1 and its line 1 (K131), so the row starts at the
-    // list's outer edge
+    // list's outer edge; egui's own drop-down keeps its own padding
     let popup = popup_rect(&ctx).ok_or("no popup")?;
     assert!(
-        (chosen.left() - popup.left()).abs() < 0.5,
+        stock || (chosen.left() - popup.left()).abs() < 0.5,
         "{chosen:?} in {popup:?}"
     );
     // the pointer on another row

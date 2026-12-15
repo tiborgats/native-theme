@@ -354,6 +354,11 @@ pub fn row<'a>(
         let id = ui.next_auto_id();
         let pass = ui.ctx().cumulative_pass_nr();
         let mut current: Current = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+        // a list not drawn in the last pass was closed: opened again, in a stock
+        // `egui::ComboBox` too, it starts at the chosen row
+        if current.pass.saturating_add(1) < pass {
+            current = Current::default();
+        }
         if current.pass != pass {
             current.rows = std::mem::take(&mut current.seen);
             current.pass = pass;
@@ -487,8 +492,7 @@ impl RowLook {
         let first = |bit: PartStated| parts.iter().find(|(p, _)| p.stated.contains(bit)).copied();
         Self {
             fill: first(PartStated::FILL).and_then(|(p, home)| reads::fill(p, home, unmapped)),
-            line: first(PartStated::STROKE)
-                .map(|(p, _)| reads::stroke_color_of(p).unwrap_or(egui::Color32::TRANSPARENT)),
+            line: first(PartStated::STROKE).and_then(|(p, _)| reads::stroke_color_of(p)),
             width: first(PartStated::STROKE)
                 .and_then(|(p, _)| reads::stroke_width_of(p))
                 .and_then(scope::length),

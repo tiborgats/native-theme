@@ -348,6 +348,7 @@ pub(crate) fn show(
             bar.ui(ui, |ui| {
                 let r = ui.menu_button("Page menu", |ui| {
                     let open = demo::styled(reg, ui, Role::Menu, normal, "page menu (open)");
+                    demo::menu_rows(ui);
                     demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
                         ui.add(menu::Item::new("An item").shortcut("Ctrl+I"))
                     });
@@ -390,6 +391,7 @@ pub(crate) fn show(
                     );
                     let (sub, _) = menu::SubMenu::new("A submenu").show(ui, |ui| {
                         demo::styled(reg, ui, Role::Menu, normal, "submenu (open)");
+                        demo::menu_rows(ui);
                         demo::scoped(reg, ui, Role::Menu, normal, "submenu item", |ui| {
                             ui.add(menu::Item::new("A submenu item"))
                         });

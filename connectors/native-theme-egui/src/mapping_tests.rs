@@ -69,8 +69,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 175, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 827, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 179, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 831, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -349,14 +349,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 175 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
-/// and 18 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 30 SCOPED, 6
+/// the 179 rows of [`MODEL_ONLY`] (Foundation 1 DERIVED and 8 UNMAPPABLE, Surfaces 4 SCOPED
+/// and 22 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 30 SCOPED, 6
 /// DERIVED and 1 UNMAPPABLE, Indicators 3 SCOPED
 /// and 14 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (112 widgets-crate, 102 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (116 widgets-crate, 102 egui-limited, 2 source-void, no source-side gap; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
@@ -388,7 +388,7 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [19, 3, 44, 18],
-        [8, 65, 40, 34],
+        [8, 65, 40, 38],
         [17, 101, 38, 79],
         [3, 76, 41, 27],
         [5, 19, 15, 38],
@@ -404,7 +404,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(112));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(116));
     assert_eq!(tags.get("egui-limited").copied(), Some(102));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1543,8 +1543,12 @@ const MODEL_ONLY: &[&str] = &[
     "timings.tooltip_reshow_ms",
     // E3: what the menu's rows, the submenu and the tooltip read, drawn by the widgets crate's
     // `menu` and the connector's `native_tooltip`
+    "menu.arrow_column",
     "menu.check_column",
     "menu.check_style",
+    "menu.item(NONE).margin.bottom",
+    "menu.item(NONE).margin.top",
+    "menu.section",
     "menu.section_label.color",
     "menu.section_label.size_px",
     "menu.separator(NONE).margin.bottom",

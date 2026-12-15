@@ -14,8 +14,8 @@ use native_theme_egui::egui::containers::menu::{
     MenuButton, MenuConfig, MenuState, SubMenu as EguiSubMenu, SubMenuButton, find_menu_root,
 };
 use native_theme_egui::native_theme::{
-    IconStated, IconStyle, MenuCheckStyle, PartStated, PartStyle, ResolvedTheme, TextStated,
-    WidgetState,
+    Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, PartStated, PartStyle,
+    ResolvedTheme, TextStated, WidgetState,
 };
 use native_theme_egui::{Note, ThemeAtlas, padding_of};
 
@@ -75,10 +75,16 @@ impl<'a> Row<'a> {
 /// the text colour of the `Ui`.
 ///
 /// - *Frame:* `menu.item(q)`'s fill, line and corners; its paddings are `menu.item(NONE)`'s, the
-///   sides of the frame's inner margin; as high as `menu.item(NONE).min_size[1]`.
-/// - *Contents:* the icon (`menu.icon(q)`'s size), the text in `menu.item_label(q)`'s colour,
-///   `menu.icon_text_gap` between them, and the shortcut (`menu.shortcut(q)`'s colour) at the
-///   trailing edge. Where [`Item::icon_selected`] gives a second picture, it stands in place of
+///   sides of the frame's inner margin, the line inside them, so that a line a hover brings
+///   moves nothing (egui's `ButtonStyle`); as high as `menu.item(NONE).min_size[1]`; the rows
+///   `menu.item(NONE).margin`'s top and bottom apart where both are stated (kde-breeze's touch),
+///   egui's `Spacing::item_spacing` otherwise.
+/// - *Contents:* the icon (`menu.icon(q)`'s size), the text in `menu.item_label(q)`'s colour and
+///   `menu.item_label(NONE)`'s size, in the family of the `Ui`'s `Body` slot (in a menu, the
+///   `Role::Menu` cell's, whose size is the label's too), `menu.icon_text_gap` between them, and
+///   the shortcut (`menu.shortcut(q)`'s colour) at the trailing edge. From right to left
+///   (`ThemeContext::direction`) the row is mirrored: the check column, the icon and the text at
+///   the right, the shortcut and the arrow at the left. Where [`Item::icon_selected`] gives a second picture, it stands in place of
 ///   the icon in every state whose label colour is another than at rest (a pressed item under
 ///   kde-breeze), as Breeze swaps both on one flag.
 /// - *A checkable item* ([`Item::checked`], [`Item::chosen`]): with `menu.check_style`
@@ -87,14 +93,15 @@ impl<'a> Row<'a> {
 ///   `PRESSED` and `DISABLED` and with `CHECKED` where checked, at once (Breeze's
 ///   `drawMenuItemControl` passes the item's flags and no animation); with `Mark`, `marks.check`
 ///   alone, where checked. In every item of a menu that has a checkable one, the indicator
-///   stands `menu.check_column[0]` from the item's left edge and the icon and text move by
+///   stands `menu.check_column[0]` from the item's leading edge and the icon and text move by
 ///   `menu.check_column[1]`: the menu keeps in its data whether its last pass had a checkable
 ///   item, as an item cannot see the later ones (a popup's first pass is its invisible sizing
 ///   pass). Unstated, the indicator leads the row.
 ///
 /// Its accessibility role is `MenuItem`, `MenuItemCheckBox` where checkable and `MenuItemRadio`
-/// where one of a group, with its state. With no atlas installed it is egui's own: a `Button`,
-/// a `Checkbox` or a `RadioButton`.
+/// where one of a group, with its state. A disabled item is drawn in a disabled `Ui`: it takes
+/// no click and no focus. With no atlas installed it is egui's own: a `Button`, a `Checkbox` or
+/// a `RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Item<'a> {
     row: Row<'a>,
@@ -158,7 +165,10 @@ impl egui::Widget for Item<'_> {
 ///
 /// **Tier C.** The arrow is `marks.arrow` turned to the trailing side ([`marks::shape`]), in a
 /// square of `menu.submenu_arrow(q)`'s size, its pen, colour and opacity; without
-/// `marks.arrow`, egui's own triangle (`SubMenuButton::arrow_shape`). While its submenu is open
+/// `marks.arrow`, egui's own triangle (`SubMenuButton::arrow_shape`), mirrored from right to
+/// left. It is centred in the column `menu.arrow_column` states, `[0]` from the item's trailing
+/// edge and `[1]` wide, painted in the trailing padding as the indicator is in the leading one;
+/// unstated, it is the row's last content. While its submenu is open
 /// the row is asked with `OPEN` (and `HOVER`: the item whose submenu shows stays highlighted).
 /// egui opens a submenu as soon as the pointer is on its row; this one waits
 /// `timings.menu_hover_open_ms` there, and opens at once for a click, a key, or where it is open.
@@ -324,14 +334,16 @@ fn lay(entry: &mut egui::style::WidgetVisuals, part: &PartStyle, text: Option<eg
 /// `min_size[1]`, with its margin above and below and its inset at both ends (its left and
 /// right margin). Painted here, as egui's `Separator` centres its line in its room and shrinks
 /// both ends alike. Where the theme states no fill, height or margin, egui's own
-/// `Ui::separator`.
+/// `Ui::separator`. The row after it is as far from it as from an item ([`Item`]).
 pub fn separator(ui: &mut egui::Ui) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let Some(line) = atlas
-        .as_ref()
-        .and_then(|a| a.resolved(ui.ctx()))
-        .and_then(Line::of)
-    else {
+    let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
+    apart(ui, r, |ui| separator_in(ui, r))
+}
+
+/// [`separator`] under the theme `r`.
+fn separator_in(ui: &mut egui::Ui, r: Option<&ResolvedTheme>) -> egui::Response {
+    let Some(line) = r.and_then(Line::of) else {
         return ui.separator();
     };
     let height = line.top + line.width + line.bottom;
@@ -396,14 +408,27 @@ impl Line {
     }
 }
 
-/// A heading inside a menu: `text` in `menu.section_label`'s colour and size, from the
-/// separator's inset on, and the separator's line after it to the other inset, centred on the
-/// text, `Spacing::item_spacing`'s width after it (the theme states no gap). The heading's weight
-/// is not drawn: egui registers one weight a family. Unstated, the weak text of `Ui::weak`, and
-/// egui's own separator under it where the theme states no separator line.
+/// A heading inside a menu: `text` in `menu.section_label`'s colour and size, and the
+/// separator's line after it.
+///
+/// Where the theme states `menu.section` (K89), the heading is the item's width and
+/// `menu.section.min_height` high at least; its text stands inside `menu.section.padding`,
+/// centred across the room the padding leaves, and the separator's line, its colour and width,
+/// runs from `menu.section.gap` after the text's advance to the padding's trailing side, on the
+/// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise the
+/// text stands from the separator's inset on, and the line after it to the other inset,
+/// `Spacing::item_spacing`'s width after it. The heading's weight is not drawn: egui registers
+/// one weight a family. Unstated, the weak text of `Ui::weak`, and egui's own separator under
+/// it where the theme states no separator line. The row after it is as far from it as from an
+/// item ([`Item`]).
 pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
+    apart(ui, r, |ui| section_in(ui, r, text))
+}
+
+/// [`section`] under the theme `r`.
+fn section_in(ui: &mut egui::Ui, r: Option<&ResolvedTheme>, text: &str) -> egui::Response {
     let line = r.and_then(Line::of);
     let label = r.map(|r| &r.menu.section_label);
     let mut rich = egui::RichText::new(text);
@@ -416,6 +441,10 @@ pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
         .and_then(|l| scope::length(l.size_px))
     {
         rich = rich.size(size);
+    }
+    if let Some((r, room)) = r.and_then(|r| Some(r).zip(SectionRoom::of(r))) {
+        let rtl = r.context.direction == Direction::Rtl;
+        return room.show(ui, rich, line, rtl);
     }
     let response = ui
         .horizontal(|ui| {
@@ -438,6 +467,95 @@ pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
         let _ = ui.separator();
     }
     response
+}
+
+/// A heading's room as `menu.section` states it: the padding round the text and the line, the
+/// least height, and the gap from the text's advance to the line.
+#[derive(Clone, Copy, Debug)]
+struct SectionRoom {
+    top: f32,
+    right: f32,
+    bottom: f32,
+    left: f32,
+    min_height: f32,
+    gap: f32,
+}
+
+impl SectionRoom {
+    /// `menu.section`, where the theme states it with every length usable.
+    fn of(r: &ResolvedTheme) -> Option<Self> {
+        let s = r.menu.section?;
+        Some(Self {
+            top: scope::length(s.padding.top)?,
+            right: scope::length(s.padding.right)?,
+            bottom: scope::length(s.padding.bottom)?,
+            left: scope::length(s.padding.left)?,
+            min_height: scope::length(s.min_height)?,
+            gap: scope::length(s.gap)?,
+        })
+    }
+
+    /// The heading `rich` in this room, the separator's `line` after it where the theme states
+    /// one, else egui's own separator under it; mirrored where `rtl`.
+    fn show(
+        self,
+        ui: &mut egui::Ui,
+        rich: egui::RichText,
+        line: Option<Line>,
+        rtl: bool,
+    ) -> egui::Response {
+        let galley = egui::WidgetText::from(rich).into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::FontSelection::Default,
+        );
+        let text = galley.size();
+        let least = self.left + text.x + self.gap + self.right;
+        // as egui's `Separator`: the text's room alone in a sizing pass, so that a menu is as
+        // wide as its items, and the room's whole width after it
+        let width = if ui.is_sizing_pass() {
+            least
+        } else {
+            ui.available_size_before_wrap().x.max(least)
+        };
+        let height = (self.top + text.y + self.bottom).max(self.min_height);
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+        let inner = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + self.left, rect.top() + self.top),
+            egui::pos2(rect.right() - self.right, rect.bottom() - self.bottom),
+        );
+        let middle = inner.center().y;
+        let x = if rtl {
+            inner.right() - text.x
+        } else {
+            inner.left()
+        };
+        let label = galley.text().to_owned();
+        if ui.is_rect_visible(rect) {
+            ui.painter().galley(
+                egui::pos2(x, middle - 0.5 * text.y),
+                galley,
+                ui.visuals().text_color(),
+            );
+            if let Some(line) = line {
+                let (left, right) = if rtl {
+                    (inner.left(), x - self.gap)
+                } else {
+                    (x + text.x + self.gap, inner.right())
+                };
+                if left < right {
+                    line.paint(ui, left, right, middle - 0.5 * line.width);
+                }
+            }
+        }
+        if line.is_none() {
+            let _ = ui.separator();
+        }
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &label));
+        response
+    }
 }
 
 /// An item's line box above a text scale of 1, by the rule every stated row height takes (the
@@ -657,7 +775,12 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         enabled,
     } = row;
     let id = ui.next_auto_id();
+    // a row disabled here, in an enabled `Ui`, is drawn in a disabled scope, so that it takes no
+    // click and no focus; a disabled `Ui` has disabled it already, and a second `Ui::disable`
+    // would fade it twice (`egui-0.38.0/src/ui.rs`, `Ui::disable`)
+    let disabled_here = !enabled && ui.is_enabled();
     let enabled = enabled && ui.is_enabled();
+    let rtl = r.context.direction == Direction::Rtl;
     let q = row_state(enabled, look::pass_state(ui, id), open);
     let menu = &r.menu;
     let part = menu.item(q);
@@ -675,20 +798,28 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         .check_column
         .filter(|_| menu_has_checkable(ui, check.is_some()))
         .and_then(|[at, room]| scope::length(at).zip(scope::length(room)));
-    let mut left = left.unwrap_or(padding.x);
+    // the check column's room on the leading side: the left, from right to left the right
+    let (mut left, mut right) = (left.unwrap_or(padding.x), right.unwrap_or(padding.x));
     if let Some((_, room)) = column {
-        left += room;
+        if rtl {
+            right += room;
+        } else {
+            left += room;
+        }
     }
     let margin = to_margin(
         egui::Margin::from(padding),
-        [top, right, bottom, Some(left)],
+        [top, Some(right), bottom, Some(left)],
     );
     let mut frame = egui::Frame::new().inner_margin(margin);
     if let Some(fill) = reads::fill(&part, "menu.item.fill", &mut unmapped) {
         frame = frame.fill(fill);
     }
+    // the line inside the paddings, as egui's `ButtonStyle` lays one: a line that comes with a
+    // hover moves nothing (`Frame::apply_stroke_and_expansion_without_layout_shift`)
     if let Some((width, color)) = reads::stroke_width_of(&part).zip(reads::stroke_color_of(&part)) {
-        frame = frame.stroke(egui::Stroke::new(width, color));
+        frame = frame
+            .apply_stroke_and_expansion_without_layout_shift(egui::Stroke::new(width, color), 0.0);
     }
     if let Some(radius) = reads::corners(&part, "menu.item.corners", &mut unmapped) {
         frame = frame.corner_radius(to_corner_radius(egui::CornerRadius::ZERO, radius));
@@ -742,58 +873,85 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     }
     // the label and the shortcut, as egui's `Button::shortcut_text` reports them
     let label_text = contents.text().map(|t| t.to_string()).unwrap_or_default();
-    if arrow {
+    let arrow = arrow.then(|| {
         let icon = menu.submenu_arrow(q);
-        let side = icon_size(&icon).unwrap_or(ui.spacing().icon_width);
-        let color = reads::icon(&icon).map(|c| c.gamma_multiply(icon.opacity));
-        let width = icon_pen(&icon).unwrap_or(own_pen);
-        let mark = r.marks.arrow.clone().filter(marks::known);
-        let turn = if ui.layout().prefer_right_to_left() {
-            std::f32::consts::FRAC_PI_2
-        } else {
-            -std::f32::consts::FRAC_PI_2
-        };
+        Arrow {
+            side: icon_size(&icon).unwrap_or(ui.spacing().icon_width),
+            color: reads::icon(&icon).map(|c| c.gamma_multiply(icon.opacity)),
+            width: icon_pen(&icon).unwrap_or(own_pen),
+            mark: r.marks.arrow.clone().filter(marks::known),
+            rtl,
+        }
+    });
+    // the arrow in its column, painted in the trailing padding as the indicator is in the
+    // leading one (`menu.arrow_column`, K43); unstated, the row's last content
+    let arrow_column = menu
+        .arrow_column
+        .and_then(|[at, width]| scope::length(at).zip(scope::length(width)));
+    if let (Some(arrow), None) = (arrow.clone(), arrow_column) {
         contents.push_right(egui::Atom::paint(
-            egui::Vec2::splat(side),
+            egui::Vec2::splat(arrow.side),
             move |ui: &egui::Ui, args: egui::AtomPaintArgs| {
-                let color = color.unwrap_or(args.fallback_text_color);
-                let stroke = egui::Stroke::new(width, color);
-                let shape = mark
-                    .as_ref()
-                    .and_then(|m| marks::shape(ui.ctx(), args.rect, m, turn, stroke))
-                    .unwrap_or_else(|| SubMenuButton::arrow_shape(args.rect, color));
-                ui.painter().add(shape);
+                arrow.paint(ui, args.rect, args.fallback_text_color);
             },
         ));
     }
-
-    let font = egui::TextStyle::Button.resolve(ui.style());
-    let shown = egui::WidgetAtom::new(contents)
-        .id(id)
-        .sense(egui::Sense::click())
-        .frame(frame)
-        .fallback_font(font)
-        .fallback_text_color(text_color)
-        .gap(menu.icon_text_gap)
-        .min_size(egui::vec2(0.0, height))
-        .show(ui);
-    let response = shown.response.clone();
-    if let Some(indicator) = &indicator {
-        let side = indicator.side(ui, r);
-        let at = match column {
-            Some((at, _)) => Some(egui::Rect::from_center_size(
-                egui::pos2(
-                    response.rect.left() + at + 0.5 * side,
-                    response.rect.center().y,
-                ),
-                egui::Vec2::splat(side),
-            )),
-            None => shown.rect(lead),
-        };
-        if let Some(at) = at {
-            indicator.paint(ui, r, at);
-        }
+    // from right to left the row is mirrored: indicator, icon and text from the right edge,
+    // shortcut and arrow at the left
+    if rtl {
+        contents.reverse();
     }
+
+    let font = item_font(ui, r);
+    let shown = apart(ui, Some(r), |ui| {
+        ui.add_enabled_ui(!disabled_here, |ui| {
+            let shown = egui::WidgetAtom::new(contents)
+                .id(id)
+                .sense(egui::Sense::click())
+                .frame(frame)
+                .fallback_font(font)
+                .fallback_text_color(text_color)
+                .gap(menu.icon_text_gap)
+                .min_size(egui::vec2(0.0, height))
+                .show(ui);
+            let rect = shown.response.rect;
+            if let Some(indicator) = &indicator {
+                let side = indicator.side(ui, r);
+                let at = match column {
+                    Some((at, _)) => {
+                        let x = if rtl {
+                            rect.right() - at - 0.5 * side
+                        } else {
+                            rect.left() + at + 0.5 * side
+                        };
+                        Some(egui::Rect::from_center_size(
+                            egui::pos2(x, rect.center().y),
+                            egui::Vec2::splat(side),
+                        ))
+                    }
+                    None => shown.rect(lead),
+                };
+                if let Some(at) = at {
+                    indicator.paint(ui, r, at);
+                }
+            }
+            if let (Some(arrow), Some((at, width))) = (&arrow, arrow_column) {
+                let x = if rtl {
+                    rect.left() + at + 0.5 * width
+                } else {
+                    rect.right() - at - 0.5 * width
+                };
+                let square = egui::Rect::from_center_size(
+                    egui::pos2(x, rect.center().y),
+                    egui::Vec2::splat(arrow.side),
+                );
+                arrow.paint(ui, square, text_color);
+            }
+            shown
+        })
+        .inner
+    });
+    let response = shown.response.clone();
     let role = match check {
         None => egui::Role::MenuItem,
         Some(Check::Box(_)) => egui::Role::MenuItemCheckBox,
@@ -805,6 +963,108 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         info
     });
     response
+}
+
+/// A submenu's arrow in a row's state: `marks.arrow` turned to the trailing side, else egui's
+/// triangle.
+#[derive(Clone)]
+struct Arrow {
+    /// `menu.submenu_arrow(q)`'s size, else egui's `Spacing::icon_width`.
+    side: f32,
+    /// Its colour and opacity, where stated.
+    color: Option<egui::Color32>,
+    /// Its pen, else egui's.
+    width: f32,
+    mark: Option<MarkShape>,
+    /// Whether the theme reads from right to left: the arrow points left.
+    rtl: bool,
+}
+
+impl Arrow {
+    /// The arrow in the square `rect`, in `fallback` where the theme states no colour.
+    fn paint(&self, ui: &egui::Ui, rect: egui::Rect, fallback: egui::Color32) {
+        let turn = if self.rtl {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            -std::f32::consts::FRAC_PI_2
+        };
+        let color = self.color.unwrap_or(fallback);
+        let stroke = egui::Stroke::new(self.width, color);
+        let shape = self
+            .mark
+            .as_ref()
+            .and_then(|m| marks::shape(ui.ctx(), rect, m, turn, stroke))
+            .unwrap_or_else(|| {
+                let shape = SubMenuButton::arrow_shape(rect, color);
+                if self.rtl {
+                    mirrored(shape, rect)
+                } else {
+                    shape
+                }
+            });
+        ui.painter().add(shape);
+    }
+}
+
+/// `shape` mirrored left to right about the middle of `rect`: egui's triangle, which points
+/// right.
+fn mirrored(shape: egui::Shape, rect: egui::Rect) -> egui::Shape {
+    let mut shape = shape;
+    let middle = rect.center().x;
+    if let egui::Shape::Path(path) = &mut shape {
+        for p in &mut path.points {
+            p.x = middle + middle - p.x;
+        }
+    }
+    shape
+}
+
+/// An item's text font: `menu.item_label(NONE)`'s size where stated, else the `Body` slot of the
+/// `Ui`'s style (in a menu, the `Role::Menu` cell's); the `Body` slot's family.
+fn item_font(ui: &egui::Ui, r: &ResolvedTheme) -> egui::FontId {
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    let label = r.menu.item_label(WidgetState::NONE);
+    let size = label
+        .stated
+        .contains(TextStated::SIZE_PX)
+        .then_some(label.size_px)
+        .and_then(scope::length)
+        .filter(|s| *s > 0.0)
+        .unwrap_or(body.size);
+    egui::FontId::new(size, body.family)
+}
+
+/// `add`, a row of a menu ([`Item`], [`separator`], [`section`]), with the room after it the
+/// room between two rows of the theme `r`: `menu.item(NONE).margin`'s top and bottom, where it
+/// states both (kde-breeze's rows touch: QMenu lays each item right below the one before,
+/// `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K41, K89), in place of egui's
+/// `Spacing::item_spacing.y`, which `ui` puts after each widget when it allocates it; egui's
+/// otherwise.
+fn apart<R>(
+    ui: &mut egui::Ui,
+    r: Option<&ResolvedTheme>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let Some(between) = r.and_then(|r| vertical_margin(&r.menu.item(WidgetState::NONE))) else {
+        return add(ui);
+    };
+    let own = ui.spacing().item_spacing.y;
+    ui.spacing_mut().item_spacing.y = between;
+    let out = add(ui);
+    ui.spacing_mut().item_spacing.y = own;
+    out
+}
+
+/// The room between two rows: `part`'s margin below and above, where it states both.
+fn vertical_margin(part: &PartStyle) -> Option<f32> {
+    let side = |bit: PartStated, v: f32| {
+        part.stated
+            .contains(bit)
+            .then_some(v)
+            .and_then(scope::length)
+    };
+    let m = &part.margin;
+    Some(side(PartStated::MARGIN_TOP, m.top)? + side(PartStated::MARGIN_BOTTOM, m.bottom)?)
 }
 
 /// A row as egui's own: a `Button`, a `Checkbox` or a `RadioButton`, with the submenu's arrow

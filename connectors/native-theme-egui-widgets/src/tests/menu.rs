@@ -5,7 +5,7 @@ use super::*;
 use std::cell::{Cell, RefCell};
 
 use native_theme_egui::egui::containers::menu::{MenuConfig, SubMenu as EguiSubMenu};
-use native_theme_egui::native_theme::{PartStyle, WidgetState};
+use native_theme_egui::native_theme::{Direction, PartStyle, WidgetState};
 
 use crate::menu::{self, BarTitle, Item, SubMenu};
 
@@ -446,4 +446,280 @@ fn the_separator_is_the_themes_line() {
     assert!((drawn.rect.left() - (line.rect.left() + m.left)).abs() < 0.01);
     assert!((drawn.rect.right() - (line.rect.right() - m.right)).abs() < 0.01);
     assert!((drawn.rect.top() - (line.rect.top() + m.top)).abs() < 0.01);
+}
+
+/// A disabled item takes no click and no focus; an enabled one takes both.
+#[test]
+fn a_disabled_item_takes_no_click_and_no_focus() {
+    for enabled in [true, false] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let add = |ui: &mut egui::Ui| ui.add(Item::new("Open").enabled(enabled));
+        let (_, item) = click(&ctx, add);
+        assert_eq!(item.clicked(), enabled, "enabled {enabled}: clicked");
+        let _ = response(&ctx, tab(), add);
+        let (_, item) = response(&ctx, idle(), add);
+        assert_eq!(item.has_focus(), enabled, "enabled {enabled}: focused");
+    }
+}
+
+/// The top left corner of the text `text` in a pass.
+fn text_at(out: &egui::FullOutput, text: &str) -> Option<egui::Pos2> {
+    flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == text => {
+            Some(t.pos + t.galley.rect.min.to_vec2())
+        }
+        _ => None,
+    })
+}
+
+/// The size of the text `text`'s first section in a pass.
+fn text_size(out: &egui::FullOutput, text: &str) -> Option<f32> {
+    flat(&out.shapes).into_iter().find_map(|s| match s {
+        egui::Shape::Text(t) if t.galley.text() == text => {
+            t.galley.job.sections.first().map(|s| s.format.font_id.size)
+        }
+        _ => None,
+    })
+}
+
+/// The line kde-breeze's hovered item gains stands inside its paddings: the text and the row
+/// stay where they were at rest, at a text scale of 1 and of 2.
+#[test]
+fn a_hovered_item_does_not_move() {
+    for scale in [1.0, 2.0] {
+        let (r, ctx) = scaled(Preset::KdeBreeze, scale);
+        assert!(
+            native_theme_egui::stroke_width_of(&r.menu.item(WidgetState::HOVER))
+                .is_some_and(|w| w > 0.0),
+            "kde-breeze outlines a hovered item"
+        );
+        let add = |ui: &mut egui::Ui| {
+            ui.set_width(300.0);
+            ui.add(Item::new("Open").shortcut("Ctrl+O"))
+        };
+        let _ = response(&ctx, at(0.0), add);
+        let (out, rest) = response(&ctx, at(0.1), add);
+        let at_rest = text_at(&out, "Open").unwrap();
+        let _ = response(&ctx, at_with(0.2, moved(rest.rect.center())), add);
+        let (out, hovered) = response(&ctx, at(0.3), add);
+        assert!(hovered.hovered(), "scale {scale}: hovered");
+        assert!(
+            fill_over(&out, hovered.rect).is_some_and(|s| s.stroke.width > 0.0),
+            "scale {scale}: the hovered line"
+        );
+        assert_eq!(hovered.rect, rest.rect, "scale {scale}: the row");
+        assert_eq!(
+            text_at(&out, "Open").unwrap(),
+            at_rest,
+            "scale {scale}: the text"
+        );
+    }
+}
+
+/// An item's text is `menu.item_label(NONE)`'s size, not the button's.
+#[test]
+fn an_items_text_is_the_item_labels_size() {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.menu.rules]]\nstates = []\nitem_label.size_px = 23.0\n",
+    );
+    let ctx = installed(&theme);
+    let (out, _) = response(&ctx, at(0.0), |ui| ui.add(Item::new("Open")));
+    assert_eq!(text_size(&out, "Open"), Some(23.0));
+}
+
+/// What a menu of a checked item `"Wrap"` and a submenu `"Recent"` shows in `direction`: the
+/// rows, the indicator's box, the text's left and right edges, and the centre of the one arrow
+/// in the submenu's row.
+struct Shown {
+    wrap: egui::Rect,
+    indicator: egui::Rect,
+    text: (f32, f32),
+    sub: egui::Rect,
+    arrow: egui::Pos2,
+}
+
+fn shown_in(direction: Direction) -> (Resolved, Shown) {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = theme.resolve(&ThemeContext::light().with_direction(direction));
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let rows = RefCell::new((egui::Rect::NOTHING, egui::Rect::NOTHING));
+    let mut content = |ui: &mut egui::Ui| {
+        let wrap = ui.add(Item::new("Wrap").checked(true)).rect;
+        let (sub, _) = SubMenu::new("Recent").show(ui, |ui| ui.add(Item::new("One")));
+        *rows.borrow_mut() = (wrap, sub.rect);
+    };
+    let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+    let (wrap, sub) = *rows.borrow();
+    let part = r.checkbox.indicator(WidgetState::CHECKED);
+    let fill = native_theme_egui::fill_of(&part, "checkbox.indicator.fill")
+        .unwrap()
+        .unwrap();
+    let side = part.min_size[0].unwrap();
+    let indicator = rects(&out)
+        .into_iter()
+        .find(|s| s.fill == fill && (s.rect.width() - side).abs() < 0.5)
+        .map(|s| s.rect)
+        .unwrap();
+    let arrows: Vec<egui::Pos2> = flat(&out.shapes)
+        .into_iter()
+        .filter_map(|s| match s {
+            egui::Shape::Mesh(m) => Some(m.calc_bounds().center()),
+            _ => None,
+        })
+        .filter(|c| sub.contains(*c))
+        .collect();
+    let [arrow] = arrows.as_slice() else {
+        panic!("one arrow in {sub:?}: {arrows:?}")
+    };
+    // the mark's bounds are not centred on its square: the square's centre is the drawn bounds'
+    // moved by the mark's own offset, drawn at the origin turned alike
+    let icon = r.menu.submenu_arrow(WidgetState::NONE);
+    let turn = if direction == Direction::Rtl {
+        std::f32::consts::FRAC_PI_2
+    } else {
+        -std::f32::consts::FRAC_PI_2
+    };
+    let own = crate::marks::shape(
+        &ctx,
+        egui::Rect::from_center_size(egui::Pos2::ZERO, egui::Vec2::splat(icon.size)),
+        r.marks.arrow.as_ref().unwrap(),
+        turn,
+        egui::Stroke::new(icon.stroke_width.unwrap(), egui::Color32::RED),
+    )
+    .unwrap();
+    let offset = flat_shape(own)
+        .into_iter()
+        .find_map(|s| match s {
+            egui::Shape::Mesh(m) => Some(m.calc_bounds().center().to_vec2()),
+            _ => None,
+        })
+        .unwrap();
+    let arrow = *arrow - offset;
+    let shown = Shown {
+        wrap,
+        indicator,
+        text: (
+            text_left(&out, "Wrap").unwrap(),
+            text_right(&out, "Wrap").unwrap(),
+        ),
+        sub,
+        arrow,
+    };
+    (r, shown)
+}
+
+/// The check column stands `menu.check_column[0]` from the leading edge, the text after it, and
+/// the submenu's arrow is centred in `menu.arrow_column` at the trailing edge (K41, K43); from
+/// right to left, the mirror image.
+#[test]
+fn the_check_column_and_the_arrow_mirror_from_right_to_left() {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let (r, s) = shown_in(direction);
+        let [at, _] = r.menu.check_column.unwrap();
+        let [from, width] = r.menu.arrow_column.unwrap();
+        let rtl = direction == Direction::Rtl;
+        let (leading, trailing) = if rtl {
+            (
+                s.wrap.right() - s.indicator.right(),
+                s.sub.right() - s.arrow.x,
+            )
+        } else {
+            (s.indicator.left() - s.wrap.left(), s.arrow.x - s.sub.left())
+        };
+        assert!(
+            (leading - at).abs() < 0.5,
+            "{direction:?}: indicator {leading}"
+        );
+        let arrow = if rtl {
+            s.arrow.x - s.sub.left()
+        } else {
+            s.sub.right() - s.arrow.x
+        };
+        assert!(
+            (arrow - (from + 0.5 * width)).abs() < 0.5,
+            "{direction:?}: arrow {arrow}"
+        );
+        assert!(
+            trailing > 0.5 * s.sub.width(),
+            "{direction:?}: the arrow trails"
+        );
+        if rtl {
+            assert!(s.text.1 < s.indicator.left(), "{direction:?}: text");
+        } else {
+            assert!(s.text.0 > s.indicator.right(), "{direction:?}: text");
+        }
+    }
+}
+
+/// Where the first item is the longest and a checkable one follows it, the menu's sizing pass
+/// already holds the check column's room: the first item's text ends inside its row's trailing
+/// padding.
+#[test]
+fn an_item_before_the_first_checkable_one_keeps_its_room() {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let [_, right, _, _] = native_theme_egui::padding_of(&r.menu.item(WidgetState::NONE));
+    let right = right.unwrap();
+    let ctx = installed(&theme);
+    let first = Cell::new(egui::Rect::NOTHING);
+    let mut content = |ui: &mut egui::Ui| {
+        first.set(ui.add(Item::new("A much longer first item")).rect);
+        ui.add(Item::new("Wrap").checked(true));
+    };
+    let (out, _) = opened(&ctx, &Cell::new(0.0), &mut content);
+    let end = text_right(&out, "A much longer first item").unwrap();
+    assert!(
+        end <= first.get().right() - right + 0.5,
+        "the text ends at {end}, the row at {:?}",
+        first.get()
+    );
+}
+
+/// kde-breeze's heading is `menu.section.min_height` high, its text `menu.section.padding`'s
+/// side from the leading edge and centred below its top padding, and the separator's line from
+/// `menu.section.gap` after the text's advance to the trailing padding, on the text's middle
+/// (K89); from right to left, the mirror image.
+#[test]
+fn a_heading_stands_in_its_stated_room() {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let r = theme.resolve(&ThemeContext::light().with_direction(direction));
+        let s = r.menu.section.unwrap();
+        let p = s.padding;
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let add = |ui: &mut egui::Ui| {
+            ui.set_width(300.0);
+            menu::section(ui, "Tools")
+        };
+        let (out, heading) = response(&ctx, at(0.0), add);
+        let h = heading.rect;
+        assert_eq!(h.height(), s.min_height, "{direction:?}: height");
+        let (left, right) = (
+            text_left(&out, "Tools").unwrap(),
+            text_right(&out, "Tools").unwrap(),
+        );
+        let colour = native_theme_egui::fill_of(&r.menu.separator(WidgetState::NONE), "fill")
+            .unwrap()
+            .unwrap();
+        let line = rects(&out)
+            .into_iter()
+            .find(|s| s.fill == colour)
+            .unwrap()
+            .rect;
+        let middle = h.top() + p.top + 0.5 * (h.height() - p.top - p.bottom);
+        assert!(
+            (line.center().y - middle).abs() < 0.01,
+            "{direction:?}: {line:?}"
+        );
+        if direction == Direction::Rtl {
+            assert!((h.right() - p.right - right).abs() < 0.01, "{right}");
+            assert!((left - s.gap - line.right()).abs() < 0.01, "{line:?}");
+            assert!((line.left() - (h.left() + p.left)).abs() < 0.01);
+        } else {
+            assert!((left - (h.left() + p.left)).abs() < 0.01, "{left}");
+            assert!((line.left() - (right + s.gap)).abs() < 0.01, "{line:?}");
+            assert!((h.right() - p.right - line.right()).abs() < 0.01);
+        }
+    }
 }

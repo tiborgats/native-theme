@@ -779,6 +779,7 @@ pub(crate) fn context_menu(
     }
     popup.show(|ui| {
         styled(reg, ui, role, variant, kind);
+        menu_rows(ui);
         add(ui, reg);
     });
 }
@@ -868,9 +869,7 @@ pub(crate) fn styled(
     Applied(seam)
 }
 
-/// [`styled`] for an open menu's `Ui`, its rows one under another, `menu.item(NONE).min_size[1]`
-/// apart where the theme states it: the theme states no gap between two menu rows, where egui
-/// would put `item_spacing.y` between them, which `native_set_style` puts back.
+/// [`styled`] for an open menu's `Ui`, its rows apart as [`menu_rows`] lays them.
 pub(crate) fn styled_menu(
     reg: &mut Registry,
     ui: &mut egui::Ui,
@@ -878,8 +877,28 @@ pub(crate) fn styled_menu(
     variant: RoleVariant,
 ) -> Applied {
     let applied = styled(reg, ui, role, variant, "Menu");
-    ui.spacing_mut().item_spacing.y = 0.0;
+    menu_rows(ui);
     applied
+}
+
+/// An open menu's rows, many in a scope of their own, whose room the menu's `Ui` puts after
+/// each, so that a row's own spacing cannot set it: `menu.item(NONE).margin`'s top and bottom
+/// apart where the theme states both, as the widgets crate's rows stand in a menu's `Ui`
+/// (kde-breeze's touch); where it states no margin, abutting, as this showcase's menus have
+/// been since a theme states no gap between two menu rows, where egui would put
+/// `item_spacing.y` between them, which `native_set_style` puts back.
+pub(crate) fn menu_rows(ui: &mut egui::Ui) {
+    use native_theme::{PartStated, WidgetState};
+    let atlas = native_theme_egui::ThemeAtlas::from_ctx(ui.ctx());
+    let part = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(ui.ctx()))
+        .map(|r| r.menu.item(WidgetState::NONE));
+    let both = PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM;
+    ui.spacing_mut().item_spacing.y = match part {
+        Some(part) if part.stated.contains(both) => part.margin.top + part.margin.bottom,
+        _ => 0.0,
+    };
 }
 
 /// A chrome panel's seams, each taken once (§10.4's chrome table): `live` set on the parent

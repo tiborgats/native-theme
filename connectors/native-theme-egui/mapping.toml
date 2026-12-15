@@ -844,6 +844,18 @@ sinks   = [
   { path = "spacing.button_padding.y", scope = "menu", when = "a one-line label and the padding overrun the stated menu.item(NONE).max_size[1] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)" },
 ]
 
+["menu.item(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no room between its rows; with menu.item(NONE).margin.top, the room after a row, where both are stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item, menu::separator and menu::section set the menu Ui's item_spacing.y for the room after them (the 0.8.3 spec's E3); egui puts item_spacing.y between a menu's rows"
+
+["menu.item(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no room between its rows; with menu.item(NONE).margin.bottom, the room after a row, where both are stated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item, menu::separator and menu::section (the 0.8.3 spec's E3)"
+
 ["menu.item(NONE).min_size[1]"]
 leaf    = "menu.min_row_height"
 verdict = "scoped"
@@ -1056,6 +1068,12 @@ sinks   = [
 note    = "egui's menus and popups cast the popup shadow under layout.shadow_enabled (mapping::build::base_source, popup_drop): this part's first outset layer where it states its shadows, egui's geometry where it states none, popover.panel.shadows where it states nothing"
 probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
 
+["menu.arrow_column"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no arrow column; the column a submenu's arrow is centred in, its distance from the item's trailing edge and its width"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu paints the arrow in the item's trailing padding (the 0.8.3 spec's E3); egui's SubMenuButton lays its arrow as the row's last atom"
+
 ["menu.check_column"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no check column; the indicator's place from a checkable item's left edge and the room the icon and text move by, in every item of a menu that has a checkable one"
@@ -1067,6 +1085,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no check style; whether a checkable item shows the whole box or the mark alone"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::Item draws checkbox.indicator with marks.check, or radio.indicator and radio.dot, with the item's state and CHECKED, or marks.check alone (the 0.8.3 spec's E3)"
+
+["menu.section"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's padding, least height and the gap from its text's advance to its line"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::section (the 0.8.3 spec's E3); egui has no menu heading"
 
 ["menu.section_label.color"]
 verdict  = "unmappable"
