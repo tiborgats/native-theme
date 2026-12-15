@@ -768,7 +768,7 @@ kind = "arc"
 room = 2.0
 
 [widgets.progress_bar]
-indeterminate_stripes = { width = 10.0, color = "#ff0000", first_color = "#0000ff" }
+indeterminate_stripes = { width = 10.0, color = "#ff0000" }
 "##;
 
 #[test]
@@ -862,10 +862,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.spinner.room, Some(2.0));
     assert_eq!(
         resolved.progress_bar.indeterminate_stripes,
-        Some(ProgressStripes {
-            first_color: Some(BLUE),
-            ..ProgressStripes::new(10.0, RED)
-        })
+        Some(ProgressStripes::new(10.0, RED))
     );
 
     let base = Theme::preset(Preset::KdeBreeze).resolve_current();

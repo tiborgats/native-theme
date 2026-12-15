@@ -5649,11 +5649,13 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
             PartProp::Corners(Corners::uniform(GROOVE_RADIUS)),
             PartProp::Transition(Some(NO_TRANSITION)),
         ])
-        // kde-more.md K56: the busy stripes are filled without a pen (breezehelper.cpp
+        // kde-more.md K56: the busy bar's first stripes, the fill, are Highlight itself, #3daee9 in
+        // both schemes, not the progress fill's colour, filled without a pen (breezestyle.cpp
+        // `drawProgressBarContentsControl` `first = palette.color(HighlightColor)`, breezehelper.cpp
         // `renderProgressBarBusyContents` `setPen(Qt::NoPen)` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::INDETERMINATE),
-            [PartProp::Stroke(Stroke::None)],
+            [fill(c.selection_background), PartProp::Stroke(Stroke::None)],
         )
         .build();
     let mut bar = ProgressBarWidget::new(
@@ -5665,19 +5667,14 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
     // kde-more.md K56: 14 px in the accent, 14 px in the accent mixed 70 % towards the window
     // (breezehelper.cpp `renderProgressBarBusyContents` at breeze v6.8.4; computed #badcef /
     // #294d61)
-    let mut stripes = ProgressStripes::new(
+    bar.indeterminate_stripes = Some(ProgressStripes::new(
         PROGRESS_BUSY_STRIPE_WIDTH,
         mix(
             c.selection_background,
             c.window_background,
             PROGRESS_BUSY_STRIPE_MIX,
         ),
-    );
-    // kde-more.md K56: the first stripes are Highlight itself, #3daee9 in both schemes, not the
-    // progress fill's colour (breezestyle.cpp `drawProgressBarContentsControl` `first =
-    // palette.color(HighlightColor)` at breeze v6.8.4)
-    stripes.first_color = Some(c.selection_background);
-    bar.indeterminate_stripes = Some(stripes);
+    ));
     bar
 }
 

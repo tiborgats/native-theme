@@ -1919,8 +1919,7 @@
     "indeterminate_period_ms": 800,
     "indeterminate_stripes": {
       "width": 14.0,
-      "color": "#badcef",
-      "first_color": "#3daee9"
+      "color": "#badcef"
     },
     "track": {
       "base": {
@@ -1969,6 +1968,7 @@
             "indeterminate"
           ],
           "fill": {
+            "fill": "#3daee9",
             "stroke": "none"
           }
         }
