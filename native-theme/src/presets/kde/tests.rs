@@ -1475,6 +1475,25 @@ fn an_inactive_window_has_the_inactive_title_bar() {
     }
 }
 
+/// A window tiled to an edge keeps KWin's shadow (kde-more.md K106).
+#[test]
+fn a_tiled_window_keeps_its_shadow() {
+    use crate::window::{EdgeFlags, WindowState};
+
+    for theme in both_schemes() {
+        assert_eq!(theme.window.tiled_keeps_shadows, Some(true));
+        let tiled = theme.window.frame(WindowState {
+            tiled: EdgeFlags::LEFT,
+            ..WindowState::default()
+        });
+        assert_eq!(
+            tiled.shadows,
+            theme.window.frame(WindowState::default()).shadows
+        );
+        assert!(tiled.shadows.is_some());
+    }
+}
+
 /// The values the comparison of the two readings settled: a segmented control's track without
 /// padding (kde-more.md K18) and no divider (K19); the radio's dot grows in 100 ms, linear
 /// (K53); the menu separator's line 1 high (K87).

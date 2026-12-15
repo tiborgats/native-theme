@@ -278,6 +278,7 @@
   "window": {
     "origin": "native",
     "caption_layout": null,
+    "tiled_keeps_shadows": null,
     "frame": {
       "fill": "#1e1e1e",
       "stroke": {

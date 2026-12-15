@@ -5234,7 +5234,7 @@ fn window(
     // kde-more.md K105: corners 0 on the title bar of a maximized window too
     // (breezedecoration.cpp `paintTitleBar` at breeze v6.8.4)
     title_bar_maximized.apply(&PartProp::Corners(Corners::NONE));
-    WindowChrome::new(
+    let mut chrome = WindowChrome::new(
         WidgetOrigin::Native,
         None,
         frame,
@@ -5244,7 +5244,11 @@ fn window(
         label(font, title_color),
         RuleBuilder::new(PartStyle::default()).build(),
         RuleBuilder::new(IconStyle::default()).build(),
-    )
+    );
+    // kde-more.md K106: a window tiled to an edge keeps its shadow (breezedecoration.cpp
+    // `recalculateBorders` at breeze v6.8.4; kwin decoratedwindow.cpp `adjacentScreenEdges`)
+    chrome.tiled_keeps_shadows = Some(true);
+    chrome
 }
 
 /// A text field, single-line (`input`) or multi-line (`text_area`), with
