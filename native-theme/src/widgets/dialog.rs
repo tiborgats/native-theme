@@ -36,8 +36,9 @@ pub struct DialogWidget {
     pub button_icons: Option<bool>,
     /// The padding of the header, which holds the title, in logical pixels.
     /// Where both it and [`footer_padding`](Self::footer_padding) are stated,
-    /// `panel.padding` is the content's alone; where either is `None`, one
-    /// `panel.padding` goes round the whole dialog.
+    /// `panel.padding` is the content's alone, and above a footer its lower
+    /// side is not applied; where either is `None`, one `panel.padding` goes
+    /// round the whole dialog.
     pub header_padding: Option<Edges>,
     /// The padding of the footer, which holds the button row, in logical
     /// pixels; as [`header_padding`](Self::header_padding).

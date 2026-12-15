@@ -21,7 +21,7 @@ use super::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, MenuCheckStyle, TabIndicatorSide,
 };
 use super::marks::{MarkShape, Marks};
-use super::motion::{DialogEntranceStyle, Timing, Transition};
+use super::motion::{DialogEntranceStyle, Timing, Transition, UiTimings};
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
     ButtonShape, ButtonVariant, ControlSize, GroupPosition, InputVariant, ListVariant, Orientation,
@@ -959,7 +959,7 @@ impl ColorPatch {
 }
 
 // ---------------------------------------------------------------------------
-// The layout's and the marks' patches
+// The layout's, the timings' and the marks' patches
 // ---------------------------------------------------------------------------
 
 sparse! {
@@ -981,6 +981,28 @@ impl LayoutPatch {
         set_some(&mut layout.scroll_edge_fade, self.scroll_edge_fade);
         set_some(&mut layout.scroll_chaining, self.scroll_chaining);
         set_some(&mut layout.overscroll, self.overscroll);
+    }
+}
+
+sparse! {
+    /// A sparse [`UiTimings`](super::UiTimings): the tooltip timings it
+    /// states.
+    pub struct TimingsPatch {
+        /// `tooltip_reshow_delay_ms`.
+        tooltip_reshow_delay_ms: opt u32,
+        /// `tooltip_linger_ms`.
+        tooltip_linger_ms: opt u32,
+    }
+}
+
+impl TimingsPatch {
+    /// The timings it states written.
+    fn apply_to(&self, timings: &mut UiTimings) {
+        set_some(
+            &mut timings.tooltip_reshow_delay_ms,
+            self.tooltip_reshow_delay_ms,
+        );
+        set_some(&mut timings.tooltip_linger_ms, self.tooltip_linger_ms);
     }
 }
 
@@ -1212,7 +1234,7 @@ widget_patch! {
             arrow_area_width: f32 => size,
             disabled_opacity: f32 => unit,
             row_padding: Edges => padding,
-            max_rows: u32 => none,
+            max_rows: u32 => positive,
         }
     }
 }
@@ -2159,6 +2181,7 @@ impl ResolvedTheme {
             self.typography.composition_underline = Some(decoration);
         }
         patch.layout.apply_to(&mut self.layout);
+        patch.timings.apply_to(&mut self.timings);
         patch.marks.apply_to(&mut self.marks);
         patch.widget_rules.apply_to(self);
         self.state_required(patch);
@@ -2275,6 +2298,8 @@ pub struct ThemePatch {
     pub color_overrides: ColorPatch,
     /// The layout's scrolling behaviour it states.
     pub layout: LayoutPatch,
+    /// The tooltip timings it states.
+    pub timings: TimingsPatch,
     /// The mark shapes it replaces.
     pub marks: MarksPatch,
     /// Per widget: the rules appended to a ruled widget's parts, the
@@ -2289,8 +2314,9 @@ pub struct ThemePatch {
 }
 
 /// A theme patch as a TOML file lays it out (spec §7): `[metrics]`,
-/// `[typography]`, `[colors]`, `[layout]`, `[marks]`, `[widgets]`,
-/// `[custom_colors]` and `[custom_metrics]`, each may be left out.
+/// `[typography]`, `[colors]`, `[layout]`, `[timings]`, `[marks]`,
+/// `[widgets]`, `[custom_colors]` and `[custom_metrics]`, each may be left
+/// out.
 #[cfg(feature = "serde")]
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -2303,6 +2329,8 @@ pub(crate) struct PatchFile {
     pub(crate) colors: ColorPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) layout: LayoutPatch,
+    #[serde(skip_serializing_if = "crate::serial::is_default")]
+    pub(crate) timings: TimingsPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
     pub(crate) marks: MarksPatch,
     #[serde(skip_serializing_if = "crate::serial::is_default")]
@@ -2348,6 +2376,7 @@ impl From<PatchFile> for ThemePatch {
             composition_underline: file.typography.composition_underline,
             color_overrides: file.colors,
             layout: file.layout,
+            timings: file.timings,
             marks: file.marks,
             widget_rules: file.widgets,
             custom_colors: file.custom_colors,
@@ -2371,6 +2400,7 @@ impl From<ThemePatch> for PatchFile {
             },
             colors: patch.color_overrides,
             layout: patch.layout,
+            timings: patch.timings,
             marks: patch.marks,
             widgets: patch.widget_rules,
             custom_colors: patch.custom_colors,
@@ -2495,6 +2525,13 @@ impl ThemePatch {
         self
     }
 
+    /// This patch with its timings patch replaced.
+    #[must_use]
+    pub fn timings(mut self, timings: TimingsPatch) -> Self {
+        self.timings = timings;
+        self
+    }
+
     /// This patch with its marks patch replaced.
     #[must_use]
     pub fn marks(mut self, marks: MarksPatch) -> Self {
@@ -2600,6 +2637,19 @@ pub(crate) mod check {
             Ok(())
         } else {
             Err(invalid(path, "negative"))
+        }
+    }
+
+    /// A number above zero: a width or a count that 0 would leave nothing
+    /// of.
+    pub(super) fn positive<T: Copy + Into<f64>>(path: &str, value: &T) -> Result<(), Error> {
+        let value: f64 = (*value).into();
+        if !value.is_finite() {
+            Err(invalid(path, "not a finite number"))
+        } else if value > 0.0 {
+            Ok(())
+        } else {
+            Err(invalid(path, "not above zero"))
         }
     }
 
@@ -2772,19 +2822,27 @@ pub(crate) mod check {
         edges(path, value, size)
     }
 
+    /// Each number of `value` checked by `check`, its path `path[index]`.
+    fn each(path: &str, value: &[f32], check: Side) -> Result<(), Error> {
+        value
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, number)| check(&format!("{path}[{index}]"), number))
+    }
+
     /// A pair of sizes.
     pub(super) fn sizes(path: &str, value: &[f32; 2]) -> Result<(), Error> {
-        value.iter().try_for_each(|number| size(path, number))
+        each(path, value, size)
     }
 
     /// A pair of finite numbers.
     pub(super) fn finites(path: &str, value: &[f32; 2]) -> Result<(), Error> {
-        value.iter().try_for_each(|number| finite(path, number))
+        each(path, value, finite)
     }
 
-    /// A progress bar's stripes: a size and a colour.
+    /// A progress bar's stripes: a width above zero and a colour.
     pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
-        size(&format!("{path}.width"), &value.width)?;
+        positive(&format!("{path}.width"), &value.width)?;
         self::color(&format!("{path}.color"), &value.color)
     }
 
@@ -2805,8 +2863,8 @@ pub(crate) mod check {
         match value {
             MarkShape::Lines { lines, .. } => {
                 for (index, line) in lines.iter().enumerate() {
-                    for point in line.iter() {
-                        finites(&format!("{path}.lines[{index}]"), point)?;
+                    for (point_index, point) in line.iter().enumerate() {
+                        finites(&format!("{path}.lines[{index}][{point_index}]"), point)?;
                     }
                 }
                 Ok(())
@@ -2816,9 +2874,11 @@ pub(crate) mod check {
                 corner_radius,
             } => {
                 for (index, [left, top, width, height]) in boxes.iter().enumerate() {
-                    let at = format!("{path}.boxes[{index}]");
-                    finites(&at, &[*left, *top])?;
-                    sizes(&at, &[*width, *height])?;
+                    let at = |item: usize| format!("{path}.boxes[{index}][{item}]");
+                    finite(&at(0), left)?;
+                    finite(&at(1), top)?;
+                    size(&at(2), width)?;
+                    size(&at(3), height)?;
                 }
                 size(&format!("{path}.corner_radius"), corner_radius)
             }
