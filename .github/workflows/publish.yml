@@ -55,6 +55,27 @@ jobs:
             fi
             echo "$msg"
           done
+      # The release check for known errors (docs/todo_v0.8.3_kde-spec.md §5,
+      # item 4): no `[error]` or `[measure]` of this version or an earlier one
+      # open, every fact row of its presets in docs/value-findings.toml, no
+      # entry gone from docs/todo.md since the last release without its line in
+      # docs/archive/todo_closed.md, the CHANGELOG's count of values without a
+      # platform source. The last release's tag, the newest v* tag below this
+      # one, is fetched first: the checkout has no history.
+      - name: No known error of this version open
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          python3 --version
+          last=$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's|.*refs/tags/||' \
+            | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V \
+            | awk -v current="$REF_NAME" '$0 == current { exit } { last = $0 } END { print last }')
+          if [ -z "$last" ]; then
+            echo "::error::no release tag below $REF_NAME on origin"
+            exit 1
+          fi
+          git fetch --no-tags --depth=1 origin tag "$last"
+          python3 -I scripts/check_known_errors.py
 
   # Every CI job on the tag's commit, MSRV and the macOS and Windows legs
   # among them. ci.yml has no tag trigger of its own: this is its tag run, and

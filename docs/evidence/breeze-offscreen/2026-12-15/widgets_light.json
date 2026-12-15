@@ -1,0 +1,977 @@
+{
+ "picture": "widgets_light.png",
+ "size": [
+  1656,
+  980
+ ],
+ "main_window": [
+  0,
+  0,
+  1390,
+  980
+ ],
+ "boxes": [
+  {
+   "widget": "button",
+   "state": "rest",
+   "qt_class": "QPushButton",
+   "box": [
+    110,
+    92,
+    84,
+    34
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "button",
+   "state": "default (primary)",
+   "qt_class": "QPushButton",
+   "box": [
+    206,
+    92,
+    84,
+    34
+   ],
+   "note": "QPushButton::setDefault(true)",
+   "popup": false
+  },
+  {
+   "widget": "button",
+   "state": "flat",
+   "qt_class": "QPushButton",
+   "box": [
+    302,
+    92,
+    84,
+    34
+   ],
+   "note": "QPushButton::setFlat(true)",
+   "popup": false
+  },
+  {
+   "widget": "button",
+   "state": "checked",
+   "qt_class": "QPushButton",
+   "box": [
+    398,
+    92,
+    84,
+    34
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "button",
+   "state": "disabled",
+   "qt_class": "QPushButton",
+   "box": [
+    494,
+    92,
+    84,
+    34
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "button",
+   "state": "rest with icon",
+   "qt_class": "QPushButton",
+   "box": [
+    590,
+    92,
+    84,
+    34
+   ],
+   "note": "icon document-save",
+   "popup": false
+  },
+  {
+   "widget": "checkbox",
+   "state": "rest",
+   "qt_class": "QCheckBox",
+   "box": [
+    110,
+    136,
+    45,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "checkbox",
+   "state": "checked",
+   "qt_class": "QCheckBox",
+   "box": [
+    167,
+    136,
+    43,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "checkbox",
+   "state": "half-checked",
+   "qt_class": "QCheckBox",
+   "box": [
+    222,
+    136,
+    60,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "checkbox",
+   "state": "disabled",
+   "qt_class": "QCheckBox",
+   "box": [
+    294,
+    136,
+    45,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "checkbox",
+   "state": "disabled checked",
+   "qt_class": "QCheckBox",
+   "box": [
+    351,
+    136,
+    43,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "combo_box",
+   "state": "open list",
+   "qt_class": "QComboBoxPrivateContainer",
+   "box": [
+    1406,
+    232,
+    108,
+    91
+   ],
+   "note": "the open list of the first combo box, its first row current",
+   "popup": true
+  },
+  {
+   "widget": "combo_box",
+   "state": "rest",
+   "qt_class": "QComboBox",
+   "box": [
+    110,
+    316,
+    108,
+    32
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "combo_box",
+   "state": "editable",
+   "qt_class": "QComboBox",
+   "box": [
+    230,
+    316,
+    86,
+    32
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "combo_box",
+   "state": "disabled",
+   "qt_class": "QComboBox",
+   "box": [
+    328,
+    316,
+    89,
+    32
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "dialog",
+   "state": "rest",
+   "qt_class": "QMessageBox",
+   "box": [
+    1406,
+    339,
+    234,
+    124
+   ],
+   "note": "QMessageBox, Information icon, OK and Cancel; no title bar offscreen",
+   "popup": true
+  },
+  {
+   "widget": "expander",
+   "state": "expanded",
+   "qt_class": "KCollapsibleGroupBox",
+   "box": [
+    773,
+    482,
+    120,
+    74
+   ],
+   "note": "KWidgetsAddons' KCollapsibleGroupBox",
+   "popup": false
+  },
+  {
+   "widget": "expander",
+   "state": "disabled",
+   "qt_class": "KCollapsibleGroupBox",
+   "box": [
+    1037,
+    482,
+    120,
+    74
+   ],
+   "note": "expanded",
+   "popup": false
+  },
+  {
+   "widget": "expander",
+   "state": "collapsed",
+   "qt_class": "KCollapsibleGroupBox",
+   "box": [
+    905,
+    508,
+    120,
+    22
+   ],
+   "note": "KWidgetsAddons' KCollapsibleGroupBox",
+   "popup": false
+  },
+  {
+   "widget": "group_box",
+   "state": "checked",
+   "qt_class": "QGroupBox",
+   "box": [
+    252,
+    662,
+    130,
+    62
+   ],
+   "note": "checkable",
+   "popup": false
+  },
+  {
+   "widget": "group_box",
+   "state": "rest",
+   "qt_class": "QGroupBox",
+   "box": [
+    110,
+    663,
+    130,
+    60
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "group_box",
+   "state": "flat",
+   "qt_class": "QGroupBox",
+   "box": [
+    394,
+    663,
+    130,
+    60
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "group_box",
+   "state": "disabled",
+   "qt_class": "QGroupBox",
+   "box": [
+    536,
+    663,
+    130,
+    60
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "input",
+   "state": "rest",
+   "qt_class": "QLineEdit",
+   "box": [
+    110,
+    200,
+    150,
+    32
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "input",
+   "state": "placeholder",
+   "qt_class": "QLineEdit",
+   "box": [
+    272,
+    200,
+    150,
+    32
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "input",
+   "state": "disabled",
+   "qt_class": "QLineEdit",
+   "box": [
+    434,
+    200,
+    150,
+    32
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "link",
+   "state": "rest",
+   "qt_class": "QLabel",
+   "box": [
+    110,
+    584,
+    34,
+    18
+   ],
+   "note": "QLabel with rich text",
+   "popup": false
+  },
+  {
+   "widget": "link",
+   "state": "disabled",
+   "qt_class": "QLabel",
+   "box": [
+    156,
+    584,
+    78,
+    18
+   ],
+   "note": "QLabel with rich text",
+   "popup": false
+  },
+  {
+   "widget": "link",
+   "state": "rest",
+   "qt_class": "KUrlLabel",
+   "box": [
+    246,
+    584,
+    59,
+    18
+   ],
+   "note": "KWidgetsAddons' KUrlLabel",
+   "popup": false
+  },
+  {
+   "widget": "list",
+   "state": "selected",
+   "qt_class": "QListWidget",
+   "box": [
+    773,
+    182,
+    130,
+    110
+   ],
+   "note": "row 2 selected, the view without the focus; rows past the end scroll",
+   "popup": false
+  },
+  {
+   "widget": "list",
+   "state": "alternate rows",
+   "qt_class": "QListWidget",
+   "box": [
+    915,
+    182,
+    110,
+    110
+   ],
+   "note": "nothing selected",
+   "popup": false
+  },
+  {
+   "widget": "list",
+   "state": "disabled",
+   "qt_class": "QListWidget",
+   "box": [
+    1037,
+    182,
+    110,
+    110
+   ],
+   "note": "row 2 selected",
+   "popup": false
+  },
+  {
+   "widget": "list",
+   "state": "tree with header",
+   "qt_class": "QTreeWidget",
+   "box": [
+    773,
+    302,
+    190,
+    110
+   ],
+   "note": "QTreeWidget: 'File' selected",
+   "popup": false
+  },
+  {
+   "widget": "list",
+   "state": "table",
+   "qt_class": "QTableWidget",
+   "box": [
+    975,
+    302,
+    190,
+    110
+   ],
+   "note": "QTableWidget: grid, both headers, cell 2A selected",
+   "popup": false
+  },
+  {
+   "widget": "list",
+   "state": "header",
+   "qt_class": "QHeaderView",
+   "box": [
+    775,
+    304,
+    165,
+    30
+   ],
+   "note": "the tree's QHeaderView",
+   "popup": false
+  },
+  {
+   "widget": "menu",
+   "state": "rest",
+   "qt_class": "QMenu",
+   "box": [
+    1406,
+    58,
+    205,
+    158
+   ],
+   "note": "QMenu: icon and shortcut, plain, checked, disabled, separator, submenu",
+   "popup": true
+  },
+  {
+   "widget": "menu_bar",
+   "state": "rest",
+   "qt_class": "QMenuBar",
+   "box": [
+    0,
+    0,
+    1390,
+    30
+   ],
+   "note": "titles File, Edit, View, Help",
+   "popup": false
+  },
+  {
+   "widget": "message",
+   "state": "information",
+   "qt_class": "KMessageWidget",
+   "box": [
+    773,
+    566,
+    360,
+    40
+   ],
+   "note": "KWidgetsAddons' KMessageWidget, no close button, no icon set",
+   "popup": false
+  },
+  {
+   "widget": "message",
+   "state": "positive",
+   "qt_class": "KMessageWidget",
+   "box": [
+    773,
+    612,
+    360,
+    40
+   ],
+   "note": "KWidgetsAddons' KMessageWidget, no close button, no icon set",
+   "popup": false
+  },
+  {
+   "widget": "message",
+   "state": "warning",
+   "qt_class": "KMessageWidget",
+   "box": [
+    773,
+    658,
+    360,
+    40
+   ],
+   "note": "KWidgetsAddons' KMessageWidget, no close button, no icon set",
+   "popup": false
+  },
+  {
+   "widget": "message",
+   "state": "error",
+   "qt_class": "KMessageWidget",
+   "box": [
+    773,
+    704,
+    360,
+    40
+   ],
+   "note": "KWidgetsAddons' KMessageWidget, no close button, no icon set",
+   "popup": false
+  },
+  {
+   "widget": "progress_bar",
+   "state": "rest",
+   "qt_class": "QProgressBar",
+   "box": [
+    110,
+    448,
+    120,
+    26
+   ],
+   "note": "40 %, text shown",
+   "popup": false
+  },
+  {
+   "widget": "progress_bar",
+   "state": "rest without text",
+   "qt_class": "QProgressBar",
+   "box": [
+    242,
+    448,
+    120,
+    26
+   ],
+   "note": "40 %",
+   "popup": false
+  },
+  {
+   "widget": "progress_bar",
+   "state": "disabled",
+   "qt_class": "QProgressBar",
+   "box": [
+    374,
+    448,
+    120,
+    26
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "progress_bar",
+   "state": "busy",
+   "qt_class": "QProgressBar",
+   "box": [
+    506,
+    448,
+    120,
+    26
+   ],
+   "note": "animated: the frame at the moment of the grab",
+   "popup": false
+  },
+  {
+   "widget": "radio",
+   "state": "rest",
+   "qt_class": "QRadioButton",
+   "box": [
+    110,
+    168,
+    45,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "radio",
+   "state": "checked",
+   "qt_class": "QRadioButton",
+   "box": [
+    167,
+    168,
+    43,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "radio",
+   "state": "disabled",
+   "qt_class": "QRadioButton",
+   "box": [
+    222,
+    168,
+    45,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "radio",
+   "state": "disabled checked",
+   "qt_class": "QRadioButton",
+   "box": [
+    279,
+    168,
+    43,
+    22
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "scrollbar",
+   "state": "rest vertical",
+   "qt_class": "QScrollBar",
+   "box": [
+    282,
+    484,
+    21,
+    90
+   ],
+   "note": "range 0-100, page 30, value 20",
+   "popup": false
+  },
+  {
+   "widget": "scrollbar",
+   "state": "rest horizontal",
+   "qt_class": "QScrollBar",
+   "box": [
+    110,
+    518,
+    160,
+    21
+   ],
+   "note": "range 0-100, page 30, value 20",
+   "popup": false
+  },
+  {
+   "widget": "scrollbar",
+   "state": "disabled horizontal",
+   "qt_class": "QScrollBar",
+   "box": [
+    315,
+    518,
+    160,
+    21
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "separator",
+   "state": "vertical",
+   "qt_class": "QFrame",
+   "box": [
+    262,
+    612,
+    3,
+    40
+   ],
+   "note": "QFrame VLine, Sunken",
+   "popup": false
+  },
+  {
+   "widget": "separator",
+   "state": "horizontal",
+   "qt_class": "QFrame",
+   "box": [
+    110,
+    630,
+    140,
+    3
+   ],
+   "note": "QFrame HLine, Sunken (Designer's Line)",
+   "popup": false
+  },
+  {
+   "widget": "separator",
+   "state": "horizontal",
+   "qt_class": "KSeparator",
+   "box": [
+    277,
+    631,
+    140,
+    1
+   ],
+   "note": "KWidgetsAddons' KSeparator",
+   "popup": false
+  },
+  {
+   "widget": "sidebar",
+   "state": "selected",
+   "qt_class": "KPageWidget",
+   "box": [
+    773,
+    754,
+    420,
+    170
+   ],
+   "note": "KWidgetsAddons' KPageWidget, face FlatList (a settings dialog's side list), first page current",
+   "popup": false
+  },
+  {
+   "widget": "slider",
+   "state": "rest vertical",
+   "qt_class": "QSlider",
+   "box": [
+    566,
+    358,
+    20,
+    80
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "slider",
+   "state": "rest with ticks",
+   "qt_class": "QSlider",
+   "box": [
+    262,
+    386,
+    140,
+    23
+   ],
+   "note": "ticks below, every 10",
+   "popup": false
+  },
+  {
+   "widget": "slider",
+   "state": "rest",
+   "qt_class": "QSlider",
+   "box": [
+    110,
+    388,
+    140,
+    20
+   ],
+   "note": "value 40 of 0-99",
+   "popup": false
+  },
+  {
+   "widget": "slider",
+   "state": "disabled",
+   "qt_class": "QSlider",
+   "box": [
+    414,
+    388,
+    140,
+    20
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "splitter",
+   "state": "rest",
+   "qt_class": "QSplitter",
+   "box": [
+    773,
+    422,
+    240,
+    50
+   ],
+   "note": "two framed labels",
+   "popup": false
+  },
+  {
+   "widget": "splitter",
+   "state": "handle",
+   "qt_class": "QSplitterHandle",
+   "box": [
+    882,
+    422,
+    5,
+    50
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "status_bar",
+   "state": "rest",
+   "qt_class": "QStatusBar",
+   "box": [
+    0,
+    957,
+    1390,
+    23
+   ],
+   "note": "a message and one permanent label",
+   "popup": false
+  },
+  {
+   "widget": "tab",
+   "state": "rest",
+   "qt_class": "QTabWidget",
+   "box": [
+    773,
+    92,
+    360,
+    80
+   ],
+   "note": "QTabWidget: the first tab current, the fourth disabled",
+   "popup": false
+  },
+  {
+   "widget": "tab",
+   "state": "bar",
+   "qt_class": "QTabBar",
+   "box": [
+    774,
+    92,
+    320,
+    31
+   ],
+   "note": "the QTabWidget's bar",
+   "popup": false
+  },
+  {
+   "widget": "tab",
+   "state": "closable, document mode",
+   "qt_class": "QTabBar",
+   "box": [
+    1145,
+    117,
+    229,
+    30
+   ],
+   "note": "QTabBar, the first tab current",
+   "popup": false
+  },
+  {
+   "widget": "text_area",
+   "state": "rest",
+   "qt_class": "QPlainTextEdit",
+   "box": [
+    110,
+    242,
+    150,
+    64
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "text_area",
+   "state": "placeholder",
+   "qt_class": "QPlainTextEdit",
+   "box": [
+    272,
+    242,
+    150,
+    64
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "text_area",
+   "state": "disabled",
+   "qt_class": "QPlainTextEdit",
+   "box": [
+    434,
+    242,
+    150,
+    64
+   ],
+   "note": "",
+   "popup": false
+  },
+  {
+   "widget": "toolbar",
+   "state": "rest",
+   "qt_class": "QToolBar",
+   "box": [
+    0,
+    30,
+    1390,
+    46
+   ],
+   "note": "New, Open, Save; a separator; Bold checked; Delete disabled",
+   "popup": false
+  },
+  {
+   "widget": "toolbar",
+   "state": "button rest",
+   "qt_class": "QToolButton",
+   "box": [
+    16,
+    36,
+    34,
+    34
+   ],
+   "note": "New",
+   "popup": false
+  },
+  {
+   "widget": "toolbar",
+   "state": "button checked",
+   "qt_class": "QToolButton",
+   "box": [
+    126,
+    36,
+    34,
+    34
+   ],
+   "note": "Bold",
+   "popup": false
+  },
+  {
+   "widget": "toolbar",
+   "state": "button disabled",
+   "qt_class": "QToolButton",
+   "box": [
+    160,
+    36,
+    34,
+    34
+   ],
+   "note": "Delete",
+   "popup": false
+  },
+  {
+   "widget": "tooltip",
+   "state": "rest",
+   "qt_class": "QTipLabel",
+   "box": [
+    1406,
+    16,
+    62,
+    26
+   ],
+   "note": "QToolTip",
+   "popup": true
+  }
+ ]
+}

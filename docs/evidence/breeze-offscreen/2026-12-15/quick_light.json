@@ -1,0 +1,429 @@
+{
+ "picture": "quick_light.png",
+ "size": [
+  1280,
+  720
+ ],
+ "boxes": [
+  {
+   "widget": "badge",
+   "state": "information",
+   "qml_type": "Badge_QMLTYPE_0",
+   "box": [
+    290,
+    430,
+    83,
+    23
+   ],
+   "note": "Kirigami.Badge",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "badge",
+   "state": "positive",
+   "qml_type": "Badge_QMLTYPE_0",
+   "box": [
+    389,
+    430,
+    60,
+    23
+   ],
+   "note": "Kirigami.Badge",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "badge",
+   "state": "warning",
+   "qml_type": "Badge_QMLTYPE_0",
+   "box": [
+    465,
+    430,
+    63,
+    23
+   ],
+   "note": "Kirigami.Badge",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "badge",
+   "state": "error",
+   "qml_type": "Badge_QMLTYPE_0",
+   "box": [
+    544,
+    430,
+    44,
+    23
+   ],
+   "note": "Kirigami.Badge",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "card",
+   "state": "rest",
+   "qml_type": "Card_QMLTYPE_18",
+   "box": [
+    776,
+    16,
+    320,
+    100
+   ],
+   "note": "Kirigami.Card with a banner title and a label",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "dialog",
+   "state": "rest",
+   "qml_type": "Dialog_QMLTYPE_119",
+   "box": [
+    776,
+    316,
+    192,
+    119
+   ],
+   "note": "Kirigami.Dialog, not modal, OK and Cancel",
+   "popup": true,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "group_box",
+   "state": "rest",
+   "qml_type": "GroupBox_QMLTYPE_144",
+   "box": [
+    776,
+    130,
+    77,
+    48
+   ],
+   "note": "QQC2 GroupBox",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "group_box",
+   "state": "disabled",
+   "qml_type": "GroupBox_QMLTYPE_144",
+   "box": [
+    869,
+    130,
+    65,
+    48
+   ],
+   "note": "QQC2 GroupBox",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "link",
+   "state": "rest",
+   "qml_type": "UrlButton_QMLTYPE_26",
+   "box": [
+    290,
+    467,
+    112,
+    18
+   ],
+   "note": "Kirigami.UrlButton",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "link",
+   "state": "disabled",
+   "qml_type": "UrlButton_QMLTYPE_26",
+   "box": [
+    418,
+    467,
+    112,
+    18
+   ],
+   "note": "Kirigami.UrlButton",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "message",
+   "state": "information",
+   "qml_type": "InlineMessage_QMLTYPE_21",
+   "box": [
+    290,
+    95,
+    360,
+    42
+   ],
+   "note": "Kirigami.InlineMessage",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "message",
+   "state": "positive",
+   "qml_type": "InlineMessage_QMLTYPE_21",
+   "box": [
+    290,
+    143,
+    360,
+    42
+   ],
+   "note": "Kirigami.InlineMessage",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "message",
+   "state": "warning",
+   "qml_type": "InlineMessage_QMLTYPE_21",
+   "box": [
+    290,
+    191,
+    360,
+    42
+   ],
+   "note": "Kirigami.InlineMessage",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "message",
+   "state": "error",
+   "qml_type": "InlineMessage_QMLTYPE_21",
+   "box": [
+    290,
+    239,
+    360,
+    42
+   ],
+   "note": "Kirigami.InlineMessage",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "message",
+   "state": "error, header",
+   "qml_type": "InlineMessage_QMLTYPE_21",
+   "box": [
+    290,
+    287,
+    360,
+    41
+   ],
+   "note": "Kirigami.InlineMessage, position Header (the banner form)",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "message",
+   "state": "error, banner",
+   "qml_type": "Banner_QMLTYPE_104",
+   "box": [
+    290,
+    334,
+    360,
+    40
+   ],
+   "note": "kirigami-addons Banner (deprecated since 1.5.0)",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "popover",
+   "state": "rest",
+   "qml_type": "Popup_QMLTYPE_145",
+   "box": [
+    776,
+    192,
+    200,
+    90
+   ],
+   "note": "QQC2 Popup, not modal",
+   "popup": true,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "segmented_control",
+   "state": "selected",
+   "qml_type": "SegmentedButton_QMLTYPE_46",
+   "box": [
+    290,
+    51,
+    121,
+    30
+   ],
+   "note": "kirigami-addons SegmentedButton, One checked",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "segmented_control",
+   "state": "disabled",
+   "qml_type": "SegmentedButton_QMLTYPE_46",
+   "box": [
+    427,
+    51,
+    75,
+    30
+   ],
+   "note": "One checked",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "sidebar",
+   "state": "selected",
+   "qml_type": "GlobalDrawer_QMLTYPE_8",
+   "box": [
+    0,
+    0,
+    144,
+    720
+   ],
+   "note": "Kirigami.GlobalDrawer, modal: false; Home checked",
+   "popup": true,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "spinner",
+   "state": "rest",
+   "qml_type": "BusyIndicator_QMLTYPE_129",
+   "box": [
+    290,
+    499,
+    36,
+    36
+   ],
+   "note": "BusyIndicator running: the frame at the moment of the grab",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "switch",
+   "state": "rest",
+   "qml_type": "Switch_QMLTYPE_191",
+   "box": [
+    290,
+    16,
+    63,
+    21
+   ],
+   "note": "",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "switch",
+   "state": "checked",
+   "qml_type": "Switch_QMLTYPE_191",
+   "box": [
+    369,
+    16,
+    61,
+    21
+   ],
+   "note": "",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "switch",
+   "state": "disabled",
+   "qml_type": "Switch_QMLTYPE_191",
+   "box": [
+    446,
+    16,
+    63,
+    21
+   ],
+   "note": "",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "switch",
+   "state": "disabled checked",
+   "qml_type": "Switch_QMLTYPE_191",
+   "box": [
+    525,
+    16,
+    61,
+    21
+   ],
+   "note": "",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "tag",
+   "state": "rest",
+   "qml_type": "Chip_QMLTYPE_37",
+   "box": [
+    290,
+    388,
+    62,
+    28
+   ],
+   "note": "Kirigami.Chip, its defaults",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "tag",
+   "state": "checked",
+   "qml_type": "Chip_QMLTYPE_37",
+   "box": [
+    368,
+    388,
+    93,
+    28
+   ],
+   "note": "checkable",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  },
+  {
+   "widget": "tag",
+   "state": "disabled",
+   "qml_type": "Chip_QMLTYPE_37",
+   "box": [
+    477,
+    388,
+    93,
+    28
+   ],
+   "note": "",
+   "popup": false,
+   "whole_pixels": true,
+   "visible": true
+  }
+ ]
+}
