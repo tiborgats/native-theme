@@ -495,6 +495,37 @@ fn a_typography_slot_is_drawn_in_the_patched_ui_family() -> Result<(), String> {
     Ok(())
 }
 
+/// A text that states no family is drawn in the body's: a new UI family
+/// clears its baseline offset, which belongs to the old face (S §2.6,
+/// `TextStyle::centre_baseline`).
+#[test]
+fn font_family_clears_the_baseline_offset_of_a_text_in_the_body_family() -> Result<(), String> {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().font_family("Inter")]);
+    let badge = |theme: &ResolvedTheme| theme.badge.label(StatusQuery::default());
+    let texts = |theme: &ResolvedTheme| -> Result<[TextStyle; 3], String> {
+        let t = &theme.typography;
+        Ok([
+            t.title1.clone().ok_or("kde-breeze states a first title")?,
+            t.caption.clone().ok_or("kde-breeze states a caption")?,
+            badge(theme),
+        ])
+    };
+    for (before, after) in texts(&base)?.iter().zip(texts(&theme)?.iter()) {
+        assert!(!before.stated.contains(TextStated::FAMILY));
+        assert!(before.centre_baseline.is_some());
+        assert_eq!(after.centre_baseline, None);
+    }
+    // The same family again keeps it.
+    let ui = base.typography.body.family.clone();
+    let same = patched([ThemePatch::new().font_family(ui)]);
+    assert_eq!(texts(&same)?, texts(&base)?);
+    // A new monospace family leaves the texts in the body's family alone.
+    let mono = patched([ThemePatch::new().monospace_family("Patch Mono")]);
+    assert_eq!(texts(&mono)?, texts(&base)?);
+    Ok(())
+}
+
 #[test]
 fn monospace_family_replaces_only_the_monospace_family() {
     let base = breeze();

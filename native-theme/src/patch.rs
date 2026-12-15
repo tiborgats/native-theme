@@ -2294,9 +2294,14 @@ impl Rescaled for TextStyle {
         rescale.ui.is_some() || rescale.mono.is_some()
     }
 
-    /// The family, where it is stated and one the walk replaces.
+    /// The family, where it is stated and one the walk replaces. A text that
+    /// states none is drawn in the body's family: where the walk replaces
+    /// that, the baseline offset, which belongs to the old face, is cleared.
     fn rescale(&mut self, rescale: &Rescale) {
         if !self.stated.contains(TextStated::FAMILY) {
+            if rescale.ui.as_ref().is_some_and(|(old, new)| old != new) {
+                self.centre_baseline = None;
+            }
             return;
         }
         if let Some(new) = rescale.family(&self.family) {
