@@ -6706,13 +6706,15 @@ fn combo_box(
         .build();
     // kde-more.md K132, K143: the pointer's row is the current one, filled with Highlight at
     // Blend_Value 0.3 in an opaque 1 px line of Highlight, where a plain list's hovered row has
-    // its line at 0.8; a press changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
+    // its line at 0.8; the delegate draws it on `State_Selected`, so the current row the keyboard
+    // moves looks the same; a press changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
     // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
     let item = RuleBuilder::new(PartStyle::default())
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
                 RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::SELECTED),
             ],
             [
                 fill(translucent(c.selection_background, BLEND_VALUE)),

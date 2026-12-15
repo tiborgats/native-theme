@@ -3127,12 +3127,18 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
     }
 }
 
-/// The hovered row of a combo box's list is Highlight at 0.3 in an opaque 1 px line of
-/// Highlight, corners 5, pressed or not; at rest it draws nothing (kde-more.md K132, K143).
+/// The hovered row of a combo box's list and its current row, which the keyboard moves, are
+/// Highlight at 0.3 in an opaque 1 px line of Highlight, corners 5, pressed or not; at rest it
+/// draws nothing (kde-more.md K132, K143: breezestyle.cpp `ComboBoxItemDelegate::paint` on
+/// `State_Selected` at breeze v6.8.4).
 #[test]
 fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
     for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
-        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+        ] {
             let row = theme.combo_box.item(state);
             assert_eq!(
                 row.fill,

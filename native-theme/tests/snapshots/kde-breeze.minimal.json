@@ -3555,6 +3555,19 @@
             },
             "corners": 5.0
           }
+        },
+        {
+          "states": [
+            "selected"
+          ],
+          "item": {
+            "fill": "#3daee94d",
+            "stroke": {
+              "width": 1.0,
+              "color": "#3daee9"
+            },
+            "corners": 5.0
+          }
         }
       ]
     },

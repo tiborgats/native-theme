@@ -117,7 +117,11 @@ impl ComboBoxWidget {
 
     /// A row of the open list's style for `query`, as a menu's item: its
     /// fill, line and corners in each state, the pointer's row queried with
-    /// `HOVER`. Its padding is [`row_padding`](Self::row_padding).
+    /// `HOVER`, the current row, which the keyboard moves, with `SELECTED`.
+    /// Its padding is [`row_padding`](Self::row_padding). Where it states
+    /// nothing, as where no source states it, a row looks as the list's own
+    /// row, [`ListWidget::row`](crate::ListWidget::row) and
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight).
     #[must_use]
     pub fn item(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.item.eval(&query.into())
