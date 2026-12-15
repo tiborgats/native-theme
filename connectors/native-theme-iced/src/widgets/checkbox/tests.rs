@@ -247,6 +247,44 @@ fn mixed_and_checked_swap_at_once() -> TestResult {
     Ok(())
 }
 
+/// On unchecking, from on or from mixed, Breeze draws no mark from the
+/// first frame and its line is the unchecked one at once (`renderCheckBox`,
+/// measured 2026-12-15): neither the check's corner nor the first square
+/// shows the mark, and the line's column is the unchecked box's, an opaque
+/// line that no fill under it shows through.
+#[test]
+fn unchecking_drops_the_mark_and_the_line_at_once() -> TestResult {
+    let r = kde();
+    let off = r.checkbox.indicator(WidgetState::NONE);
+    let line = crate::stroke_color_of(&off).ok_or("kde-breeze outlines the box")?;
+    assert_eq!(line.a, 1.0, "the unchecked line is opaque");
+    let mark = to_color(r.checkbox.checkmark(WidgetState::CHECKED).color);
+    let now = Instant::now();
+    let mut fresh = Window::new(checkbox(&r, Checked::Off, true)?, SIZE)?;
+    let _ = fresh.redraw_at(now);
+    let fresh_shot = fresh.shot(1.0);
+    let b = indicator(&fresh).ok_or("no indicator")?;
+    let fresh_line = fresh.pixel(&fresh_shot, 1.0, b.x as u32, (b.y + 8.0) as u32);
+    for from in [Checked::On, Checked::Mixed] {
+        let mut window = Window::new(checkbox(&r, from, true)?, SIZE)?;
+        let _ = window.redraw_at(now);
+        window.rebuild(checkbox(&r, Checked::Off, true)?);
+        let _ = window.redraw_at(now);
+        let shot = window.shot(1.0);
+        let at = |x: f32, y: f32| window.pixel(&shot, 1.0, (b.x + x) as u32, (b.y + y) as u32);
+        assert!(
+            !near(at(6.0, 10.0), mark) && !near(at(3.0, 7.0), mark),
+            "{from:?} to off: a mark in the first frame"
+        );
+        assert_eq!(
+            at(0.0, 8.0),
+            fresh_line,
+            "{from:?} to off: the line is not the unchecked one"
+        );
+    }
+    Ok(())
+}
+
 /// K111: a checked box under the pointer takes the hovered line, which
 /// Breeze's colours hide (the hover line is the checked one); a rule for
 /// `HOVER` in another colour shows it on a checked box too.
