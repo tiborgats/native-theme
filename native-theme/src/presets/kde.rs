@@ -7845,6 +7845,26 @@ fn combo_box(
             [IconProp::Color(c.combo_arrow_disabled)],
         )
         .build();
+    // `combo_box.edit_chevron`: kde-more.md K160 (measured 2026-12-15): the editable box's arrow,
+    // the same arrow in the same column, WindowText mixed 15 % towards Window at rest and with the
+    // focus, Highlight with the pointer on the arrow, the Disabled group's Text unmixed where the box
+    // is disabled; pressed not measured (breezestyle.cpp `drawComboBoxComplexControl` at breeze
+    // v6.8.4)
+    let edit_chevron = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(COMBO_BOX_ARROW_SIZE),
+            IconProp::Color(c.arrow),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [IconProp::Color(c.selection_background)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.view_disabled_foreground)],
+        )
+        .build();
     // kde-more.md K131, K2, K59: the menu's panel, its fill, line, corners, shadow and KWin's fade,
     // without padding.
     let list = RuleBuilder::new(PartStyle::default())
@@ -7887,6 +7907,7 @@ fn combo_box(
     );
     combo_box.list = list;
     combo_box.item = item;
+    combo_box.edit_chevron = edit_chevron;
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     combo_box

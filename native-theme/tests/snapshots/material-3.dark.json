@@ -2043,6 +2043,9 @@
       "base": {
         "size": 24.0
       }
+    },
+    "edit_chevron": {
+      "base": {}
     }
   },
   "segmented_control": {

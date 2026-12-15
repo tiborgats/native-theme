@@ -3271,6 +3271,33 @@ fn every_arrow_has_breeze_s_one_pixel_pen() {
         assert_eq!(theme.menu.submenu_arrow(none).stroke_width, Some(1.0));
         assert_eq!(theme.combo_box.chevron(none).stroke_width, Some(1.0));
         assert_eq!(theme.expander.arrow(none).stroke_width, Some(1.0));
+        assert_eq!(theme.combo_box.edit_chevron(none).stroke_width, Some(1.0));
+    }
+}
+
+/// kde-more.md K160 (measured): an editable combo box's arrow is #424447 / #dbdbdc at rest and
+/// with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed where the
+/// box is disabled, the pointer on it or not; 10 in size like the other box's.
+#[test]
+fn an_editable_combo_box_s_arrow_is_breeze_s() {
+    for (theme, rest, disabled) in both_schemes()
+        .into_iter()
+        .zip([(0x424447, 0xaaabac), (0xdbdbdc, 0x606263)])
+        .map(|(theme, (rest, disabled))| (theme, rest, disabled))
+    {
+        let arrow = |state| theme.combo_box.edit_chevron(state);
+        assert_eq!(arrow(WidgetState::NONE).color, hex(rest));
+        assert_eq!(arrow(WidgetState::NONE).size, 10.0);
+        assert_eq!(arrow(WidgetState::FOCUSED).color, hex(rest));
+        let hover = WidgetState::HOVER;
+        assert_eq!(arrow(hover).color, hex(0x3daee9));
+        assert_eq!(
+            arrow(hover.union(WidgetState::FOCUSED)).color,
+            hex(0x3daee9)
+        );
+        for state in [WidgetState::DISABLED, WidgetState::DISABLED.union(hover)] {
+            assert_eq!(arrow(state).color, hex(disabled));
+        }
     }
 }
 

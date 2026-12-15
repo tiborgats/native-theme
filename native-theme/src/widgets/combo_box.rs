@@ -33,6 +33,7 @@ pub struct ComboBoxWidget {
     pub(crate) list: PartRules,
     pub(crate) item: PartRules,
     pub(crate) chevron: IconRules,
+    pub(crate) edit_chevron: IconRules,
 }
 
 /// The parts of a combo box for one query.
@@ -49,6 +50,8 @@ pub struct ComboBoxParts {
     pub item: PartStyle,
     /// The chevron.
     pub chevron: IconStyle,
+    /// The chevron of an editable combo box.
+    pub edit_chevron: IconStyle,
 }
 
 impl ComboBoxWidget {
@@ -73,6 +76,7 @@ impl ComboBoxWidget {
             list: unstated_part(),
             item: unstated_part(),
             chevron,
+            edit_chevron: unstated_icon(),
         }
     }
 
@@ -133,6 +137,15 @@ impl ComboBoxWidget {
         self.chevron.eval(&query.into())
     }
 
+    /// The chevron's style for `query` in an editable combo box, the arrow at
+    /// the end of its text field: `HOVER` with the pointer on the arrow's
+    /// column, not elsewhere on the field. Where it states no colour, the
+    /// arrow takes the field's text colour.
+    #[must_use]
+    pub fn edit_chevron(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.edit_chevron.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> ComboBoxParts {
@@ -143,6 +156,7 @@ impl ComboBoxWidget {
             list: self.list.eval(&query),
             item: self.item.eval(&query),
             chevron: self.chevron.eval(&query),
+            edit_chevron: self.edit_chevron.eval(&query),
         }
     }
 
@@ -155,6 +169,7 @@ impl ComboBoxWidget {
             ("combo_box.list", self.list.dead_rules()),
             ("combo_box.item", self.item.dead_rules()),
             ("combo_box.chevron", self.chevron.dead_rules()),
+            ("combo_box.edit_chevron", self.edit_chevron.dead_rules()),
         ]
     }
 }

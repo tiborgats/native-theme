@@ -72,6 +72,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
         assert_eq!(combo_box.list(query), PartStyle::default());
         assert_eq!(combo_box.item(query), PartStyle::default());
         assert_eq!(combo_box.chevron(query), chevron.eval(&query));
+        assert_eq!(combo_box.edit_chevron(query), IconStyle::default());
         assert_eq!(
             combo_box.parts(query),
             ComboBoxParts {
@@ -80,6 +81,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
                 list: combo_box.list(query),
                 item: combo_box.item(query),
                 chevron: combo_box.chevron(query),
+                edit_chevron: combo_box.edit_chevron(query),
             }
         );
     }
@@ -253,7 +255,7 @@ fn the_unstated_controls_and_panels_state_nothing() {
         assert!(switch.label.stated.is_empty());
         let combo_box = theme.combo_box.parts(q);
         assert!(combo_box.field.stated.is_empty() && combo_box.label.stated.is_empty());
-        assert!(combo_box.chevron.stated.is_empty());
+        assert!(combo_box.chevron.stated.is_empty() && combo_box.edit_chevron.stated.is_empty());
         let control = theme.segmented_control.parts(q);
         assert!(control.track.stated.is_empty() && control.segment.stated.is_empty());
         assert!(control.label.stated.is_empty() && control.separator.stated.is_empty());

@@ -3641,6 +3641,31 @@
           }
         }
       ]
+    },
+    "edit_chevron": {
+      "base": {
+        "size": 10.0,
+        "color": "#d3d4d6",
+        "stroke_width": 1.0
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "edit_chevron": {
+            "color": "#3daee9"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "edit_chevron": {
+            "color": "#606263"
+          }
+        }
+      ]
     }
   },
   "segmented_control": {

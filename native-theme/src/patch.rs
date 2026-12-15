@@ -1239,6 +1239,7 @@ widget_patch! {
             list: PartPatch as signed,
             item: PartPatch,
             chevron: IconPatch,
+            edit_chevron: IconPatch,
         }
         set {}
         opt {
