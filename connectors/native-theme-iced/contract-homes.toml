@@ -650,10 +650,9 @@ moves = [
 
 [homes."colors.caret"]
 leaves = ["input.caret_color"]
-named = "UNREAD_COLOURS"
-entry = "input.caret_color"
-kind = "no receiver"
-why = "iced draws the caret in the value colour: a 1 px quad filled with `style.value` (`iced_widget-0.14.2/src/text_input.rs:520-533`, `text_editor.rs:1040-1046`), and neither `Style` has a caret field"
+moves = [
+  { row = "crate::widgets::TextField, TextArea (caret)" },
+]
 
 [homes."colors.disabled_text"]
 leaves = ["defaults.disabled_text_color"]
@@ -717,17 +716,15 @@ why = "the selected-item labels that rows read inherit it: `menu.hover_text_colo
 
 [homes."colors.selection.unfocused_background"]
 leaves = ["defaults.selection_inactive_background"]
-named = "UNREAD_COLOURS"
-entry = "defaults.selection_inactive_background"
-kind = "no receiver"
-why = "iced draws a text field's selection only while the field is focused (`iced_widget-0.14.2/src/text_input.rs:500-503`, `text_editor.rs:1021`), so an unfocused selection has no look to give"
+moves = [
+  { row = "crate::widgets::TextField, TextArea (background window's selection)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
+]
 
 [homes."colors.selection.unfocused_foreground"]
 leaves = ["defaults.selection_inactive_text_color"]
-named = "UNREAD_COLOURS"
-entry = "defaults.selection_inactive_text_color"
-kind = "no receiver"
-why = "iced draws a text field's selection only while the field is focused (`iced_widget-0.14.2/src/text_input.rs:500-503`, `text_editor.rs:1021`), so an unfocused selection has no look to give"
+moves = [
+  { row = "crate::widgets::TextField, TextArea (background window's selected text)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark"] },
+]
 
 [homes."colors.shadow"]
 leaves = ["defaults.shadow_color"]
@@ -762,10 +759,9 @@ moves = [
 
 [homes."colors.text_selection.foreground"]
 leaves = ["defaults.text_selection_color", "input.selection_text_color"]
-named = "UNREAD_COLOURS"
-entry = "defaults.text_selection_color"
-kind = "no receiver"
-why = "`text_input::Style.selection` and `text_editor::Style.selection` are the fill of a quad drawn behind the text (`iced_widget-0.14.2/src/text_input.rs:561-571`, `text_editor.rs:1049-1059`), and the text over it is drawn whole in `value` (`text_input.rs:615-627`, `text_editor.rs:1010-1015`): no colour for the selected run"
+moves = [
+  { row = "crate::widgets::TextField, TextArea (selected text)" },
+]
 
 [homes."colors.view.background"]
 leaves = ["defaults.surface_color"]
@@ -2364,6 +2360,18 @@ homes = ["tab.indicator(SELECTED).fill"]
 
 [rows."crate::warning_text_color"]
 homes = ["colors.warning.foreground"]
+
+[rows."crate::widgets::TextField, TextArea (background window's selected text)"]
+homes = ["colors.selection.unfocused_foreground"]
+
+[rows."crate::widgets::TextField, TextArea (background window's selection)"]
+homes = ["colors.selection.unfocused_background"]
+
+[rows."crate::widgets::TextField, TextArea (caret)"]
+homes = ["colors.caret"]
+
+[rows."crate::widgets::TextField, TextArea (selected text)"]
+homes = ["colors.text_selection.foreground"]
 
 [rows."extended.background.base.text"]
 homes = ["colors.window.foreground"]

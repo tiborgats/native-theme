@@ -316,10 +316,6 @@ struct LeafHome {
     why: &'static str,
 }
 
-const UNFOCUSED_SELECTION: &str = "iced draws a text field's selection only while the field is \
-     focused (`iced_widget-0.14.2/src/text_input.rs:500-503`, `text_editor.rs:1021`), so an \
-     unfocused selection has no look to give";
-
 const MENU_PRESSED: &str = "`iced_aw` paints its menus' `path` from one `Style` asked for `Active` \
      alone, with no pressed status (`iced_aw-0.14.1/src/widget/menu/menu_bar.rs:587`); iced's \
      drop-down menu `Style` has a selected look only \
@@ -352,15 +348,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              `:471-498`)",
     },
     LeafHome {
-        home: "colors.caret",
-        table: "UNREAD_COLOURS",
-        entry: "input.caret_color",
-        kind: "no receiver",
-        why: "iced draws the caret in the value colour: a 1 px quad filled with `style.value` \
-             (`iced_widget-0.14.2/src/text_input.rs:520-533`, `text_editor.rs:1040-1046`), and \
-             neither `Style` has a caret field",
-    },
-    LeafHome {
         home: "colors.selection.foreground",
         table: "UNREAD_COLOURS",
         entry: "defaults.selection_text_color",
@@ -368,20 +355,6 @@ const LEAF_HOMES: &[LeafHome] = &[
         why: "the selected-item labels that rows read inherit it: `menu.hover_text_color`, \
              `sidebar.selection_text_color` and `list.selection_text_color` \
              (`docs/inheritance-rules.toml:198`, `:227`, `:243`)",
-    },
-    LeafHome {
-        home: "colors.selection.unfocused_background",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.selection_inactive_background",
-        kind: "no receiver",
-        why: UNFOCUSED_SELECTION,
-    },
-    LeafHome {
-        home: "colors.selection.unfocused_foreground",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.selection_inactive_text_color",
-        kind: "no receiver",
-        why: UNFOCUSED_SELECTION,
     },
     LeafHome {
         home: "colors.shadow",
@@ -392,17 +365,6 @@ const LEAF_HOMES: &[LeafHome] = &[
              (`iced_core-0.14.0/src/shadow.rs:5-14`), which the role states the colour of alone; \
              the shadows drawn are the parts' own layers, each with its own colour \
              (`ShadowLayer::color`): the first outset one in `styles::*`, every one in `part_box`",
-    },
-    LeafHome {
-        home: "colors.text_selection.foreground",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.text_selection_color",
-        kind: "no receiver",
-        why: "`text_input::Style.selection` and `text_editor::Style.selection` are the fill of a \
-             quad drawn behind the text (`iced_widget-0.14.2/src/text_input.rs:561-571`, \
-             `text_editor.rs:1049-1059`), and the text over it is drawn whole in `value` \
-             (`text_input.rs:615-627`, `text_editor.rs:1010-1015`): no colour for the selected \
-             run",
     },
     LeafHome {
         home: "colors.window.foreground_muted",
@@ -1316,6 +1278,26 @@ impl Reading {
         x.accessor(
             "crate::radio (dot)",
             crate::radio_look(r).map(|look| look.dot.map(|(_, color)| color)),
+        );
+        // What the text field and the text area paint over iced's: the
+        // caret, the selected text, and the selection while the window is
+        // in the background.
+        let text = crate::widgets::text_look(r);
+        x.accessor(
+            "crate::widgets::TextField, TextArea (caret)",
+            text.as_ref().map(|look| look.caret),
+        );
+        x.accessor(
+            "crate::widgets::TextField, TextArea (selected text)",
+            text.as_ref().map(|look| look.selected),
+        );
+        x.accessor(
+            "crate::widgets::TextField, TextArea (background window's selection)",
+            text.as_ref().map(|look| look.unfocused_background),
+        );
+        x.accessor(
+            "crate::widgets::TextField, TextArea (background window's selected text)",
+            text.as_ref().map(|look| look.unfocused_foreground),
         );
         #[cfg(feature = "spinner")]
         {
