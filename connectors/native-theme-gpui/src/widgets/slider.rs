@@ -132,11 +132,11 @@ impl ThumbOutline {
     /// colour, with no hover or focus.
     ///
     /// A stroke stated per side whose sides draw one colour is a band of
-    /// that colour on the sides that draw a line ([`crate::control_line`]).
+    /// that colour on the sides that draw a line.
     ///
     /// # Errors
     ///
-    /// [`Unmapped`] where a stroke is stated per side in different colours
+    /// [`Unmapped`](crate::Unmapped) where a stroke is stated per side in different colours
     /// or in gradients alone, or its width is not finite.
     pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Option<Self>> {
         use native_theme::{PartStated, Stroke, WidgetState};
@@ -223,7 +223,7 @@ impl SliderLook {
     ///
     /// # Errors
     ///
-    /// [`Unmapped`] where the theme leaves one of them
+    /// [`Unmapped`](crate::Unmapped) where the theme leaves one of them
     /// unstated, states a fill gpui cannot draw, or gives a length that is
     /// not finite.
     pub fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Mapped<Self> {
