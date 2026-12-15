@@ -5,7 +5,9 @@ use crate::color::Color;
 use crate::query::StyleQuery;
 use crate::style::PartStyle;
 
-/// The stripes of an indeterminate progress bar's fill.
+/// The stripes of an indeterminate progress bar's fill, drawn in the part
+/// [`ProgressBarWidget::fill`] gives for a query with
+/// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -21,7 +23,7 @@ pub struct ProgressStripes {
 }
 
 impl ProgressStripes {
-    /// Stripes of this width and second colour.
+    /// Stripes of this width and second colour, the first ones the fill's.
     #[must_use]
     pub fn new(width: f32, color: Color) -> Self {
         Self { width, color }
@@ -38,8 +40,11 @@ pub struct ProgressBarWidget {
     /// The period of the indeterminate animation, in milliseconds; `None`
     /// where no source states it.
     pub indeterminate_period_ms: Option<u32>,
-    /// The stripes of the indeterminate bar's fill; `None` where no source
-    /// states them.
+    /// The stripes of the indeterminate bar's fill, drawn in the part
+    /// [`fill`](Self::fill) gives for a query with
+    /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE),
+    /// whose colour is the first stripes'; `None` where no source states
+    /// them.
     pub indeterminate_stripes: Option<ProgressStripes>,
     pub(crate) track: PartRules,
     pub(crate) fill: PartRules,
@@ -90,7 +95,9 @@ impl ProgressBarWidget {
         self.track.eval(&query.into())
     }
 
-    /// The filled portion's style for `query`.
+    /// The filled portion's style for `query`; the busy bar's, the whole
+    /// bar's indeterminate fill, is queried with
+    /// [`WidgetState::INDETERMINATE`](crate::query::WidgetState::INDETERMINATE).
     #[must_use]
     pub fn fill(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.fill.eval(&query.into())

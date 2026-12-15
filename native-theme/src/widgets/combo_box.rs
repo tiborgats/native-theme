@@ -31,6 +31,7 @@ pub struct ComboBoxWidget {
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
+    pub(crate) item: PartRules,
     pub(crate) chevron: IconRules,
 }
 
@@ -44,12 +45,15 @@ pub struct ComboBoxParts {
     pub label: TextStyle,
     /// The open list.
     pub list: PartStyle,
+    /// A row of the open list.
+    pub item: PartStyle,
     /// The chevron.
     pub chevron: IconStyle,
 }
 
 impl ComboBoxWidget {
-    /// A combo box of these rule sets and metrics; its list states nothing.
+    /// A combo box of these rule sets and metrics; its list and the list's
+    /// rows state nothing.
     pub(crate) fn new(
         origin: WidgetOrigin,
         field: PartRules,
@@ -67,6 +71,7 @@ impl ComboBoxWidget {
             field,
             label,
             list: unstated_part(),
+            item: unstated_part(),
             chevron,
         }
     }
@@ -110,6 +115,18 @@ impl ComboBoxWidget {
         self.list.eval(&query.into())
     }
 
+    /// A row of the open list's style for `query`, as a menu's item: its
+    /// fill, line and corners in each state, the pointer's row queried with
+    /// `HOVER`, the current row, which the keyboard moves, with `SELECTED`.
+    /// Its padding is [`row_padding`](Self::row_padding). Where it states
+    /// nothing, as where no source states it, a row looks as the list's own
+    /// row, [`ListWidget::row`](crate::ListWidget::row) and
+    /// [`ListWidget::highlight`](crate::ListWidget::highlight).
+    #[must_use]
+    pub fn item(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.item.eval(&query.into())
+    }
+
     /// The chevron's style for `query`.
     #[must_use]
     pub fn chevron(&self, query: impl Into<StyleQuery>) -> IconStyle {
@@ -124,6 +141,7 @@ impl ComboBoxWidget {
             field: self.field.eval(&query),
             label: self.label.eval(&query),
             list: self.list.eval(&query),
+            item: self.item.eval(&query),
             chevron: self.chevron.eval(&query),
         }
     }
@@ -135,6 +153,7 @@ impl ComboBoxWidget {
             ("combo_box.field", self.field.dead_rules()),
             ("combo_box.label", self.label.dead_rules()),
             ("combo_box.list", self.list.dead_rules()),
+            ("combo_box.item", self.item.dead_rules()),
             ("combo_box.chevron", self.chevron.dead_rules()),
         ]
     }

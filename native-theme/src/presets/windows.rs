@@ -1769,6 +1769,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         timings: UiTimings {
             tooltip_show_ms: Some(TOOLTIP_SHOW_MS),
             tooltip_hide_ms: None,
+            tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
             tooltip_reshow_delay_ms: None,
             tooltip_linger_ms: None,

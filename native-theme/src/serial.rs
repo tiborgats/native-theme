@@ -1276,7 +1276,7 @@ ruled_widget! {
     }
     ComboBoxWidget {
         origin, arrow_area_width, disabled_opacity, row_padding, max_rows;
-        field, label, list, chevron
+        field, label, list, item, chevron
     }
     SegmentedControlWidget {
         origin, separator_width, disabled_opacity, segment_gap;

@@ -233,6 +233,7 @@
   "timings": {
     "tooltip_show_ms": 800,
     "tooltip_hide_ms": null,
+    "tooltip_hide_per_char": null,
     "tooltip_reshow_ms": null,
     "tooltip_reshow_delay_ms": null,
     "tooltip_linger_ms": null,
@@ -281,6 +282,7 @@
   "window": {
     "origin": "native",
     "caption_layout": null,
+    "tiled": null,
     "frame": {
       "fill": "#010101",
       "stroke": {
@@ -2498,6 +2500,9 @@
       ]
     },
     "list": {
+      "base": {}
+    },
+    "item": {
       "base": {}
     },
     "chevron": {

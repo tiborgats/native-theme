@@ -1123,6 +1123,7 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
         timings: UiTimings {
             tooltip_show_ms: None,
             tooltip_hide_ms: None,
+            tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
             tooltip_reshow_delay_ms: None,
             tooltip_linger_ms: None,

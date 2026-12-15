@@ -19,16 +19,20 @@ use super::paint::{BlendMode, Paint};
 pub struct FocusIndicator {
     /// The indicator's shape.
     pub kind: FocusKind,
-    /// Its primary stroke.
+    /// Its primary stroke, which grows outward from the ring's inner edge
+    /// (see `offset`).
     pub stroke: Stroke,
     /// A second stroke inside the first (for example, WinUI's dual white/black
-    /// focus ring); [`Stroke::None`] when unused.
+    /// focus ring), which grows inward from the ring's inner edge;
+    /// [`Stroke::None`] when unused.
     pub inner_stroke: Stroke,
-    /// Distance from the part's edge in logical pixels: positive lies outside
-    /// the part, negative lies inside.
+    /// Where the ring's inner edge lies, as a distance from the part's edge in
+    /// logical pixels: positive lies outside the part, negative inside.
+    /// `stroke` grows outward from it, `inner_stroke` inward.
     pub offset: f32,
-    /// Explicit ring corners; `None` means concentric with the part's
-    /// corners.
+    /// The radii of the ring's inner edge, the line `offset` places; the
+    /// outer edge is concentric with it. `None` means concentric with the
+    /// part's corners.
     pub corners: Option<Corners>,
     /// When the indicator is shown; `None` when the theme states no rule and
     /// the toolkit's own focus trigger applies.
