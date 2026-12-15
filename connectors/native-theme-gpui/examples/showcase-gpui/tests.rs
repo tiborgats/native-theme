@@ -4836,7 +4836,8 @@ fn the_tab_rows_draw_what_tab_states(cx: &mut TestAppContext) {
 /// tab curves out at both feet. At each, about the centre 4 outside and 4
 /// above the foot, set the outline's width in, a flare is painted clipped
 /// to its 4px square: its fill in tab.tab(SELECTED).fill and its outline in
-/// tab.tab(SELECTED).stroke's colour, as `widgets::TabBar` draws them.
+/// tab.tab(SELECTED).stroke's colour, as `widgets::TabBar` draws them, each
+/// found by its bounds and drawn at the radius the engine paints.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppContext) {
@@ -4861,33 +4862,66 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
     ];
     let y = f32::from(tab.bottom()) - 4.0;
     let far = 4.0 * std::f32::consts::SQRT_2 + 1.0;
-    let missing = cx.update(|window, _| {
+    let (missing, misdrawn) = cx.update(|window, _| {
         let s = window.scale_factor();
         let quads = scene_quads(window);
         let mut missing = Vec::new();
+        let mut misdrawn = Vec::new();
         for x in feet {
             for (colour, radius) in [(look.active, far), (look.border, 4.0)] {
-                let painted = quads.iter().any(|q| {
-                    let centre = (
-                        q.bounds.origin.x.0 + q.bounds.size.width.0 / 2.0,
-                        q.bounds.origin.y.0 + q.bounds.size.height.0 / 2.0,
-                    );
-                    q.background.is_transparent()
-                        && q.border_color == colour
-                        && (q.corner_radii.top_left.0 - radius * s).abs() < 1e-3
-                        && (centre.0 - x * s).abs() <= 1.0
-                        && (centre.1 - y * s).abs() <= 1.0
-                        && q.content_mask.bounds.size.width.0 <= 4.0 * s + 2.0
-                        && q.content_mask.bounds.size.height.0 <= 4.0 * s + 2.0
-                });
-                if !painted {
+                let want = [
+                    (x - radius) * s,
+                    (y - radius) * s,
+                    (x + radius) * s,
+                    (y + radius) * s,
+                ];
+                let painted: Vec<&gpui::Quad> = quads
+                    .iter()
+                    .filter(|q| {
+                        let got = [
+                            q.bounds.origin.x.0,
+                            q.bounds.origin.y.0,
+                            q.bounds.origin.x.0 + q.bounds.size.width.0,
+                            q.bounds.origin.y.0 + q.bounds.size.height.0,
+                        ];
+                        q.background.is_transparent()
+                            && q.border_color == colour
+                            && got
+                                .iter()
+                                .zip(want)
+                                .all(|(got, want)| (got - want).abs() <= 1.0)
+                            && q.content_mask.bounds.size.width.0 <= 4.0 * s + 2.0
+                            && q.content_mask.bounds.size.height.0 <= 4.0 * s + 2.0
+                    })
+                    .collect();
+                if painted.is_empty() {
                     missing.push((x, colour, radius));
+                }
+                // The radius the engine paints: the theme's on official GPUI; on
+                // GPUI Fast the theme's clamped to half the side of the bounds it
+                // snaps to device pixels (gpui-fast 0.1.23 `src/window.rs:4127`,
+                // `snap_corner_radii`).
+                for q in painted {
+                    let side = q.bounds.size.width.0.min(q.bounds.size.height.0);
+                    let expected = if cfg!(feature = "gpui-fast") {
+                        (radius * s).min(side / 2.0)
+                    } else {
+                        radius * s
+                    };
+                    if (q.corner_radii.top_left.0 - expected).abs() >= 1e-3 {
+                        misdrawn.push((x, colour, expected, q.corner_radii.top_left.0));
+                    }
                 }
             }
         }
-        missing
+        (missing, misdrawn)
     });
     assert!(missing.is_empty(), "no flare quad at {missing:?}");
+    assert!(
+        misdrawn.is_empty(),
+        "a flare quad not at the radius the engine paints (x, colour, expected, painted): \
+         {misdrawn:?}"
+    );
 }
 
 /// Upstream's Underline TabBar pads neither itself nor its tabs
@@ -16805,8 +16839,9 @@ fn a_text_system_without_a_stack_family_is_not_asked() {
 }
 
 /// Each family of gpui's fallback stack, held alone, is the one a family the text system lacks
-/// is drawn in, named by the family its platform loads for it (`.ZedMono` is Lilex, `.ZedSans`
-/// IBM Plex Sans, `gpui::font_name_with_fallbacks`); of two held in a row, the first.
+/// is drawn in, named by the family its platform loads for it (on official GPUI `.ZedMono` is
+/// Lilex, `.ZedSans` IBM Plex Sans, `gpui::font_name_with_fallbacks`); of two held in a row, the
+/// first.
 #[test]
 fn each_family_of_the_stack_is_named_where_it_is_drawn() {
     use crate::inspector::GPUI_FALLBACK_STACK;
@@ -16838,17 +16873,28 @@ fn each_family_of_the_stack_is_named_where_it_is_drawn() {
     }
 }
 
-/// The showcase's copy of gpui's fallback stack (`inspector::GPUI_FALLBACK_STACK`) is each
-/// core's, at the lines its doc cites: gpui-pre 0.3.16 `src/text_system.rs:264-275`, gpui-fast
-/// 0.1.22 `:265-276`, read from the sources `cargo metadata` names. The field is private in
-/// both, so the source is the only place to read it whole. Each core is found by its name,
+/// The showcase's copies of gpui's fallback stack are each engine's, at the lines their docs
+/// cite: `inspector::OFFICIAL_GPUI_FALLBACK_STACK` official GPUI's, gpui 0.3.0
+/// `src/text_system.rs:264-275`, and `inspector::GPUI_FAST_FALLBACK_STACK` GPUI Fast's,
+/// gpui-fast 0.1.23 `:330-341`, read from the sources `cargo metadata` names; the copy the
+/// showcase draws with (`inspector::GPUI_FALLBACK_STACK`) is the one of the engine it is built
+/// on. The field is private in both, so the source is the only place to read it whole. Each
+/// core is found by its name,
 /// at whatever version the lockfile holds: the cited lines are read there, so a compatibility
 /// run on a newer release (`scripts/update_compatibility.sh run`) checks the copy against the
 /// source it builds, and fails, asking for the lines to be cited again, where that release
 /// moved them.
 #[test]
 fn the_fallback_stack_copy_is_gpuis() {
-    use crate::inspector::GPUI_FALLBACK_STACK;
+    use crate::inspector::{
+        GPUI_FALLBACK_STACK, GPUI_FAST_FALLBACK_STACK, OFFICIAL_GPUI_FALLBACK_STACK,
+    };
+    let built_on = if cfg!(feature = "gpui-fast") {
+        GPUI_FAST_FALLBACK_STACK
+    } else {
+        OFFICIAL_GPUI_FALLBACK_STACK
+    };
+    assert_eq!(GPUI_FALLBACK_STACK, built_on);
     let out = std::process::Command::new(env!("CARGO"))
         .args(["metadata", "--format-version", "1"])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
@@ -16863,9 +16909,9 @@ fn the_fallback_stack_copy_is_gpuis() {
     let packages = meta["packages"]
         .as_array()
         .expect("cargo metadata lists packages");
-    for (core, version, first, last) in [
-        ("gpui-pre", "0.3.16", 264, 275),
-        ("gpui-fast", "0.1.22", 265, 276),
+    for (core, version, first, last, copy) in [
+        ("gpui", "0.3.0", 264, 275, OFFICIAL_GPUI_FALLBACK_STACK),
+        ("gpui-fast", "0.1.23", 330, 341, GPUI_FAST_FALLBACK_STACK),
     ] {
         let held: Vec<(&str, &str)> = packages
             .iter()
@@ -16883,7 +16929,7 @@ fn the_fallback_stack_copy_is_gpuis() {
             let at = format!(
                 "{core} {held_version} src/text_system.rs:{first}-{last} (cited at {version}); \
                  where a release moved the lines, re-cite them in \
-                 inspector::GPUI_FALLBACK_STACK's doc and this test's table and doc"
+                 the copy's doc in inspector.rs and this test's table and doc"
             );
             let cited: Vec<String> = lines
                 .get(first - 1..last)
@@ -16895,7 +16941,7 @@ fn the_fallback_stack_copy_is_gpuis() {
                     Some(line[start..end].to_string())
                 })
                 .collect();
-            assert_eq!(cited, GPUI_FALLBACK_STACK, "{at}");
+            assert_eq!(cited, copy, "{at}");
             let opening = lines.get(first - 1).copied().unwrap_or_default();
             assert!(
                 opening.contains("fallback_font_stack: smallvec!["),

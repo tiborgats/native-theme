@@ -3320,7 +3320,7 @@ pub fn with_spelling(info: WidgetInfo, t: &Theme) -> WidgetInfo {
             "gpui-component/highlighter/registry.rs:361",
         ))
         .instance("underline colour", "red: the editor's error colour is the installed highlight scheme's status.error, which it does not state -- upstream's default scheme states only its error fills, and the connector replaces only the editor's two fills (native-theme-gpui/config.rs, highlight_style_of) -- so it falls back to red (gpui-component/highlighter/registry.rs, StatusColors::error), which the connector writes from the theme's danger colour (native-theme-gpui/colors.rs, assign_base_hues)")
-        .instance("underline", "wavy and 1px, literals (gpui-base/input/base/element.rs, diagnostic_highlight_style), under every misspelled word but one the caret ends while typing (gpui-base/input/base/spelling.rs, misspellings_shown)")
+        .instance("underline", "wavy and 1px, literals (gpui-base/input/base/element.rs, diagnostic_highlight_style): the stroke snapped to whole device pixels on both engines and the band three strokes tall, of the snapped stroke on official GPUI (gpui/window.rs, underline_bounds), of the 1px scaled but not snapped on GPUI Fast 0.1.23, so at a fractional scale its wave follows the scale there, not the rounded stroke; under every misspelled word but one the caret ends while typing (gpui-base/input/base/spelling.rs, misspellings_shown)")
         .instance("checker", "a fixed list of two words, teh and recieve, the showcase's own (demo::SampleSpellChecker); the context menu on one lists its guess and Learn Spelling (gpui-component/input/input.rs, spelling_context_menu)")
         .not_themeable("misspelling colour", "the model states no spelling colour")
 }

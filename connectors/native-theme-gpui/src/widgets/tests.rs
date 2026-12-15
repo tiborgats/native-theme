@@ -1701,9 +1701,30 @@ fn painted_in(cx: &mut VisualTestContext, flare: &tab_bar::FlareQuad) -> Vec<gpu
     })
 }
 
+/// The corner radius, in device pixels, the engine paints `flare` with as the
+/// quad `painted`: the flare's own on official GPUI; on GPUI Fast the
+/// flare's clamped to half the shorter side of the painted bounds, which it
+/// snaps to device pixels, as the flare's radius is half its own bounds' side
+/// (gpui-fast 0.1.23 `src/window.rs:4127`, `snap_corner_radii`).
+fn painted_radius(flare: &tab_bar::FlareQuad, painted: &gpui::Quad, s: f32) -> f32 {
+    let stated = f32::from(flare.radius) * s;
+    if cfg!(feature = "gpui-fast") {
+        let side = painted
+            .bounds
+            .size
+            .width
+            .0
+            .min(painted.bounds.size.height.0);
+        stated.min(side / 2.)
+    } else {
+        stated
+    }
+}
+
 /// Each of `flares` painted once, as `flare_quads` gives it: an annulus
 /// drawn as a transparent quad's border in its colour, about its centre,
-/// clipped to its square.
+/// clipped to its square, with the radius the engine paints it with
+/// ([`painted_radius`]).
 fn assert_flares_painted(cx: &mut VisualTestContext, flares: &[tab_bar::FlareQuad], when: &str) {
     assert_eq!(
         flares.len(),
@@ -1730,7 +1751,7 @@ fn assert_flares_painted(cx: &mut VisualTestContext, flares: &[tab_bar::FlareQua
             assert_eq!(q.border_color, flare.color, "{when}: {q:?}");
             assert_eq!(
                 q.corner_radii.top_left.0,
-                f32::from(flare.radius) * s,
+                painted_radius(flare, &q, s),
                 "{when}"
             );
             let e = q.border_widths;
@@ -1903,31 +1924,42 @@ fn a_tab_that_curves_out_keeps_its_labels_place(cx: &mut TestAppContext) {
     assert_eq!(curved, square, "the selected tab's height moved");
 }
 
-/// The quads the last frame painted in `flare`'s colour about its centre,
-/// with its radius, found without its mask, which gpui widens to whole
-/// device pixels at a fractional scale.
+/// The quads the last frame painted in `flare`'s colour with its bounds,
+/// each edge within the device pixel gpui may move it by, found without its
+/// mask, which gpui widens to whole device pixels at a fractional scale; each
+/// with the radius the engine paints it with ([`painted_radius`]).
 fn painted_about(cx: &mut VisualTestContext, flare: &tab_bar::FlareQuad) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let s = window.scale_factor();
         let b = flare.bounds.scale(s);
-        let want = (
-            b.origin.x.0 + b.size.width.0 / 2.,
-            b.origin.y.0 + b.size.height.0 / 2.,
-        );
-        scene_quads(window)
+        let edges = |b: Bounds<gpui::ScaledPixels>| {
+            [
+                b.origin.x.0,
+                b.origin.y.0,
+                b.origin.x.0 + b.size.width.0,
+                b.origin.y.0 + b.size.height.0,
+            ]
+        };
+        let want = edges(b);
+        let quads: Vec<gpui::Quad> = scene_quads(window)
             .into_iter()
             .filter(|q| {
-                let got = (
-                    q.bounds.origin.x.0 + q.bounds.size.width.0 / 2.,
-                    q.bounds.origin.y.0 + q.bounds.size.height.0 / 2.,
-                );
                 q.border_color == flare.color
                     && q.background.is_transparent()
-                    && (q.corner_radii.top_left.0 - f32::from(flare.radius) * s).abs() < 1e-3
-                    && (got.0 - want.0).abs() <= 1.
-                    && (got.1 - want.1).abs() <= 1.
+                    && edges(q.bounds)
+                        .iter()
+                        .zip(want)
+                        .all(|(got, want)| (got - want).abs() <= 1.)
             })
-            .collect()
+            .collect();
+        for q in &quads {
+            assert_eq!(
+                q.corner_radii.top_left.0,
+                painted_radius(flare, q, s),
+                "{flare:?} painted as {q:?}"
+            );
+        }
+        quads
     })
 }
 
@@ -1973,7 +2005,8 @@ fn border_sdf(q: &gpui::Quad, p: (f32, f32)) -> f32 {
 }
 
 /// At fractional scales, where gpui snaps each quad's bounds and border width
-/// to device pixels but not its corner radius, every device pixel of a
+/// to device pixels but not its corner radius (which GPUI Fast clamps to the
+/// snapped bounds, [`painted_radius`]), every device pixel of a
 /// flare's square outside the curve, from a pixel beyond the outline's outer
 /// edge at `r - w` on, is painted by the fill or the outline: no seam opens
 /// between them. Read from the painted quads through the shader's distance.

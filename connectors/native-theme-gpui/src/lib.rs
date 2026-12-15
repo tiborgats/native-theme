@@ -894,7 +894,11 @@ fn install_observer_once(cx: &mut App) {
 /// window's `Root` builds its content, this sets `Theme::focus_ring` for that window:
 /// on while its focus is one that followed a key press
 /// (`Window::last_input_was_keyboard` when the focus arrived, kept until it moves), off
-/// otherwise. On any other theme it writes nothing.
+/// otherwise. On GPUI Fast 0.1.23 a Ctrl or Cmd shortcut is no such key press: it leaves
+/// the window's input mode as it was, unless the key types a character (gpui-fast 0.1.23
+/// `src/fast/input_modality.rs:20-22`, `counts_as_keyboard`), so focus moved by one shows
+/// the band only where the input before it was the keyboard. On any other theme it writes
+/// nothing.
 ///
 /// `Theme::focus_ring` is one value for the application, so each window's `Root` sets it
 /// when it renders: a view drawn again without its `Root`, after another window's `Root`

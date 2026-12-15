@@ -286,15 +286,39 @@ pub(crate) fn font_rows(app: &Showcase, cx: &gpui::App) -> Vec<(&'static str, St
 }
 
 /// gpui's fallback stack, in its order: what `TextSystem::resolve_font` draws text in where
-/// its text system finds no face of the family asked for, the first family it finds a face of
-/// (gpui-pre 0.3.16 `src/text_system.rs:264-275`, gpui-fast 0.1.22 `src/text_system.rs:265-276`;
-/// private in both). `.ZedMono` and `.ZedSans` are aliases, which the platform text systems
-/// load as Lilex and IBM Plex Sans (`gpui::font_name_with_fallbacks`, gpui-pre `:1283-1288`,
-/// gpui-fast `:1275-1280`). Held against both cores' lines by
-/// `tests::the_fallback_stack_copy_is_gpuis`.
-pub(crate) const GPUI_FALLBACK_STACK: [&str; 10] = [
+/// its text system finds no face of the family asked for, the first family it finds a face of.
+/// The engine the showcase is built on picks its own list: [`OFFICIAL_GPUI_FALLBACK_STACK`]
+/// or, with the `gpui-fast` feature, [`GPUI_FAST_FALLBACK_STACK`].
+pub(crate) const GPUI_FALLBACK_STACK: [&str; 10] = if cfg!(feature = "gpui-fast") {
+    GPUI_FAST_FALLBACK_STACK
+} else {
+    OFFICIAL_GPUI_FALLBACK_STACK
+};
+
+/// Official GPUI's fallback stack (gpui 0.3.0 `src/text_system.rs:264-275`, private).
+/// `.ZedMono` and `.ZedSans` are aliases, which the platform text systems load as Lilex and
+/// IBM Plex Sans (`gpui::font_name_with_fallbacks`, gpui 0.3.0 `:1390-1395`). Held against
+/// the engine's lines by `tests::the_fallback_stack_copy_is_gpuis`.
+pub(crate) const OFFICIAL_GPUI_FALLBACK_STACK: [&str; 10] = [
     ".ZedMono",
     ".ZedSans",
+    "Helvetica",
+    "Segoe UI",
+    "Ubuntu",
+    "Adwaita Sans",
+    "Cantarell",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Arial",
+];
+
+/// GPUI Fast's fallback stack (gpui-fast 0.1.23 `src/text_system.rs:330-341`, private), which
+/// names Lilex and IBM Plex Sans themselves: its `gpui::font_name_with_fallbacks` maps
+/// `.SystemUIFont` alone (`:1453-1458`). Held against the engine's lines by
+/// `tests::the_fallback_stack_copy_is_gpuis`.
+pub(crate) const GPUI_FAST_FALLBACK_STACK: [&str; 10] = [
+    "Lilex",
+    "IBM Plex Sans",
     "Helvetica",
     "Segoe UI",
     "Ubuntu",

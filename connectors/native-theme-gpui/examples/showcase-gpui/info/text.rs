@@ -84,7 +84,7 @@ pub fn heading(t: &Theme, role: Option<HeadingRole>) -> WidgetInfo {
             match role.weight {
                 Some(_) => info.not_themeable(
                     "weight of a variable face",
-                    "on Linux gpui-pre-wgpu picks a face by style and weight and sets no variation axis (gpui-pre-wgpu/cosmic_text_system.rs:992-1037), so a weight a variable face covers only through its wght axis draws at the face's default: adwaita's 700 over Adwaita Sans draws regular",
+                    "on Linux official GPUI's renderer picks a face by style and weight and sets no variation axis (gpui-pre-wgpu/cosmic_text_system.rs:992-1037), so a weight a variable face covers only through its wght axis draws at the face's default: adwaita's 700 over Adwaita Sans draws regular; GPUI Fast 0.1.23 draws a variable face at the weight asked for, on Linux and Windows, and the connector sets no variation axis on either engine",
                 ),
                 None => info,
             }
