@@ -789,6 +789,16 @@ pub(crate) fn place(field: Rectangle, size: Size, window: Size) -> Rectangle {
     }
 }
 
+/// `bounds` moved by `translation`: a widget's bounds in the window,
+/// where `translation` is the overlay's.
+pub(crate) fn moved(bounds: Rectangle, translation: Vector) -> Rectangle {
+    Rectangle {
+        x: bounds.x + translation.x,
+        y: bounds.y + translation.y,
+        ..bounds
+    }
+}
+
 /// What the list does with a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ListKeys {
@@ -937,7 +947,7 @@ where
         let all = self.keys == ListKeys::All;
         match key {
             keyboard::Key::Named(Named::ArrowDown) => Some(match current {
-                Some(row) => (row + 1).min(last),
+                Some(row) => row.saturating_add(1).min(last),
                 None => 0,
             }),
             keyboard::Key::Named(Named::ArrowUp) => Some(match current {
@@ -951,15 +961,17 @@ where
                 let letter = text?.chars().next().filter(|c| !c.is_control())?;
                 let lower: String = letter.to_lowercase().collect();
                 let start = match current {
-                    Some(row) => row + 1,
+                    Some(row) => row.saturating_add(1),
                     None => 0,
                 };
                 let count = self.texts.len();
-                (0..count).map(|step| (start + step) % count).find(|&row| {
-                    self.texts
-                        .get(row)
-                        .is_some_and(|label| label.to_lowercase().starts_with(&lower))
-                })
+                (0..count)
+                    .filter_map(|step| start.saturating_add(step).checked_rem(count))
+                    .find(|&row| {
+                        self.texts
+                            .get(row)
+                            .is_some_and(|label| label.to_lowercase().starts_with(&lower))
+                    })
             }
             _ => None,
         }
@@ -1418,9 +1430,10 @@ where
             .iter()
             .map(String::as_str)
             .chain(std::iter::once(self.placeholder.as_str()));
-        state
-            .measured
-            .resize_with(self.texts.len() + 1, paragraph::Plain::default);
+        state.measured.resize_with(
+            self.texts.len().saturating_add(1),
+            paragraph::Plain::default,
+        );
         let mut widest: f32 = 0.0;
         for (plain, content) in state.measured.iter_mut().zip(contents) {
             let _ = plain.update(line_text(content, size, line, font));
@@ -1648,7 +1661,7 @@ where
         let list = ListOverlay::new(
             &mut state.list,
             &self.look,
-            layout.bounds() + translation,
+            moved(layout.bounds(), translation),
             self.options,
             &self.texts,
             &*self.on_select,

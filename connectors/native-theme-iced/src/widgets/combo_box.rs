@@ -14,7 +14,7 @@ use iced_widget::text_input;
 use native_theme::{ResolvedTheme, TextStated, WidgetState};
 
 use super::drop_down::{
-    DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look,
+    DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look, moved,
 };
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
@@ -503,7 +503,7 @@ where
         let list = ListOverlay::new(
             &mut state.list,
             &self.look,
-            layout.bounds() + translation,
+            moved(layout.bounds(), translation),
             self.options,
             &self.texts,
             &*self.on_select,

@@ -247,12 +247,12 @@ pub(crate) fn shortened<P: text::Paragraph>(
     // empty start, the first boundary, is taken where none fits.
     let (mut low, mut high) = (0_usize, cuts.len().saturating_sub(1));
     while low < high {
-        let middle = low + (high - low).div_ceil(2);
+        let middle = low.saturating_add(high.saturating_sub(low).div_ceil(2));
         let fits = cuts.get(middle).is_some_and(|&cut| width(cut) <= room);
         if fits {
             low = middle;
         } else {
-            high = middle - 1;
+            high = middle.saturating_sub(1);
         }
     }
     let kept = match cuts.get(low) {

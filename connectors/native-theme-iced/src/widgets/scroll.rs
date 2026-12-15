@@ -464,9 +464,9 @@ fn wheel_offset(delta: mouse::ScrollDelta, shift: bool) -> AbsoluteOffset {
                 (x, y)
             };
             let (x, y) = if shift { (y, x) } else { (x, y) };
-            Vector::new(x, y) * -ICED_WHEEL_LINE
+            Vector::new(x * -ICED_WHEEL_LINE, y * -ICED_WHEEL_LINE)
         }
-        mouse::ScrollDelta::Pixels { x, y } => -Vector::new(x, y),
+        mouse::ScrollDelta::Pixels { x, y } => Vector::new(-x, -y),
     };
     AbsoluteOffset {
         x: movement.x,
