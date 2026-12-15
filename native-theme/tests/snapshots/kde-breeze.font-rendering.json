@@ -809,6 +809,7 @@
     "disabled_opacity": 1.0,
     "step_column": [
       2.0,
+      20.0,
       20.0
     ],
     "field": {
@@ -1187,6 +1188,24 @@
         },
         {
           "states": [
+            "pressed",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#b2d4e6"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "indeterminate"
+          ],
+          "indicator": {
+            "fill": "#b2d4e6"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "indicator": {
@@ -1406,6 +1425,15 @@
         },
         {
           "states": [
+            "pressed",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#b2d4e6"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "indicator": {
@@ -1426,6 +1454,44 @@
             "stroke": {
               "width": 1.0,
               "color": "#e3e5e7"
+            }
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#fcfcfc"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#e5e5e5"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "indicator": {
+            "stroke": {
+              "width": 1.0,
+              "color": "#3daee9"
             }
           }
         }

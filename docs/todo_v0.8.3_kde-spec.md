@@ -205,7 +205,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ListWidget::icon_room` | `Option<f32>`: what a leading icon adds to its row: the content is the larger of the text's line and the icon, plus this | 2 (K154: "Prevent icons from overlapping"; computed, not measured): rows of 26 with a 16 px icon, 24 without | unstated: the larger of the two alone |
 | `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | unstated: K47's colour, the header's button mix, was read and not measured | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
 | `InputWidget::step_arrow` | an icon part with its query: a number field's step button's arrow, `HOVER` and `PRESSED` with the pointer on that button, `DISABLED` in a disabled field or at the bound the button steps towards | Text mixed 15 % towards Base, #444749 / #d9dada; DecorationHover with the pointer on that button and pressed; the Disabled group's mix, #b5b6b7 / #555658, at the bound and disabled, under the pointer too; size 10, pen 1 (K46, measured; `renderSpinBoxArrow`) | unstated: the field's text colour |
-| `InputWidget::step_column` | `Option<[f32; 2]>`: the step buttons in one column at the field's trailing end, increment above decrement, each half its height: the column's distance from the field's trailing edge and its width, the arrows centred | `[2, 20]` (K161, measured: `SC_SpinBoxUp` and `SC_SpinBoxDown` 20 x 10 each) | unstated: the toolkit's own layout |
+| `InputWidget::step_column` | `Option<[f32; 3]>`: the step buttons in one column at the field's trailing end, centred vertically, increment above decrement, each button half the column's height: the column's distance from the field's trailing edge, its width and its height, the arrows centred | `[2, 20, 20]` (K161, measured in a field 32 high: `SC_SpinBoxUp` and `SC_SpinBoxDown` 20 x 10 each, the column y 6 to 26) | unstated: the toolkit's own layout |
 | `SliderWidget::tick_length_above_only` | `Option<f32>`: the marks' length above (left of) the groove where the other side has none; the slider is as large as with the marks below | 8 (K130, measured: the widget's edge cuts the ninth row) | unstated: `tick_length` |
 | `SpinnerWidget::icon_sizes` | `Option<Arc<[f32]>>`, ascending, with `SpinnerWidget::icon_size(size)`: the largest not above `size` where `size` is from the first to below the last, else `size` | `[16, 22, 32, 48, 64]` (K69: `Kirigami.Icon` rounds down, units.cpp `roundedIconSize`): the room of 36 draws the icon at 32 | unstated: the spinner's size |
 | `DialogWidget::header_padding`, `footer_padding` | `Option<Edges>` | 8 (K136) | where both are stated, `panel.padding` is the content's alone: 8, Kirigami's for a dialog with a text, and above a footer its lower side is not applied (K136: "0 below where there are buttons"). Where either is unstated, one `panel.padding` goes round the whole dialog, as today |
@@ -314,7 +314,8 @@ function gets its source (C7, checks 2 and 3).
 | KDE R1, R3 to R9, D11, D30, D39, B2, B3, B9, B16 | their rows |
 | the segmented control, K21 to K24 and K32 | the Window set |
 | arrows K43, K44; stripes K56; the sidebar's line S2; the card's second shadow K14 | their rows' formulas |
-| the pressed check box and radio button, which no row names | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp) |
+| the pressed check box and radio button | `Button.darker(110)`, `radioCheckSunkenDarkeningFactor` (breezehelper.cpp), unchecked as checked; checked or partial, the Highlight at Blend_Value 0.3 laid on it as on the checked fill (kde-more.md K165, measured) |
+| the check box's and radio button's frame | at rest and focused without the pointer, `separatorColor` unchecked and the Highlight checked or partial; hovered or pressed, in any check state, the View set's DecorationFocus (Breeze's `focusColor`), never DecorationHover; the focus alone changes nothing (kde-more.md K166, measured) |
 
 Each is computed by the same function the preset uses for Breeze's own colours. The reader has to read more
 for it: `[Colors:Button] DecorationHover` (D39), `[Colors:Header][Inactive]` (R1, B17), `[Colors:Window]
@@ -338,7 +339,8 @@ pass through the effects as every other colour of the window does, and no deriva
 states: its `border`, which states the five lines Breeze would mix from the window's colours (the window's, the tab's,
 the tooltip's and both title bars' frames), is one colour taken through the effects as a decoration of the Window set,
 against the palette's window colour, not those mixes made again from the dimmed colours (decided 2026-12-15, review of
-N9). The arithmetic is the one the disabled
+N9). The legacy title bar (`[WM]`'s colours, which KWin takes through no effect) is the exception: there both title
+bars' frames keep their value as laid, palette or not (review of N11). The arithmetic is the one the disabled
 effects use already; no code is taken from KColorScheme (its licence).
 
 ### 3.3 Other reader and detection errors
@@ -379,7 +381,7 @@ By their rows: backlog 1005, 1090, 1100, 1145, 1166, 1180, 1671, 1911, 1922, 529
 everywhere (5915): the reader's, so `detect::system_is_dark` calls the same function. On KDE its answer is final,
 light where `kdeglobals` holds no window colour; on another desktop `kdeglobals` is asked after gsettings and answers
 only where it holds the key. Backlog 5727 holds three unlike things. (a) Item views: a table's cells and a row's
-icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30, K152;
+icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30 that hold the 1 px grid line, a cell of 29 and the line, as the row's doc says, K152;
 `ListWidget::icon_inset` 6 and `icon_text_gap` 7, the default framed view's, K153, K154, measured; the icon's size 16
 and the 2 px it adds to its row, `icon_size` and `icon_room`, K153, K154); an unframed view's first row one pixel more
 (K150) and the text inset that gives way for a long text (K151) are not taken, as K132's pixel and K126's fade are not. (b) An explicit accent: Breeze's own scheme files have no

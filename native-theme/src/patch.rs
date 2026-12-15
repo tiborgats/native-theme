@@ -1078,7 +1078,7 @@ widget_patch! {
             step_arrow: IconPatch,
         }
         set {}
-        opt { disabled_opacity: f32 => unit, step_column: [f32; 2] => sizes }
+        opt { disabled_opacity: f32 => unit, step_column: [f32; 3] => sizes }
     }
 }
 
@@ -2955,8 +2955,8 @@ pub(crate) mod check {
             .try_for_each(|(index, number)| check(&format!("{path}[{index}]"), number))
     }
 
-    /// A pair of sizes.
-    pub(super) fn sizes(path: &str, value: &[f32; 2]) -> Result<(), Error> {
+    /// A fixed number of sizes.
+    pub(super) fn sizes<const N: usize>(path: &str, value: &[f32; N]) -> Result<(), Error> {
         each(path, value, size)
     }
 
@@ -2969,11 +2969,12 @@ pub(crate) mod check {
     pub(super) fn ascending_sizes(path: &str, value: &Arc<[f32]>) -> Result<(), Error> {
         each(path, value, size)?;
         match value
-            .windows(2)
-            .position(|pair| pair.first() >= pair.get(1))
+            .iter()
+            .zip(value.iter().enumerate().skip(1))
+            .find(|(before, (_, size))| before >= size)
         {
-            Some(index) => Err(invalid(
-                &format!("{path}[{}]", index + 1),
+            Some((_, (index, _))) => Err(invalid(
+                &format!("{path}[{index}]"),
                 "not larger than the size before it",
             )),
             None => Ok(()),

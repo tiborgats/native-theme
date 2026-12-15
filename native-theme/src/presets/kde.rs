@@ -336,6 +336,7 @@ struct SchemeColors {
     button_disabled_foreground: Color,
     checkbox_checked: Color,
     checkbox_pressed: Color,
+    checkbox_checked_pressed: Color,
     checkbox_disabled_checked: Color,
     checkbox_frame: Color,
     view_foreground: Color,
@@ -715,12 +716,19 @@ const LIGHT: SchemeColors = SchemeColors {
     // the project's clean-room `qt_lighter` port's darker branch; Breeze's default Button, which a
     // system colour scheme does not replace here
     checkbox_pressed: srgb8(0xe5e5_e5ff),
+    // the pressed checked or partial box and the pressed checked radio: kde-more.md K165
+    // (measured #b2d4e6): renderCheckBoxBackground's and renderRadioButtonBackground's Button
+    // #fcfcfc `darker(110)` under Selection #3daee9 at Blend_Value 0.3, through Qt's 8-bit
+    // premultiplied raster (breezehelper.cpp `renderCheckBoxBackground`,
+    // `renderRadioButtonBackground` at breeze v6.8.4)
+    checkbox_checked_pressed: srgb8(0xb2d4_e6ff),
     // the disabled checked or partial box and the disabled checked radio: platform-facts.md
     // (§2.5) `disabled_background`, checked or partial: Disabled [Colors:Button] BackgroundNormal
     // #f0f0f0 under the Disabled Highlight #e3e5e7 at highlightBackgroundAlpha, Blend_Value 0.3
     // held as 77/255 (breezehelper.cpp:862, :865-869, :1012-1019, :40 at breeze f0b1d75;
     // breezemetrics.h:176); the Disabled Selection set reads [Colors:Window]
-    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`
+    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`,
+    // through Qt's 8-bit premultiplied raster: kde-more.md K37 measured #eceded
     checkbox_disabled_checked: srgb8(0xeced_edff),
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): separatorColor(),
     // mix(Window, WindowText, 0.2)
@@ -1305,13 +1313,20 @@ const DARK: SchemeColors = SchemeColors {
     // the project's clean-room `qt_lighter` port's darker branch; Breeze's default Button, which a
     // system colour scheme does not replace here
     checkbox_pressed: srgb8(0x2528_2cff),
+    // the pressed checked or partial box and the pressed checked radio: kde-more.md K165
+    // (measured #2c5065): renderCheckBoxBackground's and renderRadioButtonBackground's Button
+    // #292c30 `darker(110)` under Selection #3daee9 at Blend_Value 0.3, through Qt's 8-bit
+    // premultiplied raster (breezehelper.cpp `renderCheckBoxBackground`,
+    // `renderRadioButtonBackground` at breeze v6.8.4)
+    checkbox_checked_pressed: srgb8(0x2c50_65ff),
     // the disabled checked or partial box and the disabled checked radio: platform-facts.md
     // (§2.5) `disabled_background`, checked or partial: Disabled [Colors:Button] BackgroundNormal
     // #272a2e under the Disabled Highlight #1f2124 at highlightBackgroundAlpha, Blend_Value 0.3
     // held as 77/255 (breezehelper.cpp:862, :865-869, :1012-1019, :40 at breeze f0b1d75;
     // breezemetrics.h:176); the Disabled Selection set reads [Colors:Window]
-    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`
-    checkbox_disabled_checked: srgb8(0x2527_2bff),
+    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`,
+    // through Qt's 8-bit premultiplied raster: kde-more.md K37 measured #24272b
+    checkbox_disabled_checked: srgb8(0x2427_2bff),
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): separatorColor(),
     // mix(Window, WindowText, 0.2)
     // `menu.separator_color`: platform-facts.md (§2.6): separatorColor(), mix(Window #202326,
@@ -2993,8 +3008,8 @@ const SPIN_BOX_ARROW_SIZE: f32 = 10.0;
 // `input.step_column`: kde-more.md K161 (measured 2026-12-15): `SC_SpinBoxUp` and `SC_SpinBoxDown`
 // 20 x 10 each, one column of 20 whose right edge is 2 from the widget's, up above down, the
 // arrows centred in it (breezestyle.cpp `spinBoxSubControlRect`, `SpinBox_ArrowButtonWidth` 20 at
-// breeze v6.8.4)
-const SPIN_BOX_STEP_COLUMN: [f32; 2] = [2.0, 20.0];
+// breeze v6.8.4); in the field 32 high the column is 20 high, y 6 to 26, centred vertically
+const SPIN_BOX_STEP_COLUMN: [f32; 3] = [2.0, 20.0, 20.0];
 
 /// The width of a combo box's arrow column.
 // `combo_box.arrow_area_width`: kde.md U81: `MenuButton_IndicatorWidth` 20 (breezemetrics.h:84,
@@ -3992,7 +4007,8 @@ fn stated_surface(surface: SurfaceColors) -> Option<SurfaceColors> {
 /// palette's `border` (`palette_border`), which states the five lines a
 /// derivation would mix from the window's colours, passes through the
 /// effects as a decoration of the Window set and is not derived again (S
-/// §3.2).
+/// §3.2); where `title_bar_from_wm`, both title bars' frames keep their
+/// value as laid, palette or not.
 fn lay_inactive_effects_over(
     c: &mut SchemeColors,
     effects: &KdeStateEffects,
@@ -4079,6 +4095,10 @@ fn lay_inactive_effects_over(
         ] {
             *slot = border;
         }
+    }
+    if title_bar_from_wm {
+        c.title_bar_frame = raw.title_bar_frame;
+        c.title_bar_inactive_frame = raw.title_bar_inactive_frame;
     }
     if raw.change_selection_color {
         let tinted = kde_selection_inactive(
@@ -4298,10 +4318,12 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.button_bg, s.button_fg])
             .map(|[bg, fg]| mix(bg, fg, frame_contrast)),
     );
+    // kde-more.md K37: Breeze paints the Highlight at Blend_Value on the Button through Qt's 8-bit
+    // premultiplied raster, as `kcu_overlay` computes it.
     replace(
         &mut c.checkbox_checked,
         rule.given([s.button_bg, s.highlight])
-            .map(|[bg, hl]| over(translucent(hl, BLEND_VALUE), bg)),
+            .map(|[bg, hl]| overlay(bg, hl, BLEND_VALUE)),
     );
     replace(
         &mut c.checkbox_frame,
@@ -4531,6 +4553,13 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.button_bg])
             .map(|[bg]| darker(bg, CHECK_PRESSED_DARKER)),
     );
+    // kde-more.md K165: checked, partial or a checked radio, that fill under the Highlight at
+    // Blend_Value, as `checkbox_checked` lays it.
+    replace(
+        &mut c.checkbox_checked_pressed,
+        rule.given([s.button_bg, s.highlight])
+            .map(|[bg, hl]| overlay(darker(bg, CHECK_PRESSED_DARKER), hl, BLEND_VALUE)),
+    );
 }
 
 /// The colours of KColorScheme's Disabled group S §3.2 derives, from the
@@ -4626,15 +4655,17 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         disabled_highlight.map(eight_bit),
     );
     replace(&mut c.segment_disabled, disabled_highlight.map(eight_bit));
-    // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight.
+    // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight;
+    // kde-more.md K37 (measured #eceded / #24272b): both in Qt's 16 bits, painted through its 8-bit
+    // premultiplied raster.
     replace(
         &mut c.checkbox_disabled_checked,
         rule.given([s.window_bg, s.button_bg]).and_then(|[_, bg]| {
-            disabled_window.map(|window| {
-                over(
-                    translucent(eight_bit(window), BLEND_VALUE),
-                    disabled(bg, bg, background, &fx),
-                )
+            disabled_window.map(|[r, g, b, _]| {
+                eight_bit(kcu_overlay(
+                    disabled_q(bg, bg, background, &fx),
+                    [r, g, b, BLEND_VALUE],
+                ))
             })
         }),
     );
@@ -5745,8 +5776,9 @@ fn button(
         // (breezehelper.cpp:688-691, :710-712), as the toolbar's hovered button.
         .rules(
             [flat(WidgetState::HOVER), flat(WidgetState::FOCUS_VISIBLE)],
-            // `button.body` in a flat button: platform-facts.md (§2.3), kde.md D43: the frame pen
-            // in Highlight (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+            // `button.body` in a flat button: platform-facts.md (§2.13), `button_hover_border_color`:
+            // the frame pen in Highlight (breezehelper.cpp `Helper::renderButtonFrame` at breeze
+            // v6.8.4)
             [
                 fill(TOOLBAR_BUTTON_HOVER_BACKGROUND),
                 outline(layout, c.selection_background),
@@ -5768,16 +5800,17 @@ fn button(
         // (:710-712); as the toolbar's checked button.
         .rule(
             flat(WidgetState::CHECKED),
-            // `button.body` in a flat button: platform-facts.md (§2.3): checked, the plain button
-            // pen (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+            // `button.body` in a flat button: platform-facts.md (§2.13), `button_checked_background`
+            // and `button_checked_border_color`: checked, the plain button pen
+            // (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.toolbar_button_checked),
                 outline(layout, c.button_frame),
             ],
         )
-        // `button.body` in a flat button: platform-facts.md (§2.3), kde.md D43: checked under the
-        // pointer or the focus, the pen in Highlight (breezehelper.cpp `Helper::renderButtonFrame`
-        // at breeze v6.8.4)
+        // `button.body` in a flat button: platform-facts.md (§2.13), `button_hover_border_color`:
+        // checked under the pointer or the focus, the pen in Highlight (breezehelper.cpp
+        // `Helper::renderButtonFrame` at breeze v6.8.4)
         .rules(
             [
                 flat(WidgetState::CHECKED | WidgetState::HOVER),
@@ -5790,8 +5823,9 @@ fn button(
         // button pressed takes it, as Breeze tests `down` (:679-680) before `checked` (:681-684).
         .rule(
             flat(WidgetState::PRESSED),
-            // `button.body` in a flat button: platform-facts.md (§2.3), kde.md D43: pressed, the
-            // pen in Highlight (breezehelper.cpp `Helper::renderButtonFrame` at breeze v6.8.4)
+            // `button.body` in a flat button: platform-facts.md (§2.13), `button_hover_border_color`
+            // and `button_active_background`: pressed, the pen in Highlight (breezehelper.cpp
+            // `Helper::renderButtonFrame` at breeze v6.8.4)
             [
                 fill(c.toolbar_button_pressed),
                 outline(layout, c.selection_background),
@@ -5891,7 +5925,8 @@ fn button(
 /// pointer, checked or not, the frame in `[Colors:View]` DecorationFocus
 /// (`checkbox.hover_border_color`: platform-facts.md (§2.5), "focusColor(),
 /// `[Colors:View]` DecorationFocus"), and no fill of its own ("Breeze adds no
-/// fill under the pointer"); disabled, the disabled button's background, and
+/// fill under the pointer"); checked and pressed, that fill laid on Button
+/// `darker(110)` (kde-more.md K165); disabled, the disabled button's background, and
 /// checked as well, that background under the Disabled Highlight in a frame
 /// of it (platform-facts.md (§2.5) `disabled_background`: the palette's
 /// Disabled group, `palette.highlight()` for the frame of a checked box or
@@ -5907,9 +5942,10 @@ fn indicator(
     motion: Motion,
 ) -> RuleBuilder<PartStyle, PartProp> {
     RuleBuilder::with_exclusive(PartStyle::default(), DISABLED_HOVER)
-        // `checkbox.indicator` and `radio.indicator`: platform-facts.md (§2.5), kde.md U27: the
-        // Button set's face in a 1 px frame of Button mixed with ButtonText (breezehelper.cpp
-        // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4)
+        // `checkbox.indicator` and `radio.indicator`: platform-facts.md (§2.5),
+        // `unchecked_border_color`, kde.md U27: the Button set's face in a 1 px frame of
+        // `separatorColor`, Window mixed with WindowText (breezehelper.cpp `renderCheckBox`,
+        // `renderRadioButton` at breeze v6.8.4)
         .base([
             fill(c.button_background),
             outline(layout, c.checkbox_frame),
@@ -5936,6 +5972,14 @@ fn indicator(
         .rule(
             RuleSelector::on(WidgetState::HOVER),
             [outline(layout, c.accent)],
+        )
+        // kde-more.md K165: pressed, the checked look's fill on Button `darker(110)`
+        // (breezehelper.cpp `renderCheckBoxBackground`, `renderRadioButtonBackground` at breeze
+        // v6.8.4)
+        .rules(
+            on.iter()
+                .map(|&state| RuleSelector::on(WidgetState::PRESSED | state)),
+            [fill(c.checkbox_checked_pressed)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -6019,7 +6063,8 @@ fn checkbox(
     // Pressed: renderCheckBoxBackground fills `palette.button().darker(sunken ? 110 : 100)`
     // (breezehelper.cpp:862, :42; `sunken` is State_Sunken, breezestyle.cpp:4912), and the hover
     // pen stays over the frame while the pointer presses (breezehelper.cpp:894-907,
-    // breezestyle.cpp:4913). A checked box keeps its checked look; a disabled one its own. A
+    // breezestyle.cpp:4913). A checked box lays its Highlight on that darker fill ([`indicator`],
+    // kde-more.md K165); a disabled one keeps its own look. A
     // partial box, enabled or disabled, as a checked one: `CheckPartial` is not `CheckOff`, so the
     // highlight overlay and the highlight frame are drawn (breezehelper.cpp:853-854, :865-869;
     // `State_NoChange` gives `CheckPartial`, breezestyle.cpp:4917-4918; platform-facts.md (§2.5)
@@ -6044,7 +6089,8 @@ fn checkbox(
         [fill(c.checkbox_pressed)],
     )
     // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
-    // pointer presses (breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
+    // pointer presses, DecorationFocus in any check state (kde-more.md K166, measured;
+    // breezehelper.cpp `renderCheckBox` at breeze v6.8.4)
     .rule(
         RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
         [outline(layout, c.accent)],
@@ -6107,11 +6153,34 @@ fn radio(
         INDICATOR_FOCUS_OFFSET,
         CHECKBOX_INDICATOR_SIZE / 2.0 + INDICATOR_FOCUS_OFFSET,
     );
+    // `hover_background`: platform-facts.md (§2.5), no hover fill, the circle keeps
+    // palette.button(), stated for `HOVER` as on the check box. Pressed, unchecked as checked:
+    // renderRadioButtonBackground fills `palette.button().darker(sunken ? 110 : 100)`, a checked
+    // one laying its Highlight on that ([`indicator`]) (kde-more.md K166, measured;
+    // breezehelper.cpp `renderRadioButtonBackground` at breeze v6.8.4).
+    let indicator = indicator(c, layout, &[WidgetState::CHECKED], motion)
+        .base([focus])
+        .rule(
+            RuleSelector::on(WidgetState::HOVER)
+                .except(WidgetState::CHECKED | WidgetState::DISABLED),
+            [fill(c.button_background)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED)
+                .except(WidgetState::CHECKED | WidgetState::DISABLED),
+            [fill(c.checkbox_pressed)],
+        )
+        // `checkbox.hover_border_color`: platform-facts.md (§2.5): the hover pen stays while the
+        // pointer presses, DecorationFocus in any check state, never DecorationHover
+        // (kde-more.md K166, measured; breezehelper.cpp `renderRadioButton` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [outline(layout, c.accent)],
+        )
+        .build();
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, layout, &[WidgetState::CHECKED], motion)
-            .base([focus])
-            .build(),
+        indicator,
         dot,
         check_label(c, typography),
         CHECKBOX_LABEL_GAP,
@@ -7539,9 +7608,10 @@ fn toolbar(
             PartProp::Margin(Edges::all(TOOLBAR_BUTTON_MARGIN)),
             PartProp::Padding(Edges::all(TOOLBAR_BUTTON_PADDING)),
             // `toolbar.button` stroke: kde-more.md K149: at rest Breeze draws no line but keeps
-            // the box 34 in every state (measured 2026-12-15), so the line is there unseen: the
-            // hovered outline's colour at alpha 0, which draws nothing (breezehelper.cpp
-            // `Helper::renderButtonFrame` at breeze v6.8.4)
+            // the box 34 in every state (measured 2026-12-15) (breezehelper.cpp
+            // `Helper::renderButtonFrame` at breeze v6.8.4). The line here is the model's device
+            // for that constant box, not one Breeze draws: the hovered outline's colour at alpha
+            // 0, which draws nothing and holds the outline's width at rest.
             outline(layout, translucent(c.selection_background, 0.0)),
             fade(CONTROL_TRANSITION, motion),
         ])

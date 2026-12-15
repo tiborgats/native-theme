@@ -1071,6 +1071,23 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     assert_eq!(theme.list.icon_size, base.list.icon_size);
 }
 
+/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
+/// slider's marks above only and the spinner's icon sizes (S §2).
+#[test]
+fn spacing_scale_leaves_a_control_s_own_sizes() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    assert!(base.input.step_column.is_some());
+    assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.slider.tick_length_above_only.is_some());
+    assert_eq!(
+        theme.slider.tick_length_above_only,
+        base.slider.tick_length_above_only
+    );
+    assert!(base.spinner.icon_sizes.is_some());
+    assert_eq!(theme.spinner.icon_sizes, base.spinner.icon_sizes);
+}
+
 /// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's
 /// inset, but not the heading's least height, as it keeps every least size.
 #[test]

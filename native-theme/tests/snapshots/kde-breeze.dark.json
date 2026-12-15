@@ -809,6 +809,7 @@
     "disabled_opacity": 1.0,
     "step_column": [
       2.0,
+      20.0,
       20.0
     ],
     "field": {
@@ -1187,6 +1188,24 @@
         },
         {
           "states": [
+            "pressed",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#2c5065"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "indeterminate"
+          ],
+          "indicator": {
+            "fill": "#2c5065"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "indicator": {
@@ -1203,7 +1222,7 @@
             "checked"
           ],
           "indicator": {
-            "fill": "#25272b",
+            "fill": "#24272b",
             "stroke": {
               "width": 1.0,
               "color": "#1f2124"
@@ -1216,7 +1235,7 @@
             "indeterminate"
           ],
           "indicator": {
-            "fill": "#25272b",
+            "fill": "#24272b",
             "stroke": {
               "width": 1.0,
               "color": "#1f2124"
@@ -1406,6 +1425,15 @@
         },
         {
           "states": [
+            "pressed",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#2c5065"
+          }
+        },
+        {
+          "states": [
             "disabled"
           ],
           "indicator": {
@@ -1422,10 +1450,48 @@
             "checked"
           ],
           "indicator": {
-            "fill": "#25272b",
+            "fill": "#24272b",
             "stroke": {
               "width": 1.0,
               "color": "#1f2124"
+            }
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#292c30"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled",
+            "checked"
+          ],
+          "indicator": {
+            "fill": "#25282c"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "indicator": {
+            "stroke": {
+              "width": 1.0,
+              "color": "#3daee9"
             }
           }
         }

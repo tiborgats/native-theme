@@ -77,8 +77,9 @@ pub struct MenuWidget {
     /// content).
     pub arrow_column: Option<[f32; 2]>,
     /// The label's distance from the item's leading edge in a menu none of
-    /// whose items has an icon, in logical pixels; `None` where no source
-    /// states it (the item's leading padding).
+    /// whose items has an icon, in logical pixels; in a menu with check
+    /// indicators, [`check_column`](Self::check_column)'s room is added to
+    /// it. `None` where no source states it (the item's leading padding).
     pub label_inset: Option<f32>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,

@@ -583,7 +583,11 @@ impl ListWidget {
         self.container.eval(&query.into())
     }
 
-    /// A row's style for `query`.
+    /// A row's style for `query`. In a table
+    /// ([`ListVariant::Table`](crate::query::ListVariant::Table)) the
+    /// row's height holds its grid line where the grid is shown
+    /// ([`grid_shown`](Self::grid_shown)): the cell is the height less the
+    /// line's width.
     #[must_use]
     pub fn row(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.row.eval(&query.into())
@@ -623,7 +627,8 @@ impl ListWidget {
     /// The style for `query` of the arrow on a sorted column's header, which
     /// [`ListWidget::ascending_arrow_up`] turns; `HOVER` and `PRESSED` with
     /// the pointer on that header. Where it states no colour, the arrow
-    /// takes the header's text colour.
+    /// takes the header's text colour; where it states no size or stroke,
+    /// [`ComboBoxWidget::chevron`]'s.
     #[must_use]
     pub fn sort_arrow(&self, query: impl Into<ListQuery>) -> IconStyle {
         self.sort_arrow.eval(&query.into())
