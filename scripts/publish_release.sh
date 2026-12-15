@@ -195,8 +195,10 @@ if [ -z "$remote_tag_commit" ] && [ "$(git rev-parse HEAD)" = "$commit" ]; then
     }
     printf '%s\n' "$known_errors" | grep -E '^(note|known errors)' || true
     ok "no known error of $version open"
+elif [ -n "$remote_tag_commit" ]; then
+    skip "known errors: origin has $tag already (resumed run); publish.yml's gate checked them on the tag"
 else
-    skip "known errors: the tag exists or HEAD is not the release commit (resumed run); publish.yml's gate checked them"
+    skip "known errors: HEAD is not the release commit (resumed run); publish.yml's gate checks them when $tag is pushed"
 fi
 
 ci_ok=$(gh api "repos/$repo/actions/runs?head_sha=$commit&per_page=100" \
