@@ -1076,8 +1076,9 @@ fn a_hovered_row_without_the_focus_follows_the_system_s_inactive_selection() -> 
 /// `docs/issues/0004_kde-leftovers-rationale.md` (E5, L4): "Breeze rounds a
 /// list's highlight 4.5 and draws a table's square", 4.5 being the pen's
 /// centre line, so 5 as the outline's radius (kde.md B11), so a highlight at rest,
-/// an alternate row's too, states no corners; the highlight's margins as
-/// before (`list.border.padding`, platform-facts.md (§2.15)), and a table's
+/// an alternate row's too, states no corners; the highlight's margins a
+/// framed view's, 1 on every side, counted from the viewport (kde-more.md
+/// K150; kde.md D42), and a table's
 /// none, its highlight covering the whole cell (spec §5, "The list's `row`
 /// and `highlight`": Breeze's `QTableView`). The row itself
 /// keeps the stripe and states neither margins nor corners nor the hover and
@@ -1094,7 +1095,7 @@ fn a_row_s_highlight_is_rounded_5_and_a_table_row_is_square() {
                 !rest.stated.contains(PartStated::CORNERS),
                 "{scheme:?} {alternate}"
             );
-            assert_eq!(rest.margin, Edges::symmetric(1.0, 2.0), "{scheme:?}");
+            assert_eq!(rest.margin, Edges::all(1.0), "{scheme:?}");
         }
         for state in [
             WidgetState::HOVER,
@@ -1110,11 +1111,7 @@ fn a_row_s_highlight_is_rounded_5_and_a_table_row_is_square() {
                     Corners::uniform(5.0),
                     "{scheme:?} {state:?}"
                 );
-                assert_eq!(
-                    highlight.margin,
-                    Edges::symmetric(1.0, 2.0),
-                    "{scheme:?} {state:?}"
-                );
+                assert_eq!(highlight.margin, Edges::all(1.0), "{scheme:?} {state:?}");
                 let row = theme.list.row(query);
                 let rest = theme
                     .list
@@ -1879,10 +1876,13 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
 }
 
 /// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
-/// f0b1d75), and the progress bar groove's outline is centred on its fill
-/// (breezehelper.cpp:1215).
+/// f0b1d75), and the outline of every slider and progress bar groove, and of
+/// the value part in it, lies inside the groove: `renderSliderGroove` and
+/// `renderProgressBarGroove` stroke a 1 px pen on the rectangle inset by 0.5
+/// (breezehelper.cpp at breeze v6.8.4; kde-more.md K130: the groove at rows 7
+/// to 12, nothing outside them).
 #[test]
-fn the_handle_is_a_pill_and_the_progress_groove_s_outline_is_centred() {
+fn the_handle_is_a_pill_and_the_groove_s_outlines_lie_inside() {
     for theme in both_schemes() {
         for state in [
             WidgetState::NONE,
@@ -1897,27 +1897,47 @@ fn the_handle_is_a_pill_and_the_progress_groove_s_outline_is_centred() {
                 "{state:?}"
             );
         }
-        let track = theme.progress_bar.track(WidgetState::NONE);
-        assert!(
-            matches!(
-                track.stroke,
-                Stroke::Uniform {
-                    align: StrokeAlign::Center,
-                    ..
-                }
+        for (name, stroke) in [
+            (
+                "progress_bar.track",
+                theme.progress_bar.track(WidgetState::NONE).stroke,
             ),
-            "{:?}",
-            track.stroke
-        );
+            (
+                "progress_bar.fill",
+                theme.progress_bar.fill(WidgetState::NONE).stroke,
+            ),
+            ("slider.track", theme.slider.track(WidgetState::NONE).stroke),
+            (
+                "slider.track disabled",
+                theme.slider.track(WidgetState::DISABLED).stroke,
+            ),
+            (
+                "slider.active_track",
+                theme.slider.active_track(WidgetState::NONE).stroke,
+            ),
+        ] {
+            assert!(
+                matches!(
+                    stroke,
+                    Stroke::Uniform {
+                        width: 1.0,
+                        align: StrokeAlign::Inside,
+                        ..
+                    }
+                ),
+                "{name}: {stroke:?}"
+            );
+        }
     }
 }
 
 /// `L4`, a row's padding: a text-only row's content inset from the row's
-/// rectangle, 7 left and right (the highlight's margin 2, Breeze's
-/// `ItemView_ItemPaddingWidth` 2 and Qt's text margin 3) and 3 above and
-/// below (the margin 1 and `ItemView_ItemPaddingHeight` 2)
-/// (breezehelper.cpp:1759-1799, breezemetrics.h:157-165, breezestyle.cpp:1060-1084
-/// at breeze f0b1d75; qcommonstyle.cpp:1002-1007 at qtbase v6.11.0).
+/// rectangle in the viewport, 6 left and right (a framed view's highlight
+/// margin 1, Breeze's `ItemView_ItemPaddingWidth` 2 and Qt's text margin 3)
+/// and 3 above and below (the margin 1 and `ItemView_ItemPaddingHeight` 2)
+/// (kde-more.md K150; kde.md D42; breezehelper.cpp:1759-1799,
+/// breezemetrics.h:157-165, breezestyle.cpp:1060-1084 at breeze f0b1d75;
+/// qcommonstyle.cpp:1002-1007 at qtbase v6.11.0).
 #[test]
 fn a_row_s_content_is_inset_by_the_margin_breeze_s_padding_and_qt_s_text_margin() {
     for theme in both_schemes() {
@@ -1925,7 +1945,7 @@ fn a_row_s_content_is_inset_by_the_margin_breeze_s_padding_and_qt_s_text_margin(
             let row = theme
                 .list
                 .row(ListQuery::new(WidgetState::NONE).alternate(alternate));
-            assert_eq!(row.padding, Edges::symmetric(3.0, 7.0), "{alternate}");
+            assert_eq!(row.padding, Edges::symmetric(3.0, 6.0), "{alternate}");
             assert!(row.stated.contains(
                 PartStated::PADDING_TOP
                     | PartStated::PADDING_RIGHT
@@ -3742,17 +3762,15 @@ fn a_menu_s_section_arrow_column_and_label_inset_are_breeze_s() {
 
 /// kde-more.md K152 to K154: in the default framed view a row's icon stands 1 before a text-only
 /// row's text and 7 before its own text, is the small icon size 16 and makes its row 2 higher; a
-/// table's cell has the padding (2, 6) and rows of 30; a list's rows keep theirs. The sort arrow's
-/// own look is unstated (K47 not measured).
+/// table's cell has the padding (2, 6) and rows of 30; a list's rows keep theirs.
 #[test]
 fn a_list_row_s_icon_and_a_table_s_cells_are_breeze_s() {
     for theme in both_schemes() {
         let list = &theme.list;
-        assert_eq!(list.icon_inset, Some(6.0));
+        assert_eq!(list.icon_inset, Some(5.0));
         assert_eq!(list.icon_text_gap, Some(7.0));
         assert_eq!(list.icon_size, Some(16.0));
         assert_eq!(list.icon_room, Some(2.0));
-        assert!(list.sort_arrow(ListQuery::default()).stated.is_empty());
         let plain = list.row(ListQuery::default());
         assert_eq!(list.icon_inset.map(|i| i + 1.0), Some(plain.padding.left));
         let table = list.row(ListQuery::from(ListVariant::Table));
@@ -3760,6 +3778,201 @@ fn a_list_row_s_icon_and_a_table_s_cells_are_breeze_s() {
         assert_eq!(table.min_size, [None, Some(30.0)]);
         assert_ne!(plain.padding, table.padding);
         assert_ne!(plain.min_size, table.min_size);
+    }
+}
+
+/// kde.md D42, kde-more.md K150, K152, K153, K162 (measured 2026-12-15, a framed `QListView` 200
+/// wide and a framed `QTableView`): the line is the view's pixel 0 and pixel 1 is blank, so rows
+/// count from the viewport at 2. A list's row 1 is x 2 to 197, y 26 to 49, its highlight x 3 to
+/// 196, y 27 to 48, row 0's y 3 to 24; its text 6 inside the viewport, 7 from the line; a row's icon
+/// 5 inside it. A table's highlight is the whole cell, its text 6 from the cell's side. The line's
+/// height is Qt's whole-pixel 18 (K150), not the model's line height.
+#[test]
+fn a_framed_list_s_rows_stand_where_breeze_draws_them() {
+    const VIEW_WIDTH: f32 = 200.0;
+    for theme in both_schemes() {
+        let list = &theme.list;
+        let container = list.container(ListQuery::default());
+        let line = line8(&container.stroke).map_or(f32::NAN, |(width, _)| width);
+        assert_eq!(container.padding, Edges::all(1.0));
+        let left = line + container.padding.left;
+        let right = VIEW_WIDTH - 1.0 - line - container.padding.right;
+        let top = line + container.padding.top;
+        assert_eq!((left, right, top), (2.0, 197.0, 2.0));
+        let row = list.row(ListQuery::default());
+        // K150: Qt's line of 18 at the default font and the padding, rows of 24 in a framed view.
+        const QT_LINE: f32 = 18.0;
+        let height = QT_LINE + row.padding.top + row.padding.bottom;
+        assert_eq!(height, 24.0);
+        let row_1 = top + height;
+        assert_eq!((row_1, row_1 + height - 1.0), (26.0, 49.0));
+        let margin = list.highlight(ListQuery::new(WidgetState::SELECTED)).margin;
+        assert_eq!(
+            (
+                left + margin.left,
+                right - margin.right,
+                row_1 + margin.top,
+                row_1 + height - 1.0 - margin.bottom
+            ),
+            (3.0, 196.0, 27.0, 48.0)
+        );
+        assert_eq!(
+            (top + margin.top, top + height - 1.0 - margin.bottom),
+            (3.0, 24.0)
+        );
+        assert_eq!(row.padding.left, 6.0);
+        assert_eq!(left + row.padding.left - line, 7.0);
+        assert_eq!(list.icon_inset, Some(5.0));
+        let table = ListQuery::new(WidgetState::SELECTED).variant(crate::query::ListKind {
+            variant: ListVariant::Table,
+            alternate: false,
+        });
+        assert_eq!(list.highlight(table).margin, Edges::ZERO);
+        assert_eq!(list.row(table).padding.left, 6.0);
+    }
+}
+
+/// kde-more.md K162 (measured 2026-12-15): a focused view draws no ring; its frame's line turns
+/// DecorationFocus, #3daee9, in 100 ms as a text field's line does (K50), the line's colour at rest
+/// the frame's; a side bar is such a view (kde.md U21) and draws no ring either. Hovered without
+/// the focus the line turns #3daee9 too (`kde-measure/design-run-2/` m2), DecorationHover as a
+/// text field's, the focus's colour winning (breezehelper.cpp `frameOutlineColor`).
+#[test]
+fn a_focused_list_s_line_turns_decoration_focus_and_no_ring_is_drawn() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::FOCUSED,
+            WidgetState::FOCUS_VISIBLE,
+        ] {
+            let container = theme.list.container(ListQuery::new(state));
+            assert_eq!(container.focus, None, "{state:?}");
+            assert!(container.stated.contains(PartStated::FOCUS), "{state:?}");
+            let sidebar = theme.sidebar.container(state);
+            assert_eq!(sidebar.focus, None, "{state:?}");
+            assert!(sidebar.stated.contains(PartStated::FOCUS), "{state:?}");
+        }
+        let rest = theme.list.container(ListQuery::default());
+        assert_eq!(line8(&rest.stroke), Some((1.0, c.window_border.to_srgb8())));
+        let focused = theme.list.container(ListQuery::new(WidgetState::FOCUSED));
+        assert_eq!(
+            line8(&focused.stroke),
+            Some((1.0, srgb8(0x3dae_e9ff).to_srgb8()))
+        );
+        let field = theme.input.field(WidgetState::FOCUSED);
+        assert_eq!(focused.stroke, field.stroke);
+        assert_eq!(focused.transition, field.transition);
+        assert_eq!(rest.transition, field.transition);
+        let hovered = theme.list.container(ListQuery::new(WidgetState::HOVER));
+        assert_eq!(
+            line8(&hovered.stroke),
+            Some((1.0, srgb8(0x3dae_e9ff).to_srgb8()))
+        );
+        assert_eq!(hovered.stroke, theme.input.field(WidgetState::HOVER).stroke);
+    }
+    let theme = light_with(unlike_breeze_system());
+    let line =
+        |state: WidgetState| outline_color(&theme.list.container(ListQuery::new(state)).stroke);
+    assert_eq!(line(WidgetState::FOCUSED), Some(hex(0xc03080)));
+    assert_eq!(line(WidgetState::HOVER), Some(hex(0x30a0a0)));
+    assert_eq!(
+        line(WidgetState::HOVER | WidgetState::FOCUSED),
+        Some(hex(0xc03080))
+    );
+}
+
+/// kde-more.md K163, K47 (measured 2026-12-15, a `QTableView`'s header): a sorted section's
+/// centred title moves 7 left beside the 10 px arrow, `Header_ItemSpacing` 4 before it; the arrow
+/// #444649 / #dcdddd, K44's colour at rest, hovered and pressed alike. A section over a selected cell is drawn pressed, #d6ecf8 / #2d4655 (`views_*.txt` section 3:
+/// `QTableView` sets `highlightSections`, Breeze draws `State_On` sunken).
+#[test]
+fn a_column_header_draws_breeze_s_sort_arrow() {
+    for ((theme, c), arrow) in both_schemes()
+        .iter()
+        .zip([LIGHT, DARK])
+        .zip([0x4446_49ff, 0xdcdd_ddff])
+    {
+        let list = &theme.list;
+        assert_eq!(list.sort_arrow_gap, Some(4.0));
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+            let sort_arrow = list.sort_arrow(ListQuery::new(state));
+            assert_eq!(
+                sort_arrow.color.to_srgb8(),
+                srgb8(arrow).to_srgb8(),
+                "{state:?}"
+            );
+            assert_eq!(sort_arrow.color, c.combo_arrow, "{state:?}");
+        }
+        let chevron = theme.combo_box.chevron(WidgetState::NONE).size;
+        assert_eq!(
+            (chevron + list.sort_arrow_gap.unwrap_or(f32::NAN)) / 2.0,
+            7.0
+        );
+        let selected = list.header(ListQuery::new(WidgetState::SELECTED));
+        assert_eq!(selected.fill, Paint::Solid(c.list_header_pressed));
+        assert_eq!(
+            selected.fill,
+            list.header(ListQuery::new(WidgetState::PRESSED)).fill
+        );
+    }
+    let theme = light_with(unlike_breeze_system());
+    let [plain, _] = both_schemes();
+    assert_ne!(
+        theme.list.sort_arrow(ListQuery::default()).color,
+        plain.list.sort_arrow(ListQuery::default()).color
+    );
+    assert_ne!(
+        theme
+            .list
+            .header(ListQuery::new(WidgetState::SELECTED))
+            .fill,
+        plain
+            .list
+            .header(ListQuery::new(WidgetState::SELECTED))
+            .fill
+    );
+}
+
+/// The open list of a combo box lies 1 px wider than the box at each side, its top on the box's
+/// lower edge (the measurement of 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6,
+/// `combo_closed_light_x1.png`: the popup's x and width the widget's, the visible frame 1 inside
+/// it); its rows' text is the view's text in every state, the current row's too (kde-more.md
+/// K132).
+#[test]
+fn a_combo_box_s_list_reaches_past_the_box_and_its_rows_keep_the_view_s_text() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        let list = theme.combo_box.list(WidgetState::NONE);
+        assert_eq!((list.margin.left, list.margin.right), (-1.0, -1.0));
+        assert_eq!(list.margin.top, 0.0);
+        assert!(
+            list.stated.contains(
+                PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT | PartStated::MARGIN_TOP
+            )
+        );
+        assert!(!list.stated.contains(PartStated::MARGIN_BOTTOM));
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+        ] {
+            let label = theme.combo_box.item_label(state);
+            assert_eq!(label.color, c.view_foreground, "{state:?}");
+            assert_eq!(label.size_px, theme.typography.body.size_px, "{state:?}");
+        }
+    }
+    let theme = light_with(unlike_breeze_system());
+    assert_eq!(
+        theme.combo_box.item_label(WidgetState::SELECTED).color,
+        hex(0x302010)
+    );
+}
+
+/// kde-more.md K28: a segment is at least as wide as it is high (`Layout.minimumWidth: height`).
+#[test]
+fn a_segment_is_at_least_square() {
+    for theme in both_schemes() {
+        assert_eq!(theme.segmented_control.segment_at_least_square, Some(true));
     }
 }
 

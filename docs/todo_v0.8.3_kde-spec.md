@@ -46,12 +46,12 @@ whether their values fit, since a released field stays. Each comes with its patc
 theme files (a new optional key), its line in the snapshots and in `docs/property-registry.toml`.
 `marks` and `layout.overscroll` can be patched too. Two rules for the lengths:
 
-- **Negative ones.** `segment_gap`, `submenu_offset` and the padding of `combo_box.list` may be negative and get the
-  `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
+- **Negative ones.** `segment_gap`, `submenu_offset` and the padding and margin of `combo_box.list` may be negative and
+  get the `finite` check. Every other part's padding stays a size, which refuses negatives (`PartPatch::check`).
 - **`spacing_scale`** scales the paddings: `header_padding`, `footer_padding`, `title_padding`, `row_padding` and
   `check_column`. It leaves a negative padding as it is, since that one stands for a line's width, and lines are not
-  scaled. Of the other new lengths the message's `icon_text_gap` is scaled, as the button's and the menu's are, and the
-  list's `icon_inset`, `icon_text_gap` and `icon_room` with the row's padding; a control's own sizes (`step_column`,
+  scaled; a negative margin likewise. Of the other new lengths the message's `icon_text_gap` is scaled, as the button's and the menu's are, and the
+  list's `icon_inset`, `icon_text_gap`, `icon_room` and `sort_arrow_gap` with the row's padding; a control's own sizes (`step_column`,
   `tick_length_above_only`, `icon_size`, the spinner's `icon_sizes`) are not.
 
 ### 2.1 Which required numbers the theme does not state (C5)
@@ -193,17 +193,24 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ComboBoxWidget::item` | a part (`PartStyle` rules) with its query: a row of the open list as a menu's item, the pointer's row queried with `HOVER`, the current row, which the keyboard moves, with `SELECTED` | Highlight at 0.3 in an opaque 1 px Highlight line, corners 5, hovered, pressed or current alike: the delegate draws it on `State_Selected` and the pointer moves the current row; at rest nothing (K132, K143: `ComboBoxItemDelegate::paint`) | unstated: a row looks as the list's own row, `list.row` and `list.highlight`, as today |
 | `ComboBoxWidget::row_padding` | `Option<Edges>`: from the row's outer edge to its text; such a row has no margin | 6 above and below, 3 at the sides (K132): a row of 30, where `list.row` gives 24. Measured again 2026-12-14, the text too ([evidence](evidence/breeze-offscreen/2026-12-14/README.md)) | unstated: the list row's own padding |
 | `ComboBoxWidget::max_rows` | `Option<u32>` | 10, then the list scrolls (K131). As wide as the combo box wherever `combo_box.list` is stated | the same |
+| `ComboBoxWidget::list`, margin | the part's margin: its room round the field it opens from; the list is as wide as the field less the side margins, its top margin below the field | -1 at the left and right, 0 on top: the popup's x and width are the widget's, one pixel wider at each side than the visible frame, its top on the frame's lower edge (measured 2026-12-15, `kde-measure/lists-tables/` `views_*.txt` section 6, `combo_closed_light_x1.png`; `showPopup`, `SC_ComboBoxListBoxPopup`). Above the box computed, not measured: the bottom side is not stated | unstated: as wide as the field, touching it |
+| `ComboBoxWidget::item_label` | a text part with its query, queried as `item` | the view's text in every state, the current row's too (K132; measured 2026-12-15, section 6: #232629 on the current row's #bcdff1) | unstated: `list.item_label` |
 | `MenuWidget::submenu_offset` | `Option<[f32; 2]>`: the submenu's panel from its menu's edge, and from the top of the item that opened it | `[-4, -4]`: it overlaps by 4, its first item level with the item (K84, K85) | backlog 2600 |
 | `MenuWidget::section_label` | a text part | bold, the text at 0.7 (K89) | a heading inside a menu |
 | `MenuWidget::section` | `Option<MenuSection>`, non-exhaustive: `padding: Edges` (inside the item's width; the text and the line stand in it, the text centred), `min_height: f32`, `gap: f32` (from the text's advance to the line) | padding 6, 4, 2, 4; least height 28; gap 6 (K89, measured) | unstated: the separator's side margins, the item's vertical padding and least height, the separator's leading margin as the gap |
 | `MenuWidget::arrow_column` | `Option<[f32; 2]>`: the submenu arrow's column, its distance from the item's trailing edge and its width; the arrow centred in it | `[4, 20]` (K43) | unstated: the arrow is the row's last content |
 | `MenuWidget::label_inset` | `Option<f32>`: the label's distance from the item's leading edge in a menu none of whose items has an icon; `check_column`'s room is added to it | 16 (K41, K89: 35 with the check column) | unstated: the item's leading padding |
 | `ComboBoxWidget::edit_chevron` | an icon part with its query: an editable combo box's arrow, `HOVER` with the pointer on the arrow's column | #424447 / #dbdbdc at rest and with the focus, Highlight with the pointer on it, the Disabled group's Text unmixed when disabled (K160, measured); pressed unstated | unstated: the field's text colour |
-| `ListWidget::icon_inset` | `Option<f32>`: a row's leading icon from the row's side, counted as the row's padding is | 6 in the default framed view: the icon at 5, a text-only row's text at 6 (K153, measured) | unstated: the icon stands at the row's padding |
+| `ListWidget::icon_inset` | `Option<f32>`: a row's leading icon from the row's side, counted as the row's padding is | 5 in the default framed view, counted from the viewport: a text-only row's text at 6 (K153, measured) | unstated: the icon stands at the row's padding |
 | `ListWidget::icon_text_gap` | `Option<f32>` | 7 in the default framed view (K154, measured) | unstated: the toolkit's own gap |
 | `ListWidget::icon_size` | `Option<f32>`: a row's leading icon | the small icon size, 16 (K153: the view's `iconSize`, else `PM_SmallIconSize`) | unstated: the toolkit's own |
 | `ListWidget::icon_room` | `Option<f32>`: what a leading icon adds to its row: the content is the larger of the text's line and the icon, plus this | 2 (K154: "Prevent icons from overlapping"; computed, not measured): rows of 26 with a 16 px icon, 24 without | unstated: the larger of the two alone |
-| `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | unstated: K47's colour, the header's button mix, was read and not measured | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
+| `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | the colour #444649 / #dcdddd, K44's at rest, the same with the pointer on the section (K163, measured; K47's button mix); size and stroke unstated | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
+| `ListWidget::sort_arrow_gap` | `Option<f32>`: between a sorted header's title room and its arrow, which stands flush with the trailing padding | 4, `Header_ItemSpacing`: the title moves 7 left beside the 10 px arrow (K163, measured) | unstated: the toolkit's own |
+| `ListWidget::container` | its padding, the room between the line and the rows and headers; `Focus(None)`; a `FOCUSED` and a `HOVER` line | padding 1 on every side, the frame's blank pixel (D42, measured 2026-12-15); no ring (K162); focused the line in DecorationFocus, hovered without the focus in DecorationHover, #3daee9 both, in 100 ms as `input.field`'s (K162; `kde-measure/design-run-2/` m2, measured; K50; `frameOutlineColor`) | the rows count from inside the padding |
+| `ListWidget::row`, `highlight` | the rows counted from the viewport | row padding 3 / 6, highlight margin 1 / 1, a framed view's (K150, D42): row 1 of a view 200 wide x 2 to 197, y 26 to 49, its highlight x 3 to 196, y 27 to 48 (K162, measured); a table's as before (K152) | |
+| `ListWidget::header`, `SELECTED` | a section whose column holds a selected cell | the pressed fill, #d6ecf8 / #2d4655 (measured 2026-12-15, `views_*.txt` section 3: `highlightSections`, `State_On` drawn sunken) | |
+| `SidebarWidget::container` | `Focus(None)` | no ring round an item view (K162) | |
 | `InputWidget::step_arrow` | an icon part with its query: a number field's step button's arrow, `HOVER` and `PRESSED` with the pointer on that button, `DISABLED` in a disabled field or at the bound the button steps towards | Text mixed 15 % towards Base, #444749 / #d9dada; DecorationHover with the pointer on that button and pressed; the Disabled group's mix, #b5b6b7 / #555658, at the bound and disabled, under the pointer too; size 10, pen 1 (K46, measured; `renderSpinBoxArrow`) | unstated: the field's text colour |
 | `InputWidget::step_column` | `Option<[f32; 3]>`: the step buttons in one column at the field's trailing end, centred vertically, increment above decrement, each button half the column's height: the column's distance from the field's trailing edge, its width and its height, the arrows centred | `[2, 20, 20]` (K161, measured in a field 32 high: `SC_SpinBoxUp` and `SC_SpinBoxDown` 20 x 10 each, the column y 6 to 26) | unstated: the toolkit's own layout |
 | `SliderWidget::tick_length_above_only` | `Option<f32>`: the marks' length above (left of) the groove where the other side has none; the slider is as large as with the marks below | 8 (K130, measured: the widget's edge cuts the ninth row) | unstated: `tick_length` |
@@ -218,6 +225,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `LayoutMetrics::scroll_chaining` | `Option<bool>`: an inner area at its end hands the wheel to the outer one | `Some(true)`, Qt Widgets' (K127) | backlog 4741 |
 | `SpinnerWidget::room` | `Option<f32>` | 36: the square the 32 px icon stands in (K69) | KDE U58 |
 | `SegmentedControlWidget::segment_gap` | `Option<f32>` | -1: neighbours share one line, the highlighted one on top (K19, K25) | KDE D8 |
+| `SegmentedControlWidget::segment_at_least_square` | `Option<bool>`: a segment is at least as wide as it is high, its height following the font and the icon | `Some(true)` (K28: `Layout.minimumWidth: height`) | unstated or `Some(false)`: the content's width with the padding |
 | `ProgressBarWidget::indeterminate_stripes` | `Option<ProgressStripes>`: width and the second colour; drawn in `fill` queried with `INDETERMINATE`, whose fill is the first stripes' colour | 14 px; `fill` under `INDETERMINATE` is Highlight itself (#3daee9 in both schemes), not the progress fill's colour, and has no line; the second stripes Highlight mixed 70 % towards the window (K56: `drawProgressBarContentsControl`, `renderProgressBarBusyContents`) | KDE's busy bar is striped, not a sliding piece |
 | `WindowChrome::tiled` | `Option<TiledFrame>`: `keeps_shadows` and `squares_every_corner`, what the frame does where the window is tiled at any edge | both true: the shadow stays and all four corners are square whichever edges are tiled, the line stays (K106: `recalculateBorders`, `paint`) | unstated: the corners touching a tiled edge square and the inset shadows alone, as today |
 | `LayoutMetrics::overscroll` | `Option<bool>` | `Some(false)` (K80) | backlog 2589 |
@@ -237,7 +245,7 @@ takes the focus first (K35) and which separators a menu leaves out (K90), behavi
 window by itself (K61, K64, K108); what the other of two KDE sources does for a control that §3.1 takes from the
 first (K115, K119, K120, K128); the one pixel more under the first row of a combo box's list (K132) and of an
 unframed item view (K150); a row's text inset that gives way where the text lacks room (K151), which no field
-holds; the sorted header's arrow colour (K47), read and not measured, so `list.sort_arrow` stays unstated; the line
+holds; the line
 round a found setting (K72), which no toolkit widget draws; the fading end of a breadcrumb's long text (K126),
 where the toolkits put an ellipsis; the paler text of the one of two path bars that is not the active one (K126: alpha 96, 128 under the pointer), a state the application sets (`KUrlNavigator::setActive`) and no toolkit's breadcrumb has. A breadcrumb's part that is dragged over has the hovered look, which a connector asks with `HOVER`. K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
@@ -382,7 +390,7 @@ everywhere (5915): the reader's, so `detect::system_is_dark` calls the same func
 light where `kdeglobals` holds no window colour; on another desktop `kdeglobals` is asked after gsettings and answers
 only where it holds the key. Backlog 5727 holds three unlike things. (a) Item views: a table's cells and a row's
 icon are stated (a `ListVariant::Table` row rule, Breeze's item margins doubled: padding 2 and 6, rows of 30 that hold the 1 px grid line, a cell of 29 and the line, as the row's doc says, K152;
-`ListWidget::icon_inset` 6 and `icon_text_gap` 7, the default framed view's, K153, K154, measured; the icon's size 16
+`ListWidget::icon_inset` 5, counted from the viewport, and `icon_text_gap` 7, the default framed view's, K153, K154, measured; the icon's size 16
 and the 2 px it adds to its row, `icon_size` and `icon_room`, K153, K154); an unframed view's first row one pixel more
 (K150) and the text inset that gives way for a long text (K151) are not taken, as K132's pixel and K126's fade are not. (b) An explicit accent: Breeze's own scheme files have no
 `TintFactor` and no `TitlebarIsAccentColored` (K159), so nothing is tinted there; for a user's scheme that has one,

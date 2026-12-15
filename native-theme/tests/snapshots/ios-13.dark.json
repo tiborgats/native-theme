@@ -1618,6 +1618,7 @@
     "icon_text_gap": null,
     "icon_size": null,
     "icon_room": null,
+    "sort_arrow_gap": null,
     "container": {
       "base": {
         "fill": "#000000",
@@ -1975,6 +1976,9 @@
     "item": {
       "base": {}
     },
+    "item_label": {
+      "base": {}
+    },
     "chevron": {
       "base": {
         "size": 12.0
@@ -1989,6 +1993,7 @@
     "separator_width": 1.0,
     "disabled_opacity": 0.3,
     "segment_gap": null,
+    "segment_at_least_square": null,
     "track": {
       "base": {
         "fill": "#000000",

@@ -501,6 +501,10 @@ pub struct ListWidget {
     /// line and the icon, plus this, and the row's padding comes on top;
     /// `None` where no source states it (the larger of the two alone).
     pub icon_room: Option<f32>,
+    /// The space between a sorted column header's title room and its arrow,
+    /// which stands flush with the header's trailing padding, in logical
+    /// pixels; `None` where no source states it.
+    pub sort_arrow_gap: Option<f32>,
     pub(crate) container: PartRules<ListMatcher>,
     pub(crate) row: PartRules<ListMatcher>,
     pub(crate) highlight: PartRules<ListMatcher>,
@@ -560,6 +564,7 @@ impl ListWidget {
             icon_text_gap: None,
             icon_size: None,
             icon_room: None,
+            sort_arrow_gap: None,
             container,
             row,
             highlight,
@@ -577,7 +582,9 @@ impl ListWidget {
         self.origin == WidgetOrigin::Native
     }
 
-    /// The container's style for `query`.
+    /// The container's style for `query`, `FOCUSED` while the view holds the
+    /// focus. Its padding lies between the line's inner edge and the rows and
+    /// column headers, which count from inside it.
     #[must_use]
     pub fn container(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.container.eval(&query.into())
@@ -606,7 +613,8 @@ impl ListWidget {
         self.item_label.eval(&query.into())
     }
 
-    /// A column header's style for `query`.
+    /// A column header's style for `query`, `SELECTED` where its column holds
+    /// a selected cell.
     #[must_use]
     pub fn header(&self, query: impl Into<ListQuery>) -> PartStyle {
         self.header.eval(&query.into())
