@@ -804,7 +804,16 @@ pub(crate) fn named_faces_of(
 /// so call it where a font string names a style, not per frame.
 #[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
 pub(crate) fn face_by_style_name(family: &str, style_name: &str) -> Option<NamedFace> {
-    let db = database();
+    face_by_style_name_in(database(), family, style_name)
+}
+
+/// [`face_by_style_name`] over `db`'s faces.
+#[cfg(all(feature = "system-fonts", target_os = "linux", feature = "kde"))]
+fn face_by_style_name_in(
+    db: &fontdb::Database,
+    family: &str,
+    style_name: &str,
+) -> Option<NamedFace> {
     db.faces().find_map(|info| {
         let faces = db
             .with_face_data(info.id, |data, index| named_faces_in(info, data, index))
@@ -1660,14 +1669,21 @@ mod tests {
             );
         }
 
-        /// On the system's own fonts, a face fontconfig lists under a further family with a style
-        /// of its own (Noto Sans Light: the family "Noto Sans Light", the style "Regular") is
-        /// found by that pair, as Qt registers it. A runner with no such face fails here, and
-        /// says so.
+        /// A face fontconfig lists under a further family with a style of its own is found by
+        /// that pair, as Qt registers it (Noto Sans Light: the family "Noto Sans Light", the
+        /// style "Regular"). The face is the fixture Fira Mono Medium (SIL Open Font License
+        /// 1.1, `tests/fixtures/fonts/FiraMono-LICENSE`), whose Windows names are the family
+        /// "Fira Mono" with the style "Medium" and "Fira Mono Medium" with "Regular", in a
+        /// database of its own, so the test does not depend on the system's fonts.
         #[cfg(all(target_os = "linux", feature = "kde"))]
         #[test]
         fn a_face_is_found_by_a_further_family_and_its_own_style() {
-            let db = database();
+            let mut db = fontdb::Database::new();
+            db.load_font_file(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/fonts/FiraMono-Medium.ttf"),
+            )
+            .expect("the fixture font loads");
             let (named, (family, style)) = db
                 .faces()
                 .find_map(|info| {
@@ -1676,9 +1692,13 @@ mod tests {
                         .into_iter()
                         .find_map(|face| face.own_names.first().cloned().map(|pair| (face, pair)))
                 })
-                .expect("the font database holds a face with a further family of its own style");
+                .expect("the fixture is a face with a further family of its own style");
+            assert_eq!(
+                (family.as_str(), style.as_str()),
+                ("Fira Mono Medium", "Regular")
+            );
             assert!(!named.families.contains(&family));
-            let found = face_by_style_name(&family, &style).expect("found by Qt's pair");
+            let found = face_by_style_name_in(&db, &family, &style).expect("found by Qt's pair");
             assert_eq!(found.own_names, named.own_names);
             assert_eq!(found.weight, named.weight);
         }
