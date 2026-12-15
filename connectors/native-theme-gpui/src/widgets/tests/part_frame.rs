@@ -111,6 +111,101 @@ fn shadows_of_tells_an_unstated_list_from_none() {
     );
 }
 
+/// A shadow of a spread of 1e4 px, of a blur of 1e9 px, or with a number
+/// not finite is `Unmapped`: its mesh would pass the bound of 8 MiB even
+/// round an empty box, or cannot be counted; nothing is built, and the
+/// call returns. KDE's largest, its window's (K6, a blur of 48), maps.
+#[test]
+fn a_shadow_past_the_meshs_bound_is_unmapped() {
+    let layer = |x: f32, blur: f32, spread: f32| ShadowLayer {
+        offset_x: x,
+        blur,
+        spread,
+        color: BLACK,
+        ..ShadowLayer::default()
+    };
+    for (what, shadow) in [
+        ("spread 1e4", layer(0.0, 0.0, 1e4)),
+        ("blur 1e9", layer(0.0, 1e9, 0.0)),
+        ("an infinite offset", layer(f32::INFINITY, 0.0, 0.0)),
+        ("an infinite blur", layer(0.0, f32::INFINITY, 0.0)),
+        ("a spread not a number", layer(0.0, 0.0, f32::NAN)),
+    ] {
+        let part = shadowed(filled(WHITE), vec![shadow]);
+        assert_eq!(
+            PartFrame::new(&part, "test.part").err(),
+            Some(crate::Unmapped("test.part")),
+            "{what}"
+        );
+    }
+    let k6 = shadowed(
+        filled(WHITE),
+        vec![
+            ShadowLayer {
+                offset_y: 12.0,
+                ..layer(0.0, 48.0, -3.0)
+            },
+            ShadowLayer {
+                offset_y: 6.0,
+                ..layer(0.0, 24.0, -3.0)
+            },
+        ],
+    );
+    assert!(PartFrame::new(&k6, "test.part").is_ok(), "K6 maps");
+}
+
+/// Only what the window shows of a shadow is computed: a spread of 400 px
+/// round the harness's 100 by 40 part, 20 px from the window's left and
+/// top, reaches past them, and is painted up to them, not beyond; to the
+/// right and below, where the window goes on, it reaches its spread.
+#[gpui::test]
+fn a_shadow_is_computed_only_within_the_window(cx: &mut TestAppContext) {
+    let spread = 400.0;
+    let part = shadowed(
+        PartStyle::default(),
+        vec![ShadowLayer {
+            spread,
+            color: RED,
+            ..ShadowLayer::default()
+        }],
+    );
+    let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+    let b = device_box(cx);
+    let (s, reds) = cx.update(|window, _| {
+        let reds: Vec<_> = scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background
+                    .as_solid()
+                    .is_some_and(|c| same(c.to_rgb(), RED))
+            })
+            .map(|q| q.bounds)
+            .collect();
+        (window.scale_factor(), reds)
+    });
+    assert!(!reds.is_empty(), "the spread is painted");
+    let reach = reds
+        .iter()
+        .fold([f32::MAX, f32::MAX, 0.0, 0.0], |[l, t, r, b], q| {
+            [
+                l.min(q.origin.x.0),
+                t.min(q.origin.y.0),
+                r.max(q.origin.x.0 + q.size.width.0),
+                b.max(q.origin.y.0 + q.size.height.0),
+            ]
+        });
+    assert_eq!(
+        reach,
+        [
+            0.0,
+            0.0,
+            b.origin.x.0 + b.size.width.0 + spread * s,
+            b.origin.y.0 + b.size.height.0 + spread * s
+        ],
+        "cut at the window's left and top"
+    );
+}
+
 #[gpui::test]
 fn a_part_without_shadows_paints_none_outside_its_box(cx: &mut TestAppContext) {
     for part in [filled(WHITE), shadowed(filled(WHITE), Vec::new())] {

@@ -26,6 +26,10 @@ const BOUND: f64 = 1.0;
 /// The scales the trial draws at.
 const SCALES: [f32; 2] = [1.0, 2.0];
 
+/// The fractional scale the trial draws at too, with the part off the
+/// device grid under a translucent fill (the G1 review's fixes, item 3).
+const OFF_GRID_SCALE: f32 = 1.25;
+
 /// A part's box and its layers (the front one first), in logical pixels.
 #[derive(Clone, Debug)]
 struct Case {
@@ -152,33 +156,71 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-/// A white window with the case's part at its margin, painted by
-/// [`paint_outer_shadows`]; the part itself is not drawn.
+/// How the part is placed and filled.
+#[derive(Clone, Copy, Debug)]
+struct Setting {
+    /// Where the part lies past the margin, in logical pixels.
+    past: (f32, f32),
+    /// The fill painted over the part after its shadows, if any.
+    fill: Option<Color>,
+}
+
+/// On the margin, with no fill: T1 as the plan first states it.
+const PLAIN: Setting = Setting {
+    past: (0.0, 0.0),
+    fill: None,
+};
+
+/// A white window with the case's part past its margin, painted by
+/// [`paint_outer_shadows`], and the setting's fill, if any, over the part
+/// as [`PartFrame`] paints it.
 struct Trial {
     case: Case,
+    setting: Setting,
 }
 
 impl Render for Trial {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let case = self.case.clone();
+        let setting = self.setting;
         div().size_full().bg(gpui::white()).child(
             canvas(
                 |_, _, _| (),
                 move |_, (), window, _| {
                     let margin = case.margin();
-                    let part = RoundBox::new(
-                        Bounds::new(
-                            point(px(margin), px(margin)),
-                            size(px(case.width), px(case.height)),
-                        ),
-                        [case.radius; 4],
+                    let (x, y) = setting.past;
+                    let bounds = Bounds::new(
+                        point(px(margin + x), px(margin + y)),
+                        size(px(case.width), px(case.height)),
                     );
-                    paint_outer_shadows(part, &case.layers, false, 1.0, window);
+                    let part = RoundBox::new(bounds, [case.radius; 4]);
+                    let under = setting.fill.map(|fill| fill.a);
+                    paint_outer_shadows(part, &case.layers, under, 1.0, window);
+                    if let Some(fill) = setting.fill {
+                        window.paint_quad(
+                            gpui::fill(bounds, crate::to_hsla(fill)).corner_radii(px(case.radius)),
+                        );
+                    }
                 },
             )
             .size_full(),
         )
     }
+}
+
+/// `layers` in the formula's numbers, in device pixels at the scale `s`.
+fn formula_layers(layers: &[ShadowLayer], s: f64) -> Vec<Layer> {
+    layers
+        .iter()
+        .map(|l| Layer {
+            offset_x: f64::from(l.offset_x) * s,
+            offset_y: f64::from(l.offset_y) * s,
+            blur: f64::from(l.blur) * s,
+            spread: f64::from(l.spread) * s,
+            color: [l.color.r, l.color.g, l.color.b, l.color.a].map(f64::from),
+            inset: false,
+        })
+        .collect()
 }
 
 /// The worst differences, in steps of 255, over the pixels outside the
@@ -191,12 +233,14 @@ struct Steps {
     over_one: usize,
 }
 
-/// `case` drawn at `scale`, compared per pixel.
-fn trial(case: &Case, scale: f32) -> Steps {
+/// `case` drawn at `scale` as `setting` places and fills it, compared per
+/// pixel: inside the part with its fill over white, if any.
+fn trial(case: &Case, scale: f32, setting: Setting) -> Steps {
     let margin = case.margin();
+    let (past_x, past_y) = setting.past;
     let window_size = size(
-        px(case.width + 2.0 * margin),
-        px(case.height + 2.0 * margin),
+        px(case.width + 2.0 * margin + past_x.ceil()),
+        px(case.height + 2.0 * margin + past_y.ceil()),
     );
     let mut cx = HeadlessAppContext::with_platform(
         Arc::new(NoopTextSystem),
@@ -206,7 +250,10 @@ fn trial(case: &Case, scale: f32) -> Steps {
     let trial_case = case.clone();
     let handle = cx
         .open_window(window_size, move |_, cx| {
-            cx.new(|_| Trial { case: trial_case })
+            cx.new(|_| Trial {
+                case: trial_case,
+                setting,
+            })
         })
         .expect("a headless window");
     cx.simulate_window_scale_factor_change(handle.into(), scale);
@@ -221,28 +268,46 @@ fn trial(case: &Case, scale: f32) -> Steps {
         .expect("the headless renderer needs a GPU adapter; NT_NO_GPU=1 skips this test");
 
     let s = f64::from(scale);
-    let m = f64::from(margin) * s;
     let part = RoundedBox {
-        x: m,
-        y: m,
+        x: f64::from(margin + past_x) * s,
+        y: f64::from(margin + past_y) * s,
         width: f64::from(case.width) * s,
         height: f64::from(case.height) * s,
         radii: [f64::from(case.radius) * s; 4],
     };
-    let layers: Vec<Layer> = case
-        .layers
-        .iter()
-        .map(|l| Layer {
-            offset_x: f64::from(l.offset_x) * s,
-            offset_y: f64::from(l.offset_y) * s,
-            blur: f64::from(l.blur) * s,
-            spread: f64::from(l.spread) * s,
-            color: [l.color.r, l.color.g, l.color.b, l.color.a].map(f64::from),
-            inset: false,
-        })
-        .collect();
+    let layers = formula_layers(&case.layers, s);
     let shadow = Shadow::new(part, &layers).expect("valid shadow numbers");
 
+    let inside = match setting.fill {
+        Some(fill) => {
+            let a = f64::from(fill.a);
+            [fill.r, fill.g, fill.b].map(|c| f64::from(c) * a + 1.0 - a)
+        }
+        None => [1.0; 3],
+    };
+    // gpui paints the fill's quad with each edge on a device pixel, rounded
+    // half toward zero (gpui `util.rs` `round_half_toward_zero`,
+    // `Window::snap_bounds`): a pixel its edge crosses, or that it leaves on
+    // the other side of the part's edge, is neither the formula's inside nor
+    // its outside.
+    let snap = |logical: f32| {
+        let device = logical * scale;
+        f64::from((device.abs() - 0.5).ceil().copysign(device))
+    };
+    let filled = setting.fill.and_then(|_| {
+        let (left, top) = (snap(margin + past_x), snap(margin + past_y));
+        let right = snap(margin + past_x + case.width);
+        let bottom = snap(margin + past_y + case.height);
+        let drawn = RoundedBox {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+            radii: [f64::from(case.radius) * s; 4],
+        };
+        Shadow::new(drawn, &[]).ok()
+    });
+    assert_eq!(filled.is_some(), setting.fill.is_some(), "the fill's box");
     let (width, height) = image.dimensions();
     assert_eq!(
         (width, height),
@@ -258,9 +323,15 @@ fn trial(case: &Case, scale: f32) -> Steps {
         for x in 0..width {
             let drawn = image.get_pixel(x, y).0;
             let (px_x, px_y) = (x as i32, y as i32);
+            if filled
+                .as_ref()
+                .is_some_and(|f| f.place(px_x, px_y) != shadow.place(px_x, px_y))
+            {
+                continue;
+            }
             let expected = match shadow.place(px_x, px_y) {
                 Place::Edge => continue,
-                Place::Inside => [1.0; 3],
+                Place::Inside => inside,
                 Place::Outside => shadow.over([1.0; 3], px_x, px_y).expect("an outside pixel"),
             };
             let worst = (0..3)
@@ -283,7 +354,11 @@ fn trial(case: &Case, scale: f32) -> Steps {
 }
 
 /// T1: every KDE case within one step of 255 of the formula outside its
-/// part and white inside it, at scale 1 and 2, on the engine built. It
+/// part and white inside it, at scale 1 and 2, on the engine built; and at
+/// 1.25 with the part off the device grid under a translucent fill, where
+/// the pixels gpui's snapped fill and the part's edge disagree on are left
+/// out with the edge's (the edge row itself is
+/// [`edge_pixels_hold_the_shadow_by_the_share_the_box_leaves`]'s). It
 /// prints each case's worst step (`--no-capture`).
 #[test]
 fn kde_shadows_within_one_step_of_the_formula() {
@@ -296,18 +371,176 @@ fn kde_shadows_within_one_step_of_the_formula() {
     } else {
         "GPUI"
     };
+    let off_grid = Setting {
+        past: (0.3, 0.7),
+        fill: Some(Color::new(0.2, 0.4, 0.6, 0.5)),
+    };
+    let runs = SCALES
+        .map(|scale| (scale, PLAIN))
+        .into_iter()
+        .chain([(OFF_GRID_SCALE, off_grid)]);
     let mut failed = Vec::new();
     for case in cases() {
-        for scale in SCALES {
-            let steps = trial(&case, scale);
+        for (scale, setting) in runs.clone() {
+            let steps = trial(&case, scale, setting);
             eprintln!(
-                "{engine}: {} at {scale}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
+                "{engine}: {} at {scale}, {setting:?}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
                 case.name, steps.outside, steps.outside_at, steps.over_one, steps.inside
             );
             if steps.outside > BOUND || steps.inside > BOUND {
-                failed.push(format!("{} at {scale}", case.name));
+                failed.push(format!("{} at {scale}, {setting:?}", case.name));
             }
         }
     }
     assert!(failed.is_empty(), "{engine}: over one step: {failed:?}");
+}
+
+/// Every device pixel, for a clip that cuts nothing.
+const EVERYWHERE: [f64; 4] = [
+    f64::NEG_INFINITY,
+    f64::NEG_INFINITY,
+    f64::INFINITY,
+    f64::INFINITY,
+];
+
+/// The patch that paints the device pixel `(x, y)`.
+fn patch_at(patches: &[mesh::Patch], x: i32, y: i32) -> Option<mesh::Patch> {
+    patches
+        .iter()
+        .find(|p| p.x0 <= x && x < p.x1 && p.y0 <= y && y < p.y1)
+        .copied()
+}
+
+/// The pixels of the bottom edge's row of KDE's menu (K1) off the grid at
+/// 1.25, away from its corners, under no fill, a fill of alpha 0.5 and an
+/// opaque fill: each holds the layers' alpha `a` times `1 − c` with no
+/// fill, times `(1 − c) / (1 − c·f)` under a fill of alpha `f`, and the
+/// whole `a` under an opaque fill, within one step, `c` the share the box
+/// covers. The formula leaves an edge pixel out, so `a` is read from a box
+/// moved up by 3 px whose layers are moved down by as much: the same layers,
+/// the pixel now outside the box (as iced's painter's test reads it).
+#[test]
+fn edge_pixels_hold_the_shadow_by_the_share_the_box_leaves() {
+    let case = &cases()[0];
+    let scale = OFF_GRID_SCALE;
+    let s = f64::from(scale);
+    let part = RoundBox::new(
+        Bounds::new(
+            point(px(case.margin() + 0.3), px(case.margin() + 0.7)),
+            size(px(case.width), px(case.height)),
+        ),
+        [case.radius; 4],
+    );
+    let device = part.device(scale, [0.0; 2]);
+    let layers = outer_layers(&part, &case.layers, scale, [0.0; 2]);
+    let row = device.bottom.floor();
+    let c = device.bottom - row;
+    assert!(c > 0.1 && c < 0.9, "the bottom edge crosses its row: {c}");
+
+    let shift = 3.0;
+    let moved = RoundedBox {
+        x: device.left,
+        y: device.top - shift,
+        width: device.right - device.left,
+        height: device.bottom - device.top,
+        radii: device.radii,
+    };
+    let moved_layers: Vec<Layer> = formula_layers(&case.layers, s)
+        .into_iter()
+        .map(|l| Layer {
+            offset_y: l.offset_y + shift,
+            ..l
+        })
+        .collect();
+    let formula = Shadow::new(moved, &moved_layers).ok();
+    assert!(formula.is_some(), "valid shadow numbers");
+    let Some(formula) = formula else { return };
+
+    let y = row as i32;
+    let corner = device.radii[3] + 2.0;
+    let xs = (device.left + corner).ceil() as i32..(device.right - corner).floor() as i32;
+    let mut worst = 0.0_f64;
+    for under in [None, Some(0.5), Some(1.0)] {
+        let patches = mesh::mesh(&device, &layers, under, EVERYWHERE);
+        assert!(patches.is_ok(), "{under:?}: the mesh is built");
+        let Ok(patches) = patches else { return };
+        for x in xs.clone() {
+            let over = formula.over([1.0; 3], x, y);
+            assert!(over.is_some(), "({x}, {y}) is outside the moved box");
+            let Some(over) = over else { return };
+            // Black layers over white: what they leave of the white.
+            let a = 1.0 - over[0];
+            let want = match under {
+                None => a * (1.0 - c),
+                Some(f) if f < 1.0 => a * (1.0 - c) / (1.0 - c * f),
+                Some(_) => a,
+            };
+            let patch = patch_at(&patches, x, y);
+            assert!(patch.is_some(), "{under:?}: ({x}, {y}) is painted");
+            let Some(patch) = patch else { return };
+            let drawn = f64::from(patch.color[3]);
+            let off = (drawn - want).abs() * 255.0;
+            worst = worst.max(off);
+            assert!(
+                off <= BOUND,
+                "{under:?} at ({x}, {y}): {drawn} against {want}"
+            );
+        }
+    }
+    eprintln!("the edge row within {worst:.3} steps of the share the box leaves");
+}
+
+/// A mesh past [`mesh::BOUND`] is not built and leaves the cache as it was:
+/// a spread of 1e4 px and a blur of 1e9 px over every pixel, and a layer
+/// whose box is not finite; the same spread clipped to a window of 200 by
+/// 200 device pixels is built, within it.
+#[test]
+fn a_mesh_past_the_bound_is_not_built_and_the_clip_bounds_it() {
+    let part = DeviceBox {
+        left: 0.0,
+        top: 0.0,
+        right: 100.0,
+        bottom: 40.0,
+        radii: [5.0; 4],
+    };
+    let layer = |grow: f64, sigma: f64| MeshLayer {
+        shape: DeviceBox {
+            left: part.left - grow,
+            top: part.top - grow,
+            right: part.right + grow,
+            bottom: part.bottom + grow,
+            radii: [5.0 + grow; 4],
+        },
+        sigma,
+        color: [0.0, 0.0, 0.0, 0.5],
+    };
+    let before = mesh::cached();
+    for (what, layers) in [
+        ("spread 1e4", vec![layer(1e4, 0.0)]),
+        ("blur 1e9", vec![layer(0.0, 0.5e9)]),
+        ("an infinite box", vec![layer(f64::INFINITY, 0.0)]),
+        ("a box not a number", vec![layer(f64::NAN, 0.0)]),
+    ] {
+        assert_eq!(
+            mesh::mesh(&part, &layers, None, EVERYWHERE).err(),
+            Some(mesh::TooLarge),
+            "{what}"
+        );
+        assert_eq!(mesh::cached(), before, "{what}: nothing cached");
+    }
+    let clipped = mesh::mesh(
+        &part,
+        &[layer(1e4, 0.0)],
+        None,
+        [-50.0, -50.0, 150.0, 150.0],
+    );
+    assert!(clipped.is_ok(), "clipped to the window, it is built");
+    let Ok(clipped) = clipped else { return };
+    assert!(!clipped.is_empty(), "and painted");
+    assert!(
+        clipped
+            .iter()
+            .all(|p| p.x0 >= -50 && p.y0 >= -50 && p.x1 <= 150 && p.y1 <= 150),
+        "within the window"
+    );
 }

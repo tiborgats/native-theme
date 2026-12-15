@@ -735,6 +735,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
   solid colour, and an all-gradient one is `Unmapped`.
+- **A part's outer shadows:** `widgets::PartFrame` computes them per device
+  pixel within the window's content mask, at most 8 MiB a shadow (the budget
+  of the iced connector's painter); a part whose shadow numbers are not
+  finite, or whose shadow passes that round an empty box at scale 1, is
+  `Unmapped`, and a larger part or scale that passes it is drawn without its
+  outer shadows. A pixel the part's edge crosses holds the shadow by the
+  share the box leaves of it, as the fill's anti-aliasing lays the fill over
+  it; GPUI puts a quad's straight edges on device pixels, so off the device
+  grid such a pixel shows the fill wholly or not at all, and the two mix by
+  area at the round corners only.
 - **Buttons:** gpui-component draws a `.primary()` Button without a border, so
   the primary body's stroke is not drawn. It gives a selected Button no hover
   or press style, so a checked button (`geometry::button_checked`,

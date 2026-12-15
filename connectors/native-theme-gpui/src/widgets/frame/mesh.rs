@@ -46,6 +46,17 @@ const MAX_PIECES: usize = 512;
 /// The meshes kept for drawing again, the latest last.
 const CACHED: usize = 32;
 
+/// The most one mesh may take, in bytes as [`mesh_bytes`] counts them: the
+/// budget decided for iced's shadow painter, its cache's 8 MiB of cells
+/// (the G1 review's fixes, item 1, after iced's I1 review, item 2). A mesh
+/// past it is not built ([`TooLarge`]).
+pub(crate) const BOUND: usize = 8 * 1024 * 1024;
+
+/// A mesh that would take more than [`BOUND`] bytes, counted before
+/// anything is allocated.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TooLarge;
+
 /// Abramowitz and Stegun, *Handbook of Mathematical Functions* (1964),
 /// formula 7.1.26: `erf x ≈ 1 - (a1 t + … + a5 t⁵) e^(-x²)`, `t = 1 / (1 +
 /// p x)`, for `x ≥ 0`, its error under 1.5e-7.
@@ -117,6 +128,28 @@ impl DeviceBox {
         let inner_left = self.left_at(a).max(self.left_at(b));
         let inner_right = self.right_at(a).min(self.right_at(b));
         ((outer_left, outer_right), (inner_left, inner_right))
+    }
+
+    /// The share of the pixel `(x, y)` the box covers: the rectangle's
+    /// overlap less what each round corner cuts from it ([`cut_area`]).
+    fn share(&self, x: i32, y: i32) -> f64 {
+        let (l, t) = (f64::from(x), f64::from(y));
+        let (r, b) = (l + 1.0, t + 1.0);
+        let across = (r.min(self.right) - l.max(self.left)).max(0.0);
+        let down = (b.min(self.bottom) - t.max(self.top)).max(0.0);
+        let cut: f64 = self
+            .corners()
+            .into_iter()
+            .filter(|(radius, ..)| *radius > 0.0)
+            .map(|(radius, cx, cy, sx, sy)| {
+                cut_area(
+                    radius,
+                    ordered(sx * (l - cx), sx * (r - cx)),
+                    ordered(sy * (t - cy), sy * (b - cy)),
+                )
+            })
+            .sum();
+        (across * down - cut).clamp(0.0, 1.0)
     }
 
     /// The four corners: each with its radius, its circle's centre and the
@@ -380,7 +413,7 @@ fn nodes(
 struct Key(Vec<u64>);
 
 impl Key {
-    fn of(part: &DeviceBox, layers: &[MeshLayer], keep_edge: bool) -> Self {
+    fn of(part: &DeviceBox, layers: &[MeshLayer], under: Option<f64>, region: [i32; 4]) -> Self {
         let push_box = |b: &DeviceBox, bits: &mut Vec<u64>| {
             bits.extend([b.left, b.top, b.right, b.bottom].map(f64::to_bits));
             bits.extend(b.radii.map(f64::to_bits));
@@ -392,7 +425,9 @@ impl Key {
             bits.push(layer.sigma.to_bits());
             bits.extend(layer.color.map(|c| u64::from(c.to_bits())));
         }
-        bits.push(u64::from(keep_edge));
+        bits.push(u64::from(under.is_some()));
+        bits.extend(under.map(f64::to_bits));
+        bits.extend(region.map(|edge| u64::from(edge.cast_unsigned())));
         Self(bits)
     }
 }
@@ -401,12 +436,44 @@ thread_local! {
     static MESHES: RefCell<Vec<(Key, Rc<[Patch]>)>> = const { RefCell::new(Vec::new()) };
 }
 
-/// The mesh of `layers` (the back one first) outside `part`, cached: the
-/// last [`CACHED`] are kept. A pixel wholly inside the part gets nothing; one
-/// its edge crosses gets the shadow where `keep_edge` (an opaque fill
-/// covers its share), else nothing, as the shadow is cut out of the box.
-pub(crate) fn mesh(part: &DeviceBox, layers: &[MeshLayer], keep_edge: bool) -> Rc<[Patch]> {
-    let key = Key::of(part, layers, keep_edge);
+/// The mesh of `layers` (the back one first) outside `part`, within `clip`
+/// (left, top, right, bottom: the device pixels that can be seen), cached:
+/// the last [`CACHED`] are kept. A pixel wholly inside the part gets
+/// nothing. One its edge crosses, which the box covers by a share `c`, gets
+/// the layers' colour times `1 − c` with no fill over the part's edge, and
+/// times `(1 − c) / (1 − c·f)` under a fill of alpha `under` `f` below 1:
+/// once the fill's own anti-aliasing lays it over the pixel, the pixel
+/// holds the fill by `c` and the shadow by `1 − c`, as the shadow is cut
+/// out of the box (iced's painter, `shadow.rs` `Grid::of`, as the G1
+/// review's fixes, item 3, decided); under an opaque fill the whole colour,
+/// which the fill covers.
+///
+/// # Errors
+///
+/// [`TooLarge`] where the mesh would take more than [`BOUND`] bytes
+/// ([`mesh_bytes`]), or a number it is made from is not finite; nothing is
+/// built or cached then.
+pub(crate) fn mesh(
+    part: &DeviceBox,
+    layers: &[MeshLayer],
+    under: Option<f64>,
+    clip: [f64; 4],
+) -> Result<Rc<[Patch]>, TooLarge> {
+    let Some([x0, y0, x1, y1]) = region(layers, clip) else {
+        return Ok(Rc::from(Vec::new()));
+    };
+    let finite = [x0, y0, x1, y1]
+        .into_iter()
+        .chain(under)
+        .all(f64::is_finite);
+    let bytes = mesh_bytes(layers, [x0, y0, x1, y1]);
+    // Not a number where a number is not finite, which fits no bound.
+    if !finite || bytes.is_nan() || bytes > BOUND as f64 {
+        return Err(TooLarge);
+    }
+    // Within the clip, which lies on the window's device pixels.
+    let region = [x0, y0, x1, y1].map(|edge| edge as i32);
+    let key = Key::of(part, layers, under, region);
     let cached = MESHES.with(|meshes| {
         let mut meshes = meshes.borrow_mut();
         let at = meshes.iter().position(|(k, _)| *k == key)?;
@@ -416,9 +483,9 @@ pub(crate) fn mesh(part: &DeviceBox, layers: &[MeshLayer], keep_edge: bool) -> R
         Some(patches)
     });
     if let Some(patches) = cached {
-        return patches;
+        return Ok(patches);
     }
-    let patches: Rc<[Patch]> = build(part, layers, keep_edge).into();
+    let patches: Rc<[Patch]> = build(part, layers, under, region).into();
     MESHES.with(|meshes| {
         let mut meshes = meshes.borrow_mut();
         if meshes.len() >= CACHED {
@@ -426,14 +493,83 @@ pub(crate) fn mesh(part: &DeviceBox, layers: &[MeshLayer], keep_edge: bool) -> R
         }
         meshes.push((key, patches.clone()));
     });
-    patches
+    Ok(patches)
 }
 
-/// [`mesh`], computed.
-fn build(part: &DeviceBox, layers: &[MeshLayer], keep_edge: bool) -> Vec<Patch> {
-    let Some((x0, y0, x1, y1)) = region(layers) else {
-        return Vec::new();
-    };
+/// How many meshes the cache holds.
+#[cfg(test)]
+pub(super) fn cached() -> usize {
+    MESHES.with(|meshes| meshes.borrow().len())
+}
+
+/// Whether the mesh of `layers` over every pixel they reach takes no more
+/// than [`BOUND`] bytes, its numbers finite ([`mesh_bytes`]).
+pub(crate) fn fits(layers: &[MeshLayer]) -> bool {
+    let everywhere = [
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+        f64::INFINITY,
+        f64::INFINITY,
+    ];
+    match region(layers, everywhere) {
+        None => true,
+        Some(region) => {
+            let bytes = mesh_bytes(layers, region);
+            region.iter().all(|edge| edge.is_finite()) && bytes <= BOUND as f64
+        }
+    }
+}
+
+/// The bytes of the mesh of `layers` over `region`, counted before anything
+/// is allocated: the region's pixels as iced's painter counts its canvas, a
+/// byte cell of each colour channel per pixel; each layer's share of every
+/// column and row; and each round corner's tables, a number per node of its
+/// quadrature for each column and row its blur reaches and its weight, or
+/// one per pixel with no blur. The patches [`build`] keeps are not counted:
+/// at most one per pixel, merged where their colours meet. Infinite or not a
+/// number where a number is not finite.
+fn mesh_bytes(layers: &[MeshLayer], [x0, y0, x1, y1]: [f64; 4]) -> f64 {
+    let number = size_of::<f64>() as f64;
+    let (width, height) = ((x1 - x0).max(0.0), (y1 - y0).max(0.0));
+    let cells = width * height * size_of::<[u8; 4]>() as f64;
+    let tables: f64 = layers
+        .iter()
+        .map(|layer| {
+            let sigma = layer.sigma;
+            let reach = REACH * sigma + 1.0;
+            let corners: f64 = layer
+                .shape
+                .radii
+                .iter()
+                .filter(|r| **r > 0.0)
+                .map(|&r| {
+                    let (w, h) = (
+                        (r + 2.0 * reach + 2.0).min(width),
+                        (r + 2.0 * reach + 2.0).min(height),
+                    );
+                    if sigma > 0.0 {
+                        let pieces = (FRAC_PI_2 * r / (PIECE * sigma))
+                            .ceil()
+                            .clamp(1.0, MAX_PIECES as f64);
+                        pieces * (2 * GL8.len()) as f64 * (w + h + 1.0) * number
+                    } else {
+                        w * h * number
+                    }
+                })
+                .sum();
+            (width + height) * number + corners
+        })
+        .sum();
+    cells + tables
+}
+
+/// [`mesh`], computed over `region`.
+fn build(
+    part: &DeviceBox,
+    layers: &[MeshLayer],
+    under: Option<f64>,
+    [x0, y0, x1, y1]: [i32; 4],
+) -> Vec<Patch> {
     let coverages: Vec<Coverage> = layers
         .iter()
         .map(|layer| Coverage::new(layer, (x0, x1), (y0, y1)))
@@ -457,10 +593,22 @@ fn build(part: &DeviceBox, layers: &[MeshLayer], keep_edge: bool) -> Vec<Patch> 
             let (l, r) = (f64::from(x), f64::from(x) + 1.0);
             let touches = l < outer_r && r > outer_l;
             let inside = row_inside && l >= inner_l && r <= inner_r;
-            if inside || (touches && !keep_edge) {
+            if inside {
                 continue;
             }
-            let colour = composite(layers, &coverages, (column, row), (x, y));
+            let mut colour = composite(layers, &coverages, (column, row), (x, y));
+            let kept = match under {
+                _ if !touches => None,
+                None => Some(1.0 - part.share(x, y)),
+                Some(f) if f < 1.0 => {
+                    let c = part.share(x, y);
+                    Some((1.0 - c) / (1.0 - c * f))
+                }
+                Some(_) => None,
+            };
+            if let Some(kept) = kept {
+                colour = colour.map(|channel| channel * kept as f32);
+            }
             if colour[3] <= 0.0 {
                 continue;
             }
@@ -501,31 +649,41 @@ fn build(part: &DeviceBox, layers: &[MeshLayer], keep_edge: bool) -> Vec<Patch> 
     done.into_iter().map(unpremultiplied).collect()
 }
 
-/// The device pixels every layer reaches, `(x0, y0, x1, y1)`; `None` with no
-/// layer.
-fn region(layers: &[MeshLayer]) -> Option<(i32, i32, i32, i32)> {
-    let mut bounds: Option<(f64, f64, f64, f64)> = None;
+/// The whole device pixels every layer reaches within `clip`, `[x0, y0,
+/// x1, y1]`; `None` with no layer or none within the clip. Not a number
+/// where a number is not finite.
+fn region(layers: &[MeshLayer], [cl, ct, cr, cb]: [f64; 4]) -> Option<[f64; 4]> {
+    let mut bounds: Option<[f64; 4]> = None;
     for layer in layers {
         let reach = REACH * layer.sigma + 1.0;
         let s = layer.shape;
-        let b = (
+        let b = [
             s.left - reach,
             s.top - reach,
             s.right + reach,
             s.bottom + reach,
-        );
+        ];
+        if !b.iter().all(|edge| edge.is_finite()) {
+            return Some([f64::NAN; 4]);
+        }
         bounds = Some(match bounds {
             None => b,
-            Some(o) => (o.0.min(b.0), o.1.min(b.1), o.2.max(b.2), o.3.max(b.3)),
+            Some(o) => [
+                o[0].min(b[0]),
+                o[1].min(b[1]),
+                o[2].max(b[2]),
+                o[3].max(b[3]),
+            ],
         });
     }
-    let (l, t, r, b) = bounds?;
-    Some((
-        l.floor() as i32,
-        t.floor() as i32,
-        r.ceil() as i32,
-        b.ceil() as i32,
-    ))
+    let [l, t, r, b] = bounds?;
+    let clipped = [
+        l.max(cl.floor()).floor(),
+        t.max(ct.floor()).floor(),
+        r.min(cr.ceil()).ceil(),
+        b.min(cb.ceil()).ceil(),
+    ];
+    (clipped[0] < clipped[2] && clipped[1] < clipped[3]).then_some(clipped)
 }
 
 /// The layers laid over each other at a pixel (`at` in the region's

@@ -99,8 +99,9 @@ pub enum FrameLook {
 /// outside the edge ends at the line's inner edge, so a translucent line
 /// shows what lies under the part, not the fill (the connector's README,
 /// Limits, L26). One colour on all four sides is gpui's border; any other
-/// line is one quad per side that draws one (L28), and a round corner
-/// beside such a side is [`Unmapped`]. The part's `opacity` fades what the
+/// line is one quad per side that draws one (L28), and beside a round
+/// corner the stroke's prevailing line is drawn, or the part is
+/// [`Unmapped`] where it has none. The part's `opacity` fades what the
 /// frame paints; the content's own parts state their own. What the part
 /// leaves unstated is not painted: no fill, no line, no shadow, square
 /// corners.
@@ -131,9 +132,11 @@ impl PartFrame {
     ///
     /// [`Unmapped`] at `home` where the part states what gpui cannot
     /// draw: a fill or a side in gradients alone, a concentric corner, a
-    /// round corner beside a side that draws a line of its own (sides not
-    /// all four of one colour), an opacity that is not finite, or a
-    /// transition whose curve its parameters do not draw.
+    /// round corner beside sides of different colours that have no
+    /// prevailing line ([`Stroke::prevailing`]), an opacity that is not
+    /// finite, a transition whose curve its parameters do not draw, or an
+    /// outer shadow whose numbers are not finite or whose mesh passes its
+    /// bound round an empty box at scale 1 (8 MiB, as iced's painter).
     pub fn new(part: &PartStyle, home: &'static str) -> Mapped<Self> {
         Ok(Self::with(Looks::One(Box::new(Look::of(part, home)?))))
     }
@@ -433,6 +436,9 @@ impl Look {
         } else {
             Vec::new()
         };
+        if !shadows_fit(&shadows) {
+            return Err(Unmapped(home));
+        }
         Ok(Self {
             fill: fill_of(part, home)?,
             sides,
@@ -519,12 +525,14 @@ impl Look {
         } else {
             inner
         };
-        let opaque =
-            fill_box == bounds && fade >= 1.0 && self.fill.is_some_and(|fill| fill.a >= 1.0);
+        let under = self
+            .fill
+            .filter(|_| fill_box == bounds)
+            .map(|fill| fill.a * fade);
         paint_outer_shadows(
             RoundBox::new(bounds, radii),
             &self.shadows,
-            opaque,
+            under,
             fade,
             window,
         );
@@ -821,13 +829,15 @@ fn grown_radius(radius: f32, growth: f32) -> f32 {
 /// cut out of its box, faded by `fade`: each layer's box is the part's
 /// grown by its spread, with its corners grown as CSS's, moved by its
 /// offset and blurred by a Gaussian of half its `blur`. A pixel the part's
-/// edge crosses is painted where `opaque` (the part's fill covers its
-/// share), else left out with the box. Inner layers are left to
-/// `Window::paint_inset_shadows`.
+/// edge crosses holds the shadow by the share the box leaves of it, once
+/// the fill of alpha `under` over the part's edge, if any, is laid over it
+/// ([`mesh::mesh`]). Only the pixels within the window's content mask are
+/// computed, and a mesh past [`mesh::BOUND`] is not drawn. Inner layers
+/// are left to `Window::paint_inset_shadows`.
 pub(crate) fn paint_outer_shadows(
     part: RoundBox,
     layers: &[ShadowLayer],
-    opaque: bool,
+    under: Option<f32>,
     fade: f32,
     window: &mut Window,
 ) {
@@ -835,7 +845,10 @@ pub(crate) fn paint_outer_shadows(
         return;
     }
     let scale = window.scale_factor();
-    let (patches, [x, y]) = outer_mesh(part, layers, opaque, scale);
+    let mask = window.content_mask().bounds;
+    let Ok((patches, [x, y])) = outer_mesh(part, layers, under, scale, mask) else {
+        return;
+    };
     let logical =
         |device: i32, origin: f64| px(((f64::from(device) + origin) / f64::from(scale)) as f32);
     for patch in patches.iter() {
@@ -857,18 +870,43 @@ pub(crate) fn paint_outer_shadows(
 
 /// The mesh [`paint_outer_shadows`] paints at `scale`, and the whole device
 /// pixels it is moved by: it is built for the part's place within a device
-/// pixel, so a part moved by whole pixels finds it in the cache.
+/// pixel, so a part moved by whole pixels finds it in the cache. Only the
+/// pixels within `mask` (logical) are computed.
 fn outer_mesh(
     part: RoundBox,
     layers: &[ShadowLayer],
-    opaque: bool,
+    under: Option<f32>,
     scale: f32,
-) -> (Rc<[mesh::Patch]>, [f64; 2]) {
+    mask: Bounds<Pixels>,
+) -> Result<(Rc<[mesh::Patch]>, [f64; 2]), mesh::TooLarge> {
+    let s = f64::from(scale);
     let origin = [
-        (f64::from(part.left) * f64::from(scale)).floor(),
-        (f64::from(part.top) * f64::from(scale)).floor(),
+        (f64::from(part.left) * s).floor(),
+        (f64::from(part.top) * s).floor(),
     ];
-    let outer: Vec<MeshLayer> = layers
+    let clip = [
+        f64::from(f32::from(mask.left())) * s - origin[0],
+        f64::from(f32::from(mask.top())) * s - origin[1],
+        f64::from(f32::from(mask.right())) * s - origin[0],
+        f64::from(f32::from(mask.bottom())) * s - origin[1],
+    ];
+    let outer = outer_layers(&part, layers, scale, origin);
+    let under = under.map(|alpha| f64::from(alpha.clamp(0.0, 1.0)));
+    Ok((
+        mesh::mesh(&part.device(scale, origin), &outer, under, clip)?,
+        origin,
+    ))
+}
+
+/// The outer layers of `layers` (the back one first) round `part`, in the
+/// device pixels of `scale` less `origin`.
+fn outer_layers(
+    part: &RoundBox,
+    layers: &[ShadowLayer],
+    scale: f32,
+    origin: [f64; 2],
+) -> Vec<MeshLayer> {
+    layers
         .iter()
         .rev()
         .filter(|layer| !layer.inset)
@@ -879,11 +917,27 @@ fn outer_mesh(
             sigma: f64::from(layer.blur.max(0.0)) / 2.0 * f64::from(scale),
             color: [layer.color.r, layer.color.g, layer.color.b, layer.color.a],
         })
-        .collect();
-    (
-        mesh::mesh(&part.device(scale, origin), &outer, opaque),
-        origin,
-    )
+        .collect()
+}
+
+/// Whether the outer shadows `layers` can be drawn: their numbers finite,
+/// and their mesh within [`mesh::BOUND`] at scale 1 round an empty box, as
+/// iced's painter refuses the shadows that pass its bound at every size of
+/// the box. A larger box or scale may still pass the bound where it is
+/// painted, and its shadows are then left out.
+fn shadows_fit(layers: &[ShadowLayer]) -> bool {
+    let finite = layers.iter().all(|layer| {
+        [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
+            .iter()
+            .all(|n| n.is_finite())
+    });
+    finite
+        && mesh::fits(&outer_layers(
+            &RoundBox::new(Bounds::default(), [0.0; 4]),
+            layers,
+            1.0,
+            [0.0; 2],
+        ))
 }
 
 #[cfg(test)]
