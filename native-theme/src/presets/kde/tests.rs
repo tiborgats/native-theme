@@ -357,8 +357,10 @@ fn a_pixel_ui_font_keeps_its_unit_in_the_headings() {
     );
 }
 
+/// KDE has one icon theme setting, which holds in both schemes with its sizes (backlog 1671;
+/// S §3.3): a theme read in the other scheme keeps the user's icon theme.
 #[test]
-fn the_icon_theme_is_dropped_with_its_sizes_where_the_system_was_in_the_other_scheme() {
+fn the_icon_theme_holds_with_its_sizes_where_the_system_was_in_the_other_scheme() {
     let sizes = IconSizes::new(Some(24.0), None, Some(64.0), None, None);
     let system = |scheme| SystemOverrides {
         scheme: Some(scheme),
@@ -372,8 +374,7 @@ fn the_icon_theme_is_dropped_with_its_sizes_where_the_system_was_in_the_other_sc
     assert_eq!(same.icons.sizes.small, Some(ICON_SMALL));
     assert_eq!(same.icons.sizes.large, Some(64.0));
     let other = light_with(system(Scheme::Dark));
-    let [light, _] = both_schemes();
-    assert_eq!(other.icons, light.icons);
+    assert_eq!(other.icons, same.icons);
 }
 
 /// A push button's and a combo box's focus band is the theme's ring with its inner edge on the

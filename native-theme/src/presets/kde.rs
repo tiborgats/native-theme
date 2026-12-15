@@ -178,8 +178,8 @@
 //!
 //! The system's scheme-independent settings apply wherever given: the UI,
 //! monospace and caption fonts (with the headings derived from the UI font),
-//! the font DPI, the icon theme and its sizes (unless the system was read in
-//! the other scheme), the cursor, the caret's blink and the double-click and
+//! the font DPI, the icon theme and its sizes (in both schemes: KDE has one
+//! icon theme setting), the cursor, the caret's blink and the double-click and
 //! drag timings.
 //!
 //! Of the context it acts on the scheme, on the contrast only to pick the
@@ -4432,10 +4432,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         cursor_size_px: system.and_then(|s| s.cursor_size_px),
         cursor_theme: system.and_then(|s| s.cursor_theme.clone()),
     };
-    // The system's icon theme with its sizes, unless the system was read in
-    // the other scheme (spec §6, resolution step 2).
+    // The system's icon theme with its sizes, in both schemes: KDE has one icon theme setting
+    // (backlog 1671; S §3.3, which replaced the 0.8.0 spec §6 step 2's scheme-matched theme).
     let (icon_theme, icon_sizes) = system
-        .filter(|s| s.scheme.is_none_or(|scheme| scheme == ctx.scheme))
         .and_then(|s| Some((s.icon_theme.clone()?, s.icon_sizes)))
         .unwrap_or_else(|| (Arc::from(c.icon_theme), None));
     let icon_size = |pick: fn(&IconSizes) -> Option<f32>, preset: f32| {
