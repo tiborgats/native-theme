@@ -56,6 +56,23 @@ fn key_press(named: key::Named, repeat: bool) -> Event {
     })
 }
 
+fn key_release(named: key::Named) -> Event {
+    Event::Keyboard(keyboard::Event::KeyReleased {
+        key: keyboard::Key::Named(named),
+        modified_key: keyboard::Key::Named(named),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+    })
+}
+
+/// A press of `named` and its release: what the two publish.
+fn tap(window: &mut Window<'_>, named: key::Named) -> usize {
+    let none = mouse::Cursor::Unavailable;
+    window.event(key_press(named, false), none).published
+        + window.event(key_release(named), none).published
+}
+
 /// The states a check box is asked in: at rest, hovered, pressed,
 /// disabled, focused by the pointer, focused by a key.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -284,22 +301,37 @@ fn ring_round_the_row_otherwise() -> TestResult {
     Ok(())
 }
 
-/// Space and Enter toggle the focused box once for each press; a repeat
-/// is passed over; an unfocused box takes neither. A click on a mixed box
-/// asks `true`, on an on one `false`.
+/// Space and Select toggle the focused box once for each press, at the
+/// key's release, as Qt's `QAbstractButton` clicks on them; a repeat is
+/// passed over; an unfocused box takes neither. Enter is no key of a check
+/// box: it goes on, uncaptured, to the dialog's default button. A click on
+/// a mixed box asks `true`, on an on one `false`.
 #[test]
 fn space_toggles_once() -> TestResult {
     let r = kde();
     let mut window = Window::new(checkbox(&r, Checked::Off, true)?, SIZE)?;
     let none = mouse::Cursor::Unavailable;
     let space = |repeat| key_press(key::Named::Space, repeat);
-    assert_eq!(window.event(space(false), none).published, 0);
+    assert_eq!(tap(&mut window, key::Named::Space), 0);
     window.focus(ID);
-    assert_eq!(window.event(space(false), none).published, 1);
+    let pressed = window.event(space(false), none);
+    assert_eq!(pressed.published, 0, "toggled at the press");
+    assert!(pressed.captured);
     assert_eq!(window.event(space(true), none).published, 0);
+    let released = window.event(key_release(key::Named::Space), none);
+    assert_eq!(released.published, 1);
+    assert!(released.captured);
+    assert_eq!(
+        window.event(key_release(key::Named::Space), none).published,
+        0
+    );
+    assert_eq!(tap(&mut window, key::Named::Select), 1);
     let enter = window.event(key_press(key::Named::Enter, false), none);
-    assert_eq!(enter.published, 1);
-    assert!(enter.captured);
+    assert_eq!(enter.published, 0);
+    assert!(!enter.captured);
+    let enter = window.event(key_release(key::Named::Enter), none);
+    assert_eq!(enter.published, 0);
+    assert!(!enter.captured);
 
     for (checked, asks) in [
         (Checked::Off, true),
@@ -408,7 +440,8 @@ fn radio_dot_at_its_size() -> TestResult {
 }
 
 /// The switch takes the focus at a press, draws the ring while focused by
-/// a key, toggles on Space, and a disabled one holds none.
+/// a key, toggles at the release of Space or Select and lets Enter go on,
+/// and a disabled one holds none.
 #[test]
 fn switch_takes_focus_and_ring() -> TestResult {
     let r = kde();
@@ -437,7 +470,8 @@ fn switch_takes_focus_and_ring() -> TestResult {
         window
             .event(key_press(key::Named::Space, false), none)
             .published,
-        1
+        0,
+        "toggled at the press"
     );
     assert_eq!(
         window
@@ -445,6 +479,19 @@ fn switch_takes_focus_and_ring() -> TestResult {
             .published,
         0
     );
+    assert_eq!(
+        window.event(key_release(key::Named::Space), none).published,
+        1
+    );
+    assert_eq!(tap(&mut window, key::Named::Select), 1);
+    for event in [
+        key_press(key::Named::Enter, false),
+        key_release(key::Named::Enter),
+    ] {
+        let enter = window.event(event, none);
+        assert_eq!(enter.published, 0);
+        assert!(!enter.captured, "Enter is the dialog's");
+    }
 
     let mut window = Window::new(switch(false)?, SIZE)?;
     window.operate_chained(focusable::focus_next());

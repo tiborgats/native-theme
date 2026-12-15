@@ -322,8 +322,10 @@ fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// (`focus_ring`).
 ///
 /// A left press anywhere on it gives it the focus and a press elsewhere
-/// takes it away; a click toggles it, and so do Space and Enter while it
-/// holds the focus, once for each press of the key: off and mixed ask
+/// takes it away; a click toggles it, and so do Space and Select while it
+/// holds the focus, once for each press of the key, at its release, as
+/// Qt's buttons; Enter is left to the application (a dialog's default
+/// button): off and mixed ask
 /// `true`, on asks `false`. A check box with no message is disabled: no
 /// Tab stop, no focus. A disabled box is faded as one over the window
 /// where `checkbox.disabled_opacity` is below 1 ([`Checkbox::backdrop`]).
@@ -402,8 +404,9 @@ impl<'a, Message, Renderer> Checkbox<'a, Message, Renderer> {
 /// states a focus, else round the whole control.
 ///
 /// A left press anywhere on it gives it the focus and a press elsewhere
-/// takes it away; a click sends its message, and so do Space and Enter
-/// while it holds the focus, once for each press of the key. A radio
+/// takes it away; a click sends its message, and so do Space and Select
+/// while it holds the focus, once for each press of the key, at its
+/// release; Enter is left to the application. A radio
 /// button with no message is disabled: drawn in `radio.*(DISABLED)`, no
 /// Tab stop, no focus.
 ///
@@ -483,8 +486,22 @@ struct Toggle<'a, Message, Renderer> {
 /// the last redraw request.
 struct State {
     pressed: bool,
+    /// Space or Select went down while focused and is not yet released.
+    key_held: bool,
     focus: Focus,
     pointer: Option<usize>,
+}
+
+/// Whether `named` clicks a focused check box, radio button or switch:
+/// Space and Select, Qt's `ButtonPressKeys` (`QPlatformTheme::themeHint`,
+/// which plasma-integration does not override), on which
+/// `QAbstractButton` acts at the key's release. Enter is not one: it goes
+/// on to the dialog's default button.
+pub(crate) fn is_click_key(named: keyboard::key::Named) -> bool {
+    matches!(
+        named,
+        keyboard::key::Named::Space | keyboard::key::Named::Select
+    )
 }
 
 impl<Message, Renderer> Toggle<'_, Message, Renderer> {
@@ -543,6 +560,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State {
             pressed: false,
+            key_held: false,
             focus: Focus {
                 field: false,
                 window: true,
@@ -636,6 +654,7 @@ where
         if !enabled {
             state.focus.unfocus();
             state.pressed = false;
+            state.key_held = false;
         }
         if let (Some(child), Some(label)) = (tree.children.first_mut(), layout.children().nth(1)) {
             self.label.as_widget_mut().update(
@@ -678,12 +697,23 @@ where
                 }
                 Event::Touch(touch::Event::FingerLost { .. }) => state.pressed = false,
                 Event::Keyboard(keyboard::Event::KeyPressed {
-                    key:
-                        keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
+                    key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if state.focus.field => {
-                    if !repeat && let Some(message) = &self.message {
+                }) if state.focus.field && is_click_key(*named) => {
+                    if !repeat {
+                        state.key_held = true;
+                    }
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyReleased {
+                    key: keyboard::Key::Named(named),
+                    ..
+                }) if state.key_held && is_click_key(*named) => {
+                    state.key_held = false;
+                    if state.focus.field
+                        && let Some(message) = &self.message
+                    {
                         shell.publish(message.clone());
                     }
                     shell.capture_event();

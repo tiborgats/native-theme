@@ -206,16 +206,19 @@ let controls: Column<'_, Message> = column![
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
   size the theme leaves unstated is iced's own `Toggler`'s. It takes the
-  keyboard focus (Tab and a press; Space and Enter toggle it once per key
-  press) and draws the focus ring round its track.
+  keyboard focus (Tab and a press; Space and Select toggle it once per key
+  press, at the key's release, as Qt's buttons; Enter is left to the
+  application, a dialog's default button) and draws the focus ring round
+  its track.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
   while checked), pressed, focused and disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
   iced's own check glyph. They take the keyboard focus (Tab and a press; a
-  click, Space and Enter toggle once per press; a click on a mixed box asks
-  `true`), and draw the focus ring round the indicator where its part
+  click, Space and Select toggle once per press, at the key's release, and
+  Enter is left to the application; a click on a mixed box asks `true`),
+  and draw the focus ring round the indicator where its part
   states one, else round the whole control.
 - `widgets::mark` (`Turn`) / `widgets::expander_arrow` — a theme mark
   (`marks.check`, `marks.mixed`, `marks.arrow`) written as an SVG from its

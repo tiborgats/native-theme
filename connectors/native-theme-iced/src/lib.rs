@@ -260,6 +260,8 @@ struct SwitchBox<'a, Message> {
 #[cfg(feature = "widgets")]
 struct SwitchState {
     focus: focus_ring::Focus,
+    /// Space or Select went down while focused and is not yet released.
+    key_held: bool,
     last_status: Option<iced_widget::toggler::Status>,
 }
 
@@ -338,6 +340,7 @@ where
                 key_last: false,
                 by_key: false,
             },
+            key_held: false,
             last_status: None,
         })
     }
@@ -413,6 +416,9 @@ where
         if self.on_toggle.is_none() || (pressed && !cursor.is_over(bounds)) {
             state.focus.unfocus();
         }
+        if self.on_toggle.is_none() {
+            state.key_held = false;
+        }
         if let Some(on_toggle) = &self.on_toggle
             && !shell.is_event_captured()
         {
@@ -424,13 +430,24 @@ where
                     shell.publish(on_toggle.clone());
                     shell.capture_event();
                 }
+                // Space and Select toggle it at their release, as they do a
+                // check box (`widgets::is_click_key`); Enter goes on.
                 Event::Keyboard(keyboard::Event::KeyPressed {
-                    key:
-                        keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
+                    key: keyboard::Key::Named(named),
                     repeat,
                     ..
-                }) if state.focus.field => {
+                }) if state.focus.field && widgets::is_click_key(*named) => {
                     if !repeat {
+                        state.key_held = true;
+                    }
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyReleased {
+                    key: keyboard::Key::Named(named),
+                    ..
+                }) if state.key_held && widgets::is_click_key(*named) => {
+                    state.key_held = false;
+                    if state.focus.field {
                         shell.publish(on_toggle.clone());
                     }
                     shell.capture_event();

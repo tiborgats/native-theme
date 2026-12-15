@@ -28,7 +28,9 @@ core lane's units in the [plan](todo_v0.8.3_kde-plan.md).
 - **Focus.** Each focusable widget of ours reports itself through `iced_core::widget::operation::Focusable` in `operate`, so
   `focus_next` and `focus_previous` reach it. It draws the ring of `part_ring_look`, with the trigger rule of
   `focus_ring.rs`. Space and Enter press it, as in egui, once for each press of the key (a repeated `KeyPressed` is passed
-  over). A left press on it gives it the focus and a press elsewhere takes it away, as Qt's `StrongFocus` and iced's text
+  over); a check box, a radio button and a switch take Space and Select alone, at the key's release, as Qt's
+  `ButtonPressKeys` and `QAbstractButton` (`keyReleaseEvent` → `click`), and leave Enter uncaptured for the dialog's default
+  button. A left press on it gives it the focus and a press elsewhere takes it away, as Qt's `StrongFocus` and iced's text
   input do. A disabled widget is no Tab stop and holds no focus.
 - **Less motion.** Where the theme was resolved with another `MotionPreference` than `Full`, our widgets animate nothing (shared
   part, §2.5). Waiting times of tooltips and submenus are no motion and stay (K110), and so does the caret's blink.
@@ -540,7 +542,7 @@ pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) 
   text colour handed down. `widgets` turns on `iced_widget/svg`; the default
   features have it already, through `spinner`.
 - Check box: 16 px box, its stroke, fill and mark by state, also hovered while checked and mixed (K111); the ring where `checkbox.indicator`
-  states a focus, else round the row (§2.3). A click on a mixed box asks `true`. Space and Enter toggle. Radio button: the same with `radio.dot`, disabled included. `switch` and
+  states a focus, else round the row (§2.3). A click on a mixed box asks `true`. Space and Select toggle, at the key's release; Enter is not captured. Radio button: the same with `radio.dot`, disabled included. `switch` and
   `switch_over` get the focus and the ring without a new signature.
 - The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle goes: where `marks.arrow` is
   unstated the arrow is the renderer's own chevron for the turn. `hovered` asks `expander.arrow(HOVER)`; the application

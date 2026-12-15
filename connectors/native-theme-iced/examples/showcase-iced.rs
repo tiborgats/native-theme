@@ -19392,7 +19392,9 @@ fn toggle_widget_rows(widget: &str, table: &str, checks: &str) -> [(&'static str
         ),
         (
             "keys",
-            "Space and Enter press it, once for each press of the key".to_owned(),
+            "Space and Select press it, once for each press of the key, at its release, as \
+             Qt's buttons; Enter goes on to the application"
+                .to_owned(),
         ),
     ]
 }
