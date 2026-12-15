@@ -31,8 +31,9 @@
 //!   its getter returns it for the query.
 //! - `value`: the serialised form's spelling. A colour is compared by its
 //!   8-bit sRGB value, a number to a relative `1e-6`; `"unstated"` is a value
-//!   the theme leaves unstated: `null`, a property a style does not state, or
-//!   a [`RequiredValue`] the theme does not state. Where `at` is a required
+//!   the theme leaves unstated: `null`, a property a style does not state, a
+//!   dimension of a part's `min_size` or `max_size` the serialised form writes
+//!   `"none"`, or a [`RequiredValue`] the theme does not state. Where `at` is a required
 //!   value and the list gives a value, the theme must state it too.
 //! - A name the serialised theme does not hold reads as unstated only inside
 //!   a style (a getter's result or a static part), and only a name of that
@@ -515,13 +516,16 @@ enum Within {
     Sides,
     /// The source size of a text's style.
     SourceSize,
+    /// The `min_size` or `max_size` of a part's style, `[width, height]`
+    /// with `"none"` for a dimension left unset: that dimension is unstated.
+    Dims,
 }
 
 impl Within {
     /// The names it leaves out where it does not state them.
     fn omits(self) -> &'static [&'static str] {
         match self {
-            Self::Fields => &[],
+            Self::Fields | Self::Dims => &[],
             Self::Part => &[
                 "fill",
                 "stroke",
@@ -571,10 +575,19 @@ impl Within {
         match (self, name) {
             (Self::Part, "padding" | "margin") => Self::Sides,
             (Self::Text, "defined_size") => Self::SourceSize,
+            (Self::Part, "min_size" | "max_size") => Self::Dims,
             _ => Self::Fields,
         }
     }
+
+    /// Whether `item`, an item of a list that is this, is unstated.
+    fn unset_item(self, item: &Json) -> bool {
+        self == Self::Dims && item.as_str() == Some(UNSET_DIMENSION)
+    }
 }
+
+/// How a part's size writes a dimension left unset.
+const UNSET_DIMENSION: &str = "none";
 
 /// Every kind of value that leaves names out.
 const OMITTING: [Within; 5] = [
@@ -883,6 +896,9 @@ fn walk<'a>(
             value = items
                 .get(*index)
                 .ok_or_else(|| format!("`{}` has no item {index}", segment.name))?;
+            if within.unset_item(value) {
+                return unstated(root, below);
+            }
             within = Within::Fields;
         }
     }
@@ -958,9 +974,9 @@ fn same(expected: &toml::Value, found: Option<&Json>, within: Within) -> bool {
         (toml::Value::Boolean(a), Some(Json::Bool(b))) => a == b,
         (toml::Value::Array(a), Some(Json::Array(b))) => {
             a.len() == b.len()
-                && a.iter()
-                    .zip(b)
-                    .all(|(a, b)| same(a, Some(b), Within::Fields))
+                && a.iter().zip(b).all(|(a, b)| {
+                    same(a, Some(b).filter(|b| !within.unset_item(b)), Within::Fields)
+                })
         }
         (toml::Value::Table(a), Some(Json::Object(b))) => {
             a.iter().all(|(key, a)| match b.get(key) {
@@ -1900,5 +1916,46 @@ mod tests {
                 .collect(),
         );
         assert!(!same(&typo, Some(&serde_json::json!({})), Within::Part));
+    }
+
+    #[test]
+    fn an_unset_dimension_of_a_size_is_unstated() -> TestResult {
+        let root = serde_json::json!({"min_size": ["none", 22.0], "max_size": [30.0, "none"]});
+        let at = |path: &str| -> TestResult<Option<Json>> {
+            match walk(&root, &root, Within::Part, false, &segments(path)?)? {
+                Found::Value(found, _) => Ok(found.cloned()),
+                Found::Shape(found) => Err(format!("{path}: {found} (no further field)").into()),
+            }
+        };
+        assert_eq!(at("min_size[0]")?, None);
+        assert_eq!(at("min_size[1]")?, Some(Json::from(22.0)));
+        assert_eq!(at("max_size[1]")?, None);
+        let size = toml::Value::Array(vec![text("unstated"), toml::Value::Float(22.0)]);
+        let found = serde_json::json!(["none", 22.0]);
+        assert!(same(&size, Some(&found), Within::Part.child("min_size")));
+        assert!(same(&size, Some(&found), Within::Part.child("max_size")));
+        assert!(!same(
+            &toml::Value::Array(vec![text("none"), toml::Value::Float(22.0)]),
+            Some(&found),
+            Within::Part.child("min_size")
+        ));
+        let part = toml::Value::Table([("min_size".to_owned(), size)].into_iter().collect());
+        assert!(same(
+            &part,
+            Some(&serde_json::json!({"min_size": ["none", 22.0]})),
+            Within::Part
+        ));
+        let elsewhere = serde_json::json!({"pair": ["none", 22.0]});
+        assert!(matches!(
+            walk(
+                &elsewhere,
+                &elsewhere,
+                Within::Fields,
+                false,
+                &segments("pair[0]")?
+            )?,
+            Found::Value(Some(_), _)
+        ));
+        Ok(())
     }
 }
