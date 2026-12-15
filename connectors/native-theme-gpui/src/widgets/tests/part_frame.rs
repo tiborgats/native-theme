@@ -100,11 +100,15 @@ fn shadows_of_tells_an_unstated_list_from_none() {
     let unstated = filled(WHITE);
     let none = shadowed(filled(WHITE), Vec::new());
     assert_eq!(
-        crate::shadows_of(&unstated),
+        crate::widgets::shadows_of(&unstated),
         None,
         "unstated: the toolkit's own"
     );
-    assert_eq!(crate::shadows_of(&none), Some(Vec::new()), "stated as none");
+    assert_eq!(
+        crate::widgets::shadows_of(&none),
+        Some(Vec::new()),
+        "stated as none"
+    );
 }
 
 #[gpui::test]

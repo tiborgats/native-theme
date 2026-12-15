@@ -29,7 +29,31 @@ use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, Widg
 use mesh::{DeviceBox, MeshLayer};
 use motion::{Motion, mix};
 
-use crate::{Mapped, StrokeSides, Unmapped, fill_of, stroke_sides_of};
+use crate::{Mapped, StrokeSides, Unmapped, fill_of};
+
+/// `part`'s shadow layers as gpui takes them, the back one first. `None`:
+/// the theme says nothing (`SHADOWS` unset), the toolkit's own stays. Empty:
+/// the theme states that there is none (the bit set, no list). gpui's blur
+/// radius is the Gaussian's sigma, half the model's `blur`. For a style
+/// refinement's `box_shadow`; a [`PartFrame`] paints the list as the theme
+/// states it, which gpui's list cannot (this module's docs).
+#[must_use]
+pub fn shadows_of(part: &PartStyle) -> Option<Vec<BoxShadow>> {
+    crate::shadows_of(part)
+}
+
+/// `part`'s stroke side by side, top, right, bottom, left: each side's
+/// colour and width where it draws a line, `None` on a side that draws
+/// none, and on every side where the theme states no stroke. A side painted
+/// in layers draws its fallback colour (0.8.0 spec §10, rule 2).
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where a side is painted in gradients alone, which
+/// have no single colour for gpui to paint.
+pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<[Option<(Hsla, f32)>; 4]> {
+    Ok(crate::stroke_sides(part, home)?.unwrap_or_default())
+}
 
 /// A part's looks: at `state`, and with HOVER and with PRESSED added to it.
 #[derive(Clone, Debug, PartialEq)]

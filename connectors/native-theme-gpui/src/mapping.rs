@@ -286,7 +286,7 @@ pub(crate) fn side_color(part: &PartStyle, side: usize) -> Option<Hsla> {
 
 /// A stroke's four sides, top, right, bottom, left: each side's colour and
 /// width where it draws a line, `None` on a side that draws none.
-pub type StrokeSides = [Option<(Hsla, f32)>; 4];
+pub(crate) type StrokeSides = [Option<(Hsla, f32)>; 4];
 
 /// A part's stroke side by side ([`StrokeSides`]). A side painted in layers
 /// draws its fallback colour (0.8.0 spec §10, rule 2). `None` in place of
@@ -325,19 +325,6 @@ pub(crate) fn stroke_sides(part: &PartStyle, home: &'static str) -> Mapped<Optio
     }))
 }
 
-/// `part`'s stroke side by side, top, right, bottom, left: each side's
-/// colour and width where it draws a line, `None` on a side that draws
-/// none, and on every side where the theme states no stroke. A side painted
-/// in layers draws its fallback colour (0.8.0 spec §10, rule 2).
-///
-/// # Errors
-///
-/// [`Unmapped`] at `home` where a side is painted in gradients alone, which
-/// have no single colour for gpui to paint.
-pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<StrokeSides> {
-    Ok(stroke_sides(part, home)?.unwrap_or_default())
-}
-
 /// `part`'s shadow layers as gpui takes them, the back one first. `None`:
 /// the theme says nothing (`SHADOWS` unset), the toolkit's own stays. Empty:
 /// the theme states that there is none (the bit set, no list).
@@ -351,7 +338,7 @@ pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<StrokeSid
 /// G1); a part frame (`widgets::PartFrame`) paints them as the theme states
 /// them.
 #[must_use]
-pub fn shadows_of(part: &PartStyle) -> Option<Vec<gpui::BoxShadow>> {
+pub(crate) fn shadows_of(part: &PartStyle) -> Option<Vec<gpui::BoxShadow>> {
     if !part.stated.contains(PartStated::SHADOWS) {
         return None;
     }

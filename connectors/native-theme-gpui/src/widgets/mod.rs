@@ -79,7 +79,7 @@ mod tests;
 mod tooltip;
 
 pub use checkbox::{Checkbox, CheckboxLook, Radio, RadioGroup};
-pub use frame::{FrameLook, FrameParts, PartFrame};
+pub use frame::{FrameLook, FrameParts, PartFrame, shadows_of, stroke_sides_of};
 pub use mark::Mark;
 pub use progress::{ProgressBar, ProgressBarLook};
 pub use separator::{Separator, SeparatorLook};
