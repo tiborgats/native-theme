@@ -119,13 +119,6 @@ pub(crate) struct Unstated(u8);
 
 impl Unstated {
     /// `value` added to the set.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "no builder leaves a required value unstated yet; the tests fill the set"
-        )
-    )]
     pub(crate) fn insert(&mut self, value: RequiredValue) {
         self.0 |= value.bit();
     }
@@ -205,13 +198,19 @@ mod tests {
         }
     }
 
+    /// Every preset but kde-breeze states every value; kde-breeze states none of them (KDE spec
+    /// §2.1).
     #[test]
-    fn every_preset_states_every_value_while_no_builder_fills_the_set() {
+    fn every_preset_but_kde_breeze_states_every_value() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let theme = Theme::preset(*preset).resolve(&ctx);
                 for value in ALL {
-                    assert!(theme.states(value), "{preset:?} {value:?}");
+                    assert_eq!(
+                        theme.states(value),
+                        *preset != Preset::KdeBreeze,
+                        "{preset:?} {value:?}"
+                    );
                 }
             }
         }

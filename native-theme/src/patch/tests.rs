@@ -923,23 +923,30 @@ fn the_new_patches_apply_and_leave_out_what_is_not_finite() {
             color: Some(Color::rgb(f32::NAN, 0.0, 0.0)),
             thickness: None,
         })
-        .layout(LayoutPatch::new().overscroll(false))
-        .timings(TimingsPatch::new().tooltip_linger_ms(300))
+        .layout(LayoutPatch::new().overscroll(true))
+        .timings(TimingsPatch::new().tooltip_linger_ms(250))
         .marks(MarksPatch::new().arrow(MarkShape::Boxes {
             boxes: Arc::from([[0.0, 0.0, f32::INFINITY, 1.0]]),
             corner_radius: 0.0,
         }))
         .widget_rules(
             WidgetPatchMap::new()
-                .tooltip(TooltipPatch::new().glides(false))
+                .tooltip(TooltipPatch::new().glides(true))
                 .spinner(SpinnerPatch::new().room(f32::NAN)),
         )]);
-    assert_eq!(theme.typography.composition_underline, None);
-    assert_eq!(theme.layout.overscroll, Some(false));
-    assert_eq!(theme.layout.scroll_chaining, None);
-    assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
-    assert_eq!(theme.timings.tooltip_reshow_delay_ms, None);
-    assert_eq!(theme.marks.arrow, None);
-    assert_eq!(theme.tooltip.glides, Some(false));
-    assert_eq!(theme.spinner.room, None);
+    let preset = patched([]);
+    assert_eq!(
+        theme.typography.composition_underline,
+        preset.typography.composition_underline
+    );
+    assert_eq!(theme.layout.overscroll, Some(true));
+    assert_eq!(theme.layout.scroll_chaining, preset.layout.scroll_chaining);
+    assert_eq!(theme.timings.tooltip_linger_ms, Some(250));
+    assert_eq!(
+        theme.timings.tooltip_reshow_delay_ms,
+        preset.timings.tooltip_reshow_delay_ms
+    );
+    assert_eq!(theme.marks.arrow, preset.marks.arrow);
+    assert_eq!(theme.tooltip.glides, Some(true));
+    assert_eq!(theme.spinner.room, preset.spinner.room);
 }

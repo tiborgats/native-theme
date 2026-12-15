@@ -34,7 +34,9 @@
 //!   the theme leaves unstated: `null`, a property a style does not state, a
 //!   dimension of a part's `min_size` or `max_size` the serialised form writes
 //!   `"none"`, or a [`RequiredValue`] the theme does not state. Where `at` is a required
-//!   value and the list gives a value, the theme must state it too.
+//!   value and the list gives a value, the theme must state it too. A value
+//!   named `corners` is read as corners on both sides: a radius whose four
+//!   corners are all 0 is `"none"`, whatever its curve.
 //! - A name the serialised theme does not hold reads as unstated only inside
 //!   a style (a getter's result or a static part), and only a name of that
 //!   style's kind (a part's, a text's, an icon's; a side of its padding or
@@ -65,6 +67,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value as Json;
 
 use crate::color::Color;
+use crate::geometry::{CornerRadius, Corners};
 use crate::preset::{Preset, Theme};
 use crate::query::{
     ButtonKind, ButtonQuery, InputQuery, InputVariant, ListKind, ListQuery, Scheme, StyleQuery,
@@ -519,13 +522,15 @@ enum Within {
     /// The `min_size` or `max_size` of a part's style, `[width, height]`
     /// with `"none"` for a dimension left unset: that dimension is unstated.
     Dims,
+    /// A value named `corners`, compared as [`Corners`] on both sides.
+    Corners,
 }
 
 impl Within {
     /// The names it leaves out where it does not state them.
     fn omits(self) -> &'static [&'static str] {
         match self {
-            Self::Fields | Self::Dims => &[],
+            Self::Fields | Self::Dims | Self::Corners => &[],
             Self::Part => &[
                 "fill",
                 "stroke",
@@ -573,6 +578,7 @@ impl Within {
     /// What its value `name` is.
     fn child(self, name: &str) -> Self {
         match (self, name) {
+            (_, "corners") => Self::Corners,
             (Self::Part, "padding" | "margin") => Self::Sides,
             (Self::Text, "defined_size") => Self::SourceSize,
             (Self::Part, "min_size" | "max_size") => Self::Dims,
@@ -624,12 +630,12 @@ const STATIC_PARTS: [(&str, &str, Within); 20] = [
 ];
 
 /// What `widget.part` of the serialised theme is: a static part's style, or
-/// a struct.
+/// what a struct's field `part` is.
 fn static_part(widget: &str, part: &str) -> Within {
     STATIC_PARTS
         .iter()
         .find(|(w, p, _)| *w == widget && *p == part)
-        .map_or(Within::Fields, |(_, _, within)| *within)
+        .map_or_else(|| Within::Fields.child(part), |(_, _, within)| *within)
 }
 
 /// Whether `name` is a name of the model: one a style leaves out, or a key
@@ -786,6 +792,7 @@ fn ruled(
         ("combo_box", "field") => style(theme.combo_box.field(q.style()?)),
         ("combo_box", "label") => style(theme.combo_box.label(q.style()?)),
         ("combo_box", "list") => style(theme.combo_box.list(q.style()?)),
+        ("combo_box", "item") => style(theme.combo_box.item(q.style()?)),
         ("combo_box", "chevron") => style(theme.combo_box.chevron(q.style()?)),
         ("segmented_control", "track") => style(theme.segmented_control.track(q.style()?)),
         ("segmented_control", "segment") => style(theme.segmented_control.segment(q.style()?)),
@@ -958,6 +965,13 @@ fn required(at: &str) -> Option<RequiredValue> {
 /// serialised theme (`None`: unstated) that is `within`.
 fn same(expected: &toml::Value, found: Option<&Json>, within: Within) -> bool {
     let found = found.filter(|value| !value.is_null());
+    if within == Within::Corners {
+        let expected = expected.clone().try_into::<Corners>();
+        let found = found.map(|found| serde_json::from_value::<Corners>(found.clone()));
+        if let (Ok(expected), Some(Ok(found))) = (expected, found) {
+            return same_corners(expected, found);
+        }
+    }
     match (expected, found) {
         (toml::Value::String(text), None) => text == "unstated",
         (_, None) => false,
@@ -985,6 +999,40 @@ fn same(expected: &toml::Value, found: Option<&Json>, within: Within) -> bool {
             }) && b.iter().all(|(key, b)| a.contains_key(key) || b.is_null())
         }
         _ => false,
+    }
+}
+
+/// Whether two corners draw the same: a radius whose four corners are all 0
+/// is square, `"none"`, whatever its curve; the other radii are compared
+/// corner by corner as numbers, with their curves.
+fn same_corners(a: Corners, b: Corners) -> bool {
+    match (four_radii(a.radius), four_radii(b.radius)) {
+        (Some(ra), Some(rb)) => {
+            let square = |radii: [f32; 4]| radii.iter().all(|r| *r == 0.0);
+            (square(ra) && square(rb))
+                || (a.curve == b.curve
+                    && ra
+                        .iter()
+                        .zip(rb)
+                        .all(|(x, y)| close(f64::from(*x), f64::from(y))))
+        }
+        _ => a == b,
+    }
+}
+
+/// The four corners' radii of `radius`, where it states them: `None` (square)
+/// as four zeros.
+fn four_radii(radius: CornerRadius) -> Option<[f32; 4]> {
+    match radius {
+        CornerRadius::None => Some([0.0; 4]),
+        CornerRadius::Uniform(r) => Some([r; 4]),
+        CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } => Some([top_left, top_right, bottom_right, bottom_left]),
+        _ => None,
     }
 }
 
@@ -1380,7 +1428,7 @@ mod tests {
                 entry(
                     "unstated, so",
                     "light",
-                    "layout.overscroll",
+                    "layout.section_gap",
                     text("unstated"),
                 ),
                 "match",
@@ -1389,7 +1437,7 @@ mod tests {
                 entry(
                     "a property a part leaves unstated",
                     "light",
-                    "combo_box.list(NONE).fill",
+                    "toolbar.separator(NONE).fill",
                     text("unstated"),
                 ),
                 "match",
@@ -1398,19 +1446,28 @@ mod tests {
                 entry(
                     "unstated, but stated",
                     "light",
-                    "spinner.stroke_width",
+                    "spinner.diameter",
                     text("unstated"),
                 ),
                 "mismatch",
             ),
             (
                 entry(
-                    "a required value, stated",
+                    "a required value the preset leaves unstated",
+                    "light",
+                    "spinner.stroke_width",
+                    text("unstated"),
+                ),
+                "match",
+            ),
+            (
+                entry(
+                    "a required value written as its default, unstated",
                     "light",
                     "spinner.stroke_width",
                     toml::Value::Float(f64::from(light.spinner.stroke_width)),
                 ),
-                "match",
+                "mismatch",
             ),
             (
                 with(
@@ -1719,6 +1776,7 @@ mod tests {
         ));
 
         let mut theme = breeze(&ThemeContext::light());
+        theme.unstated.remove(RequiredValue::SpinnerStrokeWidth);
         theme.spinner.stroke_width = RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH;
         assert!(theme.states(RequiredValue::SpinnerStrokeWidth));
         let root = serde_json::to_value(&theme)?;
@@ -1916,6 +1974,59 @@ mod tests {
                 .collect(),
         );
         assert!(!same(&typo, Some(&serde_json::json!({})), Within::Part));
+    }
+
+    #[test]
+    fn corners_compare_as_corners_and_a_zero_radius_is_none() -> TestResult {
+        let corners = Within::Part.child("corners");
+        let zero = serde_json::json!({
+            "radius": {"top_left": 0.0, "top_right": 0.0, "bottom_right": 0.0, "bottom_left": 0.0},
+            "curve": "continuous"
+        });
+        for (list, theme) in [
+            (text("none"), Json::from(0.0)),
+            (toml::Value::Float(0.0), Json::from("none")),
+            (toml::Value::Integer(0), Json::from("none")),
+            (text("none"), zero.clone()),
+        ] {
+            assert!(same(&list, Some(&theme), corners), "{list} {theme}");
+            assert!(!same(&list, Some(&theme), Within::Fields), "{list} {theme}");
+        }
+        let five = serde_json::json!({
+            "radius": {"top_left": 5.0, "top_right": 5.0, "bottom_right": 5.0, "bottom_left": 5.0}
+        });
+        assert!(same(&toml::Value::Float(5.0), Some(&five), corners));
+        assert!(!same(&text("none"), Some(&Json::from(5.0)), corners));
+        assert!(!same(
+            &toml::Value::Float(5.0),
+            Some(&Json::from("none")),
+            corners
+        ));
+        assert!(!same(
+            &toml::Value::Float(5.0),
+            Some(&serde_json::json!({"radius": 5.0, "curve": "continuous"})),
+            corners
+        ));
+        assert!(same(&text("unstated"), None, corners));
+        let part = toml::Value::Table([("corners".to_owned(), text("none"))].into_iter().collect());
+        assert!(same(
+            &part,
+            Some(&serde_json::json!({"corners": 0.0})),
+            Within::Part
+        ));
+        let root = serde_json::json!({"window": {"frame": {"corners": 0.0}}});
+        let Found::Value(_, within) = walk(
+            &root,
+            &root,
+            Within::Fields,
+            true,
+            &segments("window.frame.corners")?,
+        )?
+        else {
+            return Err("no value".into());
+        };
+        assert_eq!(within, corners);
+        Ok(())
     }
 
     #[test]
