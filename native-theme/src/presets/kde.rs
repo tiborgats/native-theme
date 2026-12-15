@@ -289,7 +289,8 @@ use crate::widgets::{
     SpinnerKind, SpinnerWidget, SplitterWidget,
 };
 use crate::widgets::{
-    MenuBarWidget, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget, ToolbarWidget,
+    MenuBarWidget, MenuSection, MenuWidget, SidebarWidget, StatusBarWidget, TabWidget,
+    ToolbarWidget,
 };
 use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
 
@@ -2603,6 +2604,32 @@ const MENU_SECTION_ALPHA: f32 = 0.7;
 // `menu.section_label`: kde-more.md K89: bold (breezestyle.cpp `drawMenuItemControl` at breeze
 // v6.8.4)
 const MENU_SECTION_WEIGHT: u16 = 700;
+
+/// A menu section's room: the text and the line inside the item's margin of
+/// 4 at each side, the text centred in the box below the extra top padding
+/// of 4, 20 high where the text is lower, 28 high in all; the line 6 after
+/// the text's advance.
+// `menu.section`: kde-more.md K89 (measured 2026-12-15): the section 28 high, its text 4 inside the
+// item, the line 6 after the bold text's advance, on the middle row of the box below the top 4
+// (breezestyle.cpp `menuItemSizeFromContents`, `drawMenuItemControl`; breezemetrics.h
+// `MenuItem_MarginWidth` at breeze v6.8.4)
+const MENU_SECTION: MenuSection = MenuSection {
+    padding: Edges::new(6.0, 4.0, 2.0, 4.0),
+    min_height: 28.0,
+    gap: 6.0,
+};
+
+/// The column a submenu's arrow is centred in.
+// `menu.arrow_column`: kde-more.md K43: the column of 20 whose right edge is 4 from the item's
+// (breezestyle.cpp `drawMenuItemControl` at breeze v6.8.4)
+const MENU_ARROW_COLUMN: [f32; 2] = [4.0, 20.0];
+
+/// The label's start in a menu without icons.
+// `menu.label_inset`: kde-more.md K41, K89: text without icons at 16 from the item's left edge,
+// `MenuItem_MarginWidth` 4 + `MenuItem_TextLeftMargin` 8 + `MenuItem_ExtraLeftMargin` 4; measured
+// 2026-12-15: a normal item's text ink 16 inside the item (breezestyle.cpp `drawMenuItemControl`,
+// breezemetrics.h at breeze v6.8.4; platform-facts.md §2.6)
+const MENU_LABEL_INSET: f32 = 16.0;
 
 /// A menu-bar title's padding left and right.
 // `menu.bar_padding_horizontal`: platform-facts.md (§2.6): bar_padding_horizontal,
@@ -7023,6 +7050,9 @@ fn menu(
     menu.check_style = Some(MENU_CHECK_STYLE);
     menu.check_column = Some(MENU_CHECK_COLUMN);
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
+    menu.section = Some(MENU_SECTION);
+    menu.arrow_column = Some(MENU_ARROW_COLUMN);
+    menu.label_inset = Some(MENU_LABEL_INSET);
     let mut section_label = label(
         font,
         Some(translucent(c.window_foreground, MENU_SECTION_ALPHA)),

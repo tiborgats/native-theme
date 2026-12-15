@@ -3568,6 +3568,29 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
     }
 }
 
+/// kde-more.md K89 (measured): a menu section is 28 high, its text 4 inside the item and centred
+/// below the extra top 4, its line 6 after the text's advance; K43: the submenu arrow centred in a
+/// column of 20 ending 4 from the item's end; K41: a menu without icons starts its text at 16, 35
+/// with the check column.
+#[test]
+fn a_menu_s_section_arrow_column_and_label_inset_are_breeze_s() {
+    for theme in both_schemes() {
+        let menu = &theme.menu;
+        assert_eq!(
+            menu.section,
+            Some(MenuSection::new(Edges::new(6.0, 4.0, 2.0, 4.0), 28.0, 6.0))
+        );
+        assert_eq!(menu.arrow_column, Some([4.0, 20.0]));
+        assert_eq!(menu.label_inset, Some(16.0));
+        assert_eq!(
+            menu.label_inset
+                .zip(menu.check_column)
+                .map(|(inset, [_, room])| inset + room),
+            Some(35.0)
+        );
+    }
+}
+
 /// kde-more.md K152 to K154: in the default framed view a row's icon stands 1 before a text-only
 /// row's text and 7 before its own text; a table's cell has the padding (2, 6) and rows of 30; a
 /// list's rows keep theirs.

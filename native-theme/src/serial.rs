@@ -1259,7 +1259,8 @@ ruled_widget! {
         bar, tab, label, indicator, close_button, close_icon
     }
     MenuWidget {
-        origin, icon_text_gap, check_style, check_column, submenu_offset, section_label;
+        origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
+        arrow_column, label_inset;
         panel, item, item_label, shortcut, icon, submenu_arrow, separator
     }
     MenuBarWidget { origin, item_gap; bar, item, item_label }

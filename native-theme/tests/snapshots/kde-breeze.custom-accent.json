@@ -2336,6 +2336,21 @@
         "pt": 9.0
       }
     },
+    "section": {
+      "padding": {
+        "top": 6.0,
+        "right": 4.0,
+        "bottom": 2.0,
+        "left": 4.0
+      },
+      "min_height": 28.0,
+      "gap": 6.0
+    },
+    "arrow_column": [
+      4.0,
+      20.0
+    ],
+    "label_inset": 16.0,
     "panel": {
       "base": {
         "fill": "#2d3136",

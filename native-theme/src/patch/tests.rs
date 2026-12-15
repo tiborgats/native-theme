@@ -1067,3 +1067,27 @@ fn spacing_scale_scales_the_list_s_icon_inset_and_gap() {
     assert_eq!(theme.list.icon_inset, Some(inset * SCALE));
     assert_eq!(theme.list.icon_text_gap, Some(gap * SCALE));
 }
+
+/// `spacing_scale` scales a menu heading's padding and gap, the arrow's column and the label's
+/// inset, but not the heading's least height, as it keeps every least size.
+#[test]
+fn spacing_scale_scales_the_menu_s_section_arrow_column_and_label_inset() {
+    let base = breeze();
+    let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
+    let (Some(section), Some([from_end, width]), Some(inset)) = (
+        base.menu.section,
+        base.menu.arrow_column,
+        base.menu.label_inset,
+    ) else {
+        panic!("kde-breeze states the menu's section, arrow column and label inset");
+    };
+    let scaled = theme.menu.section.unwrap_or(section);
+    assert_eq!(scaled.padding, scaled_edges(section.padding));
+    assert_eq!(scaled.gap, section.gap * SCALE);
+    assert_eq!(scaled.min_height, section.min_height);
+    assert_eq!(
+        theme.menu.arrow_column,
+        Some([from_end * SCALE, width * SCALE])
+    );
+    assert_eq!(theme.menu.label_inset, Some(inset * SCALE));
+}

@@ -15,7 +15,7 @@ use crate::query::{
 };
 use crate::roles::StatusKind;
 use crate::style::{DecorationKind, FocusIndicator, FocusKind, FontWidth, TextDecoration};
-use crate::widgets::{ProgressStripes, SpinnerKind};
+use crate::widgets::{MenuSection, ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -738,6 +738,9 @@ check_style = "mark"
 check_column = [20.0, 4.0]
 submenu_offset = [-3.0, 0.0]
 section_label.color = "#0000ff"
+section = { padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }, min_height = 22.0, gap = 5.0 }
+arrow_column = [2.0, 18.0]
+label_inset = 12.0
 
 [widgets.list]
 grid_shown = false
@@ -877,6 +880,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(menu.check_column, Some([20.0, 4.0]));
     assert_eq!(menu.submenu_offset, Some([-3.0, 0.0]));
     assert_eq!(menu.section_label.color, BLUE);
+    assert_eq!(
+        menu.section,
+        Some(MenuSection::new(Edges::new(1.0, 2.0, 3.0, 4.0), 22.0, 5.0))
+    );
+    assert_eq!(menu.arrow_column, Some([2.0, 18.0]));
+    assert_eq!(menu.label_inset, Some(12.0));
 
     assert_eq!(resolved.list.grid_shown, Some(false));
     assert_eq!(resolved.list.alternate_rows, Some(true));
@@ -970,6 +979,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(menu.check_column);
     differs_from_base!(menu.submenu_offset);
     differs_from_base!(menu.section_label.color);
+    differs_from_base!(menu.section);
+    differs_from_base!(menu.arrow_column);
+    differs_from_base!(menu.label_inset);
     differs_from_base!(list.grid_shown);
     differs_from_base!(list.alternate_rows);
     differs_from_base!(list.ascending_arrow_up);
@@ -1068,6 +1080,18 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.breadcrumb]\narrow_room = -16.0",
             "widgets.breadcrumb.arrow_room",
+        ),
+        (
+            "[widgets.menu]\nsection = { padding = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }, min_height = 28.0, gap = -6.0 }",
+            "widgets.menu.section.gap",
+        ),
+        (
+            "[widgets.menu]\nsection = { padding = { top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }, min_height = 28.0, gap = 6.0 }",
+            "widgets.menu.section.padding.right",
+        ),
+        (
+            "[widgets.menu]\narrow_column = [4.0, -20.0]",
+            "widgets.menu.arrow_column[1]",
         ),
         (
             "[widgets.menu]\ncheck_column = [20.0, -4.0]",

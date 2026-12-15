@@ -364,7 +364,7 @@ pub use widgets::{
     SplitterParts, SplitterWidget,
 };
 pub use widgets::{
-    MenuBarParts, MenuBarWidget, MenuParts, MenuWidget, SidebarParts, SidebarWidget,
+    MenuBarParts, MenuBarWidget, MenuParts, MenuSection, MenuWidget, SidebarParts, SidebarWidget,
     StatusBarWidget, TabParts, TabWidget, ToolbarParts, ToolbarWidget,
 };
 pub use window::{

@@ -2077,6 +2077,9 @@
     "check_column": null,
     "submenu_offset": null,
     "section_label": {},
+    "section": null,
+    "arrow_column": null,
+    "label_inset": null,
     "panel": {
       "base": {
         "fill": "#2c2c2c"

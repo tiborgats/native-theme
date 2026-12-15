@@ -1503,6 +1503,9 @@
     "check_column": null,
     "submenu_offset": null,
     "section_label": {},
+    "section": null,
+    "arrow_column": null,
+    "label_inset": null,
     "panel": {
       "base": {
         "fill": "#f6f6f6"

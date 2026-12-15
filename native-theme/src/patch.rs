@@ -43,7 +43,7 @@ use super::typography::Typography;
 use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
+    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuSection, MenuWidget, PopoverWidget,
     ProgressBarWidget, ProgressStripes, RadioWidget, ResolvedTheme, ScrollbarWidget,
     SegmentedControlWidget, SeparatorWidget, SidebarWidget, SliderWidget, SpinnerKind,
     SpinnerWidget, SplitterWidget, StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget,
@@ -1169,6 +1169,9 @@ widget_patch! {
             check_style: MenuCheckStyle => none,
             check_column: [f32; 2] => sizes,
             submenu_offset: [f32; 2] => finites,
+            section: MenuSection => section,
+            arrow_column: [f32; 2] => sizes,
+            label_inset: f32 => size,
         }
     }
 }
@@ -1617,6 +1620,12 @@ finite_without_numbers!(
 impl Finite for ProgressStripes {
     fn all_finite(&self) -> bool {
         self.width.is_finite() && self.color.all_finite()
+    }
+}
+
+impl Finite for MenuSection {
+    fn all_finite(&self) -> bool {
+        self.padding.all_finite() && self.min_height.is_finite() && self.gap.is_finite()
     }
 }
 
@@ -2147,6 +2156,14 @@ impl Rescale {
         self.optional_padding(&mut theme.combo_box.row_padding);
         if let Some(column) = &mut theme.menu.check_column {
             column.iter_mut().for_each(|length| self.gap(length));
+        }
+        if let Some(column) = &mut theme.menu.arrow_column {
+            column.iter_mut().for_each(|length| self.gap(length));
+        }
+        self.optional_gap(&mut theme.menu.label_inset);
+        if let Some(section) = &mut theme.menu.section {
+            self.padding(&mut section.padding);
+            self.gap(&mut section.gap);
         }
 
         let window = &mut theme.window;
@@ -2693,9 +2710,9 @@ impl ThemePatch {
 /// [`Error::InvalidTheme`] of the value at `path` where it fails.
 pub(crate) mod check {
     use super::{
-        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape, Paint,
-        PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration, Timing, Transform,
-        Transition,
+        Color, CornerRadius, Corners, Edges, Error, FocusIndicator, GradientStop, MarkShape,
+        MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer, Stroke, TextDecoration,
+        Timing, Transform, Transition,
     };
 
     /// The check of one number, a side of [`edges`].
@@ -2936,6 +2953,13 @@ pub(crate) mod check {
     pub(super) fn stripes(path: &str, value: &ProgressStripes) -> Result<(), Error> {
         positive(&format!("{path}.width"), &value.width)?;
         self::color(&format!("{path}.color"), &value.color)
+    }
+
+    /// A menu's heading: its padding, least height and gap, each a size.
+    pub(super) fn section(path: &str, value: &MenuSection) -> Result<(), Error> {
+        padding(&format!("{path}.padding"), &value.padding)?;
+        size(&format!("{path}.min_height"), &value.min_height)?;
+        size(&format!("{path}.gap"), &value.gap)
     }
 
     /// A text decoration: its colour and thickness, where stated.
