@@ -255,6 +255,129 @@ pub(crate) fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropSh
     })
 }
 
+/// Every text style of `r` this crate or the widgets crate draws text in (the 0.8.3 spec, E2),
+/// each with the home of its size where the base style or a cell reads that size, and the chain
+/// its family replaces: the base's five slots, every size the cells read, and the texts of
+/// [`crate::ThemeAtlas::window_title_bar_font`], [`crate::ThemeAtlas::list_header_font`],
+/// [`crate::ThemeAtlas::text_role_font`], the menu's shortcut and heading, and the switch's
+/// label. Only `typography.monospace` replaces the `Monospace` chain.
+pub(crate) fn font_texts(r: &ResolvedTheme) -> Vec<(&'static str, TextStyle, crate::fonts::Chain)> {
+    use crate::fonts::Chain::{Monospace, Proportional};
+    let t = &r.typography;
+    let none = WidgetState::NONE;
+    let over = |s: Option<&TextStyle>| t.over_body(s);
+    vec![
+        (
+            "typography.caption.size_px",
+            over(t.caption.as_ref()),
+            Proportional,
+        ),
+        ("typography.body.size_px", t.body.clone(), Proportional),
+        (
+            "typography.monospace.size_px",
+            t.monospace.clone(),
+            Monospace,
+        ),
+        (
+            "typography.headline.size_px",
+            over(t.headline.as_ref()),
+            Proportional,
+        ),
+        (
+            "typography.title1.size_px",
+            over(t.title1.as_ref()),
+            Proportional,
+        ),
+        (
+            "typography.display.size_px",
+            over(t.display.as_ref()),
+            Proportional,
+        ),
+        (
+            "button.label(NONE).size_px",
+            r.button.label(none),
+            Proportional,
+        ),
+        (
+            "menu.item_label(NONE).size_px",
+            r.menu.item_label(none),
+            Proportional,
+        ),
+        (
+            "menu.shortcut(NONE).size_px",
+            r.menu.shortcut(none),
+            Proportional,
+        ),
+        (
+            "menu.section_label.size_px",
+            r.menu.section_label.clone(),
+            Proportional,
+        ),
+        ("input.text(NONE).size_px", r.input.text(none), Proportional),
+        (
+            "checkbox.label(NONE).size_px",
+            r.checkbox.label(none),
+            Proportional,
+        ),
+        ("tooltip.text.size_px", r.tooltip.text.clone(), Proportional),
+        ("popover.text.size_px", r.popover.text.clone(), Proportional),
+        ("dialog.body.size_px", r.dialog.body.clone(), Proportional),
+        ("dialog.title.size_px", r.dialog.title.clone(), Proportional),
+        ("tab.label(NONE).size_px", r.tab.label(none), Proportional),
+        (
+            "sidebar.item_label(NONE).size_px",
+            r.sidebar.item_label(none),
+            Proportional,
+        ),
+        (
+            "toolbar.button_label(NONE).size_px",
+            r.toolbar.button_label(none),
+            Proportional,
+        ),
+        (
+            "status_bar.label.size_px",
+            r.status_bar.label.clone(),
+            Proportional,
+        ),
+        (
+            "list.item_label(NONE).size_px",
+            r.list.item_label(none),
+            Proportional,
+        ),
+        (
+            "list.header_label(NONE).size_px",
+            r.list.header_label(none),
+            Proportional,
+        ),
+        (
+            "combo_box.label(NONE).size_px",
+            r.combo_box.label(none),
+            Proportional,
+        ),
+        (
+            "segmented_control.label(NONE).size_px",
+            r.segmented_control.label(none),
+            Proportional,
+        ),
+        (
+            "expander.header_label(NONE).size_px",
+            r.expander.header_label(none),
+            Proportional,
+        ),
+        ("link.label(NONE).size_px", r.link.label(none), Proportional),
+        (
+            "switch.label(NONE).size_px",
+            r.switch.label(none),
+            Proportional,
+        ),
+        (
+            "window.title(normal).size_px",
+            r.window.title(WindowState::default()),
+            Proportional,
+        ),
+    ]
+}
+
 /// [`BaseSource`] of the 0.8.0 model. The scroll bar's thumb at rest is the handle of a view
 /// without the focus, where 0.7.2's `scrollbar.thumb_color` lives on kde-breeze; a theme with
 /// no rule for that state returns its plain thumb there. A caption or headline style is laid

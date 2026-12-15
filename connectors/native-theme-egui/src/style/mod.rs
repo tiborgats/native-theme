@@ -23,6 +23,8 @@ pub(crate) struct SchemeInput<'a> {
     pub prefs: &'a AccessibilityPreferences,
     pub row_height: Option<f32>,
     pub defs: Option<&'a egui::FontDefinitions>,
+    /// The families the atlas named for the scheme's texts (the 0.8.3 spec, E2).
+    pub families: Option<&'a crate::fonts::FontFamilies>,
     pub patch: Option<&'a dyn Fn(&mut egui::Style)>,
 }
 
@@ -86,17 +88,15 @@ pub(crate) fn compile_from(
     src: &Sources,
     notes: &mut Vec<Note>,
 ) -> SchemeStyles {
-    let base = Arc::new(base::base_style_from(
-        input.scheme,
-        input.row_height,
-        &src.base,
-        notes,
-    ));
+    let mut base = base::base_style_from(input.scheme, input.row_height, &src.base, notes);
+    base::name_slots(&mut base, &src.base, input.families);
+    let base = Arc::new(base);
     let source = &src.cells;
     let cell_input = roles::CellInput {
         scheme: input.scheme,
         row_height: input.row_height,
         defs: input.defs,
+        families: input.families,
     };
     let variant_source = &src.variants;
     let mut cells: [[Arc<egui::Style>; 4]; 26] = std::array::from_fn(|_| {

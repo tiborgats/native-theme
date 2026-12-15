@@ -264,7 +264,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
 
 /// The font and colour of an egui_extras table's header, the Data and Theme Map tables' alike:
 /// `list.header_label(NONE)` of the installed 0.8.0 theme, its size (`native_theme_egui::list_header_font`)
-/// at its weight (`demo::weighted_family` over the body's, `native_theme_egui::font_weight`), as the Basic
+/// in the family the atlas draws it in (`ThemeAtlas::font_family`, `demo::atlas_family`), or where
+/// it named none at its weight (`demo::weighted_family` over the body's, `native_theme_egui::font_weight`), as the Basic
 /// table's header is, in its colour (§10.4's Data row), not `RichText::strong`, which is the
 /// scope's active-state text colour (`egui/src/style.rs:1147-1149`). Each property the theme
 /// leaves unstated, and all of them without an installed 0.8.0 theme, egui's own: the scope's
@@ -289,10 +290,12 @@ impl TableHeader {
             .stated
             .contains(TextStated::WEIGHT)
             .then_some(label.weight);
-        let family = match (weight, native_theme_egui::font_weight(r)) {
-            (Some(weight), Ok(body)) => demo::weighted_family(ui, weight, body),
-            _ => egui::FontFamily::Proportional,
-        };
+        let family = demo::atlas_family(ui, &label).unwrap_or_else(|| {
+            match (weight, native_theme_egui::font_weight(r)) {
+                (Some(weight), Ok(body)) => demo::weighted_family(ui, weight, body),
+                _ => egui::FontFamily::Proportional,
+            }
+        });
         Self {
             font: egui::FontId::new(
                 native_theme_egui::list_header_font(r).map_or(size, |font| font.size),

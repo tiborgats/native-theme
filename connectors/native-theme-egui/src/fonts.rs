@@ -1,8 +1,10 @@
 //! Font registration: a face enters epaint only as bytes, never by an OS family name (spec §8.2);
-//! this crate never emits a `FontFamily::Name`, so at most two faces are installed — the one
-//! matching `typography.body` as `FontFamily::Proportional` and the one matching
-//! `typography.monospace` as `FontFamily::Monospace` — and one weight per family (spec §8.1, §8.3);
-//! and every face is validated with epaint's own parse before epaint sees it, so epaint's
+//! the face matching the light theme's `typography.body` heads `FontFamily::Proportional` and
+//! the one matching its `typography.monospace` heads `FontFamily::Monospace` (spec §8.1, §8.3);
+//! every other text style of the atlas's four themes that asks for another family, weight or
+//! slant, and that the plan has a face for, is drawn in a `FontFamily::Name` of its own, that
+//! face followed by the chain it replaces, which a font provider of this crate hands epaint
+//! ([`ThemeFonts`], the 0.8.3 spec, E2); and every face is validated with epaint's own parse before epaint sees it, so epaint's
 //! release-mode parse panic is unreachable (spec §8.2). This crate reads no file itself: the bytes
 //! come from the application ([`FontPlan::face`]) or, with feature `system-fonts`, from
 //! native-theme (`font_plan_from_system`, a plain name: an intra-doc link to a feature-gated
@@ -135,12 +137,17 @@ impl FontPlan {
         self.faces.len()
     }
 
-    /// [`crate::font_plan_from_system`] for the two faces `requests` asks for: a chain
-    /// asking for none is given none.
+    /// [`crate::font_plan_from_system`] for the faces `requests` asks for, each once.
     #[cfg(feature = "system-fonts")]
-    pub(crate) fn from_system_for(requests: &FaceRequests<'_>) -> Self {
+    pub(crate) fn from_system_for(requests: &[FaceRequest<'_>]) -> Self {
         let mut plan = Self::new();
-        for spec in requests.iter().flatten() {
+        let mut asked: Vec<FaceKey> = Vec::new();
+        for spec in requests {
+            let key = spec.key();
+            if asked.contains(&key) {
+                continue;
+            }
+            asked.push(key);
             let face = match native_theme::fonts::system_face(spec.family, spec.weight, spec.style)
             {
                 Some(face) => Some(face),
@@ -206,9 +213,350 @@ pub(crate) struct FaceRequest<'a> {
     pub(crate) style: FontStyle,
 }
 
+impl FaceRequest<'_> {
+    /// The request, owned.
+    pub(crate) fn key(&self) -> FaceKey {
+        FaceKey {
+            family: Arc::clone(self.family),
+            weight: self.weight,
+            style: self.style,
+        }
+    }
+}
+
 /// The faces a theme asks the `Proportional` and the `Monospace` chain for, in that order;
 /// `None` for a chain that keeps egui's own face.
 pub(crate) type FaceRequests<'a> = [Option<FaceRequest<'a>>; 2];
+
+/// A text style's family, weight and slant, owned: what [`FontNames`] names a family for.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct FaceKey {
+    pub(crate) family: Arc<str>,
+    pub(crate) weight: u16,
+    pub(crate) style: FontStyle,
+}
+
+impl FaceKey {
+    /// The request of this key, borrowed.
+    fn request(&self) -> FaceRequest<'_> {
+        FaceRequest {
+            family: &self.family,
+            weight: self.weight,
+            style: self.style,
+        }
+    }
+}
+
+/// Which of egui's two chains a text style's family replaces: the monospace slot's
+/// `typography.monospace` the `Monospace` chain, every other text the `Proportional` one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Chain {
+    Proportional,
+    Monospace,
+}
+
+impl Chain {
+    /// egui's family of the chain.
+    pub(crate) fn family(self) -> FontFamily {
+        match self {
+            Self::Proportional => FontFamily::Proportional,
+            Self::Monospace => FontFamily::Monospace,
+        }
+    }
+}
+
+/// A family the atlas named for a text style: the name, the slant of the face it is drawn in,
+/// and that face, the head of its chain, which epaint measures the family's row by
+/// (`epaint-0.38.0/src/text/fonts.rs`, `Fonts::row_height`).
+#[derive(Clone)]
+pub(crate) struct Named {
+    pub(crate) family: FontFamily,
+    pub(crate) style: FontStyle,
+    head: FontData,
+}
+
+/// The families an atlas names (the 0.8.3 spec, E2): one `FontFamily::Name` for each text
+/// style whose family, weight and slant are not those its chain was built from (the light
+/// theme's body for the `Proportional` chain, its monospace text for the `Monospace` one) and
+/// that a face of the plan serves; and each name's faces, the text's own face first, then the
+/// chain it replaces, for [`ThemeFonts`].
+#[derive(Clone, Default)]
+pub(crate) struct FontNames {
+    by_key: std::collections::HashMap<(FaceKey, Chain), Named>,
+    chains: Vec<(Arc<str>, Vec<egui::epaint::text::FontInsert>)>,
+}
+
+impl FontNames {
+    /// The family named for `key` in `chain`, where one is.
+    pub(crate) fn get(&self, key: &FaceKey, chain: Chain) -> Option<&Named> {
+        self.by_key.get(&(key.clone(), chain))
+    }
+
+    /// Each name with its faces.
+    pub(crate) fn chains(&self) -> &[(Arc<str>, Vec<egui::epaint::text::FontInsert>)] {
+        &self.chains
+    }
+
+    /// The families of one theme's texts, by the home of each text's size: `texts` as
+    /// `mapping::build::texts` lists them.
+    pub(crate) fn families(
+        &self,
+        texts: &[(&'static str, Option<FaceKey>, Chain)],
+    ) -> FontFamilies {
+        FontFamilies(
+            texts
+                .iter()
+                .filter_map(|(home, key, chain)| {
+                    let named = self.get(key.as_ref()?, *chain)?;
+                    Some((*home, named.clone()))
+                })
+                .collect(),
+        )
+    }
+}
+
+/// One theme's named families, by the home of the size of the text each is for
+/// (`"menu.item_label(NONE).size_px"`): what a cell writes beside the size it reads there.
+#[derive(Clone, Default)]
+pub(crate) struct FontFamilies(std::collections::HashMap<&'static str, Named>);
+
+impl FontFamilies {
+    /// The family of the text whose size is read at `home`, `own` where the atlas named none.
+    pub(crate) fn of(families: Option<&Self>, home: &str, own: &FontFamily) -> FontFamily {
+        families
+            .and_then(|f| f.0.get(home))
+            .map_or(own, |named| &named.family)
+            .clone()
+    }
+
+    /// egui's row height for `font` ([`body_row_height`]): measured on the head face of its
+    /// family where that is one of these names, on the head of `defs`' `Proportional` chain
+    /// otherwise.
+    pub(crate) fn row_height(
+        families: Option<&Self>,
+        defs: &FontDefinitions,
+        font: &egui::FontId,
+    ) -> Option<f32> {
+        let named = families.and_then(|f| f.0.values().find(|n| n.family == font.family));
+        match named {
+            Some(named) => row_height_of(&named.head, font.size),
+            None => body_row_height(defs, font.size),
+        }
+    }
+}
+
+/// The `FontData` of `face` for a text asking for `weight`: its bytes, its index in a
+/// collection, and the weight's `wght` coordinate (spec §8.3); a face that cannot reach the
+/// weight, its own being another and it having no `wght` axis, is a
+/// [`Note::FontWeightAxisUnsupported`].
+fn face_data(face: &PlannedFace, weight: u16, notes: &mut Vec<Note>) -> FontData {
+    let mut data = match &face.bytes {
+        FontBytes::Static(bytes) => FontData::from_static(bytes),
+        FontBytes::Shared(bytes) => FontData::from_blob(Arc::new(Arc::clone(bytes)), face.index),
+    };
+    data.index = face.index;
+    let own_weight_serves = face.weight == Some(weight);
+    if !own_weight_serves && !supports_weight_axis(&data) {
+        push_note(
+            notes,
+            Note::FontWeightAxisUnsupported {
+                family: Arc::clone(&face.family),
+            },
+        );
+    }
+    data.tweak.coords = weight_coords(weight);
+    data
+}
+
+/// A face's name by its content, for epaint's face store, which keeps the first face installed
+/// under a name (`epaint-0.38.0/src/text/face_store.rs`, `FaceStore::install`): its file's
+/// length, its index, its table directory (each table's tag, checksum and length, as
+/// [`LargestGlyphKey`] reads it) and its tweak. So another face, or the same face drawn at
+/// another weight, is another name, and a name never draws the face an earlier atlas put under
+/// it.
+fn content_name(data: &FontData) -> String {
+    use std::hash::{Hash as _, Hasher as _};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    data.bytes().len().hash(&mut hasher);
+    data.index.hash(&mut hasher);
+    if let Ok(face) = skrifa::FontRef::from_index(data.bytes(), data.index) {
+        for t in face.table_directory.table_records() {
+            (t.tag(), t.checksum(), t.length()).hash(&mut hasher);
+        }
+    }
+    format!("{:?}", data.tweak).hash(&mut hasher);
+    format!("native-theme-egui/face/{:016x}", hasher.finish())
+}
+
+/// [`FontNames`] for the texts `wanted` asks for, each a text style's family, weight and slant
+/// with the chain it replaces, from the faces of `plan`; `defs`, the definitions
+/// [`definitions_for`] made of the plan, hold the chains; `base` is what each chain was built
+/// from (the light theme's body and monospace text). A text equal to its chain's base keeps the
+/// chain, and so does one whose face is the chain's own head without a `wght` axis (it would be
+/// drawn the same; a weight the face cannot reach is noted); one with no face of its family in
+/// the plan keeps it too and is a
+/// [`Note::FontFamilyUnavailable`], as [`definitions_for`] reports the body's; an empty plan
+/// names nothing and notes nothing, as it asks for nothing (spec §4.9).
+pub(crate) fn name_faces(
+    wanted: &[(FaceKey, Chain)],
+    plan: &FontPlan,
+    defs: &FontDefinitions,
+    base: &[Option<FaceKey>; 2],
+) -> (FontNames, Vec<Note>) {
+    use egui::epaint::text::FontInsert;
+    let mut names = FontNames::default();
+    let mut notes = Vec::new();
+    if plan.faces.is_empty() {
+        return (names, notes);
+    }
+    let all: Vec<&PlannedFace> = plan.faces.iter().collect();
+    let valid: Vec<&PlannedFace> = plan
+        .faces
+        .iter()
+        .filter(|face| parses(face.bytes(), face.index))
+        .collect();
+    let mut seen: Vec<(&FaceKey, Chain)> = Vec::new();
+    for (key, chain) in wanted {
+        let [proportional, monospace] = base;
+        let built_from = match chain {
+            Chain::Proportional => proportional,
+            Chain::Monospace => monospace,
+        };
+        if built_from.as_ref() == Some(key) || seen.contains(&(key, *chain)) {
+            continue;
+        }
+        seen.push((key, *chain));
+        let spec = key.request();
+        if select(&all, &spec).is_none() {
+            push_note(
+                &mut notes,
+                Note::FontFamilyUnavailable {
+                    family: Arc::clone(&key.family),
+                    substitute: None,
+                },
+            );
+            continue;
+        }
+        // `None` here: every face of the family failed the parse, and `definitions_for` noted
+        // each.
+        let Some(face) = select(&valid, &spec) else {
+            continue;
+        };
+        let head = face_data(face, key.weight, &mut notes);
+        // The face that heads the chain, with no `wght` axis to draw another weight with: the
+        // text is drawn as the chain draws it, and a name would load the face twice.
+        let heads_chain = built_from
+            .as_ref()
+            .and_then(|from| select(&valid, &from.request()))
+            .is_some_and(|from| std::ptr::eq(from, face));
+        if heads_chain && !supports_weight_axis(&head) {
+            continue;
+        }
+        let mut faces = vec![FontInsert {
+            name: content_name(&head),
+            data: head.clone(),
+            families: Vec::new(),
+        }];
+        let rest = defs.families.get(&chain.family()).into_iter().flatten();
+        faces.extend(rest.filter_map(|name| {
+            let data = defs.font_data.get(name)?;
+            parses(data.bytes(), data.index).then_some(())?;
+            Some(FontInsert {
+                name: content_name(data),
+                data: FontData::clone(data),
+                families: Vec::new(),
+            })
+        }));
+        let name: Arc<str> = {
+            use std::hash::{Hash as _, Hasher as _};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            for face in &faces {
+                face.name.hash(&mut hasher);
+            }
+            format!(
+                "native-theme-egui/{} {} {:?}/{:016x}",
+                key.family,
+                key.weight,
+                key.style,
+                hasher.finish()
+            )
+            .into()
+        };
+        names.by_key.insert(
+            (key.clone(), *chain),
+            Named {
+                family: FontFamily::Name(Arc::clone(&name)),
+                style: face.style,
+                head,
+            },
+        );
+        names.chains.push((name, faces));
+    }
+    (names, notes)
+}
+
+/// The font provider of the atlases installed in one `Context` (the 0.8.3 spec, E2): for a
+/// family an atlas named ([`FontNames`]), its faces, the text's own first; for every other
+/// family nothing, so `FontDefinitions` answers alone. Registered once, by the install plugin's
+/// `setup` (`Context::add_font_provider`); `ThemeAtlas::install` adds each atlas's names before
+/// it sets a style that names them, and keeps the older ones, so text a style still draws in
+/// one is drawn. epaint asks for a family once until its fonts load again
+/// (`epaint-0.38.0/src/text/fonts.rs`, `FontsImpl::family_key`), while the `Context` is locked,
+/// so the provider holds its own map and never asks the `Context`. A poisoned lock is
+/// recovered: the map holds whole values.
+#[derive(Clone, Default)]
+pub(crate) struct ThemeFonts(
+    Arc<
+        std::sync::RwLock<std::collections::HashMap<Arc<str>, Vec<egui::epaint::text::FontInsert>>>,
+    >,
+);
+
+impl ThemeFonts {
+    /// The provider of `ctx`, made and kept in its data where it has none.
+    pub(crate) fn of(ctx: &egui::Context) -> Self {
+        let key = egui::Id::unique("native-theme-egui/fonts");
+        ctx.data_mut(|data| data.get_temp_mut_or_default::<Self>(key).clone())
+    }
+
+    /// Add `names`' families, keeping the ones added before.
+    pub(crate) fn add(&self, names: &FontNames) {
+        if names.chains().is_empty() {
+            return;
+        }
+        let mut map = self
+            .0
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        for (name, faces) in names.chains() {
+            map.entry(Arc::clone(name)).or_insert_with(|| faces.clone());
+        }
+    }
+
+    /// The names it has, for the tests.
+    #[cfg(test)]
+    pub(crate) fn names(&self) -> Vec<Arc<str>> {
+        self.0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
+    }
+}
+
+impl egui::epaint::text::FontProvider for ThemeFonts {
+    fn fonts_for_family(&self, family: &FontFamily) -> Vec<egui::epaint::text::FontInsert> {
+        let FontFamily::Name(name) = family else {
+            return Vec::new();
+        };
+        self.0
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .cloned()
+            .unwrap_or_default()
+    }
+}
 
 /// The face among `faces` that `select_face` picks for `spec`, by the rule on [`FontPlan`]:
 /// every face described at width `5`, its own weight, or the asked weight for a variable face.
@@ -287,23 +635,7 @@ pub(crate) fn definitions_for(
         let Some(face) = select(&valid, spec) else {
             continue;
         };
-        let mut data = match &face.bytes {
-            FontBytes::Static(bytes) => FontData::from_static(bytes),
-            FontBytes::Shared(bytes) => {
-                FontData::from_blob(Arc::new(Arc::clone(bytes)), face.index)
-            }
-        };
-        data.index = face.index;
-        let own_weight_serves = face.weight == Some(spec.weight);
-        if !own_weight_serves && !supports_weight_axis(&data) {
-            push_note(
-                &mut notes,
-                Note::FontWeightAxisUnsupported {
-                    family: Arc::clone(&face.family),
-                },
-            );
-        }
-        data.tweak.coords = weight_coords(spec.weight);
+        let data = face_data(face, spec.weight, &mut notes);
         defs.font_data.insert(key.to_owned(), Arc::new(data));
         // Prepend without an index: the rest of the chain follows.
         let chain = defs.families.entry(family).or_default();
@@ -360,14 +692,18 @@ pub fn weight_coords(css_weight: u16) -> VariationCoords {
 /// empty chain, a face epaint cannot parse, or a row that is not finite and positive (a zero
 /// `units_per_em`, which spec §8.2 drops before it gets here; kept for totality).
 pub(crate) fn body_row_height(defs: &egui::FontDefinitions, size: f32) -> Option<f32> {
-    use egui::emath::GuiRounding as _;
-    use skrifa::MetadataProvider as _;
-
     let name = defs
         .families
         .get(&egui::FontFamily::Proportional)?
         .first()?;
-    let data = defs.font_data.get(name)?;
+    row_height_of(defs.font_data.get(name)?, size)
+}
+
+/// [`body_row_height`] of the face `data` at `size` points.
+fn row_height_of(data: &FontData, size: f32) -> Option<f32> {
+    use egui::emath::GuiRounding as _;
+    use skrifa::MetadataProvider as _;
+
     let face = skrifa::FontRef::from_index(data.bytes(), data.index).ok()?;
     let m = face.metrics(
         skrifa::instance::Size::unscaled(),
@@ -411,10 +747,26 @@ pub(crate) struct LargestGlyph {
 /// The largest glyph any face of `defs` can draw (M7-04): the maximum over the faces of
 /// [`face_largest_glyph`]. A face that does not parse or gives no finite positive width and
 /// height is passed over; `None` when no face gives them.
+#[cfg(test)]
 pub(crate) fn largest_glyph(defs: &egui::FontDefinitions) -> Option<LargestGlyph> {
+    largest_glyph_of(defs, &FontNames::default())
+}
+
+/// [`largest_glyph`] over the faces of `defs` and those `names` hands the provider (the 0.8.3
+/// spec, E2: the cap covers every face a text can be drawn in).
+pub(crate) fn largest_glyph_of(
+    defs: &egui::FontDefinitions,
+    names: &FontNames,
+) -> Option<LargestGlyph> {
+    let named = names
+        .chains()
+        .iter()
+        .flat_map(|(_, faces)| faces.iter().map(|face| &face.data));
     defs.font_data
         .values()
-        .filter_map(|data| face_largest_glyph(data))
+        .map(|data| &**data)
+        .chain(named)
+        .filter_map(face_largest_glyph)
         .reduce(|a, b| LargestGlyph {
             width: a.width.max(b.width),
             height: a.height.max(b.height),

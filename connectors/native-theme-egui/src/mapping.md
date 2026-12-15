@@ -9,14 +9,14 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `marks`) | 84 | 19 | 3 | 44 | 18 |
-| Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 151 | 8 | 65 | 40 | 38 |
-| Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 38 | 79 |
-| Inputs (input, text area, combo box, list) | 147 | 3 | 76 | 41 | 27 |
+| Surfaces (window, dialog, popover, card, tooltip, menu, menu bar) | 151 | 8 | 65 | 46 | 32 |
+| Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 42 | 75 |
+| Inputs (input, text area, combo box, list) | 147 | 3 | 76 | 45 | 23 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 77 | 5 | 19 | 15 | 38 |
-| Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 33 | 20 |
-| **TOTAL** | **831** | **52** | **348** | **211** | **220** |
+| Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
+| **TOTAL** | **831** | **52** | **348** | **230** | **201** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 116.
+UNMAPPABLE sub-tags (§2): `egui-limited` 82, `source-void` 2, `widgets-crate` 117.
 
 ## Rows
 
@@ -124,7 +124,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `card.container(NONE).stroke.width` | `card.border.line_width` | SCOPED | \[card\] `stroke.width` | probe `2.0` |
 | `dialog.body.color` | `dialog.body_font.color` | SCOPED | «dialog» `visuals.widgets.noninteractive.fg_stroke.color` |  |
 | `dialog.body.defined_size` | `dialog.body_font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `dialog.body.family` | `dialog.body_font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `dialog.body.family` | `dialog.body_font.family` | DERIVED | → T6(f) |  |
 | `dialog.body.size_px` | `dialog.body_font.size` | SCOPED | «dialog» `text_styles[Body].size` |  |
 | `dialog.body.style` | `dialog.body_font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `dialog.body.weight` | `dialog.body_font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -147,7 +147,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `dialog.panel.stroke.width` | `dialog.border.line_width` | SCOPED | \[dialog\] `stroke.width` |  |
 | `dialog.title.color` | `dialog.title_font.color` | DERIVED | → T18(a) |  |
 | `dialog.title.defined_size` | `dialog.title_font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `dialog.title.family` | `dialog.title_font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `dialog.title.family` | `dialog.title_font.family` | DERIVED | → T6(f) |  |
 | `dialog.title.size_px` | `dialog.title_font.size` | SCOPED | «dialog» `text_styles[Heading].size` |  |
 | `dialog.title.style` | `dialog.title_font.style` | DERIVED | → T18(a) | probe `"italic"` |
 | `dialog.title.weight` | `dialog.title_font.weight` | DERIVED | → T18(a) |  |
@@ -175,7 +175,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `menu.item_label(HOVER).color` | `menu.hover_text_color` | SCOPED | «menu» `visuals.widgets.hovered.fg_stroke.color`; «menu» `visuals.widgets.active.fg_stroke.color`; «menu» `visuals.widgets.open.fg_stroke.color` |  |
 | `menu.item_label(NONE).color` | `menu.font.color` | SCOPED | «menu» `visuals.widgets.noninteractive.fg_stroke.color`; «menu» `visuals.widgets.inactive.fg_stroke.color` |  |
 | `menu.item_label(NONE).defined_size` | `menu.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `menu.item_label(NONE).family` | `menu.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `menu.item_label(NONE).family` | `menu.font.family` | DERIVED | → T6(f) |  |
 | `menu.item_label(NONE).size_px` | `menu.font.size` | SCOPED | «menu» `text_styles[Body].size`; «menu» `spacing.button_padding.y` (when: a one-line label and the padding overrun the stated menu.item(NONE).max_size\[1\] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)) |  |
 | `menu.item_label(NONE).style` | `menu.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `menu.item_label(NONE).weight` | `menu.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -228,7 +228,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `popover.panel.stroke.width` | `popover.border.line_width` | SCOPED | \[popover\] `stroke.width`; «menu» `visuals.window_stroke.width` (when: menu.panel(NONE) states no line width (style::roles::popup_frame)); «combo_box.list» `visuals.window_stroke.width` (when: neither combo_box.list(NONE) nor menu.panel(NONE) states a line width (style::roles::popup_frame)) |  |
 | `popover.text.color` | `popover.font.color` | SCOPED | «popover» `visuals.widgets.noninteractive.fg_stroke.color` |  |
 | `popover.text.defined_size` | `popover.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `popover.text.family` | `popover.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `popover.text.family` | `popover.font.family` | DERIVED | → T6(f) |  |
 | `popover.text.size_px` | `popover.font.size` | SCOPED | «popover» `text_styles[Body].size` |  |
 | `popover.text.style` | `popover.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `popover.text.weight` | `popover.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -244,7 +244,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `tooltip.panel.stroke.width` | `tooltip.border.line_width` | SCOPED | \[tooltip\] `stroke.width` |  |
 | `tooltip.text.color` | `tooltip.font.color` | SCOPED | «tooltip» `visuals.widgets.noninteractive.fg_stroke.color` |  |
 | `tooltip.text.defined_size` | `tooltip.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `tooltip.text.family` | `tooltip.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `tooltip.text.family` | `tooltip.font.family` | DERIVED | → T6(f) |  |
 | `tooltip.text.size_px` | `tooltip.font.size` | SCOPED | «tooltip» `text_styles[Body].size` |  |
 | `tooltip.text.style` | `tooltip.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `tooltip.text.weight` | `tooltip.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -259,7 +259,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `window.frame(normal).stroke.width` | `window.border.line_width` | SCOPED | \[window\] `stroke.width` |  |
 | `window.title(normal).color` | `window.inactive_title_bar_text_color`, `window.title_bar_font.color` | DERIVED | → T18(e) |  |
 | `window.title(normal).defined_size` | `window.title_bar_font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `window.title(normal).family` | `window.title_bar_font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `window.title(normal).family` | `window.title_bar_font.family` | DERIVED | → T6(f) |  |
 | `window.title(normal).size_px` | `window.title_bar_font.size` | DERIVED | → T18(e) |  |
 | `window.title(normal).style` | `window.title_bar_font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `window.title(normal).weight` | `window.title_bar_font.weight` | DERIVED | → T18(c) |  |
@@ -314,7 +314,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `button.label(HOVER; variant=Flat).color` | — (a home of the 0.8.0 model alone) | SCOPED | → T18(a) | a home of the 0.8.0 model alone: 0.7.2's model has no flat button; the hovered flat button's label, which flat_button lays over the visuals of the scope a flat button is drawn in, visuals.widgets.hovered.fg_stroke.color (mapping::build::flat_button, style::variants::flat_cell), where a rule for the flat variant states it for HOVER; else egui's own (0.8.0 spec §10, rule 0); no atlas cell holds it (mapping::tests::a_flat_buttons_states_are_its_own) |
 | `button.label(NONE).color` | `button.font.color` | DIRECT | `visuals.widgets.inactive.fg_stroke.color`; `visuals.widgets.open.fg_stroke.color`; «button» `visuals.widgets.noninteractive.fg_stroke.color`; «button» `visuals.widgets.inactive.fg_stroke.color`; «button» `visuals.widgets.open.fg_stroke.color` |  |
 | `button.label(NONE).defined_size` | `button.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `button.label(NONE).family` | `button.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `button.label(NONE).family` | `button.font.family` | DERIVED | → T6(f) |  |
 | `button.label(NONE).size_px` | `button.font.size` | SCOPED | «button» `override_font_id.size`; `text_styles[Button].size` |  |
 | `button.label(NONE).style` | `button.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `button.label(NONE).weight` | `button.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -378,7 +378,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `checkbox.label(DISABLED|CHECKED).color` | — (a home of the 0.8.0 model alone) | SCOPED | «checkbox:selected_disabled» `visuals.override_text_color`; «checkbox:selected_disabled» `visuals.widgets.inactive.fg_stroke.color` (when: the checked disabled box's fill is stated for DISABLED or DISABLED\|CHECKED and no mark colour is) | a home of the 0.8.0 model alone: 0.7.2's \[checkbox\] has one disabled label colour; the checked disabled box's label where a rule states a colour for DISABLED or DISABLED\|CHECKED (mapping::build::variant_source, the two queries; style::variants::selected_disabled_cell, §6.3), and its mark with a stated disabled fill |
 | `checkbox.label(NONE).color` | `checkbox.font.color` | SCOPED | «checkbox» `visuals.override_text_color` | egui letters a label in override_text_color whatever the pointer does (egui-0.37.0/src/widget_text.rs:831-835), so where the label's colour is stated a hovered or pressed check box or radio button keeps it, neither a hovered label colour a rule states nor egui's own (widgets.hovered.fg_stroke, src/theme/default_style.rs:172-186) is drawn |
 | `checkbox.label(NONE).defined_size` | `checkbox.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `checkbox.label(NONE).family` | `checkbox.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `checkbox.label(NONE).family` | `checkbox.font.family` | DERIVED | → T6(f) |  |
 | `checkbox.label(NONE).size_px` | `checkbox.font.size` | SCOPED | «checkbox» `override_font_id.size` |  |
 | `checkbox.label(NONE).style` | `checkbox.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `checkbox.label(NONE).weight` | `checkbox.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -390,7 +390,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `link.label(NONE).color` | `link.font.color` | SCOPED | «link» `visuals.hyperlink_color` |  |
 | `link.label(NONE).decoration` | `link.underline_enabled` | DERIVED | → T18(a) | probe `{ color = "#ff000080", kind = "line_through", thickness = 2.0 }` |
 | `link.label(NONE).defined_size` | `link.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `link.label(NONE).family` | `link.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `link.label(NONE).family` | `link.font.family` | DERIVED | → T6(f) |  |
 | `link.label(NONE).size_px` | `link.font.size` | SCOPED | «link» `override_font_id.size` |  |
 | `link.label(NONE).style` | `link.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `link.label(NONE).weight` | `link.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -424,7 +424,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `radio.label(DISABLED).color` | `checkbox.disabled_text_color` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build) |
 | `radio.label(NONE).color` | `checkbox.font.color` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build) |
 | `radio.label(NONE).defined_size` | `checkbox.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `radio.label(NONE).family` | `checkbox.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `radio.label(NONE).family` | `checkbox.font.family` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build) |
 | `radio.label(NONE).size_px` | `checkbox.font.size` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build) |
 | `radio.label(NONE).style` | `checkbox.font.style` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build) |
 | `radio.label(NONE).weight` | `checkbox.font.weight` | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build) |
@@ -433,7 +433,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `segmented_control.label(HOVER).color` | — (a home of the 0.8.0 model alone) | SCOPED | «segmented_control» `visuals.widgets.hovered.fg_stroke.color` | a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered segment's label (mapping::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0) |
 | `segmented_control.label(NONE).color` | `segmented_control.font.color` | SCOPED | «segmented_control» `visuals.widgets.noninteractive.fg_stroke.color`; «segmented_control» `visuals.widgets.inactive.fg_stroke.color`; «segmented_control» `visuals.widgets.open.fg_stroke.color` |  |
 | `segmented_control.label(NONE).defined_size` | `segmented_control.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `segmented_control.label(NONE).family` | `segmented_control.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `segmented_control.label(NONE).family` | `segmented_control.font.family` | DERIVED | → T6(f) |  |
 | `segmented_control.label(NONE).size_px` | `segmented_control.font.size` | SCOPED | «segmented_control» `override_font_id.size` |  |
 | `segmented_control.label(NONE).style` | `segmented_control.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `segmented_control.label(NONE).weight` | `segmented_control.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -547,7 +547,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `combo_box.label(HOVER).color` | — (a home of the 0.8.0 model alone) | SCOPED | «combo_box» `visuals.widgets.hovered.fg_stroke.color` | a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered trigger's text (mapping::build::cell_source, ComboBoxCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0) |
 | `combo_box.label(NONE).color` | `combo_box.font.color` | SCOPED | «combo_box» `visuals.widgets.noninteractive.fg_stroke.color`; «combo_box» `visuals.widgets.inactive.fg_stroke.color`; «combo_box» `visuals.widgets.open.fg_stroke.color` |  |
 | `combo_box.label(NONE).defined_size` | `combo_box.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `combo_box.label(NONE).family` | `combo_box.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `combo_box.label(NONE).family` | `combo_box.font.family` | DERIVED | → T6(f) |  |
 | `combo_box.label(NONE).size_px` | `combo_box.font.size` | SCOPED | «combo_box» `override_font_id.size`; «combo_box.list» `override_font_id.size` |  |
 | `combo_box.label(NONE).style` | `combo_box.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `combo_box.label(NONE).weight` | `combo_box.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -590,7 +590,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `input.text(HOVER).color` | — (a home of the 0.8.0 model alone) | SCOPED | «input» `visuals.widgets.hovered.fg_stroke.color` | a home of the 0.8.0 model alone: 0.7.2's \[input\] has no hovered text colour; where a rule states it for HOVER, the hovered text field's text (mapping::build::cell_source, InputCell::text, hover_press_text); with none, egui's own (0.8.0 spec §10, rule 0) |
 | `input.text(NONE).color` | `input.font.color` | SCOPED | «input» `visuals.widgets.noninteractive.fg_stroke.color`; «input» `visuals.widgets.inactive.fg_stroke.color`; «input» `visuals.widgets.open.fg_stroke.color` |  |
 | `input.text(NONE).defined_size` | `input.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `input.text(NONE).family` | `input.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `input.text(NONE).family` | `input.font.family` | DERIVED | → T6(f) |  |
 | `input.text(NONE).size_px` | `input.font.size` | SCOPED | «input» `text_styles[Body].size` |  |
 | `input.text(NONE).style` | `input.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `input.text(NONE).weight` | `input.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -607,7 +607,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `list.header(PRESSED).fill` | `list.header_active_background` | DERIVED | → T18(a) | hovered and pressed: egui_extras' header row has no such state (egui_extras-0.37.0/src/table.rs:490-506, hovered: false), so the showcase draws the header sections' fills |
 | `list.header_label(NONE).color` | `list.header_font.color` | SCOPED | «list» `visuals.widgets.active.fg_stroke.color` |  |
 | `list.header_label(NONE).defined_size` | `list.header_font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `list.header_label(NONE).family` | `list.header_font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `list.header_label(NONE).family` | `list.header_font.family` | DERIVED | → T6(f) |  |
 | `list.header_label(NONE).size_px` | `list.header_font.size` | DERIVED | → T18(e) |  |
 | `list.header_label(NONE).style` | `list.header_font.style` | DERIVED | → T18(a) | probe `"italic"` |
 | `list.header_label(NONE).weight` | `list.header_font.weight` | DERIVED | → T18(a) | probe `700` |
@@ -624,7 +624,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `list.item_label(HOVER).color` | `list.hover_text_color` | DERIVED | → T18(a) |  |
 | `list.item_label(NONE).color` | `list.item_font.color` | SCOPED | «list» `visuals.widgets.noninteractive.fg_stroke.color` |  |
 | `list.item_label(NONE).defined_size` | `list.item_font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `list.item_label(NONE).family` | `list.item_font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `list.item_label(NONE).family` | `list.item_font.family` | DERIVED | → T6(f) |  |
 | `list.item_label(NONE).size_px` | `list.item_font.size` | SCOPED | «list» `text_styles[Body].size`; «list» `spacing.button_padding.y` (when: a one-line label and the padding overrun the stated list.row(NONE).min_size\[1\] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a label alone taller than the stated height is drawn whole, its padding 0 and the row its height, since egui takes the stated height as the row's least (egui/src/widgets/button.rs:306-309)) |  |
 | `list.item_label(NONE).style` | `list.item_font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `list.item_label(NONE).weight` | `list.item_font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -652,7 +652,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `text_area.text(DISABLED).color` | `input.disabled_text_color` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).color` | `input.font.color` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).defined_size` | `input.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `text_area.text(NONE).family` | `input.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `text_area.text(NONE).family` | `input.font.family` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).size_px` | `input.font.size` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).style` | `input.font.style` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
 | `text_area.text(NONE).weight` | `input.font.weight` | UNMAPPABLE |  | `egui-limited`: egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build) |
@@ -764,7 +764,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `expander.header_label(HOVER).color` | — (a home of the 0.8.0 model alone) | SCOPED | «expander» `visuals.widgets.hovered.fg_stroke.color` | a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered header's title (mapping::build::cell_source, ExpanderCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0) |
 | `expander.header_label(NONE).color` | `expander.font.color` | SCOPED | «expander» `visuals.widgets.noninteractive.fg_stroke.color`; «expander» `visuals.widgets.inactive.fg_stroke.color`; «expander» `visuals.widgets.open.fg_stroke.color` |  |
 | `expander.header_label(NONE).defined_size` | `expander.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `expander.header_label(NONE).family` | `expander.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `expander.header_label(NONE).family` | `expander.font.family` | DERIVED | → T6(f) |  |
 | `expander.header_label(NONE).size_px` | `expander.font.size` | SCOPED | «expander» `text_styles[Button].size`; «expander» `spacing.button_padding.y` (when: a one-line title and the padding overrun the stated expander.header(NONE).min_size\[1\] at a text scale of 1 or less, which narrows the padding (roles::fit_row_padding); a title alone taller than the stated height is drawn whole, its padding 0 and the header its height, since egui takes the stated height as the header's least (egui/src/containers/collapsing_header.rs:531-532)) |  |
 | `expander.header_label(NONE).style` | `expander.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `expander.header_label(NONE).weight` | `expander.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -784,7 +784,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `sidebar.item_label(HOVER).color` | — (a home of the 0.8.0 model alone) | SCOPED | «sidebar» `visuals.widgets.hovered.fg_stroke.color` | a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered item's label (mapping::build::cell_source, SidebarCell::item_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0) |
 | `sidebar.item_label(NONE).color` | `sidebar.font.color` | SCOPED | «sidebar» `visuals.widgets.noninteractive.fg_stroke.color`; «sidebar» `visuals.widgets.inactive.fg_stroke.color`; «sidebar» `visuals.widgets.open.fg_stroke.color` |  |
 | `sidebar.item_label(NONE).defined_size` | `sidebar.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `sidebar.item_label(NONE).family` | `sidebar.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `sidebar.item_label(NONE).family` | `sidebar.font.family` | DERIVED | → T6(f) |  |
 | `sidebar.item_label(NONE).size_px` | `sidebar.font.size` | SCOPED | «sidebar» `text_styles[Body].size` |  |
 | `sidebar.item_label(NONE).style` | `sidebar.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `sidebar.item_label(NONE).weight` | `sidebar.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -801,7 +801,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `status_bar.bar.stroke.width` | `status_bar.border.line_width` | SCOPED | «status_bar» `visuals.widgets.noninteractive.bg_stroke.width` | one stroke on every side (or one Stroke::prevailing reduces to), or a line stated on the top side alone, the edge facing the content that egui paints the panel's separator on (mapping::build::panel_edge, facing_line); a line on no side is none (width 0); a line on another side alone, or lines on several sides that do not reduce to one, keep egui's own and is noted Unmapped at the width's home |
 | `status_bar.label.color` | `status_bar.font.color` | SCOPED | «status_bar» `visuals.widgets.noninteractive.fg_stroke.color`; «status_bar» `visuals.widgets.inactive.fg_stroke.color`; «status_bar» `visuals.widgets.open.fg_stroke.color` |  |
 | `status_bar.label.defined_size` | `status_bar.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `status_bar.label.family` | `status_bar.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `status_bar.label.family` | `status_bar.font.family` | DERIVED | → T6(f) |  |
 | `status_bar.label.size_px` | `status_bar.font.size` | SCOPED | «status_bar» `text_styles[Body].size` |  |
 | `status_bar.label.style` | `status_bar.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `status_bar.label.weight` | `status_bar.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -815,7 +815,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `tab.label(HOVER).color` | `tab.hover_text_color` | SCOPED | «tab» `visuals.widgets.hovered.fg_stroke.color` |  |
 | `tab.label(NONE).color` | `tab.font.color` | SCOPED | «tab» `visuals.widgets.noninteractive.fg_stroke.color`; «tab» `visuals.widgets.inactive.fg_stroke.color`; «tab» `visuals.widgets.open.fg_stroke.color` |  |
 | `tab.label(NONE).defined_size` | `tab.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `tab.label(NONE).family` | `tab.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `tab.label(NONE).family` | `tab.font.family` | DERIVED | → T6(f) |  |
 | `tab.label(NONE).size_px` | `tab.font.size` | SCOPED | «tab» `text_styles[Body].size` |  |
 | `tab.label(NONE).style` | `tab.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `tab.label(NONE).weight` | `tab.font.weight` | DERIVED | → T18(c) | probe `700` |
@@ -873,7 +873,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 102, `source-void` 2, `widgets-crate` 
 | `toolbar.button_label(HOVER).color` | — (a home of the 0.8.0 model alone) | SCOPED | «toolbar» `visuals.widgets.hovered.fg_stroke.color` | a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered tool button's label (mapping::build::cell_source, ToolbarCell::button_text; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0) |
 | `toolbar.button_label(NONE).color` | `toolbar.font.color` | SCOPED | «toolbar» `visuals.widgets.noninteractive.fg_stroke.color`; «toolbar» `visuals.widgets.inactive.fg_stroke.color`; «toolbar» `visuals.widgets.open.fg_stroke.color` |  |
 | `toolbar.button_label(NONE).defined_size` | `toolbar.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
-| `toolbar.button_label(NONE).family` | `toolbar.font.family` | UNMAPPABLE |  | `egui-limited`: a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7) |
+| `toolbar.button_label(NONE).family` | `toolbar.font.family` | DERIVED | → T6(f) |  |
 | `toolbar.button_label(NONE).size_px` | `toolbar.font.size` | SCOPED | «toolbar» `text_styles[Body].size` |  |
 | `toolbar.button_label(NONE).style` | `toolbar.font.style` | DERIVED | → T18(d) | probe `"italic"` |
 | `toolbar.button_label(NONE).weight` | `toolbar.font.weight` | DERIVED | → T18(c) | probe `700` |

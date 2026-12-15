@@ -2256,8 +2256,12 @@ pub(crate) fn preferences(app: &mut App, ui: &mut egui::Ui) {
     // (`window.title(normal)`), each egui's own window title's where the theme states none.
     let r = app.atlas.resolved(ctx.theme());
     let mut title = egui::RichText::new("Preferences");
-    if let Some(font) = r.and_then(|r| native_theme_egui::window_title_bar_font(r).ok()) {
-        title = title.font(font);
+    if let Some((r, font)) =
+        r.and_then(|r| Some(r).zip(native_theme_egui::window_title_bar_font(r).ok()))
+    {
+        let text = r.window.title(native_theme::WindowState::default());
+        let family = crate::demo::atlas_family(ui, &text).unwrap_or(font.family);
+        title = title.font(egui::FontId::new(font.size, family));
     }
     if let Some(colour) = r.and_then(|r| native_theme_egui::window_title_bar_text_color(r).ok()) {
         title = title.color(colour);

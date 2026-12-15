@@ -153,8 +153,8 @@ impl ThemeWatcher {
     /// theme read again (`native_theme::Theme::from_system`) and resolved in its own
     /// context for each scheme, for an active and an inactive window, built by
     /// [`ThemeAtlas::builder`] with the context's scheme as the OS colour mode and, where
-    /// `system-fonts` is on, the OS's faces for the light theme's text
-    /// ([`font_plan_from_system`](crate::font_plan_from_system)).
+    /// `system-fonts` is on, the OS's faces for the four themes' text
+    /// ([`font_plan_from_system_for`](crate::font_plan_from_system_for)).
     ///
     /// `from_system` picks the running OS version's preset, so an application that pinned one
     /// with `Theme::from_system_with_preset(preset)` passes [`start`](Self::start) a closure
@@ -186,7 +186,12 @@ impl ThemeWatcher {
         let builder =
             ThemeAtlas::builder(&light, &light_inactive, &dark, &dark_inactive).os_mode(os.scheme);
         #[cfg(feature = "system-fonts")]
-        let builder = builder.fonts(crate::font_plan_from_system(&light));
+        let builder = builder.fonts(crate::font_plan_from_system_for(&[
+            &light,
+            &light_inactive,
+            &dark,
+            &dark_inactive,
+        ]));
         Ok(builder.build()?)
     }
 

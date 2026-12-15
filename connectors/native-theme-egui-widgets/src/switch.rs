@@ -43,8 +43,8 @@ use crate::{reads, scope};
 /// * The label is in `switch.label`'s colour at the switch's state where the theme states it,
 ///   else in the body text's (`typography.body.color`); hovered and pressed, where no rule
 ///   for the state states one, in egui's own hovered and pressed label colours. Its size is
-///   `switch.label(NONE)`'s where stated, in egui's `Proportional` family (the crate's README,
-///   *Rendering notes*); it lies `switch.label_gap` from the track (egui's
+///   `switch.label(NONE)`'s where stated, in the family the atlas draws that text style in
+///   (`ThemeAtlas::font_family`; the crate's README, *Rendering notes*); it lies `switch.label_gap` from the track (egui's
 ///   `Spacing::icon_spacing` where unstated), and where `switch.label_gap_stretches` states
 ///   `true`, a switch laid out wider than its content puts the label and the track at its ends.
 /// * `.enabled(false)` paints `switch.track` and `switch.thumb` at `DISABLED` (and
@@ -396,9 +396,10 @@ struct Paint {
     /// or under a disabled calling `Ui`; `None` where it is enabled, or nothing is to be faded
     /// as one (`crate::fade::outer_fade`).
     ground: Option<egui::Color32>,
-    /// The label's font: [`Geometry::label_size`] in egui's `Proportional` family, which holds
-    /// the face the atlas's font plan installed for the body text, as the connector's role fonts
-    /// are (`native_theme_egui::text_role_font`), lowered to the atlas's `text_size_cap`; `None`, egui's own.
+    /// The label's font: [`Geometry::label_size`] in the family the atlas draws
+    /// `switch.label(NONE)` in (`ThemeAtlas::font_family`: its own face where it states another
+    /// family, weight or slant than the body's, egui's `Proportional` otherwise), lowered to the
+    /// atlas's `text_size_cap`; `None`, egui's own.
     font: Option<egui::FontId>,
 }
 
@@ -417,13 +418,14 @@ impl egui::Widget for Switch<'_> {
             let r = atlas.resolved(ui.ctx())?;
             let (sw, geometry) = (Look::of(r)?, Geometry::of(r)?);
             let cap = atlas.text_size_cap();
+            let family = atlas.font_family(&r.switch.label(WidgetState::NONE));
             Some(Paint {
                 geometry,
                 sw,
                 ground: as_one.then(|| backdrop.or(sw.background)).flatten(),
                 font: geometry
                     .label_size
-                    .map(|size| egui::FontId::proportional(cap.map_or(size, |cap| size.min(cap)))),
+                    .map(|size| egui::FontId::new(cap.map_or(size, |cap| size.min(cap)), family)),
             })
         });
         match paint {

@@ -133,9 +133,11 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   fills on these widgets.
 - **Switch state glyphs:** `switch.show_state_glyphs` is not drawn (the model
   does not specify glyph artwork) and is reported via `Switch::glyphs_unmapped`.
-- **Switch label typography:** the label is lettered in egui's `Proportional`
-  family at `switch.label(NONE)`'s size, as the connector's role fonts are; a
-  family, weight or slant `switch.label` states is not drawn.
+- **Switch label typography:** the label is lettered at `switch.label(NONE)`'s
+  size in the family the atlas draws that text style in
+  (`ThemeAtlas::font_family`): its own face where it states another family,
+  weight or slant than the body's and the atlas's font plan has one, egui's
+  `Proportional` otherwise.
 - **Translucent outlines:** egui ends a fill at its stroke's inner edge, so a
   translucent stroke laid inside (or across) the edge of a radio button's
   circle, a drop-down, a segmented control's frame and dividers, or an
@@ -168,9 +170,12 @@ Forwards all `native-theme-egui` features one to one, with the same defaults
   need not be (not checked on a device).
 - `Slider` and `RangeSlider` are horizontal: the marks' left, right and both
   sides of an upright slider are not drawn.
-- The `menu` rows keep egui's `Spacing::item_spacing` between them, which the
-  theme states no value for; a heading's (`menu::section`) weight is not drawn,
-  as egui registers one weight a font family. For a pressed item's icon in the
+- The `menu` rows are `menu.item(NONE).margin`'s top and bottom apart where the
+  theme states both, egui's `Spacing::item_spacing` apart otherwise. An item's
+  and a heading's (`menu::section`) text are drawn in the family the atlas
+  draws `menu.item_label` and `menu.section_label` in
+  (`ThemeAtlas::font_family`), so a heading's weight is drawn where the font
+  plan has a face of it. For a pressed item's icon in the
   theme's selected colours, give `Item::icon_selected` the icon loaded a second
   time in those colours: egui's tint multiplies and cannot lighten an icon.
 

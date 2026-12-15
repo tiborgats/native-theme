@@ -6129,6 +6129,20 @@ fn weighted(weight: u16, body: u16) -> egui::FontFamily {
     }
 }
 
+/// The family a table's header `label` is drawn in over a `body`-weight body: the face the
+/// installed atlas draws it in where it named one (`ThemeAtlas::font_family`, which the OS's
+/// faces decide), else [`weighted`].
+fn header_family(
+    harness: &Harness<'_, App>,
+    label: &native_theme::TextStyle,
+    body: u16,
+) -> egui::FontFamily {
+    native_theme_egui::ThemeAtlas::from_ctx(&harness.ctx)
+        .map(|atlas| atlas.font_family(label))
+        .filter(|family| *family != egui::FontFamily::Proportional)
+        .unwrap_or_else(|| weighted(label.weight, body))
+}
+
 /// The font of the painted galley of `text` whose top left lies in one of `within`.
 fn galley_font(harness: &Harness<'_, App>, text: &str, within: &[egui::Rect]) -> egui::FontId {
     let shapes = harness.output().shapes.clone();
@@ -6151,7 +6165,8 @@ fn galley_font(harness: &Harness<'_, App>, text: &str, within: &[egui::Rect]) ->
 /// M9-102, M9-103: a table's header is drawn in its font at its weight and at the scaled size,
 /// on all three tables, each of the installed 0.8.0 theme: under material-3 at a text-scaling
 /// factor of 1.5, the Basic table's "Name" and the Data and Theme Map tables' header labels are
-/// in `list.header_label(NONE)`'s size (`native_theme_egui::list_header_font`) and the face registered at its
+/// in `list.header_label(NONE)`'s size (`native_theme_egui::list_header_font`) and the face the
+/// atlas draws it in where the OS has one ([`header_family`]), else the face registered at its
 /// weight (`demo::weighted_family`), stated apart from the body's.
 /// The faces are held on every host ([`hold_weights`]), so a header drawn at the body's weight
 /// fails here whatever faces the OS has.
@@ -6173,7 +6188,7 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
         native_theme_egui::list_header_font(&r)
             .map_err(|e| e.to_string())?
             .size,
-        weighted(label.weight, body),
+        header_family(&basic, &label, body),
     );
     assert_ne!(
         label.weight, body,
@@ -6207,7 +6222,7 @@ fn the_tables_headers_are_drawn_at_their_weight_and_the_scaled_size() -> Result<
             native_theme_egui::list_header_font(&r)
                 .map_err(|e| e.to_string())?
                 .size,
-            weighted(label.weight, body),
+            header_family(&page, &label, body),
         );
         let cells: Vec<egui::Rect> = page
             .state()

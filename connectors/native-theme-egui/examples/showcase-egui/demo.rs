@@ -1635,6 +1635,19 @@ pub(crate) fn semibold_font(ui: &egui::Ui, size: f32) -> egui::FontId {
     )
 }
 
+/// The family the installed atlas draws `text` in (`ThemeAtlas::font_family`): the face of its
+/// own the atlas named where `text` states another family, weight or slant than the light
+/// theme's body and the font plan has one; `None` where it named none, or no atlas is
+/// installed.
+pub(crate) fn atlas_family(
+    ui: &egui::Ui,
+    text: &native_theme::TextStyle,
+) -> Option<egui::FontFamily> {
+    native_theme_egui::ThemeAtlas::from_ctx(ui.ctx())
+        .map(|atlas| atlas.font_family(text))
+        .filter(|family| *family != egui::FontFamily::Proportional)
+}
+
 /// The family text at `weight` is drawn in: the proportional one at the body's own weight, the
 /// face registered under [`weight_family`] at another where the fonts this pass draws with hold
 /// it, and the proportional one where they do not (none is registered where the OS has no such

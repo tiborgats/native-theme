@@ -497,6 +497,7 @@ mod tests {
             prefs: &prefs,
             row_height: None,
             defs: None,
+            families: None,
             patch: None,
         };
         let mut notes = Vec::new();
@@ -800,6 +801,7 @@ mod tests {
             prefs: &prefs,
             row_height: None,
             defs: None,
+            families: None,
             patch: None,
         };
         for v in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {

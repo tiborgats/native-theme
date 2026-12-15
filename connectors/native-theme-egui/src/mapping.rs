@@ -470,7 +470,9 @@ fn text_size(text: &TextStyle, home: &'static str) -> Mapped<f32> {
 /// [`crate::ThemeAtlas::resolved_for`] returns each scheme's theme. With
 /// feature `system-fonts` the atlas installs the OS's faces for `light`'s
 /// body and monospace text ([`font_definitions`] of
-/// `font_plan_from_system`'s plan); without it, it leaves the
+/// `font_plan_from_system_for`'s plan of all four themes), and draws each
+/// other text style of the four in its own face where it asks for another
+/// family, weight or slant ([`crate::ThemeAtlas::font_family`]); without it, it leaves the
 /// `Context`'s fonts alone, egui's default faces until the application sets
 /// others. It is [`crate::ThemeAtlas::builder`] with that plan: the
 /// builder takes the application's own plan, an OS colour mode and a style
@@ -487,7 +489,12 @@ pub fn to_theme(
 ) -> Mapped<crate::ThemeAtlas> {
     let builder = crate::ThemeAtlas::builder(light, light_inactive, dark, dark_inactive);
     #[cfg(feature = "system-fonts")]
-    let builder = builder.fonts(font_plan_from_system(light));
+    let builder = builder.fonts(font_plan_from_system_for(&[
+        light,
+        light_inactive,
+        dark,
+        dark_inactive,
+    ]));
     builder.build()
 }
 
@@ -765,7 +772,7 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
 /// The typography's style of `role` laid over the body
 /// (`Typography::over_body`), or the body's where the theme defines no such
 /// style (the table of homes, rows `text_scale.*`, `home_fallback`).
-fn text_role_style(r: &ResolvedTheme, role: TextRole) -> TextStyle {
+pub(crate) fn text_role_style(r: &ResolvedTheme, role: TextRole) -> TextStyle {
     let t = &r.typography;
     let style = match role {
         TextRole::Caption => &t.caption,
@@ -788,7 +795,8 @@ fn text_role_slot(role: TextRole) -> egui::TextStyle {
 }
 
 /// The `egui::FontId` for a text-scale role: the proportional font of `role`
-/// at its size (`typography.caption`, `.headline`, `.title1`, `.display`,
+/// ([`crate::ThemeAtlas::text_role_font`] gives the face the atlas draws the
+/// role in) at its size (`typography.caption`, `.headline`, `.title1`, `.display`,
 /// each the body's where the theme defines no such style) — the size the
 /// atlas installs — or, where that is not a positive normal number, egui's
 /// own size for `TextStyle::Small` (`Caption`) or `TextStyle::Heading` (the
@@ -864,7 +872,7 @@ pub fn mono_font_weight(r: &ResolvedTheme) -> Mapped<u16> {
 /// The text style `role`'s widget draws its text in, and its home: the
 /// label, text or body at rest, the body text for a role with no text of
 /// its own.
-fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
+pub(crate) fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
     let none = WidgetState::NONE;
     match role {
         Role::Button => (r.button.label(none), "button.label(NONE)"),
@@ -904,8 +912,10 @@ fn role_text(r: &ResolvedTheme, role: Role) -> (TextStyle, &'static str) {
 /// The CSS weight of the text `role`'s widget draws — for
 /// `RichText::variation(egui::epaint::text::Tag::new(b"wght"), w as f32)`
 /// (`egui/src/widget_text.rs:202`) at a call site, because a `FontId`
-/// carries no weight (`epaint/src/text/fonts.rs:21-28`) and this crate
-/// installs one face per family (spec §4.9). The text is the widget's own
+/// carries no weight (`epaint/src/text/fonts.rs:21-28`). Where the atlas
+/// draws the role's text in a face of its own (the 0.8.3 spec, E2,
+/// [`crate::ThemeAtlas::font_family`]), that face was chosen for this weight,
+/// and the `wght` variation changes nothing on it. The text is the widget's own
 /// label, text or body at rest, and the body text (`typography.body`) for
 /// the eight roles whose widget has none (`Scrollbar`, `Slider`,
 /// `ProgressBar`, `Splitter`, `Separator`, `Switch`, `Spinner`, `Card`).
@@ -930,16 +940,23 @@ pub fn role_font_weight(r: &ResolvedTheme, role: Role) -> Mapped<u16> {
 /// already is, and a second, synthetic slant would double it, so this
 /// returns `false`; egui's own upright text where the theme states no slant
 /// for either. egui's skew cannot tell `Italic` from `Oblique`, so both map
-/// to the same call (spec §8.4).
+/// to the same call (spec §8.4). This answers for the body's face: where an
+/// atlas draws the role's text in a face of its own (the 0.8.3 spec, E2), ask
+/// [`crate::ThemeAtlas::role_font_is_italic`], which knows that face's slant.
 #[must_use]
 pub fn role_font_is_italic(r: &ResolvedTheme, role: Role) -> bool {
-    let slanted =
-        |t: &TextStyle| t.stated.contains(TextStated::STYLE) && t.style != FontStyle::Normal;
-    slanted(&role_text(r, role).0) && !slanted(&r.typography.body)
+    is_slanted(&role_text(r, role).0) && !is_slanted(&r.typography.body)
+}
+
+/// Whether `text` is stated slanted, italic or oblique.
+pub(crate) fn is_slanted(text: &TextStyle) -> bool {
+    text.stated.contains(TextStated::STYLE) && text.style != FontStyle::Normal
 }
 
 /// The font of a window's title as an `egui::FontId`:
-/// `FontFamily::Proportional` (the never-`Name` invariant, spec §4.9) at
+/// `FontFamily::Proportional` (this function sees no atlas, so it names no
+/// family; [`crate::ThemeAtlas::window_title_bar_font`] gives the face the
+/// atlas draws the title in) at
 /// `window.title(normal).size_px`, or egui's own `TextStyle::Heading` size
 /// where that is not a positive normal number — the style a `Window` title
 /// falls back to (`egui/src/containers/window.rs:1350`, spec §8.5). For the
@@ -985,7 +1002,9 @@ pub fn window_title_bar_text_color(r: &ResolvedTheme) -> Mapped<Color32> {
 }
 
 /// The font of a column header as an `egui::FontId`:
-/// `FontFamily::Proportional` (the never-`Name` invariant, spec §4.9) at
+/// `FontFamily::Proportional` (this function sees no atlas, so it names no
+/// family; [`crate::ThemeAtlas::list_header_font`] gives the face the atlas
+/// draws the header in) at
 /// `list.header_label(NONE).size_px`, or egui's own `TextStyle::Body` size
 /// where that is not a positive normal number (spec §8.5). Feed to
 /// `RichText::font(..)` (`egui/src/widget_text.rs:190-198`).
@@ -1045,7 +1064,7 @@ pub fn mono_font_size(r: &ResolvedTheme) -> f32 {
 /// The face `text` asks its chain for, where it states its family, weight
 /// and style; `None` where it leaves one of them unstated, so the chain
 /// keeps egui's own face (0.8.0 spec §10, rule 0).
-fn face_request(text: &TextStyle) -> Option<crate::fonts::FaceRequest<'_>> {
+pub(crate) fn face_request(text: &TextStyle) -> Option<crate::fonts::FaceRequest<'_>> {
     let asked = TextStated::FAMILY | TextStated::WEIGHT | TextStated::STYLE;
     if !text.stated.contains(asked) {
         return None;
@@ -1065,6 +1084,21 @@ fn face_requests(r: &ResolvedTheme) -> crate::fonts::FaceRequests<'_> {
         face_request(&r.typography.body),
         face_request(&r.typography.monospace),
     ]
+}
+
+/// The texts of `r` a family may be named for ([`crate::mapping::build::font_texts`]), each
+/// with its face request, `None` where it leaves its family, weight or style unstated.
+pub(crate) fn font_keys(
+    r: &ResolvedTheme,
+) -> Vec<(
+    &'static str,
+    Option<crate::fonts::FaceKey>,
+    crate::fonts::Chain,
+)> {
+    crate::mapping::build::font_texts(r)
+        .into_iter()
+        .map(|(home, text, chain)| (home, face_request(&text).map(|f| f.key()), chain))
+        .collect()
 }
 
 /// Build a `FontDefinitions` that puts the theme's faces at the head of
@@ -1142,7 +1176,26 @@ pub fn font_definitions(
 /// runners (spec §8.2, §13).
 #[cfg(feature = "system-fonts")]
 pub fn font_plan_from_system(r: &ResolvedTheme) -> crate::fonts::FontPlan {
-    crate::fonts::FontPlan::from_system_for(&face_requests(r))
+    let requests: Vec<_> = face_requests(r).into_iter().flatten().collect();
+    crate::fonts::FontPlan::from_system_for(&requests)
+}
+
+/// [`font_plan_from_system`] for every text style of `themes` this crate and the widgets crate
+/// draw text in (the 0.8.3 spec, E2): the body's and the monospace text's faces, and the face
+/// of each widget's own text, a menu's heading, a window's title and the switch's label among
+/// them, each family, weight and style asked for once. A text that leaves its family, weight
+/// or style unstated asks for nothing. Give it all four themes of an atlas
+/// ([`crate::ThemeAtlas::builder`]'s), so that the theme of a window in the background has its
+/// faces too; [`to_theme`] does. Feature `system-fonts`.
+#[cfg(feature = "system-fonts")]
+pub fn font_plan_from_system_for(themes: &[&ResolvedTheme]) -> crate::fonts::FontPlan {
+    let texts: Vec<TextStyle> = themes
+        .iter()
+        .flat_map(|r| crate::mapping::build::font_texts(r))
+        .map(|(_, text, _)| text)
+        .collect();
+    let requests: Vec<_> = texts.iter().filter_map(face_request).collect();
+    crate::fonts::FontPlan::from_system_for(&requests)
 }
 
 // ---------------------------------------------------------------------------

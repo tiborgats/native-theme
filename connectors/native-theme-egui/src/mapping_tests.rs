@@ -14,11 +14,12 @@ use crate::{Role, RoleVariant, Surface};
 
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),
-/// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h).
+/// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h); and T6 (f), the
+/// 0.8.3 spec's E2: a text style is drawn in a face of its own (`install_tests.rs`).
 fn is_clause(s: &str) -> bool {
     const LETTERED: [(&str, &str); 8] = [
         ("T4", "abc"),
-        ("T6", "abcde"),
+        ("T6", "abcdef"),
         ("T8", "abc"),
         ("T11", "abcd"),
         ("T13", "abcd"),
@@ -356,7 +357,9 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (116 widgets-crate, 102 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (117 widgets-crate, 82 egui-limited, 2 source-void, no source-side gap; the
+/// nineteen widget text families DERIVED since the atlas draws each in a face of its own, E2,
+/// the radio label's widgets-crate and the text area's egui-limited as their sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
@@ -388,11 +391,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [19, 3, 44, 18],
-        [8, 65, 40, 38],
-        [17, 101, 38, 79],
-        [3, 76, 41, 27],
+        [8, 65, 46, 32],
+        [17, 101, 42, 75],
+        [3, 76, 45, 23],
         [5, 19, 15, 38],
-        [0, 84, 33, 20],
+        [0, 84, 38, 15],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -404,8 +407,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(116));
-    assert_eq!(tags.get("egui-limited").copied(), Some(102));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(117));
+    assert_eq!(tags.get("egui-limited").copied(), Some(82));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),

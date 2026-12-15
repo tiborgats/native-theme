@@ -2893,8 +2893,9 @@ fn unstated_least_widths_and_a_two_layer_window_shadow_map()
             let input = crate::style::SchemeInput {
                 scheme,
                 prefs: &prefs,
-                row_height: crate::atlas::row_height(scheme, &src, &defs),
+                row_height: crate::atlas::row_height(scheme, &src, &defs, None),
                 defs: Some(&defs),
+                families: None,
                 patch: None,
             };
             let mut notes = Vec::new();

@@ -339,21 +339,33 @@ border colour are transparent; both keep its size.
 - **Fonts (`system-fonts`, default on):** `to_theme` installs the theme's
   system typefaces at the head of egui's `Proportional` and `Monospace`
   families, preserving `FontDefinitions::default()` as fallback; without the
-  feature it leaves the `Context`'s fonts alone. An application with fonts of
-  its own passes them as the plan's base (`FontPlan::with_base`) on the
-  builder `to_theme` is the shortcut of:
+  feature it leaves the `Context`'s fonts alone. Every other text a widget
+  draws in another family, weight or slant than the light theme's body (a
+  menu's heading in bold, a dark theme's own body family, a window's title)
+  is drawn in that face, in a `FontFamily::Name` the atlas makes and a font
+  provider of the crate serves (`ThemeAtlas::font_family`; the atlas's
+  `window_title_bar_font`, `list_header_font`, `text_role_font` and
+  `role_font_is_italic` answer with it). egui logs once per font reload, for
+  each such name, that `FontDefinitions` binds no font to it; the provider
+  does. An application that replaces egui's font providers
+  (`Context::set_font_providers`) drops this one, and those texts are drawn
+  as boxes. An application with fonts of its own passes them as the plan's
+  base (`FontPlan::with_base`) on the builder `to_theme` is the shortcut of:
 
 ```rust,no_run
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::ResolvedTheme;
-use native_theme_egui::{ThemeAtlas, Unmapped, font_plan_from_system};
+use native_theme_egui::{ThemeAtlas, Unmapped, font_plan_from_system_for};
 
 fn atlas(
     [light, light_inactive, dark, dark_inactive]: [&ResolvedTheme; 4],
     defs: egui::FontDefinitions,
 ) -> Result<ThemeAtlas, Unmapped> {
     ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
-        .fonts(font_plan_from_system(light).with_base(defs))
+        .fonts(
+            font_plan_from_system_for(&[light, light_inactive, dark, dark_inactive])
+                .with_base(defs),
+        )
         .build()
 }
 ```
@@ -381,7 +393,7 @@ fn atlas(
 | `material-icons` | on | Bundled Material Symbols icon set |
 | `lucide-icons` | on | Bundled Lucide icon set |
 | `system-icons` | on | Platform icon lookup (freedesktop, SF Symbols, Segoe Fluent; native-theme's feature also turns `material-icons` on) |
-| `system-fonts` | on | System typeface loading via `font_plan_from_system` |
+| `system-fonts` | on | System typeface loading via `font_plan_from_system` and `font_plan_from_system_for` |
 | `svg-rasterize` | off | native-theme's in-process SVG rasteriser, whose RGBA output `icons::to_color_image` converts |
 | `native` | off | OS theme readers (`Theme::from_system`) |
 | `watch` | off | Live OS theme watcher (`ThemeWatcher`; requires a reader feature) |

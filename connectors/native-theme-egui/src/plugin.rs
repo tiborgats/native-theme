@@ -761,6 +761,16 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         "native-theme-egui"
     }
 
+    /// The font provider of the families the atlases name (the 0.8.3 spec, E2,
+    /// [`crate::fonts::ThemeFonts`]), registered once: egui calls `setup` once, when
+    /// `add_plugin` registers the first plugin of the type, after it released the `Context`'s
+    /// lock (`egui-0.38.0/src/context.rs`, `Context::add_plugin`). It takes effect at the next
+    /// pass, or at once where no text was laid out yet (`Context::add_font_provider`). An
+    /// application's `Context::set_font_providers` drops it.
+    fn setup(&mut self, ctx: &Context) {
+        ctx.add_font_provider(Arc::new(crate::fonts::ThemeFonts::of(ctx)));
+    }
+
     /// `RawInput::system_theme` is filled from the atlas's OS mode **only when it is `None`**;
     /// the hook runs before `Options::begin_pass` copies the field
     /// (`egui/src/context.rs:966-968`, `egui/src/memory/mod.rs:358-359`). The viewport is the

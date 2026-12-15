@@ -2196,6 +2196,328 @@ mod t6_fonts {
         );
         Ok(())
     }
+
+    /// E2's themes: kde-breeze's four, each laid over with `patch` (a TOML theme patch, empty
+    /// for none).
+    fn breeze_with(patch: &str) -> Result<[ResolvedTheme; 4], Box<dyn std::error::Error>> {
+        let mut theme = Theme::preset(Preset::KdeBreeze);
+        if !patch.is_empty() {
+            theme = theme.with_patch(native_theme::ThemePatch::from_toml(patch)?);
+        }
+        Ok(schemes(&theme))
+    }
+
+    /// The patch that sets the menu items' family to `family`, all else the body's.
+    fn menu_family(family: &str) -> String {
+        format!("[[widgets.menu.rules]]\nstates = []\nitem_label.family = \"{family}\"\n")
+    }
+
+    /// E2's plan for `t`: Ubuntu Light for the body text, egui's `Hack` for the family "Hack",
+    /// both at the body's weight and slant, on `base` where given.
+    fn plan_with_hack(t: &ResolvedTheme) -> Result<FontPlan, &'static str> {
+        let body = &t.typography.body;
+        Ok(plan_for(t, epaint_default_fonts::UBUNTU_LIGHT)?.face(
+            "Hack",
+            body.weight,
+            slant(body.style)?,
+            FontBytes::Static(hack()),
+        ))
+    }
+
+    /// The atlas of `themes` with `plan`, installed into a new `Context`, two passes run.
+    fn installed(
+        themes: &[ResolvedTheme; 4],
+        plan: FontPlan,
+    ) -> Result<(egui::Context, ThemeAtlas), Box<dyn std::error::Error>> {
+        let [light, light_inactive, dark, dark_inactive] = themes;
+        let atlas = ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+            .fonts(plan)
+            .build()?;
+        let ctx = egui::Context::default();
+        atlas.install(&ctx);
+        for _ in 0..2 {
+            let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        }
+        Ok((ctx, atlas))
+    }
+
+    /// Whether `font` draws as `Hack`, egui's monospace face: an `i` as wide as a `W`, where
+    /// Ubuntu Light's `i` is narrower. epaint's glyph names no face; the advances tell them apart.
+    fn draws_as_hack(ctx: &egui::Context, font: &FontId) -> bool {
+        ctx.fonts_mut(|f| {
+            let (i, w) = (f.glyph_width(font, 'i'), f.glyph_width(font, 'W'));
+            i > 0.0 && i == w
+        })
+    }
+
+    /// The `Body` font of `role`'s `Normal` cell of the scheme `theme`.
+    fn cell_body(
+        atlas: &ThemeAtlas,
+        theme: egui::Theme,
+        role: Role,
+    ) -> Result<FontId, &'static str> {
+        atlas
+            .scheme(theme)
+            .cell(role, RoleVariant::Normal)
+            .text_styles
+            .get(&TextStyle::Body)
+            .cloned()
+            .ok_or("a Body slot")
+    }
+
+    /// T6 (f), E2:a menu whose items state another family than the body's is drawn in that family's
+    /// face, in a `FontFamily::Name` the atlas made, where the body stays in its own.
+    #[test]
+    fn a_menu_font_of_another_family_is_the_face_the_galley_uses()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with(&menu_family("Hack"))?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        assert!(
+            !atlas
+                .notes()
+                .iter()
+                .any(|n| matches!(n, Note::FontFamilyUnavailable { .. })),
+            "{:?}",
+            atlas.notes()
+        );
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(matches!(menu.family, FontFamily::Name(_)), "{menu:?}");
+        let mut in_scope = None;
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            use crate::NativeThemeUiExt as _;
+            ui.native_scope(Role::Menu, RoleVariant::Normal, |ui| {
+                in_scope = Some(TextStyle::Body.resolve(ui.style()));
+            });
+        });
+        let in_scope = in_scope.ok_or("the scope ran")?;
+        assert_eq!(in_scope.family, menu.family);
+        assert!(draws_as_hack(&ctx, &in_scope), "the menu's text is in Hack");
+        let body = FontId::new(in_scope.size, FontFamily::Proportional);
+        assert!(
+            !draws_as_hack(&ctx, &body),
+            "the body's text is in Ubuntu Light"
+        );
+        assert_eq!(
+            atlas.font_family(&themes[0].menu.item_label(WidgetState::NONE)),
+            menu.family
+        );
+        assert_eq!(
+            atlas.font_family(&themes[0].typography.body),
+            FontFamily::Proportional
+        );
+        Ok(())
+    }
+
+    /// T6 (f), E2, backlog 5654:a dark theme whose body is of another family than the light one's is
+    /// drawn in it.
+    #[test]
+    fn a_dark_variant_with_another_family_is_drawn_in_it() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut themes = breeze_with("")?;
+        for t in &mut themes[2..] {
+            t.typography.body.family = Arc::from("Hack");
+        }
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        ctx.set_theme(egui::Theme::Dark);
+        let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        let mut body = None;
+        let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+            body = Some(TextStyle::Body.resolve(ui.style()));
+        });
+        let body = body.ok_or("the pass ran")?;
+        assert!(matches!(body.family, FontFamily::Name(_)), "{body:?}");
+        assert!(draws_as_hack(&ctx, &body), "the dark body is in Hack");
+        let light = atlas.scheme(egui::Theme::Light).base.text_styles[&TextStyle::Body].clone();
+        assert_eq!(light.family, FontFamily::Proportional);
+        assert!(!draws_as_hack(&ctx, &light));
+        Ok(())
+    }
+
+    /// T6 (f), E2:an atlas that differs from the installed one only in the menu's family shows its
+    /// own: the fonts it sets are equal, so nothing reloads, and its name is new.
+    #[test]
+    fn a_second_atlas_that_differs_only_in_the_menus_family_shows_it()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let a = breeze_with(&menu_family("Hack"))?;
+        let (ctx, first) = installed(&a, plan_with_hack(&a[0])?)?;
+        let b = breeze_with(&menu_family("Plan Sans"))?;
+        let body = &b[0].typography.body;
+        let plan = plan_with_hack(&b[0])?.face(
+            "Plan Sans",
+            body.weight,
+            slant(body.style)?,
+            FontBytes::Static(epaint_default_fonts::UBUNTU_LIGHT),
+        );
+        let [light, light_inactive, dark, dark_inactive] = &b;
+        let second = ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+            .fonts(plan)
+            .build()?;
+        assert_eq!(first.fonts(), second.fonts(), "the same definitions");
+        second.install(&ctx);
+        for _ in 0..2 {
+            let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        }
+        let (was, now) = (
+            cell_body(&first, egui::Theme::Light, Role::Menu)?,
+            cell_body(&second, egui::Theme::Light, Role::Menu)?,
+        );
+        assert_ne!(was.family, now.family);
+        assert!(
+            draws_as_hack(&ctx, &was),
+            "the first menu's name still draws"
+        );
+        assert!(
+            !draws_as_hack(&ctx, &now),
+            "the second menu is in its own face"
+        );
+        assert_eq!(crate::fonts::ThemeFonts::of(&ctx).names().len(), 2);
+        Ok(())
+    }
+
+    /// T6 (f), E2:fonts the application sets after the install leave the atlas's names drawing, and
+    /// the application's own `Name` family too.
+    #[test]
+    fn the_applications_set_fonts_after_the_install_leaves_both()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let themes = breeze_with(&menu_family("Hack"))?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        let app = FontFamily::Name("app".into());
+        let mut defs = FontDefinitions::default();
+        defs.font_data.insert(
+            "app-face".to_owned(),
+            Arc::new(FontData::from_static(hack())),
+        );
+        defs.families
+            .insert(app.clone(), vec!["app-face".to_owned()]);
+        ctx.set_fonts(defs);
+        let _ = pass(&ctx, egui::RawInput::default(), |_| {});
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(draws_as_hack(&ctx, &menu), "the menu's name");
+        assert!(
+            draws_as_hack(&ctx, &FontId::new(menu.size, app)),
+            "the application's"
+        );
+        Ok(())
+    }
+
+    /// T6 (f), E2, M7-04:the text-size cap counts the faces of the named families: with the menu in
+    /// the face whose largest glyph is the larger, the atlas's largest glyph is that face's.
+    #[test]
+    fn the_cap_follows_a_wide_glyph_of_the_menus_face() -> Result<(), Box<dyn std::error::Error>> {
+        let only = |bytes: &'static [u8]| {
+            let mut defs = FontDefinitions::empty();
+            defs.font_data
+                .insert("f".to_owned(), Arc::new(FontData::from_static(bytes)));
+            crate::fonts::largest_glyph(&defs)
+        };
+        let (hack_glyph, ubuntu) = (
+            only(hack()).ok_or("Hack's largest glyph")?,
+            only(epaint_default_fonts::UBUNTU_LIGHT).ok_or("Ubuntu's largest glyph")?,
+        );
+        // the wider face for the menu, the other for the body
+        let (menu_bytes, body_bytes) = if hack_glyph.width.em > ubuntu.width.em {
+            (hack(), epaint_default_fonts::UBUNTU_LIGHT)
+        } else {
+            (epaint_default_fonts::UBUNTU_LIGHT, hack())
+        };
+        let (wide, narrow) = (only(menu_bytes), only(body_bytes));
+        assert!(
+            wide.zip(narrow)
+                .is_some_and(|(w, n)| w.width.em > n.width.em),
+            "the menu's face is the wider: {wide:?} {narrow:?}"
+        );
+        let build = |patch: &str| -> Result<ThemeAtlas, Box<dyn std::error::Error>> {
+            let themes = breeze_with(patch)?;
+            let body = &themes[0].typography.body;
+            let plan = plan_for(&themes[0], body_bytes)?
+                .face(
+                    "Wide",
+                    body.weight,
+                    slant(body.style)?,
+                    FontBytes::Static(menu_bytes),
+                )
+                .with_base(FontDefinitions::empty());
+            let [light, light_inactive, dark, dark_inactive] = &themes;
+            Ok(
+                ThemeAtlas::builder(light, light_inactive, dark, dark_inactive)
+                    .fonts(plan)
+                    .build()?,
+            )
+        };
+        let (with_menu, without) = (build(&menu_family("Wide"))?, build("")?);
+        let width = |g: Option<crate::fonts::LargestGlyph>| g.map(|g| g.width);
+        assert_eq!(width(without.largest_glyph()), width(narrow));
+        assert_eq!(width(with_menu.largest_glyph()), width(wide));
+        Ok(())
+    }
+
+    /// T6 (f), E2:a dark theme whose monospace text is of another family than the light one's is drawn
+    /// in it, in the `Monospace` slot, where the light one keeps `FontFamily::Monospace`.
+    #[test]
+    fn a_dark_monospace_text_of_another_family_is_drawn_in_it() -> TestResult {
+        let mut themes = breeze_with("")?;
+        for t in &mut themes[2..] {
+            t.typography.monospace.family = Arc::from("Plan Sans");
+        }
+        let mono = &themes[2].typography.monospace;
+        let plan = plan_with_hack(&themes[0])?.face(
+            "Plan Sans",
+            mono.weight,
+            slant(mono.style)?,
+            FontBytes::Static(epaint_default_fonts::UBUNTU_LIGHT),
+        );
+        let (ctx, atlas) = installed(&themes, plan)?;
+        let slot = |theme| atlas.scheme(theme).base.text_styles[&TextStyle::Monospace].clone();
+        let (light, dark) = (slot(egui::Theme::Light), slot(egui::Theme::Dark));
+        assert_eq!(light.family, FontFamily::Monospace);
+        assert!(matches!(dark.family, FontFamily::Name(_)), "{dark:?}");
+        assert!(
+            !draws_as_hack(&ctx, &dark),
+            "the dark monospace text is in Plan Sans"
+        );
+        Ok(())
+    }
+
+    /// T6 (f), E2:a role drawn in an italic face of its own needs no synthetic slant; where the plan
+    /// has no italic face, the upright one the family is drawn in still needs it.
+    #[test]
+    fn a_role_drawn_in_an_italic_face_of_its_own_needs_no_synthetic_slant() -> TestResult {
+        let themes =
+            breeze_with("[[widgets.menu.rules]]\nstates = []\nitem_label.style = \"italic\"\n")?;
+        let body = &themes[0].typography.body;
+        assert_eq!(body.style, NtSlant::Normal, "the body is upright");
+        assert!(crate::role_font_is_italic(&themes[0], Role::Menu));
+        let italic = plan_for(&themes[0], epaint_default_fonts::UBUNTU_LIGHT)?.face(
+            &body.family,
+            body.weight,
+            FontStyle::Italic,
+            FontBytes::Static(hack()),
+        );
+        let (_, atlas) = installed(&themes, italic)?;
+        let menu = cell_body(&atlas, egui::Theme::Light, Role::Menu)?;
+        assert!(matches!(menu.family, FontFamily::Name(_)), "{menu:?}");
+        assert!(!atlas.role_font_is_italic(egui::Theme::Light, Role::Menu));
+        let upright = plan_for(&themes[0], epaint_default_fonts::UBUNTU_LIGHT)?;
+        let (_, atlas) = installed(&themes, upright)?;
+        assert!(atlas.role_font_is_italic(egui::Theme::Light, Role::Menu));
+        Ok(())
+    }
+
+    /// T6 (f), E2:a theme with no text style in another family, weight or slant than its chain's
+    /// face names nothing: the provider holds no name, and the fonts no `Name` family.
+    #[test]
+    fn an_installed_theme_without_other_families_registers_nothing_new() -> TestResult {
+        let themes = breeze_with("")?;
+        let plan = plan_for(&themes[0], epaint_default_fonts::UBUNTU_LIGHT)?;
+        let (ctx, _) = installed(&themes, plan)?;
+        assert!(crate::fonts::ThemeFonts::of(&ctx).names().is_empty());
+        let families = ctx.fonts(|f| f.families());
+        assert!(
+            !families.iter().any(|f| matches!(f, FontFamily::Name(_))),
+            "{families:?}"
+        );
+        Ok(())
+    }
 }
 
 /// §13 T18 (b)–(f), (h) and T4 (c).

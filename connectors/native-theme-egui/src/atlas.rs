@@ -200,9 +200,12 @@ pub(crate) struct AtlasInner {
     pub(crate) icon_theme: [Option<String>; 2],
     /// The definitions `install` sets (spec §10.3 step 1); `None` when no plan was given.
     pub(crate) fonts: Option<egui::FontDefinitions>,
-    /// The largest glyph of the faces the atlas installs (`fonts::largest_glyph`): the plan's
-    /// definitions, or `egui::FontDefinitions::default()` with no plan; `None` when no face
-    /// gives one.
+    /// The families `install` hands the `Context`'s font provider (the 0.8.3 spec, E2): one
+    /// for each text style of the four themes drawn in a face of its own; none without a plan.
+    pub(crate) names: crate::fonts::FontNames,
+    /// The largest glyph of the faces the atlas installs (`fonts::largest_glyph_of`): the
+    /// plan's definitions, or `egui::FontDefinitions::default()` with no plan, and the faces of
+    /// `names`; `None` when no face gives one.
     pub(crate) largest_glyph: Option<crate::fonts::LargestGlyph>,
     /// [`ThemeAtlas::text_size_cap`] as `f32` bits, `f32::INFINITY` until the install plugin
     /// derives it (M7-04).
@@ -603,6 +606,84 @@ impl ThemeAtlas {
         cap.is_finite().then_some(cap)
     }
 
+    /// The family this atlas draws text of the style `text` in (the 0.8.3 spec, E2): where
+    /// `text` states its family, weight and slant, they are not the light theme's body's, and
+    /// the atlas's font plan has a face of that family, the `FontFamily::Name` the atlas made
+    /// of that face, with the body's chain after it for the glyphs it lacks; otherwise
+    /// `FontFamily::Proportional`, the body's face. The atlas names a family for each text
+    /// style of its four themes this crate and `native-theme-egui-widgets` draw (a widget's
+    /// label, a menu's heading, a window's title, the switch's label among them), so an
+    /// application's own text in one of them can ask here too: `RichText::font(FontId::new(size,
+    /// atlas.font_family(&text)))`. Another text style is in a family the atlas never named,
+    /// and gets `Proportional`. Text in a named family is drawn from the first pass after
+    /// [`ThemeAtlas::install`]; an application that replaces egui's font providers
+    /// (`Context::set_font_providers`) removes the one that serves the names, and such text is
+    /// then drawn as boxes.
+    #[must_use]
+    pub fn font_family(&self, text: &native_theme::TextStyle) -> egui::FontFamily {
+        self.named(text)
+            .map_or(egui::FontFamily::Proportional, |named| named.family.clone())
+    }
+
+    /// The family the atlas named for `text`, where it named one.
+    fn named(&self, text: &native_theme::TextStyle) -> Option<&crate::fonts::Named> {
+        let key = crate::mapping::face_request(text)?.key();
+        self.0.names.get(&key, crate::fonts::Chain::Proportional)
+    }
+
+    /// [`crate::window_title_bar_font`] of the scheme's theme, in the family the atlas draws
+    /// the title in ([`ThemeAtlas::font_family`] of `window.title(normal)`).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states no title size.
+    pub fn window_title_bar_font(&self, theme: egui::Theme) -> crate::Mapped<egui::FontId> {
+        let r = self.0.source(theme);
+        let font = crate::window_title_bar_font(r)?;
+        let text = r.window.title(native_theme::WindowState::default());
+        Ok(egui::FontId::new(font.size, self.font_family(&text)))
+    }
+
+    /// [`crate::list_header_font`] of the scheme's theme, in the family the atlas draws a
+    /// column header in ([`ThemeAtlas::font_family`] of `list.header_label(NONE)`).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states no header size.
+    pub fn list_header_font(&self, theme: egui::Theme) -> crate::Mapped<egui::FontId> {
+        let r = self.0.source(theme);
+        let font = crate::list_header_font(r)?;
+        let text = r.list.header_label(native_theme::WidgetState::NONE);
+        Ok(egui::FontId::new(font.size, self.font_family(&text)))
+    }
+
+    /// [`crate::text_role_font`] of the scheme's theme, in the family the atlas draws the
+    /// role's text style in ([`ThemeAtlas::font_family`]).
+    #[must_use]
+    pub fn text_role_font(&self, theme: egui::Theme, role: crate::TextRole) -> egui::FontId {
+        let r = self.0.source(theme);
+        let font = crate::text_role_font(r, role);
+        let text = crate::mapping::text_role_style(r, role);
+        egui::FontId::new(font.size, self.font_family(&text))
+    }
+
+    /// Whether text in `role` needs egui's synthetic slant, `RichText::italics`, to show the
+    /// slant the scheme's theme asks for: where the atlas draws the role's text in a face of
+    /// its own ([`ThemeAtlas::font_family`]), `true` when the text is stated slanted and that
+    /// face is upright (a family with no slanted face is answered with an upright one);
+    /// otherwise as [`crate::role_font_is_italic`], which answers for the body's face.
+    #[must_use]
+    pub fn role_font_is_italic(&self, theme: egui::Theme, role: Role) -> bool {
+        let r = self.0.source(theme);
+        let (text, _) = crate::mapping::role_text(r, role);
+        match self.named(&text) {
+            Some(named) => {
+                crate::mapping::is_slanted(&text) && named.style == native_theme::FontStyle::Normal
+            }
+            None => crate::role_font_is_italic(r, role),
+        }
+    }
+
     /// Non-fatal observations made while compiling this atlas: sanitised values, saturated
     /// margins, font requests that could not be met. Inspect or log; never match exhaustively.
     #[must_use]
@@ -689,6 +770,10 @@ impl ThemeAtlas {
         if let Some(defs) = self.fonts() {
             ctx.set_fonts(defs.clone());
         }
+        // The families of the texts drawn in faces of their own (the 0.8.3 spec, E2), handed
+        // to the font provider before any style names them; the install plugin registers the
+        // provider (`plugin::NativeThemePlugin::setup`).
+        crate::fonts::ThemeFonts::of(ctx).add(&self.0.names);
         // 2. Both base styles.
         self.install_base_styles(ctx);
         // 3. The atlas published into `Context` data (`egui/src/context.rs:1033`).
@@ -811,7 +896,7 @@ fn compile_scheme(
     scheme: egui::Theme,
     sources: &Sources,
     prefs: &AccessibilityPreferences,
-    defs: &egui::FontDefinitions,
+    (defs, families): (&egui::FontDefinitions, &crate::fonts::FontFamilies),
     notes: &mut Vec<Note>,
     patch: Option<&dyn Fn(&mut egui::Style)>,
 ) -> SchemeStyles {
@@ -819,8 +904,9 @@ fn compile_scheme(
         &SchemeInput {
             scheme,
             prefs,
-            row_height: row_height(scheme, sources, defs),
+            row_height: row_height(scheme, sources, defs, Some(families)),
             defs: Some(defs),
+            families: Some(families),
             patch,
         },
         sources,
@@ -837,11 +923,13 @@ fn alike_but_context(active: &ResolvedTheme, inactive: &ResolvedTheme) -> bool {
     alike == *active
 }
 
-/// The Body row [`compile_scheme`] measures on `defs` for one scheme's sources.
+/// The Body row [`compile_scheme`] measures on `defs` for one scheme's sources, in the face
+/// the Body slot is drawn in: the one `families` names for the body text, if any.
 pub(crate) fn row_height(
     scheme: egui::Theme,
     sources: &Sources,
     defs: &egui::FontDefinitions,
+    families: Option<&crate::fonts::FontFamilies>,
 ) -> Option<f32> {
     let [_, body, ..] = sources.base.sizes;
     scheme
@@ -850,8 +938,9 @@ pub(crate) fn row_height(
         .get(&egui::TextStyle::Body)
         .zip(body)
         .and_then(|(own, (size, path))| {
-            let body = sanitised_size(path, size, own.size, &mut Vec::new());
-            crate::fonts::body_row_height(defs, body)
+            let size = sanitised_size(path, size, own.size, &mut Vec::new());
+            let family = crate::fonts::FontFamilies::of(families, path, &own.family);
+            crate::fonts::FontFamilies::row_height(families, defs, &egui::FontId::new(size, family))
         })
 }
 
@@ -983,7 +1072,26 @@ impl<'a> Builder<'a> {
             None => None,
         };
         let defs = fonts.clone().unwrap_or_default(); // egui's default faces for an atlas with no plan
-        let largest_glyph = crate::fonts::largest_glyph(&defs);
+        let themes = [light, self.light_inactive, dark, self.dark_inactive];
+        let names = match &self.fonts {
+            Some(plan) => {
+                let wanted: Vec<_> = themes
+                    .iter()
+                    .flat_map(|r| crate::mapping::font_keys(r))
+                    .filter_map(|(_, key, chain)| Some((key?, chain)))
+                    .collect();
+                let built_from = [&light.typography.body, &light.typography.monospace]
+                    .map(|text| crate::mapping::face_request(text).map(|f| f.key()));
+                let (names, name_notes) =
+                    crate::fonts::name_faces(&wanted, plan, &defs, &built_from);
+                for note in name_notes {
+                    crate::style::push_note(&mut notes, note);
+                }
+                names
+            }
+            None => crate::fonts::FontNames::default(),
+        };
+        let largest_glyph = crate::fonts::largest_glyph_of(&defs, &names);
         let patch = self.style_patch.as_deref();
         // Each slot's style starts from egui's own style of the scheme its theme was resolved
         // in (`context.scheme`), not of the slot: a palette that locks the scheme
@@ -992,11 +1100,12 @@ impl<'a> Builder<'a> {
         let mut compiled = |theme, inactive| {
             let prefs = crate::accessibility_of(theme);
             let sources = crate::mapping::build::sources(theme, inactive, &mut notes)?;
+            let families = names.families(&crate::mapping::font_keys(theme));
             Ok(compile_scheme(
                 crate::egui_scheme(theme),
                 &sources,
                 &prefs,
-                &defs,
+                (&defs, &families),
                 &mut notes,
                 patch,
             ))
@@ -1035,6 +1144,7 @@ impl<'a> Builder<'a> {
             icon_set: light.icons.set,
             icon_theme: [icon_theme(light), icon_theme(dark)],
             fonts,
+            names,
             largest_glyph,
             text_size_cap: AtomicU32::new(f32::INFINITY.to_bits()),
             notes,

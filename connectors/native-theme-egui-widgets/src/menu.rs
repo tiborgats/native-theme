@@ -417,21 +417,31 @@ impl Line {
 /// runs from `menu.section.gap` after the text's advance to the padding's trailing side, on the
 /// text's middle; from right to left (`ThemeContext::direction`) the mirror image. Otherwise the
 /// text stands from the separator's inset on, and the line after it to the other inset,
-/// `Spacing::item_spacing`'s width after it. The heading's weight is not drawn: egui registers
-/// one weight a family. Unstated, the weak text of `Ui::weak`, and egui's own separator under
+/// `Spacing::item_spacing`'s width after it. The text is drawn in the family the atlas draws
+/// `menu.section_label` in (`ThemeAtlas::font_family`), its own face where the heading states
+/// another family, weight or slant than the body's (kde-breeze's weight 700, K89) and the
+/// atlas's font plan has one. Unstated, the weak text of `Ui::weak`, and egui's own separator under
 /// it where the theme states no separator line. The row after it is as far from it as from an
 /// item ([`Item`]).
 pub fn section(ui: &mut egui::Ui, text: &str) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-    apart(ui, r, |ui| section_in(ui, r, text))
+    apart(ui, r, |ui| section_in(ui, atlas.as_ref(), r, text))
 }
 
-/// [`section`] under the theme `r`.
-fn section_in(ui: &mut egui::Ui, r: Option<&ResolvedTheme>, text: &str) -> egui::Response {
+/// [`section`] under the theme `r` of `atlas`.
+fn section_in(
+    ui: &mut egui::Ui,
+    atlas: Option<&ThemeAtlas>,
+    r: Option<&ResolvedTheme>,
+    text: &str,
+) -> egui::Response {
     let line = r.and_then(Line::of);
     let label = r.map(|r| &r.menu.section_label);
     let mut rich = egui::RichText::new(text);
+    if let Some((atlas, label)) = atlas.zip(label) {
+        rich = rich.family(atlas.font_family(label));
+    }
     rich = match label.and_then(reads::text_color_of) {
         Some(color) => rich.color(color),
         None => rich.weak(),
@@ -902,7 +912,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         contents.reverse();
     }
 
-    let font = item_font(ui, r);
+    let font = item_font(ui, atlas.as_ref(), r);
     let shown = apart(ui, Some(r), |ui| {
         ui.add_enabled_ui(!disabled_here, |ui| {
             let shown = egui::WidgetAtom::new(contents)
@@ -1020,8 +1030,9 @@ fn mirrored(shape: egui::Shape, rect: egui::Rect) -> egui::Shape {
 }
 
 /// An item's text font: `menu.item_label(NONE)`'s size where stated, else the `Body` slot of the
-/// `Ui`'s style (in a menu, the `Role::Menu` cell's); the `Body` slot's family.
-fn item_font(ui: &egui::Ui, r: &ResolvedTheme) -> egui::FontId {
+/// `Ui`'s style (in a menu, the `Role::Menu` cell's); in the family the atlas draws
+/// `menu.item_label(NONE)` in (`ThemeAtlas::font_family`), the `Body` slot's with no atlas.
+fn item_font(ui: &egui::Ui, atlas: Option<&ThemeAtlas>, r: &ResolvedTheme) -> egui::FontId {
     let body = egui::TextStyle::Body.resolve(ui.style());
     let label = r.menu.item_label(WidgetState::NONE);
     let size = label
@@ -1031,7 +1042,8 @@ fn item_font(ui: &egui::Ui, r: &ResolvedTheme) -> egui::FontId {
         .and_then(scope::length)
         .filter(|s| *s > 0.0)
         .unwrap_or(body.size);
-    egui::FontId::new(size, body.family)
+    let family = atlas.map_or(body.family, |atlas| atlas.font_family(&label));
+    egui::FontId::new(size, family)
 }
 
 /// `add`, a row of a menu ([`Item`], [`separator`], [`section`]), with the room after it the

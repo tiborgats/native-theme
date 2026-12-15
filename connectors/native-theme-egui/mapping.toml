@@ -632,9 +632,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["dialog.body.family"]
 leaf    = "dialog.body_font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["dialog.body.size_px"]
 leaf    = "dialog.body_font.size"
@@ -761,9 +760,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["dialog.title.family"]
 leaf    = "dialog.title_font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["dialog.title.size_px"]
 leaf    = "dialog.title_font.size"
@@ -946,9 +944,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["menu.item_label(NONE).family"]
 leaf    = "menu.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["menu.item_label(NONE).size_px"]
 leaf    = "menu.font.size"
@@ -1356,9 +1353,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["popover.text.family"]
 leaf    = "popover.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["popover.text.size_px"]
 leaf    = "popover.font.size"
@@ -1449,9 +1445,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["tooltip.text.family"]
 leaf    = "tooltip.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["tooltip.text.size_px"]
 leaf    = "tooltip.font.size"
@@ -1541,9 +1536,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["window.title(normal).family"]
 leaf    = "window.title_bar_font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["window.title(normal).size_px"]
 leaf    = "window.title_bar_font.size"
@@ -1886,9 +1880,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["button.label(NONE).family"]
 leaf    = "button.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["button.label(NONE).size_px"]
 leaf    = "button.font.size"
@@ -2344,9 +2337,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["checkbox.label(NONE).family"]
 leaf    = "checkbox.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["checkbox.label(NONE).size_px"]
 leaf    = "checkbox.font.size"
@@ -2474,9 +2466,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["link.label(NONE).family"]
 leaf    = "link.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["link.label(NONE).size_px"]
 leaf    = "link.font.size"
@@ -2676,8 +2667,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 ["radio.label(NONE).family"]
 leaf    = "checkbox.font.family"
 verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
 
 ["radio.label(NONE).size_px"]
 leaf    = "checkbox.font.size"
@@ -2730,9 +2721,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["segmented_control.label(NONE).family"]
 leaf    = "segmented_control.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["segmented_control.label(NONE).size_px"]
 leaf    = "segmented_control.font.size"
@@ -3408,9 +3398,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["combo_box.label(NONE).family"]
 leaf    = "combo_box.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["combo_box.label(NONE).size_px"]
 leaf    = "combo_box.font.size"
@@ -3748,9 +3737,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["input.text(NONE).family"]
 leaf    = "input.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["input.text(NONE).size_px"]
 leaf    = "input.font.size"
@@ -3840,9 +3828,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["list.header_label(NONE).family"]
 leaf    = "list.header_font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["list.header_label(NONE).size_px"]
 leaf    = "list.header_font.size"
@@ -3946,9 +3933,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["list.item_label(NONE).family"]
 leaf    = "list.item_font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["list.item_label(NONE).size_px"]
 leaf    = "list.item_font.size"
@@ -4129,7 +4115,7 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 leaf    = "input.font.family"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
 
 ["text_area.text(NONE).size_px"]
 leaf    = "input.font.size"
@@ -4832,9 +4818,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["expander.header_label(NONE).family"]
 leaf    = "expander.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["expander.header_label(NONE).size_px"]
 leaf    = "expander.font.size"
@@ -4979,9 +4964,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["sidebar.item_label(NONE).family"]
 leaf    = "sidebar.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["sidebar.item_label(NONE).size_px"]
 leaf    = "sidebar.font.size"
@@ -5084,9 +5068,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["status_bar.label.family"]
 leaf    = "status_bar.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["status_bar.label.size_px"]
 leaf    = "status_bar.font.size"
@@ -5162,9 +5145,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["tab.label(NONE).family"]
 leaf    = "tab.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["tab.label(NONE).size_px"]
 leaf    = "tab.font.size"
@@ -5559,9 +5541,8 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["toolbar.button_label(NONE).family"]
 leaf    = "toolbar.font.family"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "a TextStyle key naming a FontFamily::Name (declined, §5.8 item 7)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["toolbar.button_label(NONE).size_px"]
 leaf    = "toolbar.font.size"

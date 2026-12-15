@@ -15,6 +15,7 @@ use super::states::{
 };
 use super::variants::mark_widths;
 use crate::convert::{Rgba, button_padding_outside, clamp_length, padding_with_line, to_color32};
+use crate::fonts::FontFamilies;
 use crate::{Note, Role};
 
 /// What a role cell is built with besides its source: the scheme, epaint's Body row (§6.15),
@@ -24,6 +25,8 @@ pub(crate) struct CellInput<'a> {
     pub scheme: egui::Theme,
     pub row_height: Option<f32>,
     pub defs: Option<&'a egui::FontDefinitions>,
+    /// The families the atlas named for the scheme's texts (the 0.8.3 spec, E2).
+    pub families: Option<&'a FontFamilies>,
 }
 
 /// A [`CellInput`] with the treatment of an unstated state resolved.
@@ -31,6 +34,7 @@ struct Cx<'a> {
     scheme: egui::Theme,
     row_height: Option<f32>,
     defs: Option<&'a egui::FontDefinitions>,
+    families: Option<&'a FontFamilies>,
     scaled_up: bool,
     unstated: Unstated<'a>,
     /// How a control's hovered, pressed and open fills reach their entries.
@@ -50,6 +54,7 @@ pub(crate) fn role_cell_from(
         scheme: input.scheme,
         row_height: input.row_height,
         defs: input.defs,
+        families: input.families,
         scaled_up: src.scaled_up,
         unstated: Unstated::Egui(&own.visuals.widgets),
         layer: Layer::AsGiven,
@@ -62,7 +67,7 @@ pub(crate) fn role_cell_from(
         Role::Input => input_role(&mut s, base, src, &cx, notes),
         Role::Checkbox => checkbox(&mut s, base, src, &cx, notes),
         Role::Menu => menu(&mut s, base, src, &cx, notes),
-        Role::Tooltip => surface_text(&mut s, base, &src.tooltip, notes),
+        Role::Tooltip => surface_text(&mut s, base, &src.tooltip, &cx, notes),
         Role::Scrollbar => scrollbar(&mut s, base, src, &cx, notes),
         Role::Slider => slider(&mut s, base, src, &cx, notes),
         Role::ProgressBar => progress_bar(&mut s, base, src, notes),
@@ -71,15 +76,15 @@ pub(crate) fn role_cell_from(
         Role::Toolbar => toolbar(&mut s, base, src, &cx, notes),
         Role::StatusBar => status_bar(&mut s, base, src, &cx, notes),
         Role::List => list(&mut s, base, src, &cx, notes),
-        Role::Popover => surface_text(&mut s, base, &src.popover, notes),
+        Role::Popover => surface_text(&mut s, base, &src.popover, &cx, notes),
         Role::Separator => separator(&mut s, base, src, notes),
         Role::Switch => switch(&mut s, base, src, &cx, notes),
-        Role::Dialog => dialog(&mut s, base, src, notes),
+        Role::Dialog => dialog(&mut s, base, src, &cx, notes),
         Role::Spinner => spinner(&mut s, src),
         Role::ComboBox => combo_box(&mut s, base, src, &cx, notes),
         Role::SegmentedControl => segmented_control(&mut s, base, src, &cx, notes),
         Role::Expander => expander(&mut s, base, src, &cx, notes),
-        Role::Link => link(&mut s, src, notes),
+        Role::Link => link(&mut s, src, &cx, notes),
         Role::ComboBoxList => combo_box_list(&mut s, base, src, &cx, notes),
     }
     if keeps_resting_stroke(role, src) {
@@ -110,27 +115,31 @@ fn keeps_resting_stroke(role: Role, src: &CellSource) -> bool {
     }
 }
 
-/// B3 (§8.5): the role's font size on `override_font_id`, `Proportional` always; a size
-/// that is not a positive normal `f32` writes no override and is reported.
+/// B3 (§8.5): the role's font size on `override_font_id`, in `Proportional` or the family
+/// the atlas named for the text whose size it is (the 0.8.3 spec, E2); a size that is not a
+/// positive normal `f32` writes no override and is reported.
 /// The size is already scaled by the text scale; an unstated one writes nothing.
-fn override_font(s: &mut egui::Style, size: Read<f32>, notes: &mut Vec<Note>) {
+fn override_font(s: &mut egui::Style, size: Read<f32>, cx: &Cx<'_>, notes: &mut Vec<Note>) {
     let Some((scaled, path)) = size else {
         return;
     };
     if scaled.is_normal() && scaled > 0.0 {
-        s.override_font_id = Some(FontId::new(scaled, FontFamily::Proportional));
+        let family = FontFamilies::of(cx.families, path, &FontFamily::Proportional);
+        s.override_font_id = Some(FontId::new(scaled, family));
     } else {
         push_note(notes, Note::ValueSanitised { path });
     }
 }
 
 /// A role's font size, already scaled, into one `text_styles` slot (§8.5's rule over the
-/// base's value there); an unstated one writes nothing.
+/// base's value there), with the family the atlas named for the text whose size it is (the
+/// 0.8.3 spec, E2), the slot's own where it named none; an unstated one writes nothing.
 fn slot_size(
     s: &mut egui::Style,
     slot: TextStyle,
     size: Read<f32>,
     own: &egui::Style,
+    cx: &Cx<'_>,
     notes: &mut Vec<Note>,
 ) {
     if let (Some(font), Some(own_font), Some((size, path))) = (
@@ -139,6 +148,7 @@ fn slot_size(
         size,
     ) {
         font.size = sanitised_size(path, size, own_font.size, notes);
+        font.family = FontFamilies::of(cx.families, path, &font.family);
     }
 }
 
@@ -241,10 +251,10 @@ fn fit_row_padding(s: &mut egui::Style, stated: Read<f32>, slot: TextStyle, cx: 
     if cx.scaled_up {
         return;
     }
-    let Some(size) = s.text_styles.get(&slot).map(|font| font.size) else {
+    let Some(font) = s.text_styles.get(&slot) else {
         return;
     };
-    let Some(row) = crate::fonts::body_row_height(defs, size) else {
+    let Some(row) = FontFamilies::row_height(cx.families, defs, font) else {
         return;
     };
     // `interact_size.y` holds the stated height as `row_height` wrote it, sanitised
@@ -347,7 +357,7 @@ fn button(
         notes,
     );
     set_opacity(s, b.disabled_opacity, own, notes);
-    override_font(s, b.size, notes);
+    override_font(s, b.size, cx, notes);
 }
 
 fn menu(
@@ -486,7 +496,7 @@ fn menu(
         own.spacing.icon_spacing,
         notes,
     );
-    slot_size(s, TextStyle::Body, m.size, own, notes); // items read Body (B3)
+    slot_size(s, TextStyle::Body, m.size, own, cx, notes); // items read Body (B3)
     fit_row_padding(s, m.row_height, TextStyle::Body, cx);
 }
 
@@ -614,7 +624,7 @@ fn input_role(
     }
     set_selection(s, i.selection, i.selection_text);
     s.spacing.button_padding = padding_of(&i.padding, &i.outline, own, notes);
-    slot_size(s, TextStyle::Body, i.size, own, notes);
+    slot_size(s, TextStyle::Body, i.size, own, cx, notes);
     set_opacity(s, i.disabled_opacity, own, notes);
 }
 
@@ -672,7 +682,7 @@ fn checkbox(
     if let Some(c) = k.label.color {
         s.visuals.override_text_color = Some(to_color32(c)); // the label (B4)
     }
-    override_font(s, k.label.size, notes);
+    override_font(s, k.label.size, cx, notes);
     if let Some((v, path)) = k.indicator {
         s.spacing.icon_width = length(path, v, own.spacing.icon_width, notes);
         // The row: `Checkbox` and `RadioButton` take their minimum size from
@@ -692,18 +702,30 @@ fn checkbox(
 }
 
 /// A surface role's text (§6.1): `noninteractive`'s colour and the Body size.
-fn surface_text(s: &mut egui::Style, own: &egui::Style, text: &Text, notes: &mut Vec<Note>) {
+fn surface_text(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    text: &Text,
+    cx: &Cx<'_>,
+    notes: &mut Vec<Note>,
+) {
     set_color(
         &mut s.visuals.widgets.noninteractive.fg_stroke.color,
         text.color,
     );
-    slot_size(s, TextStyle::Body, text.size, own, notes);
+    slot_size(s, TextStyle::Body, text.size, own, cx, notes);
 }
 
-fn dialog(s: &mut egui::Style, own: &egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
+fn dialog(
+    s: &mut egui::Style,
+    own: &egui::Style,
+    src: &CellSource,
+    cx: &Cx<'_>,
+    notes: &mut Vec<Note>,
+) {
     let d = &src.dialog;
-    surface_text(s, own, &d.body, notes);
-    slot_size(s, TextStyle::Heading, d.title_size, own, notes);
+    surface_text(s, own, &d.body, cx, notes);
+    slot_size(s, TextStyle::Heading, d.title_size, own, cx, notes);
     set_length(
         &mut s.spacing.item_spacing.x,
         d.button_gap,
@@ -886,7 +908,7 @@ fn tab(
         notes,
     );
     s.spacing.button_padding = padding_of(&tb.padding, &tb.outline, own, notes);
-    slot_size(s, TextStyle::Body, tb.size, own, notes);
+    slot_size(s, TextStyle::Body, tb.size, own, cx, notes);
 }
 
 /// A panel role's fill, text and separator line (§6.1), after `fill` writes its entries' fills.
@@ -912,7 +934,7 @@ fn panel(
         notes,
     );
     panel_edge(s, own, &p.edge, notes);
-    slot_size(s, TextStyle::Body, p.text.size, own, notes);
+    slot_size(s, TextStyle::Body, p.text.size, own, cx, notes);
 }
 
 fn sidebar(
@@ -1057,7 +1079,7 @@ fn list(
         l.item.color,
     ); // the cells are `Label`s
     set_color(&mut s.visuals.widgets.active.fg_stroke.color, l.header_text); // `strong_text_color` (§5.4)
-    slot_size(s, TextStyle::Body, l.item.size, own, notes);
+    slot_size(s, TextStyle::Body, l.item.size, own, cx, notes);
     fit_row_padding(s, l.row_height, TextStyle::Body, cx);
     // egui_extras' table (egui-0.38.0/src/style/table_style.rs, `TableStyle`)
     let own_table = &own.visuals.table;
@@ -1219,7 +1241,7 @@ fn combo_box(
     // `StyleProvider<ButtonStyle>`; `AtomLayoutStyle::apply`,
     // `egui-0.37.0/src/widget_style/mod.rs`, replaces the `TextStyle::Button` fallback
     // `combo_box_dyn` sets)
-    override_font(s, cb.text.size, notes);
+    override_font(s, cb.text.size, cx, notes);
     // the 0.8.3 spec's E3: the open list as tall as `combo_box.max_rows` rows; `combo_box_dyn`
     // reads the height from the `Ui` the drop-down is shown in
     // (egui-0.38.0/src/containers/combo_box.rs, `combo_box_dyn`), which is this cell's
@@ -1296,7 +1318,7 @@ fn combo_box_list(
     }
     s.spacing.item_spacing.y = 0.0;
     // B3: the rows in the drop-down's label font, as its field
-    override_font(s, src.combo_box.text.size, notes);
+    override_font(s, src.combo_box.text.size, cx, notes);
     s.spacing.button_padding = button_padding_of(
         c.padding.paths,
         c.padding.values,
@@ -1387,7 +1409,7 @@ fn segmented_control(
         own.spacing.item_spacing.x,
         notes,
     );
-    override_font(s, sc.text.size, notes);
+    override_font(s, sc.text.size, cx, notes);
     s.spacing.button_padding = padding_of(&sc.padding, &sc.outline, own, notes);
     set_opacity(s, sc.disabled_opacity, own, notes);
 }
@@ -1435,7 +1457,7 @@ fn expander(
         own.spacing.interact_size.y,
         notes,
     );
-    slot_size(s, TextStyle::Button, x.text.size, own, notes);
+    slot_size(s, TextStyle::Button, x.text.size, own, cx, notes);
     // `.y` by the pair rule; `.x` is read on the trailing side only (§5.6, §7.4), so the
     // right side alone; `.left` is `spacing.indent`, in `derived::apply_role`
     let [top, right, bottom, _] = x.padding.values;
@@ -1458,9 +1480,9 @@ fn expander(
     fit_row_padding(s, x.header_height, TextStyle::Button, cx);
 }
 
-fn link(s: &mut egui::Style, src: &CellSource, notes: &mut Vec<Note>) {
+fn link(s: &mut egui::Style, src: &CellSource, cx: &Cx<'_>, notes: &mut Vec<Note>) {
     set_color(&mut s.visuals.hyperlink_color, src.link.color);
-    override_font(s, src.link.size, notes);
+    override_font(s, src.link.size, cx, notes);
 }
 
 #[cfg(test)]
@@ -1526,6 +1548,7 @@ mod tests {
             scheme,
             row_height: None,
             defs,
+            families: None,
         };
         role_cell_from(role, base, src, &input, notes)
     }
@@ -2354,8 +2377,9 @@ mod tests {
         let input = crate::style::SchemeInput {
             scheme,
             prefs: &prefs,
-            row_height: crate::atlas::row_height(scheme, src, &defs),
+            row_height: crate::atlas::row_height(scheme, src, &defs, None),
             defs: Some(&defs),
+            families: None,
             patch: None,
         };
         let styles = crate::style::compile_from(&input, src, &mut Vec::new());

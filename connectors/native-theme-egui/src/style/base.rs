@@ -264,6 +264,28 @@ fn set_length(sink: &mut f32, read: Read<f32>, own: f32, notes: &mut Vec<Note>) 
     }
 }
 
+/// The five slots of `s`, each in the family the atlas named for the text whose size it holds
+/// (the 0.8.3 spec, E2); a slot whose size the theme leaves unstated, or whose text keeps its
+/// chain, keeps its family.
+pub(crate) fn name_slots(
+    s: &mut egui::Style,
+    src: &BaseSource,
+    families: Option<&crate::fonts::FontFamilies>,
+) {
+    let slots = [
+        TextStyle::Small,
+        TextStyle::Body,
+        TextStyle::Monospace,
+        TextStyle::Button,
+        TextStyle::Heading,
+    ];
+    for (slot, read) in slots.into_iter().zip(src.sizes) {
+        if let (Some(font), Some((_, path))) = (s.text_styles.get_mut(&slot), read) {
+            font.family = crate::fonts::FontFamilies::of(families, path, &font.family);
+        }
+    }
+}
+
 /// The base style of `scheme` (§3.4): egui's own style for the scheme, with what `src` states
 /// written into it. `row_height` is epaint's Body row (§6.15). A hover or press `src` states
 /// nothing for takes egui's own treatment (0.8.0 spec §10, rule 0).

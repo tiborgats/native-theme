@@ -472,8 +472,8 @@ pub(crate) fn context(
 
 /// The atlas the showcase installs of four 0.8.0 themes, `[light, light_inactive, dark,
 /// dark_inactive]`, built by `ThemeAtlas::builder` with the OS colour mode `os_mode` and,
-/// where `system-fonts` is on, the OS's faces for the light theme's text
-/// (`native_theme_egui::font_plan_from_system`).
+/// where `system-fonts` is on, the OS's faces for the four themes' text
+/// (`native_theme_egui::font_plan_from_system_for`).
 fn atlas(
     [light, light_inactive, dark, dark_inactive]: [&native_theme::ResolvedTheme; 4],
     os_mode: Scheme,
@@ -483,7 +483,12 @@ fn atlas(
         BuildError(format!("Theme '{}' cannot be installed: {e}", light.name))
     };
     #[cfg(feature = "system-fonts")]
-    let builder = builder.fonts(native_theme_egui::font_plan_from_system(light));
+    let builder = builder.fonts(native_theme_egui::font_plan_from_system_for(&[
+        light,
+        light_inactive,
+        dark,
+        dark_inactive,
+    ]));
     builder.build().map_err(unmapped)
 }
 

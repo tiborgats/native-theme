@@ -661,6 +661,7 @@ mod tests {
             prefs: &prefs,
             row_height: None,
             defs: None,
+            families: None,
             patch: None,
         };
         let mut notes = Vec::new();
