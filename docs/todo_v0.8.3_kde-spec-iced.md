@@ -515,29 +515,35 @@ edge. *Waits for:* nothing. **S**
 972.
 
 ```rust
-pub fn mark<'a>(shape: &MarkShape, style: &IconStyle, turn: Turn) -> El<'a>;   // Turn: Down, Up, Left, Right
-pub struct Checkbox<'a, M, R>;   // new(r, label, Checked), on_toggle_maybe(), id();  enum Checked { Off, On, Mixed }
-pub struct Radio<'a, M, R>;      // new(r, label, selected: bool), on_press_maybe(), id()
-pub fn expander_arrow<'a>(r, expanded: bool) -> Mapped<El<'a>>;
+pub fn mark<'a>(shape: &MarkShape, style: &IconStyle, home: &'static str, turn: Turn) -> Mapped<El<'a>>;   // Turn: Down, Up, Left, Right
+pub struct Checkbox<'a, M, R>;   // new(r, label: impl Into<El>, Checked), on_toggle_maybe(Option<impl Fn(bool) -> M>), backdrop(Color), id();  enum Checked { Off, On, Mixed }
+pub struct Radio<'a, M, R>;      // new(r, label: impl Into<El>, selected: bool), on_press_maybe(), backdrop(Color), id()
+pub fn expander_arrow<'a>(r, expanded: bool, hovered: bool) -> Mapped<El<'a>>;
 pub fn number_arrows<'a, T>(r, input: iced_aw::NumberInput<'a, T, M, Theme, R>) -> Mapped<El<'a>>;   // feature `iced_aw`
 ```
 
 - A mark is a small SVG written from `marks`' points, in the part's `IconStyle`: its size (K36: 16 for the check mark; K42: 10 for an
   arrow), stroke (2 and 1) and colour, drawn by `svg::Renderer::draw_svg`. It is sharp at every scale and on both renderers.
   `round_ends` is the SVG's line cap `round`, else `square`, which reaches half the stroke beyond the last point; corners are
-  mitred. `Boxes` are rectangles (K37). Without a shape the toolkit's own mark stays. `widgets` turns on `iced_widget/svg`; the default
+  mitred. `Boxes` are rectangles (K37). Without a shape, or with one `mark` cannot draw (no
+  size, no stroke width for lines, a shape this version does not know: `Unmapped`), the toolkit's own mark stays: iced's
+  check glyph, the renderer's chevrons for an arrow, iced_aw's letters in a number input. iced has no mark for a mixed
+  box; none is drawn there, and the README says so. A mark is drawn in its style's colour where stated, else in the
+  text colour handed down. `widgets` turns on `iced_widget/svg`; the default
   features have it already, through `spinner`.
 - Check box: 16 px box, its stroke, fill and mark by state, also hovered while checked and mixed (K111); the ring where `checkbox.indicator`
-  states a focus, else round the row (§2.3). Radio button: the same with `radio.dot`, disabled included. `switch` and
+  states a focus, else round the row (§2.3). A click on a mixed box asks `true`. Space and Enter toggle. Radio button: the same with `radio.dot`, disabled included. `switch` and
   `switch_over` get the focus and the ring without a new signature.
-- The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle is 0.8.4's by the
-  row's release; it goes here if it costs nothing.
+- The expander's arrow is in the connector for the first time (D9, and its side). The showcase's own triangle goes: where `marks.arrow` is
+  unstated the arrow is the renderer's own chevron for the turn. `hovered` asks `expander.arrow(HOVER)`; the application
+  says it, since iced's button tells its content no status.
 - **A number input's arrows** (K46). iced_aw's `NumberInput` draws two letters of its icon font and has no setter for them. `number_arrows`
-  gives it a style with a transparent `icon_color` and paints `marks.arrow`, up and down, at its two buttons' places, read from its
+  gives it a style with a transparent `icon_color` and paints `marks.arrow`, up and down, at `combo_box.chevron`'s size and stroke (as the sorted header's arrow), at its two buttons' places, read from its
   layout, in the field's text colour by state, as the showcase's `number_steps` colours them today, which moves here.
 
 *Decided:* a check box of ours: iced's draws a glyph of a font, has no mixed state and no focus. SVG and not a canvas, see the rules.
-*Tests:* the mark's pixels against its points at scale 1 and 2; the 18 states of a check box; ring round the box alone; Space; a number
+*Tests:* the mark's pixels against its points at scale 1 and 2; the 18 states of a check box (off, on and mixed, each at rest,
+hovered, pressed, disabled, focused by the pointer and focused by a key); ring round the box alone; Space; a number
 input's two arrows, and neither letter. *Waits for:* `marks` (§2.4), the focus on the parts (§2.3), I1. **L**
 
 ## I14 — Segmented control
