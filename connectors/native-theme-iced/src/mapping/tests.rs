@@ -105,6 +105,12 @@ fn the_spinner_turns_once_per_stated_period() -> TestResult {
             r.spinner.period_ms.and_then(std::num::NonZeroU32::new),
             "{preset:?}"
         );
+        if preset == Preset::KdeBreeze {
+            assert_eq!(
+                super::spinner_look(&r)?.period_ms,
+                std::num::NonZeroU32::new(2_000)
+            );
+        }
         r.spinner.period_ms = Some(1_200);
         assert_eq!(
             super::spinner_look(&r)?.period_ms,
