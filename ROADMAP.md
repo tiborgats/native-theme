@@ -491,6 +491,9 @@ Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0
 - In the connectors, what shows under every preset: gpui's buttons, menus and fields, egui's menus and
   tables, iced's keyboard focus, tabs and drop-downs.
 - A release check that stops a release while an error of its list is open.
+- The gpui connector on GPUI Kit 1.0.0, on official GPUI 0.3.0 by default and GPUI Fast 0.1.23, its new parts themed
+  and shown in the showcase: [rationale](docs/todo_v0.8.3_gpui-kit-1.0.0-rationale.md),
+  [spec](docs/todo_v0.8.3_gpui-kit-1.0.0-spec.md), [plan](docs/todo_v0.8.3_gpui-kit-1.0.0-plan.md).
 
 ### v0.8.4 — the other desktops
 

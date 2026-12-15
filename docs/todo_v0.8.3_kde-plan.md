@@ -3,7 +3,9 @@
 Status: written 2026-12-14 and reworked for speed the same day, not yet approved. It builds [todo_v0.8.3_kde-spec.md](todo_v0.8.3_kde-spec.md)
 (the shared part, "S") and its three lane parts ([gpui](todo_v0.8.3_kde-spec-gpui.md), units G1 to G18;
 [egui](todo_v0.8.3_kde-spec-egui.md), E1 to E22; [iced](todo_v0.8.3_kde-spec-iced.md), I1 to I21). Why and by
-which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
+which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md). GPUI Kit 1.0.0, which the maintainer put into
+0.8.3 on 2026-12-14, has a plan of its own that runs inside this one:
+[todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md) (units U0 to U4).
 
 ## 0. The cost check
 
@@ -51,10 +53,12 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md).
 | T3 | iced: O1 and O2; two ways, plain quads, and four unstretched corner pictures with the straight edges as strips of quads; the cheaper one that meets S §4 on both renderers is taken (a stretched picture is misplaced on tiny-skia) | S | `implement` |
 | A1 | `scripts/check_known_errors.py` with its self-test, the classes in `docs/todo.md`, the gates, the citation check, the hard semver check (S §5, 3 to 7) | M | `worker`, no cargo but the last; the session |
 | A2 | **done 2026-12-14:** the state before, kept beside the ledger: 0.8.2's three showcases as built programs, so any page can still be drawn, and their Basic page under `kde-breeze`, light and dark, with the layout dumps | - | - |
+| U0, U1, U2 | GPUI Kit 1.0.0 ([its plan](todo_v0.8.3_gpui-kit-1.0.0-plan.md)): U0, the two icon files, on `v0.8.3-rc1` before the lane branches are made; U1, the move, and U2, the line map, as the gpui lane's first work | S, M, M | the session; `implement` |
 | A3 | the sheets of KDE's own controls (S §6): Qt Widgets by the recipe first, Kirigami by QML; their scripts under `docs/evidence/breeze-offscreen/` | M | `worker`, no cargo |
 
 Started together: N1 and N3, with N2 and A3 as the two that do not build, since the first comparison needs A3's sheets; the
-gpui lane (T0, T1) and the iced lane (T0, T3) at N1's first commit. The egui lane (T0, T2) follows when N1 is through, A1
+gpui lane with U1 and U2 of GPUI Kit 1.0.0 at once and T0 and T1 at N1's first commit, and the iced lane (T0, T3) at
+N1's first commit. The egui lane (T0, T2) follows when N1 is through, A1
 when N2 or A3 is. If the comparison is not there when N3 is merged, the core goes on with N7, which does not depend on it. T0 is each lane's first work, and no lane
 takes N3's values before it: today a line on one edge makes the whole gpui theme fail. N1 and N3 change the same snapshots; the
 one merged later makes them anew. A lane whose tests are through goes on with its batches.
@@ -69,7 +73,7 @@ not a question to the maintainer unless a decision of the rationale falls.
 | lane | batches, in order |
 |---|---|
 | core (6) | N4 the values of the new fields: marks, motion, timings, segmented control, shadows with the fitting script (S §2, §3.1, §4) **L** · N7 font rendering read, icons in the user's colours (S §3.3, §3.4) **M** · N10 the five new widgets, types and values (S §2.7) **L** · N5 derived from the user's scheme, `kwinrc`, the background window (S §3.2) **L** · N6 reader and detection errors by their rows (S §3.3) **L** · N9 backlog 5727, with N8, the citations N3 to N5 did not touch: no `(uncited)`, no bare default in `presets/kde.rs`; its commit puts `kde-breeze` on the list of `check_preset_citations.py`, which until then stays empty **M** |
-| gpui (11) | G1 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G17 G15 · G18 |
+| gpui (13) | G1 · U3 · U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G17 G15 · G18 |
 | egui (11) | E1 E5 E8 · E9 E4 · E12 E6 · E3 · E2 E21 · E10 · E7 · E11 E13 · E14 E15 E17 E18 · E16 · E19 E22 E20 |
 | iced (13) | I1 · I3 I12 I21 I17 · I6 · I4 I5 · I13 · I7 I2 · I8 · I9 · I14 I10 · I11 · I15 · I16 I18 · I19 I20 |
 
@@ -159,8 +163,8 @@ take a slot or an agent from 0.8.3.
 
 ## 6. Size and time
 
-Some 45 batches: the core's 8 (N1 and N3 in step 1, six in step 2), the lanes' 35, and the sheets, list and scripts beside
-them. The longest lane has 13. A batch is thought to take 45 to 60 minutes with its review, as its units are larger than
+Some 49 batches: the core's 8 (N1 and N3 in step 1, six in step 2), the lanes' 37 and GPUI Kit 1.0.0's U1 and U2 in step
+1, and the sheets, list and scripts beside them. The longest lanes, gpui and iced, have 13 in step 2. A batch is thought to take 45 to 60 minutes with its review, as its units are larger than
 0.8.2's; nobody has measured that figure. With it the longest lane needs 10 to 13 hours of work, step 1 two or three
 before it, step 3 half a day. The close-out takes about 5 hours, as 0.8.2's did from its dependency refresh to the first
 commit of its assets (21:36 to 02:11), and longer where an asset run has to be repeated. Together **about two to four
@@ -174,4 +178,5 @@ days**. The end of step 1 gives a measured figure, and the maintainer gets it th
   asks for it in the ledger, and gets it with the core's next merge.
 - **Four builds fill the disk.** Each worktree has its own build folder, some tens of GB; the work drive normally has
   1 TB free (the maintainer, 2026-12-14). Folders of finished lanes go at once all the same.
-- **A toolkit releases a new version meanwhile.** It waits for after 0.8.3, unless it fixes one of the errors.
+- **A toolkit releases a new version meanwhile.** It waits for after 0.8.3, unless it fixes one of the errors or the
+  maintainer puts it in, as GPUI Kit 1.0.0 (2026-12-14; its own plan).

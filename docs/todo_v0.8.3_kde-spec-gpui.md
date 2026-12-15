@@ -11,6 +11,12 @@ and gpui-pre-wgpu 0.3.16. Below, *component*, *base* and *gpui* name the first t
 means is read from the source, and what reading could not settle stands under *Open*. Of GPUI Fast 0.1.22 only the
 signatures of the calls that name it were read; each unit is tested on both engines.
 
+**Built on GPUI Kit 1.0.0.** On 2026-12-14 the maintainer put GPUI Kit 1.0.0 into 0.8.3
+([its rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md)); the move is this lane's first work, so every unit below is
+built on gpui-component, gpui-base and gpui-kit 1.0.0, official gpui 0.3.0 and GPUI Fast 0.1.23, and cites them. Every
+place a unit names was read again at 1.0.0 (`facts-backlog-and-versions.md`, part 3, in the move's record): moved or
+unchanged, but for G3, G6, G12, G13 and G18, whose text below was corrected on 2026-12-15 (the move's rationale, M9).
+
 **What holds for every unit.**
 
 - A part that answers the pointer is drawn by G1's `PartFrame` with its three looks; no unit picks a look in another
@@ -234,7 +240,8 @@ impl Button {
   button is down, so a checked button answers the pointer too (L33). The colours of label and icon go into base's
   `hover` and `active` styles.
 - **For a screen reader:** `toggled` sets `aria_toggled`, which base's `Button` does not set by itself, and the
-  tooltip's text is the description (`aria_description`), as in component's.
+  tooltip's text is the description (`aria_description`); a button with no label and no `accessibility_label` takes it
+  as its name instead, as component's does since 1.0.0 (`button/button.rs`, an icon-only button named by its tooltip).
 - A primary, flat or link button has the line its own variant states, and none where it states none (4261).
   `geometry::button` keeps its meaning for a plain button; its doc names the widget for the others.
 - The ring is `FocusRing`, the one the check box draws, its life `focus_seen`: it stays until the focus moves (5369).
@@ -335,9 +342,14 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
   does not float: sheet, sidebar, message scroller, tree, settings groups (the showcase does the last two). A command
   palette's rows take it through `CommandItem::child`.
 - **4741:** in Qt Widgets the wheel goes on to the page at an area's end, and at once where the area has nothing to
-  scroll (K127). base's `ScrollBounce` keeps it. `widgets::WheelChain::new(outer, inner, child)` listens in the capture
-  phase before its child does, and where `inner` stands at its end in the event's direction it moves `outer` and stops
-  the event. It does so where `layout.scroll_chaining` is `Some(true)`, and is only its child otherwise.
+  scroll (K127). Since 1.0.0 base passes the wheel to the surrounding scroll area at an area's end (#4441), as Qt
+  does. `widgets::WheelChain::new(outer, inner, child)` listens in the capture phase before its child does. Where
+  `layout.scroll_chaining` is `Some(false)`, it stops the event where `inner` stands at its end in the event's
+  direction, so the page does not move (whether it can stop base's claim is *Open* 14). Where it is `Some(true)` it adds only what base does not do: the test first
+  checks whether base passes the wheel on at once where the area has nothing to scroll, and `WheelChain` moves `outer`
+  there only if base does not. Unstated, it is only its child, and base's chain holds. Keyboard focus moved by Tab, the
+  arrows, Home/End or the page keys now scrolls every base scroll area to show the control (#4759), with no way to turn
+  it off; the tests below take it into account.
 - **A faded edge** (`layout.scroll_edge_fade`, K91): component draws one nowhere but in `MessageScroller`, and there
   only where the application asks for it (`with_bottom_fade`). Nothing of ours asks for it.
 - **L43:** right on KDE: base bounces on macOS, iOS and Android only, and KDE does not (K80). Where
@@ -348,7 +360,7 @@ Ends 1999, 3266, 3387 (the parts not in G9 and G12), 3813, 4741, L43, and the ba
 
 **Tests.** The handle's length against view / content for four ratios, on 21 and 12 px tracks; the line's side in both
 directions and right to left; a table whose bar is 21 px; the wheel at an inner area's end moves the page, before it
-does not, and neither where `scroll_chaining` is unstated.
+does not; with `Some(false)` the page stays; unstated, base's chain moves it.
 
 ### G7. List rows and tables
 
@@ -532,13 +544,24 @@ Ends 493, 4626, 5295, L46, L48, L50.
   `index.theme` or `icon-theme.cache` has another time than at loading. Drawings of older generations stay in the
   atlas; the doc says so.
 - **L46:** gpui draws an `svg()` as a mask of one colour. `WidgetIcons::icon` gives an `img` for an icon of several
-  colours, and our widgets take any element. For component's own glyphs see *Open* 4.
+  colours, and our widgets take any element. component's own glyphs are loaded as masks (`IconUse::Mask`), and an icon
+  of several colours is answered `IconAnswer::Empty`, which paints nothing (`icons/widget.rs`). *Open* 4 is answered
+  (2026-12-15): component draws such names itself. Its `Alert` and `Notification` draw `Info`, `TriangleAlert` and
+  `CircleX`, which the freedesktop table maps to Breeze's `dialog-information`, `dialog-warning`, `dialog-error`, of
+  several colours, so under Breeze three of the showcase's four alerts draw no icon (seen on the hidden display, 0.13.0
+  and 1.0.0 alike; Success, `emblem-ok-symbolic`, draws). The mask path then takes, in the same theme, the name's
+  `-symbolic` form where the theme has it, one colour, as KDE's own symbolic icons are; where the theme has no form of
+  one colour, the answer stays empty and the report (`WidgetIcons::report()`) names it, `[toolkit]`. Never a name of
+  another theme. `WidgetIcons::icon` keeps the icon of several colours, so G17's `Message` draws Breeze's own colours.
 - **493:** role icons and widget icons are loaded through the method of shared §3.4 with `IconColors::from_theme`; the
   colours join the keys of both caches (`icons.rs`, `icons/widget.rs`). The test that holds the old colour is turned
   round.
 
 **Tests.** A theme on disk whose file changes between two frames; the served paths of one name at 16, 22 and 32; an
-icon of several colours from `WidgetIcons::icon`; Breeze's icon under a scheme of other colours.
+icon of several colours from `WidgetIcons::icon`; Breeze's icon under a scheme of other colours; a theme on disk whose
+`dialog-error` has several colours and whose `dialog-error-symbolic` has one: the mask answer is the symbolic file, and
+without it the answer is empty and the report names it. In the showcase's capture check under kde-breeze, the Feedback
+page's four alerts draw their icons, as its heading says.
 
 ### G12. Dialog, sheet, toast, and the flat buttons inside component's widgets
 
@@ -582,11 +605,16 @@ pub fn open_sheet(side: Side, …);  pub fn show_toast(toast: Toast, …);
   time field (`time_field.rs`) in G4's frame. The tab bar is ours already. The editor's search panel and the dock's
   small buttons: *Open* 5.
 - For an application that keeps component's dialog: `geometry::dialog_placement(r) -> Option<bool>` for
-  `Dialog::centered`. Its shadow and its close button stay component's; the README says so and names `open_dialog`.
+  `Dialog::centered`. Since 1.0.0 component sets its dialog's shadow before the caller's style (#4768), so
+  `geometry::dialog` also sets `dialog.panel`'s stated shadows, and the README's sentence that the shadow stays
+  component's goes. Its close button stays component's; the README says so and names `open_dialog`.
 - **5182:** the overlays are opened under kde-breeze in the first comparison with Breeze, and again here.
 
-**Decided.** A dialog of our own: component's surface sets its shadow after the caller's style (`dialog/dialog.rs`,
-`dialog_shadow`), so no setting reaches it, and a layer would lie over it.
+**Decided.** A dialog of our own. Until 0.13.0 component's surface set its shadow after the caller's style; 1.0.0 sets
+it before (#4768), so that reason is gone. The others hold at 1.0.0 (`dialog/dialog.rs`): one padding round title, body
+and buttons, with a gap of the top padding, at least 8 px, so `header_padding`, `footer_padding` and the body's own
+padding (K136) cannot be told apart; and its entrances (`DialogEntrance`) travel the theme's short motion distance,
+shared by other motions, not the dialog's own `entrance_distance` (K62).
 
 **Tests.** Place and size in three window sizes; focus in, trap, focus back; Escape with two dialogs open; a dialog of
 ours over one of component's; the shadow read back; body longer than the window, with the two area lines, and a short
@@ -602,7 +630,9 @@ Ends 3139, exceptions 843, 862 (and what 177 and 3737 of the core lane need on t
 `widgets::SegmentedControl::new(id).segments(…).selected(ix).on_change(…)`, from the showcase's `SegmentedLook` and
 `segmented`, the segments on base's `RadioGroup` and `Radio`, as our own radio group is. base's group is one Tab stop
 and moves and chooses by the arrow keys, mirrored from right to left, past disabled segments (`radio_group.rs`); its
-`ToggleGroup` has no keys, and every `Toggle` is a Tab stop. It reads `track`, `segment(state)` (with its position in
+`ToggleGroup` has no arrow keys and every `Toggle` is a Tab stop. (component's `Toggle` changed in 1.0.0, in
+`button/toggle.rs`: Enter and Space reach its `on_click`, and the focused toggle's ring is painted above its
+neighbours; base's `toggle_group.rs` is unchanged.) It reads `track`, `segment(state)` (with its position in
 the group for the outer corners), `label`, `separator`, `separator_width`, `segment_gap`.
 
 - With a negative `segment_gap` the neighbours overlap by that much, and a hovered, pressed, focused or selected
@@ -705,7 +735,7 @@ Ends 31, 3077, L214, exceptions 174, 424, 869.
 - **31, 174, 424, 869:** `apply` calls `App::set_text_rendering_mode` from `typography.rendering`: LCD order stated:
   `Subpixel`; antialiasing on and no LCD: `Grayscale`; unstated: `PlatformDefault`. Only what `apply` wrote is
   replaced later, as with the caret's blink. **Hinting** cannot be obeyed: gpui's Linux text system rasterises every
-  glyph with hinting on and lays text out without it, both literals (gpui-pre-wgpu `cosmic_text_system.rs`); no call
+  glyph with hinting on and lays text out without it, both literals (`gpui_renderer_wgpu` `cosmic_text_system.rs`, gpui-pre-wgpu's at 0.13.0); no call
   reaches them. Antialiasing switched off has no mode either. That is this row's `[toolkit]` part, with the trial of
   *Open* 8.
 - **3077, L214:** only where the application draws its own frame; by default KWin draws it, and the showcase asks for
@@ -768,7 +798,8 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
 2. **The 1 px ring** (698): the radio's ring read back beside Breeze's picture. A ring drawn as two discs by
    `paint_path` is tried against the quad's border.
 3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
-   empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays; `[toolkit]`.
+   empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays, one list per engine
+   since GPUI Fast 0.1.23 has its own (the move's U1); `[toolkit]`.
 
 ## How KDE's new properties are drawn here
 
@@ -857,12 +888,13 @@ already.
 3. **Component's `Command`, `Tree` and settings page cannot hide their bar.** *Trial:* a `ScrollbarThumbStyle` with
    inset 0 and the track's width as the handle's, filled with a background that is clear at both sides. If gpui's
    two-stop gradient cannot make the two hard edges, these three keep a handle 13 px short, or get a widget of ours.
-4. **L46, coloured icons in component's own glyphs.** *Trial:* `WidgetIcons::report()` under `breeze` and
-   `breeze-dark`, reading which of the 106 names have several colours. If none is drawn by component itself, nothing
-   is left.
+4. **L46, coloured icons in component's own glyphs.** Answered 2026-12-15 (G11): component draws three such names
+   itself. Left: `WidgetIcons::report()` under `breeze` and `breeze-dark` lists every name of the 107 whose file has
+   several colours and whether a `-symbolic` form exists; G11 takes it.
 5. **2990, the search panel of a text field and the dock's small buttons.** *Trial:* a search panel of ours over
    base's `SearchSession`, opened by our layer before component's action runs (`capture_action`). If the action cannot
-   be taken first, the panel is `[toolkit]`.
+   be taken first, the panel is `[toolkit]`. A panel of ours carries every option component's 1.0.0 panel has, the
+   whole-word toggle (`input/search.rs`, `WholeWord`) among them, so taking it over loses nothing.
 6. **L49, the Markdown task box.** *Trial:* a list item rendered by a `MarkdownExtensions` entry of ours (base
    `text/markdown_ext.rs`). If extensions cannot replace a list item, `[toolkit]`.
 7. **L175, component's own tooltips.** Those of component's widgets that have no widget of ours know one delay,
@@ -876,7 +908,7 @@ already.
    inset set later in the same frame, on KWin under Wayland: does the window keep its size while it is resized, and do
    dialogs keep to the frame? If not, `[toolkit]` with that trial.
 10. **Shadows within 1/255.** gpui's shader is an approximation of a blurred round rectangle, not the Gaussian itself
-    (gpui-pre-wgpu `shaders.wgsl`, `prepare_blurred_rounded_rect`), and cuts at three sigma. *Trial:* the shadow test
+    (`gpui_renderer_wgpu` `shaders.wgsl`, `prepare_blurred_rounded_rect`), and cuts at three sigma. *Trial:* the shadow test
     of G1, after its first step and before the rest of it. If it misses at the corners, several layers are fitted, and
     only then a mesh.
 11. **G4's order of work.** That a `canvas` before the field runs after `Input::render` and before the shaping follows
@@ -893,3 +925,7 @@ already.
     outer one (`scene.rs`, `pop_layer`), so the text would be above the fill without being deferred. Does the table's
     own order survive (fills, lines, icons, a bar that floats), on GPUI Fast too, whose `paint_layer` also takes
     bounds? If it does, it takes the place of the deferred element; if not, these two cases stay, as `[toolkit]`.
+14. **G6, stopping base's chain.** base claims the wheel for the area under the pointer in the capture phase through a
+    global (`scroll_bounce.rs`, `claim_scroll`, `ScrollOwner`). *Trial:* does `WheelChain`'s capture listener, on the
+    element around the area, run before base's claim and stop the event so the page does not move, on both engines?
+    If not, `Some(false)` cannot be honoured, and it is `[toolkit]`.

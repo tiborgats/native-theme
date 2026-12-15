@@ -1,0 +1,285 @@
+# v0.8.3 (GPUI Kit 1.0.0): specification
+
+Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md) (decisions M1 to M10), checked (two first-pass reviews and a confirming check, 2026-12-15), not yet approved. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
+builder reads its unit here and the code, not the rationale. Names as in the rationale: `CN` =
+`connectors/native-theme-gpui`, `SC` = its `examples/showcase-gpui`; upstream as `GC100` (gpui-component 1.0.0), `GB100`,
+`GK100`, `GA100`, `G30` (gpui 0.3.0), `GF23` (gpui-fast 0.1.23), with the file and line at that version. The trial
+branch `v0.8.3-gk1-trial` (local, commit `a49c256bb`) holds the manifest, the lock, the patch and the port of U1's first
+part; a builder may take them from it.
+
+## Part A. What holds for every unit
+
+- The 0.8.3 KDE plan's rules hold: one builder per worktree, `-p native-theme-gpui` builds through `slot.sh` and
+  `lowprio.sh`, the batch's own tests (formatting, `clippy -D warnings`, `cargo nextest run`, `cargo test --doc`,
+  `check_strict_panic.sh`, on **both engines**: the default form and `--features gpui-fast,native,watch --all-targets`, the form
+  `check_release.sh` and CI use; `--no-default-features` would compile the `widgets` module out), no search outside the repository, no sub-agents, no hook worked around, no code from LGPL or
+  GPL sources, `.rs` files only by the editor tools, no `unsafe`, no panicking code, no invented values.
+- A repository file is cited by path and symbol, never by line. An upstream citation keeps the form the file already
+  uses (`gpui-component/button/button.rs:812`, or the bare path where the file names the crate once).
+- The shared documents (`docs/todo.md`, ROADMAP, `CHANGELOG.md`, the `[parity]` part of
+  `docs/showcase-exceptions.toml`) are not touched by these units; each report names what they need, and the KDE plan's
+  D1 writes it.
+
+## U0 — the icon files (core crate)
+
+- `scripts/update_icons.sh add lucide whole-word` and `scripts/update_icons.sh add material match_word`: the files come
+  from the sources `native-theme/icons/SOURCES.toml` pins (Lucide `1.41.0`, `icons/whole-word.svg`; Material Symbols
+  `0cbb08816df07faaae3dca060d4ebb10b66c214f`, `symbols/web/match_word/materialsymbolsoutlined/match_word_24px.svg`).
+  No exception entry: both follow their set's rule.
+- `native-theme/icons/LICENSE-LUCIDE.txt` becomes the text of Lucide 1.41.0's `LICENSE`, byte for byte.
+- `native-theme/icons/LICENSE-LUCIDE-0.577.0.txt`: the present `LICENSE-LUCIDE.txt`, unchanged (it is Lucide
+  0.577.0's text, byte for byte), named by `github.svg`'s `[[file]]` entry in `SOURCES.toml` with a `license` key; if
+  `native-theme/tests/icon_sources.rs` does not read that key on a `[[file]]`, it learns to, and checks the file exists.
+  If the crate's manifest lists its packaged files, the new file is listed (`cargo package --list -p native-theme`).
+- Nothing else in the core changes (its build script lists the folder).
+- U0 is one commit on `v0.8.3-rc1` before the lane branches are made: the one exception to the KDE plan's rule that no
+  product code is built on that branch, since every lane branches from it.
+- **Done when:** `cargo nextest run -p native-theme` passes (the bundled-icon and `icon_sources` tests among them); the
+  two SVGs' and the two licence texts' SHA-256 equal upstream's at their refs (the Lucide SVG also equals
+  gpui-kit-assets 1.0.0's `icons/whole-word.svg`).
+
+## U1 — the move (gpui lane), two batches
+
+- **U1a, the engine and its release path:** "Manifests and lock" and "Names the move makes false" below, but for its
+  last four items (the panic-lint sweep, the prose, `FocusBand`'s doc, the wavy underline). Reviewed by a `review`
+  agent: the manifest, the patch, the scripts and the workflow.
+- **U1b, the rest:** those four items, "The icon canary and `WholeWord`", "The GPUI Fast changes that tests meet".
+
+**Manifests and lock.**
+- `CN/Cargo.toml`: `gpui-component`, `gpui-base`, `gpui-kit` (dependency and dev-dependency) `"1.0.0"`; `gpui = {
+  version = "0.3.0", optional = true }` (no `package` key). The feature `gpui-pre` keeps its name and its list. Every
+  comment that names gpui-pre 0.3.16, gpui-component/gpui-base/gpui-kit 0.13.0 or gpui-fast 0.1.22 names official
+  gpui 0.3.0, 1.0.0 and gpui-fast 0.1.23; the `rust-version` comment names `gpui-macros 0.3.0` beside
+  `gpui-pre-macros 0.3.16` (both fail on 1.99.0, E0658), and that gpui-kit's macros still come from
+  `gpui-pre-macros 0.3.16`; the `lsp-types` comment names 1.0.0.
+- The root `Cargo.toml`: `exclude = ["tools/vendored"]` under `[workspace]` and
+  `[patch.crates-io] gpui_platform_web = { path = "tools/vendored/gpui_platform_web" }`, each with a comment that names
+  `zed-industries/gpui` issue #565 and PR #567 and says the patch goes when a gpui-kit release depends on a fixed
+  `gpui_platform_web`.
+- `tools/vendored/gpui_platform_web/`: the unpacked crates.io package of `gpui_platform_web` 0.3.0 (its
+  `Cargo.toml`, `Cargo.toml.orig`, `LICENSE-APACHE`, `src/`), with one change: in `Cargo.toml`,
+  `[dependencies.unicode-properties] version = "=0.1.3"` → `"0.1.3"`, as PR #567, with a comment on that line saying
+  it was changed and by whom (Apache-2.0 §4(b)). The package's `Cargo.lock` and `.cargo_vcs_info.json` stay as shipped.
+  A `README.md` beside it says what the copy is, where it comes from (crates.io, version, the package's SHA-256), the
+  one changed line and why, and the condition for removing it. Nothing else in it is edited or formatted.
+- `Cargo.lock`: `cargo update -p gpui-kit -p gpui-component -p gpui-base -p gpui-pre` (the trial's lock).
+
+**Names the move makes false (load-bearing).**
+- `CN/src/compat.rs`: `REQUIRED` names `gpui` instead of `gpui-pre`; its doc example names 1.0.0 and 0.3.0.
+- `CN/src/showcase.rs`: `CITED_CRATES` and `NAMED_ONLY` name `gpui` and `gpui_renderer_wgpu` instead of `gpui-pre` and
+  `gpui-pre-wgpu`.
+- `scripts/check_features.sh`: `GPUI_PRE_ENGINE_CRATES` lists the default engine's crates that the GPUI Fast-only tree
+  must not hold, taken by `cargo tree` on the three targets the script reads: the crates with `gpui` in the name in the
+  default tree, less those in the GPUI Fast-only tree (the trial found `gpui_util`, `gpui_sum_tree`, `gpui_refineable`,
+  `gpui_shared_string`, `gpui_http_client` and `gpui-pre-macros` 0.3.16 there by right; the list keeps `gpui`,
+  `gpui-macros`, `gpui_platform*` and `gpui_platform_apple`, `gpui_renderer_*`, `gpui_scheduler` and what else the
+  difference shows). The check "GPUI Fast alone: no default engine crate in the tree" then checks again; the report
+  shows it failing once when the list's first crate is put in the Fast tree's place (not committed).
+- **Packaging and publishing** (M4b), each with a comment that says why and that it goes with the copy:
+  - `scripts/check_release.sh`'s packaging step packages `-p native-theme -p native-theme-gpui --exclude-lockfile`
+    (`native-theme` beside it, so a version not yet on crates.io is verified, as the step's comment says), the other
+    crates as now; then, in the full check, it runs `scripts/publish_gpui_alone.sh --check` on a temporary
+    `git worktree` of HEAD (in the scratch folder the script already uses, removed after). Its printed manual fallback
+    names the script for the gpui connector. `--quick` skips packaging, as it does now.
+  - `.github/workflows/publish.yml`: the `package` job splits the same way; the "Publish native-theme-gpui" step runs
+    `scripts/publish_gpui_alone.sh` and moves after the egui crates' steps, as the last publish step.
+  - New `scripts/publish_gpui_alone.sh` (one line in `scripts/README.md`): in the checkout it is given, removes the
+    `native-theme-egui` and `native-theme-egui-widgets` members and the `[patch.crates-io]` table from the root
+    `Cargo.toml`, runs `cargo update -p unicode-properties --precise 0.1.3`, then `cargo package -p native-theme
+    -p native-theme-gpui --allow-dirty` (verifying) with `--check`, or `cargo publish -p native-theme-gpui
+    --allow-dirty` without; it stops
+    with a message if any step fails, and refuses to run on a checkout with uncommitted changes of its own.
+- `scripts/check_release.sh`: its source scans (the TODO scan warns about five comments in the copy) leave
+  `tools/vendored` out; the `cargo outdated --exclude gpui` comment and the printed line "gpui-pre is not compared"
+  name the official crate.
+- `.cargo/audit.toml`: an ignore whose crate the new lock no longer holds goes (the trial lock has neither `instant`,
+  RUSTSEC-2024-0384, nor `rustls-pemfile`, RUSTSEC-2025-0134); a reason that names gpui-pre, gpui-pre-wgpu or gpui-fast
+  0.1.22 names what pulls the crate in now (`cargo tree -i`).
+- `CN/clippy.toml`: the panic-lint sweep its header asks at each GPUI Kit upgrade, over gpui-component's, official
+  gpui 0.3.0's and GPUI Fast 0.1.23's diffs (gpui-base's is in `facts-gb.md` §7): a new public function that panics on
+  input a caller controls gets an entry; an entry whose path moved follows it; the planted-call count is redone in the
+  default, GPUI Fast and no-default-features clippy runs, and the header says the new counts and versions.
+- **Prose that names the engine** (M3): every line that part 1 of `facts-backlog-and-versions.md` classes "d prose" or
+  "d package", outside history (the CHANGELOG's past entries, archived documents), in `CN/src`, `CN/tests`, `SC`,
+  `tools/showcase-support`, `CN/Cargo.toml`'s docs.rs comment, `scripts/check_msrv_floor.sh`, `scripts/README.md` and
+  `CONTRIBUTING.md`: "gpui-pre" as the engine becomes "official GPUI", a version names 0.3.0, 1.0.0 or 0.1.23. The
+  feature `gpui-pre` keeps its name wherever it is the feature.
+- `CN/src/widgets` `FocusBand`'s doc: the band shows after keyboard input, which on GPUI Fast 0.1.23 does not count a
+  Ctrl or Cmd shortcut (`GF23`, the keyboard-mode change; `facts-engines.md` §2).
+- `SC/info/inputs.rs`'s statement "wavy and 1px": read against both engines' underline code at fractional scales; where
+  GPUI Fast 0.1.23 differs, the statement names the engine.
+- `scripts/update_compatibility.sh` and `.github/workflows/dependency-canary.yml`: the package lists name `gpui` and
+  the official crates GPUI Kit 1.0.0 resolves; the gpui-fast list gains `gpui-fast-ios` 0.1.23; `.github/workflows/ci.yml`'s step names and
+  comments that say "gpui-pre" as the engine say "official GPUI"; the feature `gpui-pre` in commands stays.
+- `CN/README.md`: the compatibility table (gpui-component, gpui-base, gpui-kit 1.0.0; the engine row `gpui` 0.3.0
+  "named `gpui` in the manifest"), the quick start's `gpui-kit = "1.0.0"`, the backends paragraph (official GPUI 0.3.0
+  by default; GPUI Fast 0.1.23; the `gpui-pre` feature keeps its name), and a short **Known limitation**: an
+  application that also uses egui 0.38 cannot resolve with GPUI Kit 1.0.0 until `gpui_platform_web` with upstream's PR
+  #567 is released. The "Verified against" line is the compatibility run's (the close-out).
+
+**The icon canary and `WholeWord`** (M5; needs U0).
+- `CN/src/icons.rs`: `ALL_ICON_NAMES` and the test macro's list gain `WholeWord`. The test module's `variant_name`
+  keeps a wildcard arm (required by `#[non_exhaustive]`). The canary becomes a test that reads the icon list
+  gpui-kit-assets ships (its `default-icons.txt` in the resolved package, found through `cargo metadata` as the
+  showcase's citation gates find sources) and fails, naming them, where an icon of that list has no entry in
+  `ALL_ICON_NAMES`, or an entry is not in the list. The comments that point at the wildcard-free match say this.
+- The three tables: `lucide_name_for_gpui_icon` `WholeWord => "whole-word"`; `material_name_for_gpui_icon`
+  `WholeWord => "match_word"`; `freedesktop_name_candidates` `WholeWord => &["format-text-underline"]` with the comment
+  `// approximate: no whole-word icon in Breeze or Adwaita; letters over a line, as Lucide's and Material's glyphs draw
+  letters over a bracket`.
+- `CN/src/icons/widget.rs` `GPUI_ICON_NAMES` gains `IconName::WholeWord`. Every "106" (and "gpui-component 0.10.0"
+  where it means the list) in CN's docs, `CN/README.md`, `SC/support.rs` `GPUI_ICONS` and `SC/info/icons.rs` says 107
+  and 1.0.0, test names included (`all_icon_names_count_matches_gpui_component`'s assertion,
+  `a_path_outside_the_106_is_not_mine`).
+- **Tests:** the canary passes, and fails (shown once in the report, not committed) when an entry is removed from
+  `ALL_ICON_NAMES`; each table answers `WholeWord`; under the Lucide and Material sets `WidgetIcons` answers
+  `icons/whole-word.svg` with the bundled SVG.
+
+**The GPUI Fast changes that tests meet** (M7).
+- `SC/inspector.rs` `GPUI_FALLBACK_STACK` becomes one list per engine, chosen by the engine the showcase is built on:
+  official GPUI 0.3.0's (`G30 text_system.rs:264-276`, the old list) and GPUI Fast 0.1.23's (`GF23
+  text_system.rs:330-341`, starting `Lilex`, `IBM Plex Sans`). `SC/tests.rs` `the_fallback_stack_copy_is_gpuis` holds
+  the rows `("gpui", "0.3.0", …)` and `("gpui-fast", "0.1.23", …)` with the lines read from those files, and compares
+  each engine's list with its own copy.
+- The five flare tests (`CN/src/widgets/tests.rs` `the_selected_tab_curves_out_at_its_feet`,
+  `the_flares_outlast_a_frame_with_nothing_changed`, `a_bottom_indicator_reaches_the_bottom_of_a_tab_that_curves_out`,
+  `at_a_fractional_scale_no_seam_opens_between_fill_and_outline`; `SC/tests.rs`
+  `the_selected_page_tab_curves_out_where_the_theme_states_it`) find the flare quad by its bounds, not by its radius,
+  and assert the radius the engine paints: the theme's on official GPUI, the theme's clamped to half the size snapped to
+  device pixels on GPUI Fast (`GF23 window.rs:4127`). What they assert besides stays: no seam at 1.25, the feet's shape,
+  the bottom line's reach. If the seam test fails on GPUI Fast after that, the connector lays the flare out in whole
+  device pixels, and the report says so.
+- SC's statement that the connector sets no variation axis (`SC/info/text.rs`) adds that GPUI Fast 0.1.23 draws a
+  variable font at the asked weight on Linux and Windows and official GPUI does not.
+
+**Done when:** in both engine forms every test of `native-theme-gpui` passes but
+`showcase::every_colour_claim_is_read_at_the_line_it_cites` and `showcase::every_prose_citation_still_exists`, which U2
+ends; `cargo check --workspace --all-targets` (the one workspace build outside the KDE plan's gates, as U1 changes the
+workspace's lock); `cargo audit`; `scripts/check_features.sh`; the docs.rs emulation;
+U1a: `cargo package -p native-theme -p native-theme-gpui --exclude-lockfile` and `scripts/publish_gpui_alone.sh --check`
+on a temporary worktree whose workspace version is set to one not on crates.io (`0.8.3`), both passing, the log of
+each in the report; `check_widget_coverage.py`, `check_connector_parity.py`; the clippy runs of the sweep.
+
+## U2 — the line map (gpui lane)
+
+The upstream citations in CN and SC that carry no version are read at 1.0.0, and so are those in a file whose header
+dates its bare citations (for example `SC/info/leaves.rs`, "citations are to gpui-component 0.13.0"), whose header then
+names 1.0.0. A citation that names its version (`gpui-component 0.12.0 …`) is history and stays. Of the 1,993 the
+rationale counts, the 784 outside gpui-component are among them where they carry no version.
+- A cited line that moved gets its new number; a `gpui-pre/…` citation becomes `gpui/…`, `gpui-pre-wgpu/…`
+  `gpui_renderer_wgpu/…`; a citation ambiguous between gpui-base and gpui names its crate.
+- A cited line whose text changed is read, and the statement is kept (new number), corrected, or the citation moves to
+  where the stated thing now is. The 46 the rationale lists are among them; the content changes of U3 are not done here.
+- A script does the moving (the same text sought in the 1.0.0 file near the old place); every line it cannot place,
+  and every changed one, is settled by reading. The script and its output go to the ledger's folder, not the repository.
+- **Done when:** the two gates of U1 pass on both engines, with no citation excepted that was not excepted before; the
+  report lists each changed-text citation and what was done with it.
+
+## U3 — changed looks, stated (gpui lane)
+
+Each item: the code or statement, and a test where named.
+- **Tabs in rems** (`GC100 tab/tab.rs`, `tab/tab_bar.rs`): `CN/src/widgets/tab_bar.rs` `TAB_PADDING` (12 px) becomes
+  0.75 rem, read at the theme's font size as upstream's is (`window.rem_size()`, which `Root` sets to
+  `Theme::font_size`); `SC/demo.rs` `FOLDER_TAB_HEIGHT` (2 rem), `SEGMENT_HEIGHT` (2 rem), `SEGMENT_PADDING` (0.75 rem),
+  `SEGMENTED_TRACK_PADDING` (0.25 rem) the same; their doc comments and the Widget Info texts that print them say
+  "rem at the theme's font size". Test: under a theme whose font size is not 16 px (kde-breeze), CN's unstated tab
+  padding equals upstream's tab's padding read from the scene.
+- **The chart guide line** (`SC/info/charts.rs`, `hover`, `Guide::Dashed`): the value is computed as upstream 1.0.0
+  draws it, `t.border.mix(t.foreground, 0.2)` under 1.0.0's `mix`, and the text says what that is: "border, with its
+  hue 20 % and its saturation, lightness and alpha 20 % toward foreground" (`GC100 plot/tooltip.rs:127`,
+  `theme/color.rs:209-224`).
+- **The title bar's controls** (`SC/info/chrome.rs`): their colour is the bar's text colour, which the connector sets
+  from the window title's colour (`GC100 title_bar.rs`, the bar's `text_color` before `refine_style`).
+- **The settings sidebar** (`SC/info/chrome.rs`, `settings`): its search box is one Tab stop and the rows of all
+  sections one more; Up, Down, Home and End cross the sections.
+- **The radio group** (`SC/info/inputs.rs`, `radio_column`): its radios lie on the group element, `gap_3` apart, and its
+  style reaches the gap.
+- **The notification** (`SC/info/feedback.rs` where it states the icon's place): the icon is in the text's flow,
+  centred on the first line (1.25 rem).
+- **The dialog** (`SC/info/overlays.rs` and the chrome's dialogs where they state it): the backdrop fades in with the
+  dialog; a dialog capped by `max_w` is centred.
+- **`Select`** (where SC states what an open select shows): it opens scrolled to the chosen item.
+- **Check box and radio on the fallback path** (the Widget Info that states the indicator's offset): the offset at
+  Medium and Large size (`GC100 checkbox.rs:279-288`, `radio.rs:180-189`). Measured: component's own check box on
+  Inputs ("Mixed, gpui-component's") paints its indicator 2 px higher at scale 2 (3 under adwaita), its label in place.
+- The folder tab row on Layout, measured (scene comparison): 66 device px tall under kde-breeze at scale 2, separators
+  1 rem; the claims and `FOLDER_TAB_HEIGHT`'s use follow the rem values above, and a test asserts the row's height is
+  2 rem at the theme's font size.
+- **Done when:** the batch's tests on both engines; the colour-claim gate reads each changed claim at its line.
+
+## U4 — new parts shown (gpui lane)
+
+Each: a sample, its Widget Info (claims with the theme field and the upstream line, as every claim), and the test
+named. A sample only the gpui showcase has gets no entry in `docs/showcase-elements.toml` or
+`docs/showcase-exceptions.toml`, as at 0.13.0.
+- **A field with an error** (`Field::error`, `GC100 form/field.rs:359-367`): the Layout page's form gets a third field
+  with a fixed error message. Claims: the icon (`CircleX`, extra small) and the text in `danger`, extra small text.
+  Test: on GPUI Fast the error's glyphs are painted in the theme's `danger` under kde-breeze and adwaita (glyphs are
+  read there alone); on both engines the error row is laid out under the field (its element's bounds).
+- **An alert with a close button** (`GC100 alert.rs:258-268`): one alert on Feedback gets `on_close`, which hides it
+  until the page is opened again. Claims: a ghost, extra small button; transparent at rest, hovered `accent` (at 0.5 in
+  dark mode), pressed the `button_active` token, its icon in `secondary_foreground` (`GC100 button/button.rs`, the ghost
+  arms of `ButtonVariant::bg_color`, `text_color`, `hovered`, `active`). Test (quads, both engines): the button is a
+  Tab stop, and its hovered and pressed fills are those tokens.
+- **The whole-word toggle** (`GC100 input/search.rs:196`, `:408-414`): the editor's Widget Info says Ctrl+F opens the
+  search panel and states the toggle's look: a text-variant button (`.text()`), extra small and compact, `WholeWord`
+  from the installed icon set, no fill in any state, its icon in `foreground` at 0.9 at rest, full when hovered, 0.7
+  when pressed and while on (`GC100 button/button.rs`, the `Self::Text` arms of `ButtonVariant::text_color`, `hovered`,
+  `active`, `selected`). Test: in the editor, Ctrl+F opens the panel; `WidgetIcons`
+  answers `icons/whole-word.svg` from the installed set (the resolver); the toggle paints no fill quad at rest or after
+  a click (both engines); its icon's colour, a sprite, is read on GPUI Fast alone with CN's `WidgetIcons` as the test
+  app's asset source (a test window draws no upstream icon otherwise; if it cannot take one, the report says the
+  colour is held by the claim gate alone). On GPUI Fast 0.1.23 a focus moved by Ctrl+F shows no focus ring (M7); the test asserts the ring per
+  engine.
+- **The alerts' heading** on Feedback ("all 4 variants with icons") stays true once G11 has fixed the three blank
+  icons under Breeze (rationale §1.6); U4 changes no icon. G17 turns the page's alerts into `widgets::Message`; the
+  alert with `on_close` stays component's `Alert`, in a sample of component's own beside them, so its close button
+  stays shown.
+- **Indent guides** (`GB100 input/base/element.rs:5073-5080`; the editor style takes `border` and `muted_foreground`
+  from the theme, `GC100 input/input.rs:705-711`, both set by the connector): claims on the editor: the guides in
+  `border` at 0.85, the guide of the block at the cursor in `muted_foreground` at 0.6. They are paths
+  (`window.paint_path`), which `CN/src/widgets/scene_read.rs` does not read yet: it gains a paths reader on GPUI Fast.
+  Test on GPUI Fast: with the cursor inside an indented block of the sample, both guides are in the scene in those
+  colours; on the default engine, which gives a test no paths, the test asserts nothing of them and says so.
+- **Keyboard focus rings of Rating, Accordion, Stepper** (`GC100 rating.rs:152-200`, `accordion.rs:311-367` with
+  `styled.rs` `focus_ring_inside`, `stepper/trigger.rs:108-123`), and of `ColorSwatch` if it draws one
+  (`GB100 color_picker.rs`, `ColorSwatch::track_focus`; the builder reads it first): Widget Info for each ring
+  (Rating: a box shadow in `ring`, spread 2 px, the theme's radius; Accordion: a band inside the header, where the
+  theme's `focus_ring` is on `FOCUS_RING_WIDTH` wide in `ring` at `FOCUS_RING_OPACITY` (0.5), where it is off 1 px in
+  `ring`; Stepper: the outer ring). Tests: Accordion's band and Stepper's ring are quads, read on both engines; Rating's
+  is a shadow, read on GPUI Fast alone; each: no ring after a click, the ring after Tab, in its colour. The docs of
+  `focus_band`, `ring_colour` and `FocusBand`, which list upstream's ring users, add these.
+- **Done when:** the batch's tests on both engines; `check_widget_coverage.py`, `check_connector_parity.py`,
+  `check_showcase_parity.py` over a fresh layout dump on the hidden display; the report lists the recorded parts of
+  rationale M6 with their reasons for the backlog (D1 writes them).
+
+## Changes to the KDE lane's specification
+
+Made in [todo_v0.8.3_kde-spec-gpui.md](todo_v0.8.3_kde-spec-gpui.md) together with this document (rationale M9):
+its header names GPUI Kit 1.0.0 as what the units build on; G3's accessibility line; G6's 4741 and its tests; G12's
+"Decided" and the dialog refinement's shadow; G13's text on component's toggle group; G18's fallback list per engine.
+
+## Recorded, nothing to build
+
+For the backlog through D1, each with its reason (rationale M6, M7): the ring missing after a Ctrl or Cmd shortcut on
+GPUI Fast and its snapped corner radii, `[toolkit]`; the backlog entries `facts-backlog-and-versions.md` parts 2.1 and
+2.4 list as changed by the move, which U1b's report carries to D1; white and black tags; the segmented toggle group's ring
+layer; the hover popover's ring; `Settings::searchable(false)`; `Button::active`; disabled `Link` and `Slider`; `Kbd`'s
+`fn`; `Avatar`; the charts' layout fixes; the dock; `gpui_kit::driver`. The `gpui_platform_web` copy as a `[toolkit]`
+entry with its removal condition.
+
+## Where each decision is built
+
+| decision | unit |
+|---|---|
+| M1 target, floors | U1 |
+| M2 the lock's patch | U1; its removal in the close-out if upstream has released |
+| M3 names | U1 |
+| M4 minimum Rust | U1 (comments) |
+| M4b packaging | U1 |
+| M5 `WholeWord` | U0, U1 |
+| M6 parts | U3 (stated), U4 (shown), D1 (recorded) |
+| M7 GPUI Fast | U1 |
+| M8 citations | U2 |
+| M9 KDE units | the KDE spec's text (done with this document); built in G3, G6, G12, G13, G18 |
+| M10 placement | the plan |

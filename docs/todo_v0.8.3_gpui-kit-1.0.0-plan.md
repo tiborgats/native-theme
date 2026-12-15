@@ -1,0 +1,89 @@
+# v0.8.3 (GPUI Kit 1.0.0): implementation plan
+
+Status: written 2026-12-15, checked (two first-pass reviews and a confirming check), not yet approved. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
+to U4); why: [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md). It is part of 0.8.3 and runs inside
+[the KDE plan](todo_v0.8.3_kde-plan.md), whose places, limits, batch rules, gates and close-out hold unchanged; this
+plan says only what the move adds to them.
+
+## 0. The cost check
+
+| question | answer |
+|---|---|
+| What single result could refute the design? | That the workspace builds and the tests pass on 1.0.0 with the patch: measured by the trial (rationale §1.5), green but for names, citations and two GPUI Fast behaviours. What is left: that no page looks different in a way no fact explains: the scene comparison (§1) |
+| Is it first? | Yes: the trial ran before these documents; the comparison runs before approval on the trial branch |
+| What waits for it? | U3's list of stated changes takes what the comparison finds |
+| What is built twice? | Nothing. The KDE lane's units are built once, on 1.0.0, because the move comes first in the lane; their citations are written at 1.0.0, not moved later |
+| What runs side by side? | U0 on `v0.8.3-rc1` before the lanes branch; U1 and U2 in the gpui worktree while the core lane builds N1 and N3; U3 and U4 in the gpui lane beside the other lanes |
+| What does an agent read? | Its unit in the specification, Part A, the files it names, the code; for U2 the citation gates' output |
+| Which tests, when? | The batch's own, on both engines (spec Part A); the workspace only in the KDE plan's gates |
+| Where is the conversation compacted? | As the KDE plan says; this plan adds no phase |
+
+## 1. Before approval: the scene comparison (done 2026-12-15)
+
+Done: three differences, each explained by a fact (rationale §1.6), now in U3; and one old error seen in the captures,
+the alerts' icons under Breeze, now in U4. What was planned:
+
+On the trial branch, with 0.8.2's probe of every page's painted scene
+(`scratch-keep/todo_v0.8.2_gpui-kit-0.13.0-plan/scene-compare/probe.rs`), the same source on `v0.8.3-rc1` (0.13.0) and on
+the trial (1.0.0): the eleven pages at rest in a tall test window, under kde-breeze, adwaita, material-3, windows-11 and
+macos-tahoe (light), on both engines; then the Basic, Layout and Feedback pages on the hidden display under kde-breeze,
+light and dark, beside 0.13.0's. One `implement` agent, in the trial worktree, nothing committed but the probe on the
+trial branch. What it finds that the rationale's §1.2 does not explain is added there and to U3 before the documents go
+to the maintainer.
+
+Beside it, one CI run of the trial branch (a draft pull request, closed when the run ends, announced as expected red for
+the 11 known test failures): macOS and Windows are the targets no local build reaches, and a failure there would
+change the design before any unit is built.
+
+## 2. The units in 0.8.3
+
+| unit | where | when | size | agent, review |
+|---|---|---|---|---|
+| U0 | `v0.8.3-rc1`, before the lane branches are made | the first commit after approval | S | the session; the data files are checked by their tests, a change to `icon_sources.rs` is reviewed by the session |
+| U1 | gpui lane | step 1, first | M | `implement`; `review` (the manifest, the patch, the scripts, the canary) |
+| U2 | gpui lane | step 1, after U1 | M | `implement`; the session reads the report's list of changed citations |
+| U3 | gpui lane | step 2, after G1 | M | `implement`; the session |
+| U4 | gpui lane | step 2, after U3 | M | `implement`; `review` |
+
+The gpui lane becomes: **step 1** U1a · U1b · U2 · T0 · T1 (T0 and T1 wait for N1's first commit as before); **step 2** G1 · U3 ·
+U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G17 G15 · G18. U3 and U4 change the showcase's
+`demo.rs` and `info/` files that later G units change too; they come early so that those units build on them.
+
+- **Gate 1** (end of step 1) holds U0 to U2, so the first gate of the whole workspace is already on 1.0.0. Its
+  `--commit` run skips packaging, so the session runs the gpui connector's two packaging commands (U1a's) by hand at
+  gate 1, on a worktree whose version is not on crates.io.
+- **CI:** the trial branch ran CI once before approval (§1): the 10 known name failures on Linux, the GPUI Fast showcase built on Windows and macOS (rationale §1.5). CI builds the default engine
+  on Linux alone, as at 0.13.0; macOS and Windows build GPUI Fast.
+- **The trial branch** stays until U1a is merged (U1a may take its commits), then goes: the local branches
+  `v0.8.3-gk1-trial` and `v0.8.3-gk1-base`, the worktree and its build folder (draft pull request #16 and its remote
+  branch were removed when the CI run ended).
+
+## 3. In the KDE plan's close-out
+
+- **Upstream's fix:** before the dependency refresh of gate 5 and again before close-out step 5 (before the
+  compatibility and asset runs, whose stamps a floor move would stale), the session checks
+  crates.io for a gpui-kit release whose `gpui_platform_web` has the relaxed pin. If there is one: the floor moves to
+  it, the copy, the `[patch]`, the `exclude`, the `--exclude-lockfile` flags, `scripts/publish_gpui_alone.sh` (and
+  `publish.yml`'s gpui step back to `cargo publish -p native-theme-gpui` in its old place) and the README's limitation
+  go, in one commit, tested as U1. If not: the CHANGELOG states the limitation, and the backlog keeps the `[toolkit]` entry.
+- **CHANGELOG:** GPUI Kit 1.0.0 and official GPUI 0.3.0 by default, GPUI Fast 0.1.23; `WholeWord`; the new samples;
+  the limitation if it still holds.
+- **The compatibility run** writes the README's "Verified against" line; the asset run makes every picture anew (both
+  were already in the close-out).
+- These three documents move to `docs/archive/` with the KDE ones.
+
+## 4. Size and time
+
+Four batches in the gpui lane and one small commit before it. 0.8.2's GPUI Kit 0.13.0 move needed a trial, a line map
+and seven units over one day; this move's trial is done and its port was one line. U1 and U2 fit in step 1, where the
+gpui lane would otherwise wait for N1's first commit, if N1's first commit takes as long; U3 and U4 make the gpui lane
+13 batches long in step 2, as long as iced's was already. So the longest lane does not grow; what may grow is step 1,
+by as much as U1 and U2 take beyond N1's first commit, some two hours at most. Not measured.
+
+## 5. Risks
+
+- **A seam opens at the flare on GPUI Fast:** U1's rule applies (the flare in whole device pixels); one more step in
+  U1, not a new unit.
+- **The editor style reads a field the connector does not set** (U4): the batch stops, and one `design` agent decides,
+  as the KDE plan's stop rule says.
+- **Upstream releases 1.0.1 or 1.1 during 0.8.3:** rationale §3.
