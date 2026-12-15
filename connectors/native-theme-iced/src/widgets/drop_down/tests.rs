@@ -158,15 +158,60 @@ pub(crate) fn press(window: &mut Window<'_>, at: Point) -> bool {
 }
 
 pub(crate) fn key_event(key: keyboard::Key, text: Option<&str>, repeat: bool) -> Event {
+    held_key(key, text, repeat, keyboard::Modifiers::default())
+}
+
+/// The press of `key` (its text `text`) with `modifiers` held.
+pub(crate) fn held_key(
+    key: keyboard::Key,
+    text: Option<&str>,
+    repeat: bool,
+    modifiers: keyboard::Modifiers,
+) -> Event {
     Event::Keyboard(keyboard::Event::KeyPressed {
         key: key.clone(),
         modified_key: key,
         physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
         location: keyboard::Location::Standard,
-        modifiers: keyboard::Modifiers::default(),
+        modifiers,
         text: text.map(Into::into),
         repeat,
     })
+}
+
+/// The keys K185 presses on a closed combo box, each with its name: the
+/// arrows, paging, Home, End, the letter D, Space, Alt+Down, Alt+Up, F4
+/// and Enter (iced's Enter is Return too).
+pub(crate) fn k185_keys() -> Vec<(&'static str, Event)> {
+    let plain = |named| key_event(keyboard::Key::Named(named), None, false);
+    let alt = |named| {
+        held_key(
+            keyboard::Key::Named(named),
+            None,
+            false,
+            keyboard::Modifiers::ALT,
+        )
+    };
+    vec![
+        ("Down", plain(key::Named::ArrowDown)),
+        ("Page Down", plain(key::Named::PageDown)),
+        ("Up", plain(key::Named::ArrowUp)),
+        ("Alt+Up", alt(key::Named::ArrowUp)),
+        ("Page Up", plain(key::Named::PageUp)),
+        ("Home", plain(key::Named::Home)),
+        ("End", plain(key::Named::End)),
+        (
+            "D",
+            key_event(keyboard::Key::Character("d".into()), Some("d"), false),
+        ),
+        (
+            "Space",
+            key_event(keyboard::Key::Named(key::Named::Space), Some(" "), false),
+        ),
+        ("Alt+Down", alt(key::Named::ArrowDown)),
+        ("F4", plain(key::Named::F4)),
+        ("Enter", plain(key::Named::Enter)),
+    ]
 }
 
 pub(crate) fn named(window: &mut Window<'_>, named: key::Named) -> bool {
@@ -571,9 +616,47 @@ fn list_stated_and_unstated() -> TestResult {
     Ok(())
 }
 
-/// Focused, Space, Enter and Down open the list; Down, Up, End, Home and a
-/// letter move its current row, a held key's repeats not; Enter takes it,
-/// sends it once and closes; Escape closes and sends nothing.
+/// Closed and focused, the keys of K185 act as on Qt's combo box that is
+/// not editable, each pressed from the same state (Charlie of Alpha to
+/// Echo chosen): Down and Page Down choose Delta, Up, Alt+Up and Page Up
+/// Bravo, Home Alpha, End Echo, D Delta, all captured and the list left
+/// closed; Space, Alt+Down and F4 open it, captured, choosing nothing;
+/// Enter does nothing and passes on.
+#[test]
+fn closed_keys_choose_open_or_pass_on() -> TestResult {
+    let r = kde();
+    let all: Vec<String> = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+        .map(str::to_owned)
+        .to_vec();
+    for (name, event) in k185_keys() {
+        let picked = Picked::default();
+        let mut window = Window::new(
+            framed(drop_down(&r, &all, all.get(2), &picked)?, None),
+            SIZE,
+        )?;
+        window.focus(ID);
+        let captured = send(&mut window, event, mouse::Cursor::Unavailable);
+        let open = state(&window).is_some_and(|s| s.list.open);
+        let (chosen, opens, captures) = match name {
+            "Down" | "Page Down" | "D" => (Some("Delta"), false, true),
+            "Up" | "Alt+Up" | "Page Up" => (Some("Bravo"), false, true),
+            "Home" => (Some("Alpha"), false, true),
+            "End" => (Some("Echo"), false, true),
+            "Space" | "Alt+Down" | "F4" => (None, true, true),
+            _ => (None, false, false),
+        };
+        let want: Vec<String> = chosen.map(str::to_owned).into_iter().collect();
+        assert_eq!(*picked.borrow(), want, "{name}: what it chose");
+        assert_eq!(open, opens, "{name}: the list open");
+        assert_eq!(captured, captures, "{name}: captured");
+    }
+    Ok(())
+}
+
+/// The open list's keys, as Qt's: Down, Up, End, Home and a letter move
+/// its current row, a held key's repeats not; Space does nothing; Enter
+/// takes the row, sends it once, closes and still passes on; Escape closes
+/// and sends nothing.
 #[test]
 fn keys() -> TestResult {
     let r = kde();
@@ -585,12 +668,10 @@ fn keys() -> TestResult {
     window.focus(ID);
     let open = |window: &Window<'_>| state(window).is_some_and(|s| s.list.open);
     let current = |window: &Window<'_>| state(window).and_then(|s| s.list.current.get());
-    for opener in [key::Named::Space, key::Named::Enter, key::Named::ArrowDown] {
-        assert!(named(&mut window, opener), "{opener:?} captured");
-        assert!(open(&window), "{opener:?} opens");
-        assert!(named(&mut window, key::Named::Escape));
-        assert!(!open(&window), "Escape closes");
-    }
+    assert!(named(&mut window, key::Named::Space), "Space captured");
+    assert!(open(&window), "Space opens");
+    assert!(named(&mut window, key::Named::Escape));
+    assert!(!open(&window), "Escape closes");
     assert!(
         picked.borrow().is_empty(),
         "Escape sent {:?}",
@@ -599,6 +680,9 @@ fn keys() -> TestResult {
     let _ = named(&mut window, key::Named::Space);
     let _ = named(&mut window, key::Named::ArrowDown);
     assert_eq!(current(&window), Some(0));
+    let _ = named(&mut window, key::Named::Space);
+    assert!(open(&window), "Space leaves the list open");
+    assert_eq!(current(&window), Some(0), "Space moves nothing");
     let _ = repeated(&mut window, key::Named::ArrowDown);
     assert_eq!(current(&window), Some(0), "a repeat moves nothing");
     let _ = named(&mut window, key::Named::End);
@@ -611,7 +695,10 @@ fn keys() -> TestResult {
     assert_eq!(current(&window), Some(1));
     let _ = letter(&mut window, "B");
     assert_eq!(current(&window), Some(3));
-    assert!(named(&mut window, key::Named::Enter));
+    assert!(
+        !named(&mut window, key::Named::Enter),
+        "Enter passes on to the window"
+    );
     assert!(!open(&window), "Enter closes");
     assert_eq!(*picked.borrow(), ["Blueberry"]);
     Ok(())

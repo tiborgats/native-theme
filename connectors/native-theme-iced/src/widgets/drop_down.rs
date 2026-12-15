@@ -1005,19 +1005,43 @@ where
     }
 
     /// The row `key` (its text `text`) moves the current row to, where it
-    /// is one the list takes: Up, Down, and in [`ListKeys::All`] Home, End
-    /// and a letter, to the next row whose label starts with it.
+    /// is one the open list takes ([`row_for_key`]).
     fn moved(&self, key: &keyboard::Key, text: Option<&str>) -> Option<usize> {
-        use keyboard::key::Named;
-        let last = self.texts.len().checked_sub(1)?;
-        let current = self.current.get();
-        let all = self.keys == ListKeys::All;
+        row_for_key(self.texts, self.current.get(), key, text, self.keys, false)
+    }
+}
+
+/// The row of `texts` `key` (its text `text`) moves the row `current` to,
+/// where it is one a list of `keys` takes: Up, Down, with `paging` Page Up
+/// and Page Down as Up and Down (a closed drop-down's, K185), and in
+/// [`ListKeys::All`] Home, End and a letter, to the next row whose label
+/// starts with it; `None` for another key or no rows.
+pub(crate) fn row_for_key(
+    texts: &[String],
+    current: Option<usize>,
+    key: &keyboard::Key,
+    text: Option<&str>,
+    keys: ListKeys,
+    paging: bool,
+) -> Option<usize> {
+    use keyboard::key::Named;
+    {
+        let last = texts.len().checked_sub(1)?;
+        let all = keys == ListKeys::All;
         match key {
             keyboard::Key::Named(Named::ArrowDown) => Some(match current {
                 Some(row) => row.saturating_add(1).min(last),
                 None => 0,
             }),
+            keyboard::Key::Named(Named::PageDown) if paging => Some(match current {
+                Some(row) => row.saturating_add(1).min(last),
+                None => 0,
+            }),
             keyboard::Key::Named(Named::ArrowUp) => Some(match current {
+                Some(row) => row.saturating_sub(1),
+                None => 0,
+            }),
+            keyboard::Key::Named(Named::PageUp) if paging => Some(match current {
                 Some(row) => row.saturating_sub(1),
                 None => 0,
             }),
@@ -1031,11 +1055,11 @@ where
                     Some(row) => row.saturating_add(1),
                     None => 0,
                 };
-                let count = self.texts.len();
+                let count = texts.len();
                 (0..count)
                     .filter_map(|step| start.saturating_add(step).checked_rem(count))
                     .find(|&row| {
-                        self.texts
+                        texts
                             .get(row)
                             .is_some_and(|label| label.to_lowercase().starts_with(&lower))
                     })
@@ -1142,11 +1166,14 @@ where
         }) = event
         {
             let handled = match key {
+                // Enter and Return choose the current row and close, and
+                // still reach the window, as Qt's popup passes them on to
+                // its combo box's parent (K185).
                 keyboard::Key::Named(Named::Enter) => {
                     if !repeat && let Some(row) = self.current.get() {
                         self.take(row, shell);
                     }
-                    true
+                    return;
                 }
                 keyboard::Key::Named(Named::Escape) => {
                     if !repeat {
@@ -1263,7 +1290,10 @@ impl<P: text::Paragraph> State<P> {
 /// `combo_box.chevron`'s size and stroke, in its colour of the state,
 /// centred in the column, else iced's chevron glyph. It takes the focus as
 /// iced's widgets do, draws the theme's ring while it holds it, and opens
-/// on a press, Space, Enter and Down.
+/// on a press, Space, Alt+Down and F4, as Qt's combo box that is not
+/// editable does. Closed, Up, Down, Page Up, Page Down, Home, End and a
+/// letter choose another option without opening the list; Enter and Return
+/// pass on to the window.
 ///
 /// The list is `combo_box.list`'s panel, its rows `combo_box.item` (the
 /// list's highlight and row where the item states nothing), their text at
@@ -1272,8 +1302,9 @@ impl<P: text::Paragraph> State<P> {
 /// no list, the menu's panel and items, as wide as the widest row. It opens
 /// below the field where it fits, else above, else on the side with more
 /// room; the pointer, Up, Down, Home, End and a letter move the current
-/// row, Enter or a click takes it, Escape and a press elsewhere close the
-/// list.
+/// row, Enter, Return or a click takes it (Enter and Return still pass on
+/// to the window), Space does nothing, Escape and a press elsewhere close
+/// the list.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -1589,16 +1620,47 @@ where
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
                 state.pressed = false;
             }
+            // Closed, as Qt's combo box that is not editable (K185): Space,
+            // Alt+Down and F4 open the list; Up, Down, Page Up, Page Down,
+            // Home, End and a letter choose another option without opening
+            // it; Enter and Return do nothing and pass on.
             Event::Keyboard(keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(Named::Space | Named::Enter | Named::ArrowDown),
+                key,
+                modifiers,
+                text,
                 repeat,
                 ..
-            }) if self.enabled && state.focus.field && !shell.is_event_captured() => {
-                if !repeat && !state.list.open {
-                    self.open(state, renderer);
-                    shell.invalidate_layout();
+            }) if self.enabled
+                && state.focus.field
+                && !state.list.open
+                && !shell.is_event_captured() =>
+            {
+                let opens = matches!(key, keyboard::Key::Named(Named::Space | Named::F4))
+                    || (modifiers.alt() && *key == keyboard::Key::Named(Named::ArrowDown));
+                if opens {
+                    if !repeat {
+                        self.open(state, renderer);
+                        shell.invalidate_layout();
+                    }
+                    shell.capture_event();
+                } else if (!modifiers.alt() || *key == keyboard::Key::Named(Named::ArrowUp))
+                    && let Some(row) = row_for_key(
+                        &self.texts,
+                        self.selected,
+                        key,
+                        text.as_deref(),
+                        ListKeys::All,
+                        true,
+                    )
+                {
+                    if !repeat
+                        && self.selected != Some(row)
+                        && let Some(option) = self.options.get(row)
+                    {
+                        shell.publish((self.on_select)(option.clone()));
+                    }
+                    shell.capture_event();
                 }
-                shell.capture_event();
             }
             _ => {}
         }

@@ -4,7 +4,8 @@ use native_theme::{ComboBoxRule, IconPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 use crate::widgets::drop_down::tests::{
-    Picked, SIZE, field, framed, key_event, letter, list, named, near, press, px, send, shot,
+    Picked, SIZE, field, framed, k185_keys, key_event, letter, list, named, near, press, px, send,
+    shot,
 };
 use crate::widgets::text_field::tests::{TestResult, Window, kde};
 
@@ -49,8 +50,9 @@ fn is_open(window: &Window<'_>) -> bool {
 }
 
 /// Typing sends `on_input` and opens the list; Home, End and letters stay
-/// the field's; Down moves the current row, Enter takes it and sends
-/// `on_select` once; Escape closes the list and leaves the field focused.
+/// the field's; Down moves the current row; Escape closes the list and
+/// leaves the field focused; F4 opens it, and Enter takes its row, sends
+/// `on_select` once and passes on.
 #[test]
 fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     let r = kde();
@@ -77,13 +79,63 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
         "Escape unfocused the field"
     );
     assert!(picked.borrow().is_empty());
+    let _ = named(&mut window, key::Named::F4);
+    assert!(is_open(&window), "F4 opens");
     let _ = named(&mut window, key::Named::ArrowDown);
-    assert!(is_open(&window), "Down opens");
     let _ = named(&mut window, key::Named::ArrowDown);
-    let _ = named(&mut window, key::Named::ArrowDown);
-    assert!(named(&mut window, key::Named::Enter));
+    assert!(
+        !named(&mut window, key::Named::Enter),
+        "Enter passes on to the window"
+    );
     assert!(!is_open(&window), "Enter closes");
     assert_eq!(*picked.borrow(), ["Banana"]);
+    Ok(())
+}
+
+/// Closed and focused, the keys of K185 act as on Qt's editable combo box,
+/// each pressed from the same state (the text Charlie, of Alpha to Echo):
+/// Down and Page Down choose Delta, Up, Alt+Up and Page Up Bravo, captured
+/// and the list left closed; Alt+Down and F4 open it, captured, choosing
+/// nothing; Space and D are typed; Home and End choose nothing and leave it
+/// closed; Enter chooses nothing and passes on.
+#[test]
+fn closed_keys_choose_open_type_or_pass_on() -> TestResult {
+    let r = kde();
+    let all: Vec<String> = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+        .map(str::to_owned)
+        .to_vec();
+    for (name, event) in k185_keys() {
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let ours = combo_box(&r, &all, "Charlie", &typed, &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        window.focus(ID);
+        let captured = send(&mut window, event, mouse::Cursor::Unavailable);
+        let chosen = match name {
+            "Down" | "Page Down" => Some("Delta"),
+            "Up" | "Alt+Up" | "Page Up" => Some("Bravo"),
+            _ => None,
+        };
+        let want: Vec<String> = chosen.map(str::to_owned).into_iter().collect();
+        assert_eq!(*picked.borrow(), want, "{name}: what it chose");
+        match name {
+            "Space" | "D" => assert!(!typed.borrow().is_empty(), "{name}: not typed"),
+            "Alt+Down" | "F4" => {
+                assert!(is_open(&window), "{name}: the list closed");
+                assert!(captured, "{name}: passed on");
+            }
+            "Enter" => {
+                assert!(!is_open(&window), "{name}: the list open");
+                assert!(!captured, "{name}: captured");
+            }
+            _ => {
+                assert!(!is_open(&window), "{name}: the list open");
+                assert!(typed.borrow().is_empty(), "{name}: typed");
+            }
+        }
+        if chosen.is_some() {
+            assert!(captured, "{name}: passed on");
+        }
+    }
     Ok(())
 }
 
@@ -96,7 +148,7 @@ fn the_list_opens_on_the_options_text() -> TestResult {
     let ours = combo_box(&r, &all, "Cherry", &typed, &picked)?;
     let mut window = Window::new(framed(ours, None), SIZE)?;
     window.focus(ID);
-    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::F4);
     assert_eq!(state(&window).and_then(|s| s.list.current.get()), Some(2));
     Ok(())
 }

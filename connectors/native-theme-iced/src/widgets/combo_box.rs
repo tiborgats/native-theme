@@ -14,7 +14,8 @@ use iced_widget::text_input;
 use native_theme::{ResolvedTheme, TextStated, WidgetState};
 
 use super::drop_down::{
-    DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look, moved, text_size,
+    DropDownLook, ListKeys, ListOverlay, ListState, draw_arrow, drop_down_look, moved, row_for_key,
+    text_size,
 };
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
@@ -31,11 +32,14 @@ mod tests;
 /// the list of [`super::DropDown`] under it.
 ///
 /// It shows the rows the application passes and filters nothing: an
-/// application that filters passes the matching rows. Typing, Down and a
-/// press on the arrow's column open the list, a press on the column closes
-/// it; while it is open Up and Down move its current row, Enter takes it
-/// and Escape closes the list; Home, End and letters stay the field's, as
-/// Qt's editable combo box keeps them.
+/// application that filters passes the matching rows. Typing, Alt+Down,
+/// F4 and a press on the arrow's column open the list, a press on the
+/// column closes it; closed, Up, Down, Page Up and Page Down choose another
+/// option without opening it, as Qt's editable combo box does; while it is
+/// open Up and Down move its current row, Enter and Return take it (and
+/// still pass on to the window) and Escape closes the list; Space, Home,
+/// End and letters stay the field's, and Enter and Return pass on to the
+/// window while it is closed.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -393,19 +397,46 @@ where
             return;
         };
         let typed = published && matches!(event, Event::Keyboard(_));
-        let down = matches!(
-            event,
-            Event::Keyboard(keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(keyboard::key::Named::ArrowDown),
-                repeat: false,
+        if self.enabled && focused && !state.list.open {
+            // Closed, as Qt's editable combo box (K185): Alt+Down and F4
+            // open the list; Up, Down, Page Up and Page Down choose another
+            // option without opening it; Space, Home, End, Enter and Return
+            // stay the field's.
+            let mut opens = typed;
+            if let Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modifiers,
+                repeat,
                 ..
-            })
-        );
-        if self.enabled && focused && !state.list.open && (typed || down) {
-            self.open(&mut state.list, renderer);
-            shell.invalidate_layout();
-            if down {
-                shell.capture_event();
+            }) = event
+                && !shell.is_event_captured()
+            {
+                use keyboard::key::Named;
+                if matches!(key, keyboard::Key::Named(Named::F4))
+                    || (modifiers.alt() && *key == keyboard::Key::Named(Named::ArrowDown))
+                {
+                    opens = !repeat;
+                    shell.capture_event();
+                } else if let Some(row) = row_for_key(
+                    &self.texts,
+                    self.selected,
+                    key,
+                    None,
+                    ListKeys::Arrows,
+                    true,
+                ) {
+                    if !repeat
+                        && self.selected != Some(row)
+                        && let Some(option) = self.options.get(row)
+                    {
+                        shell.publish((self.on_select)(option.clone()));
+                    }
+                    shell.capture_event();
+                }
+            }
+            if opens {
+                self.open(&mut state.list, renderer);
+                shell.invalidate_layout();
             }
         }
         let lost = !focused || matches!(event, Event::Window(window::Event::Unfocused));
