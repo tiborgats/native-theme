@@ -592,7 +592,9 @@ pub fn group_box<'a>(r, title: Option<&'a str>, content: impl Into<El<'a>>) -> M
 iced has none of §2.7's five; iced_aw has a badge and a frame with a title. So those two are drawn (shared §2.7). For a message, a tag and
 a breadcrumb the README names the parts, which an application hands to `part_box` (I1).
 
-- **Group box** (K112 to K114): `group_box.container` by I1, the title inside it at the top, placed by `title_align`, then the content. iced_aw's
+- **Group box** (K112 to K114): `group_box.container` by I1, the title inside it at the top, placed by `title_align` at `title_padding` from
+  the line's inner edge, then the content in the container's padding, its top `title_padding.bottom` below the title in place of
+  `padding.top`; without a title the padding on all four sides (shared §2.7). iced_aw's
   `LabeledFrame` puts the title into the line, which KDE does not do; it gets `styles::aw::labeled_frame` with the container's line
   and corners, and the README names ours.
 - **Badge** (K123): iced_aw's `Badge` gets `styles::aw::badge` from `badge.container` and `.label` asked with the kind: its `Style`

@@ -757,9 +757,11 @@ what is drawn today.
 
 - **Group box** (829; K112 to K114): `geometry::group_box(r) -> Mapped<GroupBoxStyles>` with the styles of root, title
   and content for component's `GroupBox` without a variant of its own (`Normal`). It is `Styled` and has `title_style`
-  and `content_style` (`group_box.rs`). `group_box.container`'s fill, line, corners, padding and shadows go on the
-  root, which holds the title too, so the title stands inside the frame; `group_box.title` with `title_align` and `title_padding` goes on
-  the title; the content gets no surface. The showcase's card keeps `card.container`.
+  and `content_style` (`group_box.rs`). `group_box.container`'s fill, line, corners and shadows go on the
+  root, which holds the title too, so the title stands inside the frame; the container's padding goes on the content, not
+  on the root; `group_box.title` with `title_align` goes on the title, and `title_padding` places it from the line's inner
+  edge. With a title the content's top is `title_padding.bottom` below the title, in place of `padding.top`; without one
+  the padding goes on all four sides (shared §2.7). The content gets no surface. The showcase's card keeps `card.container`.
 - **Message** (4148; K117, K118): `widgets::Message::new(id, kind, text)`, with `title` and `on_close`:
   `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the status role's icon at its size
   through `WidgetIcons::icon`, which keeps its own colours. component's `Alert` takes fill, line and text from its

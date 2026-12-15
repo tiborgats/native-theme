@@ -704,7 +704,9 @@ width at 1 and 2 pixels per point; still under reduced motion; a known value jum
 - **Group box** (K112 to K114). egui's is `Ui::group`: a line and a margin of 6, no fill and no title, and it takes no frame. *Built:* a new
   surface `Surface::GroupBox` (`Surface` is `#[non_exhaustive]`) from `group_box.container`, for `native_frame`, and
   `pub fn group_box<R>(ui: &mut egui::Ui, title: Option<&str>, add: impl FnOnce(&mut egui::Ui) -> R) -> egui::InnerResponse<R>` in the widgets
-  crate: that frame, with the title inside it at the top, in `group_box.title`, placed by `title_align` with `title_padding` round it. A preset that states no
+  crate: that frame, with the title inside it at the top, in `group_box.title`, placed by `title_align` at `title_padding` from the line's
+  inner edge, and the content inside `group_box.container`'s padding, its top `title_padding.bottom` below the title in place of
+  `padding.top`; without a title the padding on all four sides (shared §2.7). A preset that states no
   part of it gets `Ui::group` under a plain title.
 - **Message, tag, badge, breadcrumb** (K117 to K123, K125, K126): egui has none of them, and neither crate of ours draws one. An application
   that makes its own reads `message`, `tag`, `badge` and `breadcrumb` from the theme, with the public readers `fill_of`,
