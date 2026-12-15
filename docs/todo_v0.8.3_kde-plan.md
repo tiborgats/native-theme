@@ -53,11 +53,11 @@ which rules: the [rationale](todo_v0.8.3_correct-values-rationale.md). GPUI Kit 
 | T3 | iced: O1 and O2; two ways, plain quads, and four unstretched corner pictures with the straight edges as strips of quads; the cheaper one that meets S §4 on both renderers is taken (a stretched picture is misplaced on tiny-skia) | S | `implement` |
 | A1 | `scripts/check_known_errors.py` with its self-test, the classes in `docs/todo.md`, the gates, the citation check, the hard semver check (S §5, 3 to 7) | M | `worker`, no cargo but the last; the session |
 | A2 | **done 2026-12-14:** the state before, kept beside the ledger: 0.8.2's three showcases as built programs, so any page can still be drawn, and their Basic page under `kde-breeze`, light and dark, with the layout dumps | - | - |
-| U0, U1, U2 | GPUI Kit 1.0.0 ([its plan](todo_v0.8.3_gpui-kit-1.0.0-plan.md)): U0, the two icon files, on `v0.8.3-rc1` before the lane branches are made; U1, the move, and U2, the line map, as the gpui lane's first work | S, M, M | the session; `implement` |
+| U0, U1a, U1b, U2 | GPUI Kit 1.0.0 ([its plan](todo_v0.8.3_gpui-kit-1.0.0-plan.md)): U0, the two icon files, on `v0.8.3-rc1` before the lane branches are made; U1a and U1b, the move, and U2, the line map, as the gpui lane's first work | S, M, M, M | the session; `implement` |
 | A3 | the sheets of KDE's own controls (S §6): Qt Widgets by the recipe first, Kirigami by QML; their scripts under `docs/evidence/breeze-offscreen/` | M | `worker`, no cargo |
 
 Started together: N1 and N3, with N2 and A3 as the two that do not build, since the first comparison needs A3's sheets; the
-gpui lane with U1 and U2 of GPUI Kit 1.0.0 at once and T0 and T1 at N1's first commit, and the iced lane (T0, T3) at
+gpui lane with U1a, U1b and U2 of GPUI Kit 1.0.0 at once and T0 and T1 at N1's first commit, and the iced lane (T0, T3) at
 N1's first commit. The egui lane (T0, T2) follows when N1 is through, A1
 when N2 or A3 is. If the comparison is not there when N3 is merged, the core goes on with N7, which does not depend on it. T0 is each lane's first work, and no lane
 takes N3's values before it: today a line on one edge makes the whole gpui theme fail. N1 and N3 change the same snapshots; the

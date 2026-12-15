@@ -764,7 +764,8 @@ what is drawn today.
   `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the status role's icon at its size
   through `WidgetIcons::icon`, which keeps its own colours. component's `Alert` takes fill, line and text from its
   caller's style, but its icon is an `Icon`, drawn in one colour. It keeps `Alert`'s role; the close button is G3's
-  flat one.
+  flat one. In the showcase, the Feedback page's alert with `on_close` (GPUI Kit 1.0.0's U4) stays component's
+  `Alert` wherever `Message` takes the other alerts' place: it is the sample of component's close button.
 - **Tag** (4148; K122): `geometry::tag(r)` for component's `Tag`, which applies the caller's style last (`tag.rs`):
   `tag.container` and `tag.label` at rest. `Tag` does not answer the pointer. One that does is `widgets::Tag`, on
   base's `Button` with `PartFrame::answering`, `selected` (the part at CHECKED) and `on_remove`.

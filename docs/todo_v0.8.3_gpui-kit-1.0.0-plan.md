@@ -1,6 +1,6 @@
 # v0.8.3 (GPUI Kit 1.0.0): implementation plan
 
-Status: written 2026-12-15, checked (two first-pass reviews and a confirming check, then read again against the sources), not yet approved. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
+Status: written 2026-12-15, checked (two first-pass reviews and a confirming check, then read again against the sources, its packaging path measured on GPUI Kit 1.0.0), not yet approved. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
 to U4); why: [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md). It is part of 0.8.3 and runs inside
 [the KDE plan](todo_v0.8.3_kde-plan.md), whose places, limits, batch rules, gates and close-out hold unchanged; this
 plan says only what the move adds to them.
@@ -9,8 +9,8 @@ plan says only what the move adds to them.
 
 | question | answer |
 |---|---|
-| What single result could refute the design? | That the workspace builds and the tests pass on 1.0.0 with the patch: measured by the trial (rationale §1.5), green but for names, citations and two GPUI Fast behaviours. What is left: that no page looks different in a way no fact explains: the scene comparison (§1) |
-| Is it first? | Yes: the trial ran before these documents; the comparison runs before approval on the trial branch |
+| What single result could refute the design? | That the workspace builds and the tests pass on 1.0.0 with the patch: measured by the trial (rationale §1.5), green but for names, citations and two GPUI Fast behaviours. That no page looks different in a way no fact explains: the scene comparison (§1). That the gpui connector can be packaged as it will be uploaded while the patch exists: a trial script, measured on 1.0.0 locally and on GitHub's runner (rationale M4b) |
+| Is it first? | Yes: the trial ran before these documents; the comparison and the packaging trial ran before approval on the trial branch |
 | What waits for it? | U3's list of stated changes takes what the comparison finds |
 | What is built twice? | Nothing. The KDE lane's units are built once, on 1.0.0, because the move comes first in the lane; their citations are written at 1.0.0, not moved later |
 | What runs side by side? | U0 on `v0.8.3-rc1` before the lanes branch; U1 and U2 in the gpui worktree while the core lane builds N1 and N3; U3 and U4 in the gpui lane beside the other lanes |
@@ -52,23 +52,23 @@ U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G1
 `demo.rs` and `info/` files that later G units change too; they come early so that those units build on them.
 
 - **Gate 1** (end of step 1) holds U0 to U2, so the first gate of the whole workspace is already on 1.0.0. Its
-  `--commit` run skips packaging, so the session runs the gpui connector's two packaging commands (U1a's) by hand at
-  gate 1, on a throwaway commit whose version is not on crates.io, as U1a's done-criterion does.
+  `--commit` run skips packaging, so the session runs `scripts/publish_gpui_alone.sh --check` by hand at gate 1, on a
+  throwaway commit whose version is not on crates.io, as U1a's done-criterion does.
 - **CI:** the trial branch ran CI once before approval (§1): the 10 known name failures on Linux, the GPUI Fast showcase built on Windows and macOS (rationale §1.5). CI builds the default engine
   on Linux alone, as at 0.13.0; macOS and Windows build GPUI Fast.
-- **The trial branch** stays until U1a is merged (U1a may take its commits), then goes: the local branches
-  `v0.8.3-gk1-trial` and `v0.8.3-gk1-base`, the worktree and its build folder (draft pull request #16 and its remote
-  branch were removed when the CI run ended).
+- **The trial branch** stays until U1a is merged (U1a may take its commits, and the trial script from the record),
+  then goes: the local branches `v0.8.3-gk1-trial` and `v0.8.3-gk1-base`, the worktree and its build folder (draft pull
+  request #16 and its remote branch were removed when the CI run ended, the packaging trial's throwaway branch when
+  its run ended).
 
 ## 3. In the KDE plan's close-out
 
 - **Upstream's fix:** before the dependency refresh of gate 5 and again before close-out step 5 (before the
   compatibility and asset runs, whose stamps a floor move would stale), the session checks
   crates.io for a gpui-kit release whose `gpui_platform_web` has the relaxed pin. If there is one: the floor moves to
-  it, the copy, the `[patch]`, the `exclude`, the `--exclude-lockfile` flags, `scripts/publish_gpui_alone.sh` (and its
-  calls: `publish.yml`'s gpui step back to `cargo publish -p native-theme-gpui`, the `package` job's and the release
-  check's `--check`) and the README's limitation
-  go, in one commit, tested as U1. If not: the CHANGELOG states the limitation, and the backlog keeps the `[toolkit]` entry.
+  it, the copy, the `[patch]`, the `exclude`, `scripts/publish_gpui_alone.sh` (and its calls: the release check's
+  packaging line, `publish.yml`'s `package` job and its gpui step go back to Cargo's own commands) and the README's
+  limitation go, in one commit, tested as U1. If not: the CHANGELOG states the limitation, and the backlog keeps the `[toolkit]` entry.
 - **CHANGELOG:** GPUI Kit 1.0.0 and official GPUI 0.3.0 by default, GPUI Fast 0.1.23; `WholeWord`; the new samples;
   the limitation if it still holds.
 - **The compatibility run** writes the README's "Verified against" line; the asset run makes every picture anew (both

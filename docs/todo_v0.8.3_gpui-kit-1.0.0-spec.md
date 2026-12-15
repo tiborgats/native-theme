@@ -1,6 +1,6 @@
 # v0.8.3 (GPUI Kit 1.0.0): specification
 
-Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md) (decisions M1 to M10), checked (two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day), not yet approved. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
+Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md) (decisions M1 to M10), checked (two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day, its packaging path then measured on GPUI Kit 1.0.0), not yet approved. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
 builder reads its unit here and the code, not the rationale. Names as in the rationale: `CN` =
 `connectors/native-theme-gpui`, `SC` = its `examples/showcase-gpui`; upstream as `GC100` (gpui-component 1.0.0), `GB100`,
 `GK100`, `GA100`, `G30` (gpui 0.3.0), `GF23` (gpui-fast 0.1.23), with the file and line at that version. The trial
@@ -41,8 +41,9 @@ part; a builder may take them from it.
 ## U1 — the move (gpui lane), two batches
 
 - **U1a, the engine and its release path:** "Manifests and lock" and "Names the move makes false" below, but for four
-  of its items (the panic-lint sweep, the prose, `FocusBand`'s doc, the wavy underline). Reviewed by a `review`
-  agent: the manifest, the patch, the scripts and the workflow.
+  of its items (the panic-lint sweep, the prose, `FocusBand`'s doc, the wavy underline), and the wildcard arm of the
+  test module's `variant_name` (`CN/src/icons.rs`), without which no test compiles. Reviewed by a `review` agent: the
+  manifest, the patch, the scripts and the workflow.
 - **U1b, the rest:** those four items, "The icon canary and `WholeWord`", "The GPUI Fast changes that tests meet".
 
 **Manifests and lock.**
@@ -76,30 +77,37 @@ part; a builder may take them from it.
   difference shows). The check "GPUI Fast alone: no default engine crate in the tree" then checks again; the report
   shows it failing once when the list's first crate is put in the Fast tree's place (not committed).
 - **Packaging and publishing** (M4b), each with a comment that says why and that it goes with the copy:
-  - `scripts/check_release.sh`'s packaging step packages `-p native-theme -p native-theme-gpui --exclude-lockfile`
-    (`native-theme` beside it, so a version not yet on crates.io is verified, as the step's comment says), the other
-    crates as now; then, in the full check, it runs `scripts/publish_gpui_alone.sh --check` (of HEAD), and where the
-    working tree has uncommitted changes it warns that this check compiled HEAD, as the stamp check warns. Its printed
-    manual fallback names the script for the gpui connector. `--quick` skips packaging, as it does now.
-  - `.github/workflows/publish.yml`: the `package` job splits the same way and then runs
+  - `scripts/check_release.sh`'s packaging step: the line that packages the gpui connector becomes
+    `scripts/publish_gpui_alone.sh --check` (of HEAD); the other crates' lines stay as they are (measured: they package
+    and verify with the patched lock). Where the working tree has uncommitted changes the step warns that the gpui
+    connector's package was checked at HEAD, as the stamp check warns. The printed manual fallback names the script
+    for the gpui connector. `--commit` and `--quick` skip packaging, as they do now.
+  - `.github/workflows/publish.yml`: the `package` job's command loses `-p native-theme-gpui`, and a second step runs
     `scripts/publish_gpui_alone.sh --check`; the "Publish native-theme-gpui" step stays in its place and keeps its
     already-published wrapper, with `scripts/publish_gpui_alone.sh` in place of `cargo publish -p native-theme-gpui`.
-  - New `scripts/publish_gpui_alone.sh [--check] [<commit>]` (one line in `scripts/README.md`):
+  - New `scripts/publish_gpui_alone.sh [--check] [<commit>]` (one line in `scripts/README.md`). Its checking form was
+    tried as a trial script on GPUI Kit 1.0.0, locally and on GitHub's runner (`gpui_alone_trial.sh` in the trial
+    folder of the move's record, with its logs); the builder takes it and adds the upload form.
     - Its worktree has a fixed place, `target/gpui-alone` under the top of the checkout it is run from (`git rev-parse
       --show-toplevel`, an absolute path): on disk, not in `/tmp`, which may be memory. It first removes what a killed
-      run left there (`git worktree remove --force`, `git worktree prune`), then `git worktree add --detach` of the
-      commit (HEAD by default).
-    - There it removes the `native-theme-egui` and `native-theme-egui-widgets` members and the `[patch.crates-io]`
-      table from the root `Cargo.toml` and runs `cargo update -p unicode-properties --precise 0.1.3`.
+      run left there (`git worktree remove --force`, the folder, `git worktree prune`), then `git worktree add
+      --detach` of the commit (HEAD by default).
+    - The build folder Cargo gives that worktree (`cargo metadata`'s `build_directory`, read in the worktree) is
+      removed before anything is built and again at the end. Before: a killed run leaves it (measured), and Cargo
+      would reuse its build of a workspace crate of the same version without looking at the source. Where that
+      folder is the build folder of the checkout the script is run from (one build folder shared by every
+      workspace), the script stops with a message and removes nothing.
+    - In the worktree it removes the `native-theme-egui` and `native-theme-egui-widgets` members and the
+      `[patch.crates-io]` table from the root `Cargo.toml`, stops if the manifest did not hold them, and runs
+      `cargo update -p unicode-properties --precise 0.1.3`.
     - With `--check`: removes the local-registry copies of the workspace crates at the version of the commit's
-      workspace (read in the worktree), as the release check's packaging step does, then `cargo package -p
+      workspace (read in the worktree), as the release check's packaging step does, where Cargo's registry source
+      folder exists (a fresh runner has none; the trial's first run on GitHub stopped there), then `cargo package -p
       native-theme -p native-theme-gpui --allow-dirty`, verifying. Without: `cargo publish -p native-theme-gpui
       --allow-dirty`. Cargo's output passes through unchanged and its exit status is the script's, so the workflow's
       wrapper still recognises "already exists".
-    - On every exit (`trap`) it removes the worktree and the build folder Cargo made for it (`cargo metadata`'s
-      `build_directory`, read in the worktree before removal; measured on 0.13.0: a worktree's verification makes a
-      build folder of its own, 4.1 GB, 119 s with the compile cache). It stops with a message if a step fails, and never
-      edits the checkout it is run from.
+    - On every exit (`trap`) it leaves the worktree, then removes it and its build folder. It stops with a message if
+      a step fails, and never edits the checkout it is run from.
 - `scripts/check_release.sh`: its source scans (the TODO scan warns about five comments in the copy) leave
   `tools/vendored` out; the `cargo outdated --exclude gpui` comment and the printed line "gpui-pre is not compared"
   name the official crate.
@@ -115,7 +123,7 @@ part; a builder may take them from it.
   `tools/showcase-support`, `CN/Cargo.toml`'s docs.rs comment, `scripts/check_msrv_floor.sh`, `scripts/README.md` and
   `CONTRIBUTING.md` (whose release paragraph also names the gpui connector's separate check): "gpui-pre" as the engine becomes "official GPUI", a version names 0.3.0, 1.0.0 or 0.1.23. The
   feature `gpui-pre` keeps its name wherever it is the feature.
-- `CN/src/widgets` `FocusBand`'s doc: the band shows after keyboard input, which on GPUI Fast 0.1.23 does not count a
+- `CN/src/lib.rs` `FocusBand`'s doc: the band shows after keyboard input, which on GPUI Fast 0.1.23 does not count a
   Ctrl or Cmd shortcut (`GF23`, the keyboard-mode change; `facts-engines.md` §2).
 - `SC/info/inputs.rs`'s statement "wavy and 1px": read against both engines' underline code at fractional scales; where
   GPUI Fast 0.1.23 differs, the statement names the engine.
@@ -163,16 +171,20 @@ part; a builder may take them from it.
 - SC's statement that the connector sets no variation axis (`SC/info/text.rs`) adds that GPUI Fast 0.1.23 draws a
   variable font at the asked weight on Linux and Windows and official GPUI does not.
 
-**Done when:** in both engine forms every test of `native-theme-gpui` passes but
+**Done when, U1a:** in both engine forms every test of `native-theme-gpui` passes but
 `showcase::every_colour_claim_is_read_at_the_line_it_cites` and `showcase::every_prose_citation_still_exists`, which U2
-ends; `cargo check --workspace --all-targets` (the one workspace build outside the KDE plan's gates, as U1 changes the
-workspace's lock); `cargo audit`; `scripts/check_features.sh`; the docs.rs emulation;
-U1a, from the checkout the builder works in (the gpui lane's worktree): a throwaway commit whose workspace version is
-set to one not on crates.io (`0.8.3`), made in a detached worktree and removed after, there `cargo package -p
-native-theme -p native-theme-gpui --exclude-lockfile`, and `scripts/publish_gpui_alone.sh --check <that commit>`, both
-passing, the log of each in the report; afterwards no folder under the build folder's root that was not there before
-(the builder removes the throwaway worktree's), and no worktree left in `git worktree list`; the script run once more
-after a `kill -9` in the middle, which it recovers from; `check_widget_coverage.py`, `check_connector_parity.py`; the clippy runs of the sweep.
+ends, and those U1b ends: SC's `the_fallback_stack_copy_is_gpuis` on both engines; on GPUI Fast the five flare tests
+and SC's `each_family_of_the_stack_is_named_where_it_is_drawn`. `cargo check --workspace --all-targets` (the one
+workspace build outside the KDE plan's gates, as U1a changes the workspace's lock); `cargo audit`;
+`scripts/check_features.sh`; the docs.rs emulation. The script, from the checkout the builder works in (the gpui
+lane's worktree): `scripts/publish_gpui_alone.sh --check
+<commit>` passes on a throwaway commit whose workspace version is one not on crates.io (`0.8.3`; an unreferenced
+commit, so nothing is left to remove), its log in the report; afterwards no folder under the build folder's root that
+was not there before and no worktree more in `git worktree list`; the script killed in the middle (with its child
+processes) and run once more, which passes and leaves nothing.
+
+**Done when, U1b:** in both engine forms every test of `native-theme-gpui` passes but the two citation gates, which
+U2 ends; `check_widget_coverage.py`, `check_connector_parity.py`; the clippy runs of the sweep; the docs.rs emulation.
 
 ## U2 — the line map (gpui lane)
 
@@ -253,9 +265,9 @@ named. A sample only the gpui showcase has gets no entry in `docs/showcase-eleme
   colour is held by the claim gate alone). On GPUI Fast 0.1.23 a focus moved by Ctrl+F shows no focus ring (M7); the test asserts the ring per
   engine.
 - **The alerts' heading** on Feedback ("all 4 variants with icons") stays true once G11 has fixed the three blank
-  icons under Breeze (rationale §1.6); U4 changes no icon. G17 turns the page's alerts into `widgets::Message`; the
-  alert with `on_close` stays component's `Alert`, in a sample of component's own beside them, so its close button
-  stays shown.
+  icons under Breeze (rationale §1.6); U4 changes no icon. The alert with `on_close` stays component's `Alert`
+  whatever G17 does with the page's other alerts, so that component's close button stays shown; the KDE
+  specification's G17 says so.
 - **Indent guides** (`GB100 input/base/element.rs:5073-5080`; the editor style takes `border` and `muted_foreground`
   from the theme, `GC100 input/input.rs:705-711`, both set by the connector): claims on the editor: the guides in
   `border` at 0.85, the guide of the block at the cursor in `muted_foreground` at 0.6. They are paths
@@ -269,7 +281,8 @@ named. A sample only the gpui showcase has gets no entry in `docs/showcase-eleme
   theme's `focus_ring` is on `FOCUS_RING_WIDTH` wide in `ring` at `FOCUS_RING_OPACITY` (0.5), where it is off 1 px in
   `ring`; Stepper: the outer ring). Tests: Accordion's band and Stepper's ring are quads, read on both engines; Rating's
   is a shadow, read on GPUI Fast alone; each: no ring after a click, the ring after Tab, in its colour. The docs of
-  `focus_band`, `ring_colour` and `FocusBand`, which list upstream's ring users, add these.
+  `focus_band` and `ring_colour` (`CN/src/colors.rs`) and of `FocusBand` (`CN/src/lib.rs`), where they list upstream's
+  ring users, add these.
 - **Done when:** the batch's tests on both engines; `check_widget_coverage.py`, `check_connector_parity.py`,
   `check_showcase_parity.py` over a fresh layout dump on the hidden display; the report lists the recorded parts of
   rationale M6 with their reasons for the backlog (D1 writes them).
@@ -297,7 +310,7 @@ entry with its removal condition.
 | M2 the lock's patch | U1; its removal in the close-out if upstream has released |
 | M3 names | U1 |
 | M4 minimum Rust | U1 (comments) |
-| M4b packaging | U1 |
+| M4b packaging | U1a |
 | M5 `WholeWord` | U0, U1; U4 shows the toggle |
 | M6 parts | U3 (stated), U4 (shown), D1 (recorded) |
 | M7 GPUI Fast | U1 (the gradient changes nothing) |

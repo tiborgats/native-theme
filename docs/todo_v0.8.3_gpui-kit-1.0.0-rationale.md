@@ -2,7 +2,7 @@
 
 Status: written 2026-12-15 against `v0.8.3-rc1` at `1d7b588cc` (product code = released 0.8.2, on GPUI Kit 0.13.0),
 from five readings of the upstream diffs and a trial build on GPUI Kit 1.0.0 made that night (§1.5). Checked by
-two first-pass reviews and a confirming check, 2026-12-15, and read again against the sources the same day; not yet approved. The specification (`todo_v0.8.3_gpui-kit-1.0.0-spec.md`) and the plan
+two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day, and its packaging path (M4b) then measured on GPUI Kit 1.0.0; not yet approved. The specification (`todo_v0.8.3_gpui-kit-1.0.0-spec.md`) and the plan
 (`todo_v0.8.3_gpui-kit-1.0.0-plan.md`) are written from this document, so a builder does not read it.
 
 Names. `GC`, `GB`, `GK`, `GA` are the `src/` folders of `gpui-component`, `gpui-base`, `gpui-kit` and `gpui-kit-assets` in
@@ -241,8 +241,8 @@ reaches users only with new releases of `gpui_platform_web`, `gpui_platform` and
 **Decided: a.** The copy lives in `tools/vendored/gpui_platform_web/` as crates.io ships it, with upstream's licence
 file, a comment on the changed line (Apache-2.0 §4(b): a modified file says so), a README that names the crate's source,
 the change, and when the copy goes, and is excluded from the workspace. Only the wasm target builds it, which no CI job
-builds. Its cost beyond the copy is M4b's: a script, the gpui crate's place as the last upload, and a check that
-tries it before every release; all of it goes with the copy, and none of the other options avoids a cost of that size
+builds. Its cost beyond the copy is M4b's: one script that packages and uploads the gpui connector apart from the
+workspace, tried before every release; it goes with the copy, and none of the other options avoids a cost of that size
 without leaving the release to upstream's timing. When a gpui-kit
 release depends on a `gpui_platform_web` with the relaxed pin, the floor moves to it and the copy goes; the close-out
 checks crates.io for it. If it is not out by the release, 0.8.3 ships with the copy, and the connector's README and the
@@ -273,35 +273,46 @@ at 0.13.0, now in `gpui-macros 0.3.0` too. Only the comments that name the crate
 both fail for `native-theme-gpui` (measured: "failed to prepare local package for uploading", `unicode-properties`
 0.1.5 locked against `=0.1.3`). The places: the release check's packaging step and its printed manual fallback, and
 `.github/workflows/publish.yml`'s `package` job (one `cargo package` of all six crates) and its "Publish
-native-theme-gpui" step; `scripts/publish_release.sh` packages nothing.
+native-theme-gpui" step; `scripts/publish_release.sh` packages nothing. The other five crates are not touched by it:
+they package and verify with the patched lock (measured 2026-12-15, one `cargo package` of the five on the trial).
 
-- **Packaging (the check):** `cargo package --exclude-lockfile` verifies the package against a fresh resolve, which is
-  what a user of the crate gets; a library's lock is not used by its users, so nothing is lost (measured: passes). The
-  gpui connector is packaged with `native-theme` beside it (`-p native-theme -p native-theme-gpui`, as
-  `check_release.sh` does so that a version not yet on crates.io can be verified) and the flag; the other crates as
-  now.
-- **Publishing:** `cargo publish` has no `--exclude-lockfile` (Cargo's documentation of the command, read 2026-12-15).
-  Weighed: wait for upstream's release (not in our hands); publish from the vendored workspace (the lock step still
-  fails); publish with the two egui crates taken out of the workspace. Measured 2026-12-15 on the trial's commit: with
-  the two egui members and the `[patch]` removed and `unicode-properties` set to 0.1.3 (`cargo update --precise`), the
-  gpui connector's package forms (packaged without verifying it). **Decided:** one script,
-  `scripts/publish_gpui_alone.sh`, makes a temporary `git worktree` of a commit (HEAD unless it is given one), does that
-  edit there, runs `cargo package -p native-theme -p native-theme-gpui --allow-dirty` (`--check`, verifying, so the
-  edited lock is compiled) or `cargo publish -p native-theme-gpui --allow-dirty` (by then `native-theme` of the same
-  version is on crates.io), and removes the worktree and its build folder on every exit. Weighed against the script
-  editing the checkout it is given: that edit would make the caller's checkout unusable for what follows (in
-  `publish.yml` the gpui step would have to move to the end), would refuse or damage a checkout with work in it, and
-  leaves the worktree to every caller; a worktree of its own needs none of that. Its cost, measured 2026-12-15 on
-  0.13.0: a worktree is a workspace at another path, so its verification makes a build folder of its own (4.1 GB,
-  119 s with the compile cache, removed after); the target directory of the main checkout does not change that, as
-  Cargo chose the build folder by the worktree's path. Reusing the main build folder would need the build folder
-  overridden, which the maintainer's rules forbid; two minutes per release check is the smaller cost. The script's
-  `--check` runs in the release check's full form and in `publish.yml`'s `package` job, which the upload job needs, so
-  the path is tried locally before every release and on CI's own checkout before any crate is uploaded; the gpui
-  step stays where it is. Both packagings of the gpui connector are kept: `--exclude-lockfile` compiles what a user
-  gets (a fresh resolve), the script's check what the upload compiles (the edited lock).
+The ways to package and upload the gpui connector:
 
-All three go with the copy.
+| way | for | against |
+|---|---|---|
+| a. `cargo package --exclude-lockfile` | in the checkout, on the working tree (measured: passes) | a check only: `cargo publish` has no such flag (Cargo's documentation of the command, read 2026-12-15), so the upload needs another way, and this one would then check a lock that is not the uploaded one |
+| b. upload from the unpacked package | no workspace around it, so no lock of ours | Cargo refuses to package an unpacked package (measured: "invalid inclusion of reserved file name Cargo.toml.orig"); with the reserved files deleted, the upload would lose the crate's original manifest and its commit record |
+| c. wait for upstream's release | nothing of ours | not in our hands (M2) |
+| **d. the workspace without the two egui crates and without the `[patch]`, `unicode-properties` set to 0.1.3 (`cargo update --precise`)** | the real source tree; one edit serves the check and the upload, so what is checked is what is uploaded | the edit needs a copy of the tree |
+
+**Decided: d, by one script,** `scripts/publish_gpui_alone.sh`. It makes a temporary `git worktree` of a commit (HEAD
+unless it is given one), does that edit there, runs `cargo package -p native-theme -p native-theme-gpui --allow-dirty`
+(`--check`, verifying, so the edited lock is compiled) or `cargo publish -p native-theme-gpui --allow-dirty` (by then
+`native-theme` of the same version is on crates.io), and removes the worktree and its build folder on every exit.
+
+- **A worktree of its own, not an edit of the checkout it is given.** That edit would make the caller's checkout
+  unusable for what follows (in `publish.yml` the gpui step would have to move to the end), would refuse or damage a
+  checkout with work in it, and leaves the copy to every caller; a worktree of its own needs none of that.
+- **Its cost:** a worktree is a workspace at another path, so Cargo gives it a build folder of its own, which the
+  script removes (measured on 0.13.0: 4.1 GB, 119 s with the compile cache; the main checkout's target directory does
+  not change that). Reusing the main build folder would need the build folder overridden, which the maintainer's
+  rules forbid; a minute or two per release check is the smaller cost.
+- **Where it runs:** its `--check` in the release check's full form, in the place of the gpui connector's packaging
+  line, and in `publish.yml`'s `package` job, which the upload job needs. So the path is tried locally before every
+  release and on CI's own checkout before any crate is uploaded; the gpui step of the upload stays where it is.
+- **`--exclude-lockfile` is not kept beside it.** The script's check verifies the very package that is uploaded; a
+  fresh resolve of every dependency is the nightly dependency canary's work, for this crate as for the other five.
+  What that costs: in a working tree with uncommitted changes the gpui connector's package is checked at HEAD, and
+  the step says so; a release is made from a clean tree.
+- **Measured 2026-12-15 on GPUI Kit 1.0.0** (the trial's commit with the workspace version set to 0.8.3, which
+  crates.io does not have; `gpui_alone_trial.sh`, the script's checking form, with its logs in the record's trial
+  folder): the check passes, the gpui connector verified against the `native-theme` packaged beside it, in 85 s the
+  first time and 37 to 39 s after. A run killed in the middle with its child processes leaves its worktree and its
+  build folder; the next run removes both and passes; afterwards there is no worktree and no build folder more than
+  before. On GitHub's runner (a throwaway branch with that one job, removed after): the first run stopped where the
+  script cleans Cargo's registry source folder, which a fresh runner does not have; with that guarded, the check passes there too, with Cargo's build folder inside the worktree (run 49446128081, cargo 1.100.1: 2 min 56 s for the script, 2 min 50 s of it the gpui connector's verification; no worktree and no changed file left).
+
+The script and its calls go with the copy.
 
 ### M5 — The icon `WholeWord`
 
@@ -440,10 +451,9 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
 
 - Pictures of 1.0.0 beyond the three pages on the hidden display under kde-breeze; on macOS and Windows CI built GPUI
   Fast (§1.5) but drew nothing.
-- `scripts/publish_gpui_alone.sh`'s verifying form on 1.0.0: the trial packaged the gpui connector that way without
-  verifying it (`--no-verify`); the worktree's own build folder and its cost were measured on 0.13.0, and a detached
-  worktree on a shallow clone works (measured); U1a's done-criterion runs the script, and the publishing workflow's
-  package job runs it on CI's checkout before any crate is uploaded (M4b).
+- `scripts/publish_gpui_alone.sh`'s upload form. What `cargo publish` does before it uploads is `cargo package`'s
+  work, which the script's checking form was measured doing (M4b); the upload itself is tried only by the release,
+  and the workflow's step can be run again if it fails.
 - Whether a seam opens at the selected tab's flare on GPUI Fast (M7); U1's test decides.
 - Whether base passes the wheel on at once where an area has nothing to scroll (G6); G6's test decides.
 - The highlighter's injection-layer code (about 2,300 diff lines) and upstream's test bodies were skimmed only; GPUI
