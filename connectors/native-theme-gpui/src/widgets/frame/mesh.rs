@@ -715,11 +715,7 @@ fn nine_slice(
         row(gx0, cl, 0),
         row(x_after, gx1, fr),
     ];
-    let spent = strips
-        .iter()
-        .map(|strip| strip.len() as f64 * size_of::<Run>() as f64)
-        .sum::<f64>();
-    if spent > budget {
+    if !strips_fit(&strips, budget) {
         return None;
     }
     let [top, bottom, left, right] = strips;
@@ -731,6 +727,16 @@ fn nine_slice(
         left,
         right,
     }))
+}
+
+/// Whether the strips' runs, `strips`, fit in the `budget` bytes the
+/// corners left ([`Field::merged`]).
+fn strips_fit(strips: &[Vec<Run>], budget: f64) -> bool {
+    let spent = strips
+        .iter()
+        .map(|strip| strip.len() as f64 * size_of::<Run>() as f64)
+        .sum::<f64>();
+    spent <= budget
 }
 
 /// The least box whose edges lie `phases` past their floors and whose
