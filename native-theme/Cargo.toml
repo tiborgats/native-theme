@@ -75,6 +75,9 @@ system-icons = [
     "dep:windows",
     "material-icons",
 ]
+# Private, for the connectors' tests: `reader_cases`, the readers' test
+# cases and the KDE reader's fixtures as themes. Not part of the API.
+__reader-cases = ["serde", "kde", "portal"]
 
 [dependencies]
 fontdb = { version = "0.23", optional = true, default-features = false, features = ["fs", "fontconfig", "memmap"] }

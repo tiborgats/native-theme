@@ -311,6 +311,9 @@ pub use query::{
     GroupPosition, InputQuery, InputVariant, ListKind, ListQuery, ListVariant, MotionPreference,
     Orientation, Scheme, StyleQuery, Surface, TabQuery, TabVariant, ThemeContext, WidgetState,
 };
+#[cfg(feature = "__reader-cases")]
+#[doc(hidden)]
+pub use reader::cases::reader_cases;
 pub use reader::{
     DiagnosticEntry, KdeColorEffect, KdeColorEffects, KdeContrastEffect, KdeIntensityEffect,
     KdeStateEffects, OsColors, OsFont, OsSelectionColors, OsSurfaceOverrides, SystemOverrides,
