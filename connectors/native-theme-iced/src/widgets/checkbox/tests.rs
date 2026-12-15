@@ -153,8 +153,9 @@ fn near(pixel: Option<[u8; 3]>, color: Color) -> bool {
 
 /// The 18 states of a check box (off, on and mixed, each at rest, hovered,
 /// pressed, disabled, focused by the pointer and focused by a key) on
-/// kde-breeze: the box filled as `checkbox.indicator` states it for the
-/// state, and the mark in `checkbox.checkmark`'s colour where the box is on
+/// kde-breeze: the box filled and outlined as `checkbox.indicator` states
+/// it for the state (Breeze changes the line under the pointer, not the
+/// fill), and the mark in `checkbox.checkmark`'s colour where the box is on
 /// (the check's corner) or mixed (the first square), none where it is off.
 #[test]
 fn checkbox_states() -> TestResult {
@@ -168,6 +169,7 @@ fn checkbox_states() -> TestResult {
             Checked::On => WidgetState::CHECKED,
             Checked::Mixed => WidgetState::INDETERMINATE,
         };
+        let mut looks = Vec::new();
         for shown in Shown::ALL {
             let enabled = shown != Shown::Disabled;
             let mut window = Window::new(checkbox(&r, checked, enabled)?, SIZE)?;
@@ -183,6 +185,19 @@ fn checkbox_states() -> TestResult {
                 "{checked:?} {shown:?}: the box's fill {:?}",
                 at(2.0, 13.0)
             );
+            // The box's line, which Breeze changes under the pointer where
+            // it keeps the fill: its left column, midway (the box lies on
+            // whole columns, not rows), over the fill.
+            assert_eq!(b.x.fract(), 0.0, "{b:?}");
+            let line = crate::stroke_color_of(&r.checkbox.indicator(q))
+                .ok_or("kde-breeze outlines the box")?;
+            let shown_line = composite_over(line, composite_over(fill, Color::WHITE));
+            looks.push((fill, shown_line));
+            assert!(
+                near(at(0.0, 8.0), shown_line),
+                "{checked:?} {shown:?}: the box's line {:?}, not {shown_line:?}",
+                at(0.0, 8.0)
+            );
             let mark = to_color(r.checkbox.checkmark(q).color);
             let corner = at(6.0, 10.0);
             let square = at(3.0, 7.0);
@@ -197,6 +212,13 @@ fn checkbox_states() -> TestResult {
                 }
             }
         }
+        // So a box drawn at rest in every state fails: some state's fill
+        // or line is not the rest's.
+        let rest = looks.first().copied().ok_or("no states")?;
+        assert!(
+            looks.iter().any(|look| *look != rest),
+            "{checked:?}: every state looks as at rest"
+        );
     }
     Ok(())
 }
