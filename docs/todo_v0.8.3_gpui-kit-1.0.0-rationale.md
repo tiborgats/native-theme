@@ -2,7 +2,7 @@
 
 Status: written 2026-12-15 against `v0.8.3-rc1` at `1d7b588cc` (product code = released 0.8.2, on GPUI Kit 0.13.0),
 from five readings of the upstream diffs and a trial build on GPUI Kit 1.0.0 made that night (§1.5). Checked by
-two first-pass reviews and a confirming check, 2026-12-15; not yet approved. The specification (`todo_v0.8.3_gpui-kit-1.0.0-spec.md`) and the plan
+two first-pass reviews and a confirming check, 2026-12-15, and read again against the sources the same day; not yet approved. The specification (`todo_v0.8.3_gpui-kit-1.0.0-spec.md`) and the plan
 (`todo_v0.8.3_gpui-kit-1.0.0-plan.md`) are written from this document, so a builder does not read it.
 
 Names. `GC`, `GB`, `GK`, `GA` are the `src/` folders of `gpui-component`, `gpui-base`, `gpui-kit` and `gpui-kit-assets` in
@@ -70,7 +70,7 @@ Five findings decide more than any drawn part:
 |---|---|---|---|---|---|
 | D2 | `Field::error` | new: the description's place takes an icon (`CircleX`, extra small) and the message in `danger`, extra small text | `danger` | yes | no: the form has no error |
 | D3 | editor search, whole-word toggle | new: a text-variant button (`.text()`, extra small, compact) with `IconName::WholeWord`, selected while on | `foreground`: 0.9 at rest, full when hovered, 0.7 pressed and while on; no fill in any state (`ButtonVariant::Text`'s arms) | yes; the icon falls to upstream's own (M5) | the editor, but its search panel opens only from the keyboard |
-| D4 | editor indent guides | guides through blank and wrapped lines in `editor_style.border` at 0.85; new: the guide of the block at the cursor in `editor_style.muted_foreground` at 0.6 | the editor style | not verified which theme fields fill it | yes (Typography's code), the active guide only with the cursor in a block |
+| D4 | editor indent guides | guides through blank and wrapped lines in `editor_style.border` at 0.85; new: the guide of the block at the cursor in `editor_style.muted_foreground` at 0.6 | the editor style, filled from `border` and `muted_foreground` (`GC100 input/input.rs:705-711`) | yes | yes (Typography's code), the active guide only with the cursor in a block |
 | D5 | `Alert` close | a ghost, extra small `Button` named "Close" instead of a plain box | the ghost variant's: `transparent`, `accent` (hovered; 0.5 in dark mode), `button_active` (pressed), `secondary_foreground`, `accent_foreground` | yes | no: no alert has `on_close` |
 | D6 to D8 | `Rating`, `Accordion` header, `Stepper` trigger | new keyboard focus rings: Rating's in `ring` with 2 px spread; Accordion's a band inside the header (`focus_ring` 3 px at 0.5, else 1 px `ring`); Stepper's the usual outer ring | `ring`, `focus_ring`, `radius` | yes | the widgets yes, the rings only on keyboard focus |
 | D9 | `Checkbox`, `Radio` | indicator top margin at Medium and Large size | literals | - | the fallback path only (no native theme) |
@@ -284,12 +284,20 @@ native-theme-gpui" step; `scripts/publish_release.sh` packages nothing.
   Weighed: wait for upstream's release (not in our hands); publish from the vendored workspace (the lock step still
   fails); publish with the two egui crates taken out of the workspace. Measured 2026-12-15 on the trial's commit: with
   the two egui members and the `[patch]` removed and `unicode-properties` set to 0.1.3 (`cargo update --precise`), the
-  gpui connector's package forms. **Decided:** one script, `scripts/publish_gpui_alone.sh`, does that edit on a
-  throwaway checkout and then runs `cargo package -p native-theme -p native-theme-gpui --allow-dirty` (`--check`,
-  verifying, so the edited lock is compiled before the tag) or `cargo publish -p native-theme-gpui --allow-dirty` (by
-  then `native-theme` of the same version is on crates.io). `publish.yml`'s gpui step calls it and moves to be the last
-  publish step, after the egui crates, since it edits the runner's checkout. The release check runs its `--check` on a
-  temporary `git worktree` of HEAD, so the path is tried before every release, not first at the tag.
+  gpui connector's package forms (packaged without verifying it). **Decided:** one script,
+  `scripts/publish_gpui_alone.sh`, makes a temporary `git worktree` of a commit (HEAD unless it is given one), does that
+  edit there, runs `cargo package -p native-theme -p native-theme-gpui --allow-dirty` (`--check`, verifying, so the
+  edited lock is compiled) or `cargo publish -p native-theme-gpui --allow-dirty` (by then `native-theme` of the same
+  version is on crates.io), and removes the worktree on every exit. Weighed against the script editing the checkout it
+  is given: that edit would make the caller's checkout unusable for what follows (in `publish.yml` the gpui step would
+  have to move to the end), would refuse or damage a checkout with work in it, and leaves the worktree to every caller;
+  a worktree of its own needs none of that. A worktree at a new path would be a new build folder for the verification
+  (the build folder is chosen by the workspace's path), so the script verifies with the target directory of the checkout
+  it is run from, `target/package-verify`, where the release check's packaging step verifies the same packages
+  already. The script's
+  `--check` runs in the release check's full form and in `publish.yml`'s `package` job, which the upload job needs, so
+  the path is tried locally before every release and on CI's own checkout before any crate is uploaded; the gpui
+  step stays where it is.
 
 All three go with the copy.
 
@@ -326,14 +334,14 @@ and the core lane's builders should not each wait for it.
 
 ### M6 — 1.0.0's new and changed parts: themed, shown, stated or recorded
 
-Each part of §1.2 gets one of four treatments. *Themed* means the connector sets what it reads; all are already, but
-the editor's guides are verified by a test (D4). *Shown* means a sample in the showcase, its Widget Info and a test.
+Each part of §1.2 gets one of four treatments. *Themed* means the connector sets what it reads; all are already, and
+the editor's guides are also held by a test (D4). *Shown* means a sample in the showcase, its Widget Info and a test.
 
 | part | treatment | why |
 |---|---|---|
 | D2 `Field::error` | **shown**: the Layout page's form gets a field with an error, Widget Info for the icon, the text and their colour | a new state of a shown widget |
 | D3 whole-word toggle | **shown**: the editor's Widget Info says Ctrl+F opens its search, with the toggle's look; a test opens the panel and finds the toggle's icon drawn from the installed set in the theme's `foreground`, at 0.7 while on | a new part of a shown widget; the panel opens from the keyboard only, as upstream draws it |
-| D4 indent guides | **shown and verified**: Widget Info for the guide and the active guide; a test reads their colours against the theme | a new part on a shown page; which theme fields fill the editor style is not yet verified |
+| D4 indent guides | **shown and verified**: Widget Info for the guide and the active guide; a test reads their colours against the theme | a new part on a shown page |
 | D5 `Alert` close | **shown**: one alert on Feedback gets `on_close`; Widget Info for the close button | a new part of a shown widget |
 | D6 to D8 focus rings | **shown**: Widget Info for the ring of Rating, Accordion and Stepper; a test per widget: no ring after a click, the ring after Tab, in `ring` | new states of shown widgets |
 | D13, D14, D15, D16, D17, chart guide, D10, settings, Select | **stated**: Widget Info and statements corrected; CN's and SC's tab constants become rems at the theme's font size | changed looks of shown parts |
@@ -354,7 +362,9 @@ entry in `docs/showcase-elements.toml` or `docs/showcase-exceptions.toml`.
   that engine's own lines.
 - **Variable fonts:** SC's statement that the connector sets no variation axis stays true; what the engine draws for a
   variable font differs per engine, and the statement says so.
-- **Gradients:** the title bar's gradient midpoint differs on GPUI Fast; a test or claim that reads it names the engine.
+- **Gradients:** the title bar's gradient midpoint differs on GPUI Fast. Nothing of ours reads it: the claims call the
+  fill a gradient between two colours, which holds on both engines, and the tests compare the `Background` value CN
+  builds, which the engine does not change (the trial: no failure). Nothing changes.
 - **Rounded corners:** GPUI Fast clamps a quad's radii to half its size snapped to device pixels. The flare tests find
   the flare by its place, not its radius, and assert on both engines what they assert now: that no seam opens between
   fill and outline at 1.25, and the feet's shape. If a seam opens on GPUI Fast, the flare is laid out in whole device
@@ -408,15 +418,16 @@ change of design.
 
 ### M10 — Where the move goes in 0.8.3
 
-The move's units are the gpui lane's first work; but for U0 they need nothing of the core and start at step 1, before
-T0 and T1, which wait for N1's first commit anyway. U0 (M5's files) is one commit on `v0.8.3-rc1` before the lanes. The new samples (M6) come after G1 in
+U1 and U2 are the gpui lane's first work: they need nothing of the core but U0, so they start at step 1, before T0
+and T1, which wait for N1's first commit anyway. U0 (M5's files) is one commit on `v0.8.3-rc1` before the lanes. The new samples (M6) come after G1 in
 the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step 1 holds the move.
 
 ## 3. Cost and risk
 
-- **Size:** one small commit and four batches of the gpui lane (the plan): the port was one line, the rest is names,
-  citations, statements, four samples and their tests. About two batches longer on the gpui lane than before; not
-  measured.
+- **Size:** one small commit and five batches of the gpui lane (the plan): the port was one line, the rest is names,
+  citations, statements, four samples and their tests. Three batches (U1a, U1b, U2) fall in step 1, where the lane
+  otherwise waits for N1's first commit; two (U3, U4) make its step 2 13 batches long, as long as iced's. The time per
+  batch is not measured.
 - **Risk: upstream releases 1.0.1 or 1.1 during 0.8.3.** A patch release is taken at the dependency refresh before gate
   5 (the KDE plan's), with the fix of M2 if it brings it. A minor release waits for 0.8.4 unless it fixes an error of
   ours.
@@ -425,8 +436,11 @@ the lane, since G1 is what most of the lane waits for. Gate 1 at the end of step
 
 ## 4. Not checked
 
-- Pictures of 1.0.0 beyond the three pages on the hidden display under kde-breeze; macOS and Windows, until the trial's
-  CI run.
+- Pictures of 1.0.0 beyond the three pages on the hidden display under kde-breeze; on macOS and Windows CI built GPUI
+  Fast (§1.5) but drew nothing.
+- `scripts/publish_gpui_alone.sh`'s verifying form: the trial packaged the gpui connector that way without verifying
+  it (`--no-verify`); U1a's done-criterion runs it, and the publishing workflow's package job runs it on CI's checkout
+  before any crate is uploaded (M4b).
 - Whether a seam opens at the selected tab's flare on GPUI Fast (M7); U1's test decides.
 - Whether base passes the wheel on at once where an area has nothing to scroll (G6); G6's test decides.
 - The highlighter's injection-layer code (about 2,300 diff lines) and upstream's test bodies were skimmed only; GPUI

@@ -1,6 +1,6 @@
 # v0.8.3 (GPUI Kit 1.0.0): implementation plan
 
-Status: written 2026-12-15, checked (two first-pass reviews and a confirming check), not yet approved. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
+Status: written 2026-12-15, checked (two first-pass reviews and a confirming check, then read again against the sources), not yet approved. It builds [the specification](todo_v0.8.3_gpui-kit-1.0.0-spec.md) (U0
 to U4); why: [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md). It is part of 0.8.3 and runs inside
 [the KDE plan](todo_v0.8.3_kde-plan.md), whose places, limits, batch rules, gates and close-out hold unchanged; this
 plan says only what the move adds to them.
@@ -21,7 +21,8 @@ plan says only what the move adds to them.
 ## 1. Before approval: the scene comparison (done 2026-12-15)
 
 Done: three differences, each explained by a fact (rationale §1.6), now in U3; and one old error seen in the captures,
-the alerts' icons under Breeze, now in U4. What was planned:
+the alerts' icons under Breeze, now in the KDE lane's G11 (U4 states that the page's heading holds once G11 is in).
+What was planned:
 
 On the trial branch, with 0.8.2's probe of every page's painted scene
 (`scratch-keep/todo_v0.8.2_gpui-kit-0.13.0-plan/scene-compare/probe.rs`), the same source on `v0.8.3-rc1` (0.13.0) and on
@@ -40,8 +41,9 @@ change the design before any unit is built.
 | unit | where | when | size | agent, review |
 |---|---|---|---|---|
 | U0 | `v0.8.3-rc1`, before the lane branches are made | the first commit after approval | S | the session; the data files are checked by their tests, a change to `icon_sources.rs` is reviewed by the session |
-| U1 | gpui lane | step 1, first | M | `implement`; `review` (the manifest, the patch, the scripts, the canary) |
-| U2 | gpui lane | step 1, after U1 | M | `implement`; the session reads the report's list of changed citations |
+| U1a | gpui lane | step 1, first | M | `implement`; `review` (the manifest, the patch, the scripts, the workflow) |
+| U1b | gpui lane | step 1, after U1a | M | `implement`; the session (the canary, the tables, the tests) |
+| U2 | gpui lane | step 1, after U1b | M | `implement`; the session reads the report's list of changed citations |
 | U3 | gpui lane | step 2, after G1 | M | `implement`; the session |
 | U4 | gpui lane | step 2, after U3 | M | `implement`; `review` |
 
@@ -51,7 +53,7 @@ U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G1
 
 - **Gate 1** (end of step 1) holds U0 to U2, so the first gate of the whole workspace is already on 1.0.0. Its
   `--commit` run skips packaging, so the session runs the gpui connector's two packaging commands (U1a's) by hand at
-  gate 1, on a worktree whose version is not on crates.io.
+  gate 1, on a throwaway commit whose version is not on crates.io, as U1a's done-criterion does.
 - **CI:** the trial branch ran CI once before approval (§1): the 10 known name failures on Linux, the GPUI Fast showcase built on Windows and macOS (rationale §1.5). CI builds the default engine
   on Linux alone, as at 0.13.0; macOS and Windows build GPUI Fast.
 - **The trial branch** stays until U1a is merged (U1a may take its commits), then goes: the local branches
@@ -63,8 +65,9 @@ U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G1
 - **Upstream's fix:** before the dependency refresh of gate 5 and again before close-out step 5 (before the
   compatibility and asset runs, whose stamps a floor move would stale), the session checks
   crates.io for a gpui-kit release whose `gpui_platform_web` has the relaxed pin. If there is one: the floor moves to
-  it, the copy, the `[patch]`, the `exclude`, the `--exclude-lockfile` flags, `scripts/publish_gpui_alone.sh` (and
-  `publish.yml`'s gpui step back to `cargo publish -p native-theme-gpui` in its old place) and the README's limitation
+  it, the copy, the `[patch]`, the `exclude`, the `--exclude-lockfile` flags, `scripts/publish_gpui_alone.sh` (and its
+  calls: `publish.yml`'s gpui step back to `cargo publish -p native-theme-gpui`, the `package` job's and the release
+  check's `--check`) and the README's limitation
   go, in one commit, tested as U1. If not: the CHANGELOG states the limitation, and the backlog keeps the `[toolkit]` entry.
 - **CHANGELOG:** GPUI Kit 1.0.0 and official GPUI 0.3.0 by default, GPUI Fast 0.1.23; `WholeWord`; the new samples;
   the limitation if it still holds.
@@ -74,16 +77,15 @@ U4 · G5 G6 · G11 G10 · G2 G3 · G4 G7 · G13 G14 · G8 · G16 G9 · G12 · G1
 
 ## 4. Size and time
 
-Four batches in the gpui lane and one small commit before it. 0.8.2's GPUI Kit 0.13.0 move needed a trial, a line map
-and seven units over one day; this move's trial is done and its port was one line. U1 and U2 fit in step 1, where the
-gpui lane would otherwise wait for N1's first commit, if N1's first commit takes as long; U3 and U4 make the gpui lane
-13 batches long in step 2, as long as iced's was already. So the longest lane does not grow; what may grow is step 1,
-by as much as U1 and U2 take beyond N1's first commit, some two hours at most. Not measured.
+Five batches in the gpui lane and one small commit before it. 0.8.2's GPUI Kit 0.13.0 move needed a trial, a line map
+and seven units over one day; this move's trial is done and its port was one line. U1a, U1b and U2 fall in step 1,
+where the gpui lane would otherwise wait for N1's first commit; U3 and U4 make the gpui lane 13 batches long in step 2,
+as long as iced's was already. So the longest lane does not grow; what may grow is step 1, by as much as the three take
+beyond N1's first commit: at the KDE plan's 45 to 60 minutes a batch, at most 2¼ to 3 hours, less the time N1's first
+commit takes. The time per batch is not measured.
 
 ## 5. Risks
 
 - **A seam opens at the flare on GPUI Fast:** U1's rule applies (the flare in whole device pixels); one more step in
   U1, not a new unit.
-- **The editor style reads a field the connector does not set** (U4): the batch stops, and one `design` agent decides,
-  as the KDE plan's stop rule says.
 - **Upstream releases 1.0.1 or 1.1 during 0.8.3:** rationale §3.

@@ -1,6 +1,6 @@
 # v0.8.3 (GPUI Kit 1.0.0): specification
 
-Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md) (decisions M1 to M10), checked (two first-pass reviews and a confirming check, 2026-12-15), not yet approved. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
+Status: written 2026-12-15 from [the rationale](todo_v0.8.3_gpui-kit-1.0.0-rationale.md) (decisions M1 to M10), checked (two first-pass reviews and a confirming check, 2026-12-15, read again against the sources the same day), not yet approved. The plan is [todo_v0.8.3_gpui-kit-1.0.0-plan.md](todo_v0.8.3_gpui-kit-1.0.0-plan.md). A
 builder reads its unit here and the code, not the rationale. Names as in the rationale: `CN` =
 `connectors/native-theme-gpui`, `SC` = its `examples/showcase-gpui`; upstream as `GC100` (gpui-component 1.0.0), `GB100`,
 `GK100`, `GA100`, `G30` (gpui 0.3.0), `GF23` (gpui-fast 0.1.23), with the file and line at that version. The trial
@@ -40,8 +40,8 @@ part; a builder may take them from it.
 
 ## U1 — the move (gpui lane), two batches
 
-- **U1a, the engine and its release path:** "Manifests and lock" and "Names the move makes false" below, but for its
-  last four items (the panic-lint sweep, the prose, `FocusBand`'s doc, the wavy underline). Reviewed by a `review`
+- **U1a, the engine and its release path:** "Manifests and lock" and "Names the move makes false" below, but for four
+  of its items (the panic-lint sweep, the prose, `FocusBand`'s doc, the wavy underline). Reviewed by a `review`
   agent: the manifest, the patch, the scripts and the workflow.
 - **U1b, the rest:** those four items, "The icon canary and `WholeWord`", "The GPUI Fast changes that tests meet".
 
@@ -78,17 +78,20 @@ part; a builder may take them from it.
 - **Packaging and publishing** (M4b), each with a comment that says why and that it goes with the copy:
   - `scripts/check_release.sh`'s packaging step packages `-p native-theme -p native-theme-gpui --exclude-lockfile`
     (`native-theme` beside it, so a version not yet on crates.io is verified, as the step's comment says), the other
-    crates as now; then, in the full check, it runs `scripts/publish_gpui_alone.sh --check` on a temporary
-    `git worktree` of HEAD (in the scratch folder the script already uses, removed after). Its printed manual fallback
-    names the script for the gpui connector. `--quick` skips packaging, as it does now.
-  - `.github/workflows/publish.yml`: the `package` job splits the same way; the "Publish native-theme-gpui" step runs
-    `scripts/publish_gpui_alone.sh` and moves after the egui crates' steps, as the last publish step.
-  - New `scripts/publish_gpui_alone.sh` (one line in `scripts/README.md`): in the checkout it is given, removes the
+    crates as now; then, in the full check, it runs `scripts/publish_gpui_alone.sh --check` (of HEAD). Its printed
+    manual fallback names the script for the gpui connector. `--quick` skips packaging, as it does now.
+  - `.github/workflows/publish.yml`: the `package` job splits the same way and then runs
+    `scripts/publish_gpui_alone.sh --check`; the "Publish native-theme-gpui" step runs `scripts/publish_gpui_alone.sh`
+    in its present place.
+  - New `scripts/publish_gpui_alone.sh [--check] [<commit>]` (one line in `scripts/README.md`): makes a temporary
+    `git worktree add --detach` of the commit (HEAD by default) in a `mktemp -d` folder; there it removes the
     `native-theme-egui` and `native-theme-egui-widgets` members and the `[patch.crates-io]` table from the root
-    `Cargo.toml`, runs `cargo update -p unicode-properties --precise 0.1.3`, then `cargo package -p native-theme
-    -p native-theme-gpui --allow-dirty` (verifying) with `--check`, or `cargo publish -p native-theme-gpui
-    --allow-dirty` without; it stops
-    with a message if any step fails, and refuses to run on a checkout with uncommitted changes of its own.
+    `Cargo.toml` and runs `cargo update -p unicode-properties --precise 0.1.3`; then, with `--check`, `cargo package -p
+    native-theme -p native-theme-gpui --allow-dirty` (verifying), else `cargo publish -p native-theme-gpui
+    --allow-dirty`, both with `--target-dir` set to the invoking checkout's `target/package-verify`, so that the
+    verification makes no new build folder; before the check it removes this version's local-registry copies of the
+    workspace crates as the release check's packaging step does, for the same reason. It removes the worktree on every
+    exit (`trap`), stops with a message if any step fails, and never edits the checkout it is run from.
 - `scripts/check_release.sh`: its source scans (the TODO scan warns about five comments in the copy) leave
   `tools/vendored` out; the `cargo outdated --exclude gpui` comment and the printed line "gpui-pre is not compared"
   name the official crate.
@@ -156,9 +159,11 @@ part; a builder may take them from it.
 `showcase::every_colour_claim_is_read_at_the_line_it_cites` and `showcase::every_prose_citation_still_exists`, which U2
 ends; `cargo check --workspace --all-targets` (the one workspace build outside the KDE plan's gates, as U1 changes the
 workspace's lock); `cargo audit`; `scripts/check_features.sh`; the docs.rs emulation;
-U1a: `cargo package -p native-theme -p native-theme-gpui --exclude-lockfile` and `scripts/publish_gpui_alone.sh --check`
-on a temporary worktree whose workspace version is set to one not on crates.io (`0.8.3`), both passing, the log of
-each in the report; `check_widget_coverage.py`, `check_connector_parity.py`; the clippy runs of the sweep.
+U1a: on a throwaway commit (a detached temporary worktree, removed after) whose workspace version is set to one not on
+crates.io (`0.8.3`), `cargo package -p native-theme -p native-theme-gpui --exclude-lockfile` with `--target-dir` set to
+the main checkout's `target/package-verify`, and
+`scripts/publish_gpui_alone.sh --check <that commit>`, both passing, the log of each in the report, and no new folder
+under the build folder's root afterwards; `check_widget_coverage.py`, `check_connector_parity.py`; the clippy runs of the sweep.
 
 ## U2 — the line map (gpui lane)
 
@@ -185,8 +190,8 @@ Each item: the code or statement, and a test where named.
   "rem at the theme's font size". Test: under a theme whose font size is not 16 px (kde-breeze), CN's unstated tab
   padding equals upstream's tab's padding read from the scene.
 - **The chart guide line** (`SC/info/charts.rs`, `hover`, `Guide::Dashed`): the value is computed as upstream 1.0.0
-  draws it, `t.border.mix(t.foreground, 0.2)` under 1.0.0's `mix`, and the text says what that is: "border, with its
-  hue 20 % and its saturation, lightness and alpha 20 % toward foreground" (`GC100 plot/tooltip.rs:127`,
+  draws it, `t.border.mix(t.foreground, 0.2)` under 1.0.0's `mix`, and the text says what that is: "border moved 20 %
+  toward foreground in hue (the shorter way round the circle), saturation, lightness and alpha" (`GC100 plot/tooltip.rs:127`,
   `theme/color.rs:209-224`).
 - **The title bar's controls** (`SC/info/chrome.rs`): their colour is the bar's text colour, which the connector sets
   from the window title's colour (`GC100 title_bar.rs`, the bar's `text_color` before `refine_style`).
@@ -202,9 +207,12 @@ Each item: the code or statement, and a test where named.
 - **Check box and radio on the fallback path** (the Widget Info that states the indicator's offset): the offset at
   Medium and Large size (`GC100 checkbox.rs:279-288`, `radio.rs:180-189`). Measured: component's own check box on
   Inputs ("Mixed, gpui-component's") paints its indicator 2 px higher at scale 2 (3 under adwaita), its label in place.
-- The folder tab row on Layout, measured (scene comparison): 66 device px tall under kde-breeze at scale 2, separators
-  1 rem; the claims and `FOLDER_TAB_HEIGHT`'s use follow the rem values above, and a test asserts the row's height is
-  2 rem at the theme's font size.
+- The folder tab row on Layout, measured (scene comparison): the bar 66 device px tall under kde-breeze at scale 2
+  (33 px, where 2 rem is 26 px: the bar adds its top padding, `rems(0.25)`, and the showcase's per-preset `min_h` of
+  `demo.rs` fn `tab`, which the comparison did not trace), the separators exactly 1 rem. The claims and
+  `FOLDER_TAB_HEIGHT`'s use follow the rem values above. Tests under kde-breeze: the separators are 1 rem tall, and the
+  bar's height is what the builder derives from upstream's folder metrics in rems and `fn tab`'s refinement, the
+  derivation written in the test's comment; the 66 device px measured is its check.
 - **Done when:** the batch's tests on both engines; the colour-claim gate reads each changed claim at its line.
 
 ## U4 — new parts shown (gpui lane)
@@ -277,9 +285,9 @@ entry with its removal condition.
 | M3 names | U1 |
 | M4 minimum Rust | U1 (comments) |
 | M4b packaging | U1 |
-| M5 `WholeWord` | U0, U1 |
+| M5 `WholeWord` | U0, U1; U4 shows the toggle |
 | M6 parts | U3 (stated), U4 (shown), D1 (recorded) |
-| M7 GPUI Fast | U1 |
+| M7 GPUI Fast | U1 (the gradient changes nothing) |
 | M8 citations | U2 |
 | M9 KDE units | the KDE spec's text (done with this document); built in G3, G6, G12, G13, G18 |
 | M10 placement | the plan |

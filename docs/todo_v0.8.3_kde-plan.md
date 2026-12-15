@@ -163,8 +163,8 @@ take a slot or an agent from 0.8.3.
 
 ## 6. Size and time
 
-Some 49 batches: the core's 8 (N1 and N3 in step 1, six in step 2), the lanes' 37 and GPUI Kit 1.0.0's U1 and U2 in step
-1, and the sheets, list and scripts beside them. The longest lanes, gpui and iced, have 13 in step 2. A batch is thought to take 45 to 60 minutes with its review, as its units are larger than
+Some 50 batches: the core's 8 (N1 and N3 in step 1, six in step 2), the lanes' 37 and GPUI Kit 1.0.0's U1a, U1b and U2
+in step 1, and the sheets, list and scripts beside them. The longest lanes, gpui and iced, have 13 in step 2. A batch is thought to take 45 to 60 minutes with its review, as its units are larger than
 0.8.2's; nobody has measured that figure. With it the longest lane needs 10 to 13 hours of work, step 1 two or three
 before it, step 3 half a day. The close-out takes about 5 hours, as 0.8.2's did from its dependency refresh to the first
 commit of its assets (21:36 to 02:11), and longer where an asset run has to be repeated. Together **about two to four
