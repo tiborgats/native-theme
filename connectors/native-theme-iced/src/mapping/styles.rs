@@ -821,6 +821,10 @@ macro_rules! input_source {
                 &i.field(WidgetState::FOCUSED),
                 concat!($home, ".field(FOCUSED).stroke.color"),
             )?,
+            disabled_border_color: state_line(
+                &i.field(WidgetState::DISABLED),
+                concat!($home, ".field(DISABLED).stroke.color"),
+            )?,
             placeholder: text_color_of(&i.placeholder(WidgetState::NONE)),
             selection: to_color(r.colors.text_selection.background),
         })

@@ -25,46 +25,117 @@ use iced_widget::graphics::text::cosmic_text::{self, fontdb};
 /// (`iced_graphics::text::font_system`): of a family the database holds,
 /// the weight asked for filed where a variable face of it covers that
 /// weight ([`register_weight`]), and the style and the weight of the face
-/// it draws, the nearest it holds ([`drawable_in`]). A font of a family the
-/// database does not hold, or of a generic family, is `asked` as it is.
+/// it draws, the nearest it holds ([`drawable_in`]). A family the database
+/// holds only at weights iced cannot ask for is drawn in iced's generic
+/// family ([`drawable_in`]). A font of a family the database does not hold,
+/// or of a generic family, is `asked` as it is.
 pub(crate) fn drawable(asked: Font) -> Font {
+    use cosmic_text::Fallback as _;
     let mut system = iced_widget::graphics::text::font_system()
         .write()
         .unwrap_or_else(PoisonError::into_inner);
-    drawable_in(system.raw().db_mut(), asked, weight_axis)
+    let fallbacks = cosmic_text::PlatformFallback.common_fallback();
+    drawable_in(system.raw().db_mut(), fallbacks, asked, weight_axis)
 }
 
-/// [`drawable`] over the database `db`, a face's `wght` range read by
-/// `axis` ([`weight_axis`] outside the tests): in the family's style
-/// nearest the one asked for ([`drawn_style`]), at the weight of its face
-/// nearest the one asked for that iced can ask for ([`nearest_weight`]),
-/// after filing the weight asked for in that style where a variable face
-/// covers it.
+/// [`drawable`] over the database `db` and the platform's common fallback
+/// families `fallbacks`, a face's `wght` range read by `axis`
+/// ([`weight_axis`] outside the tests): [`in_family`] where the family has
+/// a face iced can draw; where the database holds the family only at
+/// weights iced cannot ask for, iced's generic family, which cosmic-text
+/// draws in its place: monospace for a monospaced family, else sans-serif
+/// ([`in_sans_serif`]).
 pub(crate) fn drawable_in(
     db: &mut fontdb::Database,
+    fallbacks: &[&str],
     asked: Font,
     axis: impl Fn(&fontdb::Database, fontdb::ID) -> Option<(f32, f32)>,
 ) -> Font {
     let Family::Name(family) = asked.family else {
         return asked;
     };
+    if let Some(font) = in_family(db, family, asked, &axis) {
+        return font;
+    }
+    let monospaced: Vec<bool> = db
+        .faces()
+        .filter(|face| face.families.iter().any(|(held, _)| held == family))
+        .map(|face| face.monospaced)
+        .collect();
+    if monospaced.is_empty() {
+        return asked;
+    }
+    // cosmic-text takes a monospaced face at any weight, the nearest first
+    // (`font/fallback/mod.rs:299-303`, `:375-413`): iced's generic
+    // monospace keeps the weight and the style asked for.
+    if monospaced.iter().all(|&mono| mono) {
+        return Font {
+            family: Family::Monospace,
+            ..asked
+        };
+    }
+    let sans_serif = db.family_name(&fontdb::Family::SansSerif).to_owned();
+    let resolved = std::iter::once(sans_serif.as_str())
+        .chain(fallbacks.iter().copied())
+        .find(|name| {
+            drawn_style(db, name, fontdb::Style::Normal, fontdb::Stretch::Normal).is_some()
+        })
+        .map(str::to_owned);
+    in_sans_serif(db, resolved.as_deref(), asked, axis)
+}
+
+/// `asked` drawn from `family`'s faces: in the family's style nearest the
+/// one asked for ([`drawn_style`]), at the weight of its face nearest the
+/// one asked for that iced can ask for ([`nearest_weight`]), after filing
+/// the weight asked for in that style where a variable face covers it;
+/// `None` where the family has no face iced can draw at the width asked
+/// for.
+fn in_family(
+    db: &mut fontdb::Database,
+    family: &str,
+    asked: Font,
+    axis: impl Fn(&fontdb::Database, fontdb::ID) -> Option<(f32, f32)>,
+) -> Option<Font> {
     let wanted = face_style(asked.style);
     let stretch = face_stretch(asked.stretch);
     let weight = css_weight(asked.weight);
     let filed_in = drawn_style(db, family, wanted, stretch).unwrap_or(wanted);
     register_weight(db, family, filed_in, stretch, weight, axis);
-    let Some(style) = drawn_style(db, family, wanted, stretch) else {
-        return asked;
-    };
+    let style = drawn_style(db, family, wanted, stretch)?;
     let held: Vec<u16> = faces_of(db, family, style, stretch)
         .map(|face| face.weight.0)
         .filter(|&held| askable(held))
         .collect();
-    Font {
+    Some(Font {
         weight: nearest_weight(weight, &held).map_or(asked.weight, crate::to_iced_weight),
         style: iced_style(style),
         ..asked
-    }
+    })
+}
+
+/// `asked`, of a family the database holds only at weights iced cannot ask
+/// for, in iced's generic sans-serif family, which cosmic-text draws in
+/// place of the family and resolves to the database's sans-serif family
+/// (`font/system.rs:158-160`) or, where the database holds no face of that
+/// it can draw, to the first common fallback family it holds: `resolved`,
+/// whose faces decide the style and the weight ([`in_family`]); as asked
+/// where it holds none.
+fn in_sans_serif(
+    db: &mut fontdb::Database,
+    resolved: Option<&str>,
+    asked: Font,
+    axis: impl Fn(&fontdb::Database, fontdb::ID) -> Option<(f32, f32)>,
+) -> Font {
+    let generic = Font {
+        family: Family::SansSerif,
+        ..asked
+    };
+    resolved
+        .and_then(|family| in_family(db, family, generic, axis))
+        .map_or(generic, |font| Font {
+            family: Family::SansSerif,
+            ..font
+        })
 }
 
 /// The CSS weight iced asks cosmic-text for at one of its nine weights
@@ -258,7 +329,17 @@ mod tests {
         style: fontdb::Style,
         stretch: fontdb::Stretch,
     ) {
-        db.push_face_info(fontdb::FaceInfo {
+        db.push_face_info(face(family, weight, style, stretch));
+    }
+
+    /// The entry [`push_face`] files, not monospaced.
+    fn face(
+        family: &str,
+        weight: u16,
+        style: fontdb::Style,
+        stretch: fontdb::Stretch,
+    ) -> fontdb::FaceInfo {
+        fontdb::FaceInfo {
             id: fontdb::ID::dummy(),
             source: fontdb::Source::Binary(std::sync::Arc::new(Vec::<u8>::new())),
             index: 0,
@@ -268,7 +349,7 @@ mod tests {
             weight: fontdb::Weight(weight),
             stretch,
             monospaced: false,
-        });
+        }
     }
 
     /// A database of upright, normal-width faces, each a family at a CSS
@@ -305,7 +386,7 @@ mod tests {
     #[test]
     fn a_held_family_keeps_the_theme_family_and_weight() {
         let mut db = database(&[("Theme Sans", 400), ("Theme Sans", 700)]);
-        let font = drawable_in(&mut db, asked("Theme Sans", 700), no_axis);
+        let font = drawable_in(&mut db, &[], asked("Theme Sans", 700), no_axis);
         assert_eq!(
             (font.family, font.weight),
             (Family::Name("Theme Sans"), Weight::Bold)
@@ -318,7 +399,7 @@ mod tests {
     #[test]
     fn a_weight_the_family_lacks_stays_in_the_family() {
         let mut db = database(&[("Theme Sans", 400), ("Mono Fallback", 700)]);
-        let font = drawable_in(&mut db, asked("Theme Sans", 700), no_axis);
+        let font = drawable_in(&mut db, &[], asked("Theme Sans", 700), no_axis);
         assert_eq!(
             (font.family, font.weight),
             (Family::Name("Theme Sans"), Weight::Normal)
@@ -349,7 +430,7 @@ mod tests {
             style: Style::Italic,
             ..asked("Theme Sans", 700)
         };
-        let font = drawable_in(&mut db, italic, no_axis);
+        let font = drawable_in(&mut db, &[], italic, no_axis);
         assert_eq!(
             (font.family, font.weight, font.style),
             (Family::Name("Theme Sans"), Weight::Bold, Style::Italic)
@@ -358,7 +439,7 @@ mod tests {
             style: Style::Oblique,
             ..asked("Theme Sans", 400)
         };
-        let font = drawable_in(&mut db, oblique, no_axis);
+        let font = drawable_in(&mut db, &[], oblique, no_axis);
         assert_eq!((font.weight, font.style), (Weight::Normal, Style::Oblique));
     }
 
@@ -380,7 +461,7 @@ mod tests {
             style: Style::Italic,
             ..asked("Theme Sans", 700)
         };
-        let font = drawable_in(&mut db, italic, no_axis);
+        let font = drawable_in(&mut db, &[], italic, no_axis);
         assert_eq!(
             (font.family, font.weight, font.style),
             (Family::Name("Theme Sans"), Weight::Bold, Style::Normal)
@@ -392,7 +473,7 @@ mod tests {
             fontdb::Style::Oblique,
             NORMAL_WIDTH,
         );
-        let font = drawable_in(&mut db, italic, no_axis);
+        let font = drawable_in(&mut db, &[], italic, no_axis);
         assert_eq!(
             (font.family, font.weight, font.style),
             (Family::Name("Theme Sans"), Weight::Normal, Style::Oblique)
@@ -405,11 +486,11 @@ mod tests {
     #[test]
     fn weights_are_ones_iced_can_ask_for() {
         let mut db = database(&[("Theme Sans", 400), ("Theme Sans", 700)]);
-        let font = drawable_in(&mut db, asked("Theme Sans", 350), no_axis);
+        let font = drawable_in(&mut db, &[], asked("Theme Sans", 350), no_axis);
         assert_eq!(font.weight, Weight::Normal);
 
         let mut db = database(&[("Theme Sans", 350), ("Theme Sans", 600)]);
-        let font = drawable_in(&mut db, asked("Theme Sans", 400), no_axis);
+        let font = drawable_in(&mut db, &[], asked("Theme Sans", 400), no_axis);
         assert_eq!(font.weight, Weight::Semibold);
     }
 
@@ -419,7 +500,7 @@ mod tests {
     #[test]
     fn a_variable_face_gains_the_weights_its_axis_covers() {
         let mut db = database(&[("Theme Sans", 400)]);
-        let font = drawable_in(&mut db, asked("Theme Sans", 700), full_axis);
+        let font = drawable_in(&mut db, &[], asked("Theme Sans", 700), full_axis);
         assert_eq!(
             (font.family, font.weight),
             (Family::Name("Theme Sans"), Weight::Bold)
@@ -484,17 +565,56 @@ mod tests {
     }
 
     /// A family the database holds only at weights iced cannot ask for is
-    /// drawn as asked, unless a variable face of it covers the weight asked
-    /// for, which is then filed and drawn.
+    /// drawn in iced's generic sans-serif family, at the nearest weight of
+    /// the family that resolves to: the database's sans-serif family where
+    /// it holds it, else the first fallback family it holds. A variable face
+    /// of the theme's family that covers the weight asked for is filed
+    /// first and drawn.
     #[test]
-    fn a_family_held_only_between_iced_weights_is_drawn_as_asked() {
+    fn a_family_held_only_between_iced_weights_is_drawn_in_the_generic_one() {
+        let fallbacks = ["System Sans"];
+        let mut db = database(&[("Theme Sans", 350), ("System Sans", 400)]);
+        let font = drawable_in(&mut db, &fallbacks, asked("Theme Sans", 700), no_axis);
+        assert_eq!(
+            (font.family, font.weight),
+            (Family::SansSerif, Weight::Normal)
+        );
+
+        let mut db = database(&[
+            ("Theme Sans", 350),
+            ("Generic Sans", 400),
+            ("Generic Sans", 700),
+            ("System Sans", 400),
+        ]);
+        db.set_sans_serif_family("Generic Sans");
+        let font = drawable_in(&mut db, &fallbacks, asked("Theme Sans", 700), no_axis);
+        assert_eq!(
+            (font.family, font.weight),
+            (Family::SansSerif, Weight::Bold)
+        );
+
         let mut db = database(&[("Theme Sans", 350)]);
-        let font = drawable_in(&mut db, asked("Theme Sans", 700), no_axis);
-        assert_eq!(font, asked("Theme Sans", 700));
-        let font = drawable_in(&mut db, asked("Theme Sans", 700), full_axis);
+        let font = drawable_in(&mut db, &fallbacks, asked("Theme Sans", 700), full_axis);
         assert_eq!(
             (font.family, font.weight),
             (Family::Name("Theme Sans"), Weight::Bold)
+        );
+    }
+
+    /// A monospaced family held only at weights iced cannot ask for is
+    /// drawn in iced's generic monospace family at the weight asked for:
+    /// cosmic-text takes a monospaced face at any weight, the nearest first.
+    #[test]
+    fn a_monospaced_family_held_between_iced_weights_keeps_its_weight() {
+        let mut db = fontdb::Database::new();
+        db.push_face_info(fontdb::FaceInfo {
+            monospaced: true,
+            ..face("Theme Mono", 350, UPRIGHT, NORMAL_WIDTH)
+        });
+        let font = drawable_in(&mut db, &[], asked("Theme Mono", 700), no_axis);
+        assert_eq!(
+            (font.family, font.weight),
+            (Family::Monospace, Weight::Bold)
         );
     }
 
@@ -504,12 +624,12 @@ mod tests {
     fn an_absent_or_generic_family_is_drawn_as_asked() {
         let mut db = database(&[("System Sans", 400)]);
         let absent = asked("Absent Sans", 700);
-        assert_eq!(drawable_in(&mut db, absent, full_axis), absent);
+        assert_eq!(drawable_in(&mut db, &[], absent, full_axis), absent);
         let generic = Font {
             family: Family::SansSerif,
             ..absent
         };
-        assert_eq!(drawable_in(&mut db, generic, full_axis), generic);
+        assert_eq!(drawable_in(&mut db, &[], generic, full_axis), generic);
         assert_eq!(db.faces().count(), 1);
     }
 
@@ -526,13 +646,13 @@ mod tests {
             UPRIGHT,
             fontdb::Stretch::Condensed,
         );
-        let font = drawable_in(&mut db, asked("Theme Sans", 700), no_axis);
+        let font = drawable_in(&mut db, &[], asked("Theme Sans", 700), no_axis);
         assert_eq!(font.weight, Weight::Normal);
         let condensed = Font {
             stretch: Stretch::Condensed,
             ..asked("Theme Sans", 700)
         };
-        let font = drawable_in(&mut db, condensed, no_axis);
+        let font = drawable_in(&mut db, &[], condensed, no_axis);
         assert_eq!(
             (font.weight, font.stretch),
             (Weight::Bold, Stretch::Condensed)

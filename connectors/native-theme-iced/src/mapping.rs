@@ -2016,7 +2016,12 @@ pub fn system_font_family(text: &TextStyle) -> Mapped<std::sync::Arc<str>> {
 /// (`iced_graphics::text::font_system`), which then draws the variable font
 /// at the true weight; where none covers it, the font asks for the family's
 /// nearest weight iced can ask for, in the style of the family nearest the
-/// one stated. A family the database does not hold is asked for as it is,
+/// one stated. A family the database holds only at weights iced cannot ask
+/// for is drawn in iced's generic family, as cosmic-text draws it: the
+/// monospace one for a monospaced family, at the weight stated; else the
+/// sans-serif one, at the nearest weight of the family that resolves to,
+/// filed where a variable face of it covers the weight stated. A family
+/// the database does not hold is asked for as it is,
 /// and iced draws it as it draws any family it lacks, in cosmic-text's own
 /// fallback.
 ///

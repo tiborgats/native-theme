@@ -1207,7 +1207,7 @@ impl InputColors {
         // disabled field is: not at all (iced_widget 0.14.2
         // `src/text_input.rs`, `default`, `Status::Disabled`).
         let fade = |color: Color| opacity.map_or(color, |opacity| faded(color, opacity));
-        let disabled_border = border.over(disabled);
+        let disabled_border = border.with(i.disabled_border_color).over(disabled);
 
         Self {
             active: (idle, border.over(idle), text),
@@ -1278,6 +1278,9 @@ pub(crate) struct InputSource {
     pub border: PartOutline,
     pub hover_border_color: Option<Line>,
     pub focus_border_color: Option<Line>,
+    /// The disabled field's stroke where a rule for `DISABLED` states one,
+    /// else the stroke at rest.
+    pub disabled_border_color: Option<Line>,
     pub placeholder: Option<Color>,
     pub selection: Color,
 }
@@ -2828,8 +2831,6 @@ pub(crate) fn expander_frame_from(
     }
 }
 
-/// [`crate::styles::application`] of the window's background; `None` where the theme
-/// leaves it unstated, the base style's then (spec §10, rule 0).
 /// The fill of a pane of a pane grid, for [`crate::styles::pane`]: the
 /// window's `background`, else the theme's base style's, as
 /// [`application_from`] paints the window.
@@ -2861,6 +2862,8 @@ pub(crate) fn pane_grid_lines_from(
     }
 }
 
+/// [`crate::styles::application`] of the window's background; `None` where the theme
+/// leaves it unstated, the base style's then (spec §10, rule 0).
 pub(crate) fn application_from(
     background: Option<Color>,
 ) -> impl Fn(&Theme) -> iced_core::theme::Style + Clone + use<> {

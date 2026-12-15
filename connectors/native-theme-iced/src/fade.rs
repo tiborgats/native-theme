@@ -29,15 +29,29 @@ impl Blend for f32 {
     }
 }
 
-/// Channel by channel, alpha included, on the stored sRGB values, as
-/// Breeze mixes the two colours of a fade (`KColorUtils::mix`).
+/// As Breeze mixes the two colours of a fade, `KColorUtils::mix`
+/// ([kcolorutils.cpp:144-165](https://invent.kde.org/frameworks/kguiaddons/-/blob/7c766f6f99238c13acb8c50d8391600e964f3b8a/src/colors/kcolorutils.cpp#L144-L165)):
+/// the alphas mixed, each sRGB channel mixed premultiplied by its alpha,
+/// held to `0.0..=1.0` and divided by the mixed alpha; transparent where
+/// that alpha is not above 0. So a fade from a transparent colour keeps
+/// the colour it goes to and darkens nothing half-way. A curve that
+/// overshoots (a spring) mixes past either end, the result held to
+/// `0.0..=1.0`.
 impl Blend for Color {
     fn blend(&self, to: &Self, t: f32) -> Self {
+        let alpha = self.a.blend(&to.a, t);
+        if alpha.is_nan() || alpha <= 0.0 {
+            return Color::TRANSPARENT;
+        }
+        let channel = |from: f32, to_channel: f32| {
+            let mixed = (from * self.a).blend(&(to_channel * to.a), t);
+            (mixed.clamp(0.0, 1.0) / alpha).clamp(0.0, 1.0)
+        };
         Color {
-            r: self.r.blend(&to.r, t),
-            g: self.g.blend(&to.g, t),
-            b: self.b.blend(&to.b, t),
-            a: self.a.blend(&to.a, t),
+            r: channel(self.r, to.r),
+            g: channel(self.g, to.g),
+            b: channel(self.b, to.b),
+            a: alpha.min(1.0),
         }
     }
 }
@@ -102,9 +116,13 @@ impl Curve {
                 (t * steps).floor() / steps
             }
             // Robert Penner's easing equations, as Qt's `QEasingCurve`
-            // implements them (`easeInOutSine`, `easeOutExpo`,
-            // `easeInOutQuad`).
+            // implements them (`easeInOutSine`, `easeInOutQuad`).
             Timing::SineInOut => (1.0 - (std::f32::consts::PI * t).cos()) / 2.0,
+            // libadwaita's `ease_out_expo` (`src/adw-easing.c`), GNOME's
+            // curve. Qt 6's `easeOutExpo` (`src/corelib/tools/easing.cpp`)
+            // is 1.001 · (1 − 2^(−10t)): the two differ by under 0.001, at
+            // most 0.255 of one colour step on a fade across the whole
+            // range, so this one serves both.
             Timing::ExpoOut => 1.0 - 2f32.powf(-10.0 * t),
             Timing::QuadInOut if t < 0.5 => 2.0 * t * t,
             Timing::QuadInOut => 1.0 - (2.0 - 2.0 * t).powi(2) / 2.0,
@@ -142,7 +160,8 @@ fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, x: f32) -> f32 {
 /// unit short of its rest at no speed, stands `seconds` later, as a share
 /// of the way to its rest: the solution of `m x'' + c x' + k x = 0` with
 /// `x(0) = -1` and `x'(0) = 0`, plus one, under, at and over critical
-/// damping.
+/// damping: libadwaita's `oscillate` (`src/adw-spring-animation.c`) with
+/// its start one unit from its end and no initial velocity.
 fn spring(mass: f32, stiffness: f32, damping: f32, seconds: f32) -> f32 {
     let omega = (stiffness / mass).sqrt();
     let zeta = damping / (2.0 * (stiffness * mass).sqrt());
@@ -542,7 +561,10 @@ mod tests {
         assert_eq!(asked(start + ms(100)), RedrawRequest::Wait);
     }
 
-    /// Colours fade channel by channel, alpha too.
+    /// Colours fade as `KColorUtils::mix` mixes them: the channels
+    /// premultiplied by their alphas, divided by the mixed alpha.
+    /// Half-way from (0, 0.2, 1, 0) to (1, 0.6, 0, 1) that is
+    /// (0.5, 0.3, 0) / 0.5 at alpha 0.5.
     #[test]
     fn a_colour_fades_by_channel() {
         let start = Instant::now();
@@ -551,9 +573,27 @@ mod tests {
         let mut fade = Fade::new(from, start);
         fade.go(to, Some(motion(100, Timing::Linear)), start);
         let half = fade.look(start + ms(50));
-        for (got, want) in [(half.r, 0.5), (half.g, 0.4), (half.b, 0.5), (half.a, 0.5)] {
+        for (got, want) in [(half.r, 1.0), (half.g, 0.6), (half.b, 0.0), (half.a, 0.5)] {
             assert!((got - want).abs() < 1e-4, "{half:?}");
         }
+    }
+
+    /// A fade in from transparent black keeps the colour it goes to all
+    /// the way and only its alpha rises: no darker colour half-way.
+    #[test]
+    fn a_fade_from_transparent_does_not_darken() {
+        let start = Instant::now();
+        let to = Color::from_rgba(0.9, 0.8, 0.7, 1.0);
+        let mut fade = Fade::new(Color::TRANSPARENT, start);
+        fade.go(to, Some(motion(100, Timing::Linear)), start);
+        for at in [25, 50, 75] {
+            let look = fade.look(start + ms(at));
+            for (got, want) in [(look.r, to.r), (look.g, to.g), (look.b, to.b)] {
+                assert!((got - want).abs() < 1e-4, "at {at} ms: {look:?}");
+            }
+            assert!((look.a - at as f32 / 100.0).abs() < 1e-4, "{look:?}");
+        }
+        assert_eq!(fade.look(start), Color::TRANSPARENT);
     }
 
     /// A theme resolved with `AnimationDurationFactor` 0 is

@@ -567,6 +567,39 @@ fn a_disabled_fields_value_is_stated_for_the_state_else_iceds_own() -> TestResul
 
 const DISTINCT: Color = Color::new(0.25, 0.5, 0.75, 1.0);
 
+/// A disabled field's line is the one the theme states for the disabled
+/// state, as its fill is: on kde-breeze, at Breeze's disabled opacity 1,
+/// a rule `disabled` with Breeze's disabled frame (kde.md B14, #d6d7d9
+/// light and #2d3033 dark) draws it in both fields, where the line at rest
+/// differs.
+#[test]
+fn a_disabled_fields_line_is_the_disabled_states() -> TestResult {
+    for (ctx, hex) in [
+        (ThemeContext::light(), "#d6d7d9"),
+        (ThemeContext::dark(), "#2d3033"),
+    ] {
+        let frame = Color::from_hex(hex)?;
+        let rule = || {
+            InputRule::new()
+                .states(WidgetState::DISABLED)
+                .field(PartPatch::new().stroke(Stroke::uniform(1.0, frame)))
+        };
+        let r = Theme::preset(Preset::KdeBreeze)
+            .with_patch(ThemePatch::new().input(rule()).text_area(rule()))
+            .resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let want = to_color(frame);
+        assert_eq!(r.input.disabled_opacity, Some(1.0), "{ctx:?}");
+        let disabled = super::text_input(&r)?(&theme, iced_widget::text_input::Status::Disabled);
+        let active = super::text_input(&r)?(&theme, iced_widget::text_input::Status::Active);
+        assert_eq!(disabled.border.color, want, "{ctx:?} input");
+        assert_ne!(active.border.color, want, "{ctx:?} input at rest");
+        let editor = super::text_editor(&r)?(&theme, iced_widget::text_editor::Status::Disabled);
+        assert_eq!(editor.border.color, want, "{ctx:?} editor");
+    }
+    Ok(())
+}
+
 /// The editor reads the text area's own field, which may differ from the
 /// single-line field's.
 #[test]
