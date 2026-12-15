@@ -5972,8 +5972,8 @@ const RADIO_GROUP_GAP: Rems = rems(0.75);
 ///
 /// `RadioGroup::child` takes `impl Into<Radio>`, so a `&str` child would
 /// build a `Radio` with no refinement; built here instead, each row carries
-/// the platform's label gap and font. The group overwrites the id
-/// (`radio.rs:411`), not the style.
+/// the platform's label gap and font. The group sets each one's place,
+/// disabled and checked (`radio.rs:424-428`), not its style.
 pub(crate) fn radio_group(
     ui: &Entity<InfoRegistry>,
     cx: &App,
