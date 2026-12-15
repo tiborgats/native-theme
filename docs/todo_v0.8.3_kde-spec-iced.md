@@ -664,6 +664,8 @@ One type in the crate, kept in a widget's tree: it holds the look it left, the o
 where it is (K49). It takes the part's `transition`; unstated or 0 ms means at once, as iced does today. While it runs it asks for the next
 frame (`Shell::request_redraw`).
 *Decided:* not `iced_core::animation::Animation`: its curve is a plain `fn`, which cannot hold the numbers of a `CubicBezier`.
+A spring is libadwaita's `oscillate` (`adw-spring-animation.c`) from 0 to 1 at the seconds passed, 1 from `duration_ms` on
+(§2.5); the colours fade premultiplied, as `KColorUtils::mix` does.
 *Tests:* each `Timing` at five points, `QuadInOut` included; a hover that turns back half-way; factor 0 gives one frame. *Waits for:*
 `Timing::QuadInOut` (§2.5). **S**
 
