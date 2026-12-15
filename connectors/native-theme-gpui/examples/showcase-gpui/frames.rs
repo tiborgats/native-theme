@@ -3,13 +3,13 @@
 //! fills, lines and corners as stated, and `widgets::Mark` for each mark
 //! the theme shapes.
 
-use gpui::{App, Div, Entity, IntoElement, ParentElement as _, Styled as _, div, px};
+use gpui::{App, Div, Entity, div, prelude::*, px};
 use gpui_component::h_flex;
 use native_theme::{
     IconStated, IconStyle, MarkShape, PartStated, PartStyle, ResolvedTheme, ShadowLayer, Stroke,
     StrokeAlign, WidgetState,
 };
-use native_theme_gpui::widgets::{FrameParts, Mark, PartFrame};
+use native_theme_gpui::widgets::{FrameParts, Mark, PartFrame, Tooltip};
 use native_theme_gpui::{fill_of, stroke_color_of, stroke_width_of};
 
 use crate::info::{
@@ -132,7 +132,16 @@ fn frame(ui: &Entity<InfoRegistry>, r: &ResolvedTheme, framed: &Framed) -> impl 
             .child(format!("{}: {unmapped}", framed.home))
             .into_any_element(),
     };
-    div().child(element).info(ui, framed.id, info)
+    let element = div().child(element).info(ui, framed.id, info);
+    if framed.home != "tooltip.panel" {
+        return element;
+    }
+    element
+        .tooltip(|window, cx| Tooltip::new("A tooltip drawn by widgets::Tooltip").build(window, cx))
+        .when_some(
+            native_theme_gpui::tooltip_show_delay(r),
+            |element, delay| element.tooltip_show_delay(delay),
+        )
 }
 
 /// What the frame of `part` reads, `unmapped` the read that failed where
@@ -189,10 +198,18 @@ fn frame_info(framed: &Framed, part: &PartStyle, unmapped: Option<String>) -> Wi
     } else {
         info
     };
-    info.instance(
+    let info = info.instance(
         "drawn by",
         "widgets::PartFrame: outer shadows, fill, line, inner shadows, from the back to the front",
-    )
+    );
+    if framed.home == "tooltip.panel" {
+        info.instance(
+            "hover",
+            "a widgets::Tooltip: a PartFrame of tooltip.panel, its text tooltip.text, after timings.tooltip_show_ms",
+        )
+    } else {
+        info
+    }
 }
 
 /// `info` with the fill and the line colour the frame of the part at `home`
