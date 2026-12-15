@@ -3686,7 +3686,7 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
     set_unset(&mut sets, S::Header, has_header);
     for (set, key, value) in file_values {
         if let Some(value) = value {
-            let input = sets_mut(&mut sets, set);
+            let input = sets.get_mut(set);
             *input.active.get_mut(key) = rgba(value);
             *input.active_unset.get_mut(key) = false;
         }
@@ -3696,7 +3696,7 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
     // then (kde-more.md K157; colorsapplicator.cpp `applyScheme` at plasma-workspace v6.8.4).
     if has_header && file.tint_factor.is_some() {
         let inactive = surfaces.title_bar_inactive.unwrap_or_default();
-        let input = sets_mut(&mut sets, S::Header);
+        let input = sets.get_mut(S::Header);
         for (key, value) in [
             (K::BackgroundNormal, inactive.background),
             (K::ForegroundNormal, inactive.foreground),
@@ -3822,22 +3822,9 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
     }
 }
 
-/// `set`'s input in `sets`, to change.
-fn sets_mut(sets: &mut AccentSets<AccentSetInput>, set: AccentSet) -> &mut AccentSetInput {
-    match set {
-        AccentSet::Window => &mut sets.window,
-        AccentSet::View => &mut sets.view,
-        AccentSet::Button => &mut sets.button,
-        AccentSet::Selection => &mut sets.selection,
-        AccentSet::Tooltip => &mut sets.tooltip,
-        AccentSet::Complementary => &mut sets.complementary,
-        AccentSet::Header => &mut sets.header,
-    }
-}
-
 /// `set` in `sets` with every key unset, its group there where `has_group`.
 fn set_unset(sets: &mut AccentSets<AccentSetInput>, set: AccentSet, has_group: bool) {
-    let input = sets_mut(sets, set);
+    let input = sets.get_mut(set);
     input.has_group = has_group;
     for key in AccentKey::ALL {
         *input.active_unset.get_mut(key) = true;
@@ -4726,9 +4713,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     let system = inputs.system;
     let accent = inputs.accent.filter(|accent| kde_has_accent(rgba(*accent)));
     // S §3.3, backlog 5727 b: kdeglobals holds the scheme with the system's accent laid in, so an
-    // explicit accent is laid into the scheme's own file where it was found.
+    // explicit accent is laid into the scheme's own file where it was found, for the scheme and
+    // contrast the system's colours are read for.
     let under_accent = accent.and_then(|accent| {
         system
+            .filter(|s| s.colors_for(ctx.scheme, ctx.contrast).is_some())
             .and_then(|s| s.kde_scheme_file(ctx.scheme))
             .map(|file| kde_scheme_under_accent(file, accent))
     });

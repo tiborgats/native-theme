@@ -216,7 +216,6 @@ impl<T> AccentSets<T> {
     }
 
     /// The value of `set`, to change.
-    #[cfg(test)]
     pub(crate) fn get_mut(&mut self, set: AccentSet) -> &mut T {
         match set {
             AccentSet::Window => &mut self.window,

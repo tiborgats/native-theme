@@ -3945,6 +3945,34 @@ fn a_tinted_file_s_accent_is_laid_once_over_the_untinted_view() {
     assert_eq!(theme.colors.selection.background, hex(0xe78b66));
 }
 
+/// The scheme's own file stands for the system's colours only where they are read for the
+/// context's contrast too: under a contrast the system states no colours for, an explicit accent
+/// is laid over the preset as it is without a system.
+#[test]
+fn the_scheme_s_own_file_is_taken_for_the_contrast_the_colours_are_read_for() {
+    let accent = hex(0xe06030);
+    let resolve = |system: Option<SystemOverrides>| {
+        let theme = Theme::preset(Preset::KdeBreeze);
+        system
+            .map_or(theme.clone(), |s| theme.with_system_overrides(s))
+            .with_accent(accent)
+            .resolve(&ThemeContext::light())
+    };
+    let system = SystemOverrides {
+        color_schemes: vec![((Scheme::Light, Contrast::High), unlike_breeze())],
+        kde_scheme_files: vec![(
+            Scheme::Light,
+            KdeSchemeFile::new(unlike_breeze(), Some(0.5), false),
+        )],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    };
+    assert_eq!(
+        resolve(Some(system)).colors.window.background,
+        resolve(None).colors.window.background
+    );
+}
+
 /// kde-more.md K157: with `TintFactor` and a title bar that does not take the accent, Plasma tints
 /// the file's own `[Colors:Header][Inactive]` (not the Window keys it copies there without one), as
 /// it tints the active Header; without that subgroup the inactive title bar is the tinted active one.
