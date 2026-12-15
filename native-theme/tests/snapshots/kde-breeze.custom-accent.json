@@ -3500,6 +3500,37 @@
         }
       }
     },
+    "item": {
+      "base": {},
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "item": {
+            "fill": "#f674004d",
+            "stroke": {
+              "width": 1.0,
+              "color": "#f67400"
+            },
+            "corners": 5.0
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "item": {
+            "fill": "#f674004d",
+            "stroke": {
+              "width": 1.0,
+              "color": "#f67400"
+            },
+            "corners": 5.0
+          }
+        }
+      ]
+    },
     "chevron": {
       "base": {
         "size": 10.0,

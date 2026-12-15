@@ -3015,6 +3015,31 @@ fn a_combo_box_s_list_is_the_menu_s_panel_without_padding() {
     }
 }
 
+/// The hovered row of a combo box's list is Highlight at 0.3 in an opaque 1 px line of
+/// Highlight, corners 5, pressed or not; at rest it draws nothing (kde-more.md K132).
+#[test]
+fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+            let row = theme.combo_box.item(state);
+            assert_eq!(
+                row.fill,
+                Paint::Solid(translucent(c.selection_background, BLEND_VALUE)),
+                "{state:?}"
+            );
+            assert_eq!(
+                row.stroke,
+                Stroke::uniform(1.0, c.selection_background),
+                "{state:?}"
+            );
+            assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
+        }
+        let row = theme.combo_box.item(WidgetState::NONE);
+        assert_eq!(row.fill, Paint::None);
+        assert_eq!(row.stroke, Stroke::None);
+    }
+}
+
 /// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
 /// K92, K94, K96, K97, K116, K127; backlog 2214, core-N4 facts Q3).
 #[test]

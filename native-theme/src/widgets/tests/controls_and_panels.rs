@@ -66,6 +66,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
         assert_eq!(combo_box.field(query), field.eval(&query));
         assert_eq!(combo_box.label(query), label.eval(&query));
         assert_eq!(combo_box.list(query), PartStyle::default());
+        assert_eq!(combo_box.item(query), PartStyle::default());
         assert_eq!(combo_box.chevron(query), chevron.eval(&query));
         assert_eq!(
             combo_box.parts(query),
@@ -73,6 +74,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
                 field: combo_box.field(query),
                 label: combo_box.label(query),
                 list: combo_box.list(query),
+                item: combo_box.item(query),
                 chevron: combo_box.chevron(query),
             }
         );

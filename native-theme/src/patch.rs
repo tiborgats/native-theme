@@ -1227,6 +1227,7 @@ widget_patch! {
             field: PartPatch,
             label: TextPatch,
             list: PartPatch as signed,
+            item: PartPatch,
             chevron: IconPatch,
         }
         set {}

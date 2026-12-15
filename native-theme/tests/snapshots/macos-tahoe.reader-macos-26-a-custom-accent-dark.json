@@ -2092,6 +2092,9 @@
     "list": {
       "base": {}
     },
+    "item": {
+      "base": {}
+    },
     "chevron": {
       "base": {
         "size": 17.0

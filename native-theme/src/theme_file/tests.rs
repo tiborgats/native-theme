@@ -753,6 +753,10 @@ max_rows = 7
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
 
+[[widgets.combo_box.rules]]
+states = ["hover"]
+item.fill = "#00ff00"
+
 [widgets.segmented_control]
 segment_gap = -2.0
 
@@ -911,6 +915,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_ne!(
         resolved.combo_box.list(list).padding,
         base.combo_box.list(list).padding
+    );
+    let hovered = StyleQuery::new(WidgetState::HOVER);
+    assert_eq!(resolved.combo_box.item(hovered).fill, Paint::Solid(GREEN));
+    assert_ne!(
+        resolved.combo_box.item(hovered).fill,
+        base.combo_box.item(hovered).fill
     );
 
     let sections = NEW_KEYS

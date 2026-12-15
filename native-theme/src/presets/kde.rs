@@ -2739,6 +2739,11 @@ const COMBO_LIST_PADDING: f32 = -1.0;
 // `docs/evidence/breeze-offscreen/2026-12-14`)
 const COMBO_ROW_PADDING: Edges = Edges::symmetric(6.0, 3.0);
 
+/// The corner radius of a combo box list's highlighted row.
+// `combo_box.item` corners: kde-more.md K132: corners 5, `Frame_FrameRadius` (breezestyle.cpp
+// `ComboBoxItemDelegate::paint`, breezemetrics.h at breeze v6.8.4)
+const COMBO_ROW_RADIUS: f32 = 5.0;
+
 /// How many rows a combo box's open list shows before it scrolls.
 // `combo_box.max_rows`: kde-more.md K131: at most 10 rows, then it scrolls (qcombobox.cpp
 // `QComboBoxPrivateContainer`, `showPopup` at qtbase v6.12.1)
@@ -6640,6 +6645,23 @@ fn combo_box(
             fade(POPUP_TRANSITION, motion),
         ])
         .build();
+    // kde-more.md K132: the pointer's row is the current one, filled with Highlight at
+    // Blend_Value 0.3 in an opaque 1 px line of Highlight, where a plain list's hovered row has
+    // its line at 0.8; a press changes nothing (breezestyle.cpp `ComboBoxItemDelegate::paint`,
+    // `drawPanelItemViewItemPrimitive` at breeze v6.8.4)
+    let item = RuleBuilder::new(PartStyle::default())
+        .rules(
+            [
+                RuleSelector::on(WidgetState::HOVER),
+                RuleSelector::on(WidgetState::PRESSED),
+            ],
+            [
+                fill(translucent(c.selection_background, BLEND_VALUE)),
+                outline(layout, c.selection_background),
+                PartProp::Corners(Corners::uniform(COMBO_ROW_RADIUS)),
+            ],
+        )
+        .build();
     let mut combo_box = ComboBoxWidget::new(
         WidgetOrigin::Native,
         field,
@@ -6650,6 +6672,7 @@ fn combo_box(
         Some(roles.disabled_opacity),
     );
     combo_box.list = list;
+    combo_box.item = item;
     combo_box.row_padding = Some(COMBO_ROW_PADDING);
     combo_box.max_rows = Some(COMBO_MAX_ROWS);
     combo_box
