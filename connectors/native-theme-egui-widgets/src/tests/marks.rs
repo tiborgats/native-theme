@@ -194,6 +194,53 @@ fn the_mixed_mark_is_k37s_three_squares() {
     }
 }
 
+/// A sharp turn is cut short as Qt cuts a `MiterJoin` past its limit of twice the pen
+/// (qstroker.cpp `QStroker::joinPoints`, qpen.cpp at qtbase v6.12.1): a V of 100 whose tip turns
+/// about 174° at pen 2 reaches 4 past its corner, each outer edge carried on by twice the pen,
+/// where the whole mitre would reach about 20; a right angle keeps its whole mitre, √2 times
+/// half the pen.
+#[test]
+fn a_sharp_turn_is_cut_at_twice_the_pen() {
+    let ctx = egui::Context::default();
+    ctx.tessellation_options_mut(|o| o.feathering = false);
+    let pen = 2.0;
+    let stroke = egui::Stroke::new(pen, egui::Color32::WHITE);
+    let mark = MarkShape::Lines {
+        lines: Arc::from([Arc::from(&[[0.0, 0.0], [1.0, 0.05], [0.0, 0.1]][..])]),
+        round_ends: false,
+    };
+    let shape = marks::shape(&ctx, square(100.0), &mark, 0.0, stroke).expect("a known mark");
+    let bounds = mesh_bounds(shape);
+    let corner = egui::pos2(110.0, 15.0);
+    let d0 = egui::vec2(100.0, 5.0).normalized();
+    let n0 = d0.rot90();
+    // the cut's outer end on the first segment's edge, the farther of the edge's two sides
+    let cut = [1.0_f32, -1.0]
+        .map(|side| corner + n0 * (side * 0.5 * pen) + d0 * (2.0 * pen))
+        .into_iter()
+        .map(|p| p.x)
+        .fold(f32::MIN, f32::max);
+    assert!(
+        (bounds.right() - cut).abs() < 1e-3,
+        "the stroke ends at {}, the cut at {cut}",
+        bounds.right()
+    );
+    // a right angle: the whole mitre
+    let points = [
+        egui::pos2(0.0, 0.0),
+        egui::pos2(10.0, 0.0),
+        egui::pos2(10.0, 10.0),
+    ];
+    let strips = marks::strokes(&points, pen, false);
+    let [strip] = strips.as_slice() else {
+        panic!("one stroke: {strips:?}");
+    };
+    let [_, (_, mitre), _] = strip.as_slice() else {
+        panic!("three points: {strip:?}");
+    };
+    assert!((mitre.length() - SQRT_2).abs() < 1e-4, "{mitre:?}");
+}
+
 /// A line of one point, of none, or with a point that is not finite draws nothing, and does
 /// not panic; `fills_unmapped` notes the mark at its home.
 #[test]
