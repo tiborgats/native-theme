@@ -20,7 +20,7 @@ use super::{
     Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, line_of, normal_window,
     padding_of, radius, scrollbar_geometry, shadows_of, state_fill_of, state_stroke_color,
     state_text_color, stated, stated_line, stroke_sides, stroke_width_of, text_color, text_size,
-    uncoloured_font,
+    theme_color, uncoloured_font,
 };
 use crate::toolkit::geometry;
 use crate::toolkit::variants::{DefaultButtonStates, ToolbarButtonStates};
@@ -1101,6 +1101,11 @@ fn icon_color_in(icon: &IconStyle, state: WidgetState) -> Option<Hsla> {
         icon.from_state
     };
     bits.contains(IconStated::COLOR).then(|| hsla(icon.color))
+}
+
+/// [`super::geometry::inline_code`].
+pub(crate) fn inline_code(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
+    Ok(StyleRefinement::default().bg(theme_color(r)?.muted))
 }
 
 #[cfg(test)]

@@ -9089,16 +9089,23 @@ pub(crate) fn editor(
     .debug_selector(move || id.into())
 }
 
-/// A Markdown `TextView` of `source`, selectable.
+/// A Markdown `TextView` of `source`, selectable, its inline code refined
+/// by `geometry::inline_code` under a 0.8.0 theme.
 pub(crate) fn markdown(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
     source: &'static str,
 ) -> Stateful<Div> {
+    let code = geometry(cx, native_theme_gpui::geometry::inline_code).and_then(Result::ok);
+    let mut info = info::typography::markdown(cx.theme(), code.is_some());
+    if code.is_some() {
+        info = info.geometry("inline_code");
+    }
     TextView::markdown(id, source)
+        .when_some(code, TextView::inline_code_style)
         .selectable(true)
-        .info(ui, id, info::typography::markdown(cx.theme()))
+        .info(ui, id, info)
         .debug_selector(move || id.into())
 }
 

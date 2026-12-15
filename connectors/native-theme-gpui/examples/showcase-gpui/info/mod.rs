@@ -435,7 +435,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "editor",
-        "typography.line_height_multiplier as the line height, over the relative(1.5) upstream's Editor sets on its Input first: the Editor refines the caller's style last (input/editor.rs, Editor::render). Its font is the mono font the theme sets, mono_font_family at mono_font_size, typography.monospace's family and size (native-theme-gpui native-theme-gpui/mapping.rs, theme_scalars)",
+        "typography.monospace's stated line as the line height, in logical pixels, else typography.line_height_multiplier, over the relative(1.5) upstream's Editor sets on its Input first: the Editor refines the caller's style last (input/editor.rs, Editor::render). Its font is the mono font the theme sets, mono_font_family at mono_font_size, typography.monospace's family and size (native-theme-gpui native-theme-gpui/mapping.rs, theme_scalars)",
+    ),
+    (
+        "inline_code",
+        "the fill the connector installs as muted, a code block's fill (gpui-component/text/mod.rs, with_code_background), over upstream's accent, through TextView::inline_code_style (gpui-component/text/compat.rs); list markers and blockquotes stay upstream's, as no platform states them",
     ),
     (
         "link",

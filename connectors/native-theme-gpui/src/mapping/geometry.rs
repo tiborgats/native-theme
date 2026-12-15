@@ -251,6 +251,14 @@ builders! {
     /// `typography.monospace`. Its fill and its gutter's are the highlight
     /// theme's.
     editor -> StyleRefinement;
+    /// Inline code in a `TextView`, for `TextView::inline_code_style`
+    /// (`src/text/compat.rs`): the fill the connector installs as
+    /// `Theme::muted`, which upstream gives a code block
+    /// (`src/text/mod.rs`, `with_code_background`), where upstream's own
+    /// inline code takes `Theme::accent`, the item highlight. Both mark code
+    /// and no platform states another fill for it. List markers and
+    /// blockquotes stay upstream's: no platform states them either.
+    inline_code -> StyleRefinement;
     /// A menu row the application draws with its own elements
     /// (`src/menu/menu_item.rs:149-151` → `:157`): `menu.item(NONE)`'s stated
     /// padding sides, `menu.icon_text_gap` between the icon and the text, and
@@ -1647,10 +1655,27 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 51 entries of its
+    /// The fewest builders this file declares: the 52 entries of its
     /// `builders!` invocation and its 11 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 62;
+    const LEAST_BUILDERS: usize = 63;
+
+    /// 5481: inline code is filled in the `Theme::muted` the connector
+    /// installs, a code block's fill, in both schemes.
+    #[test]
+    fn inline_code_is_the_code_blocks_fill() -> Mapped<()> {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+            let installed = super::super::to_theme(&r)?;
+            assert_eq!(
+                inline_code(&r)?.background,
+                Some(gpui::Fill::from(installed.muted)),
+                "{:?}",
+                ctx.scheme
+            );
+        }
+        Ok(())
+    }
 
     /// Every public builder returns what its internal mapping
     /// (`crate::builders`) returns, in both schemes and, where it takes one,

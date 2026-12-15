@@ -461,8 +461,9 @@ pub fn editor(t: &Theme) -> WidgetInfo {
         .instance("folding", "besides the fold buttons, EditorState folds from code (fold_all, unfold_all, fold_at_level, set_folded) and can show the active line only while focused (gpui-base/input/base/state.rs, active_line_only_when_focused); since 0.12.0 a fold hides its node's last row unless that row closes the bracket the first row opens (gpui-component/highlighter/input_adapter.rs, extract_fold_ranges_in_rows)")
 }
 
-/// The Markdown `TextView`.
-pub fn markdown(t: &Theme) -> WidgetInfo {
+/// The Markdown `TextView`; `inline_code` where its inline code is refined
+/// by `geometry::inline_code`.
+pub fn markdown(t: &Theme, inline_code: bool) -> WidgetInfo {
     WidgetInfo::new("TextView")
         .variant("markdown")
         .color(claim(
@@ -491,12 +492,21 @@ pub fn markdown(t: &Theme) -> WidgetInfo {
             t.muted,
             "gpui-component/text/mod.rs:56",
         ))
-        .color(claim(
-            "inline code bg",
-            "accent",
-            t.accent,
-            "gpui-component/text/mod.rs:63",
-        ))
+        .color(if inline_code {
+            claim(
+                "inline code bg",
+                "muted",
+                t.muted,
+                "native-theme-gpui/mapping/builders.rs:1108",
+            )
+        } else {
+            claim(
+                "inline code bg",
+                "accent",
+                t.accent,
+                "gpui-component/text/mod.rs:63",
+            )
+        })
         .color(claim(
             "table border",
             "border",
