@@ -720,7 +720,8 @@ const LIGHT: SchemeColors = SchemeColors {
     // #f0f0f0 under the Disabled Highlight #e3e5e7 at highlightBackgroundAlpha, Blend_Value 0.3
     // held as 77/255 (breezehelper.cpp:862, :865-869, :1012-1019, :40 at breeze f0b1d75;
     // breezemetrics.h:176); the Disabled Selection set reads [Colors:Window]
-    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`
+    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`,
+    // through Qt's 8-bit premultiplied raster: kde-more.md K37 measured #eceded
     checkbox_disabled_checked: srgb8(0xeced_edff),
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): separatorColor(),
     // mix(Window, WindowText, 0.2)
@@ -1310,8 +1311,9 @@ const DARK: SchemeColors = SchemeColors {
     // #272a2e under the Disabled Highlight #1f2124 at highlightBackgroundAlpha, Blend_Value 0.3
     // held as 77/255 (breezehelper.cpp:862, :865-869, :1012-1019, :40 at breeze f0b1d75;
     // breezemetrics.h:176); the Disabled Selection set reads [Colors:Window]
-    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`
-    checkbox_disabled_checked: srgb8(0x2527_2bff),
+    // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4); computed as `checked_background`,
+    // through Qt's 8-bit premultiplied raster: kde-more.md K37 measured #24272b
+    checkbox_disabled_checked: srgb8(0x2427_2bff),
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): separatorColor(),
     // mix(Window, WindowText, 0.2)
     // `menu.separator_color`: platform-facts.md (§2.6): separatorColor(), mix(Window #202326,
@@ -4303,10 +4305,12 @@ fn derive_enabled(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.button_bg, s.button_fg])
             .map(|[bg, fg]| mix(bg, fg, frame_contrast)),
     );
+    // kde-more.md K37: Breeze paints the Highlight at Blend_Value on the Button through Qt's 8-bit
+    // premultiplied raster, as `kcu_overlay` computes it.
     replace(
         &mut c.checkbox_checked,
         rule.given([s.button_bg, s.highlight])
-            .map(|[bg, hl]| over(translucent(hl, BLEND_VALUE), bg)),
+            .map(|[bg, hl]| overlay(bg, hl, BLEND_VALUE)),
     );
     replace(
         &mut c.checkbox_frame,
@@ -4631,15 +4635,17 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         disabled_highlight.map(eight_bit),
     );
     replace(&mut c.segment_disabled, disabled_highlight.map(eight_bit));
-    // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight.
+    // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight;
+    // kde-more.md K37 (measured #eceded / #24272b): both in Qt's 16 bits, painted through its 8-bit
+    // premultiplied raster.
     replace(
         &mut c.checkbox_disabled_checked,
         rule.given([s.window_bg, s.button_bg]).and_then(|[_, bg]| {
-            disabled_window.map(|window| {
-                over(
-                    translucent(eight_bit(window), BLEND_VALUE),
-                    disabled(bg, bg, background, &fx),
-                )
+            disabled_window.map(|[r, g, b, _]| {
+                eight_bit(kcu_overlay(
+                    disabled_q(bg, bg, background, &fx),
+                    [r, g, b, BLEND_VALUE],
+                ))
             })
         }),
     );

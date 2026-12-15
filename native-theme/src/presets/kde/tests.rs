@@ -2244,6 +2244,7 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
     let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
     let (window, text) = (p.window_bg, p.foreground);
     let disabled_window = disabled(window, window, background, &fx);
+    let [r, g, b, _] = disabled_q(window, window, background, &fx);
     vec![
         ("disabled_text", disabled(text, window, foreground, &fx)),
         (
@@ -2252,10 +2253,10 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
         ),
         (
             "checkbox_disabled_checked",
-            over(
-                translucent(disabled_window, BLEND_VALUE),
-                disabled(p.surface_bg, p.surface_bg, background, &fx),
-            ),
+            eight_bit(kcu_overlay(
+                disabled_q(p.surface_bg, p.surface_bg, background, &fx),
+                [r, g, b, BLEND_VALUE],
+            )),
         ),
         ("groove", overlay(window, text, GROOVE_ALPHA)),
         ("tab_background", darker(window, TAB_DARKER)),
@@ -4898,6 +4899,36 @@ fn the_legacy_title_bar_s_frames_take_no_inactive_effect_under_a_palette() {
     ));
     assert_ne!(effected, p.border);
     assert_eq!(c.window_border, effected);
+}
+
+/// kde-more.md K37 (measured): a disabled partial or checked box is filled #eceded / #24272b,
+/// the Disabled Highlight at 0.3 painted on the Disabled Button through Qt's 8-bit premultiplied
+/// raster, which the float blend misses by one step in dark (#25272b).
+#[test]
+fn a_disabled_partial_box_is_filled_as_qt_paints_it() {
+    for (theme, want) in both_schemes().iter().zip([0xeceded, 0x24272b]) {
+        for state in [WidgetState::INDETERMINATE, WidgetState::CHECKED] {
+            assert_eq!(
+                theme.checkbox.indicator(WidgetState::DISABLED | state).fill,
+                Paint::Solid(hex(want)),
+                "{:?} {state:?}",
+                theme.context.scheme
+            );
+        }
+    }
+}
+
+/// A checked box under a scheme unlike Breeze's: Button #e8e0f0 under Highlight #40a060 at 0.3,
+/// painted as Qt's raster paints it (alpha 19661 of 65535, 77 in 8 bits; the Highlight
+/// premultiplied in 16 bits, then each channel to 8 bits and the Button's times 178 / 255):
+/// #b5ccc5, where the float blend gives #b5cdc5.
+#[test]
+fn a_derived_checked_box_is_filled_as_qt_paints_it() {
+    let theme = light_with(unlike_breeze_system());
+    assert_eq!(
+        theme.checkbox.indicator(WidgetState::CHECKED).fill,
+        Paint::Solid(hex(0xb5ccc5))
+    );
 }
 
 /// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,

@@ -1204,7 +1204,7 @@
             "checked"
           ],
           "indicator": {
-            "fill": "#25272b",
+            "fill": "#24272b",
             "stroke": {
               "width": 1.0,
               "color": "#1f2124"
@@ -1217,7 +1217,7 @@
             "indeterminate"
           ],
           "indicator": {
-            "fill": "#25272b",
+            "fill": "#24272b",
             "stroke": {
               "width": 1.0,
               "color": "#1f2124"
@@ -1423,7 +1423,7 @@
             "checked"
           ],
           "indicator": {
-            "fill": "#25272b",
+            "fill": "#24272b",
             "stroke": {
               "width": 1.0,
               "color": "#1f2124"
