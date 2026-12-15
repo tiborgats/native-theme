@@ -36,7 +36,7 @@
 //! its patches, and no cell per pixel.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 use std::rc::Rc;
 
@@ -709,13 +709,27 @@ fn nine_slice(
     let row = |from: i32, to: i32, shift: i32| {
         runs((from..to).map(|x| (x.saturating_sub(shift), field.at(x, ct))))
     };
+    let strips = [
+        column(gy0, ct, 0),
+        column(y_after, gy1, fb),
+        row(gx0, cl, 0),
+        row(x_after, gx1, fr),
+    ];
+    let spent = strips
+        .iter()
+        .map(|strip| strip.len() as f64 * size_of::<Run>() as f64)
+        .sum::<f64>();
+    if spent > budget {
+        return None;
+    }
+    let [top, bottom, left, right] = strips;
     Some(Slices::Nine(Nine {
         cuts,
         corners,
-        top: column(gy0, ct, 0),
-        bottom: column(y_after, gy1, fb),
-        left: row(gx0, cl, 0),
-        right: row(x_after, gx1, fr),
+        top,
+        bottom,
+        left,
+        right,
     }))
 }
 
@@ -767,8 +781,9 @@ thread_local! {
     /// The frames that ended on this thread since it began, as
     /// [`FrameEnd`] counts them.
     static FRAME: Cell<u64> = const { Cell::new(0) };
-    /// Whether a [`FrameEnd`] is out, waiting for its frame to end.
-    static WATCHED: Cell<bool> = const { Cell::new(false) };
+    /// The windows, by their ids, whose [`FrameEnd`] is out, waiting for
+    /// their frame to end.
+    static WATCHED: RefCell<HashSet<u64>> = RefCell::new(HashSet::new());
 }
 
 #[cfg(test)]
@@ -777,22 +792,40 @@ thread_local! {
     static BUILT: Cell<usize> = const { Cell::new(0) };
 }
 
-/// The end of the frame being drawn, where no other waits for it: the
-/// caller hands it to the window, which drops it when its next frame
-/// begins (gpui's `Window::on_next_frame` drops its callback when it runs
-/// or when the window goes), and the frame's meshes then are the previous
-/// frame's, which the cache keeps however many there are.
-pub(crate) fn frame_watch() -> Option<FrameEnd> {
-    WATCHED.with(|watched| (!watched.replace(true)).then_some(FrameEnd(())))
+/// The end of the frame the window `window` (its id) is drawing, where no
+/// other waits for it: the caller hands it to the window, which drops it
+/// when its next frame begins (gpui's `Window::on_next_frame` drops its
+/// callback when it runs or when the window goes), and the frame's meshes
+/// then are the previous frame's. Each window has its own, so a window
+/// that draws no more frames keeps no other window's meshes current.
+pub(crate) fn frame_watch(window: u64) -> Option<FrameEnd> {
+    WATCHED
+        .with(|watched| {
+            watched
+                .try_borrow_mut()
+                .is_ok_and(|mut watched| watched.insert(window))
+        })
+        .then_some(FrameEnd(window))
 }
 
-/// A frame's end, which [`frame_watch`] gives out.
-pub(crate) struct FrameEnd(());
+/// A window's frame's end, which [`frame_watch`] gives out. When it ends,
+/// the cache is trimmed to [`BOUND`], so a frame that drew more than that
+/// keeps no more after it.
+pub(crate) struct FrameEnd(u64);
 
 impl Drop for FrameEnd {
     fn drop(&mut self) {
         let _ = FRAME.try_with(|frame| frame.set(frame.get().wrapping_add(1)));
-        let _ = WATCHED.try_with(|watched| watched.set(false));
+        let _ = WATCHED.try_with(|watched| {
+            if let Ok(mut watched) = watched.try_borrow_mut() {
+                watched.remove(&self.0);
+            }
+        });
+        let _ = MESHES.try_with(|meshes| {
+            if let Ok(mut meshes) = meshes.try_borrow_mut() {
+                meshes.trim(FRAME.with(Cell::get));
+            }
+        });
     }
 }
 
@@ -861,9 +894,15 @@ impl Cache {
                 frame,
             },
         );
+        self.trim(frame);
+        Some(slices)
+    }
+
+    /// Drops meshes till the kept take no more than [`BOUND`] bytes: older
+    /// than the previous frame first, then the previous frame's, the least
+    /// recently drawn first; never one of `frame`, the frame being drawn.
+    fn trim(&mut self, frame: u64) {
         while self.bytes() > BOUND {
-            // Older than the previous frame first, then the previous
-            // frame's; never the frame's own.
             let oldest = self
                 .entries
                 .iter()
@@ -877,7 +916,6 @@ impl Cache {
                 None => break,
             }
         }
-        Some(slices)
     }
 
     /// The bytes the kept patches take.

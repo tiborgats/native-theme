@@ -331,7 +331,8 @@ fn the_handles_line_pixels_are_breezes(cx: &mut TestAppContext) {
 }
 
 /// kde-breeze's handle at scale 1, at the scroll's start, at its share of
-/// the track and at its least length: the fill starts at the line's middle
+/// the track and at its least length: the line lies on the handle's own
+/// rectangle, nothing outside it, and the fill starts at the line's middle
 /// (kde-more.md K172), so its whole rows meet the line's inner edge on every
 /// side, no row between them showing the track (the G5 G6 review's fixes,
 /// item 2), and the line's own row holds the fill by half, a band one
@@ -411,9 +412,28 @@ fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
             fill.origin.x.0 + fill.size.width.0,
             fill.origin.y.0 + fill.size.height.0,
         ];
+        let rect = cx.update(|window, _| thumb.scale(window.scale_factor()));
         assert_eq!(
-            filled, inner,
-            "{content}: the fill {fill:?} meets the line {line:?} ({widths:?}) inside"
+            [
+                line.origin.x.0,
+                line.origin.y.0,
+                line.origin.x.0 + line.size.width.0,
+                line.origin.y.0 + line.size.height.0,
+            ],
+            [
+                rect.origin.x.0,
+                rect.origin.y.0,
+                rect.origin.x.0 + rect.size.width.0,
+                rect.origin.y.0 + rect.size.height.0,
+            ],
+            "{content}: the line {line:?} lies on the handle's rectangle"
+        );
+        assert!(
+            filled[0] <= inner[0]
+                && filled[1] <= inner[1]
+                && filled[2] >= inner[2]
+                && filled[3] >= inner[3],
+            "{content}: the fill {fill:?} reaches the line {line:?} ({widths:?}) inside"
         );
     }
 }
@@ -783,6 +803,70 @@ fn the_wheel_over_a_bar_at_its_end_moves_the_page(cx: &mut TestAppContext) {
     notch(cx, on_bar, 30.);
     assert_eq!(inner.offset().y, px(-INNER), "the inner area at its end");
     assert!(outer.offset().y < page, "at its end the page moves");
+}
+
+/// The wheel the bar keeps leaves the claim the areas round it made in
+/// gpui-base's `ScrollOwner` (`scroll_bounce.rs`, `take_scroll` never runs
+/// for them), which gpui-base keeps crate-private: it does no harm, as each
+/// area clears its own claim before it claims anew (`claimed_around`). After
+/// the bar kept a mouse wheel, the page and the inner area each take the
+/// next by the whole of it (the G11 G10 review, item 6).
+#[gpui::test]
+fn the_wheel_the_bar_keeps_leaves_the_areas_round_it_working(cx: &mut TestAppContext) {
+    the_bar_keeps_and_the_areas_take(cx, notch);
+}
+
+/// [`the_wheel_the_bar_keeps_leaves_the_areas_round_it_working`] with a
+/// trackpad's gestures, each begun and ended.
+#[gpui::test]
+fn the_gesture_the_bar_keeps_leaves_the_areas_round_it_working(cx: &mut TestAppContext) {
+    the_bar_keeps_and_the_areas_take(cx, gesture);
+}
+
+/// A gesture of `by` down over `at`, begun, moved and ended, and a redraw.
+fn gesture(cx: &mut VisualTestContext, at: Point<Pixels>, by: f32) {
+    for (phase, by) in [
+        (gpui::TouchPhase::Started, 0.),
+        (gpui::TouchPhase::Moved, by),
+        (gpui::TouchPhase::Ended, 0.),
+    ] {
+        cx.simulate_event(gpui::ScrollEvent {
+            position: at,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-by))),
+            modifiers: Modifiers::default(),
+            touch_phase: phase,
+            source: gpui::ScrollSource::Pointer,
+        });
+    }
+    cx.run_until_parked();
+    settle(cx);
+}
+
+/// `scroll` over the inner area's bar, then over the page, then over the
+/// inner area's content: the bar keeps the first, the page and the inner
+/// area take the next two whole.
+fn the_bar_keeps_and_the_areas_take(
+    cx: &mut TestAppContext,
+    scroll: fn(&mut VisualTestContext, Point<Pixels>, f32),
+) {
+    let (cx, outer, inner) = nested_window(cx, None, 4. * INNER);
+    let area = bounds(cx, "inner-area");
+    scroll(
+        cx,
+        point(area.right() - px(2.), area.top() + px(INNER / 2.)),
+        30.,
+    );
+    assert_eq!(inner.offset().y, px(-30.), "the bar keeps the wheel");
+    assert_eq!(outer.offset().y, Pixels::ZERO, "the page stays");
+    scroll(cx, point(px(50.), px(INNER + 50.)), 30.);
+    assert_eq!(outer.offset().y, px(-30.), "then the page takes the wheel");
+    let area = bounds(cx, "inner-area");
+    scroll(
+        cx,
+        point(area.left() + px(50.), area.top() + px(INNER / 2.)),
+        30.,
+    );
+    assert_eq!(inner.offset().y, px(-60.), "and the inner area");
 }
 
 /// Stated `false`, an area inside an inner area that stands at its end

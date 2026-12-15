@@ -4374,35 +4374,74 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
         #[cfg(feature = "gpui-fast")]
         {
             // The item's frame paints its outer shadows as a mesh of
-            // translucent quads round it (native-theme-gpui
-            // frame.rs, `paint_outer_shadows`): outside the item, within
-            // the layers' reach, its offset, spread and three sigmas.
-            let reach = expander
-                .shadows
-                .iter()
-                .flatten()
-                .map(|s| {
-                    s.offset.x.abs().max(s.offset.y.abs()) + s.spread_radius + s.blur_radius * 3.
-                })
-                .fold(px(0.), |a, b| if b > a { b } else { a });
-            let cast = cx.update(|window, _| {
+            // translucent quads round it (native-theme-gpui frame.rs,
+            // `paint_outer_shadows`), each layer computed to four sigmas
+            // and a pixel past its grown, moved shape and kept where its
+            // colour is above nought (frame/mesh.rs, `REACH`, `runs`). On
+            // the item's middle row the quads that run on unbroken from
+            // its left and right edges reach the farthest layer's three
+            // sigmas at least, where its colour is still drawn, and no
+            // more than its four sigmas and two device pixels, the
+            // computed pixel and the floor.
+            let layers: Vec<_> = expander.shadows.iter().flatten().collect();
+            let farthest = |side: f32, sigmas: f32| {
+                layers
+                    .iter()
+                    .map(|l| {
+                        f32::from(l.spread_radius + l.blur_radius * sigmas)
+                            + side * f32::from(l.offset.x)
+                    })
+                    .fold(0.0_f32, f32::max)
+            };
+            let reached = cx.update(|window, _| {
                 let s = window.scale_factor();
                 let inner = item.scale(s);
-                let outer = item.dilate(reach).scale(s);
-                scene_quads(window)
+                let row = inner.center().y;
+                let shadows: Vec<_> = scene_quads(window)
                     .into_iter()
                     .filter(|q| {
                         let at = q.bounds;
                         q.background
                             .as_solid()
                             .is_some_and(|c| c.a > 0. && c.a < 1.)
-                            && at.intersects(&outer)
+                            && at.top() <= row
+                            && at.bottom() > row
                             && !at.intersects(&inner)
                     })
-                    .count()
+                    .collect();
+                // How far quads, each touching the one before, run out
+                // from the item's edge, `outward` giving each quad's near
+                // and far distance from it.
+                let run = |outward: &dyn Fn(&gpui::Quad) -> (f32, f32)| {
+                    let mut reach = 0.0_f32;
+                    loop {
+                        let further = shadows
+                            .iter()
+                            .map(outward)
+                            .filter(|(near, far)| *near <= reach + 0.5 && *far > reach)
+                            .map(|(_, far)| far)
+                            .fold(reach, f32::max);
+                        if further <= reach {
+                            return reach;
+                        }
+                        reach = further;
+                    }
+                };
+                let (l, r) = (inner.left().0, inner.right().0);
+                let left = run(&|q| (l - q.bounds.right().0, l - q.bounds.left().0));
+                let right = run(&|q| (q.bounds.left().0 - r, q.bounds.right().0 - r));
+                (s, left, right)
             });
-            if cast == 0 {
-                faults.push(format!("{mode:?}: the expander item casts no shadow"));
+            let (s, left, right) = reached;
+            for (side, name, reach) in [(-1.0, "left", left), (1.0, "right", right)] {
+                let least = farthest(side, 3.0) * s;
+                let most = farthest(side, 4.0) * s + 2.0;
+                if !(least..=most).contains(&reach) {
+                    faults.push(format!(
+                        "{mode:?}: the expander's shadow reaches {reach} device px on its {name}, \
+                         not {least} to {most}, the farthest layer's extent"
+                    ));
+                }
             }
         }
     }
@@ -11333,6 +11372,44 @@ fn the_icon_animation_steps_only_on_the_icons_page(cx: &mut TestAppContext) {
     );
 }
 
+/// The Icons page draws the four alerts' names through the connector's
+/// `WidgetIcons::icon` at each of the row's sizes, each cell a square of
+/// that size (G11).
+#[cfg(feature = "svg-rasterize")]
+#[gpui::test]
+fn the_icons_page_draws_the_widget_icon_row(cx: &mut TestAppContext) {
+    use crate::pages::icons::{WIDGET_ICON_ROW, WIDGET_ICON_ROW_SIZES};
+    use gpui_component::IconNamed as _;
+    let (showcase, _root, mut cx) = open_with_widget_icons(
+        cx,
+        crate::window_options(Bounds {
+            origin: Point::default(),
+            size: TALL_WINDOW,
+        }),
+    );
+    show(&mut cx, &showcase, Page::Icons);
+    assert!(
+        cx.debug_bounds("icons-widget-icon-row").is_some(),
+        "the row is laid out"
+    );
+    for name in WIDGET_ICON_ROW {
+        let file = name.path();
+        let stem = file.trim_start_matches("icons/").trim_end_matches(".svg");
+        for size in WIDGET_ICON_ROW_SIZES {
+            let tag: &'static str =
+                Box::leak(format!("icons-widget-icon-{stem}-{size}").into_boxed_str());
+            let cell = cx.debug_bounds(tag);
+            assert!(
+                cell.is_some_and(|b| {
+                    (f32::from(b.size.width) - size).abs() < 0.5
+                        && (f32::from(b.size.height) - size).abs() < 0.5
+                }),
+                "{tag} is a square of {size} px: {cell:?}"
+            );
+        }
+    }
+}
+
 /// `--tab` opens a page as the page tabs do (`show_page`), so `--tab icons`
 /// starts the Icons page's animation timer and the frames step, and
 /// `--tab basic` stops it again. With Material chosen (a frame animation),
@@ -11505,7 +11582,12 @@ fn the_chrome_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
     }
 
     choose(&mut cx, "Material (bundled)");
-    let (material, _) = load_gpui_icons(Some(native_theme::icons::IconSet::Material), None, None);
+    let (material, _) = load_gpui_icons(
+        Some(native_theme::icons::IconSet::Material),
+        None,
+        None,
+        None,
+    );
     for name in chrome_icon_names() {
         let drawn = read(&mut cx, &showcase, |this, _| this.chrome_icon(&name));
         assert_eq!(
@@ -11794,7 +11876,12 @@ fn the_page_samples_icons_come_from_the_chosen_set(cx: &mut TestAppContext) {
     }
 
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
-    let (material, _) = load_gpui_icons(Some(native_theme::icons::IconSet::Material), None, None);
+    let (material, _) = load_gpui_icons(
+        Some(native_theme::icons::IconSet::Material),
+        None,
+        None,
+        None,
+    );
     for (page, selector, name) in PAGE_SAMPLE_ICONS {
         show(&mut cx, &showcase, page);
         let icon = read(&mut cx, &showcase, |this, _| this.sample_icon(name.clone()));
@@ -21335,10 +21422,14 @@ fn the_code_editor_is_refined_by_geometry_editor(cx: &mut TestAppContext) {
             .map(|c| c.value);
         (editor.style().text.line_height, fill)
     });
-    assert_eq!(
-        line_height,
-        Some(gpui::relative(r.typography.line_height_multiplier))
-    );
+    // The monospace style's line where it states one, else the multiplier.
+    let mono = &r.typography.monospace;
+    let want = if mono.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+        px(mono.line_height).into()
+    } else {
+        gpui::relative(r.typography.line_height_multiplier)
+    };
+    assert_eq!(line_height, Some(want));
     assert_eq!(
         fill,
         drawn_fill(&r.input.field(native_theme::WidgetState::NONE))

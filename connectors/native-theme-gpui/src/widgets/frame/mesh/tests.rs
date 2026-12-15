@@ -176,7 +176,45 @@ fn slices_of(bytes: usize) -> Slices {
 
 /// The frame drawn ends ([`frame_watch`]).
 fn end_frame() {
-    drop(frame_watch().expect("no frame end is out"));
+    drop(frame_watch(0).expect("no frame end is out"));
+}
+
+/// A window that draws no more frames keeps its frame's end out, and
+/// another window's frames still end: each window has its own watch (the
+/// G11 G10 review, item 3).
+#[test]
+fn each_window_has_its_own_frame_end() {
+    let idle = frame_watch(1);
+    assert!(idle.is_some(), "window 1's frame end");
+    assert!(frame_watch(1).is_none(), "one out for window 1");
+    let before = FRAME.with(Cell::get);
+    let other = frame_watch(2);
+    assert!(other.is_some(), "window 2's, while window 1's is out");
+    drop(other);
+    assert_eq!(
+        FRAME.with(Cell::get),
+        before.wrapping_add(1),
+        "window 2's frame ended"
+    );
+    drop(idle);
+    assert!(frame_watch(1).is_some(), "window 1's is given again");
+}
+
+/// A frame that drew more than [`BOUND`] keeps no more than that once it
+/// ends (the G11 G10 review, item 3).
+#[test]
+fn a_frame_past_the_bound_is_trimmed_when_it_ends() {
+    let quarter = BOUND / 4 - 1024;
+    let kept_bytes = || MESHES.with(|meshes| meshes.borrow().bytes());
+    for key in 0..6_u64 {
+        let made = cached(vec![u64::MAX - key], || Some(slices_of(quarter)));
+        assert!(made.is_some(), "{key} made");
+    }
+    assert!(kept_bytes() > BOUND, "the frame's own are all kept");
+    let end = frame_watch(3);
+    assert!(end.is_some(), "the frame's end");
+    drop(end);
+    assert!(kept_bytes() <= BOUND, "trimmed: {}", kept_bytes());
 }
 
 /// Past [`BOUND`], the cache drops the meshes drawn before the previous

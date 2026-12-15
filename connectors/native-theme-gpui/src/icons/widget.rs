@@ -2,7 +2,7 @@
 //! theme's icon set, [`WidgetIcons`], with its asset source and its report
 //! (feature `svg-rasterize`).
 
-use super::{GpuiIcon, IconUse, load_gpui_icon_with};
+use super::{GpuiIcon, IconUse, load_gpui_icon_with_scheme as load_gpui_icon_with};
 use gpui::{
     App, AssetSource, Global, Hsla, ImageSource, IntoElement, Pixels, RenderImage, RenderOnce,
     SharedString, Styled, Window, div, img, svg,
@@ -1339,26 +1339,35 @@ impl WidgetIcons {
                 }
             },
         };
+        // The drawings of tables no longer served go, with the bytes of
+        // their masks; those of the served tables stay at every device size,
+        // so windows at two scales keep each other's.
+        let served = [tables.light.id, tables.dark.id];
         let replaced: Vec<Arc<RenderImage>> = {
-            let mut drawn = self.shared.drawn();
+            let mut guard = self.shared.drawn();
+            let drawn = &mut *guard;
             let stale: Vec<DrawnKey> = drawn
                 .drawings
                 .keys()
-                .filter(|other| {
-                    other.name == key.name
-                        && other.size == key.size
-                        && other.selected == key.selected
-                        && **other != key
-                })
+                .filter(|other| !served.contains(&other.table))
                 .cloned()
                 .collect();
-            let replaced = stale
-                .iter()
-                .filter_map(|other| match drawn.drawings.remove(other) {
-                    Some(Drawing::Image(image)) => Some(image),
-                    _ => None,
-                })
-                .collect();
+            let mut replaced = Vec::new();
+            let mut freed = Vec::new();
+            for other in &stale {
+                match drawn.drawings.remove(other) {
+                    Some(Drawing::Image(image)) => replaced.push(image),
+                    Some(Drawing::Mask(path)) => freed.push(path),
+                    Some(Drawing::Nothing) | None => {}
+                }
+            }
+            let drawings = &drawn.drawings;
+            drawn.bytes.retain(|path, _| {
+                !freed.contains(path)
+                    || drawings
+                        .values()
+                        .any(|drawing| matches!(drawing, Drawing::Mask(kept) if kept == path))
+            });
             if let Some((served, bytes)) = mask_bytes {
                 drawn.bytes.insert(served, bytes);
             }
@@ -1614,6 +1623,47 @@ mod tests {
         assert_eq!(
             paths(GPUI_ICON_NAMES),
             paths(super::super::tests::ALL_ICON_NAMES)
+        );
+    }
+
+    /// A name drawn at scale 1, at 2 and at 1 again keeps both drawings, as
+    /// two windows at those scales do; a table no longer served gives up
+    /// its drawings and its masks' bytes (the G11 G10 review, item 4).
+    #[cfg(all(feature = "lucide-icons", feature = "material-icons"))]
+    #[gpui::test]
+    fn drawings_stay_per_scale_and_go_with_their_table(cx: &mut TestAppContext) {
+        let (icons, _assets) = cx.update(installed);
+        cx.update(|cx| icons.set_theme_icons(ThemeIcons::new(IconSet::Lucide, None, None), cx));
+        let window = cx.add_empty_window();
+        let draw = |window: &mut gpui::VisualTestContext, scale: f32| {
+            window.simulate_scale_factor_change(scale);
+            window.update(|window, cx| {
+                icons.drawing(
+                    &WidgetIcons::icon(IconName::Check, gpui::px(16.)),
+                    window,
+                    cx,
+                )
+            })
+        };
+        let first = draw(window, 1.0);
+        assert!(matches!(first, Some(Drawing::Mask(_))), "Lucide's mask");
+        assert!(draw(window, 2.0).is_some(), "at 2");
+        let again = draw(window, 1.0);
+        assert!(
+            matches!((&first, &again), (Some(Drawing::Mask(a)), Some(Drawing::Mask(b))) if a == b),
+            "the same drawing at 1"
+        );
+        assert_eq!(icons.shared.drawn().drawings.len(), 2, "both scales kept");
+        window.update(|_, cx| {
+            icons.set_theme_icons(ThemeIcons::new(IconSet::Material, None, None), cx)
+        });
+        assert!(draw(window, 1.0).is_some(), "Material's");
+        let drawn = icons.shared.drawn();
+        assert_eq!(drawn.drawings.len(), 1, "Lucide's drawings gone");
+        assert!(
+            drawn.bytes.keys().all(|path| !path.contains("/lucide/")),
+            "Lucide's mask bytes freed: {:?}",
+            drawn.bytes.keys().collect::<Vec<_>>()
         );
     }
 

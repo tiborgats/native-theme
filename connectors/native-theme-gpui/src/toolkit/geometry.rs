@@ -18,17 +18,20 @@ pub(crate) fn css_weight(weight: u16) -> FontWeight {
 /// A font as the builders set it, read from the 0.8.0 model by the
 /// connector's `next` module: the family as the theme states it, the size
 /// already scaled by the text-scaling factor, the CSS weight, the slant and
-/// the colour.
+/// the colour, and the line height the style states.
 pub(crate) struct Font<'a> {
     pub(crate) family: &'a std::sync::Arc<str>,
     pub(crate) size: f32,
     pub(crate) weight: u16,
     pub(crate) style: gpui::FontStyle,
     pub(crate) color: Hsla,
+    /// The style's line height in logical pixels, already scaled by the
+    /// text-scaling factor; `None` where the style states none.
+    pub(crate) line: Option<f32>,
 }
 
-/// Family, text size, weight and style of a [`Font`], at the platform's line
-/// height `line_height`.
+/// Family, text size, weight and style of a [`Font`], at its stated line
+/// height, else at the platform's line height `line_height` ([`line_height_of`]).
 ///
 /// The family goes through [`crate::font_family`], the path the installed
 /// theme's own `font_family` takes, so a widget whose font is the window's
@@ -42,19 +45,29 @@ pub(crate) struct Font<'a> {
 /// refinement (`src/dialog/title.rs:44` → `:45`), so wrapped text would
 /// otherwise be spaced by a metric of gpui's or upstream's own.
 pub(crate) fn text(r: StyleRefinement, font: &Font<'_>, line_height: f32) -> StyleRefinement {
-    let mut r = line_height_of(r.text_size(px(font.size)), line_height)
+    let mut r = line_height_of(r.text_size(px(font.size)), font.line, line_height)
         .font_family(crate::font_family(font.family))
         .font_weight(css_weight(font.weight));
     r.text_style().font_style = Some(font.style);
     r
 }
 
-/// The platform's line height `line_height` alone: [`text`]'s, for the
-/// builders that set a control's line height and no text size,
-/// [`crate::geometry::button`], [`crate::geometry::input_height`]
-/// and [`crate::geometry::editor`].
-pub(crate) fn line_height_of(r: StyleRefinement, line_height: f32) -> StyleRefinement {
-    r.line_height(relative(line_height))
+/// The line height alone: [`text`]'s, for the builders that set a control's
+/// line height and no text size, [`crate::geometry::button`],
+/// [`crate::geometry::input_height`] and [`crate::geometry::editor`]. A line
+/// its text style states, `stated`, is the line box in logical pixels, as Qt
+/// lays a line at its whole-pixel height (S §3.1, the text line); where the
+/// style states none, the platform's line height `line_height`, a multiple of
+/// the size.
+pub(crate) fn line_height_of(
+    r: StyleRefinement,
+    stated: Option<f32>,
+    line_height: f32,
+) -> StyleRefinement {
+    match stated {
+        Some(line) => r.line_height(px(line)),
+        None => r.line_height(relative(line_height)),
+    }
 }
 
 /// Family, text size, weight, style and colour of a [`Font`], at the line
@@ -150,6 +163,8 @@ pub(crate) fn height_rule(
 /// The theme's values [`crate::geometry::button`] is made of.
 pub(crate) struct ButtonFrame {
     pub(crate) line_height: f32,
+    /// The label's stated line height ([`line_height_of`]).
+    pub(crate) line: Option<f32>,
     pub(crate) text_scale: f32,
     /// The least width, `None` where the theme states none.
     pub(crate) min_width: Option<f32>,
@@ -171,7 +186,7 @@ pub(crate) struct ButtonFrame {
 /// drawn.
 pub(crate) fn button_from(b: &ButtonFrame) -> StyleRefinement {
     let r = height_rule(
-        line_height_of(StyleRefinement::default(), b.line_height),
+        line_height_of(StyleRefinement::default(), b.line, b.line_height),
         b.min_height,
         b.text_scale,
     );
@@ -669,16 +684,24 @@ pub(crate) fn spinner_size_from(diameter: f32) -> Size {
 }
 
 /// [`crate::geometry::data_table_size`] of the stated row height
-/// `row_height`, the scaled size `font_size` of the row's label, the line
-/// height `line_height` and the text-scaling factor `text_scale`.
+/// `row_height`, the scaled size `font_size` of the row's label and its
+/// stated line `line`, the line height `line_height` and the text-scaling
+/// factor `text_scale`.
 pub(crate) fn data_table_size_from(
     row_height: Option<f32>,
     font_size: f32,
+    line: Option<f32>,
     line_height: f32,
     text_scale: f32,
 ) -> Size {
     let stated = row_height.map_or_else(|| Size::Medium.table_row_height(), px);
-    Size::Size(row_height_fit(stated, font_size, line_height, text_scale))
+    Size::Size(row_height_fit(
+        stated,
+        font_size,
+        line,
+        line_height,
+        text_scale,
+    ))
 }
 
 /// [`crate::geometry::list_header_height`] of the stated header height
@@ -686,10 +709,11 @@ pub(crate) fn data_table_size_from(
 pub(crate) fn list_header_height_from(
     header_height: Option<f32>,
     font_size: f32,
+    line: Option<f32>,
     line_height: f32,
     text_scale: f32,
 ) -> Option<Pixels> {
-    header_height.map(|h| row_height_fit(px(h), font_size, line_height, text_scale))
+    header_height.map(|h| row_height_fit(px(h), font_size, line, line_height, text_scale))
 }
 
 /// The bottom border upstream draws under a `DataTable` row and under its
@@ -699,18 +723,25 @@ const TABLE_ROW_BORDER: f32 = 1.0;
 
 /// A `DataTable` row's height by the control-height rule
 /// ([`crate::geometry`]'s module doc): at a text-scaling factor of 1
-/// or less `stated`, verbatim; above 1 at least the line box of the scaled
-/// font size `font_size` at the line height `line_height`
+/// or less `stated`, verbatim; above 1 at least the line box, the label's
+/// stated line `line` where it states one, else the scaled font size
+/// `font_size` at the line height `line_height`
 /// (`typography.line_height_multiplier`), rounded up, upstream's own top and
 /// bottom cell padding for `Size::Size` and the row's bottom border
 /// ([`TABLE_ROW_BORDER`]). A `Size` is a number, so the growth the
 /// single-line controls get from an automatic height is computed here.
-fn row_height_fit(stated: Pixels, font_size: f32, line_height: f32, text_scale: f32) -> Pixels {
+fn row_height_fit(
+    stated: Pixels,
+    font_size: f32,
+    line: Option<f32>,
+    line_height: f32,
+    text_scale: f32,
+) -> Pixels {
     if text_scale <= 1.0 {
         return stated;
     }
     let padding = Size::Size(stated).table_cell_padding();
-    let line = (font_size * line_height).ceil();
+    let line = line.unwrap_or_else(|| (font_size * line_height).ceil());
     let fit = line + f32::from(padding.top) + f32::from(padding.bottom) + TABLE_ROW_BORDER;
     px(f32::from(stated).max(fit))
 }
@@ -735,14 +766,16 @@ pub(crate) fn scrollbar_gutter_from(overlay: bool, track_width: Pixels) -> Style
 
 // --- Builder helpers (v0.5.8 spec §9.3) ---------------------------------------
 
-/// [`crate::geometry::input_height`] of the stated height `min_height`.
+/// [`crate::geometry::input_height`] of the stated height `min_height`, the
+/// text's stated line `line` ([`line_height_of`]).
 pub(crate) fn input_height_from(
     min_height: Option<f32>,
+    line: Option<f32>,
     line_height: f32,
     text_scale: f32,
 ) -> StyleRefinement {
     height_rule(
-        line_height_of(StyleRefinement::default(), line_height),
+        line_height_of(StyleRefinement::default(), line, line_height),
         min_height,
         text_scale,
     )
@@ -1013,20 +1046,31 @@ mod tests {
         p.iter().filter(|v| v.is_some()).count()
     }
 
-    /// The control-height rule: the platform's line height,
-    /// `typography.line_height_multiplier`; the stated height at s <= 1,
-    /// above 1 a stated minimum and an automatic height.
+    /// The line box a builder sets for `text`: the line it states, in
+    /// logical pixels, else `typography.line_height_multiplier` times its
+    /// size.
+    fn line_box(r: &NtResolved, text: &TextStyle) -> Option<gpui::DefiniteLength> {
+        Some(crate::stated_line(text).map_or_else(
+            || relative(r.typography.line_height_multiplier),
+            |line| px(line).into(),
+        ))
+    }
+
+    /// The control-height rule: the line box of the control's text `text`
+    /// ([`line_box`]); the stated height at s <= 1, above 1 a stated minimum
+    /// and an automatic height.
     fn assert_next_height_rule(
         out: &StyleRefinement,
         r: &NtResolved,
+        text: &TextStyle,
         stated: Option<f32>,
         s: f32,
         what: &str,
     ) {
         assert_eq!(
             out.text.line_height,
-            Some(relative(r.typography.line_height_multiplier)),
-            "{what}: the platform's line height"
+            line_box(r, text),
+            "{what}: the text's line box"
         );
         let Some(stated) = stated else {
             assert_eq!(out.size.height, None, "{what}: no stated height");
@@ -1063,12 +1107,12 @@ mod tests {
         fn height(
             &mut self,
             out: &StyleRefinement,
-            r: &NtResolved,
+            (r, text): (&NtResolved, &TextStyle),
             stated: Option<f32>,
             s: f32,
             what: &str,
         ) {
-            assert_next_height_rule(out, r, stated, s, what);
+            assert_next_height_rule(out, r, text, stated, s, what);
             *self.0.entry((what.to_owned(), "height")).or_default() +=
                 usize::from(stated.is_some());
         }
@@ -1098,7 +1142,7 @@ mod tests {
         assert_eq!(out.text.font_size, abs(text.size_px), "{what}: size");
         assert_eq!(
             out.text.line_height,
-            Some(relative(r.typography.line_height_multiplier)),
+            line_box(r, text),
             "{what}: line height"
         );
         assert_eq!(
@@ -1131,8 +1175,8 @@ mod tests {
                 // automatic height, so the padding is drawn (`button_from`).
                 assert_eq!(
                     out.text.line_height,
-                    Some(relative(r.typography.line_height_multiplier)),
-                    "{at}: the platform's line height"
+                    line_box(&r, &label),
+                    "{at}: the label's line box"
                 );
                 assert_eq!(
                     out.size.height,
@@ -1141,7 +1185,7 @@ mod tests {
                 );
                 assert_eq!(out.min_size.height, None, "{at}: no stated minimum");
             } else {
-                stated.height(&out, &r, body.min_size[1], s, "button");
+                stated.height(&out, (&r, &label), body.min_size[1], s, "button");
             }
             assert_eq!(
                 out.min_size.width,
@@ -1254,9 +1298,11 @@ mod tests {
                     Size::Medium.table_row_height()
                 }
             };
+            let label = l.item_label(WidgetState::NONE);
             let expected = row_height_fit(
                 base,
-                l.item_label(WidgetState::NONE).size_px,
+                label.size_px,
+                crate::stated_line(&label),
                 r.typography.line_height_multiplier,
                 s,
             );
@@ -1294,10 +1340,12 @@ mod tests {
         let (mut grown, mut stated, mut unstated) = (false, 0usize, 0usize);
         for (at, r, s) in cases() {
             let height = header(&r);
+            let label = r.list.item_label(WidgetState::NONE);
             let expected = height.map(|h| {
                 row_height_fit(
                     px(h),
-                    r.list.item_label(WidgetState::NONE).size_px,
+                    label.size_px,
+                    crate::stated_line(&label),
                     r.typography.line_height_multiplier,
                     s,
                 )
@@ -1333,9 +1381,11 @@ mod tests {
                     .header_label(TextPatch::new().size_px(1.0)),
             ),
         );
+        let label = r.list.item_label(WidgetState::NONE);
         let expected = row_height_fit(
             px(stated),
-            r.list.item_label(WidgetState::NONE).size_px,
+            label.size_px,
+            crate::stated_line(&label),
             r.typography.line_height_multiplier,
             factor,
         );
@@ -1378,7 +1428,8 @@ mod tests {
         for (at, r, s) in cases() {
             let field = r.input.field(WidgetState::NONE);
             let out = crate::geometry::input(&r)?;
-            stated.height(&out, &r, field.min_size[1], s, "input");
+            let text = r.input.text(WidgetState::NONE);
+            stated.height(&out, (&r, &text), field.min_size[1], s, "input");
             stated.padding(&out, crate::padding_of(&field), "input");
             assert_eq!(
                 out.corner_radii.top_left,
@@ -2141,7 +2192,8 @@ mod tests {
         for (at, r, s) in cases() {
             let out = crate::geometry::input_height(&r)?;
             let field = r.input.field(WidgetState::NONE);
-            stated.height(&out, &r, field.min_size[1], s, "input_height");
+            let text = r.input.text(WidgetState::NONE);
+            stated.height(&out, (&r, &text), field.min_size[1], s, "input_height");
             let full = crate::geometry::input(&r)?;
             assert_eq!(out.size.height, full.size.height, "{at}");
             assert_eq!(out.min_size.height, full.min_size.height, "{at}");
@@ -2234,7 +2286,13 @@ mod tests {
                     );
                     assert_eq!(out.size.height, None, "{at}: menu_item: no fixed height");
                 }
-                (exact, _) => stated.height(&out, &r, exact, s, "menu_item"),
+                (exact, _) => stated.height(
+                    &out,
+                    (&r, &m.item_label(WidgetState::NONE)),
+                    exact,
+                    s,
+                    "menu_item",
+                ),
             }
             stated.padding(&out, crate::padding_of(&item), "menu_item");
             assert_eq!(out.gap.width, def(m.icon_text_gap), "{at}");
@@ -2245,7 +2303,7 @@ mod tests {
             let out = crate::geometry::list_item(&r)?;
             stated.height(
                 &out,
-                &r,
+                (&r, &l.item_label(WidgetState::NONE)),
                 l.row(WidgetState::NONE).min_size[1],
                 s,
                 "list_item",
@@ -2716,7 +2774,7 @@ mod tests {
         Ok(())
     }
 
-    /// `editor` is the platform's line height and nothing else, in every
+    /// `editor` is the monospace style's line box and nothing else, in every
     /// preset and scheme: the Editor's font is the theme's mono font already.
     #[test]
     fn editor_carries_the_platforms_line_height_alone() -> Mapped<()> {
@@ -2724,7 +2782,7 @@ mod tests {
             let out = crate::geometry::editor(&r)?;
             assert_eq!(
                 out.text.line_height,
-                Some(relative(r.typography.line_height_multiplier)),
+                line_box(&r, &r.typography.monospace),
                 "{at}"
             );
             let mut rest = out.clone();
@@ -2935,7 +2993,8 @@ mod tests {
                 "combo_box.field(NONE).stroke.width",
             )?);
             let out = crate::geometry::select(&r)?;
-            stated.height(&out, &r, field.min_size[1], s, "select");
+            let label = cb.label(WidgetState::NONE);
+            stated.height(&out, (&r, &label), field.min_size[1], s, "select");
             stated.padding(&out, p, "select");
             assert_eq!(out.min_size.width, min_width, "{at}");
             assert_eq!(
@@ -2950,7 +3009,7 @@ mod tests {
             let combobox = crate::geometry::combobox(&r)?;
             assert_eq!(combobox.border_widths.top, edge, "{at}");
             assert_eq!(combobox.min_size.width, min_width, "{at}");
-            stated.height(&combobox, &r, field.min_size[1], s, "combobox");
+            stated.height(&combobox, (&r, &label), field.min_size[1], s, "combobox");
             stated.padding(&combobox, p, "combobox");
         }
         stated.assert_each_compared();
@@ -3178,6 +3237,7 @@ mod tests {
         let lh = r.typography.line_height_multiplier;
         let button = button_from(&ButtonFrame {
             line_height: lh,
+            line: font.line,
             text_scale: 1.0,
             min_width: None,
             min_height: None,
@@ -3274,6 +3334,7 @@ mod tests {
                 "button",
                 button_from(&ButtonFrame {
                     line_height: lh,
+                    line: font.line,
                     text_scale: 1.0,
                     min_width: Some(1.0),
                     min_height: None,
@@ -3401,17 +3462,21 @@ mod tests {
         let (mut menus, mut lists) = (0usize, 0usize);
         for (at, mut r) in unscaled() {
             let checks = [
-                (menu_unstated(&r), crate::geometry::menu_item(&r)?),
-                (list_unstated(&r), crate::geometry::list_item(&r)?),
+                (
+                    menu_unstated(&r),
+                    crate::geometry::menu_item(&r)?,
+                    r.menu.item_label(WidgetState::NONE),
+                ),
+                (
+                    list_unstated(&r),
+                    crate::geometry::list_item(&r)?,
+                    r.list.item_label(WidgetState::NONE),
+                ),
             ];
-            for (_, out) in checks.iter().filter(|(unstated, _)| *unstated) {
+            for (_, out, label) in checks.iter().filter(|(unstated, ..)| *unstated) {
                 assert_eq!(out.size.height, None, "{at}");
                 assert_eq!(out.min_size.height, None, "{at}");
-                assert_eq!(
-                    out.text.line_height,
-                    Some(relative(r.typography.line_height_multiplier)),
-                    "{at}"
-                );
+                assert_eq!(out.text.line_height, line_box(&r, label), "{at}");
             }
             menus += usize::from(menu_unstated(&r));
             lists += usize::from(list_unstated(&r));

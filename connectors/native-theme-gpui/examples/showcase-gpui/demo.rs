@@ -12555,6 +12555,7 @@ pub(crate) fn files_table(
                                     .top_0()
                                     .bottom_0()
                                     .right_0()
+                                    .flex()
                                     .child(widgets::Separator::vertical().bg(spec.line)),
                             )
                         })

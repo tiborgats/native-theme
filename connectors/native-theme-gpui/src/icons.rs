@@ -19,6 +19,7 @@
 //! | [`animated_frames_to_image_sources_for`] | Convert an icon set's animation frames → [`AnimatedImageSources`], coloured as the set is |
 //! | [`with_spin_animation`] | Wrap an SVG element with spin animation |
 //! | [`load_gpui_icon`] | Look up gpui-component's [`IconName`] in an icon set by the connector's tables, as the widgets' own icons are served |
+//! | [`load_gpui_icon_with_scheme`] | [`load_gpui_icon`], a freedesktop icon's style sheet in a theme's colours |
 //! | [`mask_drawable`] | Whether gpui's one-colour mask carries an icon |
 //! | `WidgetIcons` | Serve gpui-component's widgets the theme's icons (feature `svg-rasterize`) |
 //!
@@ -1356,14 +1357,19 @@ pub fn load_gpui_icon(
     color: Option<native_theme::Color>,
     usage: IconUse,
 ) -> Option<GpuiIcon> {
-    load_gpui_icon_with(icon, set, icon_theme, size, color, None, usage)
+    load_gpui_icon_with_scheme(icon, set, icon_theme, size, color, None, usage)
 }
 
 /// [`load_gpui_icon`], with `scheme_colors` written into a freedesktop
 /// icon's `current-color-scheme` style sheet where they are `Some`
 /// ([`FreedesktopLoader::scheme_colors`](native_theme::icons::FreedesktopLoader::scheme_colors),
-/// shared spec §3.4); the bundled sets have no style sheets.
-pub(crate) fn load_gpui_icon_with(
+/// shared spec §3.4); the bundled sets have no style sheets. Give it
+/// `Some(IconColors::from_theme(r))` to draw a name as the theme `r` draws
+/// its icons, in its scheme's colours whichever of a theme's light and dark
+/// icon themes the files come from, as [`themed_icon_to_image_source`] and
+/// the `WidgetIcons` handle load theirs.
+#[must_use]
+pub fn load_gpui_icon_with_scheme(
     icon: IconName,
     set: IconSet,
     icon_theme: Option<&str>,
@@ -4132,6 +4138,70 @@ mod freedesktop_mapping_tests {
                     (24, "go-down.svg", sized(24).as_bytes()),
                 ],
             )
+        })?;
+        Ok(())
+    }
+
+    /// A name loaded with kde-breeze's colours, light and dark: the
+    /// fixture's `go-down`, white in its style sheet as Breeze Dark's icons
+    /// are, takes each scheme's text colour, as the role icons and the
+    /// widget icons are loaded (the showcase's gallery drew it white on the
+    /// light theme); with no colours it stays as the file is.
+    #[cfg(feature = "system-icons")]
+    #[test]
+    fn a_name_loaded_with_the_scheme_takes_its_colours() -> Result<(), Box<dyn std::error::Error>> {
+        const NAME: &str =
+            "icons::freedesktop_mapping_tests::a_name_loaded_with_the_scheme_takes_its_colours";
+        const SHEET: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style id="current-color-scheme">.ColorScheme-Text { color:#fcfcfc; }</style><path class="ColorScheme-Text" fill="currentColor" d="M2 2h12v12H2z"/></svg>"#;
+        if crate::icon_fixture::in_child() {
+            use native_theme::icons::IconColors;
+            use native_theme::{Preset, Theme, ThemeContext};
+            let load = |colors: Option<IconColors>| {
+                load_gpui_icon_with_scheme(
+                    IconName::ChevronDown,
+                    IconSet::Freedesktop,
+                    Some("dark-sheet"),
+                    Some(16),
+                    None,
+                    colors,
+                    IconUse::Any,
+                )
+                .map(|found| found.data)
+            };
+            assert_eq!(
+                load(None),
+                Some(IconData::Svg(Cow::Borrowed(SHEET.as_bytes()))),
+                "with no colours, as the file is"
+            );
+            for (scheme, ctx) in [
+                ("light", ThemeContext::light()),
+                ("dark", ThemeContext::dark()),
+            ] {
+                let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+                let colors = IconColors::from_theme(&r);
+                let text = colors.text.ok_or("kde-breeze states the window's text")?;
+                let [red, green, blue, _] = text.to_srgb8();
+                let want =
+                    format!(".ColorScheme-Text {{ color:#{red:02x}{green:02x}{blue:02x}; }}");
+                let svg = match load(Some(colors)) {
+                    Some(IconData::Svg(svg)) => String::from_utf8_lossy(&svg).into_owned(),
+                    _ => String::new(),
+                };
+                assert!(svg.contains(&want), "{scheme}: {want} in {svg}");
+            }
+            return Ok(());
+        }
+        crate::icon_fixture::run(NAME, Child::kde("dark-sheet"), |icons| {
+            // A theme that follows the colour scheme, as Breeze's
+            // `index.theme` says (`FollowsColorScheme=true`).
+            let theme = icons.join("dark-sheet");
+            std::fs::create_dir_all(theme.join("scalable"))?;
+            std::fs::write(
+                theme.join("index.theme"),
+                "[Icon Theme]\nName=dark-sheet\nFollowsColorScheme=true\nDirectories=scalable\n\n\
+                 [scalable]\nSize=16\nType=Scalable\nMinSize=8\nMaxSize=512\n",
+            )?;
+            std::fs::write(theme.join("scalable/go-down.svg"), SHEET)
         })?;
         Ok(())
     }

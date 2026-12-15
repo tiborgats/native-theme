@@ -134,7 +134,7 @@
     "title1": {
       "size_px": 18.0,
       "weight": 400,
-      "line_height": 24.48,
+      "line_height": 25.0,
       "defined_size": {
         "pt": 13.5
       }
@@ -145,7 +145,7 @@
     "headline": {
       "size_px": 16.0,
       "weight": 400,
-      "line_height": 21.76,
+      "line_height": 22.0,
       "defined_size": {
         "pt": 12.0
       }
@@ -156,7 +156,7 @@
       "size_px": 13.0,
       "weight": 400,
       "style": "normal",
-      "line_height": 17.68,
+      "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -166,7 +166,7 @@
     "caption": {
       "size_px": 11.0,
       "weight": 400,
-      "line_height": 14.96,
+      "line_height": 15.0,
       "defined_size": {
         "pt": 8.0
       }
@@ -177,7 +177,7 @@
       "size_px": 13.0,
       "weight": 400,
       "style": "normal",
-      "line_height": 17.68,
+      "line_height": 16.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -394,6 +394,7 @@
       "size_px": 13.0,
       "weight": 400,
       "style": "normal",
+      "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -694,6 +695,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -901,6 +903,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -1063,6 +1066,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -1340,6 +1344,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -1540,6 +1545,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -1754,6 +1760,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -2354,6 +2361,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -2431,6 +2439,7 @@
       "size_px": 13.0,
       "weight": 700,
       "style": "normal",
+      "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -2548,6 +2557,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -2586,6 +2596,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -3051,6 +3062,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -3164,6 +3176,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -3418,6 +3431,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -3596,6 +3610,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -3671,6 +3686,7 @@
       "size_px": 13.0,
       "weight": 400,
       "style": "normal",
+      "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -3814,6 +3830,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -3941,6 +3958,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -4264,6 +4282,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -4370,6 +4389,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -4486,6 +4506,7 @@
       "size_px": 13.0,
       "weight": 400,
       "style": "normal",
+      "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -4551,6 +4572,7 @@
       "size_px": 18.0,
       "weight": 400,
       "style": "normal",
+      "line_height": 25.0,
       "defined_size": {
         "pt": 13.5
       }
@@ -4561,6 +4583,7 @@
       "size_px": 13.0,
       "weight": 400,
       "style": "normal",
+      "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -4619,6 +4642,7 @@
       "size_px": 13.0,
       "weight": 400,
       "style": "normal",
+      "line_height": 18.0,
       "defined_size": {
         "pt": 10.0
       }
@@ -4706,6 +4730,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "decoration": {
           "kind": "underline",
           "color": null,
@@ -4789,6 +4814,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -4858,6 +4884,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -4932,6 +4959,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }
@@ -5023,6 +5051,7 @@
       "base": {
         "size_px": 11.0,
         "weight": 700,
+        "line_height": 15.0,
         "defined_size": {
           "pt": 8.0
         }
@@ -5178,6 +5207,7 @@
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
+        "line_height": 18.0,
         "defined_size": {
           "pt": 10.0
         }

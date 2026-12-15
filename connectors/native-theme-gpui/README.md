@@ -275,7 +275,14 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 Single-line controls (`button`, `input`, `select`, `combobox`, `menu_item`,
 `list_item`) take the theme's stated height at `text_scale <= 1.0` and grow
-around scaled text when `text_scale > 1.0`. For a multi-line `Input` or a
+around scaled text when `text_scale > 1.0`. A text is laid at the line its
+style states, in logical pixels (KDE states Qt's whole-pixel text line: a list
+row is its label's 18 and its padding, 24), else at
+`typography.line_height_multiplier` times its size. gpui lays a line and a
+box edge on whole device pixels, where Qt keeps whole logical pixels: under
+kde-breeze, measured, a body line of 18 is 17.6 at a display scale of 1.25,
+a first title's 25 is 24.8 at 1.25 and 24.67 at 1.5, and a list row of 24 is
+23.33 at 1.5; at 1 and 2 each is exact. For a multi-line `Input` or a
 `Textarea` use `text_area`, which sets no height; to fix one's height, call
 `Styled::h(input, height)` after the builder, fully qualified (`input.h(..)` is
 `Input::h`, which upstream applies before the refinement).
@@ -361,7 +368,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
-| `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled` |
+| `Expander`, `ExpanderItem` | `expander.*` on gpui-base's accordion parts: the title row `expander.header` at rest, hovered and pressed, at least its stated height and growing with its text, its padding, the arrow `marks.arrow` at `expander.arrow` on its `arrow_side`, `arrow_gap` from the title, the content `content_indent` in, each item framed, all in one frame or none by `frame_enabled`; each title row a Tab stop that Space and Enter turn, as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED).focus` where stated (`ExpanderLook::ring_unmapped` names it where not) |
 | `ScrollBar`, `ScrollBars`, `scroll_area`, `WheelChain` | `scrollbar.track` and `scrollbar.thumb` per orientation and state (the track's line per side, the handle's pen and corners, the pointer on the bar, a view without the focus), the handle at its full share and at least `min_thumb_length`, a strip beside the content where the bar does not float, `layout.overscroll` and `layout.scroll_chaining` |
 
 ```rust,no_run

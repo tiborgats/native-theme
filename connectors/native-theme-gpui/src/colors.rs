@@ -398,14 +398,14 @@ fn assign_secondary(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
         .unwrap_or_else(|| active_color(c.secondary, is_dark));
 }
 
-/// The status colours and their labels, as the platform states them.
-///
-/// A label below 4.5:1 is kept as stated, not replaced with white or black
-/// on a 0.5 lightness threshold, which is not where the two cross over in
-/// contrast. On the real platforms such a replacement is the colour the
-/// platform already has, and on the community presets it can make the label
-/// *worse* than what the theme gives. A connector that overrode the
-/// platform's own choice here would be inventing a colour.
+/// The status colours and the text on each solid fill, as the theme states
+/// them; where it states no text for a kind (`StatusForeground`, KDE's four,
+/// kde-more.md K121), the crate's default, libadwaita's, which the model
+/// holds (`RequiredValue::DEFAULT_*`): gpui-component's own text pairs with
+/// its own fills and reads 1.04 to 1.48 to 1 on KDE's dark ones. A label
+/// below 4.5:1 is kept as stated, not replaced with white or black on a
+/// lightness threshold: a connector that overrode the platform's own choice
+/// here would be inventing a colour.
 fn assign_status(tc: &mut ThemeColor, c: &SliceColors, is_dark: bool) {
     tc.danger = c.danger;
     tc.danger_foreground = c.danger_fg;
@@ -1805,8 +1805,12 @@ mod tests {
     /// in both modes.
     #[test]
     fn status_foreground_is_the_platforms_own() -> Mapped<()> {
+        use native_theme::{RequiredValue, StatusKind};
         let mut discriminating = Vec::new();
         for (name, r) in every_theme() {
+            if !r.states(RequiredValue::StatusForeground(StatusKind::Warning)) {
+                continue;
+            }
             let tc = colours(&r)?;
             let native = hsla(r.colors.warning.foreground);
             if native.s > 0.0 {
@@ -1822,6 +1826,53 @@ mod tests {
             "no theme states a warning label with any saturation, which is all \
              the removed rule could not emit"
         );
+        Ok(())
+    }
+
+    /// 1005: KDE writes no text on a solid status colour (kde-more.md K121),
+    /// so its four texts on the fill, and the four buttons' that copy them,
+    /// are the crate's defaults, libadwaita's (`RequiredValue::DEFAULT_*`),
+    /// in both schemes.
+    #[test]
+    fn status_foreground_unstated_is_the_default() -> Mapped<()> {
+        use native_theme::{RequiredValue, StatusKind};
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze).resolve(&ctx);
+            let tc = colours(&r)?;
+            for (kind, text, button, default) in [
+                (
+                    StatusKind::Error,
+                    tc.danger_foreground,
+                    tc.button_danger_foreground,
+                    RequiredValue::DEFAULT_ERROR_FOREGROUND,
+                ),
+                (
+                    StatusKind::Warning,
+                    tc.warning_foreground,
+                    tc.button_warning_foreground,
+                    RequiredValue::DEFAULT_WARNING_FOREGROUND,
+                ),
+                (
+                    StatusKind::Success,
+                    tc.success_foreground,
+                    tc.button_success_foreground,
+                    RequiredValue::DEFAULT_SUCCESS_FOREGROUND,
+                ),
+                (
+                    StatusKind::Information,
+                    tc.info_foreground,
+                    tc.button_info_foreground,
+                    RequiredValue::DEFAULT_INFORMATION_FOREGROUND,
+                ),
+            ] {
+                assert!(
+                    !r.states(RequiredValue::StatusForeground(kind)),
+                    "precondition: {kind:?} unstated"
+                );
+                assert_eq!(text, hsla(default), "{kind:?} text, {:?}", ctx.scheme);
+                assert_eq!(button, hsla(default), "{kind:?} button, {:?}", ctx.scheme);
+            }
+        }
         Ok(())
     }
 

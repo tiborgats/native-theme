@@ -26,7 +26,7 @@ use native_theme::icons::{
 };
 use native_theme::{Contrast, Palette, Preset, ThemeContext};
 use native_theme_gpui::Mapped;
-use native_theme_gpui::icons::{IconUse, load_gpui_icon, mask_drawable};
+use native_theme_gpui::icons::{IconUse, load_gpui_icon_with_scheme, mask_drawable};
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme};
 use native_theme_showcase_support::rows;
 
@@ -950,17 +950,22 @@ pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
 /// Pre-load native-theme icons for gpui-component IconName variants, and
 /// judge each.
 ///
-/// The lookup is the connector's (`native_theme_gpui::icons::load_gpui_icon`):
-/// each name by the connector's table, at the page's size (the loader's
-/// own), any icon the set has; under SF Symbols and Segoe Fluent, which the
-/// connector has no table for, by the role the showcase maps the name to.
+/// The lookup is the connector's
+/// (`native_theme_gpui::icons::load_gpui_icon_with_scheme`): each name by the
+/// connector's table, at the page's size (the loader's own), any icon the
+/// set has; under SF Symbols and Segoe Fluent, which the connector has no
+/// table for, by the role the showcase maps the name to.
 /// `theme`: the freedesktop theme a freedesktop set loads from
-/// (`Showcase::freedesktop_theme`), the system's own where `None`, as
-/// `load_all_icons` takes it.
+/// (`Showcase::freedesktop_theme`), the system's own where `None`, and
+/// `scheme_colors` the installed theme's colours for a freedesktop icon's
+/// style sheet, as `load_all_icons` takes both: a light theme's icons are
+/// drawn in its text colour whichever of the light and dark icon themes the
+/// files come from.
 pub(crate) fn load_gpui_icons(
     icon_set: Option<IconSet>,
     theme: Option<&str>,
     fg_color: Option<native_theme::Color>,
+    scheme_colors: Option<native_theme::icons::IconColors>,
 ) -> GpuiIconsLoad {
     let Some(icon_set) = icon_set else {
         // "gpui-builtin" — no native-theme data loaded
@@ -1015,12 +1020,13 @@ pub(crate) fn load_gpui_icons(
                     (data, mask)
                 }
                 _ if no_theme => (None, None),
-                _ => load_gpui_icon(
+                _ => load_gpui_icon_with_scheme(
                     icon.clone(),
                     icon_set,
                     fd_theme.as_deref(),
                     None,
                     fg_color,
+                    scheme_colors,
                     IconUse::Any,
                 )
                 .map_or((None, None), |found| (Some(found.data), found.mask)),

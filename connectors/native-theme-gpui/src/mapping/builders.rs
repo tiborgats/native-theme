@@ -19,7 +19,7 @@ use native_theme::{
 use super::{
     Mapped, Unmapped, fill, fill_of, flat_button_states, font, hsla, line_of, normal_window,
     padding_of, radius, scrollbar_geometry, shadows_of, state_fill_of, state_stroke_color,
-    state_text_color, stated, stroke_sides, stroke_width_of, text_color, text_size,
+    state_text_color, stated, stated_line, stroke_sides, stroke_width_of, text_color, text_size,
     uncoloured_font,
 };
 use crate::toolkit::geometry;
@@ -42,6 +42,7 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     }
     Ok(geometry::button_from(&geometry::ButtonFrame {
         line_height: line_height(r),
+        line: stated_line(&label),
         text_scale: r.context.text_scale,
         min_width: body.min_size[0],
         min_height: body.min_size[1],
@@ -213,12 +214,11 @@ pub(crate) fn list_item_selected(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::data_table_size`].
 pub(crate) fn data_table_size(r: &ResolvedTheme) -> Mapped<Size> {
     let l = &r.list;
+    let label = l.item_label(WidgetState::NONE);
     Ok(geometry::data_table_size_from(
         l.row(WidgetState::NONE).min_size[1],
-        text_size(
-            &l.item_label(WidgetState::NONE),
-            "list.item_label(NONE).size_px",
-        )?,
+        text_size(&label, "list.item_label(NONE).size_px")?,
+        stated_line(&label),
         line_height(r),
         r.context.text_scale,
     ))
@@ -227,12 +227,11 @@ pub(crate) fn data_table_size(r: &ResolvedTheme) -> Mapped<Size> {
 /// [`super::geometry::list_header_height`].
 pub(crate) fn list_header_height(r: &ResolvedTheme) -> Mapped<Option<Pixels>> {
     let l = &r.list;
+    let label = l.item_label(WidgetState::NONE);
     Ok(geometry::list_header_height_from(
         l.header(WidgetState::NONE).min_size[1],
-        text_size(
-            &l.item_label(WidgetState::NONE),
-            "list.item_label(NONE).size_px",
-        )?,
+        text_size(&label, "list.item_label(NONE).size_px")?,
+        stated_line(&label),
         line_height(r),
         r.context.text_scale,
     ))
@@ -306,10 +305,12 @@ pub(crate) fn input_group_button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     )?))
 }
 
-/// [`super::geometry::editor`]: `defaults.line_height` alone.
+/// [`super::geometry::editor`]: `typography.monospace.line_height` where
+/// stated, else `defaults.line_height`, alone.
 pub(crate) fn editor(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::line_height_of(
         StyleRefinement::default(),
+        stated_line(&r.typography.monospace),
         line_height(r),
     ))
 }
@@ -351,9 +352,16 @@ pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 }
 
 /// [`super::geometry::text_area`]: the multi-line field's frame, the
-/// single-line field's font, as the 0.7.2 builder reads them.
+/// single-line field's font, as the 0.7.2 builder reads them, at the line
+/// `text_area.text(NONE)` states: a single-line field states its font's
+/// height, a multi-line one the text line (S §3.1).
 pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let field = r.text_area.field(WidgetState::NONE);
+    let text = r.input.text(WidgetState::NONE);
+    let font = geometry::Font {
+        line: stated_line(&r.text_area.text(WidgetState::NONE)),
+        ..font(&text, "input.text(NONE)")?
+    };
     Ok(geometry::text_area_from(
         &geometry::FieldFrame {
             min_height: None,
@@ -361,7 +369,7 @@ pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
             radius: radius(&field, "text_area.field(NONE).corners")?,
             border_width: stroke_width_of(&field),
         },
-        &font(&r.input.text(WidgetState::NONE), "input.text(NONE)")?,
+        &font,
         line_height(r),
     ))
 }
@@ -370,6 +378,7 @@ pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::input_height_from(
         r.input.field(WidgetState::NONE).min_size[1],
+        stated_line(&r.input.text(WidgetState::NONE)),
         line_height(r),
         r.context.text_scale,
     ))
@@ -1318,5 +1327,32 @@ mod tests {
             unframed.as_ref().is_ok_and(sets_every_width_to_0),
             "{unframed:?}"
         );
+    }
+
+    /// `geometry::accordion_title` under kde-breeze: the header's stated
+    /// height a least height, the height automatic, and the header's stated
+    /// padding side by side (kde.md D24: the text's height and 2 above and
+    /// below, at least 20), so a larger text grows the row.
+    #[test]
+    fn an_accordion_title_is_a_least_height_with_its_padding() -> Mapped<()> {
+        let r = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::default().with_scheme(Scheme::Light));
+        let header = r.expander.header(WidgetState::NONE);
+        let least = stated(header.min_size[1], "expander.header(NONE).min_size[1]")?;
+        let style = accordion_title(&r)?;
+        assert_eq!(style.min_size.height, Some(px(least).into()));
+        assert_eq!(style.size.height, Some(gpui::Length::Auto));
+        let sides = crate::padding_of(&header);
+        assert!(
+            sides[0].is_some() && sides[2].is_some(),
+            "kde-breeze states the header's padding above and below: {sides:?}"
+        );
+        let [top, right, bottom, left] = sides.map(|v| v.map(|v| px(v).into()));
+        let p = &style.padding;
+        assert_eq!(
+            [p.top, p.right, p.bottom, p.left],
+            [top, right, bottom, left]
+        );
+        Ok(())
     }
 }
