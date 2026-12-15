@@ -4437,10 +4437,33 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
 /// fill, so the expander item is filled with upstream's `accordion`, as
 /// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
 /// AccordionItem`): read from the drawn layout and the scene's quads.
+/// windows-11 frames each item on its own (`expander.frame_enabled`).
 #[gpui::test]
 fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
-    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_light_preset(&mut cx, &showcase, "windows-11");
+    unstated_track_padding_and_expander_fill(cx, "windows-11", WINDOW_SIZE, Some(true));
+}
+
+/// [`an_unstated_track_padding_and_expander_fill_are_upstreams`] where the
+/// theme states no `expander.frame_enabled` either, so the items share
+/// upstream's one frame (`native_expander`'s shared frame): material-3.
+/// Its page is taller than [`WINDOW_SIZE`] at its sizes, the expander
+/// below the window's bottom edge and so not painted there; it is read in
+/// [`TALL_WINDOW`].
+#[gpui::test]
+fn an_unstated_expander_fill_is_upstreams_in_a_shared_frame(cx: &mut TestAppContext) {
+    unstated_track_padding_and_expander_fill(cx, "material-3", TALL_WINDOW, None);
+}
+
+/// The two tests above under `preset` in a window of `window`, its
+/// expander's `frame_enabled` stated as `frame_enabled`.
+fn unstated_track_padding_and_expander_fill(
+    cx: &mut TestAppContext,
+    preset: &'static str,
+    window: gpui::Size<Pixels>,
+    frame_enabled: Option<bool>,
+) {
+    let (showcase, _root, mut cx) = open(cx, window);
+    use_light_preset(&mut cx, &showcase, preset);
     show(&mut cx, &showcase, Page::Basic);
     draw(&mut cx);
     let looks = read(&mut cx, &showcase, |_, cx| {
@@ -4457,6 +4480,10 @@ fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppCon
     };
     assert_eq!(segmented.track_padding, [None; 4], "the case this covers");
     assert_eq!(expander.fill, None, "the case this covers");
+    assert_eq!(
+        expander.frame_enabled, frame_enabled,
+        "the frame this covers"
+    );
     let drawn = read(&mut cx, &showcase, |this, cx| {
         this.info_ui.read(cx).layout_drawn()
     });
