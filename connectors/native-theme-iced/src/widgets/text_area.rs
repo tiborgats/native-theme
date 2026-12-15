@@ -17,7 +17,7 @@ use iced_core::{
 use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use native_theme::ResolvedTheme;
 
-use super::text_field::{ICED_CARET_WIDTH, TextLook, field_rings, state_mut, state_of, text_look};
+use super::text_field::{TextLook, field_rings, state_mut, state_of, text_look};
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::toolkit::styles::{InputSource, text_editor_from};
 use crate::{Mapped, RingHomes};
@@ -345,17 +345,21 @@ where
             field_rings(r, |state| r.text_area.field(state), RingHomes::TEXT_AREA)?;
         let selection = Rc::new(Cell::new(None));
         let style = text_editor_from(&source);
-        let (caret, fill) = (look.caret, Rc::clone(&selection));
-        // The value colours the caret alone, since every byte of the text
-        // has the highlighter's colour; it stays opaque, as iced_tiny_skia
-        // fades each glyph by the value's alpha (iced_tiny_skia 0.14.1
-        // `src/text.rs`, `draw`), so the blink hides iced's caret by its
-        // clock ([`Self::update`]).
+        let fill = Rc::clone(&selection);
+        // The value colours iced's caret alone, since every byte of the
+        // text has the highlighter's colour, and iced's caret is kept hidden
+        // ([`Self::update`]); it is opaque, as iced_tiny_skia fades each
+        // glyph by the value's alpha (iced_tiny_skia 0.14.1 `src/text.rs`,
+        // `draw`).
+        let value = Color {
+            a: Color::BLACK.a,
+            ..look.caret
+        };
         let editor = TextEditor::new(content)
             .style(move |theme, status| {
                 let own = style(theme, status);
                 text_editor::Style {
-                    value: caret,
+                    value,
                     selection: fill.get().unwrap_or(own.selection),
                     ..own
                 }
@@ -558,11 +562,11 @@ where
     }
 
     /// iced's area. Each redraw request, while the area holds the focus and
-    /// the window the OS's, reaches it as our clock has it: iced's own caret
-    /// clock restarted (a `window::Event::Focused` handed to it alone), then
-    /// the request at that moment where our blink shows the caret, or
-    /// [`ICED_HIDDEN`] later where it does not, in a shell of its own whose
-    /// redraw request is dropped and whose input method is passed on. A
+    /// the window the OS's, reaches it with its caret hidden: iced's own
+    /// caret clock restarted (a `window::Event::Focused` handed to it
+    /// alone), then the request [`ICED_HIDDEN`] later, in a shell of its own
+    /// whose redraw request is dropped and whose input method is passed on;
+    /// the area paints the caret itself where iced reports it. A
     /// layout is asked for where the focus or the window's focus changed
     /// what the highlighter colours. Only while the window holds the focus:
     /// the `Focused` also marks the window active in iced's state, and a
@@ -597,21 +601,15 @@ where
             }
             _ => None,
         };
-        // iced's own clock, set to show its caret where ours does and to
-        // hide it where ours does not.
-        let clock = (redraw.is_some() && state.window && was_focused).then(|| {
-            self.enabled
-                && self
-                    .look
-                    .blink
-                    .shown(state.now.saturating_duration_since(state.changed))
-        });
+        // iced's own clock, set to hide its caret: the area paints its own
+        // ([`Self::draw`]).
+        let clock = redraw.is_some() && state.window && was_focused;
         let (Some(editor), Some(child)) = (self.editor.as_mut(), tree.children.first_mut()) else {
             return;
         };
         let mut messages = Vec::new();
         let mut inner = Shell::new(&mut messages);
-        if let Some(shown) = clock {
+        if clock {
             let mut dropped = Vec::new();
             let mut own = Shell::new(&mut dropped);
             Widget::update(
@@ -626,8 +624,7 @@ where
                 viewport,
             );
             let restarted = Instant::now();
-            let hidden = (!shown).then(|| restarted.checked_add(ICED_HIDDEN));
-            let at = hidden.flatten().unwrap_or(restarted);
+            let at = restarted.checked_add(ICED_HIDDEN).unwrap_or(restarted);
             let mut own = Shell::new(&mut dropped);
             Widget::update(
                 editor,
@@ -681,8 +678,8 @@ where
     }
 
     /// iced's area, its selection the background window's while the window
-    /// is in the background; then, while the blink shows it, a caret wider
-    /// than iced's over iced's, where iced reported it.
+    /// is in the background; then, while the blink shows it, the caret,
+    /// `caret.width` wide in `colors.caret`, where iced reported it.
     fn draw(
         &self,
         tree: &Tree,
@@ -713,7 +710,6 @@ where
             editor, child, renderer, theme, style, layout, cursor, viewport,
         );
         if shown
-            && self.look.caret_width > ICED_CARET_WIDTH
             && let Some(at) = state.caret_at
             && self.content.selection().is_none()
             && let Some(bar) = layout

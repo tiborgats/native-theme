@@ -680,9 +680,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `ComboBox` does not expose `Focusable` to `focus_ring`, and iced's own
   `TextInput` and `TextEditor` blink the caret 500 ms on and 500 ms off and
   never stop, so the theme's `caret` reaches only `widgets::TextField` and
-  `widgets::TextArea`. On `tiny-skia` the area's text is faded by the alpha
-  of `colors.caret` (iced draws a text editor's glyphs times its value's
-  alpha), so a translucent caret colour fades it. `focus_ring` supports `Ring` indicators only
+  `widgets::TextArea`. `focus_ring` supports `Ring` indicators only
   (`Fill`/`Underline` return `Unmapped`), and draws a ring one width and
   colour all round: a per-side ring stroke that `Stroke::prevailing` does not
   reduce, a line on one edge among them, is drawn all round in its widest
