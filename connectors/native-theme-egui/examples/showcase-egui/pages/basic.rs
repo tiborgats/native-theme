@@ -1468,7 +1468,6 @@ fn icon_buttons(
 ) {
     let r = atlas.shown(ui.ctx());
     let size = demo::tool_icon_size(r);
-    let padding = demo::tool_padding(r);
     let (set, icon_theme) = chosen;
     let image_at = |ui: &egui::Ui, role| {
         size.and_then(|size| demo::role_image(ui, role, *set, icon_theme.as_deref(), size))
@@ -1512,7 +1511,7 @@ fn icon_buttons(
                         .scope(|ui| {
                             // One line, as `text_button`'s label.
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                            filled = demo::toolbar_button(ui, padding, r);
+                            filled = demo::toolbar_button(ui, r);
                             let tint = demo::tool_icon_color(r, was, false);
                             let image = demo::loaded_in(ui, tint, |ui| image_at(ui, role));
                             drawn = image.is_some();
@@ -1639,7 +1638,7 @@ fn icon_buttons(
                     "icon button, disabled",
                     |ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        filled = demo::disabled_toolbar_button(ui, padding, r);
+                        filled = demo::disabled_toolbar_button(ui, r);
                         let tint = r.and_then(demo::disabled_tool_icon_color);
                         // An OS icon theme's icon in the disabled colour the theme states, over
                         // a colour its own stylesheet sets (`demo::disabled_tool_tint`).

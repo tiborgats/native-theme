@@ -721,7 +721,6 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
     } = app;
     let r = atlas.shown(ui.ctx());
     let icon_size = demo::tool_icon_size(r);
-    let padding = demo::tool_padding(r);
     let gap_unstated = toolbar_gap_unstated(ui);
     let toolbar_row = |ui: &mut egui::Ui, bar: demo::Applied, registry: &mut Registry| {
         fit_row(ui, shrink);
@@ -756,7 +755,7 @@ fn toolbar(app: &mut App, ui: &mut egui::Ui, shrink: f32) {
                 let (mut drawn, mut filled) = (None, false);
                 let response = ui
                     .scope(|ui| {
-                        filled = demo::toolbar_button(ui, padding, r);
+                        filled = demo::toolbar_button(ui, r);
                         let tint = demo::tool_icon_color(r, was, false);
                         let image = demo::loaded_in(ui, tint, |ui| {
                             icon_size.and_then(|size| {
@@ -908,7 +907,6 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             let environment = environment(app, ui.ctx()).join(" · ");
             let title = app.status_title();
             let icon_size = demo::small_icon_size(ui);
-            let padding = demo::tool_padding(app.atlas.shown(ui.ctx()));
             // The model states no status-bar height: the bar sizes to its content, one line of
             // `status_bar.label` (`Body` in the bar's scope) and the side-panel toggle, a tool
             // button (`demo::tool_button`), and its padding. `ui.horizontal` makes its row
@@ -937,10 +935,9 @@ pub(crate) fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             });
             ui.visuals_mut().override_text_color = shown;
             let line = ui.text_style_height(&egui::TextStyle::Body);
-            let [top, ..] = padding;
             let toggle = icon_size
                 .filter(|_| image.is_some())
-                .map_or(line, |size| demo::tool_button_height(ui, size, top));
+                .map_or(line, |size| demo::tool_button_height(ui, size));
             ui.spacing_mut().interact_size.y = line.max(toggle);
             ui.horizontal(|ui| {
                 let label = "Toggle Side Panel";
@@ -1667,7 +1664,6 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
     let menu_key = egui::Id::unique(("chrome state", "chrome.page_tabs.menu"));
     let was = demo::previous_state(ui, menu_key);
     let caret_colour = toggle_icon_colour(r, false, was);
-    let padding = demo::tool_padding(r);
     let tabs: Vec<(Page, &'static str)> = Page::ALL.map(|page| (page, page.label())).to_vec();
     let current = settings.page;
     let mut from_menu = None;
@@ -1693,7 +1689,7 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
                 })
             });
             let drawn = caret.is_some().then_some(caret_size).flatten();
-            demo::tool_button(ui, padding);
+            demo::tool_button(ui);
             let flat = demo::flat(ui);
             let button = match caret {
                 Some(image) => egui::Button::image(image),

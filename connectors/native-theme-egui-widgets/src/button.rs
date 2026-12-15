@@ -26,8 +26,10 @@ pub enum ButtonKind {
     /// while it is off.
     Flat,
     /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, its frame
-    /// hidden at rest while it is off, and out of the Tab order where the theme says
-    /// (`toolbar.button_takes_focus`).
+    /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
+    /// order where the theme says (`toolbar.button_takes_focus`). It is padded by the toolbar
+    /// scope's own `spacing.button_padding`, and as tall as the calling `Ui` makes a button: the
+    /// toolbar cell's height is the bar's (`toolbar.bar(NONE).min_size[1]`), not its buttons'.
     Tool,
 }
 
@@ -181,7 +183,14 @@ impl egui::Widget for Button<'_> {
             .ok()
             .flatten()
             .is_some();
+        let row = ui.spacing().interact_size.y;
         scope::open_selected(ui, role, on, enabled, |ui| {
+            if kind == ButtonKind::Tool {
+                // The toolbar cell's `interact_size.y` is the bar's height
+                // (`toolbar.bar(NONE).min_size[1]`), not its buttons': a tool button is as tall
+                // as the calling `Ui` makes a button, as an `egui::Button` added there is.
+                ui.spacing_mut().interact_size.y = row;
+            }
             // The id egui's `Button::atom_ui` styles the button by: the scope's next.
             let id = ui.next_auto_id();
             let mut state = look::pass_state(ui, id);

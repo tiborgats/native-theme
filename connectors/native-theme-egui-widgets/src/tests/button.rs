@@ -532,6 +532,39 @@ fn a_button_with_no_checked_rule_is_eguis_selected_button() -> TestResult {
     Ok(())
 }
 
+/// A tool button is as tall as the calling `Ui` makes an `egui::Button`: under windows-11,
+/// which states the toolbar's height (`toolbar.bar(NONE).min_size[1]`, the toolbar cell's
+/// `interact_size.y`), in a toolbar scope as the scope has it, and in one whose row has no
+/// minimum height, its content and padding alone, never the bar's height there.
+#[test]
+fn a_tool_button_is_as_tall_as_the_calling_ui_makes_a_button() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let ctx = installed(&theme);
+    let mut heights = Vec::new();
+    for row in [None, Some(0.0)] {
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::Toolbar, RoleVariant::Normal, |ui| {
+                if let Some(row) = row {
+                    ui.spacing_mut().interact_size.y = row;
+                }
+                let tool = ui.add(Button::new("Bold").kind(ButtonKind::Tool)).rect;
+                let own = ui.add(egui::Button::new("Bold")).rect;
+                heights.push((tool.height(), own.height()));
+            });
+        });
+    }
+    let [(bar, bar_own), (row, row_own)] = heights[..] else {
+        return Err("two passes".into());
+    };
+    assert_eq!(bar, bar_own, "in the toolbar scope");
+    assert_eq!(row, row_own, "in a row with no minimum height");
+    assert!(
+        row < bar,
+        "the bar's height {bar} is no taller, so this proves nothing"
+    );
+    Ok(())
+}
+
 /// Tab skips a tool button where the theme says it takes no focus
 /// (`toolbar.button_takes_focus = false`), and stops on it where nothing is stated.
 #[test]

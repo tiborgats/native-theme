@@ -2014,20 +2014,18 @@ pub(crate) fn metric(
 }
 
 /// Make the rest of `ui` a tool button's, the icon-only button of a toolbar, the status bar and
-/// the tab row's page menu: Ghost ([`ghost`]), padded by `padding`, the sides of
-/// `button.body(NONE).padding` ([`tool_padding`]: top, right, bottom, left) of the installed
-/// 0.8.0 theme, and with no minimum height, so it is its icon and that padding. egui pads a
-/// button by one pair (`Spacing::button_padding`), so the left side pads left and right and the
-/// top side top and bottom; a side the theme leaves unstated keeps the scope's own. Its outline
-/// under the pointer and while pressed is the scope's: in a «toolbar» scope the connector writes
+/// the tab row's page menu: Ghost ([`ghost`]), and with no minimum height, so it is its icon and
+/// its padding. The padding is the scope's own `spacing.button_padding`, as the widgets crate's
+/// tool button (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`) is padded: the
+/// connector writes it from `button.body(NONE).padding`, measured from the line's inner edge
+/// (0.8.0 spec §2, `PartStyle::padding`), so with the line's width added, each pair's mean
+/// (`native-theme-egui` style/base.rs, `button_padding_of`). Its outline under the pointer and
+/// while pressed is the scope's: in a «toolbar» scope the connector writes
 /// `toolbar.button(HOVER)` and `toolbar.button(PRESSED)`'s stroke where a rule states it, and
 /// leaves the scope's own hovered and pressed button's where none does (0.8.0 spec §10, rule 0).
-pub(crate) fn tool_button(ui: &mut egui::Ui, [top, _, _, left]: [Option<f32>; 4]) {
+pub(crate) fn tool_button(ui: &mut egui::Ui) {
     ghost(ui);
-    let own = ui.spacing().button_padding;
-    let spacing = ui.spacing_mut();
-    spacing.button_padding = egui::vec2(left.unwrap_or(own.x), top.unwrap_or(own.y));
-    spacing.interact_size.y = 0.0;
+    ui.spacing_mut().interact_size.y = 0.0;
 }
 
 /// Make the rest of `ui`, a «toolbar» scope, a toolbar button's: a tool button
@@ -2036,12 +2034,8 @@ pub(crate) fn tool_button(ui: &mut egui::Ui, [top, _, _, left]: [Option<f32>; 4]
 /// entry, and Ghost, transparent, where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
 /// scope's, `toolbar.button(NONE).corners` where stated.
-pub(crate) fn toolbar_button(
-    ui: &mut egui::Ui,
-    padding: [Option<f32>; 4],
-    r: Option<&native_theme::ResolvedTheme>,
-) -> bool {
-    tool_button(ui, padding);
+pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::ResolvedTheme>) -> bool {
+    tool_button(ui);
     let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)));
     if let Some(fill) = rest {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
@@ -2060,11 +2054,10 @@ pub(crate) fn toolbar_button(
 /// scope's `disabled_alpha` (`Ui::disable`).
 pub(crate) fn disabled_toolbar_button(
     ui: &mut egui::Ui,
-    padding: [Option<f32>; 4],
     r: Option<&native_theme::ResolvedTheme>,
 ) -> bool {
     let cell = ui.visuals().widgets.inactive.weak_bg_fill;
-    tool_button(ui, padding);
+    tool_button(ui);
     let filled = r
         .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::DISABLED)))
         .is_some();
@@ -2211,29 +2204,21 @@ pub(crate) fn selected_text(ui: &egui::Ui, role: Role) -> Option<egui::Color32> 
 }
 
 /// The height egui gives an icon-only tool button with a `size` tall icon in a `Role::Button`
-/// scope over `ui` ([`tool_button`]), `top` its stated top padding, else the scope's own
-/// `button_padding.y`: the icon and, above and below it, the padding as egui frames a button,
-/// its inner margin whole points, the padding rounded less the resting border's width rounded
+/// scope over `ui` ([`tool_button`]), padded by the scope's own `button_padding.y`: the icon
+/// and, above and below it, the padding as egui frames a button, its inner margin whole points,
+/// the padding rounded less the resting border's width rounded
 /// (`Margin::from`, `epaint-0.37.0/src/margin.rs:108-120`;
 /// `Frame::apply_stroke_and_expansion_without_layout_shift`,
 /// `egui-0.37.0/src/containers/frame.rs:313-323`), and the border's own width outside it
 /// (`Frame::total_margin`). Without an installed atlas, the scope is `ui`'s own style.
-pub(crate) fn tool_button_height(ui: &egui::Ui, size: f32, top: Option<f32>) -> f32 {
+pub(crate) fn tool_button_height(ui: &egui::Ui, size: f32) -> f32 {
     let mut style = (**ui.style()).clone();
     if let Some(modifier) = role_modifier(ui, Role::Button, RoleVariant::Normal) {
         modifier.apply(&mut style);
     }
-    let padding = top.unwrap_or(style.spacing.button_padding.y);
+    let padding = style.spacing.button_padding.y;
     let border = style.visuals.widgets.inactive.bg_stroke.width;
     size + 2.0 * (padding.round() + (-border).round() + border)
-}
-
-/// A tool button's padding, `button.body(NONE).padding` of the installed 0.8.0 theme `r`, top,
-/// right, bottom, left, each where stated (`native_theme_egui::padding_of`); none without a 0.8.0 theme.
-pub(crate) fn tool_padding(r: Option<&native_theme::ResolvedTheme>) -> [Option<f32>; 4] {
-    r.map_or([None; 4], |r| {
-        native_theme_egui::padding_of(&r.button.body(native_theme::WidgetState::NONE))
-    })
 }
 
 /// A toolbar button's icon size, `toolbar.button_icon(NONE).size`, where the installed 0.8.0

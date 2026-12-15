@@ -16906,7 +16906,9 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
                 paste.left() - copy.right()
             );
         }
-        let [top, _, _, left] = native_theme_egui::padding_of(&r.button.body(WidgetState::NONE));
+        let pad = scope_style(&harness, native_theme_egui::Role::Toolbar)?
+            .spacing
+            .button_padding;
         let shapes = &harness.output().shapes;
         let frame = shapes
             .iter()
@@ -16926,19 +16928,17 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
                 _ => None,
             })
             .ok_or_else(|| format!("{preset}: Copy's label is not painted in its place"))?;
-        for (side, stated, inset) in [
-            ("left", left, label.x - copy.left()),
-            ("top", top, label.y - copy.top()),
+        for (side, padding, inset) in [
+            ("left", pad.x, label.x - copy.left()),
+            ("top", pad.y, label.y - copy.top()),
         ] {
-            if let Some(padding) = stated {
-                let drawn = egui_button_inset(padding, frame);
-                rounded_away |= !near(drawn, padding);
-                assert!(
-                    near(inset, drawn),
-                    "{preset}: Copy's label sits {inset} in from its {side} edge, egui draws a \
-                     padding of {padding} inside a {frame} pt frame {drawn} in"
-                );
-            }
+            let drawn = egui_button_inset(padding, frame);
+            rounded_away |= !near(drawn, padding);
+            assert!(
+                near(inset, drawn),
+                "{preset}: Copy's label sits {inset} in from its {side} edge, egui draws a \
+                 padding of {padding} inside a {frame} pt frame {drawn} in"
+            );
         }
         let hovered = r.toolbar.button(WidgetState::HOVER);
         if preset == "kde-breeze" {
@@ -16966,6 +16966,87 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
         "no preset's icon button has a border egui's whole-point margin rounds away from its \
          padding (macos-monterey's half point), so the inset's rule is not shown"
     );
+    Ok(())
+}
+
+/// The Basic page's tool buttons are one height under every bundled preset, in light and dark:
+/// Copy, Paste and Delete (`demo::toolbar_button`), Save, disabled
+/// (`demo::disabled_toolbar_button`), and the edit switch off, the widgets crate's tool button
+/// (`native_theme_egui_widgets::button::Button`, `ButtonKind::Tool`), each its content and the
+/// toolbar scope's own `spacing.button_padding` above and below, never the bar's height. On, the
+/// switch is drawn in the toolbar's Selected cell, whose resting line may be another width:
+/// egui's whole-point margin of that line ([`egui_button_inset`]) is all it differs by.
+#[test]
+fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
+    use native_theme::Preset;
+    let ids = ["copy", "paste", "delete", "edit", "save"].map(|id| format!("basic.icons.{id}"));
+    let line = |harness: &Harness<'static, App>, rect: egui::Rect| {
+        harness
+            .output()
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(s) if near_rect(s.rect, rect) => Some(s.stroke.width),
+                _ => None,
+            })
+    };
+    let mut misses = Vec::new();
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        for preset in Preset::ALL.iter().map(|p| p.as_str()) {
+            let mut harness = open_page_under(Page::Basic, theme, preset);
+            harness.run_steps(SETTLE);
+            let pad = scope_style(&harness, native_theme_egui::Role::Toolbar)?
+                .spacing
+                .button_padding
+                .y;
+            for on in [false, true] {
+                harness.state_mut().demo_state.basic_edit = on;
+                harness.run_steps(4);
+                // The row in view where the page lays it out below the fold (material-3's):
+                // egui paints only what the window shows; the scroll lands on the third pass.
+                let copy_node = harness
+                    .state()
+                    .registry
+                    .records()
+                    .iter()
+                    .find(|r| r.info.element.as_deref() == Some("basic.icons.copy"))
+                    .map(|r| r.id.accesskit_id())
+                    .ok_or_else(|| format!("{preset}: Copy is not recorded"))?;
+                harness
+                    .query_all(By::new().predicate(move |n| n.locate().0 == copy_node))
+                    .next()
+                    .ok_or_else(|| format!("{preset}: Copy has no AccessKit node"))?
+                    .scroll_to_me();
+                harness.run_steps(3);
+                let places = harness.state().registry.places();
+                let rects: Vec<egui::Rect> = ids
+                    .iter()
+                    .map(|id| places.get(id).copied().unwrap_or(egui::Rect::NOTHING))
+                    .collect();
+                let [copy, paste, delete, edit, save] = rects[..] else {
+                    return Err("five tool buttons".to_owned());
+                };
+                let mut want = copy.height();
+                if on {
+                    let (Some(off), Some(lit)) = (line(&harness, copy), line(&harness, edit))
+                    else {
+                        misses.push(format!(
+                            "{preset} {theme:?}: a resting frame is not painted"
+                        ));
+                        continue;
+                    };
+                    want += 2.0 * (egui_button_inset(pad, lit) - egui_button_inset(pad, off));
+                }
+                let level = [paste, delete, save]
+                    .iter()
+                    .all(|r| r.is_positive() && near(r.height(), copy.height()));
+                if !copy.is_positive() || !level || !near(edit.height(), want) {
+                    misses.push(format!("{preset} {theme:?}, edit on {on}: {rects:?}"));
+                }
+            }
+        }
+    }
+    assert!(misses.is_empty(), "{misses:#?}");
     Ok(())
 }
 

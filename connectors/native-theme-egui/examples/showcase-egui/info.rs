@@ -1252,10 +1252,10 @@ pub(crate) const TOOL_BUTTON_ROUTES: [(&str, &str); 19] = [
     ),
 ];
 
-/// The push button's padding sides and the flat button's, which a tool button takes per call
-/// (`demo::tool_button`) rather than as `mapping.toml`'s rows route them, each with its
-/// route: the tool buttons and their icons ([`TOOL_BUTTONS`]) and the flat buttons padded as tool
-/// buttons ([`TOOL_PADDED`]) take them.
+/// The push button's padding sides and the flat button's, as a tool button is padded
+/// (`demo::tool_button`, in its scope's own `spacing.button_padding`), each with its route: the
+/// tool buttons and their icons ([`TOOL_BUTTONS`]) and the flat buttons padded as tool buttons
+/// ([`TOOL_PADDED`]) take them.
 pub(crate) const TOOL_PADDING_ROUTES: [(&str, &str); 8] = [
     ("button.body(NONE).padding.top", TOOL_PAD_TOP),
     ("button.body(NONE).padding.right", TOOL_PAD_RIGHT),
@@ -1280,29 +1280,25 @@ pub(crate) const TOOL_PADDING_ROUTES: [(&str, &str); 8] = [
 /// [`TOOL_PADDING_ROUTES`]: the Pages menu button.
 const TOOL_PADDED: [&str; 1] = ["chrome.page_tabs.menu"];
 
-/// The route of a tool button's top padding: egui pads a button by one pair
-/// (`Spacing::button_padding`), so the top side pads above and below.
-pub(crate) const TOOL_PAD_TOP: &str = "egui: per call, spacing.button_padding.y, above and below \
-     the icon or label, button.body(NONE).padding.top where stated, egui padding a button by one \
-     pair; else the scope's own (demo::tool_button, demo::tool_padding)";
-/// As [`TOOL_PAD_TOP`], of the left side, which pads left and right.
-pub(crate) const TOOL_PAD_LEFT: &str = "egui: per call, spacing.button_padding.x, left and right \
-     of the icon or label, button.body(NONE).padding.left where stated, egui padding a button by \
-     one pair; else the scope's own (demo::tool_button, demo::tool_padding)";
-/// The route of a tool button's bottom padding, which the top side's stands for.
-pub(crate) const TOOL_PAD_BOTTOM: &str = "not drawn where button.body(NONE).padding.top is \
-     stated: demo::tool_button pads below the icon or label by it, egui padding a button by \
-     one pair (Spacing::button_padding); where it is not, by the scope's own \
-     spacing.button_padding.y (demo::tool_padding)";
-/// The route of a tool button's right padding, which the left side's stands for.
-pub(crate) const TOOL_PAD_RIGHT: &str = "not drawn where button.body(NONE).padding.left is \
-     stated: demo::tool_button pads right of the icon or label by it, egui padding a button \
-     by one pair (Spacing::button_padding); where it is not, by the scope's own \
-     spacing.button_padding.x (demo::tool_padding)";
+/// The route of a tool button's top and bottom padding: egui pads a button by one pair
+/// (`Spacing::button_padding`), so the pair's mean pads above and below.
+pub(crate) const TOOL_PAD_TOP: &str = "egui: the scope's spacing.button_padding.y, above and \
+     below the icon or label: the mean of button.body(NONE).padding.top and .bottom, each where \
+     stated, plus the button's line width, the padding lying inside the line (native-theme-egui \
+     style/base.rs, button_padding_of); else egui's own (demo::tool_button)";
+/// As [`TOOL_PAD_TOP`], of the left and right sides.
+pub(crate) const TOOL_PAD_LEFT: &str = "egui: the scope's spacing.button_padding.x, left and \
+     right of the icon or label: the mean of button.body(NONE).padding.left and .right, each \
+     where stated, plus the button's line width, the padding lying inside the line \
+     (native-theme-egui style/base.rs, button_padding_of); else egui's own (demo::tool_button)";
+/// The route of a tool button's bottom padding, which pads with the top side.
+pub(crate) const TOOL_PAD_BOTTOM: &str = TOOL_PAD_TOP;
+/// The route of a tool button's right padding, which pads with the left side.
+pub(crate) const TOOL_PAD_RIGHT: &str = TOOL_PAD_LEFT;
 /// The route of the flat button's padding on a tool button, which the push button's pads.
-pub(crate) const TOOL_PAD_FLAT: &str = "not drawn: demo::tool_button pads a tool button by \
-     the push button's button.body(NONE).padding, its top and left sides, in its place, not the \
-     flat variant's (demo::tool_padding)";
+pub(crate) const TOOL_PAD_FLAT: &str = "not drawn: a tool button is padded by its scope's own \
+     spacing.button_padding, the push button's button.body(NONE).padding with its line, in its \
+     place, not the flat variant's (demo::tool_button)";
 
 /// The route of a tool button's fill at rest, the toolbar scope's rest capsule.
 pub(crate) const TOOL_REST_FILL: &str = "egui: the toolbar scope's resting fill, \
