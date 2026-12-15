@@ -3949,7 +3949,7 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
     // set tinted by the Selection background, then taken through the effects, and the Disabled
     // group is the scheme's as read.
     let mut background = c;
-    lay_inactive_effects_over(&mut background, &INACTIVE_EFFECTS);
+    lay_inactive_effects_over(&mut background, &INACTIVE_EFFECTS, false);
     for (name, got, want) in [
         (
             "selection_unfocused_background",
@@ -3993,6 +3993,30 @@ fn the_window_outline_mixes_the_title_bar_with_the_view_s_text() {
     );
     assert_eq!(c.title_bar_frame, hex(0x292c30));
     assert_eq!(c.title_bar_inactive_frame, hex(0x292c30));
+}
+
+/// kde.md R1: KWin takes `[WM]`'s legacy title bar colours through no inactive effect, the Header
+/// and the Window set's through them (kwin decorationpalette.cpp `DecorationPalette::color`).
+#[test]
+fn the_legacy_title_bar_takes_no_inactive_effect() {
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    let [mut legacy, mut header] = [c, c];
+    lay_inactive_effects_over(&mut legacy, &INACTIVE_EFFECTS, true);
+    lay_inactive_effects_over(&mut header, &INACTIVE_EFFECTS, false);
+    assert_eq!(
+        legacy.title_bar_inactive_background,
+        c.title_bar_inactive_background
+    );
+    assert_eq!(
+        legacy.title_bar_inactive_foreground,
+        c.title_bar_inactive_foreground
+    );
+    assert_ne!(
+        header.title_bar_inactive_background,
+        c.title_bar_inactive_background
+    );
+    assert_eq!(legacy.window_background, header.window_background);
 }
 
 /// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,

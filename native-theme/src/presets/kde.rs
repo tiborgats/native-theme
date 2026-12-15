@@ -3580,8 +3580,10 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color) {
 /// backgrounds, its text as text, its decorations as decorations, the text
 /// and decorations against the set's background as read, before the
 /// background itself changes; the inactive title bar too, which KWin reads as
-/// the Header set in the inactive state (decorationpalette.cpp at kwin
-/// v6.8.4); then every derived colour from the settings in force, but three
+/// the Header or the Window set in the inactive state, but not where
+/// `title_bar_from_wm`, `[WM]`'s legacy colours, which it takes as written
+/// (decorationpalette.cpp `DecorationPalette::color` at kwin v6.8.4); then
+/// every derived colour from the settings in force, but three
 /// kinds, as KDE builds them (kcolorscheme.cpp `initFromConfig` at
 /// kcolorscheme v6.33.0): the colours of the Disabled group stay those of
 /// the scheme as read, which the Disabled group is built from; the
@@ -3590,7 +3592,11 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color) {
 /// and where the selection changes colour, the unfocused selection is the
 /// Window set as read tinted by the Selection background as read, then
 /// taken through the effects, its text against the tinted background.
-fn lay_inactive_effects_over(c: &mut SchemeColors, effects: &KdeStateEffects) {
+fn lay_inactive_effects_over(
+    c: &mut SchemeColors,
+    effects: &KdeStateEffects,
+    title_bar_from_wm: bool,
+) {
     let raw = *c;
     let (background, foreground, decoration) = (
         KdeRoleKind::Background,
@@ -3647,6 +3653,10 @@ fn lay_inactive_effects_over(c: &mut SchemeColors, effects: &KdeStateEffects) {
     }
     for slot in [&mut c.view_foreground_muted, &mut c.link_visited] {
         *slot = slot.map(|own| inactive(own, view, foreground));
+    }
+    if title_bar_from_wm {
+        c.title_bar_inactive_background = raw.title_bar_inactive_background;
+        c.title_bar_inactive_foreground = raw.title_bar_inactive_foreground;
     }
     let in_force = Settings {
         palette_text: Laid {
@@ -4438,7 +4448,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             .and_then(|e| e.inactive)
             .filter(|e| e.enabled);
         if let Some(effects) = inactive.filter(|_| !ctx.window_active) {
-            lay_inactive_effects_over(&mut scheme_colors, &effects);
+            lay_inactive_effects_over(&mut scheme_colors, &effects, os.kde_title_bars_from_wm);
         }
     }
     if let Some(system) = system {

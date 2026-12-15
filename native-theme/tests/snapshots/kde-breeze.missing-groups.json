@@ -353,7 +353,7 @@
       "fill": "#31363b",
       "stroke": {
         "width": 1.0,
-        "color": "#535659"
+        "color": "#5a5e62"
       },
       "corners": 5.0,
       "shadows": [
@@ -382,10 +382,10 @@
       "shadows": "none"
     },
     "title_bar": {
-      "fill": "#292c30"
+      "fill": "#31363b"
     },
     "title_bar_maximized": {
-      "fill": "#292c30",
+      "fill": "#31363b",
       "corners": "none"
     },
     "title": {

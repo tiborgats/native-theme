@@ -212,6 +212,10 @@ pub struct OsColors {
     pub kde_window_decoration_focus: Option<Color>,
     /// KDE `[Colors:Window] DecorationHover`.
     pub kde_window_decoration_hover: Option<Color>,
+    /// KDE: whether the title bars are `[WM]`'s legacy colours, a scheme
+    /// with no `[Colors:Header]` group but a `[WM]` one; KWin takes those
+    /// through no inactive effect.
+    pub kde_title_bars_from_wm: bool,
 }
 
 impl OsColors {
@@ -267,6 +271,7 @@ impl OsColors {
             kde_window_alternate_background: None,
             kde_window_decoration_focus: None,
             kde_window_decoration_hover: None,
+            kde_title_bars_from_wm: false,
         }
     }
 
@@ -298,6 +303,7 @@ impl OsColors {
             kde_window_alternate_background,
             kde_window_decoration_focus,
             kde_window_decoration_hover,
+            kde_title_bars_from_wm: _,
         } = self;
         surfaces
             .as_ref()

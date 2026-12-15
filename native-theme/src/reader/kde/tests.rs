@@ -155,6 +155,17 @@ fn breeze_light() {
     assert_eq!(got, want);
 }
 
+/// The Window set `background` and `foreground` as both title bars, KWin's choice for a file
+/// with neither a Header group nor `[WM]` (kde.md R1).
+fn window_title_bars(background: Option<Color>, foreground: Option<Color>) -> OsSurfaceOverrides {
+    let window = Some(SurfaceColors::new(background, foreground, None, None, None));
+    OsSurfaceOverrides {
+        title_bar: window,
+        title_bar_inactive: window,
+        ..OsSurfaceOverrides::default()
+    }
+}
+
 #[test]
 fn minimal() {
     let got = overrides_from_kdeglobals(&parsed(MINIMAL), None, None);
@@ -167,7 +178,7 @@ fn minimal() {
                 None,
                 None,
             )),
-            ..OsSurfaceOverrides::default()
+            ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         ..OsColors::default()
     };
@@ -200,7 +211,7 @@ fn partial() {
                 None,
                 None,
             )),
-            ..OsSurfaceOverrides::default()
+            ..window_title_bars(rgb(49, 54, 59), rgb(239, 240, 241))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         ..OsColors::default()
@@ -216,12 +227,13 @@ fn partial() {
 fn malformed() {
     let got = overrides_from_kdeglobals(&parsed(MALFORMED), None, None);
     // `abc,def,ghi`, `252,252`, an empty value and `256,0,0` are no colours; `forceFontDPI`
-    // is no kdeglobals setting the reader reads.
+    // is no kdeglobals setting the reader reads. The title bars are the Window set's, its text
+    // KColorScheme's default where the file's is no colour.
     let colors = OsColors {
         surfaces: Some(OsSurfaceOverrides {
             window: Some(SurfaceColors::new(rgb(49, 54, 59), None, None, None, None)),
             view: Some(SurfaceColors::new(rgb(35, 38, 41), None, None, None, None)),
-            ..OsSurfaceOverrides::default()
+            ..window_title_bars(rgb(49, 54, 59), rgb(35, 38, 41))
         }),
         kde_decoration_focus: rgb(61, 174, 233),
         ..OsColors::default()
@@ -564,11 +576,12 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
         let scheme = got.scheme.ok_or("every file states a scheme")?;
         let active = got.colors_for(scheme, Contrast::Normal).cloned();
         assert!(got.color_schemes.len() <= 1, "{path:?}");
-        // kde.md R1: `[WM]` is read only where the file has no Header group
-        // (`the_title_bars_are_the_header_set_s_where_there_is_one`).
-        let has_header = ini.get_map_ref().contains_key("Colors:Header");
+        // kde.md R1: `[WM]` is read only where the file has no Header group but a `[WM]` one
+        // (`the_title_bars_are_the_header_set_s_where_there_is_one`,
+        // `without_a_header_group_or_wm_the_title_bars_are_the_window_set_s`).
+        let wm_read = title_bar_source(&ini) == TitleBarSource::Wm;
         for (section, key, slot) in COLOUR_KEYS {
-            if *section == "WM" && has_header {
+            if *section == "WM" && !wm_read {
                 continue;
             }
             let want = ini.get(section, key).as_deref().and_then(stated_colour);
@@ -837,13 +850,15 @@ fn the_title_bars_are_the_header_set_s_where_there_is_one() {
     );
 }
 
-/// kde.md R1: a scheme without a Header group keeps `[WM]`'s four keys.
+/// kde.md R1: a scheme without a Header group keeps `[WM]`'s four keys, which KWin takes through
+/// no inactive effect.
 #[test]
 fn a_scheme_without_a_header_group_keeps_wm() {
     let wm = "[WM]\nactiveBackground=1,2,3\nactiveForeground=4,5,6\n\
               inactiveBackground=7,8,9\ninactiveForeground=10,11,12\n";
+    let window = "[Colors:Window]\nBackgroundNormal=90,91,92\nForegroundNormal=93,94,95\n";
     assert_eq!(
-        title_bars_of(wm),
+        title_bars_of(&format!("{wm}{window}")),
         [
             (rgb(1, 2, 3), rgb(4, 5, 6)),
             (rgb(7, 8, 9), rgb(10, 11, 12))
@@ -852,6 +867,52 @@ fn a_scheme_without_a_header_group_keeps_wm() {
     assert_eq!(
         title_bars_of("[WM]\nactiveBackground=1,2,3\n")[1],
         (None, None)
+    );
+    let from_wm = |content: &str| os_colors_of(content).map(|c| c.kde_title_bars_from_wm);
+    assert_eq!(from_wm(&format!("{wm}{window}")), Some(true));
+    assert_eq!(
+        from_wm(&format!("{wm}[Colors:Header]\nBackgroundNormal=20,30,40\n")),
+        Some(false)
+    );
+    assert_eq!(from_wm(window), Some(false));
+}
+
+/// kde.md R1: a scheme with neither a Header group nor `[WM]` has the Window set's title bars in
+/// both states, the inactive one from `[Colors:Window][Inactive]` where the file has it, a key
+/// the subgroup lacks KColorScheme's Window default (kwin decorationpalette.cpp,
+/// `DecorationPalette::update`; kcolorscheme.cpp `initFromConfig`).
+#[test]
+fn without_a_header_group_or_wm_the_title_bars_are_the_window_set_s() {
+    let window = "[Colors:Window]\nBackgroundNormal=90,91,92\nForegroundNormal=93,94,95\n";
+    let active = (rgb(90, 91, 92), rgb(93, 94, 95));
+    assert_eq!(title_bars_of(window), [active, active]);
+    assert_eq!(
+        title_bars_of(&format!(
+            "{window}[Colors:Window][Inactive]\nBackgroundNormal=60,61,62\n"
+        )),
+        [active, (rgb(60, 61, 62), rgb(35, 38, 41))]
+    );
+    // An empty `[WM]` is no group: KConfig counts a group by its keys.
+    assert_eq!(title_bars_of(&format!("[WM]\n{window}")), [active, active]);
+}
+
+/// KConfig counts a group by its keys and its subgroups' keys: an empty `[Colors:Header]` is no
+/// group, a Header with only its `[Inactive]` subgroup is one (kconfig.cpp
+/// `KConfigPrivate::hasNonDeletedEntries`).
+#[test]
+fn a_group_is_there_where_it_or_a_subgroup_has_a_key() {
+    let wm = "[WM]\nactiveBackground=1,2,3\n";
+    assert_eq!(
+        title_bars_of(&format!("[Colors:Header]\n{wm}"))[0],
+        (rgb(1, 2, 3), None)
+    );
+    let only_inactive = "[Colors:Header][Inactive]\nBackgroundNormal=50,60,70\n";
+    assert_eq!(
+        title_bars_of(&format!("{only_inactive}{wm}")),
+        [
+            (rgb(222, 224, 226), rgb(35, 38, 41)),
+            (rgb(50, 60, 70), rgb(35, 38, 41))
+        ]
     );
 }
 

@@ -316,6 +316,7 @@ fn os_colors(ini: &Ini) -> OsColors {
         kde_window_alternate_background: color(ini, "Colors:Window", "BackgroundAlternate"),
         kde_window_decoration_focus: color(ini, "Colors:Window", "DecorationFocus"),
         kde_window_decoration_hover: color(ini, "Colors:Window", "DecorationHover"),
+        kde_title_bars_from_wm: title_bar_source(ini) == TitleBarSource::Wm,
         ..OsColors::default()
     }
 }
@@ -336,42 +337,116 @@ const HEADER_DEFAULTS: [(&str, [u8; 3]); 2] = [
     ("ForegroundNormal", [35, 38, 41]),
 ];
 
+/// The group of the Window colour set.
+const WINDOW: &str = "Colors:Window";
+
+/// The `[Inactive]` subgroup of the Window colour set.
+const WINDOW_INACTIVE: &str = "Colors:Window][Inactive";
+
+/// KColorScheme's `defaultWindowColors` `Background` and `Normal`, the Window
+/// set's `BackgroundNormal` and `ForegroundNormal` where its group does not
+/// state them (kcolorscheme.cpp `defaultWindowColors`, `loadSerializedColors`
+/// at kcolorscheme v6.33.0).
+const WINDOW_DEFAULTS: [(&str, [u8; 3]); 2] = [
+    ("BackgroundNormal", [239, 240, 241]),
+    ("ForegroundNormal", [35, 38, 41]),
+];
+
+/// Where the title bars `ini` states come from, as KWin chooses (kwin v6.8.4
+/// decorationpalette.cpp, `DecorationPalette::update`; kde.md R1).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TitleBarSource {
+    /// The Header colour set, the file having its group.
+    Header,
+    /// The Window colour set, the file having neither the Header's group nor
+    /// `[WM]`.
+    Window,
+    /// `[WM]`'s legacy colours, which KWin takes through no inactive effect.
+    Wm,
+}
+
+/// Whether KConfig counts the group `name` of `ini` as there: a key in it or
+/// in one of its subgroups (`[name][sub]`, which the parser names
+/// `name][sub`), an empty group none (kconfig.cpp
+/// `KConfigPrivate::hasNonDeletedEntries` at kconfig v6.33.0).
+fn has_group(ini: &Ini, name: &str) -> bool {
+    let sub = format!("{name}][");
+    ini.get_map_ref()
+        .iter()
+        .any(|(section, keys)| (section == name || section.starts_with(&sub)) && !keys.is_empty())
+}
+
+/// The source KWin takes the title bars of `ini` from: the Header set where
+/// the file has its group, else the Window set where it has no `[WM]`, else
+/// `[WM]`.
+fn title_bar_source(ini: &Ini) -> TitleBarSource {
+    if has_group(ini, HEADER) {
+        TitleBarSource::Header
+    } else if has_group(ini, "WM") {
+        TitleBarSource::Wm
+    } else {
+        TitleBarSource::Window
+    }
+}
+
 /// The title bars `ini` states, active and inactive, as KWin reads them
-/// (kwin v6.8.4 decorationpalette.cpp, `update`; kde.md R1): where the file
-/// has a `[Colors:Header]` group (or its `[Inactive]` subgroup; that KConfig
-/// counts a group holding only a subgroup was not verified), the Header set's
-/// `BackgroundNormal` and `ForegroundNormal`, the inactive ones from
-/// `[Colors:Header][Inactive]` where the file has it, else the active ones
-/// ([`header_value`]); else `[WM]`'s four keys, each where stated.
+/// ([`title_bar_source`]): the Header set's or the Window set's
+/// `BackgroundNormal` and `ForegroundNormal`, the inactive ones from the
+/// set's `[Inactive]` subgroup where the file has it, else the active ones
+/// ([`header_value`], [`window_value`]); else `[WM]`'s four keys, each where
+/// stated. Where KWin takes the Window set and the file has no group of it,
+/// no title bar is stated, as no window colour is.
 fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
-    let has = |section: &str| ini.get_map_ref().contains_key(section);
-    if has(HEADER) || has(HEADER_INACTIVE) {
-        let group = if has(HEADER_INACTIVE) {
-            HEADER_INACTIVE
+    let pairs = |group: &str, inactive: &str, value: fn(&Ini, &str, &str) -> Option<Color>| {
+        let inactive = if has_group(ini, inactive) {
+            inactive
         } else {
-            HEADER
+            group
         };
         let pair = |section: &str| {
             surface(
-                header_value(ini, section, "BackgroundNormal"),
-                header_value(ini, section, "ForegroundNormal"),
+                value(ini, section, "BackgroundNormal"),
+                value(ini, section, "ForegroundNormal"),
                 None,
             )
         };
-        return (pair(HEADER), pair(group));
+        (pair(group), pair(inactive))
+    };
+    match title_bar_source(ini) {
+        TitleBarSource::Header => pairs(HEADER, HEADER_INACTIVE, header_value),
+        TitleBarSource::Window if has_group(ini, WINDOW) => {
+            pairs(WINDOW, WINDOW_INACTIVE, window_value)
+        }
+        TitleBarSource::Window => (None, None),
+        TitleBarSource::Wm => (
+            surface(
+                color(ini, "WM", "activeBackground"),
+                color(ini, "WM", "activeForeground"),
+                None,
+            ),
+            surface(
+                color(ini, "WM", "inactiveBackground"),
+                color(ini, "WM", "inactiveForeground"),
+                None,
+            ),
+        ),
     }
-    (
-        surface(
-            color(ini, "WM", "activeBackground"),
-            color(ini, "WM", "activeForeground"),
-            None,
-        ),
-        surface(
-            color(ini, "WM", "inactiveBackground"),
-            color(ini, "WM", "inactiveForeground"),
-            None,
-        ),
-    )
+}
+
+/// The Window set's `key` in `section` (its group or its `[Inactive]`
+/// subgroup) as KColorScheme reads it: the section's value, else
+/// KColorScheme's default ([`WINDOW_DEFAULTS`]), so a key the `[Inactive]`
+/// subgroup lacks is not the active group's.
+fn window_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
+    color(ini, section, key).or_else(|| default_of(&WINDOW_DEFAULTS, key))
+}
+
+/// The colour `defaults` holds for `key`.
+fn default_of(defaults: &[(&str, [u8; 3])], key: &str) -> Option<Color> {
+    defaults
+        .iter()
+        .find(|(name, _)| *name == key)
+        .map(|(_, [r, g, b])| Color::from_srgb8(*r, *g, *b, u8::MAX))
 }
 
 /// The Header set's `key` in `section` (its group or its `[Inactive]`
@@ -382,13 +457,8 @@ fn title_bars(ini: &Ini) -> (Option<SurfaceColors>, Option<SurfaceColors>) {
 /// `inactive_value`, `default_value`).
 fn header_value(ini: &Ini, section: &str, key: &str) -> Option<Color> {
     color(ini, section, key)
-        .or_else(|| color(ini, "Colors:Window", key))
-        .or_else(|| {
-            HEADER_DEFAULTS
-                .iter()
-                .find(|(name, _)| *name == key)
-                .map(|(_, [r, g, b])| Color::from_srgb8(*r, *g, *b, u8::MAX))
-        })
+        .or_else(|| color(ini, WINDOW, key))
+        .or_else(|| default_of(&HEADER_DEFAULTS, key))
 }
 
 /// One `[ColorEffects:*]` group's keys where unset, as KColorScheme reads
