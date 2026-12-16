@@ -6,7 +6,7 @@ use crate::geometry::{StrokeAlign, StrokeSide};
 use crate::motion::Timing;
 use crate::paint::PaintLayer;
 use crate::query::{ButtonQuery, InputQuery, InputVariant, ListQuery};
-use crate::style::{DecorationKind, FocusKind, FontSize};
+use crate::style::{DecorationKind, FadeDrawn, FocusKind, FontSize};
 
 const RED: Color = Color::rgb(1.0, 0.0, 0.0);
 const GREEN: Color = Color::rgb(0.0, 1.0, 0.0);
@@ -387,6 +387,7 @@ fn stated_bits_follow_the_applied_properties() {
         PartProp::Focus(Some(focus)),
         PartProp::Ripple(None),
         PartProp::Transition(None),
+        PartProp::Fades(None),
         PartProp::Cursor(Cursor::Pointer),
     ];
     let all: RuleSet<PartStyle, PartProp> = RuleSet::new(
@@ -1284,6 +1285,61 @@ fn dead_rules_lists_the_rules_that_cannot_match() {
         )
         .build();
     assert_eq!(rules.dead_rules(), vec![1, 3, 4]);
+}
+
+/// Fades are read at the part's base: a rule that requires a state and states them is dead; one
+/// that requires none applies them (spec §2.5, C7).
+#[test]
+fn a_state_rule_stating_fades_is_dead() {
+    let fade = FlagFade::new(
+        WidgetState::HOVER,
+        WidgetState::NONE,
+        PartStated::STROKE,
+        FadeDrawn::Both,
+        Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        },
+    );
+    let fades = || PartProp::Fades(Some(Arc::from([fade])));
+    let rules: RuleSet<PartStyle, PartProp> = RuleBuilder::new(base())
+        .base([fades()])
+        .rule(RuleSelector::on(WidgetState::HOVER), [fill(RED), fades()])
+        .rule(RuleSelector::on(WidgetState::HOVER), [fill(RED)])
+        .rule(
+            RuleSelector::default().except(WidgetState::DISABLED),
+            [fades()],
+        )
+        .build();
+    assert_eq!(rules.dead_rules(), vec![0]);
+    let rest = rules.eval(&StyleQuery::<()>::default());
+    assert!(rest.stated.contains(PartStated::FADES));
+    assert_eq!(rest.fades.as_deref(), Some(&[fade][..]));
+}
+
+/// `TextProp::CentreBaseline` sets the offset and no stated bit; a weight prop alone clears it, one
+/// after the weight restates it.
+#[test]
+fn a_centre_baseline_prop_restates_the_offset_a_weight_clears() {
+    let mut text = TextStyle::default();
+    text.centre_baseline = Some(5.0);
+    let rules: RuleSet<TextStyle, TextProp> = RuleBuilder::new(text)
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [TextProp::Weight(700)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            [TextProp::Weight(700), TextProp::CentreBaseline(4.5)],
+        )
+        .build();
+    let at = |state: WidgetState| rules.eval(&StyleQuery::<()>::new(state));
+    assert_eq!(at(WidgetState::NONE).centre_baseline, Some(5.0));
+    assert_eq!(at(WidgetState::HOVER).centre_baseline, None);
+    let selected = at(WidgetState::SELECTED);
+    assert_eq!(selected.centre_baseline, Some(4.5));
+    assert_eq!(selected.stated, at(WidgetState::HOVER).stated);
 }
 
 #[test]

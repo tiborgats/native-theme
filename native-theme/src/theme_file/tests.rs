@@ -14,7 +14,10 @@ use crate::query::{
     ButtonShape, ButtonVariant, Scheme, StatusQuery, StyleQuery, ThemeContext, WidgetState,
 };
 use crate::roles::StatusKind;
-use crate::style::{DecorationKind, FocusIndicator, FocusKind, FontWidth, TextDecoration};
+use crate::style::{
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, PartStated,
+    TextDecoration,
+};
 use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -758,6 +761,9 @@ highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
 
 [[widgets.checkbox.rules]]
 container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
+indicator.fades = [
+    { flags = ["focused"], unless = ["disabled"], properties = ["fill", "stroke"], drawn = "both", transition = { duration_ms = 150, delay_ms = 0, timing = "linear" } },
+]
 
 [[widgets.radio.rules]]
 container.padding = { top = 4.0, right = 3.0, bottom = 2.0, left = 1.0 }
@@ -855,6 +861,8 @@ arrow_room = 12.0
 [[widgets.breadcrumb.rules]]
 states = ["selected"]
 item_label.color = "#ff0000"
+item_label.weight = 400
+item_label.centre_baseline = 3.5
 "##;
 
 #[test]
@@ -1053,6 +1061,29 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.breadcrumb.item_label(WidgetState::SELECTED).color,
         RED
     );
+    let selected = resolved.breadcrumb.item_label(WidgetState::SELECTED);
+    assert_eq!(selected.weight, 400);
+    assert_eq!(selected.centre_baseline, Some(3.5));
+    assert_eq!(
+        resolved
+            .checkbox
+            .indicator(WidgetState::NONE)
+            .fades
+            .as_deref(),
+        Some(
+            &[FlagFade::new(
+                WidgetState::FOCUSED,
+                WidgetState::DISABLED,
+                PartStated::FILL | PartStated::STROKE,
+                FadeDrawn::Both,
+                Transition {
+                    duration_ms: 150,
+                    delay_ms: 0,
+                    timing: Timing::Linear,
+                },
+            )][..]
+        )
+    );
 
     let base = Theme::preset(Preset::KdeBreeze).resolve_current();
     macro_rules! differs_from_base {
@@ -1140,6 +1171,16 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(group_box.title_padding);
     differs_from_base!(message.icon_text_gap);
     differs_from_base!(breadcrumb.arrow_room);
+    assert_ne!(
+        resolved.checkbox.indicator(WidgetState::NONE).fades,
+        base.checkbox.indicator(WidgetState::NONE).fades
+    );
+    assert_ne!(
+        selected.centre_baseline,
+        base.breadcrumb
+            .item_label(WidgetState::SELECTED)
+            .centre_baseline
+    );
     assert_ne!(
         resolved.message.container(warning).fill,
         base.message.container(warning).fill
@@ -1236,6 +1277,22 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[[widgets.checkbox.rules]]\ncontainer.padding = { top = 2.0, right = 0.0, bottom = -2.0, left = 2.0 }",
             "widgets.checkbox.rules[0].container.padding.bottom",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [\"hover\"], properties = [\"stroke\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].flags",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades[0].properties",
+        ),
+        (
+            "[[widgets.checkbox.rules]]\nstates = [\"hover\"]\nindicator.fades = [{ flags = [\"hover\"], unless = [], properties = [\"stroke\"], drawn = \"both\", transition = { duration_ms = 100, delay_ms = 0, timing = \"linear\" } }]",
+            "widgets.checkbox.rules[0].indicator.fades",
+        ),
+        (
+            "[[widgets.breadcrumb.rules]]\nitem_label.centre_baseline = nan",
+            "widgets.breadcrumb.rules[0].item_label.centre_baseline",
         ),
         (
             "[widgets.calendar]\nhighlight_margin = { top = 1.0, right = -2.0, bottom = 1.0, left = 2.0 }",

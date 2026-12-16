@@ -768,6 +768,59 @@ impl<'de> Deserialize<'de> for WidgetState {
     }
 }
 
+/// Each property bit of a part and its name, in bit order: a part patch's key
+/// (a side of a padding or a margin as `padding_top`, …).
+const PART_PROPERTY_NAMES: [(PartStated, &str); 21] = [
+    (PartStated::FILL, "fill"),
+    (PartStated::STROKE, "stroke"),
+    (PartStated::CORNERS, "corners"),
+    (PartStated::SHADOWS, "shadows"),
+    (PartStated::OPACITY, "opacity"),
+    (PartStated::TRANSFORM, "transform"),
+    (PartStated::PADDING_TOP, "padding_top"),
+    (PartStated::PADDING_RIGHT, "padding_right"),
+    (PartStated::PADDING_BOTTOM, "padding_bottom"),
+    (PartStated::PADDING_LEFT, "padding_left"),
+    (PartStated::MARGIN_TOP, "margin_top"),
+    (PartStated::MARGIN_RIGHT, "margin_right"),
+    (PartStated::MARGIN_BOTTOM, "margin_bottom"),
+    (PartStated::MARGIN_LEFT, "margin_left"),
+    (PartStated::FOCUS, "focus"),
+    (PartStated::RIPPLE, "ripple"),
+    (PartStated::TRANSITION, "transition"),
+    (PartStated::CURSOR, "cursor"),
+    (PartStated::MIN_SIZE, "min_size"),
+    (PartStated::MAX_SIZE, "max_size"),
+    (PartStated::FADES, "fades"),
+];
+
+/// The names of the properties set, in bit order (`["fill", "stroke"]`).
+impl Serialize for PartStated {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(
+            PART_PROPERTY_NAMES
+                .iter()
+                .filter(|(bit, _)| self.contains(*bit))
+                .map(|(_, name)| *name),
+        )
+    }
+}
+
+impl<'de> Deserialize<'de> for PartStated {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let names = Vec::<String>::deserialize(d)?;
+        names
+            .iter()
+            .try_fold(PartStated::default(), |properties, name| {
+                PART_PROPERTY_NAMES
+                    .iter()
+                    .find(|(_, known)| known == name)
+                    .map(|(bit, _)| properties | *bit)
+                    .ok_or_else(|| de::Error::custom(format_args!("unknown property `{name}`")))
+            })
+    }
+}
+
 /// One flag of an exclusive state group: its name, or the list of names
 /// where it holds several flags.
 struct StateFlag(WidgetState);
@@ -1034,6 +1087,9 @@ impl Serialize for PartStyle {
         }
         if has(PartStated::TRANSITION) {
             map.serialize_entry("transition", &NoneOr(&self.transition))?;
+        }
+        if has(PartStated::FADES) {
+            map.serialize_entry("fades", &NoneOr(&self.fades))?;
         }
         if has(PartStated::CURSOR) {
             map.serialize_entry("cursor", &self.cursor)?;

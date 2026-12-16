@@ -7,6 +7,7 @@ use super::color::Color;
 use super::geometry::{Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
 use super::motion::Transition;
 use super::paint::{BlendMode, Paint};
+use super::query::WidgetState;
 
 /// How a part shows that it has the focus.
 #[derive(Clone, Debug, PartialEq)]
@@ -139,13 +140,84 @@ impl RippleSpec {
     }
 }
 
+/// A fade of a part that follows state flags instead of looks: the part's
+/// look at the state shown is mixed with its look with or without
+/// [`flags`](Self::flags), by a progress of its own that runs towards 1 while
+/// the fade is on and towards 0 while it is off, turning round from where it
+/// stands (Breeze's per-flag animations).
+///
+/// A part states its fades at its base, in [`PartStyle::fades`]; for each
+/// property, the first fade of the list that runs and names it is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct FlagFade {
+    /// The fade is on while the state holds any of these flags …
+    pub flags: WidgetState,
+    /// … and none of these.
+    pub unless: WidgetState,
+    /// The properties it draws ([`PartStated::FILL`], [`PartStated::STROKE`],
+    /// …).
+    pub properties: PartStated,
+    /// Which way it is drawn.
+    pub drawn: FadeDrawn,
+    /// The time, the delay and the curve of its progress.
+    pub transition: Transition,
+}
+
+impl FlagFade {
+    /// A fade of these fields.
+    #[must_use]
+    pub fn new(
+        flags: WidgetState,
+        unless: WidgetState,
+        properties: PartStated,
+        drawn: FadeDrawn,
+        transition: Transition,
+    ) -> Self {
+        Self {
+            flags,
+            unless,
+            properties,
+            drawn,
+            transition,
+        }
+    }
+}
+
+/// Which way a [`FlagFade`] is drawn; the other way changes at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in a stated fade, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum FadeDrawn {
+    /// Both ways: the look without the flags mixed with the look with them.
+    Both,
+    /// Only as the fade goes off: the look at the state shown mixed with the
+    /// look with the flags, so that it comes at once and leaves over the
+    /// transition.
+    Leaving,
+    /// Only as the fade comes on: the look without the flags mixed with the
+    /// look at the state shown, so that it comes over the transition and
+    /// leaves at once.
+    Entering,
+}
+
 /// The resolved visual style of a single drawn widget part.
 ///
 /// Always check [`stated`](Self::stated) before reading non-`Option` fields:
 /// a property whose bit is clear is not stated by the theme (it holds a
 /// neutral default, and connectors keep their toolkit's own value). For
 /// `Option` fields with a `stated` bit (`shadows`, `focus`, `ripple`,
-/// `transition`), a set bit with `None` means the theme explicitly states
+/// `transition`, `fades`), a set bit with `None` means the theme explicitly states
 /// "none" (for example, no shadow).
 ///
 /// # State provenance (`from_state`)
@@ -212,6 +284,12 @@ pub struct PartStyle {
     pub ripple: Option<Arc<RippleSpec>>, // 8 B
     /// The transition between states.
     pub transition: Option<Transition>, // 28 B
+    /// The fades that follow state flags, in order: for each property, the
+    /// first of them that runs is drawn, and a change no running fade covers
+    /// is at once; `transition` stays for a reader that draws no fades.
+    /// Stated at the part's base, so read with no state flag. `None` with the
+    /// bit set states that there are none.
+    pub fades: Option<Arc<[FlagFade]>>, // 16 B
     /// The pointer cursor.
     pub cursor: Cursor, // 1 B
     /// Which properties the theme states.
@@ -220,7 +298,7 @@ pub struct PartStyle {
     /// flag of the query; for a query asking about flags, which the theme
     /// states for them.
     pub from_state: PartStated, // 4 B
-} // Total <= 256 B (240 B as laid out by rustc 1.100, `from_state` included); zero heap allocation on Clone.
+} // Total <= 256 B (256 B as laid out by rustc 1.100, `from_state` and `fades` included); zero heap allocation on Clone.
 
 impl Default for PartStyle {
     fn default() -> Self {
@@ -238,6 +316,7 @@ impl Default for PartStyle {
             focus: None,
             ripple: None,
             transition: None,
+            fades: None,
             cursor: Cursor::Default,
             stated: PartStated::default(),
             from_state: PartStated::default(),
@@ -249,7 +328,7 @@ impl Default for PartStyle {
 /// `min_size` and `max_size` need none: each dimension is its own `Option`. A size its source gives as exact
 /// (a check box's indicator, a row's height) is stated as `min_size` and `max_size` equal in that dimension;
 /// a floor is `min_size` alone.
-/// For the other `Option`-typed properties (`shadows`, `focus`, `ripple`, `transition`) the bit tells two
+/// For the other `Option`-typed properties (`shadows`, `focus`, `ripple`, `transition`, `fades`) the bit tells two
 /// meanings of `None` apart: bit clear, the theme states nothing and the toolkit's own applies; bit set, the
 /// theme states that the part has none. An empty shadow list is not used. The same holds for the `Option`
 /// fields of `TextStyle` and `IconStyle`.
@@ -305,9 +384,11 @@ impl PartStated {
     /// `max_size` was written by a rule that requires a state, either
     /// dimension: set only in `from_state`, never in `stated`.
     pub const MAX_SIZE: Self = Self(1 << 19);
+    /// `fades` is stated.
+    pub const FADES: Self = Self(1 << 20);
     /// Every bit, [`MIN_SIZE`](Self::MIN_SIZE) and
     /// [`MAX_SIZE`](Self::MAX_SIZE) included.
-    pub const ALL: Self = Self((1 << 20) - 1);
+    pub const ALL: Self = Self((1 << 21) - 1);
 }
 
 bit_set!(PartStated, u32);
@@ -358,11 +439,12 @@ pub struct TextStyle {
     /// pixels: half the face's ascent less half its descent, as the
     /// platform's text layout takes them. `None` where no source states it
     /// (the toolkit centres the text its own way). It belongs to the face and
-    /// the size, as `defined_size` does: no [`TextStated`] bit and no
-    /// [`TextProp`] of its own; a prop of family, size, weight, style or
-    /// width clears it.
+    /// the size, as `defined_size` does: no [`TextStated`] bit; a prop of
+    /// family, size, weight, style or width clears it, and a rule may restate
+    /// it with [`TextProp::CentreBaseline`] after such a prop, where the
+    /// metrics of the face it names are measured.
     ///
-    /// [`TextProp`]: crate::TextProp
+    /// [`TextProp::CentreBaseline`]: crate::TextProp::CentreBaseline
     pub centre_baseline: Option<f32>,
     /// The decoration line.
     pub decoration: TextDecoration,
@@ -671,7 +753,7 @@ mod tests {
         assert_eq!(!s & s, PartStated::default());
         assert_eq!((!s).union(s), PartStated::ALL);
         assert_eq!((!PartStated::default()).bits(), PartStated::ALL.bits());
-        assert_eq!((!PartStated::default()).bits() >> 20, 0);
+        assert_eq!((!PartStated::default()).bits() >> 21, 0);
         assert_eq!(PartStated::from_bits_truncate(u32::MAX), PartStated::ALL);
         let mut t = PartStated::default();
         t |= PartStated::CURSOR;
@@ -700,6 +782,7 @@ mod tests {
             PartStated::CURSOR,
             PartStated::MIN_SIZE,
             PartStated::MAX_SIZE,
+            PartStated::FADES,
         ]
         .into_iter()
         .fold(PartStated::default(), |acc, b| acc | b);
