@@ -92,7 +92,8 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
 /// `WidgetState::INDETERMINATE`; `progress_bar.indeterminate_stripes` and
-/// `progress_bar.indeterminate_period_ms` are not read yet.
+/// `progress_bar.indeterminate_period_ms` are not read yet. Disabled it is
+/// as Breeze draws it, whose two stripes are then one colour.
 ///
 /// ```rust,no_run
 /// use native_theme_iced::native_theme::ResolvedTheme;

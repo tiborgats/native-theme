@@ -461,7 +461,8 @@ let controls: Column<'_, Message> = column![
   `enabled(false)` draws the parts as stated with `DISABLED`. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
   right-to-left theme. The bar of an unknown value (`None`) is not finished: it
-  is filled whole, without the moving stripes a theme states.
+  is filled whole, without the moving stripes a theme states; disabled it looks
+  as Breeze's, whose stripes are then one colour.
 - `Spinner` (feature `spinner`, default) — the theme's busy icon turning, the
   icon set's animated loading indicator, or a rotating arc (see
   [Animated spinners](#animated-spinners)).
@@ -1184,6 +1185,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
   scale of 1.25 or 1.5. iced's texts are always hinted,
   whatever `typography.rendering.hinting` states.
+- **A button's height at an odd line:** `button.even_label_box` is not read
+  yet, so under KDE a `widgets::Button` is 1 px lower than Breeze's where its
+  text's height is odd, as one line at Noto Sans 9, 11 and 13.5 pt is.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 
 ## Showcase

@@ -280,6 +280,26 @@ fn a_disabled_bar_asks_every_part_so() -> TestResult {
     Ok(())
 }
 
+/// A disabled bar of unknown value is one colour over its length (kde-more.md
+/// K223): the first stripes' is the second ones' too, in both schemes.
+#[test]
+fn a_disabled_busy_bar_is_one_colour() -> TestResult {
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&context);
+        let second = (r.progress_bar.indeterminate_stripes)
+            .and_then(|stripes| stripes.disabled_color)
+            .ok_or("no second stripes")?;
+        let [red, green, blue, _] = crate::to_color(second).into_rgba8();
+        let bar = ProgressBar::new(&r, None)?.enabled(false);
+        let mut window = Timed::new(bar.into(), Size::new(WIDTH, 20.0))?;
+        // The first and the last column are the round ends' rims.
+        let mut columns = filled(&mut window, 0, [red, green, blue]);
+        columns.retain(|x| (1..WIDTH as u32 - 1).contains(x));
+        assert_eq!(columns, (1..WIDTH as u32 - 1).collect::<Vec<_>>());
+    }
+    Ok(())
+}
+
 /// Every preset's bar can be drawn, its groove in the theme's colour.
 #[test]
 fn every_presets_bar_is_drawn() -> TestResult {
