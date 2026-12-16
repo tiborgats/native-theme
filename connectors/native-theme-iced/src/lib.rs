@@ -229,14 +229,12 @@ pub(crate) struct SwitchSlide {
 }
 
 /// [`switch_over()`] at `look`'s sizes, its thumb sliding by `slide`,
-/// coloured by `track`, its track by `pressed` while a key holds it
-/// pressed, with the focus rings `rings` at `FOCUSED` and at
+/// coloured by `styles`, with the focus rings `rings` at `FOCUSED` and at
 /// `FOCUS_VISIBLE`.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_from<'a, Message, Renderer>(
     (look, slide): (SwitchLook, SwitchSlide),
-    track: impl Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
-    pressed: impl Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a,
+    styles: SwitchStyles<'a>,
     is_toggled: bool,
     on_toggle: Option<Message>,
     rings: (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>),
@@ -254,8 +252,7 @@ where
     iced_core::Element::new(SwitchBox {
         is_toggled,
         on_toggle,
-        style: Box::new(track),
-        pressed: Box::new(pressed),
+        styles,
         width: look.track_width,
         track_height: look.track_height,
         round,
@@ -276,6 +273,18 @@ type SwitchStyle<'a> = Box<
 #[cfg(feature = "widgets")]
 type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>;
 
+/// The looks a [`SwitchBox`] takes.
+#[cfg(feature = "widgets")]
+pub(crate) struct SwitchStyles<'a> {
+    pub(crate) own: SwitchStyle<'a>,
+    /// While it shows the keyboard's focus.
+    pub(crate) focused: SwitchStyle<'a>,
+    /// Under the pointer, for a disabled one.
+    pub(crate) pointed: SwitchStyle<'a>,
+    /// While a key holds it pressed.
+    pub(crate) pressed: PressedStyle<'a>,
+}
+
 /// The switch [`switch_over()`] draws: one widget, as iced's `Toggler` is
 /// (`toggler.rs:251-466`), the size of the track and of a thumb that
 /// overhangs it, painting the track and then the thumb over it in
@@ -284,9 +293,7 @@ type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::togg
 struct SwitchBox<'a, Message> {
     is_toggled: bool,
     on_toggle: Option<Message>,
-    style: SwitchStyle<'a>,
-    /// The track's look, on or off, while a key holds the switch pressed.
-    pressed: PressedStyle<'a>,
+    styles: SwitchStyles<'a>,
     width: f32,
     track_height: f32,
     /// The track's corner radius where the style states none.
@@ -306,7 +313,9 @@ struct SwitchState {
     focus: focus_ring::Focus,
     /// Space or Select went down while focused and is not yet released.
     key_held: bool,
-    last_status: Option<iced_widget::toggler::Status>,
+    /// With whether the pointer was on it, which a disabled one's status
+    /// does not tell.
+    last_status: Option<(iced_widget::toggler::Status, bool)>,
     thumb: Option<SwitchThumb>,
 }
 
@@ -591,12 +600,13 @@ where
             state.key_held = false;
         }
         let status = self.status(bounds, cursor);
+        let shown = (status, cursor.is_over(bounds));
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
-            state.last_status = Some(status);
+            state.last_status = Some(shown);
             if self.slide(state, status, *now) {
                 shell.request_redraw();
             }
-        } else if state.last_status.is_some_and(|last| last != status)
+        } else if state.last_status.is_some_and(|last| last != shown)
             || state.focus != before
             || state.key_held != held_before
         {
@@ -644,21 +654,29 @@ where
             None => self.parts(bounds, self.end()),
         };
         let held = widgets::state_of::<SwitchState>(tree).is_some_and(|state| state.key_held);
+        let style = if self.on_toggle.is_none() && cursor.is_over(bounds) {
+            &self.styles.pointed
+        } else if focus.is_some_and(|focus| focus.field && focus.window && focus.by_key) {
+            &self.styles.focused
+        } else {
+            &self.styles.own
+        };
         let look = |is_toggled: bool| {
             if held && self.on_toggle.is_some() && !cursor.is_over(bounds) {
-                return (self.pressed)(theme, is_toggled);
+                return (self.styles.pressed)(theme, is_toggled);
             }
             let status = match self.status(bounds, cursor) {
                 Status::Active { .. } => Status::Active { is_toggled },
                 Status::Hovered { .. } => Status::Hovered { is_toggled },
                 Status::Disabled { .. } => Status::Disabled { is_toggled },
             };
-            (self.style)(theme, status)
+            style(theme, status)
         };
         let t = look(is_toggled);
         // The thumb takes the Active or the Disabled foreground, as iced's
-        // toggler draws one thumb in every enabled status.
-        let thumb_style = (self.style)(
+        // toggler draws one thumb in every enabled status, and its line its
+        // own status'.
+        let thumb_style = style(
             theme,
             if self.on_toggle.is_some() {
                 Status::Active { is_toggled }
@@ -712,8 +730,8 @@ where
             iced_core::renderer::Quad {
                 bounds: thumb,
                 border: iced_core::Border {
-                    color: thumb_style.foreground_border_color,
-                    width: thumb_style.foreground_border_width,
+                    color: t.foreground_border_color,
+                    width: t.foreground_border_width,
                     radius: iced_core::border::Radius::new(thumb.width / 2.0),
                 },
                 shadow: iced_widget::container::Style::default().shadow,

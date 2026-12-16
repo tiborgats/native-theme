@@ -797,6 +797,92 @@ fn switch_takes_focus_and_ring() -> TestResult {
     Ok(())
 }
 
+/// The lines of a switch's thumb and of its track, off and on, are those
+/// the theme states for its state: at rest, under the pointer, with the
+/// keyboard's focus and disabled, under the pointer too (kde.md D39, D40,
+/// kde-more.md K223).
+#[test]
+fn a_switch_s_lines_follow_its_state() -> TestResult {
+    let r = kde();
+    let look = crate::mapping::switch_look(&r);
+    let none = mouse::Cursor::Unavailable;
+    let line = |part: &native_theme::PartStyle| match &part.stroke {
+        native_theme::Stroke::Uniform { color, .. } => Ok(to_color(*color)),
+        other => Err(format!("{other:?}")),
+    };
+    let mut wrong = Vec::new();
+    for (state, pointed, focused) in [
+        (WidgetState::NONE, false, false),
+        (WidgetState::HOVER, true, false),
+        (WidgetState::FOCUS_VISIBLE, false, true),
+        (WidgetState::DISABLED, false, false),
+        (WidgetState::DISABLED | WidgetState::HOVER, true, false),
+    ] {
+        for on in [false, true] {
+            let enabled = !state.contains(WidgetState::DISABLED);
+            let mut window = Window::new(
+                framed(crate::switch::<(), iced::Renderer>(
+                    &r,
+                    on,
+                    enabled.then_some(()),
+                )?),
+                SIZE,
+            )?;
+            let b = bounds(&window).ok_or("no switch")?;
+            if focused {
+                let _ = window.event(key_press(key::Named::Tab, false), none);
+                window.operate_chained(focusable::focus_next());
+            }
+            if pointed {
+                let _ = window.event(
+                    Event::Mouse(mouse::Event::CursorMoved {
+                        position: b.center(),
+                    }),
+                    mouse::Cursor::Available(b.center()),
+                );
+            }
+            // At scale 4 the round thumb's line has a whole pixel at its top.
+            let over = if pointed {
+                mouse::Cursor::Available(b.center())
+            } else {
+                none
+            };
+            let shot = window.shot_under(4.0, over);
+            let diameter = if on {
+                look.thumb_diameter
+            } else {
+                look.unchecked_thumb_diameter
+            };
+            let (track, thumb) = crate::switch_parts(b, look.track_height, diameter, on);
+            let own = if on {
+                state | WidgetState::CHECKED
+            } else {
+                state
+            };
+            // The track's top row between its far end and the thumb.
+            let free = if on {
+                f32::midpoint(track.x, thumb.x)
+            } else {
+                f32::midpoint(thumb.x + thumb.width, track.x + track.width)
+            };
+            for (part, color, x, y) in [
+                ("thumb", r.switch.thumb(own), thumb.center_x(), thumb.y),
+                ("track", r.switch.track(own), free, track.y),
+            ] {
+                let found = window.pixel(&shot, 4.0, (x * 4.0) as u32, (y * 4.0) as u32 + 2);
+                if !near(found, line(&color)?) {
+                    wrong.push(format!(
+                        "{part} {own:?}: {found:?}, not {:?}",
+                        line(&color)?
+                    ));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// While Space holds a focused switch, the pointer away, its track shows
 /// `switch.track(PRESSED)`'s look from the first frame (a red fill patched
 /// on kde-breeze, whose own pressed track is its track at rest); the

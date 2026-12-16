@@ -412,6 +412,20 @@ pub fn to_theme(r: &ResolvedTheme) -> Mapped<iced_core::theme::Theme> {
     ))
 }
 
+/// `theme`, its lines between the cells of iced's own `table` in
+/// `list.grid_color`. iced's `Table` has a `Catalog` and a `Style` but no
+/// setter for either, and draws its lines in the palette's
+/// `background.strong` (iced_widget 0.14.2 `src/table.rs`, `default`): give
+/// this to an `iced_widget::themer` round the table alone, as a cell that
+/// reads that colour takes it too. [`widgets::Table`](crate::widgets::Table)
+/// draws the whole table as the theme states it.
+#[must_use]
+pub fn table_theme(r: &ResolvedTheme, theme: &iced_core::Theme) -> iced_core::Theme {
+    let mut extended = *theme.extended_palette();
+    extended.background.strong.color = to_color(r.list.grid_color);
+    iced_core::Theme::custom_with_fn(theme.to_string(), theme.palette(), move |_| extended)
+}
+
 // ---------------------------------------------------------------------------
 // The crate root's accessors, each read at its home in the table of homes
 // ---------------------------------------------------------------------------
@@ -1393,8 +1407,16 @@ where
 {
     Ok(crate::switch_from(
         (switch_look(r), switch_slide(r)),
-        styles::toggler_over(r, backdrop)?,
-        styles::toggler_pressed_over(r, backdrop)?,
+        crate::SwitchStyles {
+            own: Box::new(styles::toggler_over(r, backdrop)?),
+            focused: Box::new(styles::toggler_with(
+                r,
+                backdrop,
+                WidgetState::FOCUS_VISIBLE,
+            )?),
+            pointed: Box::new(styles::toggler_with(r, backdrop, WidgetState::HOVER)?),
+            pressed: Box::new(styles::toggler_pressed_over(r, backdrop)?),
+        },
         is_toggled,
         on_toggle,
         switch_rings(r)?,
