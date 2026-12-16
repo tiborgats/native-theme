@@ -231,13 +231,16 @@ fn shadows_meet_s4_at_each_scale() {
 
 /// The most an unwrapped tree's shadow misses S §4 by at 1.25 and 2, in
 /// steps, over KDE's shadows: the README's *Limits* states it. Measured
-/// 23.5, K6's at 2.
-const UNWRAPPED_MISS: f64 = 24.0;
+/// 23.5 on tiny-skia, K6's at 2, and 24.8 on wgpu, K8's at 1.25, where its
+/// snap puts each cell on whole pixels; unsnapped, K6's misses by 47.8
+/// there.
+const UNWRAPPED_MISS: f64 = 25.0;
 
 /// The most a shadow in a scrolled `scrollable` misses S §4 by at 1.25,
 /// in steps, over KDE's shadows and the scroll offsets 1, 2, 3 and 7 (the
 /// three places between two pixels a whole offset takes at 1.25): the
-/// README's *Limits* states it. Measured 27.9, K6's at an offset of 2.
+/// README's *Limits* states it. Measured 27.9 on tiny-skia and on wgpu,
+/// K6's at an offset of 2.
 const SCROLLED_MISS: f64 = 28.0;
 
 /// With no scale, at 1, the shadows meet S §4; at 2 they are the scale-1
@@ -1094,12 +1097,13 @@ fn a_look_fades_as_one_at_every_alignment() -> Mapped<()> {
 }
 
 /// The alpha of the shadow cell among `quads` over the physical pixel
-/// `(x, y)` at `scale`; `None` where no cell lies there.
+/// `(x, y)` at `scale`, the quads of the box itself being rounded; `None`
+/// where no cell lies there.
 fn cell_alpha(quads: &[(Quad, Background)], scale: f32, (x, y): (i32, i32)) -> Option<f32> {
     let at = Point::new((x as f32 + 0.5) / scale, (y as f32 + 0.5) / scale);
     quads
         .iter()
-        .filter(|(quad, _)| quad.snap && quad.bounds.contains(at))
+        .filter(|(quad, _)| quad.border.radius == Radius::default() && quad.bounds.contains(at))
         .find_map(|(_, background)| match background {
             Background::Color(color) => Some(color.a),
             Background::Gradient(_) => None,

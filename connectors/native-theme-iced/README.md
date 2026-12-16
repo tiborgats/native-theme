@@ -838,7 +838,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the shadow mixed by the areas they cover in it, as the shadow lies under
   no part of the box (a line on one side alone counts as none there). It
   needs the window's scale (`window_scale`): a tree not wrapped, or a scale
-  of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 24
+  of `None`, draws as at scale 1, which at 1.25 and 2 misses by up to 25
   steps (KDE's shadows, measured). In a scrolled `scrollable` its shadow
   misses by up to 28 steps (KDE's shadows at 1.25, scrolled by 1, 2, 3 and
   7 px, the worst at 2), since iced 0.14 tells a widget neither the scale

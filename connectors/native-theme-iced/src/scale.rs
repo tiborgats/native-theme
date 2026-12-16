@@ -24,14 +24,18 @@ thread_local! {
     static SCALE: Cell<Option<f32>> = const { Cell::new(None) };
 }
 
-/// The scale the part painter draws at: the innermost [`window_scale`]
-/// drawing now, where it states one that is finite and above 0; else
-/// [`UNSTATED`].
-pub(crate) fn current() -> f32 {
+/// The scale the innermost [`window_scale`] drawing now states, where it is
+/// finite and above 0.
+pub(crate) fn stated() -> Option<f32> {
     SCALE
         .with(Cell::get)
         .filter(|scale| scale.is_finite() && *scale > 0.0)
-        .unwrap_or(UNSTATED)
+}
+
+/// The scale the part painter draws at: the [`stated`] one, else
+/// [`UNSTATED`].
+pub(crate) fn current() -> f32 {
+    stated().unwrap_or(UNSTATED)
 }
 
 /// `draw` with the scale `scale` stated, the one stated before restored

@@ -876,7 +876,11 @@ struct Under {
 }
 
 /// The shadows `layers` of the box `bounds` as `under` gives it, each
-/// rectangle of cells one quad on whole physical pixels. A shadow whose
+/// rectangle of cells one quad on whole physical pixels. iced_wgpu is told
+/// to snap the quads only where no scale is stated: there the cells lie
+/// between its pixels at any scale but 1, and where one is, only a scroll
+/// puts them there, whose half pixel a snap would turn into a whole one,
+/// the row the box's edge cuts over the row beside it. A shadow whose
 /// cells would take more than the cache's bound is not drawn
 /// ([`shadow::TooLarge`]); [`shadows_of`] refuses a theme's that does at
 /// every size of the box at scale 1, so only a larger scale reaches it.
@@ -902,6 +906,7 @@ fn shadows<Renderer: iced_core::Renderer>(
     let layers = physical_layers(layers, s);
     let logical = |v: i32| v as f32 / scale;
     let fill = fill.map(f64::from);
+    let snap = crate::scale::stated().is_none();
     let _not_drawn = shadow::draw(&part, &layers, fill, |cells: &Cells| {
         let [r, g, b, a] = cells.rgba;
         renderer.fill_quad(
@@ -910,7 +915,7 @@ fn shadows<Renderer: iced_core::Renderer>(
                     Point::new(logical(cells.x), logical(cells.y)),
                     Size::new(logical(cells.width), logical(cells.height)),
                 ),
-                snap: true,
+                snap,
                 ..Quad::default()
             },
             Color::from_rgba8(r, g, b, f32::from(a) / 255.0),
