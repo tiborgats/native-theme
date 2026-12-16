@@ -3,12 +3,14 @@
 //! line, the handle at least `scrollbar.min_thumb_length` long in
 //! `scrollbar.thumb`'s state, beside the content or floating over it.
 
+use std::any::Any;
 use std::cell::Cell;
 use std::rc::Rc;
 
 use iced_core::layout::{self, Layout};
 use iced_core::renderer;
 use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scrolled};
+use iced_core::widget::operation::{Focusable, TextInput};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Border, Clipboard, Color, Element, Event, Length, Point, Rectangle, Shell, Size, Theme, Vector,
@@ -25,6 +27,7 @@ use super::text_field::state_of;
 use crate::fade::{FadedPart, Fades, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
 use crate::paint::{Look, paint_part};
+use crate::scale::with_scrolled;
 use crate::{Mapped, Unmapped};
 
 /// Which ways a [`ScrollArea`] scrolls.
@@ -122,6 +125,84 @@ pub(crate) fn reaches_disabled(event: &Event) -> bool {
             )
             | Event::Keyboard(keyboard::Event::ModifiersChanged(_))
     )
+}
+
+/// `operate` on what lies in a disabled view with `operation`: all of it but
+/// the focus, which no control in the view takes and one that held it loses.
+pub(crate) fn operate_disabled(
+    operation: &mut dyn Operation,
+    operate: impl FnOnce(&mut dyn Operation),
+) {
+    operate(&mut Unfocused(operation));
+}
+
+/// Takes the focus from what `operate` reaches in a disabled view, which
+/// held it when the view was disabled.
+pub(crate) fn unfocus_disabled(operate: impl FnOnce(&mut dyn Operation)) {
+    /// Asks nothing of what it meets.
+    struct Nothing;
+
+    impl Operation for Nothing {
+        fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+            operate(self);
+        }
+    }
+
+    operate_disabled(&mut Nothing, operate);
+}
+
+/// The operation it holds in a disabled view ([`operate_disabled`]).
+struct Unfocused<'a>(&'a mut dyn Operation);
+
+impl Operation for Unfocused<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        self.0
+            .traverse(&mut |operation| operate(&mut Unfocused(operation)));
+    }
+
+    fn container(&mut self, id: Option<&widget::Id>, bounds: Rectangle) {
+        self.0.container(id, bounds);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&widget::Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn Scrolled,
+    ) {
+        self.0
+            .scrollable(id, bounds, content_bounds, translation, state);
+    }
+
+    fn focusable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        _bounds: Rectangle,
+        state: &mut dyn Focusable,
+    ) {
+        if state.is_focused() {
+            state.unfocus();
+        }
+    }
+
+    fn text_input(
+        &mut self,
+        id: Option<&widget::Id>,
+        bounds: Rectangle,
+        state: &mut dyn TextInput,
+    ) {
+        self.0.text_input(id, bounds, state);
+    }
+
+    fn text(&mut self, id: Option<&widget::Id>, bounds: Rectangle, text: &str) {
+        self.0.text(id, bounds, text);
+    }
+
+    fn custom(&mut self, id: Option<&widget::Id>, bounds: Rectangle, state: &mut dyn Any) {
+        self.0.custom(id, bounds, state);
+    }
 }
 
 /// What one scroll bar draws, read once from the theme ([`scroll_look`]).
@@ -1223,16 +1304,18 @@ where
         ) else {
             return;
         };
-        Widget::<Message, Theme, Renderer>::draw(
-            &self.scrollable,
-            child,
-            renderer,
-            theme,
-            style,
-            inner,
-            cursor,
-            viewport,
-        );
+        with_scrolled(state.offset.y, || {
+            Widget::<Message, Theme, Renderer>::draw(
+                &self.scrollable,
+                child,
+                renderer,
+                theme,
+                style,
+                inner,
+                cursor,
+                viewport,
+            );
+        });
         let area = layout.bounds();
         let (pointer, over) = state.pointer.unwrap_or_default();
         if self.look.overlay && !(over || state.held.is_some()) {

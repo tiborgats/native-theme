@@ -21,7 +21,10 @@ use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
 use super::row::{Fitted, RowLook, inside, paint_row};
-use super::scroll::{Scroll, ScrollLook, offset_of, reaches_disabled, scroll_with};
+use super::scroll::{
+    Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with,
+    unfocus_disabled,
+};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
@@ -594,11 +597,19 @@ where
         }
         operation.container(self.id.as_ref(), layout.bounds());
         operation.traverse(&mut |operation| {
-            if let (Some(child), Some(area)) = (tree.children.first_mut(), layout.children().next())
-            {
-                self.area
-                    .as_widget_mut()
-                    .operate(child, area, renderer, operation);
+            let mut operate = |operation: &mut dyn Operation| {
+                if let (Some(child), Some(area)) =
+                    (tree.children.first_mut(), layout.children().next())
+                {
+                    self.area
+                        .as_widget_mut()
+                        .operate(child, area, renderer, operation);
+                }
+            };
+            if self.enabled {
+                operate(operation);
+            } else {
+                operate_disabled(operation, operate);
             }
         });
     }
@@ -631,7 +642,13 @@ where
             if !reaches_disabled(event) {
                 return;
             }
+            if let Event::Window(window::Event::RedrawRequested(_)) = event {
+                unfocus_disabled(|operation| self.operate(tree, layout, renderer, operation));
+            }
         }
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
         self.view
             .focused
             .set(state.focus.field && state.focus.window);

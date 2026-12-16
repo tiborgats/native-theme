@@ -40,21 +40,28 @@ impl Baseline {
     }
 }
 
-/// The top of a line `line` high whose text is centred on `middle`, moved up
-/// by `scrolled` when it is drawn: with a `baseline` and a window whose
-/// scale [`crate::window_scale`] states, the top that puts the baseline on
-/// `floor(scale x (middle + centre_baseline) + 0.5)`, else the line's own
-/// middle on `middle`.
+/// The top of a line `line` high whose text is centred on `middle`: with a
+/// `baseline` and a window whose scale [`crate::window_scale`] states, the
+/// top that puts the baseline on
+/// `floor(scale x (middle + centre_baseline) + 0.5)`, where a [`scroll`]
+/// area moves it too, else the line's own middle on `middle`.
 ///
-/// cosmic-text cuts a glyph's device y to a whole pixel where Qt rounds it
-/// (`LayoutGlyph::physical`, cosmic-text 0.15.0 `src/layout.rs`), so the
-/// text is put half a device pixel below that row.
-pub(crate) fn line_top(baseline: Option<Baseline>, middle: f32, line: f32, scrolled: f32) -> f32 {
+/// The renderers draw a glyph's baseline on the device y of the line's top,
+/// cut to a whole pixel where Qt rounds it (`LayoutGlyph::physical`,
+/// cosmic-text 0.15.0 `src/layout.rs`), plus the baseline's place in the
+/// line, rounded by itself (`draw` in iced_tiny_skia 0.14.1 `src/text.rs`,
+/// `prepare` in cryoglyph 0.1.0 `src/text_render.rs`): the top is put half a
+/// device pixel below the row that many rows above the baseline's.
+///
+/// [`scroll`]: super::scroll()
+pub(crate) fn line_top(baseline: Option<Baseline>, middle: f32, line: f32) -> f32 {
     let (Some(baseline), Some(scale)) = (baseline, scale::stated()) else {
         return middle - line / 2.0;
     };
+    let scrolled = scale::scrolled();
     let row = (scale * (middle - scrolled + baseline.in_box) + 0.5).floor();
-    (row + 0.5) / scale - baseline.in_line - line / 2.0 + scrolled
+    let in_line = (scale * (line / 2.0 + baseline.in_line)).round();
+    (row - in_line + 0.5) / scale + scrolled
 }
 
 /// Where a field puts its text and its placeholder
@@ -115,6 +122,6 @@ impl FieldText {
             }
             _ => middle,
         };
-        line_top(baseline, middle, line, 0.0)
+        line_top(baseline, middle, line)
     }
 }

@@ -316,7 +316,7 @@ impl TextLook {
                 shaping: text.shaping,
                 wrapping: text.wrapping,
             },
-            Point::new(at.x, line_top(self.baseline, at.y, line, 0.0)),
+            Point::new(at.x, line_top(self.baseline, at.y, line)),
             color,
             clip,
         );

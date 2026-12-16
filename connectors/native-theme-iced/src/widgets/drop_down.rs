@@ -989,7 +989,6 @@ where
                             self.look.baseline,
                             row.y + pad.top + self.line / 2.0,
                             self.line,
-                            scrolled.y,
                         ),
                     ),
                     color,
@@ -2144,7 +2143,7 @@ where
                 state.label.paragraph(),
                 Point::new(
                     room.x,
-                    line_top(self.look.baseline, bounds.center_y(), line, 0.0),
+                    line_top(self.look.baseline, bounds.center_y(), line),
                 ),
                 text,
                 room,

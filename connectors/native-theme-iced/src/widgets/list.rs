@@ -77,8 +77,17 @@ pub(crate) fn row_under(
 }
 
 /// The frame's line on each side plus its padding where stated, and the
-/// radius of its inside, of the frame `rest` whose part is `part`.
-pub(crate) fn frame_room(rest: &Look, part: &native_theme::PartStyle) -> ([f32; 4], f32) {
+/// radius of its inside, of a view whose enabled frame at rest is `part`, at
+/// `home`.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
+pub(crate) fn frame_room(
+    part: &native_theme::PartStyle,
+    home: &'static str,
+) -> Mapped<([f32; 4], f32)> {
+    let rest = Look::of(part, home, None)?;
     let lines = rest.line_sides();
     let mut inset = lines;
     for (side, pad) in inset.iter_mut().zip(crate::padding_of(part)) {
@@ -86,7 +95,7 @@ pub(crate) fn frame_room(rest: &Look, part: &native_theme::PartStyle) -> ([f32; 
     }
     let [line_top, _, _, line_left] = lines;
     let [radius, _, _, _] = rest.radii();
-    (inset, (radius - line_top.max(line_left)).max(0.0))
+    Ok((inset, (radius - line_top.max(line_left)).max(0.0)))
 }
 
 /// What a [`List`] reads of the theme, once, every part drawn asked with
@@ -116,9 +125,9 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
     let frame = FrameLook::of(r, frame_homes, "list.container(NONE).fades", |flags| {
         l.container(flags | always)
     })?;
-    let rest = frame.rest();
-    let (inset, inner_radius) = frame_room(rest, &l.container(WidgetState::NONE));
-    let [radius, _, _, _] = rest.radii();
+    let (inset, inner_radius) =
+        frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
+    let [radius, _, _, _] = frame.rest().radii();
     let rows = row_states()
         .into_iter()
         .zip(row_homes)
@@ -266,7 +275,8 @@ where
     /// each part it draws, the frame, the rows, their highlights, labels and
     /// icons and the scroll bars, with `DISABLED` too, its chosen row with
     /// `SELECTED` and the row under the pointer with `HOVER` as ever; it
-    /// chooses nothing, does not scroll and is no Tab stop.
+    /// chooses nothing, does not scroll and is no Tab stop, nor is a control
+    /// in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;

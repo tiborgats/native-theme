@@ -8,6 +8,7 @@ use iced_core::{Element, Length, Padding, Theme, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
 use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState};
 
+use super::list::frame_room;
 use super::mark::MarkPaint;
 use super::row::RowLook;
 use super::rows::{Keys, ListRow, POINTER, RowPaint, RowsLook, RowsView, STATES, VIEW};
@@ -91,15 +92,9 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         super::rows::FrameLook::of(r, frame_homes, "sidebar.container(NONE).fades", |flags| {
             s.container(flags | always)
         })?;
-    let rest = s.container(WidgetState::NONE);
-    let lines = frame.rest().line_sides();
-    let mut inset = lines;
-    for (side, pad) in inset.iter_mut().zip(crate::padding_of(&rest)) {
-        *side += pad.unwrap_or_default();
-    }
-    let [line_top, _, _, line_left] = lines;
+    let (inset, inner_radius) =
+        frame_room(&s.container(WidgetState::NONE), "sidebar.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();
-    let inner_radius = (radius - line_top.max(line_left)).max(0.0);
     let rows = row_states()
         .into_iter()
         .zip(item_homes)
@@ -257,7 +252,8 @@ where
     /// asks each part it draws, the panel, the rows, their labels and icons,
     /// the section headers and the scroll bars, with `DISABLED` too, its
     /// chosen row with `SELECTED` and the row under the pointer with `HOVER`
-    /// as ever; it chooses nothing, does not scroll and is no Tab stop.
+    /// as ever; it chooses nothing, does not scroll and is no Tab stop, nor
+    /// is a control in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;

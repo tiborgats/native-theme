@@ -366,6 +366,222 @@ fn a_disabled_views_bars_are_asked_so() -> TestResult {
     Ok(())
 }
 
+/// A list, a table and a side bar of `r`, `enabled` or not, of `rows` rows
+/// of what `row` gives, each with its name and the part its frame is.
+fn views(
+    r: &ResolvedTheme,
+    enabled: bool,
+    rows: usize,
+    row: impl Fn() -> El<'static>,
+) -> Result<[(&'static str, El<'static>, native_theme::PartStyle); 3], crate::Unmapped> {
+    use crate::widgets::{Column, List, ListRow, SideBar, Table};
+    let flags = asked(enabled);
+    let listed = || (0..rows).map(|_| ListRow::new(row()));
+    Ok([
+        (
+            "list",
+            List::new(r, listed(), None, |_| ())?
+                .height(Length::Fixed(200.0))
+                .enabled(enabled)
+                .into(),
+            r.list.container(flags),
+        ),
+        (
+            "table",
+            Table::new(
+                r,
+                vec![Column::new(row()).width(Length::Fixed(150.0))],
+                (0..rows).map(|_| vec![row()]).collect(),
+                None,
+                |_| (),
+            )?
+            .height(Length::Fixed(200.0))
+            .enabled(enabled)
+            .into(),
+            r.list
+                .container(crate::widgets::table::table_query(flags, false)),
+        ),
+        (
+            "side bar",
+            SideBar::new(r, listed(), rows, |_| ())?
+                .width(Length::Fixed(200.0))
+                .enabled(enabled)
+                .into(),
+            r.sidebar.container(flags),
+        ),
+    ])
+}
+
+/// What an operation meets: the view and the translation of the first
+/// scrollable, the containers' ids and how many widgets take the focus.
+#[derive(Default)]
+struct Met {
+    area: Option<(Rectangle, Vector)>,
+    ids: Vec<widget::Id>,
+    stops: usize,
+}
+
+impl Operation for Met {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&widget::Id>, _bounds: Rectangle) {
+        self.ids.extend(id.cloned());
+    }
+
+    fn scrollable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        bounds: Rectangle,
+        _content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn Scrolled,
+    ) {
+        self.area.get_or_insert((bounds, translation));
+    }
+
+    fn focusable(
+        &mut self,
+        _id: Option<&widget::Id>,
+        _bounds: Rectangle,
+        _state: &mut dyn Focusable,
+    ) {
+        self.stops += 1;
+    }
+}
+
+fn met(window: &mut Window<'_>) -> Met {
+    let mut met = Met::default();
+    window.operate(&mut met);
+    met
+}
+
+/// A disabled list, table and side bar whose rows overflow draw the groove
+/// and the handle as the theme answers for `DISABLED`, the handle's not what
+/// it answers in an enabled view, and no turn of the wheel over them moves
+/// the rows or is kept from what lies round them.
+#[test]
+fn a_disabled_view_s_bar_is_the_disabled_one() -> TestResult {
+    use crate::widgets::drop_down::tests::{near, over};
+    let r = kde();
+    let vertical = |flags| StyleQuery::new(flags).orientation(Orientation::Vertical);
+    let fill = |part: native_theme::PartStyle| crate::fill_of(&part, "fill");
+    let disabled = WidgetState::DISABLED;
+    let handle = fill(r.scrollbar.thumb(vertical(disabled)))?.ok_or("no handle")?;
+    for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
+        assert_ne!(fill(r.scrollbar.thumb(vertical(view)))?, Some(handle));
+    }
+    let row = || Space::new().width(100.0).height(20.0).into();
+    for (name, view, frame) in views(&r, false, 40, row)? {
+        let mut window = Window::new(view, WINDOW)?;
+        let _ = redraw(&mut window, mouse::Cursor::Unavailable);
+        let (area, _) = met(&mut window).area.ok_or("no scroll area")?;
+        let x = (area.x + area.width + 10.0) as u32;
+        let shot = window.shot(1.0);
+        let under = over(Color::WHITE, fill(frame)?.unwrap_or(Color::TRANSPARENT));
+        let track = fill(r.scrollbar.track(vertical(disabled)))?;
+        let groove = over(under, track.unwrap_or(Color::TRANSPARENT));
+        let foot = (area.y + area.height - 20.0) as u32;
+        let got = window.pixel(&shot, 1.0, x, foot);
+        assert!(near(got, groove, 1.0), "{name}: the groove {got:?}");
+        let got = window.pixel(&shot, 1.0, x, (area.y + 20.0) as u32);
+        let want = over(groove, handle);
+        assert!(near(got, want, 1.0), "{name}: {got:?} not {want:?}");
+        for over in [area.center(), Point::new(x as f32, area.center_y())] {
+            let turned = window.event(
+                Event::Mouse(mouse::Event::WheelScrolled {
+                    delta: mouse::ScrollDelta::Lines { x: 0.0, y: -3.0 },
+                }),
+                mouse::Cursor::Available(over),
+            );
+            assert!(!turned.captured, "{name}");
+        }
+        assert_eq!(met(&mut window).area, Some((area, Vector::ZERO)), "{name}");
+    }
+    Ok(())
+}
+
+/// The controls in a disabled list, table and side bar are no Tab stops and
+/// take no focus; one that held it loses it with the next frame. An
+/// operation that is not about the focus still reaches them: their ids and
+/// the view's scroll position.
+#[test]
+fn a_disabled_view_s_controls_are_no_tab_stops() -> TestResult {
+    use crate::widgets::TextField;
+    use iced_core::widget::operation::focusable::focus_next;
+    let r = kde();
+    let field = || -> El<'static> {
+        match TextField::new(&kde(), "", "") {
+            Ok(field) => iced_widget::container(field.on_input(|_| ()).id("field").width(100.0))
+                .id("round")
+                .into(),
+            Err(error) => iced_widget::text(format!("{error:?}")).into(),
+        }
+    };
+    for ((name, enabled, _), (_, disabled, _)) in views(&r, true, 1, field)?
+        .into_iter()
+        .zip(views(&r, false, 1, field)?)
+    {
+        let mut window = Window::new(enabled, WINDOW)?;
+        window.focus("field");
+        assert_eq!(window.focused(), Some("field".into()), "{name}");
+        window.rebuild(disabled);
+        let _ = redraw(&mut window, mouse::Cursor::Unavailable);
+        assert_eq!(window.focused(), None, "{name}: it keeps the focus");
+        window.focus("field");
+        window.operate_chained(focus_next());
+        assert_eq!(window.focused(), None, "{name}: it takes the focus");
+        let met = met(&mut window);
+        assert_eq!(met.stops, 0, "{name}");
+        assert!(met.area.is_some(), "{name}");
+        assert!(met.ids.contains(&"round".into()), "{name}");
+    }
+    Ok(())
+}
+
+/// Disabling a list, a table or a side bar moves nothing in it, also where
+/// the theme's disabled frame has another line.
+#[test]
+fn disabling_a_view_moves_nothing() -> TestResult {
+    use native_theme::{ListRule, PartPatch, SidebarRule};
+    let wide = || {
+        let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+        PartPatch::new().stroke(Stroke::uniform_aligned(5.0, red, StrokeAlign::Inside))
+    };
+    let disabled = WidgetState::DISABLED;
+    let patch = ThemePatch::new()
+        .list(ListRule::new().states(disabled).container(wide()))
+        .sidebar(SidebarRule::new().states(disabled).container(wide()));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    for (part, rest) in [
+        (
+            r.list.container(WidgetState::DISABLED),
+            r.list.container(WidgetState::NONE),
+        ),
+        (
+            r.sidebar.container(WidgetState::DISABLED),
+            r.sidebar.container(WidgetState::NONE),
+        ),
+    ] {
+        let lines = |part| Look::of(&part, "container", None).map(|look| look.line_sides());
+        assert_ne!(lines(part)?, lines(rest)?, "the patch states another line");
+    }
+    let row = || Space::new().width(100.0).height(20.0).into();
+    for ((name, enabled, _), (_, disabled, _)) in views(&r, true, 40, row)?
+        .into_iter()
+        .zip(views(&r, false, 40, row)?)
+    {
+        let area = |view| -> Result<_, Box<dyn std::error::Error>> {
+            Ok(met(&mut Window::new(view, WINDOW)?).area)
+        };
+        assert_eq!(area(enabled)?, area(disabled)?, "{name}");
+    }
+    Ok(())
+}
+
 /// K199, K202 and K206 on the drawn handle: its fill fades over 100 ms as
 /// the pointer enters the bar, as it goes on to the handle and as it
 /// leaves; held, the handle keeps its look wherever the pointer is, and

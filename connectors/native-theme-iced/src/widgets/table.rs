@@ -25,8 +25,8 @@ use super::rows::{
     FrameLook, Keys, RowPaint, STATES, index_of, key_target, paint_ring, span_of, view_key,
 };
 use super::scroll::{
-    DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, reaches_disabled, scroll_look,
-    scroll_looks, scroll_with,
+    DISABLED_VIEW, Scroll, ScrollLook, asked, offset_of, operate_disabled, reaches_disabled,
+    scroll_look, scroll_looks, scroll_with, unfocus_disabled,
 };
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, frame_parts};
@@ -94,7 +94,7 @@ pub enum Sort {
 }
 
 /// The query of a table's part in `flags`, of an alternate row or not.
-fn table_query(flags: WidgetState, alternate: bool) -> ListQuery {
+pub(crate) fn table_query(flags: WidgetState, alternate: bool) -> ListQuery {
     ListQuery::new(flags).variant(ListKind {
         variant: ListVariant::Table,
         alternate,
@@ -270,9 +270,11 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         "list.container(NONE; table).fades",
         |flags| l.container(q(flags | always)),
     )?;
-    let rest = frame.rest();
-    let (inset, inner_radius) = frame_room(rest, &l.container(q(WidgetState::NONE)));
-    let [radius, _, _, _] = rest.radii();
+    let (inset, inner_radius) = frame_room(
+        &l.container(q(WidgetState::NONE)),
+        "list.container(NONE; table)",
+    )?;
+    let [radius, _, _, _] = frame.rest().radii();
     let (row_homes, highlight_homes) = if enabled {
         (
             [
@@ -560,7 +562,8 @@ where
     /// bars, with `DISABLED` too, its chosen row with `SELECTED` and the
     /// cell or header under the pointer with `HOVER` as ever, and draws its
     /// grid in `list.grid_color_disabled` where stated; it chooses nothing,
-    /// sorts nothing, does not scroll and is no Tab stop.
+    /// sorts nothing, does not scroll and is no Tab stop, nor is a control
+    /// in it.
     #[must_use]
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
@@ -1075,24 +1078,31 @@ where
         operation.container(self.id.as_ref(), layout.bounds());
         let count = self.headers.len();
         operation.traverse(&mut |operation| {
-            let split = count.min(tree.children.len());
-            let (titles, rest) = tree.children.split_at_mut(split);
-            for ((header, child), node) in self
-                .headers
-                .iter_mut()
-                .zip(titles.iter_mut())
-                .zip(layout.children())
-            {
-                if let Some(title) = node.children().next() {
-                    header
-                        .as_widget_mut()
-                        .operate(child, title, renderer, operation);
+            let mut operate = |operation: &mut dyn Operation| {
+                let split = count.min(tree.children.len());
+                let (titles, rest) = tree.children.split_at_mut(split);
+                for ((header, child), node) in self
+                    .headers
+                    .iter_mut()
+                    .zip(titles.iter_mut())
+                    .zip(layout.children())
+                {
+                    if let Some(title) = node.children().next() {
+                        header
+                            .as_widget_mut()
+                            .operate(child, title, renderer, operation);
+                    }
                 }
-            }
-            if let (Some(child), Some(area)) = (rest.first_mut(), layout.children().last()) {
-                self.area
-                    .as_widget_mut()
-                    .operate(child, area, renderer, operation);
+                if let (Some(child), Some(area)) = (rest.first_mut(), layout.children().last()) {
+                    self.area
+                        .as_widget_mut()
+                        .operate(child, area, renderer, operation);
+                }
+            };
+            if self.shared.enabled {
+                operate(operation);
+            } else {
+                operate_disabled(operation, operate);
             }
         });
         self.read_scroll(tree, layout, renderer);
@@ -1127,7 +1137,13 @@ where
             if !reaches_disabled(event) {
                 return;
             }
+            if let Event::Window(window::Event::RedrawRequested(_)) = event {
+                unfocus_disabled(|operation| self.operate(tree, layout, renderer, operation));
+            }
         }
+        let Some(state) = state_mut::<State>(tree) else {
+            return;
+        };
         let scrolled = state.scrolled;
         self.shared
             .focused

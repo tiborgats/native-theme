@@ -5,6 +5,7 @@
 //! tells it when to ask again.
 
 use std::cell::Cell;
+use std::thread::LocalKey;
 
 use iced_core::layout::{self, Layout};
 use iced_core::widget::operation::Focusable;
@@ -23,6 +24,8 @@ thread_local! {
     /// The scale of the window being drawn, as the innermost
     /// [`window_scale`] drawing now states it.
     static SCALE: Cell<Option<f32>> = const { Cell::new(None) };
+    /// How far up the scroll areas drawing now move what they draw.
+    static SCROLLED: Cell<f32> = const { Cell::new(0.0) };
 }
 
 /// The scale the innermost [`window_scale`] drawing now states, where it is
@@ -42,16 +45,38 @@ pub(crate) fn current() -> f32 {
 /// `draw` with the scale `scale` stated, the one stated before restored
 /// after it, also where `draw` unwinds.
 pub(crate) fn with_scale<R>(scale: Option<f32>, draw: impl FnOnce() -> R) -> R {
-    /// Restores the scale it holds when dropped.
-    struct Restore(Option<f32>);
+    with(&SCALE, scale, draw)
+}
 
-    impl Drop for Restore {
+/// How far up, in logical pixels, the crate's scroll areas round what is
+/// being drawn move it ([`with_scrolled`]).
+pub(crate) fn scrolled() -> f32 {
+    SCROLLED.with(Cell::get)
+}
+
+/// `draw` of a scroll area's content, moved up by `by` more than the area
+/// itself, restored after it as [`with_scale`] does.
+pub(crate) fn with_scrolled<R>(by: f32, draw: impl FnOnce() -> R) -> R {
+    with(&SCROLLED, scrolled() + by, draw)
+}
+
+/// `draw` with `value` in `cell`, the value before put back after it, also
+/// where `draw` unwinds.
+fn with<T: Copy + 'static, R>(
+    cell: &'static LocalKey<Cell<T>>,
+    value: T,
+    draw: impl FnOnce() -> R,
+) -> R {
+    /// Puts the value it holds back when dropped.
+    struct Restore<T: Copy + 'static>(&'static LocalKey<Cell<T>>, T);
+
+    impl<T: Copy + 'static> Drop for Restore<T> {
         fn drop(&mut self) {
-            SCALE.with(|cell| cell.set(self.0));
+            self.0.with(|cell| cell.set(self.1));
         }
     }
 
-    let _restore = Restore(SCALE.with(|cell| cell.replace(scale)));
+    let _restore = Restore(cell, cell.with(|cell| cell.replace(value)));
     draw()
 }
 

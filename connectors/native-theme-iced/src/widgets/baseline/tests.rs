@@ -1,5 +1,6 @@
 use iced::Font;
 use iced_core::time::{Duration, Instant};
+use iced_core::widget::operation::scrollable::{AbsoluteOffset, scroll_to};
 use iced_core::{Length, Padding, Pixels, Rectangle, Size, text};
 use native_theme::{
     ComboBoxRule, FontSize, InputPatch, InputRule, OsFont, Preset, ResolvedTheme, SystemOverrides,
@@ -7,10 +8,11 @@ use native_theme::{
 };
 
 use super::*;
-use crate::scale::with_scale;
+use crate::scale::{with_scale, with_scrolled};
 use crate::widgets::drop_down::tests::{SIZE, field, frame, framed, list, press};
-use crate::widgets::text_field::tests::{TestResult, Window};
-use crate::widgets::{ComboBox, DropDown, TextField, window_scale};
+use crate::widgets::one_line::tests::title;
+use crate::widgets::text_field::tests::{El, TestResult, Window};
+use crate::widgets::{ComboBox, DropDown, Scroll, TextField, scroll, window_scale};
 
 /// iced's own face, which iced_test brings (`iced_graphics`'
 /// `fonts/FiraSans-Regular.ttf`), so a test draws the same text everywhere.
@@ -206,7 +208,7 @@ fn an_unstated_baseline_moves_nothing() -> TestResult {
     with_scale(Some(1.0), || {
         assert_ne!(place.top(12.0, false, 0.0, 15.5, 15.0), own);
         assert_eq!(place.top(13.0, false, 0.0, 15.5, 15.0), own);
-        assert_eq!(line_top(None, 15.5, 15.0, 0.0), own);
+        assert_eq!(line_top(None, 15.5, 15.0), own);
     });
     Ok(())
 }
@@ -258,7 +260,74 @@ fn a_drop_down_s_texts_stand_on_qt_s_rows() -> TestResult {
         in_box: 5.0,
         in_line: 5.0,
     };
-    let top = with_scale(Some(1.0), || line_top(Some(place), 50.0, 18.0, 10.25));
+    let top = with_scale(Some(1.0), || {
+        with_scrolled(10.0, || {
+            with_scrolled(0.25, || line_top(Some(place), 50.0, 18.0))
+        })
+    });
     assert_eq!(top - 10.25 + 9.0 + 5.0, 45.5);
+    Ok(())
+}
+
+/// A field's text, a drop-down's label and a title in a scroll area stand,
+/// at every offset of a whole period of device pixels, on the row they have
+/// unscrolled at the place they are scrolled to.
+#[test]
+fn a_scrolled_text_stands_on_the_same_row() -> TestResult {
+    const AREA: &str = "area";
+    const VIEW: Size = Size::new(80.0, 60.0);
+    /// From the content's top to the widget, so far that every offset keeps
+    /// it in view.
+    const ABOVE: u8 = 14;
+    for size in [12.0_f32, 14.0] {
+        let r = theme(size);
+        let all = ["H".to_owned()];
+        let widget = |which: usize| -> Result<El<'_>, Box<dyn std::error::Error>> {
+            Ok(match which {
+                0 => TextField::new(&r, "", "H")?
+                    .on_input(|_| ())
+                    .font(FIRA)
+                    .size(size)
+                    .width(60.0)
+                    .into(),
+                1 => DropDown::new(&r, &all, all.first(), |_| ())?
+                    .font(FIRA)
+                    .width(Length::Fixed(70.0))
+                    .into(),
+                _ => title(&r).into(),
+            })
+        };
+        let row = |which: usize, above: u8, offset: u8, scale: f32| {
+            let padded = iced_widget::container(widget(which)?)
+                .padding(Padding::ZERO.top(f32::from(above)).bottom(100.0));
+            let area = scroll(&r, WidgetState::NONE, Scroll::Vertical, padded)?.id(AREA);
+            let mut window = Window::new(window_scale(Some(scale), area), VIEW)?;
+            let offset = AbsoluteOffset {
+                x: None,
+                y: Some(f32::from(offset)),
+            };
+            window.operate(&mut scroll_to::<()>(AREA.into(), offset));
+            let _ = window.redraw_at(Instant::now());
+            let shot = window.shot(scale);
+            let inside = Rectangle::new(
+                iced_core::Point::new(4.0, f32::from(ABOVE)),
+                Size::new(40.0, 18.0),
+            );
+            baseline_row(&window, &shot, scale, inside).ok_or("no ink".into())
+        };
+        for scale in [1.25, 1.5] {
+            for which in 0..3 {
+                for offset in 0..4 {
+                    let scrolled: Result<u32, Box<dyn std::error::Error>> =
+                        row(which, ABOVE, offset, scale);
+                    assert_eq!(
+                        scrolled?,
+                        row(which, ABOVE - offset, 0, scale)?,
+                        "widget {which}, {size} px, {offset} at {scale}"
+                    );
+                }
+            }
+        }
+    }
     Ok(())
 }

@@ -1163,7 +1163,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   Breeze's row under `window_scale`: `TextField`'s and `ComboBox`'s text and
   placeholder by `input.text_box_height`, `DropDown`'s label and the rows of
   both lists, a menu's rows and headings, a dialog's and a group box's
-  title by their style's `centre_baseline`. iced's texts are always hinted,
+  title and a progress bar's text by their style's `centre_baseline`; in
+  `widgets::scroll` too at every place they are scrolled to, in iced's own
+  `Scrollable`, which tells them of no offset, up to a device pixel off at a
+  scale of 1.25 or 1.5. iced's texts are always hinted,
   whatever `typography.rendering.hinting` states.
 - **Contrast and transparency:** see [Accessibility](#accessibility).
 

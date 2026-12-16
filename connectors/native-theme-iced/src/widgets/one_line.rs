@@ -160,7 +160,7 @@ where
         if let Some(view) = view {
             let color = self.color.map_or(style.text_color, ink);
             let line = text::Paragraph::min_bounds(paragraph).height;
-            let top = line_top(self.baseline, bounds.center_y(), line, 0.0);
+            let top = line_top(self.baseline, bounds.center_y(), line);
             renderer.fill_paragraph(paragraph, Point::new(bounds.x, top), color, view);
         }
     }
@@ -178,4 +178,4 @@ where
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
