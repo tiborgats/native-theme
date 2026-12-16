@@ -1986,13 +1986,19 @@ struct State {
     /// The list's id of the Basic tab's expander whose header the pointer
     /// is over, which `expander_arrow` draws hovered.
     basic_expander_hovered: Option<&'static str>,
-    /// The Basic tab's tab bar and list: their selection.
+    /// The Basic tab's tab bar, list and table: their selection, the
+    /// table's a row of [`BASIC_TABLE_ROWS`].
     basic_tab: usize,
     basic_list_selected: Option<usize>,
+    basic_table_selected: Option<usize>,
+    /// The Basic tab's table's sorted column and its way; as it opens, none,
+    /// the rows in [`BASIC_TABLE_ROWS`]' order.
+    basic_table_sort: Option<(usize, native_theme_iced::widgets::Sort)>,
     /// Whether the window is active, as its `Focused` and `Unfocused` events
     /// say: `true` until the first `Unfocused`, as iced offers no query of a
-    /// window's focus. A selected list or table row takes the unfocused pair
-    /// while it is not ([`selection_pair`]).
+    /// window's focus. The command palette's rows take the unfocused state
+    /// while it is not ([`view_focus`]); the connector's widgets follow the
+    /// events themselves.
     window_active: bool,
     /// The Basic tab's number input and focused input.
     basic_number: i32,
@@ -2324,6 +2330,8 @@ impl State {
             basic_expander_hovered: None,
             basic_tab: 0,
             basic_list_selected: Some(BASIC_LIST_SELECTED),
+            basic_table_selected: Some(BASIC_TABLE_SELECTED),
+            basic_table_sort: None,
             window_active: true,
             basic_number: BASIC_NUMBER,
             basic_focused: "Focused".to_string(),
@@ -3065,9 +3073,11 @@ enum Message {
     BasicExpanderHovered(Option<&'static str>),
     BasicTabSelected(usize),
     BasicListSelected(usize),
-    /// A click on a section of the Basic table's header: a section sorts
-    /// nothing here.
-    HeaderSectionPressed,
+    /// The Basic table's selection, a row of [`BASIC_TABLE_ROWS`].
+    BasicTableSelected(usize),
+    /// A click on the header of a column of the Basic table, which sorts by
+    /// it, the other way where it is the sorted one already.
+    BasicTableSorted(usize),
     BasicNumberChanged(i32),
     BasicFocusedChanged(String),
 
@@ -3446,8 +3456,7 @@ fn update_inner(state: &mut State, message: Message) {
         Message::ReduceTransparencyToggled(on) => {
             state.set_preference(|set| set.reduce_transparency = Some(on));
         }
-        // A section sorts nothing here.
-        Message::BasicHeld | Message::MenuOpened | Message::HeaderSectionPressed => {}
+        Message::BasicHeld | Message::MenuOpened => {}
         Message::BasicRadioSelected(i) => state.basic_radio = i,
         Message::BasicEditToggled => state.basic_edit = !state.basic_edit,
         Message::BasicHintChanged(value) => state.basic_hint = value,
@@ -3461,6 +3470,15 @@ fn update_inner(state: &mut State, message: Message) {
         Message::BasicExpanderHovered(id) => state.basic_expander_hovered = id,
         Message::BasicTabSelected(i) => state.basic_tab = i,
         Message::BasicListSelected(i) => state.basic_list_selected = Some(i),
+        Message::BasicTableSelected(i) => state.basic_table_selected = Some(i),
+        Message::BasicTableSorted(column) => {
+            use native_theme_iced::widgets::Sort;
+            let way = match state.basic_table_sort {
+                Some((sorted, Sort::Ascending)) if sorted == column => Sort::Descending,
+                _ => Sort::Ascending,
+            };
+            state.basic_table_sort = Some((column, way));
+        }
         Message::BasicNumberChanged(value) => state.basic_number = value,
         Message::BasicFocusedChanged(value) => state.basic_focused = value,
         Message::ButtonPressed => {
@@ -5784,10 +5802,10 @@ fn menu_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32>
     }
 }
 
-/// A Basic list row's padding on the installed 0.8.0 theme: the sides
+/// The padding of a row of the command palette and of the Extra page's
+/// `SelectionList` on the installed 0.8.0 theme: the sides
 /// `list.row(NONE).padding` states, `iced_aw`'s list's own padding,
-/// [`AW_LIST_PADDING`], on a side it leaves unstated, as the list stands in
-/// for `iced_aw`'s `SelectionList` (`view_basic`).
+/// [`AW_LIST_PADDING`], on a side it leaves unstated.
 fn list_row_padding(r: &native_theme::ResolvedTheme) -> Padding {
     stated_sides(
         &r.list.row(WidgetState::NONE),
@@ -5795,15 +5813,91 @@ fn list_row_padding(r: &native_theme::ResolvedTheme) -> Padding {
     )
 }
 
-/// A Basic list row's height on the installed 0.8.0 theme, whose text
-/// styles hold the text scale already: at least `list.row(NONE).min_size[1]`
-/// where stated, grown to hold the row's label, `list.item_label(NONE)`'s
-/// line box ([`line_box`]), and its padding `pad`; else the label's
-/// line box and the padding, the row its content's height.
-fn list_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> f32 {
+/// The height of a row of the Basic list, as the connector's `widgets::List`
+/// lays it out, on the installed 0.8.0 theme, whose text styles hold the
+/// text scale already: its label, `list.item_label(NONE)`'s line box
+/// ([`line_box`]), and `list.row(NONE)`'s padding, none on a side it leaves
+/// unstated, at least `list.row(NONE).min_size[1]` where stated.
+fn list_row_height(r: &native_theme::ResolvedTheme) -> f32 {
+    let row = r.list.row(WidgetState::NONE);
     let line = line_box(&r.typography, &r.list.item_label(WidgetState::NONE));
-    let content = line + pad.y();
-    r.list.row(WidgetState::NONE).min_size[1].map_or(content, |min| min.max(content))
+    let content = line + stated_sides(&row, Padding::ZERO).y();
+    row.min_size[1].map_or(content, |min| min.max(content))
+}
+
+/// What the frame of the Basic list takes of its height over and under the
+/// rows' view: `list.container(NONE)`'s line, none where it draws none, and
+/// its padding, none on a side it leaves unstated.
+fn list_frame_room(r: &native_theme::ResolvedTheme) -> f32 {
+    let frame = r.list.container(WidgetState::NONE);
+    let line = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
+    2.0 * line + stated_sides(&frame, Padding::ZERO).y()
+}
+
+/// Where the vertical scroll bar of the Basic list, laid out at `list`, is
+/// drawn at rest, its content at the start, and where its handle is, as the
+/// connector's `widgets::scroll` places them: the groove in the room the
+/// scroll area keeps beside the rows' view, the handle as long as the view's
+/// share of the rows, at least `scrollbar.min_thumb_length`, and
+/// [`bar_widths`] wide, centred in the groove inside its line. `None` where
+/// the bar floats (`scrollbar.overlay_mode`): it is then drawn under the
+/// pointer alone, as egui and gpui draw theirs.
+fn list_bar_parts(
+    r: &native_theme::ResolvedTheme,
+    list: iced::advanced::Layout<'_>,
+) -> Option<(iced::Rectangle, iced::Rectangle)> {
+    if r.scrollbar.overlay_mode {
+        return None;
+    }
+    let area = node_at(list, &[0])?.bounds();
+    let view = node_at(list, &[0, 0])?.bounds();
+    let rows = node_at(list, &[0, 0, 0])?.bounds();
+    let width = area.width - view.width;
+    if width <= 0.0 {
+        return None;
+    }
+    let groove = iced::Rectangle {
+        x: if r.context.direction == Direction::Rtl {
+            area.x
+        } else {
+            view.x + view.width
+        },
+        width,
+        ..area
+    };
+    let (_, thumb) = bar_widths(r);
+    let (before, after) = groove_line(r);
+    let long = (groove.height * view.height / rows.height)
+        .max(r.scrollbar.min_thumb_length)
+        .min(groove.height);
+    let handle = iced::Rectangle {
+        x: groove.x + before + (width - before - after - thumb) / 2.0,
+        width: thumb,
+        height: long,
+        ..groove
+    };
+    Some((groove, handle))
+}
+
+/// The width of the line inside the vertical scroll bar's groove at its
+/// left and at its right, `scrollbar.track(NONE; orientation=Vertical)`'s;
+/// none where it states none, and on the single sides of a groove with
+/// rounded corners, where the connector draws no line.
+fn groove_line(r: &native_theme::ResolvedTheme) -> (f32, f32) {
+    let track = r
+        .scrollbar
+        .track(StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical));
+    let side = |side: &native_theme::StrokeSide| match side.paint {
+        native_theme::Paint::None => 0.0,
+        _ => side.width,
+    };
+    let square = native_theme_iced::radius_of(&track).is_none_or(|radius| radius == 0.0);
+    match track.stroke.prevailing() {
+        _ if !track.stated.contains(PartStated::STROKE) => (0.0, 0.0),
+        Stroke::Uniform { width, .. } => (width, width),
+        Stroke::Complex(sides) if square => (side(&sides.left), side(&sides.right)),
+        _ => (0.0, 0.0),
+    }
 }
 
 /// The font iced draws `style`, a 0.8.0 text style, in
@@ -5918,42 +6012,25 @@ fn list_lit(
     (fill, edge, text)
 }
 
-/// A list row, as the model's list (spec §5, the list's `highlight`): no
-/// fill of its own over the list's ([`list_frame`]), its label
-/// `list.item_label(NONE).color`; while selected
-/// `list.highlight(SELECTED).fill` and `list.item_label(SELECTED).color`
-/// ([`selection_pair`]); under the pointer and pressed
+/// A row of the command palette, a button drawn as a row of the model's
+/// list (spec §5, the list's `highlight`): no fill of its own, its label
+/// `list.item_label(NONE).color`; under the pointer and pressed
 /// `list.highlight(HOVER).fill` and `list.item_label(HOVER).color`, outlined
 /// by `list.highlight(HOVER).stroke` where a rule states it, its colour
 /// composited over the fill as the stroke's alignment lays it, as iced
-/// paints a border in place of the fill under it ([`part_border`]); a
-/// selected row under the pointer in `SELECTED | HOVER`;
+/// paints a border in place of the fill under it ([`part_border`]);
 /// `list.item_label(DISABLED).color` disabled. Each state is asked with
 /// `UNFOCUSED_VIEW` too while the window is not active, `window_active`
 /// false ([`view_focus`]). Each property a status leaves unstated is iced's
-/// own flat button's, `button::text` ([`in_state`]). Square: the Basic list
-/// paints this fill and its outline itself, inset by the highlight's margin
-/// and rounded by its corners where stated, else where it meets the frame
-/// ([`list_row_fill`]).
+/// own flat button's, `button::text` ([`in_state`]). Square.
 fn list_row(
     r: &native_theme::ResolvedTheme,
-    selected: bool,
     window_active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let l = &r.list;
     let view = view_focus(window_active);
-    let own_state = if selected {
-        WidgetState::SELECTED.union(view)
-    } else {
-        view
-    };
     let label = native_theme_iced::text_color_of(&l.item_label(view));
-    let at_rest = if selected {
-        list_lit(l, own_state)
-    } else {
-        (None, None, None)
-    };
-    let hovered = list_lit(l, own_state.union(WidgetState::HOVER));
+    let hovered = list_lit(l, WidgetState::HOVER.union(view));
     let disabled_label =
         native_theme_iced::state_text_color_of(&l.item_label(WidgetState::DISABLED.union(view)));
     move |theme, status| {
@@ -5961,7 +6038,7 @@ fn list_row(
         let own = button::text(theme, status);
         let (fill, edge, text) = match status {
             button::Status::Disabled => (None, None, disabled_label),
-            button::Status::Active => at_rest,
+            button::Status::Active => (None, None, None),
             button::Status::Hovered | button::Status::Pressed => hovered,
         };
         button::Style {
@@ -5981,150 +6058,14 @@ fn list_row(
     }
 }
 
-/// The fill and the text colour of a selected list row on the 0.8.0
-/// model, `list.highlight(SELECTED).fill` and
-/// `list.item_label(SELECTED).color`, asked with `UNFOCUSED_VIEW` too while
-/// the window is not active, `window_active` false ([`view_focus`]); each
-/// `None` where no rule states it. The list's rows and the table's read it.
-fn selection_pair(
-    r: &native_theme::ResolvedTheme,
-    window_active: bool,
-) -> (Option<Color>, Option<Color>) {
-    let (fill, _, text) = list_lit(
-        &r.list,
-        WidgetState::SELECTED.union(view_focus(window_active)),
-    );
-    (fill, text)
-}
-
-/// A list's frame: its fill, `list.container(NONE).fill`, which shows under
-/// rows with no fill of their own ([`list_row`]), framed by
-/// [`list_frame_border`]. iced's own container, which has no fill, where
-/// the theme states none.
-fn list_frame(r: &native_theme::ResolvedTheme) -> impl Fn(&Theme) -> container::Style + use<> {
-    let fill = drawn_fill(&r.list.container(WidgetState::NONE));
-    let border = list_frame_border(r);
-    move |_theme| {
-        let own = container::Style::default();
-        container::Style {
-            background: fill.map(iced::Background::Color).or(own.background),
-            border,
-            ..own
-        }
-    }
-}
-
-/// The border of a list's frame: `list.container(NONE)`'s stroke, its
-/// colour composited over the frame's fill as its alignment lays it
-/// ([`part_border`]), rounded by its corners; iced's own container's border,
-/// none and square, for what the theme leaves unstated. The Basic list pads
-/// its rows by its width, inside the line iced paints over the padding.
-fn list_frame_border(r: &native_theme::ResolvedTheme) -> iced::Border {
-    let frame = r.list.container(WidgetState::NONE);
-    let own = container::Style::default().border;
-    let fill = drawn_fill(&frame).unwrap_or(Color::TRANSPARENT);
-    let border = part_border(&frame, fill).unwrap_or(own);
-    native_theme_iced::radius_of(&frame).map_or(border, |radius| border.rounded(radius))
-}
-
-/// The radius of a list frame's inside on the 0.8.0 model: the radius of
-/// [`list_frame_border`] less its width, 0 where that is not a positive
-/// length: iced draws a border inside its quad, so the line's inner edge is
-/// rounded that much about the same centres (iced_wgpu 0.14.0
-/// `src/shader/quad/solid.wgsl:78-83`, iced_tiny_skia 0.14.1
-/// `src/engine.rs:204-234`), and the Basic list's and table's frames pad
-/// their content by the line's width (`view_basic`, [`basic_table`]). The
-/// list's rows and scroll bar and the table's rows read it.
-fn inner_radius(r: &native_theme::ResolvedTheme) -> f32 {
-    let border = list_frame_border(r);
-    let radius = border.radius.top_left - border.width;
-    if radius.is_finite() {
-        radius.max(0.0)
-    } else {
-        0.0
-    }
-}
-
-/// `radius` on the corners `[top_left, top_right, bottom_left,
-/// bottom_right]` marks, square on the others.
-fn rounded_at(radius: f32, [nw, ne, sw, se]: [bool; 4]) -> iced::border::Radius {
-    let at = |rounded: bool| if rounded { radius } else { 0.0 };
-    iced::border::Radius {
-        top_left: at(nw),
-        top_right: at(ne),
-        bottom_right: at(se),
-        bottom_left: at(sw),
-    }
-}
-
-/// The part of a Basic list row, `row`, that the list's view, `view`,
-/// shows, both in the coordinates the rows draw in, and its corners:
-/// rounded by `radius` where they meet a corner of `edges`, the frame's
-/// inside, square elsewhere; `None` where the view shows none of the row.
-/// An edge meets the frame's within half a pixel: the scrollable rounds its
-/// translation to whole pixels (iced_widget 0.14.2
-/// `src/scrollable.rs:1876-1903`), so a row scrolled flush with the frame
-/// can lie that far off it, and exactly that far where the scroll's offset
-/// ends in .5. A thousandth of a pixel more holds that case against f32's
-/// rounding: each side is a sum of a few window coordinates, under 4096 px,
-/// whose f32 steps are 2.5e-4 px at most, so a few of them stay under it.
-/// A row (18 px or more) is far taller, and a solid bar's groove (6 px or
-/// more) far wider, than either.
-fn shown_fill(
-    row: iced::Rectangle,
-    view: iced::Rectangle,
-    edges: iced::Rectangle,
-    radius: f32,
-) -> Option<(iced::Rectangle, iced::border::Radius)> {
-    let shown = row.intersection(&view)?;
-    let meets = |a: f32, b: f32| (a - b).abs() <= 0.5 + 1e-3;
-    let top = meets(shown.y, edges.y);
-    let bottom = meets(shown.y + shown.height, edges.y + edges.height);
-    let left = meets(shown.x, edges.x);
-    let right = meets(shown.x + shown.width, edges.x + edges.width);
-    Some((
-        shown,
-        rounded_at(
-            radius,
-            [top && left, top && right, bottom && left, bottom && right],
-        ),
-    ))
-}
-
-/// The margin the Basic list's scrollbar keeps from the frame's inside, on
-/// its left and right, where iced puts a scrollbar's margin (iced_widget
-/// 0.14.2 `src/scrollable.rs:1957-1990`). iced lays the bar the list's full
-/// height, so its right-hand corners lie in the corners of the frame's
-/// inside, rounded by [`inner_radius`], and a part `w` wide fits a
-/// corner only `w / 2` round. A floating bar (`scrollbar.overlay_mode`) is
-/// held the inner radius off the right edge, clear of the corners the rows
-/// it floats over round into ([`shown_fill`]). A bar beside the rows is held
-/// as far as the inner radius is more than half its wider part
-/// ([`bar_widths`]), none where it is not, and rounds its parts into
-/// the arcs ([`list_bar_style`]). The wider part is what iced places the bar
-/// by, `width.max(scroller_width) + 2 margin` from the right edge
-/// (`:1966-1975`), so it is what has to fit the corners; the rows' padding
-/// beside a bar, the groove alone and the margin
-/// (`src/scrollable.rs:482-489`), only decides where they end, which the
-/// corners do not depend on, so a thumb wider than its groove still fits.
-fn list_bar_margin(r: &native_theme::ResolvedTheme) -> f32 {
-    let inner = inner_radius(r);
-    let (groove, thumb) = bar_widths(r);
-    if r.scrollbar.overlay_mode {
-        inner
-    } else {
-        (inner - groove.max(thumb) / 2.0).max(0.0)
-    }
-}
-
 /// iced's own width of a scrollbar's rail and of its scroller, which a bar
 /// keeps where the theme states none (iced_widget 0.14.2
 /// `src/scrollable.rs:330-339`, `Scrollbar::default`).
 const ICED_SCROLLBAR_WIDTH: f32 = 10.0;
 
-/// The widths of the Basic list's scrollbar's groove and thumb across the
-/// vertical bar on the installed 0.8.0 theme, as
-/// `native_theme_iced::styles::scrollbar` gives them to iced:
+/// The widths of a vertical scrollbar's groove and thumb across the bar on
+/// the installed 0.8.0 theme, as `native_theme_iced::widgets::scroll` draws
+/// them:
 /// `scrollbar.track(NONE; orientation=Vertical).min_size[0]` and
 /// `scrollbar.thumb(NONE; orientation=Vertical).min_size[0]`, each iced's
 /// own, [`ICED_SCROLLBAR_WIDTH`], where unstated.
@@ -6137,50 +6078,6 @@ fn bar_widths(r: &native_theme::ResolvedTheme) -> (f32, f32) {
         groove.unwrap_or(ICED_SCROLLBAR_WIDTH),
         thumb.unwrap_or(ICED_SCROLLBAR_WIDTH),
     )
-}
-
-/// The Basic list's scrollbar: `native_theme_iced::styles::scrollbar`'s, at its
-/// stated widths, held [`list_bar_margin`] off the frame's right-hand edge.
-fn list_bar(r: &native_theme::ResolvedTheme) -> scrollable::Scrollbar {
-    native_theme_iced::styles::scrollbar(r).margin(list_bar_margin(r))
-}
-
-/// The route of the Basic list's scrollbar's groove width, or its thumb's
-/// where `thumb`, under `r`, the installed 0.8.0 theme: the home
-/// [`bar_widths`] reads, and what it moves, or that it is unstated and
-/// iced's own width is drawn in its place.
-fn list_bar_width_route(r: &native_theme::ResolvedTheme, thumb: bool) -> String {
-    let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
-    let (part, home, setter) = if thumb {
-        (
-            r.scrollbar.thumb(vertical),
-            "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]",
-            "Scrollbar::scroller_width",
-        )
-    } else {
-        (
-            r.scrollbar.track(vertical),
-            "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
-            "Scrollbar::width",
-        )
-    };
-    bar_width_route(part.min_size[0].is_some(), home, setter)
-}
-
-/// [`list_bar_width_route`] of whether the theme states the width at
-/// `home`, which iced takes through `setter`.
-fn bar_width_route(stated: bool, home: &str, setter: &str) -> String {
-    if stated {
-        format!(
-            "native_theme_iced::styles::scrollbar: {setter}, {home}; list_bar_margin, list_bar_style: \
-             the bar's margin and its right-hand corners, inside the frame's"
-        )
-    } else {
-        format!(
-            "not drawn: {home} is unstated; the bar keeps iced's own {setter}, \
-             {ICED_SCROLLBAR_WIDTH} px (bar_widths)"
-        )
-    }
 }
 
 /// The route of the page's scrollbar's groove width under `r`, the
@@ -6201,383 +6098,6 @@ fn page_bar_width_route(r: &native_theme::ResolvedTheme) -> String {
             "not drawn: {home} is unstated; the groove keeps iced's own Scrollbar::width, \
              {ICED_SCROLLBAR_WIDTH} px (bar_widths)"
         )
-    }
-}
-
-/// The radius a part of the Basic list's scrollbar, `width` wide, its right
-/// edge `inset` in from the frame's inside, takes on its right-hand corners:
-/// `inner - inset`, at which the part's corner arc touches the inside's from
-/// within, or `own`, iced's, where that is rounder, which keeps inside too;
-/// at most half the part's width, which [`list_bar_margin`] leaves
-/// `inner - inset` within.
-fn list_bar_corner(inner: f32, inset: f32, width: f32, own: f32) -> f32 {
-    own.max(inner - inset).min(width / 2.0).max(0.0)
-}
-
-/// The Basic list's scrollbar's style: `native_theme_iced::styles::scrollable`'s of
-/// a view without the keyboard focus ([`SCROLLED_VIEW`]),
-/// iced's own (`scrollable::default`) where the theme lacks a value it
-/// needs, its vertical rail's and scroller's right-hand corners rounded by
-/// [`list_bar_corner`], so that both keep inside the frame's rounded inside;
-/// the scroller lies centred in the bar, as iced lays it out
-/// (`src/scrollable.rs:1993-2010`).
-fn list_bar_style(
-    r: &native_theme::ResolvedTheme,
-) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style + use<> {
-    let mapped = native_theme_iced::styles::scrollable(r, SCROLLED_VIEW).ok();
-    let style = move |theme: &Theme, status| match &mapped {
-        Some(style) => style(theme, status),
-        None => scrollable::default(theme, status),
-    };
-    let inner = inner_radius(r);
-    let margin = list_bar_margin(r);
-    let (groove, thumb) = bar_widths(r);
-    let bar = groove.max(thumb);
-    let rounded = move |border: iced::Border, width: f32| {
-        let inset = margin + (bar - width) / 2.0;
-        iced::Border {
-            radius: iced::border::Radius {
-                top_right: list_bar_corner(inner, inset, width, border.radius.top_right),
-                bottom_right: list_bar_corner(inner, inset, width, border.radius.bottom_right),
-                ..border.radius
-            },
-            ..border
-        }
-    };
-    move |theme, status| {
-        let mut style = style(theme, status);
-        let rail = &mut style.vertical_rail;
-        rail.border = rounded(rail.border, groove);
-        rail.scroller.border = rounded(rail.scroller.border, thumb);
-        #[cfg(test)]
-        LIST_BAR_STYLE.set(Some(style));
-        style
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    /// The style [`list_bar_style`] last gave the Basic list's scrollable on
-    /// this thread, as it draws.
-    static LIST_BAR_STYLE: std::cell::Cell<Option<scrollable::Style>> =
-        const { std::cell::Cell::new(None) };
-    /// Where the Basic list's scrollbar and its thumb last lay out on this
-    /// thread, as the layout dump records them, a floating bar's too, which
-    /// the dump leaves out at rest.
-    static LIST_BAR_PARTS: std::cell::Cell<Option<(iced::Rectangle, iced::Rectangle)>> =
-        const { std::cell::Cell::new(None) };
-}
-
-/// Where the Basic list's scrollable draws, which its rows' fills read
-/// ([`list_row_fill`]): its bounds, the frame's inside, and the part of
-/// them the page shows. Set as the scrollable draws, before its rows
-/// ([`Underlay`]).
-type ListView = std::rc::Rc<std::cell::Cell<Option<(iced::Rectangle, iced::Rectangle)>>>;
-
-/// What [`Underlay`] paints before its content: the renderer, the theme,
-/// the content's bounds, the cursor and the viewport the content draws in.
-type UnderPaint<'a> = Box<
-    dyn Fn(&mut iced::Renderer, &Theme, iced::Rectangle, iced::mouse::Cursor, &iced::Rectangle)
-        + 'a,
->;
-
-/// A Basic list row's fill, painted under the row's button, which paints
-/// none ([`Underlay`]), with [`list_row`]'s border, the hovered row's
-/// outline where the theme states one, on the fill's shape:
-/// [`list_row`]'s background for the row in the state the button takes
-/// from the cursor (Hovered and Pressed both need the cursor over the row,
-/// iced_widget 0.14.2 `src/button.rs:342-354`, and [`list_row`] fills them
-/// alike; the rows always take `on_press`, so the button is never
-/// `Disabled`, the one state the cursor does not decide and [`list_row`]
-/// fills none in), over the row inset by the highlight's margin,
-/// `list.highlight(<state>).margin`, on each side the theme states it
-/// ([`highlight_box`]). Where the highlight's
-/// corners are stated, `list.highlight(<state>).corners`, the whole box is
-/// filled, rounded by them, and the scrollable's clip, the view (iced_widget
-/// 0.14.2 `src/scrollable.rs:1187`), cuts it, its outline with it, as Breeze
-/// clips a row to the view; elsewhere the part of the box the list shows,
-/// rounded by the frame's inner radius ([`inner_radius`]) where it
-/// meets the frame's inside ([`shown_fill`]), as egui's list rows are, and
-/// pushed past each side the view cuts ([`past_the_cut`]). The
-/// rows draw in the scrollable's shown part moved by its scroll (iced_widget
-/// 0.14.2 `src/scrollable.rs:1152`, `:1198-1202`), so the frame's inside,
-/// the scrollable's bounds ([`ListView`]), moves with it. Each state is the
-/// one [`list_row`] fills in: `SELECTED` for a selected row, `HOVER` too
-/// under the pointer, `UNFOCUSED_VIEW` too while the window is not active.
-fn list_row_fill(
-    r: &native_theme::ResolvedTheme,
-    selected: bool,
-    window_active: bool,
-    view: ListView,
-) -> UnderPaint<'static> {
-    let style = list_row(r, selected, window_active);
-    let inner = inner_radius(r);
-    let own_state = if selected {
-        WidgetState::SELECTED.union(view_focus(window_active))
-    } else {
-        view_focus(window_active)
-    };
-    let highlight = |state: WidgetState| {
-        let part = r.list.highlight(state);
-        let corners = native_theme_iced::radius_of(&part);
-        (part, corners)
-    };
-    let (at_rest, hovered) = (
-        highlight(own_state),
-        highlight(own_state.union(WidgetState::HOVER)),
-    );
-    Box::new(move |renderer, theme, bounds, cursor, viewport| {
-        use iced::advanced::Renderer as _;
-        let (status, (part, corners)) = if cursor.is_over(bounds) {
-            (button::Status::Hovered, &hovered)
-        } else {
-            (button::Status::Active, &at_rest)
-        };
-        let style = style(theme, status);
-        let Some(background) = style.background else {
-            return;
-        };
-        let Some((inside, shown)) = view.get() else {
-            return;
-        };
-        let edges = iced::Rectangle {
-            x: inside.x + (viewport.x - shown.x),
-            y: inside.y + (viewport.y - shown.y),
-            ..inside
-        };
-        let row = highlight_box(part, bounds);
-        let (rect, radius) = match corners {
-            Some(stated) => {
-                if row.intersection(viewport).is_none() {
-                    return;
-                }
-                (row, iced::border::Radius::from(*stated))
-            }
-            None => {
-                let Some((shown, radius)) = shown_fill(row, *viewport, edges, inner) else {
-                    return;
-                };
-                (past_the_cut(shown, row, style.border.width), radius)
-            }
-        };
-        let border = iced::Border {
-            radius,
-            ..style.border
-        };
-        #[cfg(test)]
-        {
-            LIST_FILLS.with_borrow_mut(|fills| fills.push((bounds, rect, radius, background)));
-            LIST_EDGES.with_borrow_mut(|edges| edges.push((bounds, border)));
-        }
-        renderer.fill_quad(
-            iced::advanced::renderer::Quad {
-                bounds: rect,
-                border,
-                shadow: style.shadow,
-                snap: style.snap,
-            },
-            background,
-        );
-    })
-}
-
-/// `row`, a list row's bounds, inset by `part`'s margin, a list row's
-/// highlight's, on each side the theme states it; as wide and as tall as
-/// `row` on a side it leaves unstated, as iced's own button fills its whole
-/// bounds; no less than empty.
-fn highlight_box(part: &PartStyle, row: iced::Rectangle) -> iced::Rectangle {
-    let m = &part.margin;
-    let side = |bit: PartStated, v: f32| part.stated.contains(bit).then_some(v);
-    let mut inset = row;
-    if let Some(top) = side(PartStated::MARGIN_TOP, m.top) {
-        inset.y += top;
-        inset.height -= top;
-    }
-    if let Some(bottom) = side(PartStated::MARGIN_BOTTOM, m.bottom) {
-        inset.height -= bottom;
-    }
-    if let Some(left) = side(PartStated::MARGIN_LEFT, m.left) {
-        inset.x += left;
-        inset.width -= left;
-    }
-    if let Some(right) = side(PartStated::MARGIN_RIGHT, m.right) {
-        inset.width -= right;
-    }
-    inset.width = inset.width.max(0.0);
-    inset.height = inset.height.max(0.0);
-    inset
-}
-
-/// `shown`, the part of a list row, `row`, that the list's view shows
-/// ([`shown_fill`]), pushed out on each side where the view cuts the row by
-/// as much as the row passes the view there, at most `width`, so that the
-/// scrollable's clip, the view (iced_widget 0.14.2
-/// `src/scrollable.rs:1187`), hides the part of an outline `width` wide
-/// drawn on it that the view leaves out: Breeze clips a row to the view,
-/// its outline with it, so a side cut by less than the line still shows the
-/// rest of it, and one cut by more shows none along the view's edge. The
-/// view cuts a side where the row passes it by more than a thousandth of a
-/// pixel, [`shown_fill`]'s margin for f32's rounding, so a row flush with
-/// the view keeps its line there.
-/// The corners keep [`shown_fill`]'s radii, the frame's inner radius where
-/// they meet the frame's inside; where such a corner lies on a cut side,
-/// its arc moves out with that side, at most a line width from the frame's.
-fn past_the_cut(shown: iced::Rectangle, row: iced::Rectangle, width: f32) -> iced::Rectangle {
-    let out = |past: f32| if past > 1e-3 { past.min(width) } else { 0.0 };
-    let top = out(shown.y - row.y);
-    let bottom = out((row.y + row.height) - (shown.y + shown.height));
-    let left = out(shown.x - row.x);
-    let right = out((row.x + row.width) - (shown.x + shown.width));
-    iced::Rectangle {
-        x: shown.x - left,
-        y: shown.y - top,
-        width: shown.width + left + right,
-        height: shown.height + top + bottom,
-    }
-}
-
-#[cfg(test)]
-thread_local! {
-    /// The fills [`list_row_fill`] has painted on this thread: each row's
-    /// bounds, the rectangle filled, its corners and its colour.
-    static LIST_FILLS: std::cell::RefCell<
-        Vec<(iced::Rectangle, iced::Rectangle, iced::border::Radius, iced::Background)>,
-    > = const { std::cell::RefCell::new(Vec::new()) };
-    /// The borders [`list_row_fill`] has painted its fills with on this
-    /// thread: each row's bounds and the fill's border, its outline where
-    /// [`list_row`] gives one.
-    static LIST_EDGES: std::cell::RefCell<Vec<(iced::Rectangle, iced::Border)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-    /// The borders the Basic list's row buttons have been styled with on
-    /// this thread, each with the status it was asked for.
-    static LIST_ROW_BORDERS: std::cell::RefCell<Vec<(button::Status, iced::Border)>> =
-        const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// `content`, drawn over what `paint` paints first; in all else the
-/// content's own widget.
-struct Underlay<'a> {
-    content: Element<'a, Message>,
-    paint: UnderPaint<'a>,
-}
-
-impl<'a> Underlay<'a> {
-    fn new(content: impl Into<Element<'a, Message>>, paint: UnderPaint<'a>) -> Self {
-        Self {
-            content: content.into(),
-            paint,
-        }
-    }
-}
-
-impl iced::advanced::Widget<Message, Theme, iced::Renderer> for Underlay<'_> {
-    fn tag(&self) -> iced::advanced::widget::tree::Tag {
-        self.content.as_widget().tag()
-    }
-
-    fn state(&self) -> iced::advanced::widget::tree::State {
-        self.content.as_widget().state()
-    }
-
-    fn children(&self) -> Vec<iced::advanced::widget::Tree> {
-        self.content.as_widget().children()
-    }
-
-    fn diff(&self, tree: &mut iced::advanced::widget::Tree) {
-        self.content.as_widget().diff(tree);
-    }
-
-    fn size(&self) -> iced::Size<Length> {
-        self.content.as_widget().size()
-    }
-
-    fn size_hint(&self) -> iced::Size<Length> {
-        self.content.as_widget().size_hint()
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut iced::advanced::widget::Tree,
-        renderer: &iced::Renderer,
-        limits: &iced::advanced::layout::Limits,
-    ) -> iced::advanced::layout::Node {
-        self.content.as_widget_mut().layout(tree, renderer, limits)
-    }
-
-    fn draw(
-        &self,
-        tree: &iced::advanced::widget::Tree,
-        renderer: &mut iced::Renderer,
-        theme: &Theme,
-        style: &iced::advanced::renderer::Style,
-        layout: iced::advanced::Layout<'_>,
-        cursor: iced::mouse::Cursor,
-        viewport: &iced::Rectangle,
-    ) {
-        (self.paint)(renderer, theme, layout.bounds(), cursor, viewport);
-        self.content
-            .as_widget()
-            .draw(tree, renderer, theme, style, layout, cursor, viewport);
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut iced::advanced::widget::Tree,
-        layout: iced::advanced::Layout<'_>,
-        renderer: &iced::Renderer,
-        operation: &mut dyn iced::advanced::widget::Operation,
-    ) {
-        self.content
-            .as_widget_mut()
-            .operate(tree, layout, renderer, operation);
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut iced::advanced::widget::Tree,
-        event: &iced::Event,
-        layout: iced::advanced::Layout<'_>,
-        cursor: iced::mouse::Cursor,
-        renderer: &iced::Renderer,
-        clipboard: &mut dyn iced::advanced::Clipboard,
-        shell: &mut iced::advanced::Shell<'_, Message>,
-        viewport: &iced::Rectangle,
-    ) {
-        self.content.as_widget_mut().update(
-            tree, event, layout, cursor, renderer, clipboard, shell, viewport,
-        );
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &iced::advanced::widget::Tree,
-        layout: iced::advanced::Layout<'_>,
-        cursor: iced::mouse::Cursor,
-        viewport: &iced::Rectangle,
-        renderer: &iced::Renderer,
-    ) -> iced::mouse::Interaction {
-        self.content
-            .as_widget()
-            .mouse_interaction(tree, layout, cursor, viewport, renderer)
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut iced::advanced::widget::Tree,
-        layout: iced::advanced::Layout<'b>,
-        renderer: &iced::Renderer,
-        viewport: &iced::Rectangle,
-        translation: iced::Vector,
-    ) -> Option<iced::advanced::overlay::Element<'b, Message, Theme, iced::Renderer>> {
-        self.content
-            .as_widget_mut()
-            .overlay(tree, layout, renderer, viewport, translation)
-    }
-}
-
-impl<'a> From<Underlay<'a>> for Element<'a, Message> {
-    fn from(underlay: Underlay<'a>) -> Self {
-        Element::new(underlay)
     }
 }
 
@@ -9293,11 +8813,47 @@ const TAB_OPEN: &[&str] = &[
 ];
 /// [`TAB_BAR`] of a closed tab: its unselected states.
 const TAB_CLOSED: &[&str] = &["crate::widgets::TabBar (unselected"];
+/// The rows of a `widgets::List`'s row: its states selected or not, over
+/// the frame's fill.
+const LIST_ROW_ON: &[&str] = &[
+    "crate::widgets::List (selected",
+    "crate::widgets::List (frame)",
+];
+/// [`LIST_ROW_ON`] of a row not selected.
+const LIST_ROW_OFF: &[&str] = &[
+    "crate::widgets::List (unselected",
+    "crate::widgets::List (frame)",
+];
+/// The rows of a `widgets::Table`'s row: its cells' states selected or
+/// not, their grid, over the frame's fill.
+const TABLE_ROW_ON: &[&str] = &[
+    "crate::widgets::Table (cell, selected",
+    "crate::widgets::Table (grid, stripes)",
+    "crate::widgets::Table (frame)",
+];
+/// [`TABLE_ROW_ON`] of a row not selected.
+const TABLE_ROW_OFF: &[&str] = &[
+    "crate::widgets::Table (cell, unselected",
+    "crate::widgets::Table (grid, stripes)",
+    "crate::widgets::Table (frame)",
+];
+/// The rows of a `widgets::Table`'s header and of its sections.
+const TABLE_HEADER: &[&str] = &[
+    "crate::widgets::Table (header, ",
+    "crate::widgets::Table (section line)",
+];
+/// The rows of a list's vertical scroll bar, `widgets::scroll`'s, in a view
+/// that holds the focus and in one that lacks it.
+const LIST_BAR: &[&str] = &[
+    "crate::widgets::scroll (focused view, vertical, ",
+    "crate::widgets::scroll (unfocused view, vertical, ",
+];
 
 /// What the drawing of a listed element depends on in the state shown: the
 /// installed 0.8.0 theme ([`State::shown`]), whether the Basic page's
-/// edit-mode switch is on, and, where iced_aw's `TabBar` draws the Basic
-/// page's tabs, which of them is open.
+/// edit-mode switch is on, which row of its list and of its table is
+/// selected, and, where iced_aw's `TabBar` draws the Basic page's tabs,
+/// which of them is open.
 #[derive(Clone, Copy)]
 struct Shown<'a> {
     resolved: &'a native_theme::ResolvedTheme,
@@ -9305,6 +8861,11 @@ struct Shown<'a> {
     basic_edit: bool,
     /// [`State::basic_tab`]: the index of the open tab in [`BASIC_TABS`].
     basic_tab: usize,
+    /// [`State::basic_list_selected`]: the list's selected row.
+    basic_list: Option<usize>,
+    /// [`State::basic_table_selected`]: the table's, in
+    /// [`BASIC_TABLE_ROWS`].
+    basic_table: Option<usize>,
     /// [`State::active_tab`]: the page shown, whose page tab is open.
     page: Tab,
     /// [`State::inspector_tab`]: the inspector's view shown, whose tab is
@@ -9318,19 +8879,24 @@ impl<'a> Shown<'a> {
             resolved: state.shown(),
             basic_edit: state.basic_edit,
             basic_tab: state.basic_tab,
+            basic_list: state.basic_list_selected,
+            basic_table: state.basic_table_selected,
             page: state.active_tab,
             inspector: state.inspector_tab,
         }
     }
 
     /// `resolved` as the showcase opens: the edit-mode switch on, the
-    /// first tab of each bar open.
+    /// second row of the list and of the table selected, the first tab of
+    /// each bar open.
     #[cfg(test)]
     fn opening(resolved: &'a native_theme::ResolvedTheme) -> Self {
         Self {
             resolved,
             basic_edit: true,
             basic_tab: 0,
+            basic_list: Some(BASIC_LIST_SELECTED),
+            basic_table: Some(BASIC_TABLE_SELECTED),
             page: Tab::Basic,
             inspector: InspectorTab::Widget,
         }
@@ -9361,6 +8927,21 @@ fn tab_open(shown: Shown<'_>, id: &str) -> Option<bool> {
         "chrome.side_panel.inspector_tabs.theme" => shown.inspector == InspectorTab::Theme,
         _ => return None,
     })
+}
+
+/// Whether the row of the Basic list or table with id `id`, or the label
+/// of that id, is the selected one as `shown`; `None` for no row.
+fn basic_row_selected(shown: Shown<'_>, id: &str) -> Option<bool> {
+    if let Some(i) = BASIC_TABLE_ROWS.iter().position(|(row, ..)| *row == id) {
+        return Some(shown.basic_table == Some(i));
+    }
+    let i = match id.strip_prefix("basic.list.row_")? {
+        "1" | "1.text" => 0,
+        "2" | "2.text" => 1,
+        "3" | "3.text" => 2,
+        _ => return None,
+    };
+    Some(shown.basic_list == Some(i))
 }
 
 /// Whether the list's id `id` names a tool button, drawn in
@@ -9548,14 +9129,27 @@ fn drawing(element: &ShowcaseElement, home: &str, shown: Shown<'_>) -> Option<Dr
             Drawing::only(SEGMENT_ENDS, &[], &["(true, ", "Disabled"]).not(&["true"])
         }
         _ if under("basic.segmented") => Drawing::enabled(SEGMENT).not(&["true"]),
-        // The list's scroll bar is vertical, and its rows overflow it; it
-        // is drawn as the bar of a view without the focus
-        // ([`list_bar_style`], [`SCROLLED_VIEW`]).
-        _ if under("basic.list.scrollbar") => Drawing::only(
-            &["styles::scrollable(UNFOCUSED_VIEW).vertical_rail."],
-            &["is_vertical_scrollbar_disabled: false"],
-            &[],
-        ),
+        // The list and the table are the connector's `widgets::List` and
+        // `widgets::Table`, the list's bar its `widgets::scroll`'s. They
+        // read the unfocused selection's pair from the list's own rules
+        // ([`unfocused_pair_route`]).
+        _ if (under("basic.list") || under("basic.table"))
+            && home.starts_with("colors.selection.unfocused_") =>
+        {
+            return None;
+        }
+        _ if under("basic.list.scrollbar") => Drawing::of(LIST_BAR),
+        _ if under("basic.table.header") => Drawing::of(TABLE_HEADER),
+        _ if under("basic.list") => Drawing::of(match basic_row_selected(shown, id) {
+            Some(true) => LIST_ROW_ON,
+            Some(false) => LIST_ROW_OFF,
+            None => &["crate::widgets::List ("],
+        }),
+        _ if under("basic.table") => Drawing::of(match basic_row_selected(shown, id) {
+            Some(true) => TABLE_ROW_ON,
+            Some(false) => TABLE_ROW_OFF,
+            None => &["crate::widgets::Table ("],
+        }),
         // The arrow is the connector's `widgets::expander_arrow`, at rest and
         // hovered, in the title's colour where it states none; the header
         // and its title are `styles::expander`'s.
@@ -10910,468 +10504,295 @@ fn unmapped_fill_route(
     })
 }
 
-/// The route of a colour home `home` of the Basic list under `r`, of its
-/// frame where `frame` ([`list_frame`]), else of a row ([`list_row`]): what
-/// the function draws of the home, naming what it reads, or that it is
-/// unstated and what is drawn in its place. While the window is not active,
-/// `window_active` false, a selected row is drawn in the `UNFOCUSED_VIEW`
-/// pair where it differs ([`selection_pair`]), and a hovered row in
-/// the `HOVER|UNFOCUSED_VIEW` state's fill, outline and label where each
-/// differs ([`list_lit`]). `None` for a home neither reads.
-fn list_route(
-    r: &native_theme::ResolvedTheme,
-    home: &str,
-    frame: bool,
-    window_active: bool,
-) -> Option<String> {
-    let l = &r.list;
-    let fill = |state: WidgetState| drawn_state_fill(&l.highlight(state)).is_some();
-    let ink =
-        |state: WidgetState| native_theme_iced::state_text_color_of(&l.item_label(state)).is_some();
-    let (hover, selected) = (WidgetState::HOVER, WidgetState::SELECTED);
-    let container = l.container(WidgetState::NONE);
-    let (active, inactive) = (selection_pair(r, true), selection_pair(r, false));
-    let unfocused_fill = !window_active && inactive.0 != active.0;
-    let unfocused_ink = !window_active && inactive.1 != active.1;
-    let (hovered, hovered_unfocused) = (
-        list_lit(l, hover),
-        list_lit(l, hover.union(WidgetState::UNFOCUSED_VIEW)),
-    );
-    let unfocused_hover_fill = !window_active && hovered_unfocused.0 != hovered.0;
-    let unfocused_hover_edge = !window_active && hovered_unfocused.1 != hovered.1;
-    let unfocused_hover_ink = !window_active && hovered_unfocused.2 != hovered.2;
-    let unmapped = unmapped_fill_route(
-        home,
-        &[
-            (
-                "list.container(NONE).fill",
-                native_theme_iced::fill_of(&container, "list.container(NONE).fill"),
-            ),
-            (
-                "list.highlight(SELECTED).fill",
-                native_theme_iced::state_fill_of(
-                    &l.highlight(selected),
-                    "list.highlight(SELECTED).fill",
-                ),
-            ),
-            (
-                "list.highlight(HOVER).fill",
-                native_theme_iced::state_fill_of(&l.highlight(hover), "list.highlight(HOVER).fill"),
-            ),
-        ],
-    );
-    if unmapped.is_some() {
-        return unmapped;
+/// The kind a row of the Basic list, or of its table where `table`, is
+/// queried in, as `widgets::List` and `widgets::Table` query it.
+fn list_kind(table: bool) -> native_theme::ListKind {
+    native_theme::ListKind {
+        variant: if table {
+            native_theme::ListVariant::Table
+        } else {
+            native_theme::ListVariant::default()
+        },
+        alternate: false,
     }
-    let route = match home {
-        "list.container(NONE).fill" if drawn_fill(&container).is_none() => {
-            "not drawn: list.container(NONE).fill is unstated, so the frame is iced's own \
-             container, which has no fill"
-        }
-        "list.container(NONE).fill" if frame => {
-            "list_frame: the list container's background, list.container(NONE).fill"
-        }
-        "list.container(NONE).fill" => {
-            "list_frame: the list container's background, under the row, \
-             list.container(NONE).fill"
-        }
-        "list.container(NONE).stroke.color"
-            if native_theme_iced::stroke_color_of(&container).is_none()
-                || !native_theme_iced::stroke_width_of(&container)
-                    .is_some_and(|width| width > 0.0) =>
-        {
-            "not drawn: list.container(NONE).stroke is unstated or none, so the frame has no line"
-        }
-        "list.container(NONE).stroke.color" => {
-            "list_frame: the frame container's border.color, list.container(NONE).stroke.color"
-        }
-        "list.item_label(NONE).color"
-            if native_theme_iced::text_color_of(&l.item_label(WidgetState::NONE)).is_none() =>
-        {
-            "not drawn: list.item_label(NONE).color is unstated, so a row's label at rest is \
-             iced's own flat button's (button::text)"
-        }
-        "list.item_label(NONE).color" => {
-            "list_row: text_color at rest, list.item_label(NONE).color"
-        }
-        "list.highlight(SELECTED).fill" if unfocused_fill => {
-            "not drawn while the window is inactive: the selected row's fill is \
-             list.highlight(SELECTED|UNFOCUSED_VIEW).fill"
-        }
-        "list.highlight(SELECTED).fill" if !fill(selected) => {
-            "not drawn: list.highlight(SELECTED).fill is unstated, and iced's own flat button \
-             (button::text) has no fill"
-        }
-        "list.highlight(SELECTED).fill" => {
-            "list_row: the selected row's fill, list.highlight(SELECTED).fill"
-        }
-        "list.item_label(SELECTED).color" if unfocused_ink => {
-            "not drawn while the window is inactive: the selected row's label is \
-             list.item_label(SELECTED|UNFOCUSED_VIEW).color"
-        }
-        "list.item_label(SELECTED).color" if !ink(selected) => {
-            "not drawn: list.item_label(SELECTED).color is unstated, so the selected row's label \
-             is iced's own flat button's (button::text)"
-        }
-        "list.item_label(SELECTED).color" => {
-            "list_row: the selected row's text_color, list.item_label(SELECTED).color"
-        }
-        "list.highlight(HOVER).fill" if unfocused_hover_fill => {
-            "not drawn while the window is inactive: the Hovered fill is \
-             list.highlight(HOVER|UNFOCUSED_VIEW).fill"
-        }
-        "list.highlight(HOVER).fill" if !fill(hover) => {
-            "not drawn: list.highlight(HOVER).fill is unstated, and iced's own flat button \
-             (button::text) has no fill"
-        }
-        "list.highlight(HOVER).fill" => "list_row: the Hovered fill, list.highlight(HOVER).fill",
-        "list.item_label(HOVER).color" if unfocused_hover_ink => {
-            "not drawn while the window is inactive: the Hovered label is \
-             list.item_label(HOVER|UNFOCUSED_VIEW).color"
-        }
-        "list.item_label(HOVER).color" if !ink(hover) => {
-            "not drawn: list.item_label(HOVER).color is unstated, so the Hovered label is iced's \
-             own flat button's (button::text)"
-        }
-        "list.item_label(HOVER).color" => {
-            "list_row: the Hovered text_color, list.item_label(HOVER).color"
-        }
-        "list.highlight(HOVER).stroke.color" if unfocused_hover_edge => {
-            "not drawn while the window is inactive: the Hovered border is \
-             list.highlight(HOVER|UNFOCUSED_VIEW).stroke"
-        }
-        "list.highlight(HOVER).stroke.color"
-            if !l.highlight(hover).from_state.contains(PartStated::STROKE) =>
-        {
-            "not drawn: list.highlight(HOVER).stroke is unstated, and list_row outlines no row, \
-             as iced's own flat button (button::text) outlines none"
-        }
-        "list.highlight(HOVER).stroke.color" => {
-            "list_row: the Hovered border, list.highlight(HOVER).stroke.color"
-        }
-        "colors.selection.unfocused_background" if inactive.0 == active.0 => {
-            "not drawn: list.highlight(SELECTED|UNFOCUSED_VIEW).fill is unstated, or stated as \
-             list.highlight(SELECTED).fill, so a selected row keeps its fill while the window is \
-             not active"
-        }
-        "colors.selection.unfocused_background" => {
-            "list_row: the selected row's fill while the window is not active, \
-             list.highlight(SELECTED|UNFOCUSED_VIEW).fill"
-        }
-        "colors.selection.unfocused_foreground" if inactive.1 == active.1 => {
-            "not drawn: list.item_label(SELECTED|UNFOCUSED_VIEW).color is unstated, or stated as \
-             list.item_label(SELECTED).color, so a selected row keeps its label while the window \
-             is not active"
-        }
-        "colors.selection.unfocused_foreground" => {
-            "list_row: the selected row's text_color while the window is not active, \
-             list.item_label(SELECTED|UNFOCUSED_VIEW).color"
-        }
-        _ => return None,
-    };
-    Some(route.to_owned())
 }
 
-/// The route of a colour home `home` of the Basic table under `r`, the
-/// installed 0.8.0 theme, of its frame where `frame` ([`list_frame`]), else
-/// of its rows and header ([`basic_table`], [`TableColours`],
-/// [`header_section_style`]): what is drawn of the home, naming what it
-/// reads, or that it is unstated and what is drawn in its place. While the
-/// window is not active, `window_active` false, the selected row is drawn
-/// in the `UNFOCUSED_VIEW` pair where it differs ([`selection_pair`]).
-/// `None` for a home none of them reads.
-fn table_route(
-    r: &native_theme::ResolvedTheme,
-    home: &str,
-    frame: bool,
-    window_active: bool,
-) -> Option<String> {
-    let l = &r.list;
-    let none = WidgetState::NONE;
-    let (active, inactive) = (selection_pair(r, true), selection_pair(r, false));
-    let unfocused_fill = !window_active && inactive.0 != active.0;
-    let unfocused_ink = !window_active && inactive.1 != active.1;
-    let hovered = native_theme_iced::list_header_hover_background(r)
-        .ok()
-        .flatten();
-    let pressed = native_theme_iced::list_header_active_background(r)
-        .ok()
-        .flatten();
-    let unmapped = unmapped_fill_route(
-        home,
-        &[
-            (
-                "list.header(NONE).fill",
-                native_theme_iced::fill_of(&l.header(none), "list.header(NONE).fill"),
-            ),
-            (
-                "list.header_separator(NONE).fill",
-                native_theme_iced::fill_of(
-                    &l.header_separator(none),
-                    "list.header_separator(NONE).fill",
-                ),
-            ),
-            (
-                "list.header(HOVER).fill",
-                native_theme_iced::list_header_hover_background(r),
-            ),
-            (
-                "list.header(PRESSED).fill",
-                native_theme_iced::list_header_active_background(r),
-            ),
-        ],
-    );
-    if unmapped.is_some() {
-        return unmapped;
-    }
-    let route = match home {
-        "list.container(NONE).fill" | "list.container(NONE).stroke.color" => {
-            return list_route(r, home, frame, window_active);
-        }
-        "list.item_label(NONE).color"
-            if native_theme_iced::text_color_of(&l.item_label(none)).is_none() =>
-        {
-            "not drawn: list.item_label(NONE).color is unstated, so a cell's text is iced's own \
-             text colour"
-        }
-        "list.item_label(NONE).color" => {
-            "basic_table: a cell's text colour, list.item_label(NONE).color"
-        }
-        "list.highlight(SELECTED).fill" if unfocused_fill => {
-            "not drawn while the window is inactive: the selected row's fill is \
-             list.highlight(SELECTED|UNFOCUSED_VIEW).fill"
-        }
-        "list.highlight(SELECTED).fill" if active.0.is_none() => {
-            "not drawn: list.highlight(SELECTED).fill is unstated, so the selected row is not \
-             filled"
-        }
-        "list.highlight(SELECTED).fill" => {
-            "basic_table: the selected row container's background, list.highlight(SELECTED).fill \
-             (table_row_style)"
-        }
-        "list.item_label(SELECTED).color" if unfocused_ink => {
-            "not drawn while the window is inactive: the selected row's text colour is \
-             list.item_label(SELECTED|UNFOCUSED_VIEW).color"
-        }
-        "list.item_label(SELECTED).color" if active.1.is_none() => {
-            "not drawn: list.item_label(SELECTED).color is unstated, so the selected row's text \
-             is a row's"
-        }
-        "list.item_label(SELECTED).color" => {
-            "basic_table: the selected row's text colour, list.item_label(SELECTED).color"
-        }
-        "colors.selection.unfocused_background" if inactive.0 == active.0 => {
-            "not drawn: list.highlight(SELECTED|UNFOCUSED_VIEW).fill is unstated, or stated as \
-             list.highlight(SELECTED).fill, so the selected row keeps its fill while the window \
-             is not active"
-        }
-        "colors.selection.unfocused_background" => {
-            "basic_table: the selected row's fill while the window is not active, \
-             list.highlight(SELECTED|UNFOCUSED_VIEW).fill (table_row_style)"
-        }
-        "colors.selection.unfocused_foreground" if inactive.1 == active.1 => {
-            "not drawn: list.item_label(SELECTED|UNFOCUSED_VIEW).color is unstated, or stated as \
-             list.item_label(SELECTED).color, so the selected row keeps its text colour while \
-             the window is not active"
-        }
-        "colors.selection.unfocused_foreground" => {
-            "basic_table: the selected row's text colour while the window is not active, \
-             list.item_label(SELECTED|UNFOCUSED_VIEW).color"
-        }
-        "list.header_label(NONE).color"
-            if native_theme_iced::text_color_of(&l.header_label(none)).is_none() =>
-        {
-            "not drawn: list.header_label(NONE).color is unstated, so the header cells' text is \
-             iced's own text colour"
-        }
-        "list.header_label(NONE).color" => {
-            "basic_table: the header cells' text colour, list.header_label(NONE).color"
-        }
-        "list.header(NONE).fill" if drawn_fill(&l.header(none)).is_none() => {
-            "not drawn: list.header(NONE).fill is unstated, so the header row is not filled"
-        }
-        "list.header(NONE).fill" => {
-            "basic_table: the header row container's background, list.header(NONE).fill \
-             (table_row_style)"
-        }
-        "list.header(HOVER).fill" if hovered.is_none() => {
-            "not drawn: list.header(HOVER).fill is unstated, so a hovered header section is not \
-             filled"
-        }
-        "list.header(HOVER).fill" => {
-            "header_section_style: a header section's Hovered fill, and its Pressed fill where \
-             it states none of its own, list.header(HOVER).fill; iced's table has no header \
-             state, so the showcase draws it"
-        }
-        "list.header(PRESSED).fill" if pressed.is_none() => {
-            "not drawn: list.header(PRESSED).fill is unstated, so a pressed header section takes \
-             its hovered fill (header_section_fill)"
-        }
-        "list.header(PRESSED).fill" => {
-            "header_section_style: a header section's Pressed fill, list.header(PRESSED).fill; \
-             iced's table has no header state, so the showcase draws it"
-        }
-        "list.grid_color" => {
-            "basic_table: the grid lines' colour (rules between the cells), list.grid_color"
-        }
-        "list.header_separator(NONE).fill" if drawn_fill(&l.header_separator(none)).is_none() => {
-            "not drawn: list.header_separator(NONE).fill is unstated; basic_table draws the \
-             header's lines in list.grid_color"
-        }
-        "list.header_separator(NONE).fill" => {
-            "basic_table: the header's lines, its first section's trailing edge and its bottom, \
-             laid over the header's fill, list.header_separator(NONE).fill"
-        }
-        _ => return None,
+/// The route of every home of the Basic list, or of its table where
+/// `table`, under a theme the connector maps none of: the page then shows a
+/// line in its place. `None` where it maps one.
+fn list_unmapped_route(r: &native_theme::ResolvedTheme, table: bool) -> Option<String> {
+    use native_theme_iced::widgets::{List, Table};
+    let unmapped = if table {
+        Table::<Message, iced::Renderer>::new(
+            r,
+            Vec::new(),
+            Vec::new(),
+            None,
+            Message::BasicTableSelected,
+        )
+        .err()?
+    } else {
+        List::<Message, iced::Renderer>::new(
+            r,
+            Vec::<Element<'_, Message>>::new(),
+            None,
+            Message::BasicListSelected,
+        )
+        .err()?
     };
-    Some(route.to_owned())
+    Some(format!(
+        "not drawn: {unmapped}; the page shows a line naming it in the widget's place"
+    ))
 }
 
-/// The route of a Basic table's font, length or hover home `home` on the
-/// element of id `id` under `r`, the installed 0.8.0 theme: what
-/// [`basic_table`] or [`table_row_style`] lays out of it, or why it is not
-/// drawn. `None` for a home neither reads, the frame's corners and line
-/// among them, which are its container's.
-fn table_layout_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option<String> {
-    let under = |prefix: &str| id.starts_with(prefix);
-    let header = under("basic.table.header");
-    let sides = ["top", "right", "bottom", "left"];
-    if let Some(side) = sides
-        .iter()
-        .find(|side| home == format!("list.row(NONE).padding.{side}"))
-    {
-        return Some(format!(
-            "basic_table: a cell's padding, list.row(NONE).padding.{side}; none where unstated"
-        ));
+/// The route of a home of the unfocused selection's pair,
+/// `colors.selection.unfocused_background` or `_foreground`, on the Basic
+/// list, or on its table where `table`, under `r`: the list's own rule for
+/// a selected row in a view without the focus, or that it states nothing
+/// other than in one that holds it. `None` for any other home.
+fn unfocused_pair_route(
+    r: &native_theme::ResolvedTheme,
+    home: &str,
+    table: bool,
+) -> Option<String> {
+    let query = |flags: WidgetState| native_theme::ListQuery::new(flags).variant(list_kind(table));
+    let (focused, unfocused) = (
+        query(WidgetState::SELECTED),
+        query(WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW)),
+    );
+    let l = &r.list;
+    let (part, what, same) = match home {
+        "colors.selection.unfocused_background" => (
+            "list.highlight",
+            "fill",
+            drawn_fill(&l.highlight(focused)) == drawn_fill(&l.highlight(unfocused)),
+        ),
+        "colors.selection.unfocused_foreground" => (
+            "list.item_label",
+            "color",
+            native_theme_iced::text_color_of(&l.item_label(focused))
+                == native_theme_iced::text_color_of(&l.item_label(unfocused)),
+        ),
+        _ => return None,
+    };
+    let widget = if table { "Table" } else { "List" };
+    Some(if same {
+        format!(
+            "not drawn: {part}(SELECTED|UNFOCUSED_VIEW).{what} is unstated, or stated as \
+             {part}(SELECTED).{what}, so widgets::{widget} keeps it while the view lacks the focus"
+        )
+    } else {
+        format!(
+            "widgets::{widget}: the selected row's {what} while the view lacks the focus or the \
+             window is not active, {part}(SELECTED|UNFOCUSED_VIEW).{what}"
+        )
+    })
+}
+
+/// The route of a font or length home `home` of the Basic list, or of its
+/// table where `table`, on the element of id `id` as `shown`: what
+/// `widgets::List` or `widgets::Table` lays out or draws of it, naming what
+/// it reads, or that it is unstated and what is drawn in its place. A row's
+/// highlight is the selected row's, `SELECTED`, on that row, the hovered
+/// one's, `HOVER`, on any other. `None` for a home neither reads.
+fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Option<String> {
+    let r = shown.resolved;
+    let l = &r.list;
+    let query = |flags: WidgetState| native_theme::ListQuery::new(flags).variant(list_kind(table));
+    let none = query(WidgetState::NONE);
+    let widget = if table {
+        "widgets::Table"
+    } else {
+        "widgets::List"
+    };
+    let header = id.starts_with("basic.table.header");
+    let frame = id.ends_with(".frame");
+    let row = l.row(none);
+    let (state, name) = if basic_row_selected(shown, id) == Some(false) {
+        (WidgetState::HOVER, "HOVER")
+    } else {
+        (WidgetState::SELECTED, "SELECTED")
+    };
+    let highlight = l.highlight(query(state));
+    let rounded = native_theme_iced::radius_of(&highlight).is_some();
+    let sides = [
+        ("top", PartStated::PADDING_TOP, PartStated::MARGIN_TOP),
+        ("right", PartStated::PADDING_RIGHT, PartStated::MARGIN_RIGHT),
+        (
+            "bottom",
+            PartStated::PADDING_BOTTOM,
+            PartStated::MARGIN_BOTTOM,
+        ),
+        ("left", PartStated::PADDING_LEFT, PartStated::MARGIN_LEFT),
+    ];
+    for (side, padding, margin) in sides {
+        if home == format!("list.row(NONE).padding.{side}") {
+            return Some(if header {
+                format!(
+                    "not drawn: widgets::Table pads a header by list.header(NONE).padding.{side}, \
+                     not by the rows'"
+                )
+            } else if row.stated.contains(padding) {
+                format!("{widget}: a row's content inset by {home}")
+            } else {
+                format!("not drawn: {home} is unstated; {widget} pads a row by none there")
+            });
+        }
+        if home == format!("list.highlight(NONE).margin.{side}") {
+            return Some(if header {
+                "not drawn: widgets::Table draws no highlight in a header".to_owned()
+            } else if highlight.stated.contains(margin) {
+                format!("{widget}: the highlight inset by list.highlight({name}).margin.{side}")
+            } else {
+                format!(
+                    "not drawn: list.highlight({name}).margin.{side} is unstated; {widget}'s \
+                     highlight spans the row's {side} side"
+                )
+            });
+        }
     }
-    if let Some(side) = sides
-        .iter()
-        .find(|side| home == format!("list.highlight(NONE).margin.{side}"))
-    {
-        return Some(format!(
-            "not drawn: basic_table fills a row's whole container (table_row_style), so it \
-             insets no fill by list.highlight(NONE).margin.{side}"
-        ));
-    }
-    let route = match home {
-        "list.item_label(NONE)" => "text: a cell's size, line box and font, list.item_label(NONE)",
+    Some(match home {
+        "list.item_label(NONE)" => {
+            "text: a row's text in list.item_label(NONE)'s size, line box and font".to_owned()
+        }
         "list.header_label(NONE)" => {
-            "text: the header cells' size, line box and font, list.header_label(NONE)"
+            "text: a header's title in list.header_label(NONE)'s size, line box and font".to_owned()
         }
-        "list.header(NONE).min_size[1]" if native_theme_iced::list_header_height(r).is_none() => {
-            "not drawn: list.header(NONE).min_size[1] is unstated; basic_table lays the header \
-             out as a row"
-        }
-        "list.header(NONE).min_size[1]" => {
-            "basic_table: the header row's height, at least list.header(NONE).min_size[1] \
-             (native_theme_iced::list_header_height), grown to hold its label's line box \
-             (line_box), padding and line"
-        }
+        "typography.line_height_multiplier" => format!(
+            "text: a text's line box, its size by typography.line_height_multiplier where its \
+             style states no line height (line_box); {widget} grows the row to hold it"
+        ),
         "list.row(NONE).min_size[1]" if header => {
-            "basic_table: the header row's height where list.header(NONE).min_size[1] is \
-             unstated, at least list.row(NONE).min_size[1], grown to hold its label's line box \
-             (line_box), padding and line; the line box and padding, the line within \
-             them, where both are unstated"
+            "not drawn: widgets::Table makes a header at least list.header(NONE).min_size[1] \
+             tall, its title and padding where that is unstated, whatever the rows"
+                .to_owned()
+        }
+        "list.row(NONE).min_size[1]" if row.min_size[1].is_none() => {
+            format!("not drawn: {home} is unstated; {widget} makes a row its text and padding tall")
         }
         "list.row(NONE).min_size[1]" => {
-            "basic_table: a row's height, at least list.row(NONE).min_size[1], grown to hold \
-             its label's line box, list.item_label(NONE) (line_box), and its padding; \
-             that content where no minimum is stated"
+            format!("{widget}: a row's least height, {home}, grown to hold its text and padding")
         }
-        "list.highlight(HOVER).fill"
-        | "list.item_label(HOVER).color"
-        | "list.highlight(HOVER).stroke.color"
-        | "layout.border_width" => "not reachable: the table's rows are containers, not hoverable",
-        "list.container(NONE).corners" if header => {
-            "table_row_style: the header's fill rounded at its top corners by the frame's \
-             inner radius, list.container(NONE).corners less its stroke's width \
-             (inner_radius); header_section_style: a section's fill rounded so at the \
-             corner it meets the frame at"
+        "list.header(NONE).min_size[1]" if l.header(none).min_size[1].is_none() => format!(
+            "not drawn: {home} is unstated; widgets::Table makes a header its title and padding \
+             tall"
+        ),
+        "list.header(NONE).min_size[1]" => format!(
+            "widgets::Table: a header's least height, {home}, grown to hold its title and padding"
+        ),
+        "separator.thickness"
+            if l.grid_shown.is_none() && drawn_fill(&l.header_separator(none)).is_none() =>
+        {
+            "not drawn: list.grid_shown and list.header_separator(NONE).fill are unstated, so \
+             widgets::Table draws iced's own grid, 1 px wide, and no line between two headers"
+                .to_owned()
         }
-        "list.container(NONE).corners" if under("basic.table.row_") => {
-            "table_row_style: the last row's fill rounded at its bottom corners by the \
-             frame's inner radius, list.container(NONE).corners less its stroke's width \
-             (inner_radius)"
-        }
-        "list.container(NONE).stroke.width" if header || under("basic.table.row_") => {
-            "table_row_style: taken from list.container(NONE).stroke.width, less which \
-             list.container(NONE).corners rounds the fill's corners (inner_radius)"
+        "separator.thickness" if header || l.grid_shown.is_none() => {
+            "widgets::Table: the width of the line between two headers, separator.thickness"
+                .to_owned()
         }
         "separator.thickness" => {
-            "basic_table: the grid lines' thickness, separator.thickness: the column line's \
-             width and the header line's height"
+            "widgets::Table: the width of the grid's lines and of the line between two headers, \
+             separator.thickness"
+                .to_owned()
         }
-        "typography.line_height_multiplier" => {
-            "text: a cell's line box, its label's size (list.header_label(NONE)'s, \
-             list.item_label(NONE)'s) by typography.line_height_multiplier where it states no \
-             line height (line_box); basic_table: the row grown to hold it"
+        "list.container(NONE).corners" if frame => {
+            format!("{widget}: the frame's corners, list.container(NONE).corners")
         }
-        _ => return None,
-    };
-    Some(route.to_owned())
-}
-
-/// The route of a Basic list row's corner, line, padding or inset home
-/// `home` under `r`, the installed 0.8.0 theme, the row's fill in the state
-/// it is filled in, `SELECTED` where `selected`, else `HOVER`
-/// ([`list_row_fill`]): the fill's corners, `list.highlight(<state>).corners`
-/// where stated, else the frame's inner radius, which the frame's line width
-/// rounds; the row's padding, `list.row(NONE).padding` on the side
-/// ([`list_row_padding`]); the fill's inset,
-/// `list.highlight(<state>).margin` on the side where stated. `None` for a
-/// home it does not lay out.
-fn list_shape_route(r: &native_theme::ResolvedTheme, home: &str, selected: bool) -> Option<String> {
-    let (state, name) = if selected {
-        (WidgetState::SELECTED, "SELECTED")
-    } else {
-        (WidgetState::HOVER, "HOVER")
-    };
-    let part = r.list.highlight(state);
-    let rounded = native_theme_iced::radius_of(&part).is_some();
-    let sides = [
-        ("top", PartStated::MARGIN_TOP),
-        ("right", PartStated::MARGIN_RIGHT),
-        ("bottom", PartStated::MARGIN_BOTTOM),
-        ("left", PartStated::MARGIN_LEFT),
-    ];
-    let padding = sides
-        .iter()
-        .find(|(side, _)| home == format!("list.row(NONE).padding.{side}"));
-    let margin = sides
-        .iter()
-        .find(|(side, _)| home == format!("list.highlight(NONE).margin.{side}"));
-    Some(match (home, padding, margin) {
-        (_, Some((side, _)), _) => format!(
-            "list_row_padding: a row's padding, list.row(NONE).padding.{side}, iced_aw's \
-             list's 5 px where unstated"
+        "list.container(NONE).corners"
+            if header && native_theme_iced::radius_of(&l.header(none)).is_some() =>
+        {
+            "not drawn: list.header(NONE).corners round widgets::Table's headers".to_owned()
+        }
+        "list.container(NONE).corners" if header => {
+            "widgets::Table: the headers' fills rounded where they meet the frame's inside, by \
+             list.container(NONE).corners less its line's width"
+                .to_owned()
+        }
+        "list.container(NONE).corners" if rounded => format!(
+            "not drawn: list.highlight({name}).corners round {widget}'s whole highlight, which \
+             the view cuts"
         ),
-        (_, _, Some((side, bit))) if part.stated.contains(*bit) => format!(
-            "list_row_fill: the fill inset by list.highlight({name}).margin.{side} \
-             (highlight_box)"
-        ),
-        (_, _, Some((side, _))) => format!(
-            "list_row_fill: the fill spans the row's {side} side, \
-             list.highlight({name}).margin.{side} being unstated"
-        ),
-        ("list.container(NONE).corners", ..) if rounded => format!(
-            "list_row_fill: the row's whole fill rounded by list.highlight({name}).corners, the \
-             view's clip cutting it"
-        ),
-        ("list.container(NONE).corners", ..) => format!(
-            "list_row_fill: the row's fill rounded where it meets the frame's inside, by the \
-             frame's inner radius, list.container(NONE).corners less its stroke's width \
-             (inner_radius), list.highlight({name}).corners being unstated"
-        ),
-        ("list.container(NONE).stroke.width", ..) if rounded => format!(
-            "list_row_fill: not the fill's corners, which list.highlight({name}).corners round; \
-             the frame's line, list.container(NONE).stroke.width, pads the rows \
-             (list_frame_border)"
-        ),
-        ("list.container(NONE).stroke.width", ..) => format!(
-            "list_row_fill: list.container(NONE).stroke.width, taken from the frame's corners \
-             for the fill's rounded corners (inner_radius), list.highlight({name}).corners \
+        "list.container(NONE).corners" => format!(
+            "{widget}: a highlight rounded where it meets the frame's inside, by \
+             list.container(NONE).corners less its line's width, list.highlight({name}).corners \
              being unstated"
         ),
+        "list.container(NONE).stroke.width" => {
+            format!("{widget}: the frame's line, {home}, which the rows lie inside")
+        }
+        "layout.border_width" => format!(
+            "not drawn: {widget}'s lines are the theme's own, the frame's \
+             list.container(NONE).stroke.width, a row's list.highlight({name}).stroke.width"
+        ),
+        _ => return None,
+    })
+}
+
+/// Why the greatest width of a scroll bar's part moves nothing.
+const BAR_OF_ONE_WIDTH: &str =
+    "not drawn: widgets::scroll draws a bar at one width, its parts' min_size[0]";
+
+/// The route of `home`, the width of the Basic list's scroll bar's `what`,
+/// stated or not.
+fn list_bar_width_route(stated: bool, what: &str, home: &str) -> String {
+    if stated {
+        format!("widgets::scroll: the {what}'s width, {home}")
+    } else {
+        format!(
+            "not drawn: {home} is unstated; widgets::scroll draws the {what} iced's own \
+             {ICED_SCROLLBAR_WIDTH} px wide (bar_widths)"
+        )
+    }
+}
+
+/// The route of a length home `home` of the Basic list's scroll bar under
+/// `r`: what `widgets::scroll`, in which `widgets::List` scrolls its rows,
+/// draws of it, or that it is unstated and what is drawn in its place.
+/// `None` for a home it does not read.
+fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
+    let s = &r.scrollbar;
+    let vertical = |flags: WidgetState| StyleQuery::new(flags).orientation(Orientation::Vertical);
+    let width =
+        |part: &PartStyle, what: &str| list_bar_width_route(part.min_size[0].is_some(), what, home);
+    let corners = |flags: WidgetState, when: &str| {
+        if s.thumb(vertical(flags))
+            .stated
+            .contains(PartStated::CORNERS)
+        {
+            format!("widgets::scroll: the handle's corners while the list {when} the focus, {home}")
+        } else {
+            format!("not drawn: {home} is unstated; widgets::scroll draws the handle square")
+        }
+    };
+    Some(match home {
+        "scrollbar.track(NONE; orientation=Vertical).min_size[0]" => {
+            width(&s.track(vertical(WidgetState::NONE)), "groove")
+        }
+        "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]" => {
+            width(&s.thumb(vertical(WidgetState::NONE)), "handle")
+        }
+        "scrollbar.track(NONE; orientation=Vertical).max_size[0]"
+        | "scrollbar.thumb(NONE; orientation=Vertical).max_size[0]" => BAR_OF_ONE_WIDTH.to_owned(),
+        "scrollbar.min_thumb_length" => {
+            format!("widgets::scroll: the handle's least length, {home}")
+        }
+        "scrollbar.thumb(NONE).corners" => corners(WidgetState::NONE, "holds"),
+        "scrollbar.thumb(UNFOCUSED_VIEW).corners" => corners(WidgetState::UNFOCUSED_VIEW, "lacks"),
+        "layout.corner_radius" => {
+            "not drawn: widgets::scroll rounds the handle by scrollbar.thumb's own corners, \
+             square where unstated"
+                .to_owned()
+        }
+        "scrollbar.overlay_mode" if s.overlay_mode => {
+            "widgets::scroll: the bar over the rows, drawn while the pointer is over the list or \
+             holds the handle, scrollbar.overlay_mode being set"
+                .to_owned()
+        }
+        "scrollbar.overlay_mode" => {
+            "widgets::scroll: the bar beside the rows, scrollbar.overlay_mode not being set"
+                .to_owned()
+        }
         _ => return None,
     })
 }
@@ -13210,6 +12631,7 @@ fn page_home_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String
         "scrollbar.track(NONE; orientation=Vertical).min_size[0]" => {
             return Some(page_bar_width_route(r));
         }
+        "scrollbar.track(NONE; orientation=Vertical).max_size[0]" => BAR_OF_ONE_WIDTH,
         "scrollbar.overlay_mode" => {
             "native_theme_iced::widgets::scroll: the bar beside the page, or over it and drawn while \
              the pointer is over the page or holds the handle, scrollbar.overlay_mode, no model \
@@ -13267,11 +12689,11 @@ fn colour_home_route(
 /// on the installed 0.8.0 theme ([`State::shown`]): the connector's style
 /// function or the showcase's helper and the field or setter the home
 /// reaches, or why it cannot. A colour home the connector draws is routed
-/// from the contract's export ([`colour_home_route`]); the Basic list's
-/// own colours are [`list_route`]'s, its rows' corners, lines and insets
-/// [`list_shape_route`]'s; the Basic table's colours are [`table_route`]'s,
-/// its fonts, lengths and hover homes [`table_layout_route`]'s; a tab row's
-/// and a tab's [`tab_home_route`]'s, after what a tab's state shows it not
+/// from the contract's export ([`colour_home_route`]); the fonts and lengths
+/// of the Basic list and table are [`list_layout_route`]'s, the list's scroll
+/// bar's [`list_bar_route`]'s, their unfocused selection's pair
+/// [`unfocused_pair_route`]'s, after a theme the connector maps no list or
+/// table of ([`list_unmapped_route`]); a tab row's and a tab's [`tab_home_route`]'s, after what a tab's state shows it not
 /// drawing ([`shown_tab_route`]); the window menus' [`menu_home_route`]'s;
 /// the focused field's ring [`focus_ring_route`]'s, before the export,
 /// whose rows draw no ring, and a single-line field's text, lengths and
@@ -13299,6 +12721,11 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         && let Some(line) = spinner_not_drawn(state, home)
     {
         return line.to_owned();
+    }
+    let table = id.starts_with("basic.table.");
+    let list = (id.starts_with("basic.list.") || table) && !id.ends_with(".heading");
+    if list && let Some(line) = list_unmapped_route(r, table) {
+        return line;
     }
     let installed = state.installed_combination();
     let button_id = id.strip_suffix(".icon").unwrap_or(id);
@@ -13342,23 +12769,11 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         return line;
     }
     let under = |prefix: &str| id.starts_with(prefix);
-    // The frame's corners and line are its container's; a row's, the
-    // fill's ([`list_shape_route`]).
-    let frame = id == "basic.list.frame";
-    let frame_shape = frame
-        && matches!(
-            home,
-            "list.container(NONE).corners" | "list.container(NONE).stroke.width"
-        );
-    let route = if under("basic.list.") && !under("basic.list.scrollbar") {
-        list_route(r, home, frame, state.window_active).or_else(|| {
-            (!frame_shape)
-                .then(|| list_shape_route(r, home, under("basic.list.row_2")))
-                .flatten()
-        })
-    } else if under("basic.table.") {
-        table_route(r, home, id == "basic.table.frame", state.window_active)
-            .or_else(|| table_layout_route(r, id, home))
+    let route = if under("basic.list.scrollbar") {
+        list_bar_route(r, home)
+    } else if list {
+        unfocused_pair_route(r, home, table)
+            .or_else(|| list_layout_route(Shown::of(state), id, home, table))
     } else if tab_element(id) {
         tab_home_route(r, id, home)
     } else if under("chrome.menu") {
@@ -13412,79 +12827,6 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
         (None, "typography.body.family") if id.ends_with(".heading") => {
             "section_title: the heading's family, typography.headline's where it states \
              one, else typography.body.family (Typography::over_body)"
-                .into()
-        }
-        (None, "list.item_label(NONE)") => {
-            "text: the row label's size, line box and font, list.item_label(NONE)".into()
-        }
-        (None, "list.row(NONE).min_size[1]") => {
-            "list_row_height: a row's height, at least list.row(NONE).min_size[1], grown to \
-             hold its label's line box, list.item_label(NONE) (line_box), and its padding \
-             (list_row_padding); that content where no minimum is stated"
-                .into()
-        }
-        (None, "typography.line_height_multiplier") => {
-            "text: the row label's line box, list.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box); \
-             list_row_height: the row grown to hold it"
-                .into()
-        }
-        (None, "layout.border_width") => {
-            "not drawn: neither the list's frame nor its rows read layout.border_width: the \
-             frame's line is list.container(NONE).stroke.width (list_frame_border), a hovered \
-             row's outline list.highlight(HOVER).stroke.width where a HOVER rule states the \
-             stroke (list_lit, list_row_fill)"
-                .into()
-        }
-        (None, "list.container(NONE).corners") => {
-            "the frame container's border.radius, list.container(NONE).corners (list_frame)".into()
-        }
-        (None, "list.container(NONE).stroke.width") => {
-            "the frame container's border.width and padding, list.container(NONE).stroke.width \
-             (list_frame_border)"
-                .into()
-        }
-        (None, "scrollbar.track(NONE; orientation=Vertical).min_size[0]") => {
-            list_bar_width_route(r, false).into()
-        }
-        (None, "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]") => {
-            list_bar_width_route(r, true).into()
-        }
-        (
-            None,
-            "scrollbar.track(NONE; orientation=Vertical).max_size[0]"
-            | "scrollbar.thumb(NONE; orientation=Vertical).max_size[0]",
-        ) => "not reachable: iced draws a bar at one width (Scrollbar::width, \
-              Scrollbar::scroller_width), which native_theme_iced::styles::scrollbar takes from the \
-              part's min_size[0]"
-            .into(),
-        (None, "scrollbar.min_thumb_length") => {
-            "not reachable: iced's scroller has no minimum length setter".into()
-        }
-        (None, "scrollbar.thumb(NONE).corners") if under("basic.list.scrollbar") => {
-            "not drawn: iced's scrollable takes no keyboard focus, so list_bar_style draws the \
-             scroller of a view without the focus, scrollbar.thumb(UNFOCUSED_VIEW).corners \
-             (SCROLLED_VIEW)"
-                .into()
-        }
-        (None, "scrollbar.thumb(UNFOCUSED_VIEW).corners") if under("basic.list.scrollbar") => {
-            "native_theme_iced::styles::scrollable: the scroller's border.radius, \
-             scrollbar.thumb(UNFOCUSED_VIEW).corners, iced's own where unstated, iced's \
-             scrollable taking no keyboard focus (SCROLLED_VIEW); list_bar_style: its \
-             right-hand corners kept inside the frame (list_bar_corner)"
-                .into()
-        }
-        (None, "layout.corner_radius") if under("basic.list.scrollbar") => {
-            "not drawn: iced rounds the scroller by scrollbar.thumb's own corners, iced's own \
-             where unstated, not by layout.corner_radius"
-                .into()
-        }
-        (None, "scrollbar.overlay_mode") => {
-            "native_theme_iced::styles::scrollbar: no spacing beside the content, \
-             scrollbar.overlay_mode; native_theme_iced::styles::scrollable: a floating bar transparent \
-             at rest and shown under the pointer, iced having no reveal on scroll; \
-             list_bar_margin: a floating bar held the frame's inner radius off its right edge, \
-             one beside the rows as far as its corners need"
                 .into()
         }
         (None, _) => Cow::Owned(format!("{home}: no route recorded")),
@@ -14030,7 +13372,7 @@ fn command_palette(state: &State) -> Element<'_, Message> {
                 button(text(entry.label).text(&item, &r.typography))
                     .padding(row_pad)
                     .width(Fill)
-                    .style(list_row(r, false, state.window_active))
+                    .style(list_row(r, state.window_active))
                     .on_press(Message::PaletteRun(Box::new(entry.action)))
                     .into()
             })));
@@ -16507,138 +15849,8 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         ),
     );
 
-    // The list is built from iced's own widgets: `iced_aw`'s `SelectionList`
-    // draws its rows' text at their left edge whatever padding it is given
-    // (iced_aw 0.14.1 `src/widget/selection_list/list.rs:263-276`), rounds
-    // nothing and styles no scrollbar, so it could not reach `list.*`.
     let next = state.shown();
-    let item_label = next.list.item_label(WidgetState::NONE);
-    let row_pad = list_row_padding(next);
-    let row_height = list_row_height(next, row_pad);
-    const LIST_ROW_IDS: [(&str, &str); 3] = [
-        ("basic.list.row_1", "basic.list.row_1.text"),
-        ("basic.list.row_2", "basic.list.row_2.text"),
-        ("basic.list.row_3", "basic.list.row_3.text"),
-    ];
-    // Where the scrollable draws, for the rows' fills, which each row paints
-    // under its button, rounded where it meets the frame (`list_row_fill`).
-    let list_view = ListView::default();
-    let rows = (0..BASIC_LIST_ITEMS).map(|i| {
-        let selected = state.basic_list_selected == Some(i);
-        // The label centred down its row, as the expander's title is: a
-        // button lays its content out at its padding in the limits its fixed
-        // height gives, so a bare text would stretch to the row and be drawn
-        // at its top (windows-11's 40 px rows, which state no vertical
-        // padding).
-        let item = Underlay::new(
-            button(
-                container(
-                    text(format!("Item {}", i.saturating_add(1)))
-                        .text(&item_label, &next.typography),
-                )
-                .height(Fill)
-                .align_y(iced::Center),
-            )
-            .padding(row_pad)
-            .width(Fill)
-            .height(Length::Fixed(row_height))
-            .style({
-                // The fill and its outline are `list_row_fill`'s, so the
-                // button draws neither.
-                let row = list_row(state.shown(), selected, state.window_active);
-                move |theme, status| {
-                    let style = button::Style {
-                        background: None,
-                        border: iced::Border::default(),
-                        ..row(theme, status)
-                    };
-                    #[cfg(test)]
-                    LIST_ROW_BORDERS
-                        .with_borrow_mut(|borders| borders.push((status, style.border)));
-                    style
-                }
-            })
-            .on_press(Message::BasicListSelected(i)),
-            list_row_fill(
-                state.shown(),
-                selected,
-                state.window_active,
-                list_view.clone(),
-            ),
-        );
-        // The label is the button's container's text (the row's `Underlay`
-        // lays its button out as it is).
-        match LIST_ROW_IDS.get(i) {
-            Some(&(id, label)) => tagged(id, item).node(label, &[0, 0]).into(),
-            None => item.into(),
-        }
-    });
-    // The scrollbar and its thumb as iced lays them out (iced_widget 0.14.2
-    // `src/scrollable.rs:1957-2015`): the groove as wide as
-    // `bar_widths` gives it, `list_bar_margin` in from the right edge,
-    // the thumb as wide as it gives that centred in it, as tall as the part
-    // of the rows shown, at the top.
-    let (groove, scroller) = bar_widths(next);
-    let bar_margin = list_bar_margin(next);
-    let floats = next.scrollbar.overlay_mode;
-    let shown = BASIC_LIST_VISIBLE / BASIC_LIST_ITEMS as f32;
-    let bar_parts = move |b: iced::Rectangle| {
-        let total = groove.max(scroller) + 2.0 * bar_margin;
-        let rail = iced::Rectangle {
-            x: b.x + b.width - total / 2.0 - groove / 2.0,
-            width: groove,
-            ..b
-        };
-        let thumb = iced::Rectangle {
-            x: rail.center_x() - scroller / 2.0,
-            width: scroller,
-            height: (rail.height * shown).max(2.0),
-            ..rail
-        };
-        (rail, thumb)
-    };
-    let list: Element<'a, Message> = probe(
-        probes::BASIC_LIST,
-        Length::Shrink,
-        // The rows inside the frame's line, which iced paints over the
-        // container's padding.
-        tagged(
-            "basic.list.frame",
-            container(Underlay::new(
-                scrollable(column(rows))
-                    .direction(scrollable::Direction::Vertical(list_bar(next)))
-                    .style(list_bar_style(next))
-                    .height(Length::Fixed(BASIC_LIST_VISIBLE * row_height)),
-                Box::new(
-                    move |_: &mut iced::Renderer,
-                          _: &Theme,
-                          bounds: iced::Rectangle,
-                          _: iced::mouse::Cursor,
-                          viewport: &iced::Rectangle| {
-                        list_view.set(bounds.intersection(viewport).map(|shown| (bounds, shown)));
-                    },
-                ),
-            ))
-            .padding(list_frame_border(state.shown()).width)
-            .width(Length::Fixed(BASIC_WIDE))
-            .style(list_frame(state.shown())),
-        )
-        // A floating bar is drawn under the pointer only (`styles::scrollable`),
-        // so at rest, which the layout dump records, it is not there, as
-        // egui and gpui do not draw it either; the tests read where it lies
-        // (`LIST_BAR_PARTS`).
-        .part("basic.list.scrollbar", move |l| {
-            let parts = node_at(l, &[0]).map(|s| bar_parts(s.bounds()));
-            #[cfg(test)]
-            LIST_BAR_PARTS.set(parts);
-            parts.filter(|_| !floats).map(|(rail, _)| rail)
-        })
-        .part("basic.list.scrollbar.thumb", move |l| {
-            node_at(l, &[0])
-                .filter(|_| !floats)
-                .map(|s| bar_parts(s.bounds()).1)
-        }),
-    );
+    let list = probe(probes::BASIC_LIST, Length::Shrink, basic_list(state));
     let list_group = group("basic.list.heading", "List", list);
 
     // The expanders on the installed 0.8.0 theme ([`expander_header`]).
@@ -16953,159 +16165,146 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
     tagged("basic.page", row(columns).spacing(gap.section)).into()
 }
 
-/// The Basic page's table (Basic v3), built from containers: iced_widget's
-/// `table` has no style setter (iced_widget 0.14.2 `src/table.rs:149-196`),
-/// so its separators, header and rows could not take `list.*`. On the
-/// installed 0.8.0 theme ([`TableColours`] for the colours): a header row
-/// `Name | Size` on `list.header(NONE).fill` in `list.header_label(NONE)`,
-/// at least `list.header(NONE).min_size[1]` tall where the theme states it,
-/// else as a row, two rows in `list.item_label(NONE)` -- the second
-/// selected, in `list.highlight(SELECTED).fill` and
-/// `list.item_label(SELECTED).color` ([`selection_pair`]) -- each at
-/// least `list.row(NONE).min_size[1]` tall, grown to hold its label's line
-/// box ([`line_box`]) and padding, which is the row where no height is
-/// stated, as the list's rows are ([`list_row_height`]); the two
-/// columns half the width inside the frame each (the model states no column
-/// width); the cells padded by `list.row(NONE).padding`, none on a side it
-/// leaves unstated; a `list.grid_color` line between the columns and under
-/// the header, `separator.thickness` thick (the theme states no grid
-/// width), inside the cell it closes, the header's two in
-/// `list.header_separator(NONE).fill` where the theme states it, laid over
-/// the header's fill; the frame the list's ([`list_frame`]), the header's
-/// fill rounded at the top and the last row's at the bottom where they meet
-/// it ([`table_row_style`]). The table the gpui and egui showcases build.
-fn basic_table(state: &State) -> Element<'_, Message> {
+/// The Basic page's list (Basic v3): the connector's `widgets::List`,
+/// [`BASIC_WIDE`] wide, of [`BASIC_LIST_ITEMS`] rows, each label in
+/// `list.item_label(NONE)`'s size, line box and font, its view
+/// [`BASIC_LIST_VISIBLE`] rows tall ([`list_row_height`]) inside the
+/// frame's line and padding ([`list_frame_room`]), so it scrolls; a line
+/// naming the home where the connector maps no list of the theme.
+fn basic_list(state: &State) -> Element<'_, Message> {
+    const ROWS: [(&str, &[usize], &str, &[usize]); 3] = [
+        (
+            "basic.list.row_1",
+            &[0, 0, 0, 0],
+            "basic.list.row_1.text",
+            &[0, 0, 0, 0, 0],
+        ),
+        (
+            "basic.list.row_2",
+            &[0, 0, 0, 1],
+            "basic.list.row_2.text",
+            &[0, 0, 0, 1, 0],
+        ),
+        (
+            "basic.list.row_3",
+            &[0, 0, 0, 2],
+            "basic.list.row_3.text",
+            &[0, 0, 0, 2, 0],
+        ),
+    ];
     let r = state.shown();
-    let l = &r.list;
-    let colours = TableColours::of(r, state.window_active);
-    let line = r.separator.thickness;
-    let row_part = l.row(WidgetState::NONE);
-    let pad = stated_sides(&row_part, Padding::ZERO);
-    let (header_label, item_label) = (
-        l.header_label(WidgetState::NONE),
-        l.item_label(WidgetState::NONE),
-    );
-    // A row at least `least` tall, grown to hold its label's line box in
-    // `label` inside its padding and `rule`; its line box and padding, the
-    // rule within them, where no height is stated.
-    let height = |least: Option<f32>, label: &TextStyle, rule: f32| {
-        let content = line_box(&r.typography, label) + pad.y();
-        least.map_or(content, |least| least.max(content + rule))
-    };
-    // A line in `colour`, a container's fill laid over the fill under it, so
-    // a translucent colour is drawn over that fill.
-    let grid_line = move |w: Length, h: Length, colour: Color| {
-        container(space())
-            .width(w)
-            .height(h)
-            .style(move |_: &Theme| container::Style {
-                background: Some(iced::Background::Color(colour)),
-                ..container::Style::default()
-            })
-    };
-    // A cell: its text, vertically centred inside the padding, `h` tall;
-    // the first column's cell with the column line inside its right edge,
-    // a header cell with the header's line inside its bottom edge; a header
-    // cell's two lines in `TableColours::header_line`, a body cell's in
-    // `TableColours::grid`.
-    let cell = move |content: &'static str,
-                     label: &TextStyle,
-                     color: Option<Color>,
-                     first: bool,
-                     header: bool,
-                     h: f32|
-          -> Element<'_, Message> {
-        let text_h = if header { (h - line).max(0.0) } else { h };
-        let mut body = column![
-            container(
-                text(content)
-                    .text(label, &r.typography)
-                    .color_maybe(color)
-                    .wrapping(text::Wrapping::None),
-            )
-            .padding(pad)
-            .width(Fill)
-            .height(Length::Fixed(text_h))
-            .align_y(iced::Center)
-        ];
-        let rule = if header {
-            colours.header_line
-        } else {
-            colours.grid
-        };
-        if header {
-            body = body.push(grid_line(Fill, Length::Fixed(line), rule));
+    let label = r.list.item_label(WidgetState::NONE);
+    let rows = (0..BASIC_LIST_ITEMS).map(|i| {
+        Element::from(text(format!("Item {}", i.saturating_add(1))).text(&label, &r.typography))
+    });
+    let list = match native_theme_iced::widgets::List::new(
+        r,
+        rows,
+        state.basic_list_selected,
+        Message::BasicListSelected,
+    ) {
+        Ok(list) => list,
+        Err(unmapped) => {
+            return text(format!("The list is not drawn: {unmapped}"))
+                .body(r)
+                .into();
         }
-        let cell = row![body.width(Fill)];
-        let cell = if first {
-            cell.push(grid_line(Length::Fixed(line), Length::Fixed(h), rule))
-        } else {
-            cell
-        };
-        cell.width(Length::FillPortion(1)).into()
     };
-    // `list.header(NONE).min_size[1]` where the theme states it; else the
-    // header is a row, as gpui's unset header keeps its body rows' height.
-    // Its line lies inside it: a stated height grows to hold the line too,
-    // and where neither height is stated the header is a row's line box and
-    // padding, the line within them, as the body rows are tall.
-    let head_h = height(
-        native_theme_iced::list_header_height(r).or(row_part.min_size[1]),
-        &header_label,
-        line,
+    let height = BASIC_LIST_VISIBLE * list_row_height(r) + list_frame_room(r);
+    // The scroll area is the list's one node, the rows' view the area's,
+    // the rows' column the view's.
+    let mut list = tagged(
+        "basic.list.frame",
+        list.height(Length::Fixed(height)).id("basic-list"),
+    )
+    .part("basic.list.scrollbar", move |l| {
+        list_bar_parts(r, l).map(|(groove, _)| groove)
+    })
+    .part("basic.list.scrollbar.thumb", move |l| {
+        list_bar_parts(r, l).map(|(_, thumb)| thumb)
+    });
+    for (row, at, text, text_at) in ROWS {
+        list = list.node(row, at).node(text, text_at);
+    }
+    container(list).width(Length::Fixed(BASIC_WIDE)).into()
+}
+
+/// The Basic page's table (Basic v3), the one the gpui and egui showcases
+/// build: the connector's `widgets::Table`, [`BASIC_WIDE`] wide, of two
+/// columns, Name and Size, that share the width inside its frame, over
+/// [`BASIC_TABLE_ROWS`]; its titles in `list.header_label(NONE)`'s size,
+/// line box and font, its cells in `list.item_label(NONE)`'s. A click on a
+/// header sorts by its column ([`Message::BasicTableSorted`]). A line
+/// naming the home where the connector maps no table of the theme.
+fn basic_table(state: &State) -> Element<'_, Message> {
+    use native_theme_iced::widgets::{Column, Sort, Table};
+    let r = state.shown();
+    let typography = &r.typography;
+    let (header_label, item_label) = (
+        r.list.header_label(WidgetState::NONE),
+        r.list.item_label(WidgetState::NONE),
     );
-    let head_ink = colours.header_ink;
-    let head_style = table_row_style(r, TableRow::Header, state.window_active);
-    // Each section a button of its own, filled while hovered or pressed
-    // where the theme states those fills (`header_section_style`): iced's
-    // `table` has no header state of its own.
-    let header = tagged(
-        "basic.table.header",
-        container(row![
-            button(cell("Name", &header_label, head_ink, true, true, head_h))
-                .padding(0)
-                .width(Length::FillPortion(1))
-                .style(header_section_style(r, true))
-                .on_press(Message::HeaderSectionPressed),
-            button(cell("Size", &header_label, head_ink, false, true, head_h))
-                .padding(0)
-                .width(Length::FillPortion(1))
-                .style(header_section_style(r, false))
-                .on_press(Message::HeaderSectionPressed),
-        ])
-        .style(move |_: &Theme| head_style),
-    )
-    .node("basic.table.header.name", &[0, 0])
-    .node("basic.table.header.size", &[0, 1]);
-    let row_h = height(row_part.min_size[1], &item_label, 0.0);
-    let rows = BASIC_TABLE_ROWS
-        .iter()
-        .enumerate()
-        .map(|(i, (id, name, size))| {
-            let ink = if i == BASIC_TABLE_SELECTED {
-                colours.selected_ink.or(colours.row_ink)
-            } else {
-                colours.row_ink
-            };
-            let row_style = table_row_style(r, TableRow::Body(i), state.window_active);
-            tagged(
-                id,
-                container(row![
-                    cell(name, &item_label, ink, true, false, row_h),
-                    cell(size, &item_label, ink, false, false, row_h),
-                ])
-                .style(move |_: &Theme| row_style),
-            )
+    let line = |content: &'static str, label: &TextStyle| -> Element<'_, Message> {
+        text(content)
+            .text(label, typography)
+            .wrapping(text::Wrapping::None)
             .into()
+    };
+    // The rows stand in either column's ascending order as listed, so a
+    // descending sort shows them from the last.
+    let turned = matches!(state.basic_table_sort, Some((_, Sort::Descending)));
+    let last = BASIC_TABLE_ROWS.len().saturating_sub(1);
+    // Where the row listed at `i` is shown, and which is shown at `i`.
+    let at = move |i: usize| if turned { last.saturating_sub(i) } else { i };
+    let columns = ["Name", "Size"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, title)| {
+            let way = state
+                .basic_table_sort
+                .and_then(|(column, way)| (column == i).then_some(way));
+            Column::new(line(title, &header_label))
+                .width(Length::FillPortion(1))
+                .sort(way)
+        })
+        .collect();
+    let mut rows: Vec<Vec<Element<'_, Message>>> = BASIC_TABLE_ROWS
+        .iter()
+        .map(|(_, name, size)| vec![line(name, &item_label), line(size, &item_label)])
+        .collect();
+    if turned {
+        rows.reverse();
+    }
+    let table = match Table::new(
+        r,
+        columns,
+        rows,
+        state.basic_table_selected.map(at),
+        move |shown| Message::BasicTableSelected(at(shown)),
+    ) {
+        Ok(table) => table.on_sort(Message::BasicTableSorted).id("basic-table"),
+        Err(unmapped) => {
+            return text(format!("The table is not drawn: {unmapped}"))
+                .body(r)
+                .into();
+        }
+    };
+    // The table's nodes are its header sections, then the scroll area of
+    // its cells, the rows' view in it and the rows' column in that.
+    let mut table = tagged("basic.table.frame", table)
+        .part("basic.table.header", |l| {
+            let first = node_at(l, &[0])?.bounds();
+            let last = node_at(l, &[1])?.bounds();
+            Some(first.union(&last))
+        })
+        .node("basic.table.header.name", &[0])
+        .node("basic.table.header.size", &[1]);
+    for (i, (id, ..)) in BASIC_TABLE_ROWS.into_iter().enumerate() {
+        table = table.part(id, move |l| {
+            node_at(l, &[2, 0, 0, at(i)]).map(|row| row.bounds())
         });
-    tagged(
-        "basic.table.frame",
-        container(column![header].extend(rows))
-            .padding(list_frame_border(r).width)
-            .width(Length::Fixed(BASIC_WIDE))
-            .style(list_frame(r)),
-    )
-    .into()
+    }
+    container(table).width(Length::Fixed(BASIC_WIDE)).into()
 }
 
 /// The colour a switch's label is drawn in ([`switch_label_colour`]).
@@ -17299,147 +16498,6 @@ fn switch_row<'a>(
         switch_at,
         label_at,
     )
-}
-
-/// A row of the Basic table: its header, or its body row of that index in
-/// [`BASIC_TABLE_ROWS`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum TableRow {
-    Header,
-    Body(usize),
-}
-
-/// The container style of the Basic table's `row` on the installed 0.8.0
-/// theme: the header on `list.header(NONE).fill`, the selected row
-/// ([`BASIC_TABLE_SELECTED`]) on `list.highlight(SELECTED).fill`, asked with
-/// `UNFOCUSED_VIEW` too while the window is not active, `window_active`
-/// false ([`selection_pair`]), each unfilled where unstated, the others
-/// unfilled; the header rounded at the top and the last row at the bottom
-/// by the frame's inner radius ([`inner_radius`]), where they meet the
-/// frame, square elsewhere.
-fn table_row_style(
-    r: &native_theme::ResolvedTheme,
-    row: TableRow,
-    window_active: bool,
-) -> container::Style {
-    let colours = TableColours::of(r, window_active);
-    let (fill, corners) = match row {
-        TableRow::Header => (colours.header_fill, [true, true, false, false]),
-        TableRow::Body(i) => {
-            let last = i.saturating_add(1) == BASIC_TABLE_ROWS.len();
-            (
-                colours.selected_fill.filter(|_| i == BASIC_TABLE_SELECTED),
-                [false, false, last, last],
-            )
-        }
-    };
-    container::Style {
-        background: fill.map(iced::Background::Color),
-        border: iced::Border {
-            radius: rounded_at(inner_radius(r), corners),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    }
-}
-
-/// The fill of a section of the Basic table's header in `status`:
-/// `hovered` while hovered, `pressed`, else `hovered`, while pressed, none
-/// at rest and disabled, so the header row's own shows.
-fn header_section_fill(
-    status: button::Status,
-    hovered: Option<Color>,
-    pressed: Option<Color>,
-) -> Option<Color> {
-    match status {
-        button::Status::Hovered => hovered,
-        button::Status::Pressed => pressed.or(hovered),
-        button::Status::Active | button::Status::Disabled => None,
-    }
-}
-
-/// The button style of a section of the Basic table's header on the
-/// installed 0.8.0 theme, `first` the leftmost: lettered
-/// `list.header_label(NONE).color`, iced's own button's text colour where
-/// unstated; filled as [`header_section_fill`] gives it of
-/// `list.header(HOVER).fill` and `list.header(PRESSED).fill`, each where a
-/// rule states it (`native_theme_iced::list_header_hover_background`,
-/// `::list_header_active_background`). In every status rounded by the
-/// frame's inner radius ([`inner_radius`]) at the corner the section
-/// meets the frame at, the first's top left, the last's top right, square
-/// elsewhere. iced's `table` has no header state of its own, so the
-/// showcase draws it.
-fn header_section_style(
-    r: &native_theme::ResolvedTheme,
-    first: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let label = native_theme_iced::text_color_of(&r.list.header_label(WidgetState::NONE));
-    let hovered = native_theme_iced::list_header_hover_background(r)
-        .ok()
-        .flatten();
-    let pressed = native_theme_iced::list_header_active_background(r)
-        .ok()
-        .flatten();
-    let border = iced::Border {
-        radius: rounded_at(inner_radius(r), [first, !first, false, false]),
-        ..iced::Border::default()
-    };
-    move |_theme, status| {
-        let own = button::Style::default();
-        button::Style {
-            background: header_section_fill(status, hovered, pressed).map(iced::Background::Color),
-            text_color: label.unwrap_or(own.text_color),
-            border,
-            ..own
-        }
-    }
-}
-
-/// The colours [`basic_table`] draws in on the installed 0.8.0 theme, each
-/// the list's, each part asked with `UNFOCUSED_VIEW` too while the window
-/// is not active ([`view_focus`]), as the list's rows are ([`list_row`]);
-/// the frame is the list's ([`list_frame`]).
-#[derive(Clone, Copy, Debug)]
-struct TableColours {
-    /// The header row's fill, `list.header(NONE).fill`; none where
-    /// unstated.
-    header_fill: Option<Color>,
-    /// The header cells' text, `list.header_label(NONE).color`; iced's own
-    /// text colour where unstated.
-    header_ink: Option<Color>,
-    /// A row's text, `list.item_label(NONE).color`; iced's own text colour
-    /// where unstated.
-    row_ink: Option<Color>,
-    /// The selected row's fill, `list.highlight(SELECTED).fill`
-    /// ([`selection_pair`]); none where unstated.
-    selected_fill: Option<Color>,
-    /// The selected row's text, `list.item_label(SELECTED).color`
-    /// ([`selection_pair`]); a row's where unstated.
-    selected_ink: Option<Color>,
-    /// The lines between the cells, `list.grid_color`.
-    grid: Color,
-    /// The header's lines, its sections' trailing edge and its bottom,
-    /// `list.header_separator(NONE).fill`, else [`Self::grid`]: a layer over
-    /// the header's fill (platform-facts §2.15).
-    header_line: Color,
-}
-
-impl TableColours {
-    fn of(r: &native_theme::ResolvedTheme, window_active: bool) -> Self {
-        let l = &r.list;
-        let view = view_focus(window_active);
-        let (selected_fill, selected_ink) = selection_pair(r, window_active);
-        let grid = iced_colour(l.grid_color);
-        Self {
-            header_fill: drawn_fill(&l.header(view)),
-            header_ink: native_theme_iced::text_color_of(&l.header_label(view)),
-            row_ink: native_theme_iced::text_color_of(&l.item_label(view)),
-            selected_fill,
-            selected_ink,
-            grid,
-            header_line: drawn_fill(&l.header_separator(view)).unwrap_or(grid),
-        }
-    }
 }
 
 /// What [`themed_radio`] draws a radio button with.
@@ -21661,7 +20719,7 @@ fn layout_cell_padding(r: &native_theme::ResolvedTheme) -> Padding {
 /// header height: at least `list.header(NONE).min_size[1]`
 /// (`native_theme_iced::list_header_height`), grown to hold the header's label,
 /// `list.header_label(NONE)`'s line box ([`line_box`]), inside the
-/// cell's padding `pad` and no rule, as the Basic table's header grows.
+/// cell's padding `pad` and no rule.
 /// `None` where the theme states no header height: the cell is then its
 /// label's line box and padding.
 fn layout_header_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32> {
@@ -22064,8 +21122,8 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     // height, and its label's line box and padding where it states none, as
     // the rows' cells are. The rule under the header is iced's
     // `separator_y`, which it draws between two rows (`:535-557`): it lies
-    // outside the header's height, where the Basic table draws its header's
-    // line inside it. The header's ink and fill `list.header_label(NONE).color`
+    // outside the header's height, where `widgets::Table` draws its
+    // header's line inside it. The header's ink and fill `list.header_label(NONE).color`
     // and `list.header(NONE).fill`, the cells' ink `list.item_label(NONE).color`;
     // where unstated, the text keeps the colour around it and the header
     // no fill, as iced's table draws (`container::Style::default()`).
@@ -24624,7 +23682,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // (`selection_list/list.rs:118`, `:209`), and has no row height of its
     // own: the rows' padding, `list.row(NONE).padding`'s stated sides and
     // iced_aw's own ([`AW_LIST_PADDING`]) on a side it leaves unstated
-    // ([`list_row_padding`]), as the Basic list's rows take it, grown
+    // ([`list_row_padding`]), as the command palette's rows take it, grown
     // where `list.row(NONE).min_size[1]` is taller ([`aw_list_padding`]).
     let row_label = next.list.item_label(WidgetState::NONE);
     let list_padding = aw_list_padding(next);
@@ -26182,8 +25240,8 @@ fn subscription(state: &State) -> Subscription<Message> {
     Subscription::batch(subs)
 }
 
-/// The message a window's event sends: its focus, which decides a selected
-/// row's pair ([`selection_pair`]).
+/// The message a window's event sends: its focus, which decides the state
+/// the command palette's rows are asked in ([`view_focus`]).
 fn window_message((_, event): (iced::window::Id, iced::window::Event)) -> Option<Message> {
     match event {
         iced::window::Event::Focused => Some(Message::WindowFocusChanged(true)),
@@ -30219,12 +29277,11 @@ mod tests {
     /// public style function for at least one caller.
     ///
     /// A flat button wears the connector's `styles::button_flat`. A button in
-    /// a role the connector has no class for -- a menu row, a list row, a
-    /// table's header section -- wears the showcase's own style function for
+    /// a role the connector has no class for -- a menu row, a row of the
+    /// command palette -- wears the showcase's own style function for
     /// that role, built from that role's theme leaves alone: `menu_row`
-    /// (`menu_title`, a menu bar's title, is a menu row), `list_row`,
-    /// `header_section_style`. A line in a
-    /// widget's own colour wears `line_style`, the separator's style in that
+    /// (`menu_title`, a menu bar's title, is a menu row), `list_row`. A line
+    /// in a widget's own colour wears `line_style`, the separator's style in that
     /// colour.
     const DRESSED: &[Dressed] = &[
         Dressed {
@@ -30248,7 +29305,6 @@ mod tests {
                 "menu_row",
                 "menu_title",
                 "list_row",
-                "header_section_style",
             ]],
         },
         Dressed {
@@ -30279,14 +29335,9 @@ mod tests {
             ctor: "pick_list",
             styles: &[&["styles::pick_list"], &["styles::menu"]],
         },
-        // The Basic list's bar is the connector's, held off the frame's
-        // rounded corners (`list_bar`, `list_bar_style`).
         Dressed {
             ctor: "scrollable",
-            styles: &[
-                &["styles::scrollable", "list_bar_style"],
-                &["styles::scrollbar", "list_bar"],
-            ],
+            styles: &[&["styles::scrollable"], &["styles::scrollbar"]],
         },
         Dressed {
             ctor: "slider",
@@ -30642,11 +29693,6 @@ mod tests {
             "basic.segmented.divider_2",
             "native_theme_iced::styles::segment_separator(next, false)",
             "segment_separator",
-        ),
-        (
-            "basic.list.scrollbar",
-            "native_theme_iced::styles::scrollable(r, SCROLLED_VIEW)",
-            "scrollable",
         ),
         (
             "basic.expander",
@@ -32613,168 +31659,16 @@ mod tests {
         })
     }
 
-    /// Issue #4's step 7 (decision 16 of
-    /// `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md`, its
-    /// 7.H.2), on the 0.8.0 model: on every preset the Theme row can install,
-    /// in both modes, the Basic table's and list's selected rows
-    /// ([`TableColours`], [`list_row`]) take `list.highlight(SELECTED).fill`
-    /// and `list.item_label(SELECTED).color` of the theme resolved for an
-    /// active window while the window is active, and those asked with
-    /// `UNFOCUSED_VIEW` too of the theme resolved for an inactive one while
-    /// it is not; the two pairs differ, so a selected row swaps, exactly on
-    /// kde-breeze's and the two macOS presets' combinations, the presets that
-    /// state them apart (macOS's unemphasized selection, platform-facts.md
-    /// (§2.1.3), `native-theme/src/presets/macos.rs`).
-    #[test]
-    fn a_selected_row_takes_the_unfocused_pair_only_where_the_theme_gives_one() {
-        let mut state = State {
-            accessibility: native_theme_iced::AccessibilityPreferences::default(),
-            ..State::default()
-        };
-        let mut swapped = Vec::new();
-        let mut faults = Vec::new();
-        for key in Preset::ALL.iter().map(|preset| preset.as_str()) {
-            for mode in [AppColorMode::Light, AppColorMode::Dark] {
-                let label = format!("{key}/{mode:?}");
-                assert!(
-                    state.install_in_mode(ThemeChoice::Preset(key.to_owned()), mode),
-                    "{label}: {:?}",
-                    state.error_message
-                );
-                let pair = |r: &native_theme::ResolvedTheme, state: WidgetState| {
-                    (
-                        drawn_state_fill(&r.list.highlight(state)),
-                        native_theme_iced::state_text_color_of(&r.list.item_label(state)),
-                    )
-                };
-                let selected = WidgetState::SELECTED;
-                let active = pair(&state.resolved, selected);
-                let inactive = pair(&state.inactive, selected.union(WidgetState::UNFOCUSED_VIEW));
-                for (window_active, want) in [(true, active), (false, inactive)] {
-                    state.window_active = window_active;
-                    let r = state.shown();
-                    let table = TableColours::of(r, window_active);
-                    if (table.selected_fill, table.selected_ink) != want {
-                        faults.push(format!(
-                            "{label}: the table's pair, window active: {window_active}: {:?}, \
-                             want {want:?}",
-                            (table.selected_fill, table.selected_ink)
-                        ));
-                    }
-                    let row = list_row(r, true, window_active)(
-                        &state.current_theme,
-                        button::Status::Active,
-                    );
-                    if row.background != want.0.map(iced::Background::Color) {
-                        faults.push(format!(
-                            "{label}: the list's selected fill, window active: \
-                             {window_active}: {:?}, want {:?}",
-                            row.background, want.0
-                        ));
-                    }
-                }
-                state.window_active = true;
-                if inactive != active {
-                    swapped.push(label);
-                }
-            }
-        }
-        assert!(faults.is_empty(), "{faults:#?}");
-        swapped.sort();
-        assert_eq!(
-            swapped,
-            [
-                "kde-breeze/Dark",
-                "kde-breeze/Light",
-                "macos-monterey/Dark",
-                "macos-monterey/Light",
-                "macos-tahoe/Dark",
-                "macos-tahoe/Light"
-            ],
-            "the combinations whose selected rows swap"
-        );
-    }
-
-    /// Issue #4's step 7 (7.H.2 of
-    /// `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md`): under
-    /// kde-breeze light the Basic table's selected row ([`TableColours`])
-    /// and a selected list row ([`list_row`]) are #c2e0f5 lettered #232629
-    /// while the window is not active, on the 0.8.0 theme resolved for an
-    /// inactive window, and the installed 0.8.0 theme's
-    /// `list.highlight(SELECTED).fill` and `list.item_label(SELECTED).color`
-    /// while it is.
-    #[test]
-    fn the_basic_table_and_list_take_the_unfocused_pair_in_an_inactive_window() {
-        let mut state = State {
-            accessibility: native_theme_iced::AccessibilityPreferences::default(),
-            ..State::default()
-        };
-        assert!(state.install_in_mode(
-            ThemeChoice::Preset("kde-breeze".to_owned()),
-            AppColorMode::Light
-        ));
-        let unfocused = (
-            Some(iced_colour(native_theme::Color::from_srgb8(
-                0xc2, 0xe0, 0xf5, 0xff,
-            ))),
-            Some(iced_colour(native_theme::Color::from_srgb8(
-                0x23, 0x26, 0x29, 0xff,
-            ))),
-        );
-        let list = (
-            drawn_state_fill(&state.resolved.list.highlight(WidgetState::SELECTED)),
-            native_theme_iced::state_text_color_of(
-                &state.resolved.list.item_label(WidgetState::SELECTED),
-            ),
-        );
-        assert!(
-            list.0.is_some() && list.1.is_some(),
-            "kde-breeze states the selected pair"
-        );
-        assert_ne!(unfocused, list, "kde-breeze's two pairs differ");
-        // The state starts active and follows the window's focus events.
-        assert!(state.window_active, "the state starts active");
-        let _ = update(&mut state, Message::WindowFocusChanged(false));
-        assert!(!state.window_active, "Unfocused makes it inactive");
-        let _ = update(&mut state, Message::WindowFocusChanged(true));
-        assert!(state.window_active, "Focused makes it active");
-        for (active, want) in [(false, unfocused), (true, list)] {
-            let next = if active {
-                &state.resolved
-            } else {
-                &state.inactive
-            };
-            let table = TableColours::of(next, active);
-            assert_eq!(
-                (table.selected_fill, table.selected_ink),
-                want,
-                "the table's selected row, window active: {active}"
-            );
-            let row = list_row(next, true, active)(&state.current_theme, button::Status::Active);
-            assert_eq!(
-                (row.background, Some(row.text_color)),
-                (want.0.map(iced::Background::Color), want.1),
-                "the list's selected row, window active: {active}"
-            );
-            let style = table_row_style(next, TableRow::Body(BASIC_TABLE_SELECTED), active);
-            assert_eq!(
-                style.background,
-                want.0.map(iced::Background::Color),
-                "the table's selected row container, window active: {active}"
-            );
-        }
-    }
-
     /// Issue #4's step 7 (7.H.2 of
     /// `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md`): the Basic
-    /// page as drawn follows the window's state. Under kde-breeze light, the
-    /// window not active, the selected list row's fill ([`LIST_FILLS`]) and
-    /// most of the selected table row's pixels are the 0.8.0 theme's
-    /// `list.highlight(SELECTED|UNFOCUSED_VIEW).fill`, resolved for an
-    /// inactive window; the window active, both are
-    /// `list.highlight(SELECTED).fill`.
+    /// list and table as drawn follow their focus and the window's. Under
+    /// kde-breeze light, most of the selected row's pixels are #c2e0f5,
+    /// `list.highlight(SELECTED|UNFOCUSED_VIEW).fill`, until the view is
+    /// pressed, which gives it the focus, and then
+    /// `list.highlight(SELECTED).fill`; in a window not active, on the theme
+    /// resolved for one, #c2e0f5 again.
     #[test]
-    fn the_basic_page_draws_the_unfocused_pair_in_an_inactive_window() {
+    fn the_basic_list_and_table_draw_the_unfocused_pair_without_the_focus() -> Result<(), String> {
         let mut state = State {
             accessibility: native_theme_iced::AccessibilityPreferences::default(),
             side_panel_visible: false,
@@ -32785,116 +31679,108 @@ mod tests {
             AppColorMode::Light
         ));
         state.basic_list_selected = Some(1);
-        let fill = |r: &native_theme::ResolvedTheme, state: WidgetState| {
-            drawn_state_fill(&r.list.highlight(state)).unwrap_or(Color::TRANSPARENT)
-        };
-        let inactive = fill(
-            &state.inactive,
-            WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
-        );
-        let selection = fill(&state.resolved, WidgetState::SELECTED);
-        assert_ne!(inactive, selection, "kde-breeze's two fills differ");
-        let table_row = BASIC_TABLE_ROWS
-            .get(BASIC_TABLE_SELECTED)
-            .map(|&(id, _, _)| id);
-        assert!(table_row.is_some(), "the table has its selected row");
-        for (active, want) in [(false, inactive), (true, selection)] {
-            state.window_active = active;
-            LIST_FILLS.with_borrow_mut(Vec::clear);
-            let (image, rects, scale) = basic_frame(&state);
-            let fills: Vec<_> = LIST_FILLS
-                .take()
-                .into_iter()
-                .filter(|(_, _, _, colour)| {
-                    [inactive, selection]
+        state.basic_table_selected = Some(1);
+        let selection = drawn_state_fill(&state.resolved.list.highlight(WidgetState::SELECTED))
+            .ok_or("kde-breeze states the selected fill")?;
+        let unfocused = iced_colour(native_theme::Color::from_srgb8(0xc2, 0xe0, 0xf5, 0xff));
+        assert_ne!(unfocused, selection, "kde-breeze's two fills differ");
+        // The state starts active and follows the window's focus events.
+        assert!(state.window_active, "the state starts active");
+        let _ = update(&mut state, Message::WindowFocusChanged(false));
+        assert!(!state.window_active, "Unfocused makes it inactive");
+        let size = Size::new(WINDOW_SIZE.0, 2000.0);
+        for active in [false, true] {
+            let _ = update(&mut state, Message::WindowFocusChanged(active));
+            let (_, rects, _) = basic_frame(&state);
+            for id in ["basic.list.row_2", "basic.table.row_2"] {
+                let row = *rects.get(id).ok_or(id)?;
+                let at = iced::Point::new(row.x + row.width - 3.0, row.center_y());
+                for pressed in [false, true] {
+                    let (image, _, scale) = frame_after(&state, view(&state), size, |ui| {
+                        if pressed {
+                            ui.point_at(at);
+                            let _ = ui.simulate(iced_test::simulator::click());
+                            ui.point_at(iced::Point::ORIGIN);
+                        }
+                        if !active {
+                            let _ = ui.simulate([Event::Window(iced::window::Event::Unfocused)]);
+                        }
+                    });
+                    let want = if pressed && active {
+                        selection
+                    } else {
+                        unfocused
+                    }
+                    .into_rgba8();
+                    let pixels = pixels_in(&image, row, scale);
+                    let filled = pixels
                         .iter()
-                        .any(|c| *colour == iced::Background::Color(*c))
-                })
-                .map(|(_, _, _, colour)| colour)
-                .collect();
-            // `frame_after` draws twice, so a fill is recorded once a frame.
-            assert!(
-                !fills.is_empty() && fills.iter().all(|c| *c == iced::Background::Color(want)),
-                "the list's selected row's fills, window active: {active}: {fills:?}, want \
-                 {want:?}"
-            );
-            let pixels = table_row
-                .and_then(|id| rects.get(id))
-                .map_or_else(Vec::new, |row| pixels_in(&image, *row, scale));
-            let want = want.into_rgba8();
-            let filled = pixels
-                .iter()
-                .filter(|p| p.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 2))
-                .count();
-            assert!(
-                !pixels.is_empty() && filled * 2 > pixels.len(),
-                "the table's selected row, window active: {active}: {filled} of its {} \
-                 pixels in {want:?}",
-                pixels.len()
-            );
-        }
-    }
-
-    /// Decision 19 of `docs/archive/todo_v0.7.2_kde-open-items-steps6-7-spec.md`:
-    /// a header section pressed takes `list.header(PRESSED).fill`, else its
-    /// hovered fill, `list.header(HOVER).fill`; with neither stated no status
-    /// fills it ([`header_section_fill`], on each input). On kde-breeze
-    /// light's installed 0.8.0 theme, which states the hovered fill, a
-    /// hovered section is filled, and a pressed one in the pressed fill where
-    /// a rule states one, else as a hovered one.
-    #[test]
-    fn a_pressed_header_section_falls_back_to_its_hovered_fill() {
-        let statuses = [
-            button::Status::Active,
-            button::Status::Hovered,
-            button::Status::Pressed,
-            button::Status::Disabled,
-        ];
-        let (hovered, pressed) = (Some(Color::BLACK), Some(Color::WHITE));
-        for (status, own, want) in [
-            (button::Status::Hovered, pressed, hovered),
-            (button::Status::Pressed, pressed, pressed),
-            (button::Status::Pressed, None, hovered),
-            (button::Status::Active, pressed, None),
-            (button::Status::Disabled, pressed, None),
-        ] {
-            assert_eq!(
-                header_section_fill(status, hovered, own),
-                want,
-                "{status:?}, the pressed fill {own:?}"
-            );
-        }
-        for status in statuses {
-            assert_eq!(
-                header_section_fill(status, None, None),
-                None,
-                "{status:?} with neither header fill stated"
-            );
-        }
-
-        let state = loaded("kde-breeze", false);
-        let r = state.shown();
-        let Ok(theme) = native_theme_iced::to_theme(r) else {
-            panic!("kde-breeze's 0.8.0 theme maps to no iced theme");
-        };
-        let hovered = drawn_state_fill(&r.list.header(WidgetState::HOVER));
-        assert!(hovered.is_some(), "kde-breeze states the hovered fill");
-        let pressed = drawn_state_fill(&r.list.header(WidgetState::PRESSED)).or(hovered);
-        for first in [true, false] {
-            let style = header_section_style(r, first);
-            for (status, want) in [
-                (button::Status::Active, None),
-                (button::Status::Hovered, hovered),
-                (button::Status::Pressed, pressed),
-                (button::Status::Disabled, None),
-            ] {
-                assert_eq!(
-                    style(&theme, status).background,
-                    want.map(iced::Background::Color),
-                    "first: {first}: {status:?}"
-                );
+                        .filter(|p| p.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 2))
+                        .count();
+                    assert!(
+                        !pixels.is_empty() && filled * 2 > pixels.len(),
+                        "{id}, window active: {active}, pressed: {pressed}: {filled} of its {} \
+                         pixels in {want:?}",
+                        pixels.len()
+                    );
+                }
             }
         }
+        Ok(())
+    }
+
+    /// A click on a header of the Basic table sorts by its column, first
+    /// ascending, then the other way about, and a click on a row selects it
+    /// wherever the order shows it; the list's rows are selected likewise.
+    #[test]
+    fn the_basic_table_sorts_and_both_select() -> Result<(), String> {
+        let mut state = loaded("kde-breeze", false);
+        state.side_panel_visible = false;
+        let size = Size::new(WINDOW_SIZE.0, 2000.0);
+        let (_, rects, _) = basic_frame(&state);
+        let rect_of = |id: &'static str| rects.get(id).copied().ok_or(id);
+        let click = |state: &mut State, at: iced::Point| {
+            let mut ui = Simulator::with_size(Settings::default(), size, view(state));
+            ui.point_at(at);
+            let _ = ui.simulate(iced_test::simulator::click());
+            let told: Vec<_> = ui.into_messages().collect();
+            for message in told {
+                let _ = update(state, message);
+            }
+        };
+        let names = |state: &State| -> Vec<String> {
+            let mut ui = Simulator::with_size(Settings::default(), size, view(state));
+            let mut names: Vec<_> = texts(&mut ui)
+                .into_iter()
+                .filter(|(text, _)| BASIC_TABLE_ROWS.iter().any(|(_, name, _)| name == text))
+                .collect();
+            names.sort_by(|(_, a), (_, b)| a.y.total_cmp(&b.y));
+            names.into_iter().map(|(text, _)| text).collect()
+        };
+        let listed: Vec<String> = BASIC_TABLE_ROWS
+            .iter()
+            .map(|(_, name, _)| (*name).to_owned())
+            .collect();
+        let turned: Vec<String> = listed.iter().rev().cloned().collect();
+        assert_eq!(names(&state), listed);
+
+        let header = rect_of("basic.table.header")?;
+        let section = iced::Point::new(header.x + header.width / 4.0, header.center_y());
+        click(&mut state, section);
+        assert_eq!(names(&state), listed, "ascending");
+        click(&mut state, section);
+        assert_eq!(names(&state), turned, "descending");
+        let first = rect_of("basic.table.row_1")?.center();
+        click(&mut state, first);
+        let last = BASIC_TABLE_ROWS.len().checked_sub(1);
+        assert_eq!(state.basic_table_selected, last, "the row shown first");
+        click(&mut state, section);
+        click(&mut state, first);
+        assert_eq!(state.basic_table_selected, Some(0));
+
+        click(&mut state, rect_of("basic.list.row_3")?.center());
+        assert_eq!(state.basic_list_selected, Some(2));
+        Ok(())
     }
 
     /// The window's focus events become [`Message::WindowFocusChanged`]
@@ -32922,7 +31808,7 @@ mod tests {
     /// pair: where the 0.8.0 theme's
     /// `list.highlight(SELECTED|UNFOCUSED_VIEW).fill` and
     /// `list.item_label(SELECTED|UNFOCUSED_VIEW).color` are its
-    /// `SELECTED` ones ([`selection_pair`]), which kde-breeze and the
+    /// `SELECTED` ones, which kde-breeze and the
     /// two macOS presets state apart among the presets (macOS's
     /// unemphasized selection, platform-facts.md (§2.1.3)).
     #[test]
@@ -32955,10 +31841,16 @@ mod tests {
                     "{key} ({mode:?}): {:?}",
                     state.error_message
                 );
-                let (active, inactive) = (
-                    selection_pair(state.shown(), true),
-                    selection_pair(state.shown(), false),
-                );
+                let pair = |flags: WidgetState| {
+                    let l = &state.shown().list;
+                    (
+                        drawn_fill(&l.highlight(flags)),
+                        native_theme_iced::text_color_of(&l.item_label(flags)),
+                    )
+                };
+                let selected = WidgetState::SELECTED;
+                let active = pair(selected);
+                let inactive = pair(selected.union(WidgetState::UNFOCUSED_VIEW));
                 let list_swaps = |home: &str| {
                     if home.ends_with("_background") {
                         inactive.0 != active.0
@@ -33001,518 +31893,11 @@ mod tests {
         );
     }
 
-    /// M9-158: the Basic table's and list's fills keep inside their frames'
-    /// rounded corners, as egui's do (M9-110). Each frame, on the installed
-    /// 0.8.0 theme, is rounded by `list.container(NONE).corners` and pads its
-    /// content by its stroke's width, so its inside is rounded by the radius
-    /// less the width. Under adwaita, kde-breeze and macos-tahoe light, whose
-    /// list frames are rounded inside their lines (macos-tahoe's line is
-    /// 0.5 px wide, so its inside lies off the whole-pixel grid; iced lays
-    /// the rows out from it unrounded):
-    /// - the table's header container is rounded by the inner radius at the
-    ///   top and square at the bottom, the selected last row's at the bottom
-    ///   and square at the top, the first row's square
-    ///   (`table_row_style`, which `basic_table` styles them with);
-    /// - the list's selected row, as the Basic page draws it
-    ///   ([`LIST_FILLS`]), fills the part of the row the list shows, rounded
-    ///   where that meets the frame's inside: at rest the first row at the
-    ///   top, the third, the last shown, at the bottom and the second
-    ///   nowhere; scrolled half a row down, the first row's lower part at the
-    ///   top and the fourth row's upper part at the bottom; scrolled to the
-    ///   end, the last row at the bottom, where the scrollable's whole-pixel
-    ///   translation leaves it within half a pixel of the frame. On the right
-    ///   only where the bar floats over the rows (adwaita, macos-tahoe):
-    ///   kde-breeze's bar takes its groove beside them. Where the 0.8.0
-    ///   home `list.highlight(SELECTED)` states a margin and corners
-    ///   (kde-breeze's 1 px and 5 px, K150 and kde.md B11, adwaita patched with 3 / 4 / 5 /
-    ///   6 px and 7 px), every fill is the whole row inset by the margin and
-    ///   rounded by the corners, which the view's clip cuts.
-    #[test]
-    fn the_basic_list_and_table_fills_keep_inside_the_frames_corners() {
-        let corners = |nw: f32, ne: f32, sw: f32, se: f32| iced::border::Radius {
-            top_left: nw,
-            top_right: ne,
-            bottom_right: se,
-            bottom_left: sw,
-        };
-        assert_eq!(
-            BASIC_TABLE_SELECTED + 1,
-            BASIC_TABLE_ROWS.len(),
-            "the table's last row is selected"
-        );
-        const {
-            assert!(
-                BASIC_TABLE_SELECTED > 0,
-                "the table has a row above its last"
-            );
-            assert!(
-                BASIC_LIST_VISIBLE == 3.0 && BASIC_LIST_ITEMS > 4,
-                "the list shows three rows of more than four"
-            );
-        }
-        let size = Size::new(WINDOW_SIZE.0, 2000.0);
-        let mut bars = Vec::new();
-        let (mut off_grid, mut half_line) = (false, false);
-        let mut faults = Vec::new();
-        // The selected row's highlight as each case states it, margin
-        // (top, right, bottom, left) and corners: kde-breeze's 1 px on every
-        // side (K150) and 5 px (kde.md B11), adwaita patched with a margin and
-        // corners of the test's own, the others none.
-        const PATCHED: &str = "[[widgets.list.rules]]\nstates = [\"selected\"]\n\
-             highlight.margin = { top = 3.0, right = 4.0, bottom = 5.0, left = 6.0 }\n\
-             highlight.corners = 7.0\n";
-        for (preset, patch, want_margin, want_corners) in [
-            ("adwaita", None, None, None),
-            ("kde-breeze", None, Some([1.0, 1.0, 1.0, 1.0]), Some(5.0)),
-            ("macos-tahoe", None, None, None),
-            (
-                "adwaita",
-                Some(PATCHED),
-                Some([3.0, 4.0, 5.0, 6.0]),
-                Some(7.0),
-            ),
-        ] {
-            let mut state = State {
-                accessibility: native_theme_iced::AccessibilityPreferences::default(),
-                side_panel_visible: false,
-                ..State::default()
-            };
-            assert!(
-                state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light)
-            );
-            if let Some(toml) = patch {
-                let patch = native_theme::ThemePatch::from_toml(toml);
-                assert!(patch.is_ok(), "the patch: {patch:?}");
-                if let Ok(patch) = patch {
-                    state.resolved.apply_patch(&patch);
-                }
-            }
-            let preset = if patch.is_some() {
-                format!("{preset}, patched")
-            } else {
-                preset.to_owned()
-            };
-            // The selected row's highlight on the 0.8.0 model, its margin
-            // on the sides it states and its corners.
-            let lit = state.shown().list.highlight(WidgetState::SELECTED);
-            let stated = |bit: PartStated, v: f32| lit.stated.contains(bit).then_some(v);
-            let m = &lit.margin;
-            let margin = [
-                stated(PartStated::MARGIN_TOP, m.top),
-                stated(PartStated::MARGIN_RIGHT, m.right),
-                stated(PartStated::MARGIN_BOTTOM, m.bottom),
-                stated(PartStated::MARGIN_LEFT, m.left),
-            ];
-            let lit_corners = native_theme_iced::radius_of(&lit);
-            if want_margin.map_or(margin != [None; 4], |want| margin != want.map(Some))
-                || lit_corners != want_corners
-            {
-                faults.push(format!(
-                    "{preset}: list.highlight(SELECTED) states the margin {margin:?} and the \
-                     corners {lit_corners:?}, want {want_margin:?} and {want_corners:?}"
-                ));
-            }
-            let [m_top, m_right, m_bottom, m_left] = margin.map(|side| side.unwrap_or_default());
-            let boxed = |rect: iced::Rectangle| iced::Rectangle {
-                x: rect.x + m_left,
-                y: rect.y + m_top,
-                width: rect.width - m_left - m_right,
-                height: rect.height - m_top - m_bottom,
-            };
-            let r = state.shown().clone();
-            let frame_part = r.list.container(WidgetState::NONE);
-            let w = native_theme_iced::stroke_width_of(&frame_part).unwrap_or_default();
-            let inner = native_theme_iced::radius_of(&frame_part).unwrap_or_default() - w;
-            assert!(
-                inner > 0.0,
-                "{preset}: the list's frame is rounded inside its line"
-            );
-            let floats = r.scrollbar.overlay_mode;
-            bars.push(floats);
-            half_line |= w.fract() != 0.0;
-
-            for (row, want) in [
-                (TableRow::Header, corners(inner, inner, 0.0, 0.0)),
-                (TableRow::Body(0), corners(0.0, 0.0, 0.0, 0.0)),
-                (
-                    TableRow::Body(BASIC_TABLE_SELECTED),
-                    corners(0.0, 0.0, inner, inner),
-                ),
-            ] {
-                let style = table_row_style(&r, row, true);
-                if style.border.radius != want {
-                    faults.push(format!(
-                        "{preset}: the table's {row:?}: {:?}, want {want:?}",
-                        style.border.radius
-                    ));
-                }
-                if style.background.is_some() == (row == TableRow::Body(0)) {
-                    faults.push(format!(
-                        "{preset}: the table's {row:?} is filled: {:?}",
-                        style.background
-                    ));
-                }
-            }
-            // The header's sections, in every status: the first rounded at
-            // its top left, the last at its top right, as they meet the
-            // frame there.
-            let Ok(theme) = native_theme_iced::to_theme(&r) else {
-                faults.push(format!("{preset}: the 0.8.0 theme maps to no iced theme"));
-                continue;
-            };
-            for (first, want) in [
-                (true, corners(inner, 0.0, 0.0, 0.0)),
-                (false, corners(0.0, inner, 0.0, 0.0)),
-            ] {
-                let style = header_section_style(&r, first);
-                for status in [
-                    button::Status::Active,
-                    button::Status::Hovered,
-                    button::Status::Pressed,
-                    button::Status::Disabled,
-                ] {
-                    let radius = style(&theme, status).border.radius;
-                    if radius != want {
-                        faults.push(format!(
-                            "{preset}: the header section (first: {first}), {status:?}: \
-                             {radius:?}, want {want:?}"
-                        ));
-                    }
-                }
-            }
-            // kde-breeze states the hovered fill, Breeze's #d6ecf8 in light.
-            if preset == "kde-breeze" {
-                let hovered = header_section_style(&r, true)(&theme, button::Status::Hovered);
-                let want = Some(iced::Background::Color(iced_colour(
-                    native_theme::Color::from_srgb8(0xd6, 0xec, 0xf8, 0xff),
-                )));
-                if hovered.background != want {
-                    faults.push(format!(
-                        "{preset}: the hovered header section's fill is {:?}, want {want:?}",
-                        hovered.background
-                    ));
-                }
-            }
-
-            let Some(selection) = drawn_state_fill(&r.list.highlight(WidgetState::SELECTED)) else {
-                faults.push(format!(
-                    "{preset}: list.highlight(SELECTED).fill is unstated"
-                ));
-                continue;
-            };
-            let selection = iced::Background::Color(selection);
-            let rect_of = |rects: &ElementRects, id: &str| match rects.get(id) {
-                Some(rect) => *rect,
-                None => panic!("{preset}: {id} is not drawn"),
-            };
-            // The selected row's fills on a frame of the Basic page, scrolled
-            // `by` down first, the pointer away from the selected row.
-            let fills = |state: &mut State, selected: usize, by: Option<(f32, iced::Point)>| {
-                LIST_FILLS.with_borrow_mut(Vec::clear);
-                state.basic_list_selected = Some(selected);
-                let state = &*state;
-                let _ = frame_after(state, view(state), size, |ui| {
-                    if let Some((by, at)) = by {
-                        ui.point_at(at);
-                        let _ = ui.simulate([
-                            Event::Mouse(mouse::Event::CursorMoved { position: at }),
-                            Event::Mouse(mouse::Event::WheelScrolled {
-                                delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -by },
-                            }),
-                        ]);
-                    }
-                });
-                LIST_FILLS
-                    .take()
-                    .into_iter()
-                    .filter(|(_, _, _, colour)| *colour == selection)
-                    .collect::<Vec<_>>()
-            };
-            let (_, rects, _) = frame_of(&state, view(&state), size);
-            let frame = rect_of(&rects, "basic.list.frame");
-            let row_1 = rect_of(&rects, "basic.list.row_1");
-            let inside = iced::Rectangle {
-                x: frame.x + w,
-                y: frame.y + w,
-                width: frame.width - 2.0 * w,
-                height: frame.height - 2.0 * w,
-            };
-            let rh = row_1.height;
-            let row = |i: usize| iced::Rectangle {
-                y: row_1.y + i as f32 * rh,
-                ..row_1
-            };
-            let left = |at: bool| if at { inner } else { 0.0 };
-            let right = |at: bool| if at && floats { inner } else { 0.0 };
-            let near = |a: iced::Rectangle, b: iced::Rectangle| {
-                (a.x - b.x).abs() < 0.01
-                    && (a.y - b.y).abs() < 0.01
-                    && (a.width - b.width).abs() < 0.01
-                    && (a.height - b.height).abs() < 0.01
-            };
-            let mut check = |what: String,
-                             found: Vec<(
-                iced::Rectangle,
-                iced::Rectangle,
-                iced::border::Radius,
-                iced::Background,
-            )>,
-                             bounds: iced::Rectangle,
-                             want_rect: iced::Rectangle,
-                             want: iced::border::Radius| {
-                if found.is_empty()
-                    || found.iter().any(|(b, rect, radius, _)| {
-                        !near(*b, bounds) || !near(*rect, want_rect) || *radius != want
-                    })
-                {
-                    faults.push(format!(
-                        "{preset}: {what}: the fills drawn {found:?}, want {want_rect:?} \
-                         rounded {want:?}"
-                    ));
-                }
-            };
-
-            // Where the highlight states its corners, the whole box, inset
-            // by its margin and rounded by them, which the view's clip cuts;
-            // elsewhere `want`, the part shown rounded where it meets the
-            // frame.
-            let shaped =
-                |i: usize, shown: iced::Rectangle, want: iced::border::Radius| match want_corners {
-                    Some(radius) => (boxed(row(i)), iced::border::Radius::from(radius)),
-                    None => (shown, want),
-                };
-            let last = BASIC_LIST_VISIBLE as usize - 1;
-            for i in 0..=last {
-                let (top, bottom) = (i == 0, i == last);
-                let (rect, radius) = shaped(
-                    i,
-                    row(i),
-                    corners(left(top), right(top), left(bottom), right(bottom)),
-                );
-                check(
-                    format!("at rest, basic.list.row_{} selected", i + 1),
-                    fills(&mut state, i, None),
-                    row(i),
-                    rect,
-                    radius,
-                );
-            }
-
-            // Half a row down, a whole pixel: the first row's lower part at
-            // the top, the fourth row's upper part at the bottom; the pointer
-            // in the view's middle, over neither.
-            let by = (rh / 2.0).round();
-            let at = iced::Point::new(inside.center_x(), inside.center_y());
-            let view_at = |t: f32| iced::Rectangle {
-                y: inside.y + t,
-                ..inside
-            };
-            let shown = |i: usize, t: f32| row(i).intersection(&view_at(t)).unwrap_or(row(i));
-            let (rect, radius) =
-                shaped(0, shown(0, by), corners(left(true), right(true), 0.0, 0.0));
-            check(
-                "half a row down, row 1 selected".to_owned(),
-                fills(&mut state, 0, Some((by, at))),
-                row(0),
-                rect,
-                radius,
-            );
-            let (rect, radius) =
-                shaped(3, shown(3, by), corners(0.0, 0.0, left(true), right(true)));
-            check(
-                "half a row down, row 4 selected".to_owned(),
-                fills(&mut state, 3, Some((by, at))),
-                row(3),
-                rect,
-                radius,
-            );
-
-            // To the end: the scrollable's translation is the end's offset,
-            // five rows, rounded to a whole pixel.
-            let end = BASIC_LIST_ITEMS - 1;
-            let t = ((BASIC_LIST_ITEMS as f32 - BASIC_LIST_VISIBLE) * rh).round();
-            off_grid |= (t - (BASIC_LIST_ITEMS as f32 - BASIC_LIST_VISIBLE) * rh).abs() > 0.01;
-            let (rect, radius) = shaped(
-                end,
-                shown(end, t),
-                corners(0.0, 0.0, left(true), right(true)),
-            );
-            check(
-                format!("at the end, row {} selected", end + 1),
-                fills(&mut state, end, Some((BASIC_LIST_ITEMS as f32 * rh, at))),
-                row(end),
-                rect,
-                radius,
-            );
-        }
-        assert!(
-            bars.contains(&true) && bars.contains(&false),
-            "a floating bar and one beside the rows: {bars:?}"
-        );
-        assert!(
-            off_grid,
-            "a list whose end the scrollable reaches by a rounded translation"
-        );
-        assert!(half_line, "a list line off the whole-pixel grid");
-        assert!(faults.is_empty(), "{faults:#?}");
-    }
-
-    /// The first point of `rect`'s outline, its corners rounded by `radius`
-    /// each clamped to half its smaller side as the renderers clamp them, that
-    /// lies outside `inside` rounded by `inner`; `None` where the outline
-    /// keeps inside.
-    fn outline_leaves(
-        rect: Rectangle,
-        radius: iced::border::Radius,
-        inside: Rectangle,
-        inner: f32,
-    ) -> Option<iced::Point> {
-        let eps = 1e-3;
-        let (left, top) = (inside.x, inside.y);
-        let (right, bottom) = (inside.x + inside.width, inside.y + inside.height);
-        let within = |p: iced::Point| {
-            if p.x < left - eps || p.x > right + eps || p.y < top - eps || p.y > bottom + eps {
-                return false;
-            }
-            let cx = p.x.clamp(left + inner, right - inner);
-            let cy = p.y.clamp(top + inner, bottom - inner);
-            ((p.x - cx).powi(2) + (p.y - cy).powi(2)).sqrt() <= inner + eps
-        };
-        let half = rect.width.min(rect.height) / 2.0;
-        let corners = [
-            (radius.top_left.min(half), rect.x, rect.y, -1.0, -1.0),
-            (
-                radius.top_right.min(half),
-                rect.x + rect.width,
-                rect.y,
-                1.0,
-                -1.0,
-            ),
-            (
-                radius.bottom_right.min(half),
-                rect.x + rect.width,
-                rect.y + rect.height,
-                1.0,
-                1.0,
-            ),
-            (
-                radius.bottom_left.min(half),
-                rect.x,
-                rect.y + rect.height,
-                -1.0,
-                1.0,
-            ),
-        ];
-        corners
-            .iter()
-            .flat_map(|&(rho, x, y, sx, sy)| {
-                let centre = iced::Point::new(x - sx * rho, y - sy * rho);
-                (0..=32).map(move |k| {
-                    let angle = std::f32::consts::FRAC_PI_2 * k as f32 / 32.0;
-                    iced::Point::new(
-                        centre.x + sx * rho * angle.cos(),
-                        centre.y + sy * rho * angle.sin(),
-                    )
-                })
-            })
-            .find(|p| !within(*p))
-    }
-
-    /// A Basic list bar whose thumb is wider than its groove still keeps
-    /// inside the frame's rounded inside: no bundled preset states one, so
-    /// kde-breeze light's installed 0.8.0 theme is patched to a 6 px groove
-    /// (`scrollbar.track.min_size[0]`), a 10 px thumb
-    /// (`scrollbar.thumb.min_size[0]`), a solid bar and a frame of corners 10
-    /// and a 1 px line (`list.container.corners`, `.stroke`; inner radius 9).
-    /// iced places the bar by its wider part, the thumb
-    /// (`src/scrollable.rs:1966-1975`, `:2000-2010`), so `list_bar_margin`
-    /// is 9 − 10 / 2 = 4, the thumb's right edge 4 in and the groove's 6, and
-    /// `list_bar_style` rounds their right-hand corners by 5 and 3, each half
-    /// its width; both outlines, the thumb at the top and at the bottom, keep
-    /// inside a 168 × 60 inside.
-    #[test]
-    fn a_list_bar_with_a_thumb_wider_than_its_groove_keeps_inside_the_frame() -> Result<(), String>
-    {
-        let patch = native_theme::ThemePatch::from_toml(
-            "[[widgets.scrollbar.rules]]\ntrack.min_size = [6.0, \"none\"]\n\
-             thumb.min_size = [10.0, \"none\"]\n\
-             [[widgets.list.rules]]\ncontainer.corners = 10.0\n\
-             container.stroke = { width = 1.0, color = \"#13579b\" }\n",
-        )
-        .map_err(|error| format!("the patch: {error:?}"))?;
-        let mut r = loaded("kde-breeze", false).shown().clone();
-        r.apply_patch(&patch);
-        r.scrollbar.overlay_mode = false;
-        let theme = native_theme_iced::to_theme(&r).map_err(|error| format!("{error:?}"))?;
-        let inner = inner_radius(&r);
-        assert_eq!(inner, 9.0, "the inside's radius");
-        assert_eq!(bar_widths(&r), (6.0, 10.0), "the groove and the thumb");
-        let margin = list_bar_margin(&r);
-        assert_eq!(margin, 4.0, "the margin the thumb, the wider part, needs");
-        let style = list_bar_style(&r)(
-            &theme,
-            scrollable::Status::Active {
-                is_horizontal_scrollbar_disabled: false,
-                is_vertical_scrollbar_disabled: false,
-            },
-        );
-        let inside = Rectangle {
-            x: 0.0,
-            y: 0.0,
-            width: 168.0,
-            height: 60.0,
-        };
-        let right = inside.x + inside.width;
-        let (groove, thumb) = bar_widths(&r);
-        let centre = right - margin - groove.max(thumb) / 2.0;
-        let rail = Rectangle {
-            x: centre - groove / 2.0,
-            width: groove,
-            ..inside
-        };
-        let rest = Rectangle {
-            x: centre - thumb / 2.0,
-            width: thumb,
-            height: 24.0,
-            ..inside
-        };
-        let at_end = Rectangle {
-            y: inside.height - rest.height,
-            ..rest
-        };
-        let (rail_radius, thumb_radius) = (
-            style.vertical_rail.border.radius,
-            style.vertical_rail.scroller.border.radius,
-        );
-        assert_eq!(
-            (rail_radius.top_right, rail_radius.bottom_right),
-            (3.0, 3.0),
-            "the groove's right-hand corners"
-        );
-        assert_eq!(
-            (thumb_radius.top_right, thumb_radius.bottom_right),
-            (5.0, 5.0),
-            "the thumb's right-hand corners"
-        );
-        for (part, rect, radius) in [
-            ("rail", rail, rail_radius),
-            ("thumb at rest", rest, thumb_radius),
-            ("thumb at the end", at_end, thumb_radius),
-        ] {
-            assert_eq!(
-                outline_leaves(rect, radius, inside, inner),
-                None,
-                "the {part} {rect:?} rounded {radius:?}"
-            );
-        }
-        Ok(())
-    }
-
     /// The routes of the Basic list's scrollbar widths name the homes
     /// [`bar_widths`] reads, on every preset of the 0.8.0 model in both
-    /// schemes, where each states them; and each home moves what the list
-    /// lays out: a patch stating the groove 7 px and the thumb 9 px gives
-    /// those widths and the margin they leave ([`list_bar_margin`]).
+    /// schemes, where each states them, and say iced's own width is drawn
+    /// where one is unstated; and each home moves what the list lays out: a
+    /// patch stating the groove 7 px and the thumb 9 px gives those widths.
     #[test]
     fn the_basic_list_bar_width_routes_name_their_homes() -> Result<(), String> {
         let patch = native_theme::ThemePatch::from_toml(
@@ -33523,44 +31908,35 @@ mod tests {
         let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
         let mut faults = Vec::new();
         for (label, r) in combinations() {
-            for (thumb, home, width) in [
+            for (home, width) in [
                 (
-                    false,
                     "scrollbar.track(NONE; orientation=Vertical).min_size[0]",
                     r.scrollbar.track(vertical).min_size[0],
                 ),
                 (
-                    true,
                     "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]",
                     r.scrollbar.thumb(vertical).min_size[0],
                 ),
             ] {
-                let route = list_bar_width_route(&r, thumb);
+                let route = list_bar_route(&r, home).unwrap_or_default();
                 if width.is_none() || !route.contains(home) || route.starts_with("not drawn") {
                     faults.push(format!("{label}: {width:?}, \"{route}\""));
                 }
             }
             let mut patched = r.clone();
             patched.apply_patch(&patch);
-            let inner = inner_radius(&patched);
-            let margin = if patched.scrollbar.overlay_mode {
-                inner
-            } else {
-                (inner - 9.0 / 2.0).max(0.0)
-            };
-            if bar_widths(&patched) != (7.0, 9.0) || list_bar_margin(&patched) != margin {
+            if bar_widths(&patched) != (7.0, 9.0) {
                 faults.push(format!(
-                    "{label}, patched: widths {:?}, margin {}, want (7, 9) and {margin}",
-                    bar_widths(&patched),
-                    list_bar_margin(&patched)
+                    "{label}, patched: widths {:?}, want (7, 9)",
+                    bar_widths(&patched)
                 ));
             }
         }
         // A width no preset leaves unstated: the route says iced's own is
         // drawn, and names the home.
-        let unstated = bar_width_route(false, "the home", "Scrollbar::width");
+        let unstated = list_bar_width_route(false, "groove", "the home");
         if !unstated.starts_with("not drawn: the home is unstated")
-            || !unstated.contains("iced's own Scrollbar::width, 10 px")
+            || !unstated.contains("iced's own 10 px")
         {
             faults.push(format!("unstated: \"{unstated}\""));
         }
@@ -33571,283 +31947,82 @@ mod tests {
         }
     }
 
-    /// The Basic list's scrollbar keeps inside the frame's rounded inside, at
-    /// its stated widths: iced lays the rail the list's full height, so its
-    /// right-hand corners, and the scroller's at the top at rest and at the
-    /// bottom at the end, lie in the inside's corners, rounded by the inner
-    /// radius of the installed 0.8.0 theme's list frame
-    /// (`list.container(NONE).corners` less its stroke's width,
-    /// [`inner_radius`]), the widths [`bar_widths`]'.
-    /// Under adwaita and ios-13 light, whose bars float over the rows, the
-    /// bar is held the inner radius off the frame's right-hand edge, clear of
-    /// the corners the rows round into; under material-3 and kde-breeze light,
-    /// whose bars lie beside the rows, as far as half the bar's width leaves
-    /// to the inner radius (material-3 5, kde-breeze 0), its parts' right-hand
-    /// corners rounded to touch the inside's arcs from within. The rail and
-    /// the thumb are the layout dump's parts (`basic.list.scrollbar` and
-    /// `.thumb`) where the bar lies beside the rows; a floating one, hidden at
-    /// rest (M9-174), is not in the dump, and is read where it is laid out
-    /// (`LIST_BAR_PARTS`). The radii are those of the style the list's scrollable drew
-    /// with (`LIST_BAR_STYLE`, `list_bar_style`'s), and every point of each
-    /// part's rounded outline lies inside the inside's rounded rectangle.
-    /// iced's own margin is held by where the bar takes the pointer: half a
-    /// pixel inside its whole width (the bar, its margin on both sides) a row
-    /// under the pointer takes no hover fill, half a pixel outside it does
-    /// ([`LIST_FILLS`]).
+    /// The layout dump's `basic.list.scrollbar` and `.thumb` lie where the
+    /// Basic list's bar is drawn: under the light presets whose bar stands
+    /// beside the rows, the pixel at the middle of the handle's rectangle and
+    /// those just inside its ends are the handle's, those just outside them
+    /// and at the groove's foot the groove's, which ends at the frame's
+    /// inside. A bar that floats over the rows, hidden at rest (M9-174), is
+    /// not in the dump.
     #[test]
-    fn the_basic_list_scrollbar_keeps_inside_the_frames_corners() {
-        let size = Size::new(WINDOW_SIZE.0, 2000.0);
-        let mut faults = Vec::new();
-        let mut bars = Vec::new();
-        for preset in ["adwaita", "ios-13", "material-3", "kde-breeze"] {
-            let mut state = State {
-                accessibility: native_theme_iced::AccessibilityPreferences::default(),
-                side_panel_visible: false,
-                ..State::default()
+    fn the_dumps_list_bar_lies_where_it_is_drawn() -> Result<(), String> {
+        let mut bars = BTreeSet::new();
+        for preset in Preset::ALL {
+            let name = preset.as_str();
+            let mut state = loaded(name, false);
+            state.side_panel_visible = false;
+            let r = state.shown();
+            bars.insert(r.scrollbar.overlay_mode);
+            let (image, rects, scale) = basic_frame(&state);
+            let parts = [
+                rects.get("basic.list.scrollbar").copied(),
+                rects.get("basic.list.scrollbar.thumb").copied(),
+            ];
+            if r.scrollbar.overlay_mode {
+                assert_eq!(parts, [None; 2], "{name}: a bar hidden at rest");
+                continue;
+            }
+            let [Some(groove), Some(handle)] = parts else {
+                return Err(format!("{name}: {parts:?}"));
             };
+            let frame = *rects.get("basic.list.frame").ok_or("no frame")?;
+            let line = native_theme_iced::stroke_width_of(&r.list.container(WidgetState::NONE))
+                .unwrap_or_default();
             assert!(
-                state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light)
+                groove.x + groove.width <= frame.x + frame.width - line + 0.01
+                    && groove.height < frame.height,
+                "{name}: the groove {groove:?} in the frame {frame:?}"
             );
-            let next = state.shown().clone();
-            let frame_part = next.list.container(WidgetState::NONE);
-            let w = native_theme_iced::stroke_width_of(&frame_part).unwrap_or_default();
-            let inner = native_theme_iced::radius_of(&frame_part).unwrap_or_default() - w;
+            let at = |y: f32| {
+                let x = (handle.center_x() * scale) as u32;
+                image.get_pixel(x, (y * scale) as u32).0
+            };
+            let (on, off) = (at(handle.center_y()), at(groove.y + groove.height - 3.0));
+            let apart = |a: [u8; 4], b: [u8; 4]| {
+                a.iter()
+                    .zip(b)
+                    .map(|(a, b)| a.abs_diff(b))
+                    .max()
+                    .unwrap_or_default()
+            };
+            let most = apart(on, off);
             assert!(
-                inner > 0.0,
-                "{preset}: the list's frame is rounded inside its line"
+                most > 8,
+                "{name}: the handle on the groove: {on:?}, {off:?}"
             );
-            let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
-            let (Some(groove), Some(thumb)) = (
-                next.scrollbar.track(vertical).min_size[0],
-                next.scrollbar.thumb(vertical).min_size[0],
-            ) else {
-                faults.push(format!("{preset}: the scrollbar's widths are unstated"));
-                continue;
-            };
-            let bar = groove.max(thumb);
-            let floats = next.scrollbar.overlay_mode;
-            bars.push(floats);
-            let margin = if floats {
-                inner
-            } else {
-                (inner - bar / 2.0).max(0.0)
-            };
-
-            LIST_BAR_STYLE.set(None);
-            LIST_BAR_PARTS.set(None);
-            let (_, rects, _) = frame_of(&state, view(&state), size);
-            let drawn = LIST_BAR_STYLE.take();
-            // A floating bar is hidden at rest, so the dump leaves it out; it
-            // lies where it shows under the pointer all the same.
-            let parts = if floats {
-                for id in ["basic.list.scrollbar", "basic.list.scrollbar.thumb"] {
-                    if rects.contains_key(id) {
-                        faults.push(format!("{preset}: the dump records {id}, hidden at rest"));
-                    }
-                }
-                LIST_BAR_PARTS.take()
-            } else {
-                rects
-                    .get("basic.list.scrollbar")
-                    .copied()
-                    .zip(rects.get("basic.list.scrollbar.thumb").copied())
-            };
-            let Some((rail, rest)) = parts else {
-                faults.push(format!("{preset}: the list's scrollbar is not laid out"));
-                continue;
-            };
-            let rect_of = |id: &str| match rects.get(id) {
-                Some(rect) => *rect,
-                None => panic!("{preset}: {id} is not drawn"),
-            };
-            let frame = rect_of("basic.list.frame");
-            let inside = Rectangle {
-                x: frame.x + w,
-                y: frame.y + w,
-                width: frame.width - 2.0 * w,
-                height: frame.height - 2.0 * w,
-            };
-            let right = inside.x + inside.width;
-            // iced lays the bar `bar + 2 margin` wide at the right edge, each
-            // part centred in it (`src/scrollable.rs:1966-1990`, `:2000-2010`).
-            let centre = right - margin - bar / 2.0;
-            for (part, rect, width) in [("rail", rail, groove), ("thumb", rest, thumb)] {
-                if (rect.width - width).abs() > 0.01 || (rect.center_x() - centre).abs() > 0.01 {
-                    faults.push(format!(
-                        "{preset}: the {part} is {rect:?}, want {width} wide centred at {centre}"
-                    ));
-                }
-            }
-            if floats && rail.x + rail.width.max(rest.width) > right - inner + 0.01 {
-                faults.push(format!(
-                    "{preset}: the floating bar reaches into the corners the rows round into"
-                ));
-            }
-
-            // The style the list's scrollable drew with: `list_bar_style`'s.
-            let Some(style) = drawn else {
-                panic!("{preset}: the list's scrollable drew with no list_bar_style");
-            };
-            let rail_radius = style.vertical_rail.border.radius;
-            let thumb_radius = style.vertical_rail.scroller.border.radius;
-            let at_end = Rectangle {
-                y: rail.y + rail.height - rest.height,
-                ..rest
-            };
-            for (part, rect, radius) in [
-                ("rail", rail, rail_radius),
-                ("thumb at rest", rest, thumb_radius),
-                ("thumb at the end", at_end, thumb_radius),
-            ] {
-                if let Some(first) = outline_leaves(rect, radius, inside, inner) {
-                    faults.push(format!(
-                        "{preset}: the {part} {rect:?} rounded {radius:?} leaves the inside \
-                         {inside:?} (inner radius {inner}) at {first:?}"
-                    ));
-                }
-            }
-
-            // Where the bar takes the pointer: a row under it there is not
-            // hovered (the scrollable hands the rows no cursor over its bar,
-            // `src/scrollable.rs:1160-1173`).
-            let row_1 = rect_of("basic.list.row_1");
-            let row_3 = Rectangle {
-                y: row_1.y + 2.0 * row_1.height,
-                ..row_1
-            };
-            let Some(hover) = drawn_state_fill(&next.list.highlight(WidgetState::HOVER)) else {
-                faults.push(format!("{preset}: list.highlight(HOVER).fill is unstated"));
-                continue;
-            };
-            let hover = iced::Background::Color(hover);
-            let edge = right - (bar + 2.0 * margin);
-            for (x, hovered) in [(edge + 0.5, false), (edge - 0.5, true)] {
-                let at = iced::Point::new(x, row_3.center_y());
-                LIST_FILLS.with_borrow_mut(Vec::clear);
-                let _ = frame_after(&state, view(&state), size, |ui| {
-                    ui.point_at(at);
-                    let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: at })]);
-                });
-                let filled = LIST_FILLS.take().iter().any(|(bounds, _, _, colour)| {
-                    *colour == hover && (bounds.y - row_3.y).abs() < 0.01
-                });
-                if filled != hovered {
-                    faults.push(format!(
-                        "{preset}: the pointer at x {x} (the bar's whole width from {edge}) \
-                         hovers row 3: {filled}, want {hovered}"
-                    ));
-                }
+            let foot = handle.y + handle.height;
+            for (y, want) in [(foot - 1.5, on), (foot + 1.5, off)] {
+                assert!(
+                    apart(at(y), want) <= 2,
+                    "{name}: at {y}, the foot at {foot}: {:?}, want {want:?}",
+                    at(y)
+                );
             }
         }
-        assert!(
-            bars.contains(&true) && bars.contains(&false),
-            "a floating bar and one beside the rows: {bars:?}"
-        );
-        assert!(faults.is_empty(), "{faults:#?}");
-    }
-
-    /// The Basic list's fills read the frame's inside from the scrollable's
-    /// bounds (`ListView`), not from the part of the list the page shows:
-    /// under adwaita light, in a window short enough that the page's view
-    /// ends across the selected second row, the list scrolled half a row
-    /// down, that row's fill is the part the page shows, square at the page's
-    /// edge, where the frame is not, and at its top, which is not at the
-    /// frame's either. A fill that took the shown part for the frame's
-    /// inside would round it at the page's edge.
-    #[test]
-    fn a_basic_list_fill_is_square_where_the_page_cuts_the_list() -> Result<(), String> {
-        let mut state = State {
-            accessibility: native_theme_iced::AccessibilityPreferences::default(),
-            side_panel_visible: false,
-            ..State::default()
-        };
-        assert!(state.install_in_mode(
-            ThemeChoice::Preset("adwaita".to_owned()),
-            AppColorMode::Light
-        ));
-        state.basic_list_selected = Some(1);
-        let border = list_frame_border(&state.resolved);
-        assert!(
-            border.radius.top_left > border.width,
-            "the list's frame is rounded inside its line"
-        );
-        let selection = drawn_state_fill(&state.resolved.list.highlight(WidgetState::SELECTED))
-            .map(iced::Background::Color)
-            .ok_or("adwaita: list.highlight(SELECTED).fill is unstated")?;
-        let tall = Size::new(WINDOW_SIZE.0, 2000.0);
-        let (_, rects, _) = frame_of(&state, view(&state), tall);
-        let rect_of = |rects: &ElementRects, id: &str| match rects.get(id) {
-            Some(rect) => *rect,
-            None => panic!("{id} is not drawn"),
-        };
-        let frame = rect_of(&rects, "basic.list.frame");
-        let row_1 = rect_of(&rects, "basic.list.row_1");
-        let content = rect_of(&rects, "chrome.content");
-        let w = border.width;
-        let top = frame.y + w;
-        let rh = row_1.height;
-        let by = (rh / 2.0).round();
-        // The second row on screen, scrolled `by`; the page's view ends
-        // half way down it.
-        let cut = top + rh - by + rh / 2.0;
-        let short = Size::new(tall.width, tall.height - (content.y + content.height - cut));
-        let at = iced::Point::new(frame.center_x(), top + rh / 4.0);
-        LIST_FILLS.with_borrow_mut(Vec::clear);
-        let (_, rects, _) = frame_after(&state, view(&state), short, |ui| {
-            ui.point_at(at);
-            let _ = ui.simulate([
-                Event::Mouse(mouse::Event::CursorMoved { position: at }),
-                Event::Mouse(mouse::Event::WheelScrolled {
-                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -by },
-                }),
-            ]);
-        });
-        let content = rect_of(&rects, "chrome.content");
-        assert!(
-            (content.y + content.height - cut).abs() < 0.01,
-            "the page's view ends at {}, want {cut}",
-            content.y + content.height
-        );
-        let second = Rectangle {
-            y: row_1.y + rh,
-            ..row_1
-        };
-        // The second row's part the page shows, in the rows' coordinates.
-        let want = Rectangle {
-            height: cut - (top + rh - by),
-            ..second
-        };
-        let square = iced::border::Radius::new(0.0);
-        let found: Vec<_> = LIST_FILLS
-            .take()
-            .into_iter()
-            .filter(|(bounds, _, _, colour)| {
-                *colour == selection && (bounds.y - second.y).abs() < 0.01
-            })
-            .collect();
-        assert!(!found.is_empty(), "the second row's fill is not drawn");
-        for (_, rect, radius, _) in &found {
-            assert!(
-                (rect.y - want.y).abs() < 0.01 && (rect.height - want.height).abs() < 0.01,
-                "the second row's fill is {rect:?}, want {want:?}"
-            );
-            assert_eq!(*radius, square, "the second row's fill, cut by the page");
-        }
+        assert_eq!(bars.len(), 2, "a floating bar and one beside the rows");
         Ok(())
     }
 
     /// The Basic table's rows on the installed 0.8.0 theme, at text scales 1
     /// and 1.5, each resolved at its scale: the header row at least
-    /// `list.header(NONE).min_size[1]` where the theme states it, else
-    /// `list.row(NONE).min_size[1]`, grown to hold the line box of
-    /// `list.header_label(NONE)` ([`line_box`]), the padding
-    /// `list.row(NONE).padding` states (none on a side it leaves unstated)
-    /// and its line, `separator.thickness`; the line box and padding, the
-    /// line within them, where neither height is stated; the body rows at
-    /// least `list.row(NONE).min_size[1]`, grown to hold the line box of
-    /// `list.item_label(NONE)` and the padding, the line box and padding
-    /// where unstated. Every expectation is computed from the theme at test
-    /// time, over presets that state a header height and one that does not.
+    /// `list.header(NONE).min_size[1]` where the theme states it, grown to
+    /// hold the line box of `list.header_label(NONE)` ([`line_box`]) and the
+    /// padding and the lines `list.header(NONE)` states, none on a side it
+    /// leaves unstated; the body rows at least `list.row(NONE).min_size[1]`,
+    /// grown to hold the line box of `list.item_label(NONE)`, the padding
+    /// `list.row(NONE).padding` states and the grid's line, where one is
+    /// drawn. Every expectation is computed from the theme at test time,
+    /// over presets that state a header height and one that does not.
     #[test]
     fn the_basic_tables_rows_take_the_stated_heights() {
         recording(|| {
@@ -33863,20 +32038,32 @@ mod tests {
                 rescaled(&mut state, preset, false);
                 let next = state.shown();
                 let l = &next.list;
-                let row_part = l.row(WidgetState::NONE);
-                let [top, _, bottom, _] = native_theme_iced::padding_of(&row_part);
-                let pad_y = top.unwrap_or_default() + bottom.unwrap_or_default();
-                let rule = next.separator.thickness;
-                let header_line = line_box(&next.typography, &l.header_label(WidgetState::NONE));
-                let item_line = line_box(&next.typography, &l.item_label(WidgetState::NONE));
-                let header_least = l.header(WidgetState::NONE).min_size[1];
-                header_stated.insert(header_least.is_some());
-                let want_header = match header_least.or(row_part.min_size[1]) {
-                    Some(h) => h.max(header_line + pad_y + rule),
-                    None => header_line + pad_y,
+                let none = native_theme::ListQuery::new(WidgetState::NONE).variant(list_kind(true));
+                let room = |part: &PartStyle| {
+                    let [top, _, bottom, _] = native_theme_iced::padding_of(part);
+                    top.unwrap_or_default() + bottom.unwrap_or_default()
                 };
-                let want_row =
-                    row_part.min_size[1].map_or(item_line + pad_y, |h| h.max(item_line + pad_y));
+                let at_least = |part: &PartStyle, content: f32| {
+                    part.min_size[1].map_or(content, |h| h.max(content))
+                };
+                let (row_part, header_part) = (l.row(none), l.header(none));
+                // The header's lines over and under its title, and the grid's
+                // under a row.
+                let rule = match &header_part.stroke {
+                    native_theme::Stroke::Uniform { width, .. } => width + width,
+                    native_theme::Stroke::Complex(sides) => sides.top.width + sides.bottom.width,
+                    native_theme::Stroke::None => 0.0,
+                };
+                let grid = match l.grid_shown {
+                    Some(true) => next.separator.thickness,
+                    Some(false) => 0.0,
+                    None => 1.0,
+                };
+                let header_line = line_box(&next.typography, &l.header_label(none));
+                let item_line = line_box(&next.typography, &l.item_label(none));
+                header_stated.insert(header_part.min_size[1].is_some());
+                let want_header = at_least(&header_part, header_line + room(&header_part) + rule);
+                let want_row = at_least(&row_part, item_line + room(&row_part) + grid);
                 let mut ui = interface(&state);
                 // A selector goes through the whole tree, as the dump's `Survey` does.
                 let _ = texts(&mut ui);
@@ -33905,8 +32092,7 @@ mod tests {
     }
 
     /// The Layout page's table's stated header height holds its text at
-    /// every text scale, as the Basic table's header does, on the installed
-    /// 0.8.0 theme, whose text styles hold the text scale already: a header
+    /// every text scale on the installed 0.8.0 theme, whose text styles hold the text scale already: a header
     /// cell, which holds its padding ([`layout_cell_padding`]) and no
     /// rule, is at least `list.header(NONE).min_size[1]` tall where the theme
     /// states it, grown to hold the line box of `list.header_label(NONE)`
@@ -33974,8 +32160,8 @@ mod tests {
     /// rows, on the installed 0.8.0 theme, are at every scale at least
     /// `list.row(NONE).min_size[1]` (macos-tahoe, macos-monterey), grown to
     /// the line box of `list.item_label(NONE)` ([`line_box`]) and the
-    /// row's padding, `list.row(NONE).padding` or iced_aw's 5 px on a side
-    /// it leaves unstated. At 1 the window's menu rows are the installed
+    /// row's padding, `list.row(NONE).padding`, none on a side it leaves
+    /// unstated. At 1 the window's menu rows are the installed
     /// 0.8.0 theme's `menu.item(NONE).max_size[1]` (adwaita, macos-monterey,
     /// material-3); at 1.5 each is at least the line box of its font at its
     /// scaled size, rounded up, plus its padding (`menu.item(NONE).padding`
@@ -34020,7 +32206,7 @@ mod tests {
                 let row_part = next.list.row(WidgetState::NONE);
                 if let Some(min) = row_part.min_size[1] {
                     let [top, _, bottom, _] = native_theme_iced::padding_of(&row_part);
-                    let pad_y = top.unwrap_or(AW_LIST_PADDING) + bottom.unwrap_or(AW_LIST_PADDING);
+                    let pad_y = top.unwrap_or_default() + bottom.unwrap_or_default();
                     let line = line_box(&next.typography, &next.list.item_label(WidgetState::NONE));
                     let want = min.max(line + pad_y);
                     match height_of("basic.list.row_1") {
@@ -37425,8 +35611,7 @@ mod tests {
     /// where the label fits; the expander's header
     /// [`expander_header_height`] tall; three rows of the list, each at least the 0.8.0 home
     /// `list.row(NONE).min_size[1]`, grown to its content (macos-tahoe's
-    /// 24 px, which its label and iced_aw's padding outgrow; windows-11's
-    /// 40 px, which holds them).
+    /// 24 px and windows-11's 40 px, which hold it).
     #[test]
     fn basic_composites_take_the_stated_sizes() -> Result<(), String> {
         for preset in [
@@ -37480,24 +35665,27 @@ mod tests {
             );
 
             // Each row at least `list.row(NONE).min_size[1]`, grown to its
-            // label's line box and padding, `list.row(NONE).padding` or
-            // iced_aw's 5 px on a side it leaves unstated; the rows inside
-            // the frame's line, `list.container(NONE).stroke.width`.
+            // label's line box and padding, `list.row(NONE).padding`, none on
+            // a side it leaves unstated; the rows inside the frame's line and
+            // padding, `list.container(NONE)`'s.
             let list = probe_bounds(&mut ui, probes::BASIC_LIST);
             let next = state.shown();
             let row_part = next.list.row(WidgetState::NONE);
-            let [top, _, bottom, _] = native_theme_iced::padding_of(&row_part);
+            let pad_y = |part: &PartStyle| {
+                let [top, _, bottom, _] = native_theme_iced::padding_of(part);
+                top.unwrap_or_default() + bottom.unwrap_or_default()
+            };
             let label = next.list.item_label(WidgetState::NONE);
             let line = if label.stated.contains(TextStated::LINE_HEIGHT) {
                 label.line_height
             } else {
                 label.size_px * next.typography.line_height_multiplier
             };
-            let content = line + top.unwrap_or(AW_LIST_PADDING) + bottom.unwrap_or(AW_LIST_PADDING);
+            let content = line + pad_y(&row_part);
             let row = row_part.min_size[1].map_or(content, |min| min.max(content));
             let frame = next.list.container(WidgetState::NONE);
             let line_width = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
-            let expected = BASIC_LIST_VISIBLE * row + 2.0 * line_width;
+            let expected = BASIC_LIST_VISIBLE * row + 2.0 * line_width + pad_y(&frame);
             assert!(
                 (list.height - expected).abs() < 0.01,
                 "{preset}: the list is {}px tall, expected {expected}px",
@@ -37866,63 +36054,64 @@ mod tests {
         assert!(unrouted.is_empty(), "homes with no route: {unrouted:#?}");
     }
 
-    /// The Basic table's header and last row and the list's rows round their
-    /// fills by the frame's inner radius (`table_row_style`,
-    /// `list_row_fill`), so their routes for `list.container(NONE).corners`
-    /// and `list.container(NONE).stroke.width` name what rounds them, not
-    /// the frame container that the frames' own routes name; the header's
-    /// `list.container(NONE).corners` names its sections' style
-    /// (`header_section_style`) as well.
+    /// The Basic table's headers and rows and the list's rows are rounded by
+    /// the frame's inner radius where their own part states no corners, so
+    /// on every preset their routes for `list.container(NONE).corners` say it
+    /// rounds them exactly there, and name the part's own corners elsewhere;
+    /// the frames' routes name the frame's corners.
     #[test]
-    fn the_row_fill_corner_routes_name_what_rounds_them() {
-        let state = route_states().swap_remove(0);
-        let route = |id: &str, leaf: &str| match elements::element(id) {
-            Some(element) => iced_route(&state, element, leaf),
-            None => panic!("{id} is not listed"),
-        };
-        let leaves = |_: &str| {
-            [
-                "list.container(NONE).corners",
-                "list.container(NONE).stroke.width",
-            ]
-        };
-        for (id, names) in [
-            ("basic.table.header", "table_row_style"),
-            ("basic.table.row_2", "table_row_style"),
-            ("basic.list.row_1", "list_row_fill"),
-            ("basic.list.row_2", "list_row_fill"),
-            ("basic.list.row_3", "list_row_fill"),
-        ] {
-            for leaf in leaves(id) {
-                let line = route(id, leaf);
-                assert!(
-                    line.contains(names) && !line.contains("frame container"),
-                    "{id} {leaf}: {line:?}, not {names}"
+    fn the_row_fill_corner_routes_name_what_rounds_them() -> Result<(), String> {
+        const HOME: &str = "list.container(NONE).corners";
+        let mut seen = BTreeSet::new();
+        for preset in Preset::ALL {
+            let state = loaded(preset.as_str(), false);
+            let shown = Shown::of(&state);
+            let l = &state.shown().list;
+            for id in [
+                "basic.table.header",
+                "basic.table.row_1",
+                "basic.table.row_2",
+                "basic.list.row_1",
+                "basic.list.row_2",
+                "basic.table.frame",
+                "basic.list.frame",
+            ] {
+                let element = elements::element(id).ok_or(id)?;
+                let line = iced_route(&state, element, HOME);
+                let query = |flags: WidgetState| {
+                    native_theme::ListQuery::new(flags).variant(list_kind(id.contains("table")))
+                };
+                let own = if id.ends_with(".frame") {
+                    assert!(line.contains("the frame's corners"), "{id}: {line:?}");
+                    continue;
+                } else if id == "basic.table.header" {
+                    l.header(query(WidgetState::NONE))
+                } else if basic_row_selected(shown, id) == Some(true) {
+                    l.highlight(query(WidgetState::SELECTED))
+                } else {
+                    l.highlight(query(WidgetState::HOVER))
+                };
+                let own = native_theme_iced::radius_of(&own).is_some();
+                seen.insert(own);
+                assert_eq!(
+                    line.starts_with("not drawn: "),
+                    own,
+                    "{}: {id}: {line:?}",
+                    preset.as_str()
                 );
             }
         }
-        for id in ["basic.table.frame", "basic.list.frame"] {
-            for leaf in leaves(id) {
-                let line = route(id, leaf);
-                assert!(line.contains("frame container"), "{id} {leaf}: {line:?}");
-            }
-        }
-        // The header's sections round by the same inner radius.
-        let line = route("basic.table.header", "list.container(NONE).corners");
-        assert_eq!(
-            route_functions(&line),
-            ["table_row_style", "header_section_style"],
-            "basic.table.header list.container(NONE).corners: {line:?}"
-        );
+        assert_eq!(seen.len(), 2, "parts with corners of their own and without");
+        Ok(())
     }
 
     /// Widget Info lists every element by its 0.8.0 homes: a row per home in
     /// the list's order, each value read from the installed 0.8.0 theme
     /// (`values::home_value`), the Basic list's row label's family by
-    /// what iced draws it in (`listed_family`); a list row's padding
-    /// and its fill's inset are routed apart, each naming what reads its
-    /// home, a table row's inset, which `basic_table` does not draw, is said
-    /// not drawn, and the open tab's line's greatest thickness, which iced
+    /// what iced draws it in (`listed_family`); a list's and a table's
+    /// row's padding and its highlight's inset are routed apart, each naming
+    /// what reads its home, a table's header is said padded by its own part, not by
+    /// the rows', and the open tab's line's greatest thickness, which iced
     /// cannot draw apart from its least, not reachable.
     #[test]
     fn every_element_is_listed_by_its_homes() -> Result<(), String> {
@@ -37957,25 +36146,32 @@ mod tests {
         let route = |home: &str| iced_route(&state, element, home);
         let padding = route("list.row(NONE).padding.left");
         assert!(
-            padding.starts_with("iced: list_row_padding") && !padding.contains("list_row_fill"),
+            padding.contains("widgets::List: a row's content inset")
+                && !padding.contains("highlight"),
             "{padding}"
         );
         let inset = route("list.highlight(NONE).margin.left");
         assert!(
-            inset.starts_with("iced: list_row_fill") && !inset.contains("padding"),
+            inset.contains("widgets::List: the highlight inset") && !inset.contains("padding"),
             "{inset}"
         );
         let element = elements::element("basic.table.row_1").ok_or("basic.table.row_1")?;
         let route = |home: &str| iced_route(&state, element, home);
         let padding = route("list.row(NONE).padding.left");
         assert!(
-            padding.starts_with("iced: basic_table: a cell's padding"),
+            padding.contains("widgets::Table: a row's content inset"),
             "{padding}"
         );
         let inset = route("list.highlight(NONE).margin.left");
         assert!(
-            inset.starts_with("not drawn: basic_table") && !inset.contains("padding"),
+            inset.contains("widgets::Table: the highlight inset") && !inset.contains("padding"),
             "{inset}"
+        );
+        let element = elements::element("basic.table.header").ok_or("basic.table.header")?;
+        let padding = iced_route(&state, element, "list.row(NONE).padding.left");
+        assert!(
+            padding.contains("list.header(NONE).padding.left, not by the rows'"),
+            "{padding}"
         );
         // The open tab's line: iced draws it at one thickness.
         let element =
@@ -37991,8 +36187,9 @@ mod tests {
 
     /// A fill stated as layers that are all gradients, which iced cannot
     /// paint (`native_theme_iced::fill_of`'s `Unmapped`), is routed as not drawn,
-    /// naming its home, where Widget Info's arm decides on that fill; the
-    /// page draws iced's own there.
+    /// naming its home: the Basic list's hovered row's and its table's
+    /// header's, each of which leaves its whole widget undrawn, a line
+    /// naming the home in its place.
     #[test]
     fn an_unmapped_fill_is_routed_as_not_drawn_at_its_home() -> Result<(), String> {
         use native_theme::{GradientStop, ListRule, Paint, PaintLayer, PartPatch, ThemePatch};
@@ -38010,39 +36207,39 @@ mod tests {
             ]),
             blend: Default::default(),
         }]));
-        let patch = ThemePatch::new()
-            .list(
-                ListRule::new()
-                    .states(WidgetState::HOVER)
-                    .highlight(gradient.clone()),
-            )
-            .list(ListRule::new().header(gradient));
-        let mut state = route_states().swap_remove(0);
-        let mut patched = state.resolved.clone();
-        patched.apply_patch(&patch);
-        let line = |home: &str| {
-            format!(
-                "not drawn: the theme states no value iced can take at {home}; iced's own is drawn there"
-            )
-        };
-        for (route, home) in [
+        let hovered = ListRule::new()
+            .states(WidgetState::HOVER)
+            .highlight(gradient.clone());
+        let header = ListRule::new().header(gradient);
+        for (rule, id, home, at) in [
             (
-                list_route(&patched, "list.highlight(HOVER).fill", false, true),
+                hovered,
+                "basic.list.row_1",
                 "list.highlight(HOVER).fill",
+                "list.highlight(HOVER",
             ),
             (
-                table_route(&patched, "list.header(NONE).fill", false, true),
+                header,
+                "basic.table.header",
                 "list.header(NONE).fill",
+                "list.header(NONE",
             ),
         ] {
-            assert_eq!(route, Some(line(home)));
+            let mut state = route_states().swap_remove(0);
+            state.resolved.apply_patch(&ThemePatch::new().list(rule));
+            let element = elements::element(id).ok_or(id)?;
+            let route = iced_route(&state, element, home);
+            assert!(
+                route.starts_with("not drawn: ")
+                    && route.contains(at)
+                    && route.contains("the page shows a line"),
+                "{id} {home}: {route}"
+            );
+            let shown = texts(&mut interface(&state))
+                .into_iter()
+                .any(|(content, _)| content.contains("is not drawn: ") && content.contains(at));
+            assert!(shown, "{id}: no line in the widget's place");
         }
-        state.resolved = patched;
-        let element = elements::element("basic.list.row_1").ok_or("basic.list.row_1")?;
-        assert_eq!(
-            iced_route(&state, element, "list.highlight(HOVER).fill"),
-            line("list.highlight(HOVER).fill")
-        );
         Ok(())
     }
 
@@ -38214,6 +36411,12 @@ mod tests {
              the field as native_theme_iced::focus_rings_with does \
              (native_theme_iced::part_focus's ring, focus_ring_route)",
         ),
+        ("basic.table.header", "list.grid_color", HEADER_WITHOUT_GRID),
+        (
+            "basic.table.header.size",
+            "list.grid_color",
+            HEADER_WITHOUT_GRID,
+        ),
         (
             "basic.icons.edit",
             "button.label(CHECKED).color",
@@ -38374,24 +36577,13 @@ mod tests {
             "button.body(HOVER).fill",
             TOOL_BUTTON_PUSH_FILL,
         ),
-        (
-            "basic.list.scrollbar",
-            "scrollbar.thumb(NONE).fill",
-            FOCUSED_LIST_BAR,
-        ),
-        (
-            "basic.list.scrollbar.thumb",
-            "scrollbar.thumb(NONE).fill",
-            FOCUSED_LIST_BAR,
-        ),
     ];
 
-    /// Why the list's scroll bar draws no thumb of a view that has the
-    /// focus.
-    const FOCUSED_LIST_BAR: &str = "\
-         list_bar_style draws the bar in native_theme_iced::styles::scrollable of a view without \
-         the keyboard focus (SCROLLED_VIEW), as iced's scrollable takes none: the \
-         UNFOCUSED_VIEW rows, never the thumb of the view that has the focus";
+    /// Why a table's header draws no grid.
+    const HEADER_WITHOUT_GRID: &str = "\
+         native_theme_iced::widgets::Table draws the grid between its cells alone; its header's \
+         sections are parted by list.header_separator(NONE).fill and end at \
+         list.header(NONE).stroke (contract-homes.toml)";
 
     /// Why the edit switch's rest fill moves no row it draws as it opens.
     const EDIT_ON_REST_FILL: &str = "\
@@ -38719,13 +36911,12 @@ mod tests {
         );
     }
 
-    /// The list's scroll bar is routed as the bar of a view without the
-    /// focus, as [`list_bar_style`] draws it whatever the window's focus
-    /// ([`SCROLLED_VIEW`]: iced's scrollable takes no keyboard focus): by
-    /// the `UNFOCUSED_VIEW` rows, which the unfocused view's thumb moves in a
-    /// platform theme, and no focused-view row.
+    /// The list's scroll bar is routed by its view's focus, as
+    /// `widgets::List` draws it ([`LIST_BAR`]): the thumb of a view that
+    /// holds the focus by the focused view's rows, the thumb of one that
+    /// lacks it by the unfocused view's.
     #[test]
-    fn the_list_bar_is_routed_as_a_view_without_the_focus() -> Result<(), String> {
+    fn the_list_bar_is_routed_by_its_views_focus() -> Result<(), String> {
         let element = elements::element("basic.list.scrollbar.thumb")
             .ok_or("basic.list.scrollbar.thumb is not listed")?;
         let (_, r) = combinations()
@@ -38737,111 +36928,18 @@ mod tests {
                 .ok_or(format!("{home}: no route"))
         };
         let (focused, unfocused) = (
-            "styles::scrollable.vertical_rail.",
-            "styles::scrollable(UNFOCUSED_VIEW).vertical_rail.",
+            "widgets::scroll (focused view, vertical, ",
+            "widgets::scroll (unfocused view, vertical, ",
         );
         let mut failures = Vec::new();
-        let thumb = route("scrollbar.thumb(UNFOCUSED_VIEW).fill")?;
-        if !thumb.contains(unfocused) || thumb.contains(focused) {
-            failures.push(format!("the unfocused thumb: {thumb}"));
-        }
-        let rest = route("scrollbar.thumb(NONE).fill")?;
-        if rest.contains(focused) {
-            failures.push(format!("the thumb at rest: {rest}"));
-        }
-        if failures.is_empty() {
-            Ok(())
-        } else {
-            Err(failures.join("\n"))
-        }
-    }
-
-    /// RV-iced3 S5: a selected list row and table row are routed by the
-    /// window's focus, as [`list_row`] and [`basic_table`] draw them: while
-    /// the window is inactive, where the `UNFOCUSED_VIEW` pair differs
-    /// ([`selection_pair`]), the `SELECTED` fill and label are not
-    /// drawn, and while it is active they are routed as drawn; RV-G4c20 SF1:
-    /// likewise a hovered list row's fill, outline and label where the
-    /// `HOVER|UNFOCUSED_VIEW` state's differ from `HOVER`'s ([`list_lit`];
-    /// the table's rows have no hover state). Over every bundled
-    /// combination, at least one of which states a differing selected pair
-    /// and one a differing hover part.
-    #[test]
-    fn a_selected_rows_route_follows_the_windows_focus() -> Result<(), String> {
-        let mut failures = Vec::new();
-        let (mut differing, mut differing_hover) = (0usize, 0usize);
-        for (label, r) in combinations() {
-            let (active, inactive) = (selection_pair(&r, true), selection_pair(&r, false));
-            let (hovered, hovered_unfocused) = (
-                list_lit(&r.list, WidgetState::HOVER),
-                list_lit(
-                    &r.list,
-                    WidgetState::HOVER.union(WidgetState::UNFOCUSED_VIEW),
-                ),
-            );
-            for (home, differs, hover) in [
-                (
-                    "list.highlight(SELECTED).fill",
-                    active.0 != inactive.0,
-                    false,
-                ),
-                (
-                    "list.item_label(SELECTED).color",
-                    active.1 != inactive.1,
-                    false,
-                ),
-                (
-                    "list.highlight(HOVER).fill",
-                    hovered.0 != hovered_unfocused.0,
-                    true,
-                ),
-                (
-                    "list.highlight(HOVER).stroke.color",
-                    hovered.1 != hovered_unfocused.1,
-                    true,
-                ),
-                (
-                    "list.item_label(HOVER).color",
-                    hovered.2 != hovered_unfocused.2,
-                    true,
-                ),
-            ] {
-                if !differs {
-                    continue;
-                }
-                if hover {
-                    differing_hover += 1;
-                } else {
-                    differing += 1;
-                }
-                let routes = |window_active: bool| {
-                    let mut routes = vec![("list", list_route(&r, home, false, window_active))];
-                    if !hover {
-                        routes.push(("table", table_route(&r, home, false, window_active)));
-                    }
-                    routes
-                };
-                for (what, route) in routes(false) {
-                    let route = route.unwrap_or_default();
-                    if !route.starts_with("not drawn while the window is inactive: ") {
-                        failures.push(format!("{label} {what} {home}, inactive: {route}"));
-                    }
-                }
-                for (what, route) in routes(true) {
-                    let route = route.unwrap_or_default();
-                    if route.is_empty()
-                        || route.starts_with("not drawn while the window is inactive")
-                    {
-                        failures.push(format!("{label} {what} {home}, active: {route}"));
-                    }
-                }
+        for (home, own) in [
+            ("scrollbar.thumb(NONE).fill", focused),
+            ("scrollbar.thumb(UNFOCUSED_VIEW).fill", unfocused),
+        ] {
+            let thumb = route(home)?;
+            if !thumb.contains(own) {
+                failures.push(format!("{home}: {thumb}"));
             }
-        }
-        if differing == 0 {
-            failures.push("no bundled combination states a differing unfocused pair".to_owned());
-        }
-        if differing_hover == 0 {
-            failures.push("no bundled combination states a differing unfocused hover".to_owned());
         }
         if failures.is_empty() {
             Ok(())
@@ -38919,90 +37017,6 @@ mod tests {
         "toolbar.button_icon(NONE).color",
         "toolbar.button_icon(CHECKED).color",
     ];
-
-    /// The home that the Basic list's colour row `home` draws, which
-    /// [`list_frame`] reads where its `bool` is true, else [`list_row`]: the
-    /// row's own home, but for the unfocused selection's, whose colours a
-    /// row draws from its `SELECTED|UNFOCUSED_VIEW` state; `None` for a home
-    /// neither reads.
-    fn list_home(home: &str) -> Option<(&'static str, bool)> {
-        Some(match home {
-            "list.container(NONE).fill" => ("list.container(NONE).fill", true),
-            "list.container(NONE).stroke.color" => ("list.container(NONE).stroke.color", true),
-            "list.item_label(NONE).color" => ("list.item_label(NONE).color", false),
-            "list.highlight(SELECTED).fill" => ("list.highlight(SELECTED).fill", false),
-            "list.item_label(SELECTED).color" => ("list.item_label(SELECTED).color", false),
-            "list.highlight(HOVER).fill" => ("list.highlight(HOVER).fill", false),
-            "list.item_label(HOVER).color" => ("list.item_label(HOVER).color", false),
-            "list.highlight(HOVER).stroke.color" => ("list.highlight(HOVER).stroke.color", false),
-            "colors.selection.unfocused_background" => {
-                ("list.highlight(SELECTED|UNFOCUSED_VIEW).fill", false)
-            }
-            "colors.selection.unfocused_foreground" => {
-                ("list.item_label(SELECTED|UNFOCUSED_VIEW).color", false)
-            }
-            _ => return None,
-        })
-    }
-
-    /// The home that the Basic table's colour row `home` draws, which
-    /// [`basic_table`] ([`TableColours`]) or [`header_section_style`] reads:
-    /// the row's own home, but for the unfocused selection's, whose colours
-    /// a row draws from its `SELECTED|UNFOCUSED_VIEW` state; `None` for a
-    /// home neither reads (the frame's are [`list_home`]'s).
-    fn table_home(home: &str) -> Option<&'static str> {
-        Some(match home {
-            "list.item_label(NONE).color" => "list.item_label(NONE).color",
-            "list.highlight(SELECTED).fill" => "list.highlight(SELECTED).fill",
-            "list.item_label(SELECTED).color" => "list.item_label(SELECTED).color",
-            "colors.selection.unfocused_background" => {
-                "list.highlight(SELECTED|UNFOCUSED_VIEW).fill"
-            }
-            "colors.selection.unfocused_foreground" => {
-                "list.item_label(SELECTED|UNFOCUSED_VIEW).color"
-            }
-            "list.header_label(NONE).color" => "list.header_label(NONE).color",
-            "list.header(NONE).fill" => "list.header(NONE).fill",
-            "list.header(HOVER).fill" => "list.header(HOVER).fill",
-            "list.header(PRESSED).fill" => "list.header(PRESSED).fill",
-            "list.grid_color" => "list.grid_color",
-            "list.header_separator(NONE).fill" => "list.header_separator(NONE).fill",
-            _ => return None,
-        })
-    }
-
-    /// What the Basic table draws under `r`, as text: its colours in a
-    /// window active and not ([`TableColours`]), and its header sections'
-    /// styles in every status ([`header_section_style`]).
-    fn table_drawn(r: &native_theme::ResolvedTheme) -> String {
-        let theme = match native_theme_iced::to_theme(r) {
-            Ok(theme) => theme,
-            Err(error) => return format!("no iced theme: {error:?}"),
-        };
-        let colours = [true, false].map(|active| format!("{:?}", TableColours::of(r, active)));
-        let sections = [true, false].map(|first| buttons(&theme, &header_section_style(r, first)));
-        format!("{}|{}", colours.join("|"), sections.join("|"))
-    }
-
-    /// What the Basic list draws under `r`, as text: its frame's style
-    /// where `frame` ([`list_frame`]), else a row's ([`list_row`]) selected
-    /// and not, in a window active and not, in every status.
-    fn list_drawn(r: &native_theme::ResolvedTheme, frame: bool) -> String {
-        let theme = match native_theme_iced::to_theme(r) {
-            Ok(theme) => theme,
-            Err(error) => return format!("no iced theme: {error:?}"),
-        };
-        if frame {
-            return format!("{:?}", list_frame(r)(&theme));
-        }
-        [false, true]
-            .map(|selected| {
-                [true, false]
-                    .map(|active| buttons(&theme, &list_row(r, selected, active)))
-                    .join("/")
-            })
-            .join("|")
-    }
 
     /// The widgets of the 0.8.0 model without rules, whose homes name a part
     /// with no states: `status_bar.bar.fill`.
@@ -39157,14 +37171,22 @@ mod tests {
                 .map(|open| buttons(&theme, &menu_title(r, open)))
                 .join("|"),
             "menu_popup_padding" => format!("{:?}", menu_popup_padding(r)),
-            "list_row" => list_drawn(r, false),
-            "list_frame" => list_drawn(r, true),
-            "basic_table" => [true, false]
-                .map(|active| format!("{:?}", TableColours::of(r, active)))
-                .join("|"),
-            "header_section_style" => [true, false]
-                .map(|first| buttons(&theme, &header_section_style(r, first)))
-                .join("|"),
+            // The Basic page's list and table without the focus, a row of
+            // each selected.
+            "widgets::List" | "widgets::Table" => {
+                let state = State {
+                    resolved: r.clone(),
+                    inactive: r.clone(),
+                    ..State::default()
+                };
+                let element = if function == "widgets::List" {
+                    basic_list(&state)
+                } else {
+                    basic_table(&state)
+                };
+                let (image, _, _) = frame_of(&state, element, Size::new(BASIC_WIDE, 200.0));
+                format!("{:?}", image.as_raw())
+            }
             "menu_bar_row" => format!("{:?}", menu_bar_row(r)),
             "widgets::menu::style" => native_theme_iced::widgets::menu::style(r).map_or_else(
                 |e| format!("{e:?}"),
@@ -40261,35 +38283,6 @@ mod tests {
             && !not_drawn
         {
             fault("only the open tab is framed, marked and filled as open");
-        }
-        if id.starts_with("basic.list.")
-            && let Some((home, frame)) = list_home(leaf)
-        {
-            let route_on = |patched: &native_theme::ResolvedTheme| {
-                list_route(patched, leaf, id == "basic.list.frame", state.window_active)
-                    .unwrap_or_default()
-            };
-            for what in home_route_faults(state.shown(), home, route, route_on, |r| {
-                list_drawn(r, frame)
-            }) {
-                fault(&format!("the Basic list: {what}"));
-            }
-        }
-        if id.starts_with("basic.table.")
-            && let Some(home) = table_home(leaf)
-        {
-            let route_on = |patched: &native_theme::ResolvedTheme| {
-                table_route(
-                    patched,
-                    leaf,
-                    id == "basic.table.frame",
-                    state.window_active,
-                )
-                .unwrap_or_default()
-            };
-            for what in home_route_faults(state.shown(), home, route, route_on, table_drawn) {
-                fault(&format!("the Basic table: {what}"));
-            }
         }
         if element.name == "Spinner"
             && leaf.starts_with("spinner.")
@@ -42702,12 +40695,9 @@ mod tests {
     }
 
     /// M9x CI item I2 (M9-170): the Basic list's labels are centred down
-    /// their rows. iced's `button` lays its content out at its padding in
-    /// the limits its fixed height gives (iced_widget 0.14.2
-    /// `src/button.rs:242-254`; iced_core 0.14.0 `src/layout.rs:186-204`),
-    /// so a text stretches to the row and is drawn at its top: under
-    /// windows-11, whose rows are `list.row(NONE).min_size[1]` 40 with no vertical
-    /// padding, the Screenshots run 40209162435 showed each label at its
+    /// their rows. Under windows-11, whose rows are
+    /// `list.row(NONE).min_size[1]` 40 with no vertical padding, the
+    /// Screenshots run 40209162435 showed each label at its
     /// row's top. Under windows-11 in both modes, each row's label is a text
     /// node as tall as its line, the installed 0.8.0 theme's
     /// `list.item_label(NONE)` line box,
@@ -43698,6 +41688,7 @@ mod tests {
     /// their widgets through.
     const PAGES: &[&str] = &[
         "view_basic",
+        "basic_list",
         "basic_table",
         "expander_header",
         "view_buttons",
@@ -45768,18 +43759,12 @@ mod tests {
         assert!(faults.is_empty(), "{faults:#?}");
     }
 
-    /// Issue #4's leftovers, E5: under kde-breeze a hovered, unselected row
-    /// of the Basic list is outlined once, by its fill ([`LIST_FILLS`],
-    /// `LIST_EDGES`): #3daee9cc over the #3daee94d hover fill, 1 px wide, on
-    /// the fill's shape; its button draws no border (`LIST_ROW_BORDERS`). A
-    /// command palette row, whose button draws its own fill, is outlined by
-    /// its button; a selected row under the pointer or pressed is outlined
-    /// 1 px in its own fill's colour, as `list.highlight(SELECTED | HOVER)`
-    /// states it (kde.md D38). Under adwaita, which states no outline, the
-    /// hovered row's fill has none.
+    /// Issue #4's leftovers, E5: under kde-breeze a hovered row of the
+    /// command palette, whose button draws its own fill, is outlined by its
+    /// button: #3daee9cc over the #3daee94d hover fill, 1 px wide. Under
+    /// adwaita, which states no outline, it has none.
     #[test]
-    fn a_hovered_list_row_is_outlined_once() {
-        let size = Size::new(WINDOW_SIZE.0, 2000.0);
+    fn a_hovered_palette_row_is_outlined_as_the_list_states() {
         let mut failures = Vec::new();
         for (preset, mode) in [
             ("kde-breeze", AppColorMode::Light),
@@ -45816,295 +43801,13 @@ mod tests {
             {
                 failures.push(format!("{label}: the outline is {want:?}"));
             }
-            let (_, rects, _) = frame_of(&state, view(&state), size);
-            let Some(row_3) = rects.get("basic.list.row_3").copied() else {
-                panic!("{label}: basic.list.row_3 is not drawn");
-            };
-            let at = iced::Point::new(row_3.x + row_3.width / 4.0, row_3.center_y());
-            LIST_FILLS.with_borrow_mut(Vec::clear);
-            LIST_EDGES.with_borrow_mut(Vec::clear);
-            LIST_ROW_BORDERS.with_borrow_mut(Vec::clear);
-            let _ = frame_after(&state, view(&state), size, |ui| {
-                ui.point_at(at);
-                let _ = ui.simulate([Event::Mouse(mouse::Event::CursorMoved { position: at })]);
-            });
-            let fills: Vec<_> = LIST_FILLS
-                .take()
-                .into_iter()
-                .filter(|(bounds, ..)| (bounds.y - row_3.y).abs() < 0.01)
-                .collect();
-            let edges: Vec<_> = LIST_EDGES
-                .take()
-                .into_iter()
-                .filter(|(bounds, _)| (bounds.y - row_3.y).abs() < 0.01)
-                .collect();
-            if fills.is_empty()
-                || fills
-                    .iter()
-                    .any(|(.., colour)| *colour != iced::Background::Color(hover))
-            {
-                failures.push(format!("{label}: row 3's fills are {fills:?}"));
-            }
-            if edges.len() != fills.len() {
-                failures.push(format!(
-                    "{label}: {} fills, {} edges",
-                    fills.len(),
-                    edges.len()
-                ));
-            }
-            for ((_, _, radius, _), (_, border)) in fills.iter().zip(&edges) {
-                let want = want.unwrap_or_default();
-                let drawn = border.width == want.width
-                    && (want.width == 0.0 || border.color == want.color)
-                    && border.radius == *radius;
-                if !drawn {
-                    failures.push(format!(
-                        "{label}: row 3's fill is outlined {border:?}, want {want:?} \
-                         rounded {radius:?}"
-                    ));
-                }
-            }
-            let buttons = LIST_ROW_BORDERS.take();
-            if !buttons
-                .iter()
-                .any(|(status, _)| *status == button::Status::Hovered)
-            {
-                failures.push(format!("{label}: no row button is hovered"));
-            }
-            if let Some((status, border)) = buttons.iter().find(|(_, b)| b.width != 0.0) {
-                failures.push(format!(
-                    "{label}: a row button, {status:?}, draws {border:?}"
-                ));
-            }
             let theme = &state.current_theme;
-            let palette = list_row(&r, false, true)(theme, button::Status::Hovered).border;
+            let palette = list_row(&r, true)(theme, button::Status::Hovered).border;
             if palette != want.unwrap_or_default() {
                 failures.push(format!("{label}: a hovered palette row draws {palette:?}"));
             }
-            let (_, selected_edge, _) =
-                list_lit(&r.list, WidgetState::SELECTED.union(WidgetState::HOVER));
-            if preset == "kde-breeze" && selected_edge.map(|b| b.width) != Some(1.0) {
-                failures.push(format!(
-                    "{label}: a hovered selected row's outline is {selected_edge:?}"
-                ));
-            }
-            for status in [button::Status::Hovered, button::Status::Pressed] {
-                let selected = list_row(&r, true, true)(theme, status).border;
-                let drawn = match selected_edge {
-                    Some(want) => selected == want,
-                    None => selected.width == 0.0,
-                };
-                if !drawn {
-                    failures.push(format!(
-                        "{label}: a selected row, {status:?}, draws {selected:?}, want \
-                         {selected_edge:?}"
-                    ));
-                }
-            }
         }
         assert!(failures.is_empty(), "{failures:#?}");
-    }
-
-    /// L1's review of E5: a hovered row of the Basic list that the view cuts,
-    /// the first scrolled half a row (a whole pixel) up, shows no outline
-    /// along the cut. Under kde-breeze light, whose `list.highlight(HOVER)`
-    /// states a margin and corners (issue #4's L4), the whole row inset by
-    /// the margin is filled and outlined, rounded by the corners, its top
-    /// edge, the line's width with it, above the view's, so that the
-    /// scrollable's clip cuts the outline with the fill, as Breeze clips a
-    /// row to the view. Under adwaita light patched with a hovered outline of
-    /// the test's own, `list.highlight(HOVER).stroke`, where no margin or
-    /// corners are stated, the part the view shows is filled and outlined,
-    /// its cut top side pushed out by the line's width ([`past_the_cut`]):
-    /// the quad's top edge lies a line width above the view's, its other
-    /// sides on the shown part's.
-    #[test]
-    fn a_hovered_list_row_cut_by_the_view_has_no_outline_along_the_cut() {
-        let size = Size::new(WINDOW_SIZE.0, 2000.0);
-        let mut failures = Vec::new();
-        for (preset, patched) in [("kde-breeze", false), ("adwaita", true)] {
-            failures.extend(cut_row_faults(preset, patched, size));
-        }
-        assert!(failures.is_empty(), "{failures:#?}");
-    }
-
-    /// The faults of the first Basic list row, hovered and cut by the view
-    /// half a row (a whole pixel) up, under `preset` light, its
-    /// `list.highlight(HOVER).stroke` patched with a 1 px line where
-    /// `patched` (`a_hovered_list_row_cut_by_the_view_has_no_outline_along_the_cut`).
-    fn cut_row_faults(preset: &str, patched: bool, size: Size) -> Vec<String> {
-        let mut state = State {
-            accessibility: native_theme_iced::AccessibilityPreferences::default(),
-            side_panel_visible: false,
-            ..State::default()
-        };
-        assert!(state.install_in_mode(ThemeChoice::Preset(preset.to_owned()), AppColorMode::Light));
-        if patched {
-            match with_home(
-                &state.resolved,
-                "list.highlight(HOVER).stroke.color",
-                "#13579b",
-            ) {
-                Some(r) => state.resolved = r,
-                None => return vec![format!("{preset}: no patch reaches the hovered outline")],
-            }
-        }
-        let r = state.shown().clone();
-        let lit = r.list.highlight(WidgetState::HOVER);
-        let (Some(fill), Some(line)) = (
-            drawn_state_fill(&lit),
-            native_theme_iced::stroke_width_of(&lit).filter(|line| *line > 0.0),
-        ) else {
-            return vec![format!("{preset}: no hovered fill and outline: {lit:?}")];
-        };
-        let corners = native_theme_iced::radius_of(&lit);
-        let mut failures = Vec::new();
-        if corners.is_some() != (preset == "kde-breeze") {
-            failures.push(format!(
-                "{preset}: list.highlight(HOVER).corners: {corners:?}"
-            ));
-        }
-        let (_, rects, _) = frame_of(&state, view(&state), size);
-        let (Some(frame), Some(row_1)) = (
-            rects.get("basic.list.frame").copied(),
-            rects.get("basic.list.row_1").copied(),
-        ) else {
-            return vec![format!("{preset}: the Basic list is not drawn")];
-        };
-        let w = list_frame_border(&r).width;
-        let inside = iced::Rectangle {
-            x: frame.x + w,
-            y: frame.y + w,
-            width: frame.width - 2.0 * w,
-            height: frame.height - 2.0 * w,
-        };
-        let by = (row_1.height / 2.0).round();
-        let view_by = iced::Rectangle {
-            y: inside.y + by,
-            ..inside
-        };
-        let Some(shown) = row_1.intersection(&view_by) else {
-            return vec![format!("{preset}: the first row leaves the view at {by}")];
-        };
-        if shown.y <= row_1.y + 0.5 {
-            return vec![format!(
-                "{preset}: the view does not cut the first row's top: {shown:?} of {row_1:?}"
-            )];
-        }
-        let at = iced::Point::new(inside.x + inside.width / 4.0, shown.center_y() - by);
-        LIST_FILLS.with_borrow_mut(Vec::clear);
-        LIST_EDGES.with_borrow_mut(Vec::clear);
-        let _ = frame_after(&state, view(&state), size, |ui| {
-            ui.point_at(at);
-            let _ = ui.simulate([
-                Event::Mouse(mouse::Event::CursorMoved { position: at }),
-                Event::Mouse(mouse::Event::WheelScrolled {
-                    delta: mouse::ScrollDelta::Pixels { x: 0.0, y: -by },
-                }),
-            ]);
-        });
-        let ours = |bounds: &iced::Rectangle| (bounds.y - row_1.y).abs() < 0.01;
-        let fills: Vec<_> = LIST_FILLS
-            .take()
-            .into_iter()
-            .filter(|(bounds, ..)| ours(bounds))
-            .collect();
-        let edges: Vec<_> = LIST_EDGES
-            .take()
-            .into_iter()
-            .filter(|(bounds, _)| ours(bounds))
-            .collect();
-        let hover = iced::Background::Color(fill);
-        let near = |a: f32, b: f32| (a - b).abs() < 0.01;
-        if fills.is_empty() || edges.len() != fills.len() {
-            failures.push(format!(
-                "{preset}: the first row's fills {fills:?}, edges {edges:?}"
-            ));
-        }
-        // kde-breeze's whole box, inset by the margin it states on every
-        // side; adwaita's shown part, its top a line width above the view's.
-        let m = &lit.margin;
-        let margins = [
-            PartStated::MARGIN_TOP,
-            PartStated::MARGIN_RIGHT,
-            PartStated::MARGIN_BOTTOM,
-            PartStated::MARGIN_LEFT,
-        ];
-        let want = match corners {
-            Some(_) if margins.iter().all(|bit| lit.stated.contains(*bit)) => iced::Rectangle {
-                x: row_1.x + m.left,
-                y: row_1.y + m.top,
-                width: row_1.width - m.left - m.right,
-                height: row_1.height - m.top - m.bottom,
-            },
-            Some(_) => {
-                failures.push(format!("{preset}: the hovered highlight's margin: {m:?}"));
-                return failures;
-            }
-            None => iced::Rectangle {
-                y: shown.y - line,
-                height: shown.height + line,
-                ..shown
-            },
-        };
-        if want.y + line > shown.y + 0.01 {
-            failures.push(format!(
-                "{preset}: the quad {want:?} keeps its top line in the view from {shown:?}"
-            ));
-        }
-        for ((_, rect, radius, colour), (_, border)) in fills.iter().zip(&edges) {
-            if *colour != hover || border.width != line {
-                failures.push(format!(
-                    "{preset}: the first row is filled {colour:?}, outlined {border:?}"
-                ));
-            }
-            if corners.is_some_and(|c| *radius != iced::border::Radius::from(c)) {
-                failures.push(format!(
-                    "{preset}: the first row is rounded {radius:?}, want {corners:?}"
-                ));
-            }
-            let drawn = near(rect.y, want.y)
-                && near(rect.height, want.height)
-                && near(rect.x, want.x)
-                && near(rect.width, want.width);
-            if !drawn {
-                failures.push(format!(
-                    "{preset}: the first row's quad is {rect:?}, want {want:?}"
-                ));
-            }
-        }
-        failures
-    }
-
-    /// L2's review of E5: a side the view cuts by less than the line's width
-    /// moves out by that cut alone ([`past_the_cut`]), so the clip hides the
-    /// part of the line the view leaves out and the rest shows, as Breeze's
-    /// row clipped to the view shows it; a side cut by more moves out a line
-    /// width, and a side flush with the view stays.
-    #[test]
-    fn a_cut_side_moves_out_by_the_cut_up_to_the_line() {
-        let row = iced::Rectangle {
-            x: 0.0,
-            y: 0.0,
-            width: 100.0,
-            height: 20.0,
-        };
-        let shown = iced::Rectangle {
-            x: 0.0,
-            y: 0.4,
-            width: 100.0,
-            height: 14.6,
-        };
-        let rect = past_the_cut(shown, row, 1.0);
-        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
-        assert!(
-            near(rect.y, 0.0)
-                && near(rect.y + rect.height, 16.0)
-                && near(rect.x, 0.0)
-                && near(rect.width, 100.0),
-            "{rect:?}: the top cut 0.4 moves out 0.4, the bottom cut 5 moves out 1, \
-             the flush sides stay"
-        );
     }
 
     /// Issue #4's leftovers, E3: the window's menu bar, its margins too, is
@@ -47437,9 +45140,8 @@ mod tests {
             wider.layout.border_width += 3.0;
             let theme = &state.current_theme;
             for status in [button::Status::Hovered, button::Status::Pressed] {
-                let list = |r: &native_theme::ResolvedTheme| {
-                    list_row(r, false, true)(theme, status).border
-                };
+                let list =
+                    |r: &native_theme::ResolvedTheme| list_row(r, true)(theme, status).border;
                 let menu = |r: &native_theme::ResolvedTheme| menu_row(r)(theme, status).border;
                 if list(r) != list(&wider) || menu(r) != menu(&wider) {
                     return Err(format!("{preset} {status:?}: a row's border moved"));
@@ -50107,12 +47809,6 @@ mod tests {
                 .strip_prefix("tagged(")
                 .and_then(|rest| rest.split_once(','))
                 .map_or(label, |(_, wrapped)| wrapped.trim_start());
-            // A label in a container that places it (the Basic list's,
-            // centred down its row) is the label it holds.
-            let label = label
-                .strip_prefix("container(")
-                .unwrap_or(label)
-                .trim_start();
             let composite = label.starts_with("row![") && label.contains("text(");
             // A chrome icon button's content is its icon (`chrome_icon`), and
             // the page tabs' menu button's is its caret icon, or where the
@@ -50121,9 +47817,6 @@ mod tests {
             // [`themed_button`]'s label is its caller's `text`, which the
             // loop above sizes.
             let handed = label.starts_with("label(),");
-            // A Basic table header section's content is its cell
-            // (`basic_table`'s `cell`), whose text the loop above sizes.
-            let header_cell = label.starts_with("cell(");
             // An expander header's content where the connector maps none
             // (`expander_header`'s `content`) is the row of its arrow and its
             // title, the text the loop above sizes.
@@ -50134,7 +47827,6 @@ mod tests {
                 && !composite
                 && !icon
                 && !handed
-                && !header_cell
             {
                 by_iced.push(format!("button at :{}", line_at(&source, site)));
             }
