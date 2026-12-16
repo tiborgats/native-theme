@@ -143,11 +143,9 @@ fn a_mark_without_its_values_is_not_written() {
 /// `mark` names its home where the style states no size, and `marks`
 /// for nothing else; a stated style draws.
 #[test]
-fn mark_reports_a_missing_size_at_its_home() {
+fn mark_reports_a_missing_size_at_its_home() -> TestResult {
     let r = kde();
-    let Some(arrow) = r.marks.arrow.as_ref() else {
-        return;
-    };
+    let arrow = r.marks.arrow.as_ref().ok_or("kde-breeze states an arrow")?;
     let no_size = IconStyle::default();
     let home = "expander.arrow(NONE)";
     assert_eq!(
@@ -156,6 +154,7 @@ fn mark_reports_a_missing_size_at_its_home() {
     );
     let style = r.expander.arrow(WidgetState::NONE);
     assert!(mark::<(), iced::Renderer>(arrow, &style, home, Turn::Down).is_ok());
+    Ok(())
 }
 
 /// The shortest distance from `p` to the segment `a`-`b`.

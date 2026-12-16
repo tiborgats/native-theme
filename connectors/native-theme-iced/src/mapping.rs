@@ -1333,8 +1333,9 @@ fn switch_look_of(
 /// way. While it slides the track holds the unchecked fill, over it the
 /// checked one from the off end to the thumb's far edge, and the line of the
 /// state it goes to; nothing else fades. The change is at once where the
-/// transition is unstated or the theme is resolved for less motion. From
-/// right to left off is the right end.
+/// transition is unstated, the thumb states its `fades` (its transition is
+/// then not read) or the theme is resolved for less motion. From right to
+/// left off is the right end.
 ///
 /// The switch has no label.
 ///
@@ -1389,12 +1390,13 @@ where
 }
 
 /// How a switch's thumb slides: by `switch.thumb`'s `transition` in the
-/// state it goes to, off at the leading end of the context's direction.
+/// state it goes to ([`crate::fade::Motion::of_part`]), off at the leading
+/// end of the context's direction.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
     let motion = |state: WidgetState| {
         let thumb = r.switch.thumb(state);
-        crate::fade::Motion::of(r, thumb.transition, "switch.thumb.transition")
+        crate::fade::Motion::of_part(r, &thumb, "switch.thumb.transition")
     };
     let each = |state: WidgetState| [motion(state), motion(state | WidgetState::CHECKED)];
     crate::SwitchSlide {

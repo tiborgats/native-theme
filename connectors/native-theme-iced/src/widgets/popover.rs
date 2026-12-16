@@ -23,7 +23,8 @@ mod tests;
 /// shadow K11) in `popover.text`'s colour, which fades in over
 /// `popover.panel`'s `transition` from its first frame on and, closed by
 /// [`Self::open`], out over `popover.exit_transition`; at once where the
-/// theme states no transition or the user asks for less motion.
+/// theme states no transition or the user asks for less motion, and in at
+/// once where the panel states its `fades`, its transition then not read.
 ///
 /// While it fades out it takes no input; once gone it lays out as nothing
 /// and forgets its content's state. Where it stands is the application's: in

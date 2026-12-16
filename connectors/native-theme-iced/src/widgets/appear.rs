@@ -6,7 +6,7 @@
 use iced_core::time::Instant;
 use iced_core::window;
 use iced_core::{Event, Shell};
-use native_theme::{DialogEntranceStyle, Orientation, ResolvedTheme, Transition, WidgetState};
+use native_theme::{DialogEntranceStyle, Orientation, ResolvedTheme, WidgetState};
 
 use super::checkbox::Control;
 use crate::Unmapped;
@@ -20,56 +20,43 @@ pub(crate) struct Comings {
 }
 
 impl Comings {
-    /// The motions of an entrance and an exit, each with its home
-    /// ([`Motion::of`]).
-    pub(crate) fn of(
-        r: &ResolvedTheme,
-        (enter, enter_home): (Option<Transition>, &'static str),
-        (exit, exit_home): (Option<Transition>, &'static str),
-    ) -> Self {
+    /// The popover's: its panel's transition ([`Motion::of_part`]) and
+    /// `popover.exit_transition`.
+    pub(crate) fn popover(r: &ResolvedTheme) -> Self {
+        let p = &r.popover;
         Self {
-            enter: Motion::of(r, enter, enter_home),
-            exit: Motion::of(r, exit, exit_home),
+            enter: Motion::of_part(r, &p.panel, "popover.panel.transition"),
+            exit: Motion::of(r, p.exit_transition, "popover.exit_transition"),
         }
     }
 
-    /// The popover's: its panel's transition and `popover.exit_transition`.
-    pub(crate) fn popover(r: &ResolvedTheme) -> Self {
-        Self::of(
-            r,
-            (r.popover.panel.transition, "popover.panel.transition"),
-            (r.popover.exit_transition, "popover.exit_transition"),
-        )
-    }
-
-    /// The tooltip's: its panel's transition and `tooltip.exit_transition`.
+    /// The tooltip's: its panel's transition ([`Motion::of_part`]) and
+    /// `tooltip.exit_transition`.
     pub(crate) fn tooltip(r: &ResolvedTheme) -> Self {
-        Self::of(
-            r,
-            (r.tooltip.panel.transition, "tooltip.panel.transition"),
-            (r.tooltip.exit_transition, "tooltip.exit_transition"),
-        )
+        let t = &r.tooltip;
+        Self {
+            enter: Motion::of_part(r, &t.panel, "tooltip.panel.transition"),
+            exit: Motion::of(r, t.exit_transition, "tooltip.exit_transition"),
+        }
     }
 
     /// The drop-down list's: `combo_box.list(NONE)`'s transition, or
     /// `menu.panel(NONE)`'s where the theme states no list, as its panel is
-    /// then the menu's, and `combo_box.list_exit_transition`.
+    /// then the menu's ([`Motion::of_part`]), and
+    /// `combo_box.list_exit_transition`.
     pub(crate) fn list(r: &ResolvedTheme) -> Self {
         let list = r.combo_box.list(WidgetState::NONE);
         let enter = if list.stated.is_empty() {
             let panel = r.menu.panel(WidgetState::NONE);
-            (panel.transition, "menu.panel(NONE).transition")
+            Motion::of_part(r, &panel, "menu.panel(NONE).transition")
         } else {
-            (list.transition, "combo_box.list(NONE).transition")
+            Motion::of_part(r, &list, "combo_box.list(NONE).transition")
         };
-        Self::of(
-            r,
+        let exit = r.combo_box.list_exit_transition;
+        Self {
             enter,
-            (
-                r.combo_box.list_exit_transition,
-                "combo_box.list_exit_transition",
-            ),
-        )
+            exit: Motion::of(r, exit, "combo_box.list_exit_transition"),
+        }
     }
 
     /// The dialog's: `dialog.entrance_transition` and
@@ -79,11 +66,10 @@ impl Comings {
         let d = &r.dialog;
         match d.entrance {
             None | Some(DialogEntranceStyle::None) => Self::default(),
-            Some(_) => Self::of(
-                r,
-                (d.entrance_transition, "dialog.entrance_transition"),
-                (d.exit_transition, "dialog.exit_transition"),
-            ),
+            Some(_) => Self {
+                enter: Motion::of(r, d.entrance_transition, "dialog.entrance_transition"),
+                exit: Motion::of(r, d.exit_transition, "dialog.exit_transition"),
+            },
         }
     }
 
@@ -238,9 +224,15 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 mod tests {
     use std::time::Duration;
 
-    use native_theme::{MotionPreference, Preset, Theme, ThemeContext, Timing};
+    use iced_core::{Size, mouse};
+    use native_theme::{
+        CheckboxRule, ComboBoxRule, MenuRule, MotionPreference, PartPatch, PopoverPatch, Preset,
+        RadioRule, SwitchRule, Theme, ThemeContext, ThemePatch, Timing, TooltipPatch, Transition,
+        WidgetPatchMap,
+    };
 
     use super::*;
+    use crate::widgets::text_field::tests::{El, TestResult, Timed, Window};
 
     fn kde(motion: MotionPreference) -> ResolvedTheme {
         Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_motion(motion))
@@ -293,6 +285,136 @@ mod tests {
             assert!(!appear.is_shown(false, &comings));
             assert_eq!(appear.opacity(false, &comings), 0.0);
         }
+    }
+
+    /// An entrance or an exit whose timing draws no curve costs the panel
+    /// that motion alone: the other one runs, and the panel's box, the
+    /// drop-down's field and its list look as under the theme's own timing.
+    #[test]
+    fn an_undrawable_timing_costs_a_panel_its_motion_alone() -> TestResult {
+        let mut r = kde(MotionPreference::Full);
+        let whole = (Comings::popover(&r), Comings::list(&r));
+        let look = super::super::drop_down::drop_down_look(&r)?;
+        for exit in [
+            &mut r.popover.exit_transition,
+            &mut r.combo_box.list_exit_transition,
+        ] {
+            let exit = exit.as_mut().ok_or("kde-breeze states an exit")?;
+            exit.timing = Timing::Steps(0);
+        }
+        for (comings, whole) in [
+            (Comings::popover(&r), whole.0),
+            (Comings::list(&r), whole.1),
+        ] {
+            assert!(whole.enter.is_some() && whole.exit.is_some());
+            assert_eq!((comings.enter, comings.exit), (whole.enter, None));
+        }
+        let mut broken = super::super::drop_down::drop_down_look(&r)?;
+        assert_ne!(broken.list.comings, look.list.comings);
+        broken.list.comings = look.list.comings;
+        assert_eq!(broken, look);
+
+        let drawn = |r: &ResolvedTheme| -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+            let content = iced_widget::container("text").padding(10.0);
+            let popover: El<'_> = super::super::Popover::new(r, content)?.into();
+            let mut window = Window::new(popover, Size::new(120.0, 80.0))?;
+            let start = Instant::now();
+            let none = mouse::Cursor::Unavailable;
+            let _ = window.frame(start, none);
+            let _ = window.frame(start + Duration::from_secs(1), none);
+            Ok(window.shot(1.0))
+        };
+        assert!(drawn(&r)? == drawn(&kde(MotionPreference::Full))?);
+        Ok(())
+    }
+
+    /// Breeze's theme with `patch` over it.
+    fn patched(patch: ThemePatch) -> ResolvedTheme {
+        Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light())
+    }
+
+    /// A part that states no fades, and a transition of 200 ms.
+    fn without_fades() -> PartPatch {
+        let transition = Transition {
+            duration_ms: 200,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        };
+        PartPatch::new().transition(Some(transition)).fades(None)
+    }
+
+    /// The shared specification's §2.5: a part that states no fades changes
+    /// at once, its transition not read. The line of a combo box's field
+    /// under the pointer is whole in the first frame.
+    #[test]
+    fn a_combo_boxes_field_without_fades_changes_in_one_frame() -> TestResult {
+        let r = patched(ThemePatch::new().combo_box(ComboBoxRule::new().field(without_fades())));
+        let field = r.combo_box.field(WidgetState::NONE);
+        assert_eq!(field.stated_fades(), Some(&[][..]));
+        assert!(field.transition.is_some_and(|t| t.duration_ms == 200));
+        let options = ["One".to_owned(), "Two".to_owned()];
+        let ours = super::super::DropDown::new(&r, &options[..], None::<&String>, |_| ())?;
+        let mut t = Timed::new(ours.into(), Size::new(200.0, 60.0))?;
+        let bounds = t.window.node.bounds();
+        let line = (bounds.x as u32, bounds.center_y() as u32);
+        let over = mouse::Cursor::Available(bounds.center());
+        let rest = t.at(0, mouse::Cursor::Unavailable).px(line);
+        let first = t.at(100, over).px(line);
+        assert!(!t.redraw);
+        assert_ne!(first, rest);
+        assert_eq!(t.at(400, over).px(line), first);
+        Ok(())
+    }
+
+    /// So does a panel, by which it comes in, and a switch's thumb; the way
+    /// out, a transition of the widget's and no part's, runs on.
+    #[test]
+    fn a_panel_or_a_thumb_without_fades_reads_no_transition() {
+        let r = patched(
+            ThemePatch::new()
+                .widget_rules(
+                    WidgetPatchMap::new()
+                        .popover(PopoverPatch::new().panel(without_fades()))
+                        .tooltip(TooltipPatch::new().panel(without_fades())),
+                )
+                .combo_box(ComboBoxRule::new().list(without_fades()))
+                .menu(MenuRule::new().panel(without_fades()))
+                .switch(SwitchRule::new().thumb(without_fades())),
+        );
+        let full = kde(MotionPreference::Full);
+        for (name, comings, own) in [
+            ("popover", Comings::popover(&r), Comings::popover(&full)),
+            ("tooltip", Comings::tooltip(&r), Comings::tooltip(&full)),
+            ("list", Comings::list(&r), Comings::list(&full)),
+        ] {
+            assert!(own.enter.is_some() && own.exit.is_some(), "{name}");
+            assert_eq!((comings.enter, comings.exit), (None, own.exit), "{name}");
+        }
+        let motions = |r| crate::mapping::switch_slide(r).motions;
+        assert!(motions(&full).iter().flatten().all(Option::is_some));
+        assert!(motions(&r).iter().flatten().all(Option::is_none));
+    }
+
+    /// A check box's and a radio button's check still runs by its
+    /// indicator's transition where the indicator states no fades, as the
+    /// same section keeps it.
+    #[test]
+    fn a_check_runs_by_the_transition_without_fades() -> TestResult {
+        let r = patched(
+            ThemePatch::new()
+                .checkbox(CheckboxRule::new().indicator(without_fades()))
+                .radio(RadioRule::new().indicator(without_fades())),
+        );
+        for control in [Control::Checkbox, Control::Radio] {
+            let look = super::super::checkbox::toggle_look(&r, control)?;
+            for state in [WidgetState::NONE, WidgetState::CHECKED] {
+                let check = look.at(state).and_then(|look| look.check);
+                assert!(check.is_some(), "{control:?} {state:?}");
+            }
+        }
+        Ok(())
     }
 
     /// Each transition the crate draws by is named where no curve draws it,
