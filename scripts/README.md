@@ -199,6 +199,19 @@ python3 -I scripts/generate_qt_color_vectors.py --qt-tint
 python3 -I scripts/generate_qt_color_vectors.py --qt-lighter
 ```
 
+## generate_breeze_indicator_vectors.py
+
+Writes `native-theme/tests/vectors/breeze_indicator.tsv`, pixels Breeze's
+check box and radio button indicator covers partly, from two recorded
+measurements of the installed Breeze drawn offscreen. The recorded files are
+not in the repository: the argument is the folder that holds them, and the
+script refuses a file whose SHA-256 is not the one it names. It types in no
+colour and gives the same output on every run. Requires: Python 3.
+
+```sh
+python3 -I scripts/generate_breeze_indicator_vectors.py <kde-measure folder>
+```
+
 ## generate_assets_release.sh
 
 Full pre-release asset pipeline. Triggers the CI screenshots workflow for

@@ -464,12 +464,13 @@ pub struct IndicatorPass {
 #[non_exhaustive]
 pub enum IndicatorFill {
     /// The indicator's fill: the sum of [`PartStated::FILL`]'s looks at
-    /// these states, each by its weight, mixed as [`FlagFade`] says.
+    /// these states, each by its weight, mixed as [`FlagFade`] says. It ends
+    /// where the indicator stroke's [`StrokeAlign`](crate::StrokeAlign) says.
     Looks(Vec<(WidgetState, f32)>),
     /// The line's colour laid as a fill: the sum of the colours of
     /// [`PartStated::STROKE`]'s looks at `states`, each by its weight, by
     /// [`Color::mix_weighted_srgb`], its alpha times `alpha`, in the
-    /// indicator's shape up to the line's centre line and no further out.
+    /// indicator's shape. It ends where [`Looks`](Self::Looks) ends.
     LineColor {
         /// The states whose line colours are summed, with their weights.
         states: Vec<(WidgetState, f32)>,
@@ -487,10 +488,14 @@ pub enum IndicatorFill {
 /// For each pass the connector lays the fill and then the line, each over
 /// what is drawn so far by source-over in gamma-encoded sRGB, the alpha of
 /// each colour times the pass's [`opacity`](IndicatorPass::opacity). The two
-/// are laid one after the other, not as one group at that opacity. A line
-/// laid again shows on the pixels it covers partly, the corners of a box and
-/// the ring of a radio button: no pass may be left out as a repetition. The
-/// check mark or the dot is drawn over the last pass.
+/// are laid one after the other, not as one group at that opacity. Every fill
+/// of a pass ends where the [`StrokeAlign`](crate::StrokeAlign) of the
+/// indicator's stroke says: under the whole line at `Inside`, at the line's
+/// centre line at `Center`, at its inner edge at `Outside`; the line lies at
+/// one place at all three. A line laid again shows on the pixels it covers
+/// partly, the corners of a box and the ring of a radio button: no pass may
+/// be left out as a repetition. The check mark or the dot is drawn over the
+/// last pass.
 ///
 /// `check` is `Some((flag, c))` exactly while the indicator's check
 /// transition runs between the state without `flag` (`CHECKED` or
@@ -505,7 +510,8 @@ pub enum IndicatorFill {
 /// [`RadioWidget::hover_line_over`](crate::RadioWidget::hover_line_over)).
 ///
 /// The weights of every list sum to 1; states that become equal are one
-/// entry, their weights added. `off(X)` is the state `X` without `CHECKED`
+/// entry, their weights added, and a state whose weight is 0 is left out where
+/// another remains. `off(X)` is the state `X` without `CHECKED`
 /// and `INDETERMINATE`; a state is *hovered* that holds `HOVER` and not
 /// `DISABLED`.
 ///
@@ -631,7 +637,7 @@ pub fn indicator_passes(
 }
 
 /// `states` with the equal ones one entry, their weights added, each where
-/// it stood first.
+/// it stood first, and those of weight 0 left out where another remains.
 fn merged(states: impl IntoIterator<Item = (WidgetState, f32)>) -> Vec<(WidgetState, f32)> {
     let mut merged: Vec<(WidgetState, f32)> = Vec::new();
     for (state, weight) in states {
@@ -639,6 +645,9 @@ fn merged(states: impl IntoIterator<Item = (WidgetState, f32)>) -> Vec<(WidgetSt
             Some((_, sum)) => *sum += weight,
             None => merged.push((state, weight)),
         }
+    }
+    if merged.iter().any(|&(_, weight)| weight != 0.0) {
+        merged.retain(|&(_, weight)| weight != 0.0);
     }
     merged
 }
@@ -1972,6 +1981,13 @@ mod tests {
             let got = passes(Some((C, 0.3)), &[]);
             let line = [(N, 0.7), (CH, 0.3)];
             let want = [looks(&one(H), &line, 1.0), layer(&one(C), &line, 0.3)];
+            assert!(same_passes(&got, &want), "{over:?}: {got:?}");
+            // at both ends a state of weight 0 is left out
+            let got = passes(Some((C, 0.0)), &[]);
+            let want = [looks(&one(H), &one(N), 1.0)];
+            assert!(same_passes(&got, &want), "{over:?}: {got:?}");
+            let got = passes(Some((C, 1.0)), &[]);
+            let want = [looks(&one(H), &one(CH), 1.0), layer(&one(C), &one(CH), 1.0)];
             assert!(same_passes(&got, &want), "{over:?}: {got:?}");
         }
     }

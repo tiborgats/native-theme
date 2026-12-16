@@ -7981,6 +7981,48 @@ fn fill_sum(part: PartAt<'_>, states: &[(WidgetState, f32)]) -> Result<Color, &'
     Ok(Color::mix_weighted_srgb(&looks))
 }
 
+/// Core C10b (kde-more.md K211; breezehelper.cpp `renderCheckBoxBackground`,
+/// `renderRadioButtonBackground` at breeze v6.8.4, the brush and the pen on one path): the line of
+/// a check box's and a radio button's indicator is centred on the edge of its fill in every state,
+/// light, dark and under a scheme whose every role is stated.
+#[test]
+fn an_indicator_s_fill_ends_at_its_line_s_centre_line() -> TestResult {
+    let [light, dark] = both_schemes();
+    for theme in [light, dark, light_with(unlike_breeze_system())] {
+        let check: PartAt<'_> = &|state| theme.checkbox.indicator(state);
+        let radio: PartAt<'_> = &|state| theme.radio.indicator(state);
+        for part in [check, radio] {
+            for on in [
+                WidgetState::NONE,
+                WidgetState::CHECKED,
+                WidgetState::INDETERMINATE,
+            ] {
+                for with in [
+                    WidgetState::NONE,
+                    WidgetState::HOVER,
+                    WidgetState::PRESSED,
+                    WidgetState::HOVER | WidgetState::PRESSED,
+                    WidgetState::FOCUSED,
+                    WidgetState::DISABLED,
+                    WidgetState::DISABLED | WidgetState::HOVER,
+                ] {
+                    let align = uniform_align(&part(on | with).stroke);
+                    assert_eq!(align, Some(StrokeAlign::Center), "{:?}", on | with);
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Where the line of a uniform `stroke` lies; `None` of any other.
+fn uniform_align(stroke: &Stroke) -> Option<StrokeAlign> {
+    match stroke {
+        Stroke::Uniform { align, .. } => Some(*align),
+        _ => None,
+    }
+}
+
 /// A pixel of `window` after `passes`, its share covered by the indicator's shape `shape`, the
 /// share covered by the line `line`: each pass's fill and then its line over what is there.
 fn passes_pixel(
@@ -8130,8 +8172,8 @@ fn indicator_state(cell: &str) -> Result<WidgetState, String> {
 
 /// Core C10.2 and C10.3 (design run 11b; kde-more.md K211): `tests/vectors/breeze_indicator.tsv`,
 /// pixels Breeze's indicator covers partly, at rest, under the pointer, disabled and while the
-/// check fades: the passes are within 2 steps of each. A settled indicator that is not disabled is
-/// over 2 steps off by the first pass alone.
+/// check fades, both ways and under the pointer too: the passes are within 2 steps of each. An
+/// indicator that is not disabled is over 2 steps off by the first pass alone.
 #[test]
 fn an_indicator_s_partly_covered_pixels_are_breeze_s() -> TestResult {
     let [light, dark] = both_schemes();
@@ -8165,10 +8207,12 @@ fn an_indicator_s_partly_covered_pixels_are_breeze_s() -> TestResult {
             c => Some((indicator_state(row.get("check")?)?, vectors::number(c)?)),
         };
         let (window, measured) = (cell("window")?, cell("result")?);
-        let shares = [
-            vectors::number(row.get("s")?)?,
-            vectors::number(row.get("k")?)?,
-        ];
+        // `s` is the fill's share up to the line's centre line
+        let shape = match uniform_align(&part(state).stroke) {
+            Some(StrokeAlign::Center) => vectors::number(row.get("s")?)?,
+            other => return Err(format!("no share of a fill with its line {other:?}").into()),
+        };
+        let shares = [shape, vectors::number(row.get("k")?)?];
         let rest = part(WidgetState::NONE);
         let fades = rest.stated_fades().ok_or("no fades")?;
         let passes = indicator_passes(fades, state, fading, &[], alpha, over);
@@ -8181,9 +8225,7 @@ fn an_indicator_s_partly_covered_pixels_are_breeze_s() -> TestResult {
         let first = passes.get(..1).ok_or("no pass")?;
         let once = passes_pixel(part, first, window, shares)?;
         assert!(
-            fading.is_some()
-                || state.contains(WidgetState::DISABLED)
-                || steps_apart(once, measured) > 2,
+            state.contains(WidgetState::DISABLED) || steps_apart(once, measured) > 2,
             "{:?}: {row:?}",
             once.to_srgb8()
         );
