@@ -806,9 +806,15 @@ impl FlagFades<PartStated> {
             let mark = check_mark(last, state);
             (mark, mark)
         });
-        let fade = transition.map(check_fade);
+        // kept at its end where the state states no way, so that the next one sets off from there
+        let at_once = Transition {
+            duration_ms: 0,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        };
+        let fade = check_fade(transition.unwrap_or(at_once));
         let key = (id.with("native_theme_check"), None);
-        let check = Self::of(ctx, key, r, fade.as_slice(), state);
+        let check = Self::of(ctx, key, r, &[fade], state);
         Some((mark, check.progress(0)?))
     }
 

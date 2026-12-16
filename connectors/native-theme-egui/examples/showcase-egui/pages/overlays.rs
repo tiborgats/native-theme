@@ -161,6 +161,7 @@ pub(crate) fn show(
                 .title("A dialog")
                 .open(*modal_open)
                 .on_close(|| closed.set(true))
+                .default_button(dialog::Choice::Accept)
                 .frame(chrome.frame)
                 .show(
                     ui.ctx(),

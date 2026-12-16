@@ -1998,6 +1998,8 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                             })
                         {
                             query.clear();
+                            // egui takes the focus from any widget on Escape
+                            ui.memory_mut(|m| m.request_focus(query_id));
                         }
                         // Up, Down and Enter, consumed before the field reads them: a single-line
                         // `TextEdit` moves its cursor on Up and Down and gives up the focus on Enter.

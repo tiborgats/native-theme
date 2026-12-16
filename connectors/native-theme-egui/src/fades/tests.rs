@@ -448,6 +448,33 @@ fn a_check_names_the_state_it_leaves() {
     assert_eq!(check(&ctx, &still, 300.0, checked), None);
 }
 
+/// A transition stated where the indicator is on alone: the check comes by it, also the first
+/// time, and goes at once.
+#[test]
+fn a_transition_of_the_checked_state_alone_draws_the_way_there() {
+    let full = kde(MotionPreference::Full);
+    let checked = WidgetState::CHECKED;
+    let check = |ctx: &Context, ms, state| {
+        let stated = transition(100, 0, Timing::Linear);
+        let there = (state == checked).then_some(stated);
+        let id = Id::unique("checked alone");
+        at(ctx, ms, |ctx| {
+            FlagFades::check(ctx, id, &full, there, state)
+        })
+        .0
+    };
+    let ctx = context();
+    for start in [0.0, 1000.0] {
+        assert_eq!(check(&ctx, start, NONE), None);
+        assert_eq!(check(&ctx, start + 10.0, checked), Some((checked, 0.0)));
+        let (_, shown) = check(&ctx, start + 60.0, checked).expect("on its way");
+        assert!((shown - 0.5).abs() < 0.01, "{shown}");
+        assert_eq!(check(&ctx, start + 70.0, NONE), None, "at once");
+        assert_eq!(check(&ctx, start + 80.0, checked), Some((checked, 0.0)));
+        assert_eq!(check(&ctx, start + 300.0, checked), None);
+    }
+}
+
 /// A restarting fade starts again from its end, and of the parts of one widget only the one
 /// that went off last is drawn going off by it; its other fades go on.
 #[test]

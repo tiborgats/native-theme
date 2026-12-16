@@ -32,6 +32,7 @@ mod button;
 mod combo_list;
 mod dialog;
 mod dialog_keys;
+mod dialog_width;
 mod drawn;
 mod edges;
 mod focus_line;

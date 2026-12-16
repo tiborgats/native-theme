@@ -677,8 +677,8 @@ impl Wide {
     }
 }
 
-/// K189: the panel is as wide as its content while it is open too: it follows the body, the
-/// title and the window in the frame they change in.
+/// K189: the panel is as wide as its content while it is open too: it follows the title and
+/// the window in the frame they change in, the body in the one after.
 #[test]
 fn the_width_is_measured_again() -> TestResult {
     let wide = Wide::new();
@@ -690,6 +690,7 @@ fn the_width_is_measured_again() -> TestResult {
     assert_eq!(wide.frame(window)?.0, 300.0 + around);
     for body in [500.0, 200.0] {
         wide.body.set(egui::vec2(body, 60.0));
+        wide.frame(window)?;
         assert_eq!(wide.frame(window)?.0, body + around, "its body {body}");
         assert_eq!(wide.frame(window)?.0, body + around, "and stays");
     }
@@ -805,6 +806,144 @@ fn a_press_beside_an_open_list_closes_the_list_alone() -> TestResult {
     click(1800.0, outside);
     assert!(closed.get(), "now it is");
     Ok(())
+}
+
+/// An Enter that opens a dialog again on its way out accepts nothing in it either; the next one
+/// does.
+#[test]
+fn an_enter_that_opens_a_leaving_dialog_again_accepts_nothing() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let form = Form::default();
+    form.default.set(Some(Choice::Accept));
+    form.open.set(true);
+    let show = |ui: &mut egui::Ui| {
+        // the program opens it by the key itself, as the window under it takes none, and gives
+        // the focus to a widget that lets Enter pass on
+        if !form.open.get() && ui.input(|i| i.key_pressed(ENTER)) {
+            form.open.set(true);
+            if let Some(check) = form.id(At::CheckBox) {
+                ui.memory_mut(|m| m.request_focus(check));
+            }
+        }
+        form.show(ui.ctx());
+    };
+    for ms in [0.0, 10.0, 500.0] {
+        let _ = run(&ctx, ms, vec![], show);
+    }
+    form.open.set(false);
+    let _ = run(&ctx, 600.0, vec![], show);
+    let _ = run(&ctx, 650.0, strike(ENTER, true), show);
+    assert!(form.open.get(), "opened again");
+    for ms in [660.0, 670.0, 1200.0] {
+        let _ = run(&ctx, ms, vec![], show);
+    }
+    assert_eq!(*form.choices.borrow(), []);
+    assert_eq!(ctx.memory(|m| m.focused()), form.id(At::CheckBox));
+    let _ = run(&ctx, 1300.0, strike(ENTER, true), show);
+    let _ = run(&ctx, 1310.0, vec![], show);
+    assert_eq!(*form.choices.borrow(), [Choice::Accept]);
+    Ok(())
+}
+
+/// While a drop-down is open in a dialog with a default button, Enter chooses its row and
+/// Escape closes the list alone; after it the dialog has both keys again.
+#[test]
+fn an_open_list_takes_enter_and_escape_from_the_dialog() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (closed, picked) = (Cell::new(0), Cell::new(0));
+    let choices = RefCell::new(Vec::new());
+    let field = Cell::new(egui::Rect::NOTHING);
+    let row = Cell::new(None);
+    let show = |ui: &mut egui::Ui| {
+        let dialog = Dialog::new(egui::Id::unique("list"))
+            .default_button(Choice::Accept)
+            .on_close(|| closed.set(closed.get() + 1));
+        let _ = dialog.show(
+            ui.ctx(),
+            |ui| {
+                let shown = ComboBox::from_id_salt("fruit")
+                    .selected_text("Apple")
+                    .show_ui(ui, |ui| {
+                        let pear = ui.selectable_label(false, "Pear");
+                        row.set(Some(pear.id));
+                        if pear.clicked() {
+                            picked.set(picked.get() + 1);
+                            // egui closes the list itself on a click of the pointer alone
+                            ui.close();
+                        }
+                    });
+                field.set(shown.response.rect);
+            },
+            |ui| choices.borrow_mut().extend(buttons(ui, "Yes", "No")),
+        );
+    };
+    let ms = Cell::new(0.0);
+    let step = |events: Vec<egui::Event>| {
+        ms.set(ms.get() + 100.0);
+        let _ = run(&ctx, ms.get(), events, show);
+    };
+    let settle = || (0..5).for_each(|_| step(vec![]));
+    let open = || {
+        let at = field.get().center();
+        step(enter(at));
+        step(press(at, true));
+        step(press(at, false));
+        settle();
+        assert!(egui::Popup::is_any_open(&ctx), "the list is open");
+    };
+    settle();
+
+    open();
+    let pear = row.get().ok_or("no row")?;
+    ctx.memory_mut(|m| m.request_focus(pear));
+    step(vec![]);
+    step(strike(ENTER, true));
+    settle();
+    assert_eq!(picked.get(), 1, "the row is chosen");
+    assert_eq!(*choices.borrow(), [], "and the dialog not accepted");
+    assert!(!egui::Popup::is_any_open(&ctx));
+
+    open();
+    step(strike(egui::Key::Escape, true));
+    settle();
+    assert!(!egui::Popup::is_any_open(&ctx), "Escape closes the list");
+    assert_eq!(closed.get(), 0, "and not the dialog");
+    step(strike(egui::Key::Escape, true));
+    assert_eq!(closed.get(), 1, "the next one does");
+    Ok(())
+}
+
+/// Of two dialogs, one over the other, Escape closes the upper one, and the next Escape the
+/// other.
+#[test]
+fn escape_closes_the_upper_of_two_dialogs() {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let open = [Cell::new(true), Cell::new(false)];
+    let show = |ui: &mut egui::Ui| {
+        for (n, open) in open.iter().enumerate() {
+            let dialog = Dialog::new(egui::Id::unique(("upper", n))).open(open.get());
+            let body = |ui: &mut egui::Ui| {
+                let _ = ui.add(Button::new("Go"));
+            };
+            let _ = dialog
+                .on_close(|| open.set(false))
+                .show(ui.ctx(), body, |_| {});
+        }
+    };
+    let ms = Cell::new(0.0);
+    let step = |events: Vec<egui::Event>| {
+        ms.set(ms.get() + 100.0);
+        let _ = run(&ctx, ms.get(), events, show);
+    };
+    let settle = || (0..5).for_each(|_| step(vec![]));
+    settle();
+    open[1].set(true);
+    settle();
+    for expected in [[true, false], [false, false]] {
+        step(strike(egui::Key::Escape, true));
+        settle();
+        assert_eq!([open[0].get(), open[1].get()], expected);
+    }
 }
 
 /// The theme changes from light to dark while the dialog is open: it stays, in the dark panel's

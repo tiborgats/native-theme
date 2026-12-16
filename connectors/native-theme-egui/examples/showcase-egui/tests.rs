@@ -2190,6 +2190,15 @@ fn the_command_palette_runs_what_it_lists() -> Result<(), String> {
         Some(""),
         "the first Escape clears"
     );
+    harness.event(egui::Event::Text("y".to_owned()));
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().palette.as_ref().map(|p| p.query.as_str()),
+        Some("y"),
+        "and the field still takes the keys"
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
     assert!(

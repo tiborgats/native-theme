@@ -33,10 +33,12 @@ mod stack;
 /// scrolls, `dialog.area_line` is drawn under the header and above the footer.
 ///
 /// **Size.** `dialog.panel`'s least and greatest size, and at most the window less
-/// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is
-/// measured afresh each time it opens, and while it is open when the window, the title, the
-/// body's content or the [`buttons`] change their width, as wide as its widest area needs; else
-/// it is egui's `Area`, which starts at `spacing.default_area_size`.
+/// `dialog.window_margin` on each side. With `dialog.width_from_content` `Some(true)` it is as
+/// wide as its widest area needs, measured each time it opens and, while it is open, again: in
+/// the frame the window or the title changes in, in the one after the body's content or the
+/// [`buttons`] have changed their width, and not while a button of the pointer is down. The body
+/// and the footer are then laid out twice in that frame (`egui::Context::request_discard`).
+/// Else it is egui's `Area`, which starts at `spacing.default_area_size`.
 ///
 /// **Coming and going.** Call it every pass with [`Self::open`], as `egui::Window::open`: it
 /// comes in by `dialog.entrance` over `dialog.entrance_transition` and leaves the same way back
@@ -60,7 +62,8 @@ mod stack;
 /// **Enter.** In a dialog Enter clicks the push button ([`Button`] but for
 /// [`ButtonKind::Tool`]) that has the focus. An Enter that no widget takes, from a check box or a
 /// field of one line say, presses the default button ([`Self::default_button`]), if the dialog
-/// has one. An Enter held since before the dialog opened does neither.
+/// has one. An Enter that opened the dialog, also again on its way out, or is held since before
+/// it did, does neither.
 ///
 /// With no atlas installed it is egui's `Modal` with the title in egui's heading style.
 #[must_use = "You should call `.show(..)`"]
@@ -101,7 +104,7 @@ struct Measured {
     /// The widths of the body's content and of the button row in the pass after it was measured;
     /// `None` in the pass that measures.
     content: Option<(f32, f32)>,
-    /// The content has changed its width: measured again.
+    /// The content has changed its width: to be measured again.
     again: bool,
 }
 
@@ -432,8 +435,9 @@ impl<'a> Dialog<'a> {
         if !self.open && !kept.leaving {
             stack::give_up_focus(ctx, layer);
         }
+        let opened = self.open && (fresh || kept.leaving);
         // opened again on its way out, it has given the focus up
-        kept.unfocused |= self.open && kept.leaving;
+        kept.unfocused |= opened;
         kept.leaving = !self.open;
         if let Some(button) = kept.press.take().filter(|_| self.open) {
             ctx.input_mut(|i| i.events.push(click_on(button)));
@@ -443,18 +447,23 @@ impl<'a> Dialog<'a> {
         let from_content = r.is_some_and(|r| r.dialog.width_from_content == Some(true));
         let title = self.title.as_ref().map(egui::Id::unique);
         let last = kept.measured;
-        let sizing =
-            from_content && (fresh || last.again || last.room != most.x || last.title != title);
+        let changed = last.again || last.room != most.x || last.title != title;
+        let held = ctx.input(|i| i.pointer.any_down() || i.pointer.any_released());
+        // again only in a frame's first pass, which has its events and which the second, drawn
+        // one follows; not while the pointer holds what reads it against its own place
+        let again = from_content && !fresh && changed && !held && ctx.current_pass_index() == 0;
+        let sizing = from_content && (fresh || again);
         if sizing {
             kept.measured = Measured {
                 room: most.x,
                 title,
                 ..Measured::default()
             };
-            if !fresh {
-                // egui shows nothing of an area in the pass it measures it in
-                ctx.request_discard("a dialog's width is measured again");
-            }
+        }
+        if again {
+            ctx.request_discard("a dialog's width is measured again");
+        } else if from_content && changed && !ctx.input(|i| i.pointer.any_down()) {
+            ctx.request_repaint();
         }
         let mut first = most;
         if !from_content {
@@ -462,7 +471,7 @@ impl<'a> Dialog<'a> {
         }
         let within = Within {
             key,
-            keys: self.open && !fresh,
+            keys: self.open && !opened,
             leaving: !self.open,
             default: self.default,
         };
@@ -470,7 +479,7 @@ impl<'a> Dialog<'a> {
             .info(egui::UiStackInfo::new(egui::UiKind::Modal).with_tag_value(WITHIN, within))
             .fade_in(false)
             .default_size(first)
-            .sizing_pass(sizing);
+            .sizing_pass(sizing && fresh);
         if let Some(title) = &self.title {
             area = area.accessible_name(title.clone());
         }
@@ -510,7 +519,15 @@ impl<'a> Dialog<'a> {
                 close_button: &mut close_button,
             };
             let frame = frame.unwrap_or_else(|| ui.native_frame(Surface::Dialog));
-            let shown = panel.show(ui, frame, body, footer);
+            let mut place = egui::UiBuilder::new();
+            if again {
+                // not `Area::sizing_pass`, whose `Ui` takes no focus and no key
+                let room = egui::Rect::from_min_size(ui.max_rect().min, first);
+                place = place.sizing_pass().max_rect(room);
+            }
+            let shown = ui
+                .scope_builder(place, |ui| panel.show(ui, frame, body, footer))
+                .inner;
             if !open {
                 // over everything in the panel: a dialog that leaves is a picture of itself
                 let cover = key.with("leaving");
@@ -713,8 +730,8 @@ impl Panel<'_> {
 
     /// Once the three areas are laid out: in the pass that measures the dialog, leaves room beside
     /// the body's `content`, as wide as given, for the bar it scrolls by where it `scrolls`; in a
-    /// later one, has the dialog measured again where the content or the button row has changed
-    /// its width since.
+    /// later one, has the dialog measured again in the next frame where the content or the
+    /// button row has changed its width since.
     fn measure(&mut self, ui: &mut egui::Ui, content: f32, scrolls: bool) {
         if ui.is_sizing_pass() {
             if scrolls {
@@ -734,8 +751,7 @@ impl Panel<'_> {
         measured.content = Some((content, row));
         if changed && self.from_content {
             measured.again = true;
-            ui.ctx()
-                .request_discard("a dialog's content changed its width");
+            ui.ctx().request_repaint();
         }
     }
 
@@ -832,13 +848,15 @@ fn title_line(
         label
     });
     if ui.is_sizing_pass() {
-        // the line's end is where the widest area ends, which this pass finds out
+        // the line's end is where the widest area ends, which this pass finds out; the widgets in
+        // the order below, which gives them their ids
         return ui
             .horizontal(|ui| {
+                let close = close.map(|(hot, name)| close_button(ui, hot, name));
                 if let Some(title) = title {
-                    ui.add(title);
+                    ui.with_layout(from_left, |ui| ui.add(title));
                 }
-                close.map(|(hot, name)| close_button(ui, hot, name))
+                close
             })
             .inner;
     }
