@@ -583,22 +583,34 @@ fn a_disabled_row_does_not_click(cx: &mut TestAppContext) {
     assert!(!closed.get(), "a click on a disabled row closed the menu");
 }
 
-/// 3387: a menu higher than the window is cut to the window and scrolls.
+/// 3387: a menu higher than the window is cut to the window and scrolls, the
+/// bars taking room (kde) or lying over the rows (adwaita).
 #[gpui::test]
 fn a_menu_higher_than_the_window_scrolls(cx: &mut TestAppContext) {
-    let r = kde();
-    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
-    open(cx, &stage, |b| {
-        (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
-    });
-    let height = cx.update(|window, _| window.viewport_size().height);
-    let Some(b) = panel(cx, 0) else {
-        panic!("the panel was not laid out");
-    };
-    assert!(
-        b.size.height <= height,
-        "the panel {b:?} is higher than the window {height:?}"
-    );
+    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    for (name, r) in [("kde", kde()), ("adwaita", adwaita)] {
+        let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+        open(cx, &stage, |b| {
+            (0..200).fold(b, |b, n| b.item(MenuItem::new(format!("Row {n}"))))
+        });
+        let height = cx.update(|window, _| window.viewport_size().height);
+        let Some(b) = panel(cx, 0) else {
+            panic!("the panel was not laid out");
+        };
+        assert!(
+            b.size.height <= height,
+            "{name}: the panel {b:?} is higher than the window {height:?}"
+        );
+        let first = row(cx, 0, 0);
+        cx.simulate_event(gpui::ScrollEvent {
+            position: centre(first),
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-100.))),
+            ..Default::default()
+        });
+        redraw(cx);
+        let by = first.top() - row(cx, 0, 0).top();
+        assert!(by > px(50.), "{name}: the wheel scrolled {by:?}");
+    }
 }
 
 /// The open title stays `menu_bar.item(OPEN)` under the pointer.
@@ -1194,6 +1206,192 @@ fn a_submenu_opens_after_the_hover_delay(cx: &mut TestAppContext) {
             !is_open(cx, &menu),
             "the pointer left the row and the submenu opened"
         );
+    }
+}
+
+/// K225: one row is highlighted, whatever submenu is open: its row is at rest
+/// while the pointer is on another, or on none, and highlighted again once
+/// the pointer is in the submenu.
+#[gpui::test]
+fn one_row_is_highlighted(cx: &mut TestAppContext) {
+    let r = kde();
+    let hover = fill(&r.menu.item(WidgetState::HOVER), "menu.item(HOVER)");
+    let (cx, stage) = stage(cx, &r, Rc::new(Cell::new(40.)));
+    open(cx, &stage, |b| {
+        b.submenu("More", |b| b.item(MenuItem::new("Inner")))
+            .item(MenuItem::new("After"))
+            .separator()
+    });
+    let (more, after, line) = (row(cx, 0, 0), row(cx, 0, 1), row(cx, 0, 2));
+    let lit = |cx: &mut VisualTestContext| [more, after].map(|b| filled(cx, b, hover));
+    move_and_wait(cx, centre(more), 400);
+    assert_eq!(lit(cx), [true, false], "its submenu is open");
+    let inner = centre(row(cx, 1, 0));
+    move_and_wait(cx, centre(after), 100);
+    assert!(panel(cx, 1).is_some(), "the submenu waits");
+    assert_eq!(lit(cx), [false, true], "the pointer is on the other row");
+    move_and_wait(cx, inner, 100);
+    assert_eq!(lit(cx), [true, false], "the pointer is in the submenu");
+    move_and_wait(cx, centre(line), 100);
+    assert!(panel(cx, 1).is_some(), "the submenu waits again");
+    assert_eq!(lit(cx), [false, false], "the pointer is on no row");
+    move_and_wait(cx, centre(line), 300);
+    assert!(panel(cx, 1).is_none(), "the submenu closed");
+    assert_eq!(lit(cx), [false, false]);
+}
+
+/// Where [`over_a_control`] puts its control, `None` for no theme.
+type Themed = Option<(Preset, ThemeContext)>;
+
+/// A control 120 by 24 at 300 from the window's left and `top` from its top,
+/// in a window 800 by 500, with a menu of `count` rows opened with the row
+/// `at` over it, `most` high at most.
+fn over_a_control(
+    cx: &mut TestAppContext,
+    theme: Themed,
+    top: f32,
+    (count, at): (usize, usize),
+    most: Option<f32>,
+) -> (VisualTestContext, Rc<Cell<Option<usize>>>) {
+    use crate::widgets::menu::popup_at;
+    let slot: Slot = Rc::default();
+    let held = slot.clone();
+    let control = Bounds::new(point(px(300.), px(top)), gpui::size(px(120.), px(24.)));
+    let cx = window_with(
+        cx,
+        theme,
+        Box::new(move |_, cx| {
+            let menu = held.borrow().clone();
+            let corner = if gpui_base::LayoutDirection::global(cx).is_rtl() {
+                control.top_right()
+            } else {
+                control.origin
+            };
+            div()
+                .size_full()
+                .children(menu.map(|menu| popup_at(menu, corner, cx)))
+                .into_any_element()
+        }),
+    );
+    cx.simulate_resize(gpui::size(px(800.), px(500.)));
+    let chosen = Rc::new(Cell::new(None));
+    let told = chosen.clone();
+    let menu = cx.update(|window, cx| {
+        Menu::build(window, cx, |b| {
+            let b = (0..count).fold(b.opened_at(at), |b, ix| {
+                let told = told.clone();
+                b.item(MenuItem::new(format!("Row {ix}")).on_click(move |_, _| told.set(Some(ix))))
+            });
+            match most {
+                Some(most) => b.at_most(px(most)),
+                None => b,
+            }
+        })
+    });
+    *slot.borrow_mut() = Some(menu);
+    renew(cx);
+    (cx.clone(), chosen)
+}
+
+/// K187: a menu opened with a row over its control has that row highlighted
+/// and exactly there, from its first frame on, its start edge at the
+/// control's, and vanishes there; where the window has no room for that it
+/// stands at the window's edge. A height given holds, the row in view, and a
+/// key moves the highlight from it, scrolling no more than it needs, the menu
+/// staying.
+#[gpui::test]
+fn a_menu_opens_with_its_row_over_the_control(cx: &mut TestAppContext) {
+    let light = ThemeContext::light;
+    let rtl = || light().with_direction(Direction::Rtl);
+    let themes: [(&str, Themed, bool); 5] = [
+        ("kde", Some((Preset::KdeBreeze, light())), false),
+        ("kde, rtl", Some((Preset::KdeBreeze, rtl())), true),
+        ("adwaita", Some((Preset::Adwaita, light())), false),
+        ("no theme", None, false),
+        ("no theme, rtl", None, true),
+    ];
+    for (name, theme, rtl) in themes {
+        let mut app = cx.new_app();
+        if rtl {
+            app.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        }
+        let mut opened = |top, rows, most| over_a_control(&mut app, theme.clone(), top, rows, most);
+        let whole = |b: Bounds<Pixels>| {
+            assert!(
+                b.top() >= px(3.9) && b.bottom() <= px(496.1),
+                "{name}: {b:?} reaches out of the window"
+            );
+        };
+
+        let (mut cx, chosen) = opened(200., (6, 3), None);
+        let cx = &mut cx;
+        let (Some(menu), over) = (panel(cx, 0), row(cx, 0, 3)) else {
+            panic!("{name}: the menu is not open");
+        };
+        let close = |a: Pixels, b: f32| (f32::from(a) - b).abs() <= 0.51;
+        assert!(close(over.top(), 200.), "{name}: {over:?}");
+        let start = if rtl { menu.right() } else { menu.left() };
+        assert!(
+            close(start, if rtl { 420. } else { 300. }),
+            "{name}: {menu:?}"
+        );
+        activate_key(cx, "down");
+        redraw(cx);
+        assert_eq!(panel(cx, 0), Some(menu), "{name}: a key moved the menu");
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(PANEL_FADE_MS));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        redraw(cx);
+        activate_key(cx, "enter");
+        assert_eq!(chosen.get(), Some(4), "{name}: the row after it");
+        if name.starts_with("kde") {
+            renew(cx);
+            let leaving = bounds(cx, "native-menu-vanishing-0");
+            assert_eq!(leaving, menu, "{name}: the vanishing menu moved");
+        }
+
+        // No room above or below.
+        for (top, at) in [(10., 5), (470., 0)] {
+            let (mut cx, _) = opened(top, (6, at), None);
+            let Some(menu) = panel(&mut cx, 0) else {
+                panic!("{name}: the menu is not open");
+            };
+            whole(menu);
+            let edge = if at == 0 { menu.bottom() } else { menu.top() };
+            assert!(
+                close(edge, if at == 0 { 496. } else { 4. }),
+                "{name}: {menu:?}"
+            );
+        }
+
+        // More rows than fit, in the height given and in the window.
+        for (most, at) in [(Some(120.), 40), (Some(120.), 1), (None, 40)] {
+            let (mut cx, chosen) = opened(250., (60, at), most);
+            let cx = &mut cx;
+            let (Some(menu), over) = (panel(cx, 0), row(cx, 0, at)) else {
+                panic!("{name}: the menu is not open");
+            };
+            whole(menu);
+            assert!(
+                over.top() >= menu.top() && over.bottom() <= menu.bottom(),
+                "{name}: {over:?} is out of view in {menu:?}"
+            );
+            if let Some(most) = most {
+                let height = f32::from(menu.size.height);
+                assert!((most..most + 20.).contains(&height), "{name}: {menu:?}");
+                assert!(close(over.top(), 250.), "{name}: {over:?}");
+            }
+            activate_key(cx, "down");
+            redraw(cx);
+            assert_eq!(panel(cx, 0), Some(menu), "{name}: a key moved the menu");
+            let next = row(cx, 0, at + 1);
+            assert!(
+                next.bottom() <= menu.bottom(),
+                "{name}: {next:?} in {menu:?}"
+            );
+            activate_key(cx, "enter");
+            assert_eq!(chosen.get(), Some(at + 1), "{name}");
+        }
     }
 }
 

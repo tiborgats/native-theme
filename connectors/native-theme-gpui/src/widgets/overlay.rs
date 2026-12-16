@@ -16,7 +16,6 @@ use gpui::{
     ScrollHandle, SharedString, Size, Stateful, StatefulInteractiveElement as _, Styled as _,
     Subscription, Window, WindowControlArea, div, point, prelude::FluentBuilder as _, px,
 };
-use gpui_base::motion::Presence;
 use gpui_base::{GlobalState, LogicalStyledExt as _, POPUP_PRIORITY, Positioner};
 use gpui_component::button::{Button as UpstreamButton, ButtonVariants as _};
 use gpui_component::dialog::{
@@ -30,7 +29,7 @@ use native_theme::{
 };
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside};
-use super::frame::Motion;
+use super::frame::{Fade, Motion};
 use super::named_icon::{ByName, Named, icon_size, named_icon};
 use super::{Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area};
 use crate::{Mapped, Unmapped};
@@ -1018,15 +1017,13 @@ impl DialogLayer {
             return None;
         };
         let key = gpui::ElementId::from(("native-dialog", id));
-        let visible = Presence::new(key.clone(), !open.leaving)
-            .transition(look.transition(open.leaving))
-            .sample(window, cx);
-        if !visible.should_render() {
+        let transition = look.transition(open.leaving);
+        let Some(share) = Fade::kept(key.clone(), open.leaving, transition, window, cx) else {
             let before = self.host.update(cx, |host, _| host.remove(id));
             give_back(&self.host, before, window, cx);
             return None;
-        }
-        let opacity = visible.progress.clamp(0.0, 1.0);
+        };
+        let opacity = share.clamp(0.0, 1.0);
         if !open.entered.replace(true) {
             // Its Tab stops are known once this frame is drawn.
             let focus = open.focus.clone();
@@ -1352,6 +1349,9 @@ impl Panel<'_> {
                 .flex_none()
                 .flex()
                 .flex_row_dir(cx)
+                // Buttons without room beside one another stand in two rows,
+                // their labels whole.
+                .flex_wrap()
                 .justify_flex_end()
                 .items_center()
                 .gap(px(look.button_gap))

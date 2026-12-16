@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gpui::{App, Hsla, Rgba, Window};
+use gpui::{App, ElementId, Hsla, Rgba, Window};
 use gpui_base::{MotionStatus, TransitionState};
 use native_theme::{PartStyle, Timing, Transition};
 
@@ -171,7 +171,18 @@ impl Fade {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<f32> {
-        let policy = Motion::policy(motion);
+        self.sample_by(leaves, Motion::policy(motion), window, cx)
+    }
+
+    /// [`Self::sample`] by a transition of gpui-base's, where the motion is
+    /// gpui-component's own.
+    fn sample_by(
+        &mut self,
+        leaves: bool,
+        policy: gpui_base::Transition,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<f32> {
         if !std::mem::replace(&mut self.drawn, true) {
             self.share.sample(0.0, policy.clone(), window, cx);
         }
@@ -179,6 +190,19 @@ impl Fade {
         let at = self.share.sample(to, policy, window, cx);
         let arrived = matches!(at.status, MotionStatus::Idle | MotionStatus::Finished);
         (!(leaves && arrived)).then_some(at.value)
+    }
+
+    /// How much of the panel named `id` is drawn in this frame, its fade
+    /// kept by the window under that name.
+    pub(crate) fn kept(
+        id: impl Into<ElementId>,
+        leaves: bool,
+        policy: gpui_base::Transition,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<f32> {
+        let fade = window.use_keyed_state(id, cx, |_, _| Self::default());
+        fade.update(cx, |fade, cx| fade.sample_by(leaves, policy, window, cx))
     }
 }
 

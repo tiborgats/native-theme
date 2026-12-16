@@ -7,16 +7,15 @@ use std::rc::Rc;
 
 use gpui::{
     App, ElementId, IntoElement, ParentElement as _, RenderOnce, SharedString, StyleRefinement,
-    Styled, Window, div, prelude::FluentBuilder as _, px,
+    Styled, Window, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{
     LayoutDirection, LogicalStyledExt as _, Pagination as Landmark, PaginationItem, PaginationState,
 };
-use gpui_component::{ElementExt as _, IconName, StyledExt as _};
+use gpui_component::{IconName, StyledExt as _};
 use native_theme::ButtonVariant;
 
-use super::Button;
-use super::popup::{ChoiceMenu, choice_menu};
+use super::{Button, MenuItem};
 
 /// The most pages the menu of a gap lists, and its greatest height:
 /// gpui-component's (`pagination.rs`, `MAX_ELLIPSIS_MENU_PAGES`,
@@ -173,54 +172,35 @@ fn listed(hidden: Range<usize>, current: usize) -> Range<usize> {
     }
 }
 
-/// The button of the gap `hidden` and, open, its menu under it.
+/// The button of the gap `hidden`, with a menu of its pages.
 fn gap(
     id: ElementId,
     hidden: Range<usize>,
     label: SharedString,
     state: &PaginationState,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
+) -> Button {
     let pages = listed(hidden, state.current_page());
-    let menu = window.use_keyed_state((id.clone(), "menu"), cx, |_, cx| ChoiceMenu::new(cx));
-    if state.is_disabled() && menu.read(cx).is_open() {
-        menu.update(cx, |menu, cx| menu.close(window, cx));
-    }
     let asked = state.clone();
-    let list = choice_menu(
-        &menu,
-        (id.clone(), "pages").into(),
-        false,
-        Some(px(MENU_HEIGHT)),
-        Rc::new(move |page, window, cx| asked.request_page(page, window, cx)),
-        window,
-        cx,
-    );
-    let (control, open) = (menu.read(cx).control.clone(), menu.read(cx).is_open());
-    let button = Button::new(id)
+    Button::new(id)
         .variant(ButtonVariant::Flat)
         .icon(IconName::Ellipsis)
         .accessibility_label(label)
         .disabled(state.is_disabled())
-        // The press that closes the open menu is no press to open it.
-        .when(!open, |button| {
-            button.on_click(move |_, window, cx| {
-                let names = pages.clone().map(|p| format!("{p}").into()).collect();
-                menu.update(cx, |menu, cx| {
-                    menu.open(names, pages.start, None, window, cx);
-                });
-            })
-        });
-    div()
-        .flex_none()
-        .on_prepaint(move |bounds, _, _| control.set(bounds))
-        .child(button)
-        .children(list)
+        .menu(move |menu| {
+            pages
+                .clone()
+                .fold(menu.at_most(px(MENU_HEIGHT)), |menu, page| {
+                    let asked = asked.clone();
+                    menu.item(
+                        MenuItem::new(format!("{page}"))
+                            .on_click(move |window, cx| asked.request_page(page, window, cx)),
+                    )
+                })
+        })
 }
 
 impl RenderOnce for Pagination {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let rtl = LayoutDirection::global(cx).is_rtl();
         let state = PaginationState::new(self.current, self.total)
             .visible_pages(self.visible)
@@ -255,7 +235,7 @@ impl RenderOnce for Pagination {
                         "before"
                     };
                     let id = ElementId::from((self.id.clone(), side));
-                    gap(id, hidden, self.more.clone(), &state, window, cx).into_any_element()
+                    gap(id, hidden, self.more.clone(), &state).into_any_element()
                 }
             })
             .collect();

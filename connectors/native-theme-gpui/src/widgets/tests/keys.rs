@@ -359,12 +359,12 @@ fn the_month_menu_keeps_every_key(cx: &mut TestAppContext) {
     ] {
         press(cx, key);
         controls.kept(key);
-        assert!(shown(cx, "date-months"), "{key} leaves it open");
+        assert!(shown(cx, "native-menu-panel-0"), "{key} leaves it open");
         assert!(focused(cx) == inside, "{key} leaves the focus in it");
     }
     press(cx, "escape");
     controls.kept("escape");
-    assert!(!shown(cx, "date-months"));
+    assert!(!shown(cx, "native-menu-panel-0"));
     assert!(shown(cx, "date-calendar"), "the calendar stays");
     click(cx, "native-month");
     press(cx, "up");
@@ -524,7 +524,7 @@ fn check_dialog(cx: &mut TestAppContext, ours: bool) {
     settle(cx);
     // The gap after them may lie beyond component's narrower dialog.
     click(cx, "pages-before");
-    assert!(shown(cx, "pages-before-pages"), "the gap's menu opens");
+    assert!(shown(cx, "native-menu-panel-0"), "the gap's menu opens");
     press(cx, "down");
     press(cx, "enter");
     assert_ne!(controls.page.get(), 10, "a page of the gap's is chosen");

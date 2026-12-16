@@ -1000,6 +1000,8 @@ impl RenderOnce for ScrollBars {
             };
             return root
                 .relative()
+                .flex()
+                .flex_col()
                 .child(self.content)
                 .children(vertical)
                 .children(horizontal.map(|bar| bar.ending(end)))
