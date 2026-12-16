@@ -721,7 +721,8 @@ pub struct OsFont {
     /// The line metrics of the face the font is drawn in: the KDE reader
     /// reports them with `system-fonts`, from the face the system font
     /// database finds for the family, weight and style, as Qt takes them;
-    /// `None` from every other reader and where the face cannot be read. The
+    /// `None` from every other reader and where the face cannot be read, which
+    /// the KDE reader reports in `SystemOverrides::diagnostics`. The
     /// KDE preset lays a line of text by them; where `None`, by its own face's.
     pub line_metrics: Option<FaceLineMetrics>,
     /// The line metrics of the face the font's bold is drawn in, its family
@@ -768,8 +769,9 @@ impl OsFont {
 /// of text: the `hhea` table's ascender and descender, replaced by the OS/2
 /// table's typo values where its `fsSelection` has `USE_TYPO_METRICS` and by
 /// its win values where it has not (`QFontEngine::processHheaTable`,
-/// `processOS2Table` at qtbase v6.12.1).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// `processOS2Table` at qtbase v6.12.1); and the line gap that comes with the
+/// pair taken.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct FaceLineMetrics {
     /// The face's units per em, `head`'s `unitsPerEm`.
@@ -778,17 +780,68 @@ pub struct FaceLineMetrics {
     pub ascent: i32,
     /// The descent below the baseline, in font units, positive below it.
     pub descent: i32,
+    /// What is added between two lines, in font units: `hhea`'s `lineGap`, or
+    /// `sTypoLineGap` with the typo pair; 0 with the win pair.
+    pub line_gap: i32,
+    /// `Some` where the face has embedded bitmaps: Qt keeps FreeType's own
+    /// metrics there, `hhea`'s values each rounded up to whole pixels
+    /// (`QFontEngineFT::initializeHeightMetrics` at qtbase v6.12.1), and a
+    /// strike's at its size. The strikes may be none. `None` where Qt takes
+    /// the tables' values.
+    pub freetype_strikes: Option<Arc<[StrikeLineMetrics]>>,
+}
+
+/// The vertical metrics of an embedded bitmap strike, in whole pixels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub struct StrikeLineMetrics {
+    /// The strike's size, pixels per em in both directions.
+    pub ppem: u8,
+    /// The ascent above the baseline.
+    pub ascent: i32,
+    /// The descent below the baseline, positive below it.
+    pub descent: i32,
+}
+
+impl StrikeLineMetrics {
+    /// The strike metrics of these fields.
+    #[must_use]
+    pub const fn new(ppem: u8, ascent: i32, descent: i32) -> Self {
+        Self {
+            ppem,
+            ascent,
+            descent,
+        }
+    }
 }
 
 impl FaceLineMetrics {
-    /// The line metrics of these fields.
+    /// The line metrics of these fields, with no line gap and no embedded
+    /// bitmaps.
     #[must_use]
     pub const fn new(units_per_em: u16, ascent: i32, descent: i32) -> Self {
         Self {
             units_per_em,
             ascent,
             descent,
+            line_gap: 0,
+            freetype_strikes: None,
         }
+    }
+
+    /// These line metrics with the line gap `line_gap`, in font units.
+    #[must_use]
+    pub const fn with_line_gap(mut self, line_gap: i32) -> Self {
+        self.line_gap = line_gap;
+        self
+    }
+
+    /// These line metrics as those of a face with embedded bitmaps, whose
+    /// strikes are `strikes`.
+    #[must_use]
+    pub fn with_freetype_strikes(mut self, strikes: impl Into<Arc<[StrikeLineMetrics]>>) -> Self {
+        self.freetype_strikes = Some(strikes.into());
+        self
     }
 }
 

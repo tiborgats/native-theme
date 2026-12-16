@@ -1153,6 +1153,8 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
             menu_hover_close_ms: None,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
+            spin_repeat_delay_ms: None,
+            spin_repeat_interval_ms: None,
         },
         motion_tokens: MotionTokens {
             fast: None,

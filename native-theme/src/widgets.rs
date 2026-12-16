@@ -80,7 +80,7 @@ mod toolbar;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
-pub use calendar::CalendarWidget;
+pub use calendar::{BevelFrame, CalendarWidget};
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{ColorSwatch, ComboBoxParts, ComboBoxWidget};
 pub use dialog::DialogWidget;
@@ -135,6 +135,14 @@ pub struct ButtonWidget {
     /// The opacity of the whole disabled button drawn as one group; `None`
     /// where no source states it.
     pub disabled_opacity: Option<f32>,
+    /// Whether the label's box, all its lines together, is rounded up to an
+    /// even number of logical pixels in height and in width; beside an icon
+    /// the larger of the rounded box and the icon counts. `None` where no
+    /// source states it: the box is as large as its lines.
+    ///
+    /// The lines' height before it is rounded is the label's `line_height` for
+    /// each line and its [`line_gap`](crate::TextStyle::line_gap) between two.
+    pub even_label_box: Option<bool>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,
     pub(crate) icon: IconRules<ButtonMatcher>,
@@ -166,6 +174,7 @@ impl ButtonWidget {
             origin,
             icon_text_gap,
             disabled_opacity,
+            even_label_box: None,
             body,
             label,
             icon,
@@ -713,7 +722,10 @@ impl ListWidget {
         self.header.eval(&query.into())
     }
 
-    /// A column header's text style for `query`.
+    /// A column header's text style for `query`, `SELECTED` where its section
+    /// holds at least one selected cell of a table; a tree's header is never
+    /// asked with it. A section is as wide as its title at the weight of
+    /// `SELECTED`, so a selection moves no section.
     #[must_use]
     pub fn header_label(&self, query: impl Into<ListQuery>) -> TextStyle {
         self.header_label.eval(&query.into())

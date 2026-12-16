@@ -9,7 +9,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "the shades of the vector table; kde-breeze's `list.grid_color` takes `Mid` alone"
+        reason = "the shades of the vector table; kde-breeze takes `Light`, `Mid` and `Dark`"
     )
 )]
 pub(crate) enum KdeShadeRole {

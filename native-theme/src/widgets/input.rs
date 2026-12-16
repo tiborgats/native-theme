@@ -9,6 +9,13 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
 /// The caret is the theme's (`ResolvedTheme::caret`, `colors.caret`). A
 /// number field (a spin box) is a single-line field with step buttons.
+///
+/// The text stands at the side of its own direction whatever
+/// [`ThemeContext::direction`](crate::ThemeContext::direction) is: Latin text
+/// and its placeholder at the left, Hebrew text and its placeholder at the
+/// right, the caret of an empty field at the left; only the parts around it
+/// are mirrored (measured on KDE, kde-more.md K246; a text area, a number
+/// field and an editable combo box alike).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct InputWidget {
@@ -44,6 +51,14 @@ pub struct InputWidget {
     /// `centre_baseline` alone. `None` where no source states such a box: the
     /// text is centred as `centre_baseline` says.
     pub text_box_height: Option<f32>,
+    /// Whether the wheel over a number field steps it, without the focus
+    /// too. It then gives the field the focus and stays taken at the range's
+    /// end, where nothing steps; a disabled field changes nothing and hands
+    /// the wheel on, and a read-only one does not step. A notch is one step:
+    /// its parts add up with their sign and without a time limit, several
+    /// notches are several steps, and a notch sideways is none. `None` where
+    /// no source states it: the field takes no wheel.
+    pub wheel_steps: Option<bool>,
     pub(crate) field: PartRules<Option<InputVariant>>,
     pub(crate) text: TextRules<Option<InputVariant>>,
     pub(crate) placeholder: TextRules<Option<InputVariant>>,
@@ -82,6 +97,7 @@ impl InputWidget {
             disabled_opacity,
             step_column: None,
             text_box_height: None,
+            wheel_steps: None,
             field,
             text,
             placeholder,

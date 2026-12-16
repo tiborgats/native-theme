@@ -332,7 +332,7 @@ pub use reader::cases::reader_cases;
 pub use reader::{
     DiagnosticEntry, FaceLineMetrics, KdeColorEffect, KdeColorEffects, KdeContrastEffect,
     KdeIntensityEffect, KdeSchemeFile, KdeStateEffects, OsColors, OsFont, OsSelectionColors,
-    OsSurfaceOverrides, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
+    OsSurfaceOverrides, StrikeLineMetrics, SystemOverrides, SystemSnapshot, WindowsAccentRamp,
 };
 pub use required::RequiredValue;
 pub use roles::{
@@ -349,8 +349,8 @@ pub use style::{
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
 pub use widgets::{
-    BadgeParts, BadgeWidget, BreadcrumbParts, BreadcrumbWidget, CalendarWidget, GroupBoxParts,
-    GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
+    BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarWidget,
+    GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,

@@ -14,6 +14,15 @@ type TabMatcher = Option<TabVariant>;
 /// indicator is `indicator(SELECTED)`, whose thickness is an exact height
 /// (`min_size[1]` equal to `max_size[1]`). At rest the indicator is unstated,
 /// so the line is drawn for the selected tab only.
+///
+/// A selected tab whose stroke has a bottom side of width 0 is open to its
+/// page: the tab's fill runs on into it, the tab's side lines go down to the
+/// page, and a line along the bar's or the page's edge stops at them, with
+/// nothing between the two.
+///
+/// The indicator's corners are the tab's own: where one is rounder than the
+/// indicator is thick, the indicator is the tab's rounded outline cut off at
+/// its thickness, not a line whose radius is made smaller to fit it.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct TabWidget {

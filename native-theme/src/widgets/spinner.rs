@@ -32,6 +32,9 @@ pub struct SpinnerWidget {
     pub kind: Option<SpinnerKind>,
     /// The arc's colour.
     pub color: Color,
+    /// The colour a disabled spinner is drawn in, its opacity in the alpha;
+    /// `None` where no source states it.
+    pub disabled_color: Option<Color>,
     /// The outer diameter, in logical pixels.
     pub diameter: f32,
     /// The least diameter it is drawn at, in logical pixels.
@@ -67,6 +70,7 @@ impl SpinnerWidget {
             origin,
             kind: None,
             color,
+            disabled_color: None,
             diameter,
             min_diameter,
             stroke_width,
