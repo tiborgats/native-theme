@@ -33,7 +33,10 @@ pub(crate) struct OverrideColors {
 /// - `secondary.base` <- placeholder color, paired with the window's text
 ///   through `Pair::new`, which runs `readable()` and may substitute a label
 ///   of iced's own
-/// - `secondary.strong` <- a copy of `secondary.base`
+/// - `secondary.strong` <- a copy of `secondary.base`: the model has no
+///   home for a stronger placeholder, and the one `Extended::generate`
+///   derives would start from the placeholder colour, a fill no theme
+///   states for it
 /// - `background.weak.color` <- surface color
 /// - `background.weak.text` <- foreground text color
 /// - `primary.base.text` <- accent foreground (text on accent bg)
