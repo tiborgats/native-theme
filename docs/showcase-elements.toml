@@ -2084,7 +2084,8 @@ parent = "basic.icons.save"
 #          rule states toolbar.button_icon(DISABLED).color, where a rule states it; else
 #          toolbar.button_label(NONE).color, egui's and iced's (iced through its Disabled label).
 #          An OS icon theme's icon is drawn in the stated disabled colour too, over its own
-#          colours, in all three; where none is stated, iced's and egui's keep their own.
+#          colours, in all three; where none is stated, iced's and egui's keep their own. Where the
+#          theme states the greys of the icon's colours for the state (kde-breeze), egui's is those.
 homes = ["icons.theme", "icons.set", "toolbar.button_icon(NONE).size", "toolbar.button_icon(DISABLED).color", "toolbar.button_label(DISABLED).color", "toolbar.button_label(NONE).color"]
 states = ["Disabled"]
 part = true

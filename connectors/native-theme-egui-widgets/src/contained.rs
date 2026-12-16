@@ -70,8 +70,15 @@ impl Room {
             mut least,
             line,
         } = self;
-        if atoms.is_empty() {
-            // the least width is room after the indicator, which stays where it is with a label
+        let unlabelled = |atom: &egui::Atom<'_>| match &atom.kind {
+            egui::AtomKind::Empty => true,
+            egui::AtomKind::Text(text) => text.is_empty(),
+            _ => false,
+        };
+        if atoms.iter().all(unlabelled) {
+            // no gap before an empty label; the least width is room after the indicator, which
+            // stays where it is with one
+            atoms = egui::Atoms::default();
             let free = least.x - side - margin.sum().x;
             margin.right = margin
                 .right
@@ -83,7 +90,7 @@ impl Room {
             egui::IdSalt::new("contained indicator"),
             egui::Vec2::splat(side),
         ));
-        style.frame.inner_margin += margin;
+        style.frame.inner_margin = style.frame.inner_margin + margin;
         style.min_size = least;
         let layout = egui::WidgetAtom::new(atoms).sense(egui::Sense::click());
         style.apply(layout).show(ui).response

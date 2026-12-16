@@ -9,7 +9,7 @@ use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_wi
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{keys, layers, look as pass, motion, reads, scope};
+use crate::{keys, layers, look as pass, motion, reads, scope, text};
 
 mod bars;
 mod color;
@@ -419,18 +419,25 @@ impl ComboBox {
                 contents(ui)
             };
             let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
-            let layer = ui.layer_id();
-            let first = ctx.graphics_mut(|graphics| graphics.entry(layer).next_idx());
+            let first = text::next_shape(ui);
             // Enter passes on from the closed drop-down alone: an open list's rows, and a field
             // in it, take it (K185: Enter chooses the highlighted row and closes)
-            let out = if closed_focus {
-                keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
-            } else {
-                combo.show_ui(ui, contents)
-            };
+            let words = resolved.map(|r| r.combo_box.label(state));
+            let (out, down) = text::settled_round(
+                ui,
+                words.as_ref(),
+                |own| own,
+                |ui| {
+                    if closed_focus {
+                        keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
+                    } else {
+                        combo.show_ui(ui, contents)
+                    }
+                },
+            );
             let button = out.response.rect;
             if rtl {
-                mirror(&ctx, layer, first, button);
+                mirror(ui, first, button);
             }
             if let Some(list_bars) = list_bars {
                 list_bars.paint(&ctx, button_id);
@@ -471,7 +478,7 @@ impl ComboBox {
             parts.push(
                 "text",
                 placed(egui::Rect::from_min_size(
-                    egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y),
+                    egui::pos2(inner.left(), block.center().y - 0.5 * text_size.y + down),
                     text_size,
                 )),
             );
@@ -514,26 +521,16 @@ fn mirrored(rect: egui::Rect, field: egui::Rect) -> egui::Rect {
     rect.translate(egui::vec2(across - rect.left() - rect.right(), 0.0))
 }
 
-/// Mirrors what egui's `ComboBox` drew in `field` in the shapes of `layer` from `first` on, its
+/// Mirrors what egui's `ComboBox` drew in `field`, the shapes of `ui`'s layer from `first` on, its
 /// text and the arrow: it has no side option. The field itself is its own mirror image.
-fn mirror(
-    ctx: &egui::Context,
-    layer: egui::LayerId,
-    first: egui::layers::ShapeIdx,
-    field: egui::Rect,
-) {
-    ctx.graphics_mut(|graphics| {
-        let list = graphics.entry(layer);
-        for i in first.0..list.next_idx().0 {
-            list.mutate_shape(egui::layers::ShapeIdx(i), |drawn| {
-                let rect = match &drawn.shape {
-                    egui::Shape::Noop | egui::Shape::Rect(_) => return,
-                    egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
-                    shape => shape.visual_bounding_rect(),
-                };
-                drawn.shape.translate(mirrored(rect, field).min - rect.min);
-            });
-        }
+fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
+    text::each_shape(ui, first, |shape| {
+        let rect = match &*shape {
+            egui::Shape::Noop | egui::Shape::Rect(_) => return,
+            egui::Shape::Text(text) => text.galley.rect.translate(text.pos.to_vec2()),
+            shape => shape.visual_bounding_rect(),
+        };
+        shape.translate(mirrored(rect, field).min - rect.min);
     });
 }
 
@@ -617,7 +614,9 @@ fn list_row<'a>(
         let icon = r.list.item_icon(state);
         let mut atoms = atoms.into_atoms();
         atoms.map_images(|image| reads::picture(image, None, &icon));
-        reveal(ui.add(egui::Button::selectable(selected, atoms).frame_when_inactive(is_current)))
+        let button = egui::Button::selectable(selected, atoms).frame_when_inactive(is_current);
+        let words = r.list.item_label(state);
+        reveal(text::settled(ui, Some(&words), |ui| ui.add(button)))
     })
     .inner
 }

@@ -167,7 +167,8 @@ fn titled<R>(
             ui.add_space(room.bottom);
             ui.spacing_mut().item_spacing.y = between;
             let inner = ui.with_layout(layout, add).inner;
-            let placed = (slot, galley, rect.top(), ui.painter().clone());
+            let top = text::centred(ui.ctx(), &galley, rect.center().y, Some(&style));
+            let placed = (slot, galley, top, ui.painter().clone());
             (inner, placed, ui.visuals().text_color())
         })
         .inner

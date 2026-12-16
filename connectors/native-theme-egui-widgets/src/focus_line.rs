@@ -5,7 +5,7 @@
 use native_theme_egui::native_theme::{
     PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
-use native_theme_egui::{FlagFades, egui, focus_underline_of, focus_underline_rect, padding_of};
+use native_theme_egui::{FlagFades, egui, focus_underline_of, focus_underline_rect};
 
 /// The box of the label `text` laid out as `at`, as the line lies under it: as high as the
 /// label's stated line where `at` is one row, each edge moved outward to a whole logical pixel.
@@ -17,18 +17,6 @@ pub(crate) fn text_box(text: &TextStyle, at: egui::Rect, one_row: bool) -> egui:
     };
     let line = egui::Rect::from_center_size(at.center(), egui::vec2(at.width(), height));
     egui::Rect::from_min_max(line.min.floor(), line.max.ceil())
-}
-
-/// The box of a check box or radio button the line is cut to: the widget's `rect` and its label's
-/// box `text` with the padding `container` states above and below it, for which egui's widgets
-/// hold no room.
-pub(crate) fn control_box(container: &PartStyle, text: egui::Rect, rect: egui::Rect) -> egui::Rect {
-    let [top, _, bottom, _] = padding_of(container).map(Option::unwrap_or_default);
-    let held = egui::Rect::from_x_y_ranges(
-        text.x_range(),
-        text.top() - top.max(0.0)..=text.bottom() + bottom.max(0.0),
-    );
-    rect.union(held)
 }
 
 /// The focus line of the widget `id` of the theme `r` at `state`, under its label's box `text`

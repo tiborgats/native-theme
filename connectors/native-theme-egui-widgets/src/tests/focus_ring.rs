@@ -111,7 +111,12 @@ fn the_indicator_is_ringed_and_not_its_label() -> TestResult {
             let mut scene = Scene::new(&theme, row(rtl, add));
             let (out, widget) = scene.at(0.0, tab_events());
             assert!(widget.has_focus(), "{name}");
-            let centre = egui::pos2(widget.rect.left() + 8.0, widget.rect.center().y);
+            // ours in its container's padding (K183), for which egui's has no room; this theme's
+            // direction is turned after it resolved, its paddings not mirrored with it
+            let ours = name.starts_with("our") && !rtl;
+            let inside = if ours { 2.0 } else { 0.0 };
+            let left = widget.rect.left() + inside;
+            let centre = egui::pos2(left + 8.0, widget.rect.center().y);
             let indicator = egui::Rect::from_center_size(centre, egui::Vec2::splat(16.0));
             assert_eq!(
                 rings(&out, ring),

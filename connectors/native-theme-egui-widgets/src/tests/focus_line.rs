@@ -174,7 +174,7 @@ fn a_labels_focus_line_fades_both_ways() -> TestResult {
             for (line, shown) in drawn {
                 // one device row, the half pixel of the line the 2 px under the label hold
                 assert_eq!(line.height(), 0.5, "{at}");
-                assert_eq!(line.bottom(), widget.rect.bottom() + 2.0, "{at}");
+                assert_eq!(line.bottom(), widget.rect.bottom(), "{at}");
                 // the control ends with the label, so the half pixel beyond it is cut
                 assert_eq!(line.right(), widget.rect.right().ceil(), "{at}");
                 assert!(near(shown, colour.gamma_multiply(share)), "{at}");

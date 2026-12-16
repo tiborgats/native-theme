@@ -80,6 +80,137 @@ fn radio(shown: &Cell<Check>) -> impl FnMut(&mut egui::Ui) -> egui::Response {
     move |ui| ui.add(RadioButton::new(shown.get() == Check::On, "Radio"))
 }
 
+/// kde-breeze with the labels of its check boxes and radio buttons `size` high in a line of
+/// `line`.
+fn lettered(size: f32, line: f32) -> NtTheme {
+    let rule = |widget: &str| {
+        format!(
+            "[[widgets.{widget}.rules]]\nstates = []\n\
+             label = {{ size_px = {size:?}, line_height = {line:?} }}\n"
+        )
+    };
+    let patch = rule("checkbox") + &rule("radio");
+    patched_theme(Preset::KdeBreeze, &patch)
+}
+
+/// K183, as measured in Noto Sans at 9, 10 and 13.5 pt: a check box and a radio button are as
+/// high as their label's line and 4 more, the indicator 2 in, centred with the odd point below
+/// it, the label 24 in; without a label they are 20 x 20. The room is theirs to press.
+#[test]
+fn a_check_box_and_a_radio_button_stand_in_their_container() -> TestResult {
+    for (pt, line, height, top) in [
+        (9.0, 17.0, 21.0, 2.0),
+        (10.0, 18.0, 22.0, 3.0),
+        (13.5, 25.0, 29.0, 6.0),
+    ] {
+        let theme = lettered(pt * 96.0 / 72.0, line);
+        for radio in [false, true] {
+            for label in ["Label", ""] {
+                let at = format!("{pt} pt, radio {radio}, {label:?}");
+                let on = Cell::new(false);
+                let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+                    let mut checked = on.get();
+                    let response = if radio {
+                        let response = ui.add(RadioButton::new(checked, label));
+                        checked |= response.clicked();
+                        response
+                    } else {
+                        ui.add(CheckBox::new(&mut checked, label))
+                    };
+                    on.set(checked);
+                    response
+                });
+                let (_, shown) = scene.at(0.0, vec![]);
+                let rect = shown.rect;
+                let parts = Parts::of(&shown).ok_or("no parts")?;
+                let box_at = parts.get("indicator").ok_or("no indicator")?;
+                let box_at = box_at.translate(-rect.min.to_vec2());
+                let size = egui::Vec2::splat(16.0);
+                if label.is_empty() {
+                    assert_eq!(rect.size(), egui::Vec2::splat(20.0), "{at}");
+                    let want = egui::Rect::from_min_size(egui::pos2(2.0, 2.0), size);
+                    assert_eq!(box_at, want, "{at}");
+                } else {
+                    assert_eq!(rect.height(), height, "{at}");
+                    let want = egui::Rect::from_min_size(egui::pos2(2.0, top), size);
+                    assert_eq!(box_at, want, "{at}");
+                    let label = parts.get("label").ok_or("no label")?;
+                    assert_eq!(label.left() - rect.left(), 24.0, "{at}");
+                    assert_eq!(label.right(), rect.right(), "{at}");
+                }
+                let corner = rect.min + egui::vec2(0.5, 0.5);
+                let _ = scene.at(10.0, enter(corner));
+                let _ = scene.at(20.0, press(corner, true));
+                let _ = scene.at(30.0, press(corner, false));
+                assert!(on.get(), "{at}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Right to left, where the theme resolves the padding to the other side, the indicator, which
+/// egui keeps at the left, is 2 in as ever.
+#[test]
+fn the_container_s_sides_go_with_the_indicator() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(Direction::Rtl)));
+    for radio in [false, true] {
+        let (_, shown) = response(&ctx, idle(), |ui| {
+            if radio {
+                ui.add(RadioButton::new(false, "Label"))
+            } else {
+                ui.add(CheckBox::new(&mut false, "Label"))
+            }
+        });
+        let parts = Parts::of(&shown).ok_or("no parts")?;
+        let place = parts.get("indicator").ok_or("no indicator")?;
+        assert_eq!(place.left() - shown.rect.left(), 2.0, "radio {radio}");
+    }
+    Ok(())
+}
+
+/// Where a theme states no room round them, a check box and a radio button are laid out as
+/// egui's own in the same scope.
+#[test]
+fn without_a_container_the_layout_is_egui_s() {
+    let theme = NtTheme::preset(Preset::Adwaita);
+    let r = light(&theme);
+    for container in [r.checkbox.container(S::NONE), r.radio.container(S::NONE)] {
+        assert_eq!(container.min_size, [None; 2]);
+        assert!(
+            native_theme_egui::padding_of(&container)
+                .iter()
+                .all(Option::is_none)
+        );
+    }
+    for radio in [false, true] {
+        let drawn = |own: bool| {
+            let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+                let mut on = false;
+                let role = if radio { Role::Radio } else { Role::Checkbox };
+                match (own, radio) {
+                    (true, true) => ui.add(RadioButton::new(false, "Label")),
+                    (true, false) => ui.add(CheckBox::new(&mut on, "Label")),
+                    (false, _) => {
+                        ui.native_scope(role, RoleVariant::Normal, |ui| {
+                            if radio {
+                                ui.radio(false, "Label")
+                            } else {
+                                ui.checkbox(&mut on, "Label")
+                            }
+                        })
+                        .inner
+                    }
+                }
+            });
+            scene.at(0.0, vec![]).1.rect
+        };
+        assert_eq!(drawn(true), drawn(false), "radio {radio}");
+    }
+}
+
 /// A pass: its shapes, its picture, the indicator's place and the window's colour.
 struct Shot {
     shapes: Vec<egui::Shape>,

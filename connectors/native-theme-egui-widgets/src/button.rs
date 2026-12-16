@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
-use crate::{dialog, keys, layers, look, motion, reads, scope};
+use crate::{dialog, keys, layers, look, motion, reads, scope, text};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -285,7 +285,7 @@ impl egui::Widget for Button<'_> {
                     };
                     lay_frame(ui.visuals_mut(), on, (fill, line));
                 }
-                let (_, _, icon) = Look::parts(r, kind, state, WidgetState::NONE);
+                let (_, words, icon) = Look::parts(r, kind, state, WidgetState::NONE);
                 let white = egui::Color32::WHITE;
                 let ink = look.icon.or_else(|| {
                     let faded = reads::at_icon_opacity(white, &icon) != white;
@@ -318,7 +318,7 @@ impl egui::Widget for Button<'_> {
                 // spec, E10): egui draws its box `expansion` beyond the response, in the
                 // selectable look (`egui::Button::atom_ui`)
                 let slot = layers::Slot::take(ui);
-                let response = ui.add(button);
+                let response = text::settled(ui, Some(&words), |ui| ui.add(button));
                 let visuals = ui.style().interact_selectable(&response, on);
                 let rect = response.rect.expand(visuals.expansion);
                 slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));

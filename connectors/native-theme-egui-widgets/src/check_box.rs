@@ -5,9 +5,10 @@ use native_theme_egui::egui::widget_style::{CheckboxStyle, StyleArgs};
 use native_theme_egui::native_theme::{IconStated, MarkShape, ResolvedTheme, WidgetState};
 use native_theme_egui::{Role, ThemeAtlas};
 
+use crate::contained::{self, Room};
 use crate::indicator::{self, Indicator, Outline};
 use crate::parts::Parts;
-use crate::{focus_line, keys, look, marks, reads, scope};
+use crate::{focus_line, keys, look, marks, reads, scope, text};
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -226,26 +227,38 @@ fn add_box(
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
     let label = style.atom_layout.text_style.color;
-    let words = checkbox.label(WidgetState::NONE);
+    let words = checkbox.label(painted.state);
     let room = Room::of(painted.r, &checkbox.container(WidgetState::NONE), &words);
     let mut margin = style.atom_layout.frame.total_margin();
-    let response = if let Some(room) = room {
-        margin += room.margin();
+    if let Some(room) = room {
+        margin = margin + room.margin();
+    } else if own_box {
+        indicator::hide(ui, label);
+    } else if mark.is_some() {
+        indicator::hide_mark(ui, label);
+    }
+    let response = text::settled(ui, Some(&words), |ui| {
+        let Some(room) = room else {
+            return ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
+        };
+        let name = atoms.text().map(String::from).unwrap_or_default();
         let layout = style.atom_layout.clone();
         let mut response = room.add(ui, atoms, style.checkbox_size, layout);
         if response.clicked() {
             *checked = !*checked;
             response.mark_changed();
         }
+        let (on, enabled) = (*checked, ui.is_enabled());
+        response.widget_info(|| {
+            let kind = egui::accesskit::Role::CheckBox;
+            if indeterminate {
+                egui::WidgetInfo::labeled(kind, enabled, &name)
+            } else {
+                egui::WidgetInfo::selected(kind, enabled, on, &name)
+            }
+        });
         response
-    } else {
-        if own_box {
-            indicator::hide(ui, label);
-        } else if mark.is_some() {
-            indicator::hide_mark(ui, label);
-        }
-        ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate))
-    };
+    });
     // where egui placed the box: its icon atom first in the row, inside the layout's
     // frame, the box centred on it (`egui/src/widgets/checkbox.rs`, `big_icon_rect`)
     let inner = crate::parts::inside(response.rect, margin);
@@ -259,6 +272,20 @@ fn add_box(
     );
     if room.is_some() {
         box_rect = contained::on_points(box_rect, response.rect);
+        // the box egui paints (`egui/src/widgets/checkbox.rs`), transparent where it is painted
+        // below: the connector's focus ring stands round it
+        let mut frame = style.checkbox_frame;
+        if own_box {
+            frame.fill = egui::Color32::TRANSPARENT;
+            frame.stroke.color = egui::Color32::TRANSPARENT;
+        }
+        ui.painter().rect(
+            box_rect.expand(frame.inner_margin.left.into()),
+            frame.corner_radius,
+            frame.fill,
+            frame.stroke,
+            egui::StrokeKind::Inside,
+        );
     }
     let mut parts = Parts::default();
     parts.push("indicator", box_rect);
@@ -285,16 +312,6 @@ fn add_box(
         let outline = Outline::stated_box(box_rect, &now, style.checkbox_frame.corner_radius);
         drawn.paint(ui.painter(), outline, look);
         on_its_way = drawn.check;
-    } else if room.is_some() {
-        // the box egui paints (`egui/src/widgets/checkbox.rs`)
-        let frame = style.checkbox_frame;
-        ui.painter().rect(
-            box_rect.expand(frame.inner_margin.left.into()),
-            frame.corner_radius,
-            frame.fill,
-            frame.stroke,
-            egui::StrokeKind::Inside,
-        );
     }
     let mut pen = style.check_stroke;
     if let Some(c) = on_its_way {

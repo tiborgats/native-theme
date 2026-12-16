@@ -12,11 +12,11 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 188 | 8 | 73 | 47 | 60 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 275 | 17 | 136 | 46 | 76 |
 | Inputs (input, text area, combo box, list) | 162 | 3 | 78 | 45 | 36 |
-| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 101 | 5 | 20 | 27 | 49 |
+| Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 106 | 5 | 20 | 27 | 54 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 138 | 0 | 84 | 38 | 16 |
-| **TOTAL** | **957** | **53** | **394** | **254** | **256** |
+| **TOTAL** | **962** | **53** | **394** | **254** | **261** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 98, `source-void` 2, `widgets-crate` 156.
+UNMAPPABLE sub-tags (§2): `egui-limited` 98, `source-void` 2, `widgets-crate` 161.
 
 ## Rows
 
@@ -770,6 +770,11 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 98, `source-void` 2, `widgets-crate` 1
 | `progress_bar.indeterminate_period_ms` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos()); a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800); unstated, the bands stand still; 0 stands still and is noted (fills_unmapped) |
 | `progress_bar.indeterminate_stripes.color` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21): a texture of two bands repeated over the whole bar; a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the busy bar's second bands (K56: the accent mixed 70 % towards the window) |
 | `progress_bar.indeterminate_stripes.width` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21): a texture of two bands repeated over the whole bar; a home of the 0.8.0 model alone: 0.7.2 has no busy bar; one band's width (K56: 14), in physical pixels times the scale in the texture |
+| `progress_bar.label(DISABLED).color` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove; a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; a disabled bar's (K237) |
+| `progress_bar.label(NONE).color` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove; a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; the value beside the groove (K237) |
+| `progress_bar.label(NONE).size_px` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove; a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; the value beside the groove, with its face, its line and its row of pixels (K237) |
+| `progress_bar.label_end_inset` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove; a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the text's box to the bar's end (K237: 2) |
+| `progress_bar.label_gap` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove; a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the groove to the text's box (K237: 4); unstated, the text is egui's own over the bar |
 | `progress_bar.track(NONE).corners` | `progress_bar.border.corner_radius` | DERIVED | → T18(a) |  |
 | `progress_bar.track(NONE).fill` | `progress_bar.track_color` | SCOPED | «progress_bar» `visuals.extreme_bg_color` |  |
 | `progress_bar.track(NONE).max_size[1]` | `progress_bar.track_height` | UNMAPPABLE |  | `egui-limited`: egui: one length per size (spacing); the 0.8.0 build reads progress_bar.track(NONE).min_size\[1\] alone (mapping::build) |

@@ -172,12 +172,12 @@ pub(crate) fn noted_fades(
 ///
 /// A line (`MarkShape::Lines`) is stroked through its points with every corner mitred, as the
 /// model states, a sharp one cut short past Qt's mitre limit of twice the pen, as Breeze's pens
-/// are drawn ([`strokes`]): each point's offset is the mitre of its two segments, handed to epaint's own
+/// are drawn (`strokes`): each point's offset is the mitre of its two segments, handed to epaint's own
 /// stroker (`epaint::tessellator::Path`), since `Shape::line` cuts a right angle at some turns
 /// (the 0.8.3 spec's O7). A square end reaches half the pen beyond its last point, a round one
 /// is a disc of the pen's width. A line of fewer than two points, or with a point that is not
 /// finite, is left out, a corner where the line turns back on itself ends one stroke and starts
-/// the next, and a box (`MarkShape::Boxes`) that is not finite is left out; [`noted`] reports
+/// the next, and a box (`MarkShape::Boxes`) that is not finite is left out; `noted` reports
 /// each such mark. The edge is feathered as egui feathers its own shapes
 /// (`TessellationOptions::feathering`), read from `ctx`.
 #[must_use]

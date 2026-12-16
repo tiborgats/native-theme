@@ -1,6 +1,12 @@
 //! E18 (the 0.8.3 spec): the spinner that is an icon, turned in its room, its stand-in where the
 //! theme has no such icon, and its fade.
 
+// a build without an icon set has no test of an icon
+#![cfg_attr(
+    not(any(feature = "material-icons", feature = "system-icons")),
+    allow(dead_code)
+)]
+
 use super::*;
 
 use native_theme_egui::Note;

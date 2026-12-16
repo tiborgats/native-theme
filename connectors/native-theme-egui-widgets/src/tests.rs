@@ -54,11 +54,14 @@ mod marks;
 mod menu;
 mod motion;
 mod pixels;
+mod progress_text;
+mod rows;
 mod segments;
 mod spin_box;
 mod spinner;
 #[cfg(feature = "tables")]
 mod table;
+mod text_rows;
 mod ticks;
 
 // ---- harness ----------------------------------------------------------------------------------
@@ -2669,7 +2672,8 @@ fn literals(code: &str) -> Vec<String> {
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
 /// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), the
-/// calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0` and the spin box's ten steps.
+/// calendar's, Qt's mitre limit `2.0`, egui's separator room `6.0`, the percent in a whole and the
+/// spin box's ten steps.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2704,8 +2708,9 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
 /// order: the calendar's gap, twelve months, bold weight, seven days and six weeks
 /// (`date_picker`), Qt's mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`) and the spin box's ten steps (`spin_box::PAGE`).
-const NAMED_LITERALS: [(&str, &str, &str); 8] = [
+/// (`menu::EGUI_SEPARATOR_SPACING`), the percent in a whole (`progress_bar::WHOLE`) and the spin
+/// box's ten steps (`spin_box::PAGE`).
+const NAMED_LITERALS: [(&str, &str, &str); 9] = [
     ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "BOLD: u16", "700"),
@@ -2713,6 +2718,7 @@ const NAMED_LITERALS: [(&str, &str, &str); 8] = [
     ("date_picker/grid.rs", "WEEKS: usize", "6"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
+    ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
 ];
 

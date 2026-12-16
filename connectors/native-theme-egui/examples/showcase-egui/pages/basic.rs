@@ -1457,7 +1457,8 @@ fn list_group(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &
 /// names while on ([`edit_look`]), its icon loaded white and tinted by the button in the icon
 /// colour the theme states for the state, else its label's
 /// (`Button::image_tint_follows_icon_color`). Save is disabled, the one that is never enabled, in the toolbar's
-/// Disabled cell ([`demo::disabled_toolbar_button`]), its icon loaded in
+/// Disabled cell ([`demo::disabled_toolbar_button`]), its icon in the greys of its colours where
+/// the theme states that mode for it ([`demo::disabled_tool_gray_image`]), else loaded in
 /// `toolbar.button_icon(DISABLED).color` where a rule states it for the state
 /// ([`demo::disabled_tool_icon_color`]); an OS icon theme's is drawn in the disabled colour the
 /// theme states over its own ([`demo::disabled_tool_tint`], [`demo::role_image_in`]).
@@ -1626,7 +1627,13 @@ fn icon_buttons(
                         let os_tint = r
                             .and_then(demo::disabled_tool_tint)
                             .filter(|_| *set == IconSet::Freedesktop);
+                        // In its greys where the theme draws a disabled icon so.
+                        let save = (IconRole::ActionSave, *set);
+                        let grey = r.zip(size).and_then(|(r, size)| {
+                            demo::disabled_tool_gray_image(ui, r, save, icon_theme.as_deref(), size)
+                        });
                         let image = match (os_tint, size) {
+                            _ if grey.is_some() => grey,
                             (Some(colour), Some(size)) => demo::role_image_in(
                                 ui,
                                 (IconRole::ActionSave, *set),

@@ -667,9 +667,10 @@ or focused track and thumb.
 neighbour. KDE's -1 lets two neighbours share one line. Each reads `segmented_control.segment` at its state and
 `GroupPosition`: fill (selected and pressed the pale grey, hovered as at rest), line, the outer corners only, padding on all sides,
 shadow; the label its own colour. Segments with a hovered, pressed, selected or focused look are painted after the others, the
-later of two on top (K25). `track` is drawn only where stated; KDE states none. A segment is at least as wide as high
-(K28). The focused segment's blue line is its whole focus look, so no ring is drawn round it (K33). Without a
-`segment_gap` the control is as today. Its segments hold text alone, so K29's icon has no place.
+later of two on top (K25). `track` is drawn only where stated; KDE states none. A segment is at least as wide as high where
+`segmented_control.segment_at_least_square` is `Some(true)` (K28). The focused segment's blue line is its whole focus look, so no ring is drawn round it (K33). Wrapped (`wrap()`), the rows stand egui's `item_spacing.y` apart, and a segment's place in
+the group is its index in the whole control. Without a `segment_gap` the control is one frame with dividers, as before;
+either form mirrors from right to left: the order, the outer corners and the arrow keys. Its segments hold text alone, so K29's icon has no place.
 
 `Switch` reads the outlines of `switch.track` and `switch.thumb` at `HOVER` and `FOCUS_VISIBLE`.
 
@@ -688,10 +689,11 @@ the connector's `tests/text_trials.rs`), and the letters stand by their unfitted
 
 *Composed text* (K92 to K94), where `typography.composition_underline` is stated: under KDE one solid line in the text's own
 colour, as thick as the font's underline, rounded, at least 1 px. egui draws two solid lines of 2 px in its caret's colour, the one outside the active part at half strength
-(`visuals.ime_composition`). Both become `input.text`'s colour, and their width the `post` table's thickness of the installed face at
-the field's text size, which `skrifa` gives (`Metrics::underline`); a colour or a thickness the
-theme states goes first. Unstated, egui's own stays. The wave and the bold of K92's other kinds egui cannot draw, as its two strokes
-are all it has. egui's `TextEdit` marks no misspelled word, so `colors.spelling_error` (K96) has no place here.
+(`visuals.ime_composition`). Both become `input.text`'s colour, and their width the `post` table's thickness of the face egui draws the field's
+text in, at the field's text size, rounded in points and at least 1, which `skrifa` gives (`Metrics::underline`); a colour or a thickness the
+theme states goes first. Unstated, egui's own stays. A kind of `None` draws no line. The wave, the line through and
+the bold of K92's other kinds egui cannot draw, as its two strokes are all it has: its own stay and the kind is reported
+unmapped. egui's `TextEdit` marks no misspelled word, so `colors.spelling_error` (K96) has no place here.
 
 *Not possible by a setting:* text without antialiasing, and colour-fringe (LCD) text. egui-wgpu blends a pixel with one alpha
 (`OneMinusSrcAlpha`), so three coverages cannot reach the screen. Both become `[toolkit]` entries after O5.
@@ -820,9 +822,10 @@ E10, E12, E14, E17; O4 and O8 first, O9 for the popups' exit; the core's `exit_t
 
 *Ends:* backlog 493 (egui's part); limits L231.
 
-*Built:* `IconColors::from_theme` of the theme drawn goes into `LoadedIcon` and `IconKey` beside size and tint, and the freedesktop load
-passes it to the loader. `final_svg_bytes` stays as it is; the URI is a hash of the final bytes, so a new colour is a new
-picture. The three tests that assert the stock colour are turned round.
+*Built:* The freedesktop load passes `IconColors::from_theme` of the theme drawn to the loader, and `LoadedIcon` keeps it
+beside size and tint, so a change of scheme loads anew. `IconKey` carries no colours: they are the theme's. `final_svg_bytes` stays as it is; the URI is a hash of the final bytes, so a new colour is a new
+picture. The test that asserts the stock colour of an icon without a colour of its own is turned round, on a fixture
+theme that follows the colour scheme.
 `IconKey::selected(true)` loads with `IconColors::selected()`, for the picture a selected row or a pressed menu item shows
 (`menu::Item::icon_selected`); the showcase's menu items pass it. *Tests:* one icon of two classes under two schemes
 gives two URIs with the right colours; an icon without the sheet keeps its URI. *Waits for:* no unit. **S**
@@ -832,13 +835,14 @@ gives two URIs with the right colours; an icon without the sheet keeps its URI. 
 *Ends:* backlog 385 (egui's part).
 
 *Built:* where `spinner.kind` is `Icon`, `Spinner` loads the role `StatusBusy` through the atlas's icon set and theme, which is the cog
-`process-working-symbolic` under KDE (§2.2). It is drawn in the text colour (E17), `spinner.diameter` large (32), in the middle of a square
-of `spinner.room` (36), which is what the widget takes in the layout; without a stated room it takes the diameter. It turns once per
-`spinner.period_ms` (2000) with `Image::rotate`, clockwise (K68, K69). The speed setting does not reach it, but reduced motion stops it. Its
-own icon cache and animation code serve.
+`process-working-symbolic` under KDE (§2.2). It is drawn in the text colour (E17), `spinner.icon_size(room)` large where the
+room is stated, else `spinner.diameter` (both 32 under KDE), in the middle of a square of `spinner.room` (36), which is what the widget takes in the layout; without a stated room it takes the diameter. It turns once per
+`spinner.period_ms` (2000; unstated: once per second, egui's own) with `Image::rotate`, clockwise (K68, K69). The speed setting does not reach it, but reduced motion stops it. Its own icon cache and animation code serve. The kept indicator of the other
+kinds is loaded in the theme's colours too (§3.4), its cache keyed by them.
 
 Where the theme has no such icon, the arc, in the same room. Its stroke is `spinner.stroke_width` where
-`states(SpinnerStrokeWidth)` is `true`; else it is egui's `Spinner`, whose stroke is its own, at `spinner.diameter`.
+`states(SpinnerStrokeWidth)` is `true`; else our arc with egui's own stroke width, 3.0 (egui 0.38.0 `widgets/spinner.rs`), at `spinner.diameter`;
+it holds still under reduced motion, which egui's `Spinner` does not.
 `spinner.min_diameter` stays unread, as the widget offers no size it could bound.
 
 *Its fade* (K68, `spinner.fade`): the spinner fades in from 0 over the fade when it first appears; the new
@@ -910,6 +914,14 @@ buttons. *Waits for:* E2, E4, E5, E7's look, E12; the core's `calendar`. **L**
   the numbers. Unstated `centre_baseline`: nothing moves. Other scales are recorded, not asserted (K188 was measured at
   scale 1).
 
+  *Built:* `text::centred` for what our widgets paint, `text::settled` for what an egui widget inside one of ours paints (its
+  text shapes moved once they are painted), at every scale `floor(s x (H / 2 + centre_baseline) + 0.5)`. A menu row counts from
+  its line with the top on a whole point, a half the lower one (K181: at 8 pt row 19, where the row's own middle gives 18); a
+  colour list's row from its line 4 below the row's top (K214); a field's text, caret and composed text from the box of
+  `input.text_box_height` (K240), its line `input.text`'s, so that Breeze's field is 33 high at 10.5 pt, baseline on row 22. A
+  text in another size than its style's (a size cap) is not moved. What stays egui's, with the trial's numbers: README
+  *Limits*. Tests: `tests/text_rows.rs`, one per widget at 9, 10 and 13.5 pt and scales 1, 1.25, 1.5 and 2.
+
 *Waits for:* nothing; the core's `TextStyle::centre_baseline` for the baseline alone. **S**
 
 ## E21 — The busy progress bar
@@ -924,7 +936,17 @@ its `uv` moved by one pair per `progress_bar.indeterminate_period_ms` (800), in 
 The first band takes the fill of `progress_bar.fill(INDETERMINATE)`; the second the field's `color`. The track and its line
 are painted first, the bands over the whole bar (K56), then the line `progress_bar.fill(INDETERMINATE)` states; kde-breeze
 states none. Without the field it is egui's own animated bar at 0, `egui::ProgressBar::new(0.0).animate(true)`, with its
-accessibility value cleared. Reduced motion stops either (§2.5). *Tests:* the `uv` at 0, a quarter and a whole period; the bands'
+accessibility value cleared. Reduced motion stops either (§2.5).
+
+*The value beside the bar* (K237), off unless asked for: `ProgressBar::show_percentage()` and `text()`, as egui's. Where
+`progress_bar.label_gap` is stated, the text stands in `progress_bar.label` at `NONE` or `DISABLED`, centred in a box as wide as
+the wider of itself and "100%" in whole points, `label_end_inset` before the bar's end; the groove ends `label_gap` before
+the box, and the bar is as wide as without the text. Its baseline is on the row of `centre_baseline`. Unstated, it is egui's own
+text over the bar. A busy bar has neither the text nor room for it. From right to left text, groove and fill are mirrored; egui
+fills from the left. *Its tests:* the three places, both ways; a longer text; the percentage cut, not rounded; both colours;
+the row at 9, 10 and 13.5 pt; the unstated place.
+
+*Tests:* the `uv` at 0, a quarter and a whole period; the bands'
 width at 1 and 2 pixels per point; still under reduced motion; a known value jumps; the busy bar's node has no numeric value,
 with stripes and without; no line lies over the bands under kde-breeze; from right to left the `uv` moves the other way; a
 period of 0 is a still bar and a note. *Waits for:* no unit. **S**
@@ -976,6 +998,7 @@ group. *Waits for:* E10. **S**
 | `slider.tick`'s colours (`CHECKED`: passed) and margin | E6 | `ticks` |
 | `segmented_control.segment_gap` | E14 | `SegmentedControl` |
 | `progress_bar.indeterminate_stripes` | E21 | `ProgressBar::busy` |
+| `progress_bar.label`, `label_gap`, `label_end_inset` | E21 | `ProgressBar::show_percentage`, `text` |
 | `motion_tokens`, `transition` of controls | E16, E13 | `animation_time`; our widgets |
 | `transition` of menu, tooltip and popover panel | E16 | the plugin's fade |
 | `exit_transition` of menu, tooltip and popover, `combo_box.list_exit_transition`; `Timing::QuartOut` | E16 | the plugin's picture of the closed layer (O9); `eased` |
@@ -984,7 +1007,8 @@ group. *Waits for:* E10. **S**
 | `timings`: double click, drag distance | - | egui's `InputOptions` are the application's, as `Options` is; the README shows how to set `max_double_click_delay` and `max_click_dist` from the theme |
 | `dialog.entrance_distance`, `entrance_transition`, `placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `window_margin`, `width_from_content`, `exit_transition` | E16 | `dialog::Dialog`, `dialog::buttons` |
 | `calendar` | E19 | `date_picker::DatePickerButton` |
-| `TextStyle::centre_baseline` | E20 | the labels our widgets paint |
+| `TextStyle::centre_baseline` | E20 | the labels our widgets paint, and those egui's own button, check box, radio button, drop-down or text field paints inside them |
+| `input.text_box_height` | E20 | the text and the caret of the spin box's, the editable drop-down's and the date picker's field |
 | `layout.overscroll`, `scroll_edge_fade` | E13 | `kinetic.rubber_band`, `fade.strength` |
 | `layout.scroll_chaining` | E13 | nothing to build: egui's own way |
 | `sidebar.width` | E8 | `Panel::default_size`, given by the application |

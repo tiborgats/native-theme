@@ -302,9 +302,11 @@ fn a_text_row_stands_at_its_left_and_is_the_lists() -> TestResult {
         colors.open();
         let first = colors.swatch(red(1))?;
         let (at, color) = text(&colors.out, "Custom")?;
-        // 4 from the row's left and top, the row 24 above the next, whose box is 3 inside it
-        let want = egui::pos2(first.left() + 1.0, first.top() - 24.0 + 1.0);
-        assert!((at - want).length() < 0.6, "{at:?}, not {want:?}");
+        // 4 from the row's left and top, the row 24 above the next, whose box is 3 inside it: the
+        // baseline of its line of 18, Noto Sans's, 14 below its top (K173, K214)
+        assert!((at.x - first.left() - 1.0).abs() < 0.6, "{at:?}");
+        let row = rows::row_of(&painted_text(&colors.out, "Custom")?, 1.0);
+        assert_eq!(row, first.top() - 24.0 + 1.0 + 14.0, "{theme:?}");
         assert_eq!(color, ink(WidgetState::NONE)?, "{theme:?}");
         colors.press(egui::Key::Home);
         let (_, color) = text(&colors.out, "Custom")?;

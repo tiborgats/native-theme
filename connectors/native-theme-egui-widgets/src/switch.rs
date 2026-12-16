@@ -10,7 +10,7 @@ use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, focus_by_key, regi
 
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{keys, layers, reads, scope};
+use crate::{keys, layers, reads, scope, text};
 
 /// A two-state switch: `switch`'s track and thumb, the label after it, or before it where the
 /// theme states `switch.label_side` `Leading`.
@@ -658,7 +658,8 @@ fn switch_ui(
     };
     let text = text.unwrap_or(prepared.container.fallback_text_color);
     prepared.container.fallback_text_color = ground.map_or(text, |ground| as_one(ground, text));
-    let laid = prepared.paint(ui);
+    let words = resolved.map(|r| r.switch.label(state));
+    let (laid, down) = text::settled_round(ui, words.as_ref(), |own| own, |ui| prepared.paint(ui));
     let Some(atom_rect) = laid.rect(rect_id) else {
         return laid.response;
     };
@@ -812,7 +813,7 @@ fn switch_ui(
             (None, true) => crate::parts::text_before(atom_rect, gap, size),
             (None, false) => crate::parts::text_after(atom_rect, gap, size),
         };
-        parts.push("label", label);
+        parts.push("label", label.translate(egui::vec2(0.0, down)));
     }
     parts.store(ui.ctx(), laid.response.id);
     laid.response

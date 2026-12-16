@@ -10,7 +10,7 @@ use native_theme_egui::{padding_of, stroke_color_over};
 
 use crate::marks::Arrow;
 use crate::parts::Parts;
-use crate::{focus_line, layers, look, marks, reads, scope};
+use crate::{focus_line, layers, look, marks, reads, scope, text};
 
 /// egui's own arrow is a triangle three quarters of its icon box
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
@@ -760,12 +760,16 @@ fn header(
         }
     };
     let centre_y = rect.center().y;
+    let label = r.expander.header_label(header_state(ui, &response));
     let arrow_box = egui::Rect::from_min_size(
         egui::pos2(arrow_x, centre_y - 0.5 * arrow),
         egui::Vec2::splat(arrow),
     );
     let title_rect = egui::Rect::from_min_size(
-        egui::pos2(text_x, centre_y - 0.5 * galley.size().y),
+        egui::pos2(
+            text_x,
+            text::centred(ui.ctx(), &galley, centre_y, Some(&label)),
+        ),
         galley.size(),
     );
     let mut parts = Parts::default();

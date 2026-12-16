@@ -24,7 +24,7 @@ use native_theme_egui::{
 };
 
 use crate::indicator::{Outline, under_line};
-use crate::{layers, marks, motion, reads, scope};
+use crate::{layers, marks, motion, reads, scope, text};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1003,7 +1003,9 @@ impl Look {
             // unstated one
             _ => room.min,
         };
-        let at = egui::pos2(x.max(room.min), content.center().y - 0.5 * size.y);
+        let label = r.list.header_label(q);
+        let top = text::centred(&themed.ctx, &galley, content.center().y, Some(&label));
+        let at = egui::pos2(x.max(room.min), top);
         over.push(egui::Shape::galley(at, galley, colour));
         // cut to the cell, as a cell's own painter would be (`StripLayout::cell`), and to the
         // room inside the frame across and above: the section over the header's fill, the label

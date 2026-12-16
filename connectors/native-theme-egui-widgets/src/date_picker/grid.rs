@@ -71,6 +71,8 @@ pub(super) struct Letters {
     font: egui::FontId,
     line: Option<f32>,
     pub(super) color: egui::Color32,
+    /// The style they are of.
+    pub(super) style: Option<TextStyle>,
 }
 
 impl Letters {
@@ -87,11 +89,13 @@ impl Letters {
                 font: text::font(ui, atlas, style),
                 line: text::line_height(style),
                 color: reads::text_color_of(style).unwrap_or(own),
+                style: Some(style.clone()),
             },
             None => Self {
                 font: egui::TextStyle::Body.resolve(ui.style()),
                 line: None,
                 color: own,
+                style: None,
             },
         }
     }
@@ -113,7 +117,8 @@ impl Letters {
         let galley = text::line(ui, self.rich(words).color(color), f32::INFINITY);
         let size = galley.size();
         let centre = rect.center();
-        let at = egui::pos2(centre.x - 0.5 * size.x, centre.y - 0.5 * size.y);
+        let top = text::centred(ui.ctx(), &galley, centre.y, self.style.as_ref());
+        let at = egui::pos2(centre.x - 0.5 * size.x, top);
         ui.painter().galley(at, galley, color);
     }
 }
@@ -145,7 +150,7 @@ pub(super) struct Look {
     hovered: Highlight,
     /// A day that cannot be chosen, at rest and under the pointer, where the theme states its
     /// fill; its text is then as another day's.
-    refused: Option<[Highlight; 2]>,
+    refused: Option<(Highlight, Highlight)>,
     margin: Margin,
     row: f32,
     extra: Option<f32>,
@@ -205,11 +210,12 @@ impl Look {
         let refused = r.and_then(|r| {
             let rest = r.calendar.refused_day_fill?;
             let over = r.calendar.refused_day_hover_fill.unwrap_or(rest);
-            Some([rest, over].map(|fill| Highlight {
+            let filled = |fill| Highlight {
                 fill: Some(to_color32(fill)),
                 line: egui::Stroke::NONE,
                 ..chosen
-            }))
+            };
+            Some((filled(rest), filled(over)))
         });
         let margin = match r.and_then(|r| r.calendar.highlight_margin) {
             Some(m) => Margin {
@@ -483,7 +489,7 @@ pub(super) fn show(
                 (false, true) => Some(&look.hovered),
                 (false, false) => {
                     let refused = look.refused.as_ref().filter(|_| !known);
-                    refused.map(|[rest, lit]| if over { lit } else { rest })
+                    refused.map(|(rest, lit)| if over { lit } else { rest })
                 }
             };
             if let Some(lit) = lit {

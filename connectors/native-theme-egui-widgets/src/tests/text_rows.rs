@@ -1,0 +1,285 @@
+//! Each widget's own text on the row of pixels Qt lays it on: [`rows::on_the_row`] per widget, and
+//! the two texts whose place is not their box's middle, a field's and the calendar's.
+
+use super::*;
+
+use native_theme_egui::native_theme::WidgetState;
+
+use crate::check_box::CheckBox;
+use crate::combo_box;
+use crate::group_box::group_box;
+use crate::menu;
+
+const REST: WidgetState = WidgetState::NONE;
+
+fn centre(_: &Resolved, r: &egui::Response) -> f32 {
+    r.rect.center().y
+}
+
+/// The middle of `r` inside the paddings `top` and `bottom`.
+fn within(r: &egui::Response, top: Option<f32>, bottom: Option<f32>) -> f32 {
+    r.rect.center().y + 0.5 * (top.unwrap_or_default() - bottom.unwrap_or_default())
+}
+
+#[test]
+fn a_push_buttons_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(Button::new("Open"));
+    rows::on_the_row(|r| r.button.label(REST), "Open", add, centre)
+}
+
+#[test]
+fn a_tool_buttons_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(Button::new("Open").kind(ButtonKind::Tool));
+    rows::on_the_row(|r| r.toolbar.button_label(REST), "Open", add, centre)
+}
+
+#[test]
+fn a_switchs_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut true).label("Wi-Fi"));
+    rows::on_the_row(
+        |r| r.switch.label(WidgetState::CHECKED),
+        "Wi-Fi",
+        add,
+        centre,
+    )
+}
+
+#[test]
+fn a_check_boxs_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(CheckBox::new(&mut true, "Wi-Fi"));
+    rows::on_the_row(|r| r.checkbox.label(REST), "Wi-Fi", add, centre)
+}
+
+#[test]
+fn a_radio_buttons_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(RadioButton::new(true, "Radio"));
+    rows::on_the_row(|r| r.radio.label(REST), "Radio", add, centre)
+}
+
+#[test]
+fn an_expanders_title_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| Expander::new("Details").show(ui, |_| ()).header_response;
+    rows::on_the_row(|r| r.expander.header_label(REST), "Details", add, centre)
+}
+
+#[test]
+fn a_segments_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["Day", "Week"]));
+    rows::on_the_row(|r| r.segmented_control.label(REST), "Week", add, centre)
+}
+
+/// The control in one frame lets egui's `Button` paint its labels.
+#[test]
+fn a_framed_segments_label_is_on_its_row() -> TestResult {
+    let patch = "[[widgets.segmented_control.rules]]\nstates = []\nlabel.centre_baseline = 3.0\n";
+    let theme = patched_theme(Preset::Adwaita, patch);
+    let drawn = light(&theme).segmented_control.label(REST);
+    assert_eq!(drawn.centre_baseline, Some(3.0));
+    for ppp in [1.0, 1.5] {
+        let (out, r) = rows::settled(&theme, ppp, |ui| {
+            ui.add(SegmentedControl::new(&mut 0, ["Day", "Week"]))
+        });
+        let row = rows::row_of(&painted_text(&out, "Week")?, ppp);
+        let middle = within(&r, None, None);
+        assert_eq!(row, ((middle + 3.0) * ppp + 0.5).floor(), "{ppp}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_drop_downs_text_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| {
+        ComboBox::from_id_salt("fruit")
+            .selected_text("Apple")
+            .show_ui(ui, |_| ())
+            .response
+    };
+    rows::on_the_row(|r| r.combo_box.label(REST), "Apple", add, centre)
+}
+
+#[test]
+fn a_list_rows_text_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| combo_box::row(ui, false, "Banana");
+    rows::on_the_row(|r| r.list.item_label(REST), "Banana", add, centre)
+}
+
+#[test]
+fn a_colour_rows_text_is_on_its_row() -> TestResult {
+    let red = Some(egui::Color32::RED);
+    let add = |ui: &mut egui::Ui| combo_box::color_text_row(ui, false, "Banana", red);
+    // its line `text_inset` below the box's top, not centred (K214)
+    let middle = |r: &Resolved, response: &egui::Response| {
+        let off = r.combo_box.swatch.map(|s| s.text_inset + s.text_inset);
+        within(response, off, None)
+    };
+    rows::on_the_row(|r| r.list.item_label(REST), "Banana", add, middle)
+}
+
+#[cfg(feature = "tables")]
+#[test]
+fn a_column_title_is_on_its_row() -> TestResult {
+    use egui_extras::{Column, TableBuilder};
+
+    use crate::table::Table;
+
+    let add = |ui: &mut egui::Ui| {
+        let mut title = None;
+        Table::new(ui).show(|builder: TableBuilder<'_>, look| {
+            builder
+                .column(Column::exact(80.0))
+                .header(look.header_height(), |mut row| {
+                    title = Some(look.title(&mut row, "Name", None));
+                });
+        });
+        title.unwrap()
+    };
+    let middle = |r: &Resolved, response: &egui::Response| {
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&r.list.header(REST));
+        within(response, top, bottom)
+    };
+    rows::on_the_row(|r| r.list.header_label(REST), "Name", add, middle)
+}
+
+#[test]
+fn a_menu_items_label_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| ui.add(menu::Item::new("Open").shortcut("Ctrl+O"));
+    // the line's top on a whole point in the paddings (K181)
+    let middle = |r: &Resolved, response: &egui::Response| {
+        let [top, _, bottom, _] = native_theme_egui::padding_of(&r.menu.item(REST));
+        let middle = within(response, top, bottom);
+        let label = r.menu.item_label(REST);
+        match label.centre_baseline {
+            Some(_) => (middle - 0.5 * label.line_height + 0.5).floor() + 0.5 * label.line_height,
+            None => middle,
+        }
+    };
+    rows::on_the_row(|r| r.menu.item_label(REST), "Open", add, middle)?;
+    rows::on_the_row(|r| r.menu.item_label(REST), "Ctrl+O", add, middle)
+}
+
+/// The rows measured in a `QMenu` (K181, `design-run-5/menu_x1.txt`): the baseline below the
+/// item's top, Noto Sans at each size.
+#[test]
+fn a_menu_items_label_is_on_the_row_measured() -> TestResult {
+    for (points, row) in [
+        (7.0, 18.0),
+        (8.0, 19.0),
+        (9.0, 19.0),
+        (10.0, 19.0),
+        (10.5, 19.0),
+        (11.0, 20.0),
+        (12.0, 21.0),
+        (13.5, 23.0),
+        (14.0, 24.0),
+    ] {
+        let (out, r) = rows::settled(&rows::breeze(points), 1.0, |ui| {
+            ui.add(menu::Item::new("Open"))
+        });
+        let drawn = rows::row_of(&painted_text(&out, "Open")?, 1.0);
+        assert_eq!(drawn - r.rect.top(), row, "{points} pt");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_menu_headings_text_is_on_its_row() -> TestResult {
+    let add = |ui: &mut egui::Ui| menu::section(ui, "Files");
+    let middle = |r: &Resolved, response: &egui::Response| {
+        let room = r.menu.section.map(|s| s.padding);
+        within(response, room.map(|p| p.top), room.map(|p| p.bottom))
+    };
+    rows::on_the_row(|r| r.menu.section_label.clone(), "Files", add, middle)
+}
+
+/// A group box's title, whose box is its own line, the label a screen reader is told of.
+#[test]
+fn a_group_boxs_title_is_on_its_row() -> TestResult {
+    let mut moved = 0;
+    for points in [9.0, 10.0, 13.5] {
+        let theme = rows::breeze(points);
+        let below = light(&theme).group_box.title(REST).centre_baseline;
+        let below = below.ok_or("no baseline stated")?;
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            let (out, _) = rows::settled(&theme, ppp, |ui| {
+                group_box(ui, Some("Network"), |ui| ui.label("x")).response
+            });
+            let update = out.platform_output.accesskit_update.as_ref();
+            let bounds = update
+                .ok_or("no nodes")?
+                .nodes
+                .iter()
+                .find(|(_, node)| node.value() == Some("Network"))
+                .and_then(|(_, node)| node.bounds())
+                .ok_or("no title")?;
+            let middle = 0.5 * (bounds.y0 + bounds.y1) as f32;
+            let text = painted_text(&out, "Network")?;
+            let want = (ppp * (middle + below) + 0.5).floor();
+            let row = rows::row_of(&text, ppp);
+            assert!((row - want).abs() < 0.01, "{points} pt at {ppp}: {row}");
+            let own = middle - 0.5 * text.galley.size().y;
+            moved += usize::from((text.pos.y - own).abs() * ppp > 0.51);
+        }
+    }
+    assert!(moved > 0, "egui's own rows all along");
+    Ok(())
+}
+
+/// A field's text stands in `input.text_box_height` with its top on a whole point (K240): the
+/// baseline of Breeze's field, 31 high at 9 pt and 33 at 10.5 pt, is on rows 20 and 22, and at
+/// every scale on the row that place falls on; its caret goes with it, also in an empty field.
+#[test]
+fn a_fields_text_is_on_its_row() -> TestResult {
+    use crate::field::Field;
+    let show = |ui: &mut egui::Ui, text: &mut String| {
+        let field = Field {
+            id: egui::Id::unique("field"),
+            width: Some(120.0),
+            enabled: true,
+            trailing: 0.0,
+        };
+        let (response, _) = field.show(ui, text, &[], |_, _, _| {});
+        response.request_focus();
+        response
+    };
+    for (points, at_one) in [
+        (9.0, Some((31.0, 20.0))),
+        (10.0, None),
+        (10.5, Some((33.0, 22.0))),
+        (13.5, None),
+    ] {
+        let theme = rows::breeze(points);
+        let r = light(&theme);
+        let style = r.input.text(REST);
+        let below = style.centre_baseline.ok_or("no baseline stated")?;
+        let high = r.input.text_box_height.ok_or("no text box stated")?;
+        for ppp in [1.0, 1.25, 1.5, 2.0] {
+            let (out, field) = rows::settled(&theme, ppp, |ui| show(ui, &mut "Hg".to_owned()));
+            let text = painted_text(&out, "Hg")?;
+            let top = field.rect.top() + (0.5 * (field.rect.height() - high)).ceil();
+            let want = ((top + 0.5 * high + below) * ppp + 0.5).floor();
+            let row = rows::row_of(&text, ppp);
+            assert!((row - want).abs() < 0.01, "{points} pt at {ppp}: {row}");
+            if let Some((height, row_in_it)) = at_one.filter(|_| ppp == 1.0) {
+                assert_eq!(field.rect.height(), height, "{points} pt");
+                assert_eq!(row - field.rect.top(), row_in_it, "{points} pt");
+            }
+            let caret = |out: &egui::FullOutput| {
+                flat(&out.shapes).into_iter().find_map(|s| match s {
+                    egui::Shape::LineSegment { points, .. } => Some(points.map(|p| p.y)),
+                    _ => None,
+                })
+            };
+            let with_text = caret(&out).ok_or("no caret")?;
+            let line = text.pos.y + text.galley.rows[0].rect().center().y;
+            let middle = 0.5 * (with_text[0] + with_text[1]);
+            assert!((middle - line).abs() < 0.01, "{middle}, the line's {line}");
+            let (out, _) = rows::settled(&theme, ppp, |ui| show(ui, &mut String::new()));
+            assert_eq!(
+                caret(&out),
+                Some(with_text),
+                "{points} pt at {ppp}: the caret moves at the first letter"
+            );
+        }
+    }
+    Ok(())
+}
