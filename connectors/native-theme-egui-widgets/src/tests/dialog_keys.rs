@@ -303,6 +303,56 @@ fn an_enter_held_from_before_accepts_nothing() -> TestResult {
     Ok(())
 }
 
+/// Nor does it click a button of egui's own that has the focus in the dialog, or write lines in a
+/// field, until it has been let go.
+#[test]
+fn an_enter_held_from_before_is_no_key_of_the_dialogs() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (open, clicks) = (Cell::new(false), Cell::new(0));
+    let (opener, own) = (Cell::new(None), Cell::new(None));
+    let lines = RefCell::new(String::new());
+    let show = |ui: &mut egui::Ui| {
+        let button = ui.button("Open");
+        opener.set(Some(button.id));
+        open.set(open.get() || button.clicked());
+        let dialog = Dialog::new(egui::Id::unique("stock")).open(open.get());
+        let _ = dialog.show(
+            ui.ctx(),
+            |ui| {
+                let stock = ui.button("Stock");
+                clicks.set(clicks.get() + u32::from(stock.clicked()));
+                let field = ui.text_edit_multiline(&mut *lines.borrow_mut());
+                own.set(Some((stock.id, field.id)));
+            },
+            |_| {},
+        );
+    };
+    let _ = run(&ctx, 0.0, vec![], show);
+    let id = opener.get().ok_or("no opener")?;
+    ctx.memory_mut(|m| m.request_focus(id));
+    let _ = run(&ctx, 10.0, vec![], show);
+    for ms in [20.0, 30.0, 40.0, 500.0] {
+        let _ = run(&ctx, ms, strike(ENTER, false), show);
+    }
+    let (stock, field) = own.get().ok_or("no dialog")?;
+    assert_eq!(ctx.memory(|m| m.focused()), Some(stock), "its first widget");
+    assert_eq!(clicks.get(), 0, "held on");
+    ctx.memory_mut(|m| m.request_focus(field));
+    for ms in [510.0, 520.0] {
+        let _ = run(&ctx, ms, strike(ENTER, false), show);
+    }
+    assert_eq!(*lines.borrow(), "", "held on");
+    let _ = run(&ctx, 530.0, strike(ENTER, true).split_off(1), show);
+    let _ = run(&ctx, 540.0, strike(ENTER, false), show);
+    let _ = run(&ctx, 550.0, strike(ENTER, true), show);
+    assert_eq!(*lines.borrow(), "\n\n", "pressed anew, its repeat too");
+    ctx.memory_mut(|m| m.request_focus(stock));
+    let _ = run(&ctx, 560.0, vec![], show);
+    let _ = run(&ctx, 570.0, strike(ENTER, true), show);
+    assert_eq!(clicks.get(), 1);
+    Ok(())
+}
+
 /// A window with a button and up to two dialogs over it, each with a button that has asked for
 /// the focus once.
 struct Desk {
@@ -677,8 +727,9 @@ impl Wide {
     }
 }
 
-/// K189: the panel is as wide as its content while it is open too: it follows the window in the
-/// frame it changes in, the title and the body in the one after.
+/// K189: the panel is as wide as its content while it is open too: it follows the window, and a
+/// title and a body that get wider, in the frame they change in; narrower it gets as it opens
+/// again.
 #[test]
 fn the_width_is_measured_again() -> TestResult {
     let wide = Wide::new();
@@ -688,23 +739,27 @@ fn the_width_is_measured_again() -> TestResult {
         wide.frame(window)?;
     }
     assert_eq!(wide.frame(window)?.0, 300.0 + around);
-    for body in [500.0, 200.0] {
+    for (body, expected) in [(400.0, 400.0), (200.0, 400.0)] {
         wide.body.set(egui::vec2(body, 60.0));
-        wide.frame(window)?;
-        assert_eq!(wide.frame(window)?.0, body + around, "its body {body}");
-        assert_eq!(wide.frame(window)?.0, body + around, "and stays");
+        for _ in 0..3 {
+            assert_eq!(wide.frame(window)?.0, expected + around, "its body {body}");
+        }
     }
     let narrow = egui::vec2(150.0, 600.0);
     assert_eq!(wide.frame(narrow)?.0, 150.0 - 16.0, "8 to each edge");
-    assert_eq!(wide.frame(window)?.0, 200.0 + around, "wide again");
+    assert_eq!(wide.frame(window)?.0, 400.0 + around, "wide again");
     wide.title
         .set("A title that is wider than the body is by far, and then some more");
-    wide.frame(window)?;
     let titled = wide.frame(window)?.0;
-    assert!(titled > 200.0 + around, "{titled}");
+    assert!(titled > 400.0 + around, "{titled}");
+    assert_eq!(wide.frame(window)?.0, titled);
+
     wide.title.set("Title");
+    for _ in 0..2 {
+        let _ = sized(&wide.ctx, wide.ms.get(), vec![], window, |_| {});
+    }
     wide.frame(window)?;
-    assert_eq!(wide.frame(window)?.0, 200.0 + around);
+    assert_eq!(wide.frame(window)?.0, 200.0 + around, "opened again");
     Ok(())
 }
 

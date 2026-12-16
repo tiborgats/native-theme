@@ -39,6 +39,7 @@ mod date_in_dialog;
 mod date_picker;
 mod dialog;
 mod dialog_keys;
+mod dialog_measure;
 mod dialog_width;
 mod drawn;
 mod edges;

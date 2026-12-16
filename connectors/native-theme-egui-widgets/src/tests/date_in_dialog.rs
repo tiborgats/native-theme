@@ -16,8 +16,12 @@ const TODAY: Date = date(2026, 12, 15);
 /// A dialog holding the picker, driven pass by pass, and what became of it.
 struct Form {
     ctx: egui::Context,
+    /// What the dialog is given as `open`.
+    shown: Cell<bool>,
     date: Cell<Date>,
     opener: Cell<egui::Rect>,
+    /// A drop-down beside the picker.
+    list: Cell<egui::Rect>,
     closed: Cell<u32>,
     choices: RefCell<Vec<Choice>>,
     out: RefCell<egui::FullOutput>,
@@ -29,10 +33,16 @@ impl Form {
     }
 
     fn under(preset: Preset) -> Self {
+        Self::on(installed_still(&NtTheme::preset(preset)))
+    }
+
+    fn on(ctx: egui::Context) -> Self {
         let form = Self {
-            ctx: installed_still(&NtTheme::preset(preset)),
+            ctx,
+            shown: Cell::new(true),
             date: Cell::new(TODAY),
             opener: Cell::new(egui::Rect::NOTHING),
+            list: Cell::new(egui::Rect::NOTHING),
             closed: Cell::new(0),
             choices: RefCell::default(),
             out: RefCell::default(),
@@ -50,6 +60,7 @@ impl Form {
         let out = pass(&self.ctx, input, |ui| {
             let dialog = Dialog::new(egui::Id::unique("form"))
                 .title("Form")
+                .open(self.shown.get())
                 .default_button(Choice::Accept)
                 .on_close(|| self.closed.set(self.closed.get() + 1));
             let _ = dialog.show(
@@ -59,6 +70,10 @@ impl Form {
                     let shown = ui.add(DatePickerButton::new(&mut date).today(TODAY));
                     self.date.set(date);
                     self.opener.set(shown.rect);
+                    let list = crate::combo_box::ComboBox::from_id_salt("list")
+                        .selected_text("One")
+                        .show_ui(ui, |ui| ui.selectable_label(true, "One"));
+                    self.list.set(list.response.rect);
                 },
                 |ui| self.choices.borrow_mut().extend(buttons(ui, "Yes", "No")),
             );
@@ -189,6 +204,38 @@ fn enter_in_the_calendar_does_not_accept_the_dialog() -> TestResult {
     assert!(!form.is_open());
     assert_eq!(form.date.get(), date(2026, 12, 16));
     assert_eq!(*form.choices.borrow(), []);
+    Ok(())
+}
+
+/// The calendar, with what is open over it, and a list of egui's go as the dialog they are open in
+/// starts to leave, not when it is gone; opened again it has none.
+#[test]
+fn what_is_open_goes_as_its_dialog_starts_to_leave() -> TestResult {
+    for over in [None, Some("December"), Some("Select a week: Week 51")] {
+        let form = Form::on(installed(&NtTheme::preset(Preset::KdeBreeze)));
+        form.open();
+        if let Some(over) = over {
+            form.click_named(over)?;
+        }
+        form.shown.set(false);
+        form.step(idle());
+        assert!(form.named("Yes").is_some(), "{over:?}: the dialog leaves");
+        form.step(idle());
+        assert!(form.named("Yes").is_some(), "{over:?}: the dialog leaves");
+        assert!(!form.is_open(), "{over:?}");
+        assert!(!crate::popups::any_open(&form.ctx), "{over:?}");
+        form.shown.set(true);
+        form.rest();
+        assert!(!form.is_open(), "{over:?}: again");
+    }
+
+    let form = Form::on(installed(&NtTheme::preset(Preset::KdeBreeze)));
+    form.click(form.list.get().center());
+    assert!(egui::Popup::is_any_open(&form.ctx), "the list opens");
+    form.shown.set(false);
+    form.step(idle());
+    assert!(form.named("Yes").is_some(), "the dialog leaves");
+    assert!(!egui::Popup::is_any_open(&form.ctx));
     Ok(())
 }
 

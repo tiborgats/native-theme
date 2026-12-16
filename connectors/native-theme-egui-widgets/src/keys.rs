@@ -93,6 +93,25 @@ pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
     })
 }
 
+/// Takes the repeats of an Enter that is held down out of this pass's input of `ctx`; whether it
+/// is still held at its end.
+pub(crate) fn drop_held_enter(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Enter,
+                    pressed: true,
+                    repeat: true,
+                    ..
+                }
+            )
+        });
+        i.keys_down.contains(&egui::Key::Enter)
+    })
+}
+
 /// Adds widget `id`, the next widget `add` adds to `ui`, with this pass's keys read as the
 /// module says. While `id` is disabled or has no focus its keys are egui's and a press held
 /// before is dropped. Space's presses are taken out of the input (the widget used them);
