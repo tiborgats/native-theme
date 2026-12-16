@@ -2976,6 +2976,48 @@ fn the_completion_popup_completes_a_presets_key() {
     assert_eq!(harness.state().demo_state.completion, "adwaita");
 }
 
+/// K224: under kde-breeze the disabled button with an icon and the disabled menu item with one
+/// draw the greys of the icon's colours (`icons::custom_icon_to_gray_image`): egui loads those
+/// bytes only where the picture is painted.
+#[cfg(feature = "material-icons")]
+#[test]
+fn a_disabled_icon_is_drawn_in_its_greys() {
+    use native_theme::icons::{IconRole, IconSet};
+    use native_theme_egui::icons::{
+        IconContext, IconKey, custom_icon_to_gray_image, custom_icon_to_image,
+    };
+    for page in [Page::Buttons, Page::Overlays] {
+        let mut harness = open_page_under(page, egui::Theme::Light, "kde-breeze");
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        let r = harness.state().atlas.shown(&harness.ctx).expect("a theme");
+        let size = match page {
+            Page::Buttons => native_theme_egui::icon_size(r, IconContext::Small).ok(),
+            _ => crate::pages::overlays::menu_icon_size(Some(r)),
+        };
+        let key = IconKey::role(IconRole::ActionSave, IconSet::Material)
+            .size(size.expect("a stated size"))
+            .tint(harness.ctx.global_style().visuals.text_color());
+        let uri = |image: Option<egui::Image<'static>>| {
+            let image = image.expect("the set's Save icon");
+            image.uri().expect("a URI").to_owned()
+        };
+        let role = IconRole::ActionSave;
+        let grey = uri(custom_icon_to_gray_image(&harness.ctx, &role, &key));
+        let own = uri(custom_icon_to_image(&harness.ctx, &role, &key));
+        assert_ne!(grey, own, "the premise");
+        if page == Page::Overlays {
+            assert!(
+                harness.ctx.try_load_bytes(&grey).is_err(),
+                "before the menu"
+            );
+            harness.get_by_label("With icon").click();
+            harness.run_steps(SETTLE);
+        }
+        assert!(harness.ctx.try_load_bytes(&grey).is_ok(), "{page:?}");
+    }
+}
+
 #[test]
 fn no_id_is_recorded_twice() {
     for page in Page::ALL {

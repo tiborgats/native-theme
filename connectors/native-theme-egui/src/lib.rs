@@ -45,7 +45,7 @@
 //!         ThemeContext::dark(),
 //!         ThemeContext::dark().with_window_active(false),
 //!     ]
-//!     .map(|context| theme.resolve(&context));
+//!     .map(|context| Box::new(theme.resolve(&context)));
 //!     native_theme_egui::to_theme(&light, &light_inactive, &dark, &dark_inactive)?
 //!         .install(ctx);
 //!     ctx.set_theme(ThemePreference::Dark);

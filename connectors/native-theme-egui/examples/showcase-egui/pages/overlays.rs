@@ -419,6 +419,30 @@ pub(crate) fn show(
                             }
                             ui.add(item)
                         });
+                        // Its greys where the theme draws a disabled item's icon so.
+                        let save = icon_size.and_then(|size| {
+                            let role = IconRole::ActionSave;
+                            let icon_theme = icon_theme.as_deref();
+                            let image = demo::role_image(ui, role, *set, icon_theme, size)?;
+                            Some((image, demo::gray_image(ui, role, *set, icon_theme, size)))
+                        });
+                        demo::scoped(
+                            reg,
+                            ui,
+                            Role::Menu,
+                            RoleVariant::Disabled,
+                            "menu item (icon, disabled)",
+                            |ui| {
+                                let mut item = menu::Item::new("Save").enabled(false);
+                                if let Some((image, grey)) = save {
+                                    item = item.icon(image);
+                                    if let Some(grey) = grey {
+                                        item = item.icon_disabled(grey);
+                                    }
+                                }
+                                ui.add(item)
+                            },
+                        );
                         demo::scoped(reg, ui, Role::Menu, normal, "menu item", |ui| {
                             ui.button("An item")
                         });

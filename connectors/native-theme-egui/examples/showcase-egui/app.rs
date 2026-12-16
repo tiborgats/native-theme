@@ -962,10 +962,10 @@ impl App {
         let asked = effective_preferences(&os, settings.prefs.as_ref());
         let slot = |scheme| {
             let ctx = context(base.as_ref(), scheme, &asked);
-            let resolved = theme.resolve(&ctx);
+            let resolved = Box::new(theme.resolve(&ctx));
             let mut inactive_ctx = ctx.clone();
             inactive_ctx.window_active = false;
-            let inactive = theme.resolve(&inactive_ctx);
+            let inactive = Box::new(theme.resolve(&inactive_ctx));
             let held = ContrastHeld::of(&ctx, &resolved, under.as_ref());
             (resolved, inactive, held)
         };
@@ -982,7 +982,7 @@ impl App {
             asked,
             next: std::sync::Arc::new(Slots {
                 #[cfg(test)]
-                inactive: [light_inactive, dark_inactive],
+                inactive: [*light_inactive, *dark_inactive],
                 contrast_held: [light_held, dark_held],
             }),
         };

@@ -280,7 +280,10 @@ egui_extras' own `TableBuilder::striped`.
   (`ThemeAtlas::font_family`), so a heading's weight is drawn where the font
   plan has a face of it. For a pressed item's icon in the
   theme's selected colours, give `Item::icon_selected` the icon loaded a second
-  time in those colours: egui's tint multiplies and cannot lighten an icon.
+  time in those colours, and for a disabled one's, where the theme draws it in
+  greys, `Item::icon_disabled` (a button's: `Button::image_disabled`) the
+  connector's `icons::custom_icon_to_gray_image`: egui's tint multiplies, so it
+  cannot lighten an icon and makes no greys.
 
 ## Links
 

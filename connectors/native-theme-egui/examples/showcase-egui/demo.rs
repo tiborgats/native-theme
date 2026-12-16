@@ -1030,6 +1030,20 @@ pub(crate) fn selected_image(
         .map(|image| image.fit_to_exact_size(egui::Vec2::splat(size)))
 }
 
+/// [`role_image`] in the greys of its colours (`icons::custom_icon_to_gray_image`): the picture a
+/// disabled control of the companion crate draws where the theme draws its icon so.
+pub(crate) fn gray_image(
+    ui: &egui::Ui,
+    role: IconRole,
+    set: IconSet,
+    icon_theme: Option<&str>,
+    size: f32,
+) -> Option<egui::Image<'static>> {
+    let key = chrome_key(icons::IconKey::role(role, set), ui, icon_theme, size);
+    icons::custom_icon_to_gray_image(ui.ctx(), &role, &key)
+        .map(|image| image.fit_to_exact_size(egui::Vec2::splat(size)))
+}
+
 /// `key` at `size`, from `icon_theme` where one is chosen, tinted the `Ui`'s text colour: a
 /// freedesktop icon, an SF Symbol and a Segoe glyph are loaded in it, a bundled one coloured
 /// (`IconKey::tint`).

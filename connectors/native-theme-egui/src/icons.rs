@@ -275,12 +275,13 @@ struct LoadedIcon {
     size: Option<u32>,
     color: Option<Rgba>,
     colors: Option<IconColors>,
+    gray: Option<Grays>,
     icon: Arc<IconData>,
 }
 
 /// The named icons [`custom_icon_to_image_source`] loaded, by the provider's name; stored
 /// under `loaded_key()`, dropped by `forget_icons`. It grows by one entry per distinct name,
-/// set, icon theme, size, colour and colours of the scheme until then, as the URI registry
+/// set, icon theme, size, colour, colours of the scheme and greys until then, as the URI registry
 /// does: a colour that changes every frame adds an entry every frame.
 #[derive(Clone, Default)]
 pub(crate) struct LoadedIcons {
@@ -289,14 +290,14 @@ pub(crate) struct LoadedIcons {
 
 impl LoadedIcons {
     /// The icon `name` loaded from `set` in this icon theme, at this size, in this colour and
-    /// these colours of the scheme.
+    /// these colours of the scheme, or in its greys.
     fn get(
         &self,
         name: &str,
         set: IconSet,
         icon_theme: Option<&str>,
         size: Option<u32>,
-        (color, colors): (Option<Rgba>, Option<IconColors>),
+        (color, colors, gray): (Option<Rgba>, Option<IconColors>, Option<Grays>),
     ) -> Option<Arc<IconData>> {
         self.by_name
             .get(name)?
@@ -307,6 +308,7 @@ impl LoadedIcons {
                     && kept.size == size
                     && kept.color == color
                     && kept.colors == colors
+                    && kept.gray == gray
             })
             .map(|kept| Arc::clone(&kept.icon))
     }
@@ -568,6 +570,16 @@ pub fn custom_icon_to_image_source(
     provider: &dyn IconProvider,
     key: &IconKey,
 ) -> Option<egui::ImageSource<'static>> {
+    custom_icon_source(ctx, provider, key, None)
+}
+
+/// [`custom_icon_to_image_source`], the icon in the greys of its colours where `gray` asks for them.
+fn custom_icon_source(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+    gray: Option<Grays>,
+) -> Option<egui::ImageSource<'static>> {
     let color = match key.set {
         IconSet::Freedesktop | IconSet::SfSymbols | IconSet::SegoeFluent => load_color(ctx, key),
         _ => key.tint_rgba(),
@@ -583,14 +595,18 @@ pub fn custom_icon_to_image_source(
     let icon_theme = key.icon_theme.as_deref().or(resolved_theme.as_deref());
     let colors = scheme_colors(ctx, key);
     let load = |provider: &dyn IconProvider| {
-        native_theme::icons::load_custom_icon_with_scheme(
+        let icon = native_theme::icons::load_custom_icon_with_scheme(
             provider,
             key.set,
             icon_theme,
             colors,
             color.map(Into::into),
             key.size,
-        )
+        )?;
+        match gray {
+            Some(grays) => in_grays(&icon, grays),
+            None => Some(icon),
+        }
     };
     let named = provider.icon_name(key.set).and_then(|name| {
         let kept = ctx.data_mut(|d| {
@@ -599,7 +615,7 @@ pub fn custom_icon_to_image_source(
                 key.set,
                 icon_theme,
                 key.size,
-                (color, colors),
+                (color, colors, gray),
             )
         });
         kept.or_else(|| {
@@ -610,6 +626,7 @@ pub fn custom_icon_to_image_source(
                 size: key.size,
                 color,
                 colors,
+                gray,
                 icon: Arc::clone(&icon),
             };
             ctx.data_mut(|d| {
@@ -681,6 +698,55 @@ pub fn custom_icon_to_image(
 ) -> Option<egui::Image<'static>> {
     let source = custom_icon_to_image_source(ctx, provider, key)?;
     Some(egui::Image::new(source).alt_text(key.alt_text()))
+}
+
+/// [`custom_icon_to_image`] in the greys of the icon's colours (`native_theme::icons::gray_icon`),
+/// each pixel as opaque as it was: the picture of a disabled control where the theme draws its
+/// icon so (`IconRenderingMode::Grayscale`, as KDE does), for the widgets crate's
+/// `Item::icon_disabled` and `Button::image_disabled`, which add the opacity the theme states.
+/// Kept as that function keeps an icon.
+///
+/// An SVG that has no grey as an SVG (`gray_icon`'s errors) is rasterised at the key's size in
+/// this window's pixels and those are greyed, with this crate's `svg-rasterize` feature. `None`
+/// without it or without a size ([`IconKey::size`]), and where [`custom_icon_to_image`] gives
+/// `None`: never the icon in its colours.
+#[must_use]
+pub fn custom_icon_to_gray_image(
+    ctx: &egui::Context,
+    provider: &dyn IconProvider,
+    key: &IconKey,
+) -> Option<egui::Image<'static>> {
+    let ppp = f64::from(ctx.pixels_per_point());
+    // The float-to-int `as` cast saturates (§7.1).
+    let side = key
+        .size
+        .map(|points| (f64::from(points) * ppp).round() as u32);
+    let source = custom_icon_source(ctx, provider, key, Some(Grays { side }))?;
+    Some(egui::Image::new(source).alt_text(key.alt_text()))
+}
+
+/// An icon is wanted in the greys of its colours.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Grays {
+    /// The physical side an SVG that has no grey as an SVG is rasterised at.
+    side: Option<u32>,
+}
+
+/// `icon` in the greys of its colours; an SVG that has none as an SVG rasterised first, where
+/// this crate is built to and the side is told.
+fn in_grays(icon: &IconData, grays: Grays) -> Option<IconData> {
+    let gray = native_theme::icons::gray_icon(icon).ok();
+    #[cfg(feature = "svg-rasterize")]
+    let gray = gray.or_else(|| {
+        let IconData::Svg(svg) = icon else {
+            return None;
+        };
+        let raster = native_theme::rasterize::rasterize_svg(svg, grays.side?).ok()?;
+        native_theme::icons::gray_icon(&raster).ok()
+    });
+    #[cfg(not(feature = "svg-rasterize"))]
+    let Grays { side: _ } = grays;
+    gray
 }
 
 /// Drop every icon this crate cached in `ctx`, leaving unrelated application images alone;
@@ -1213,6 +1279,51 @@ mod tests {
         })
     }
 
+    /// A disabled control's picture is the icon in the greys of its colours, under a URI of its
+    /// own; one that has no grey as an SVG (a rule for `*`) is its greyed pixels at the
+    /// size it is drawn at, or nothing without the rasteriser, never in its colours.
+    #[test]
+    fn a_gray_image_is_the_icons_greys() -> Result<(), Box<dyn std::error::Error>> {
+        const RED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        const STYLED: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><style>* { opacity: 1 }</style><path fill="#d42235" d="M0 0h16v16H0z"/></svg>"##;
+        let ctx = egui::Context::default();
+        ctx.set_zoom_factor(1.5);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |_| {});
+        out.textures_delta.clear();
+        let own = |svg| Provider {
+            name: None,
+            svg: Some(svg),
+        };
+        let key = IconKey::name("red", IconSet::Material).size(16.0);
+        let plain = custom_icon_to_image_source(&ctx, &own(RED), &key).ok_or("the icon")?;
+        let gray = custom_icon_to_gray_image(&ctx, &own(RED), &key).ok_or("its greys")?;
+        let (uri, bytes) = bytes_of(&gray.source(&ctx));
+        let want = native_theme::icons::gray_icon(&svg(RED))?;
+        assert_eq!(bytes, want.bytes());
+        assert_ne!(uri, bytes_of(&plain).0);
+
+        assert!(
+            native_theme::icons::gray_icon(&svg(STYLED)).is_err(),
+            "the premise"
+        );
+        let gray = custom_icon_to_gray_image(&ctx, &own(STYLED), &key);
+        #[cfg(feature = "svg-rasterize")]
+        {
+            let gray = gray.ok_or("its greyed pixels")?;
+            let egui::ImageSource::Texture(texture) = gray.source(&ctx) else {
+                return Err("not a raster".into());
+            };
+            assert_eq!(texture.size, egui::vec2(24.0, 24.0), "16 points at 1.5");
+            let grays = Grays { side: Some(24) };
+            let raster = in_grays(&svg(STYLED), grays).ok_or("a raster")?;
+            let pixel = raster.bytes().get(..4).ok_or("a pixel")?;
+            assert_eq!(pixel, [98, 98, 98, 255], "the grey of #d42235");
+        }
+        #[cfg(not(feature = "svg-rasterize"))]
+        assert!(gray.is_none());
+        Ok(())
+    }
+
     /// E17: an icon of a theme that follows the colour scheme (`FollowsColorScheme`, as Breeze)
     /// is drawn in the colours of the theme egui draws, two URIs for the two schemes; a selected
     /// one in the colours KDE's icon loader swaps for it. The same icon of a theme that does not
@@ -1224,12 +1335,22 @@ mod tests {
         const NAME: &str = "icons::tests::a_breeze_icon_takes_the_schemes_colours";
         if crate::icon_fixture::in_child() {
             let ctx = egui::Context::default();
-            let atlas = crate::install_tests::preset_atlas(native_theme::Preset::KdeBreeze)?;
-            atlas.install(&ctx);
             let hex = |c: native_theme::Color| {
                 let [r, g, b, _] = c.to_srgb8();
                 format!("#{r:02x}{g:02x}{b:02x}")
             };
+            // Colours no theme and no icon file has, so that each case shows where its came from.
+            let breeze = native_theme::Theme::preset(native_theme::Preset::KdeBreeze);
+            let [mut light, light_inactive, mut dark, dark_inactive] =
+                crate::install_tests::schemes(&breeze);
+            for (r, red) in [(&mut light, 0x10), (&mut dark, 0x20)] {
+                let of = |blue| native_theme::Color::from_srgb8(red, 0x77, blue, 0xff);
+                r.colors.window.foreground = Some(of(1));
+                r.colors.selection.background = of(2);
+                r.colors.selection.foreground = of(3);
+            }
+            let atlas = crate::to_theme(&light, &light_inactive, &dark, &dark_inactive)?;
+            atlas.install(&ctx);
             let loaded = |key: &IconKey| {
                 custom_icon_to_image_source(&ctx, &named("edit-copy"), key)
                     .map(|source| bytes_of(&source))
@@ -1259,8 +1380,9 @@ mod tests {
                     assert_eq!(uri, super::uri(&svg(TWO_CLASSES.as_bytes())));
                 }
             }
-            assert!(
-                uris.len() >= 3,
+            assert_eq!(
+                uris.len(),
+                4,
                 "each scheme its own, the selected another: {uris:?}"
             );
             return Ok(());
