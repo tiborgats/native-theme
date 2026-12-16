@@ -510,7 +510,8 @@ pub enum IndicatorFill {
 /// [`RadioWidget::hover_line_over`](crate::RadioWidget::hover_line_over)).
 ///
 /// The weights of every list sum to 1; states that become equal are one
-/// entry, their weights added. `off(X)` is the state `X` without `CHECKED`
+/// entry, their weights added, and a state whose weight is 0 is left out where
+/// another remains. `off(X)` is the state `X` without `CHECKED`
 /// and `INDETERMINATE`; a state is *hovered* that holds `HOVER` and not
 /// `DISABLED`.
 ///
@@ -636,7 +637,7 @@ pub fn indicator_passes(
 }
 
 /// `states` with the equal ones one entry, their weights added, each where
-/// it stood first.
+/// it stood first, and those of weight 0 left out where another remains.
 fn merged(states: impl IntoIterator<Item = (WidgetState, f32)>) -> Vec<(WidgetState, f32)> {
     let mut merged: Vec<(WidgetState, f32)> = Vec::new();
     for (state, weight) in states {
@@ -644,6 +645,9 @@ fn merged(states: impl IntoIterator<Item = (WidgetState, f32)>) -> Vec<(WidgetSt
             Some((_, sum)) => *sum += weight,
             None => merged.push((state, weight)),
         }
+    }
+    if merged.iter().any(|&(_, weight)| weight != 0.0) {
+        merged.retain(|&(_, weight)| weight != 0.0);
     }
     merged
 }
@@ -1977,6 +1981,13 @@ mod tests {
             let got = passes(Some((C, 0.3)), &[]);
             let line = [(N, 0.7), (CH, 0.3)];
             let want = [looks(&one(H), &line, 1.0), layer(&one(C), &line, 0.3)];
+            assert!(same_passes(&got, &want), "{over:?}: {got:?}");
+            // at both ends a state of weight 0 is left out
+            let got = passes(Some((C, 0.0)), &[]);
+            let want = [looks(&one(H), &one(N), 1.0)];
+            assert!(same_passes(&got, &want), "{over:?}: {got:?}");
+            let got = passes(Some((C, 1.0)), &[]);
+            let want = [looks(&one(H), &one(CH), 1.0), layer(&one(C), &one(CH), 1.0)];
             assert!(same_passes(&got, &want), "{over:?}: {got:?}");
         }
     }
