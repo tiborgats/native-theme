@@ -338,8 +338,8 @@ fn the_names_row_is_the_windows_over_a_line(cx: &mut TestAppContext) {
 }
 
 /// The chosen day has the focused highlight whether the grid has the focus
-/// or not, the day under the pointer the hovered one, and both lie 2 and 1
-/// inside their cells.
+/// or not, the day under the pointer the hovered one, and both lie 1 inside
+/// their cells' top and 2 inside the other sides.
 #[gpui::test]
 fn chosen_and_hovered_are_the_focused_looks_without_focus(cx: &mut TestAppContext) {
     let r = kde();
@@ -347,7 +347,7 @@ fn chosen_and_hovered_are_the_focused_looks_without_focus(cx: &mut TestAppContex
         .calendar
         .highlight_margin
         .expect("kde-breeze states the margin");
-    assert_eq!(margin, Edges::new(1., 2., 1., 2.));
+    assert_eq!(margin, Edges::new(1., 2., 2., 2.));
     let (cx, _) = opened(cx, Some(&r), DateLocale::default());
     let chosen = within(bounds(cx, "native-day-2020-12-16"), margin);
     let want = highlight(&r, WidgetState::SELECTED);

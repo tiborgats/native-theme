@@ -2278,27 +2278,27 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "toolbar.button",
             drawn_fill(&look.body.rest),
-            "native-theme-gpui/widgets/button.rs:245",
+            "native-theme-gpui/widgets/button.rs:285",
         ))
         .colors(edge_claim(
             "border",
             "toolbar.button",
             stroke_color_of(&look.body.rest),
             edge(&look.body.rest),
-            "native-theme-gpui/widgets/button.rs:245",
+            "native-theme-gpui/widgets/button.rs:285",
         ))
         .colors(stated_claim(
             "text",
             "toolbar.button_label",
             Some(look.label.rest),
-            "native-theme-gpui/widgets/button.rs:254",
+            "native-theme-gpui/widgets/button.rs:294",
         ))
         .colors(icon.then_some(()).and_then(|()| {
             stated_claim(
                 "icon",
                 "toolbar.button_icon",
                 Some(look.icon.rest),
-                "native-theme-gpui/widgets/button.rs:263",
+                "native-theme-gpui/widgets/button.rs:303",
             )
         }))
     } else {
@@ -2306,27 +2306,27 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "button.body",
             drawn_fill(&look.body.rest),
-            "native-theme-gpui/widgets/button.rs:247",
+            "native-theme-gpui/widgets/button.rs:287",
         ))
         .colors(edge_claim(
             "border",
             "button.body",
             stroke_color_of(&look.body.rest),
             edge(&look.body.rest),
-            "native-theme-gpui/widgets/button.rs:247",
+            "native-theme-gpui/widgets/button.rs:287",
         ))
         .colors(stated_claim(
             "text",
             "button.label",
             Some(look.label.rest),
-            "native-theme-gpui/widgets/button.rs:256",
+            "native-theme-gpui/widgets/button.rs:296",
         ))
         .colors(icon.then_some(()).and_then(|()| {
             stated_claim(
                 "icon",
                 "button.icon",
                 Some(look.icon.rest),
-                "native-theme-gpui/widgets/button.rs:265",
+                "native-theme-gpui/widgets/button.rs:305",
             )
         }))
     };
@@ -2340,46 +2340,46 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "toolbar.button",
                 drawn_fill(&look.body.hovered),
-                "native-theme-gpui/widgets/button.rs:245",
+                "native-theme-gpui/widgets/button.rs:285",
             ))
             .colors(edge_claim(
                 "hovered border",
                 "toolbar.button",
                 stroke_color_of(&look.body.hovered),
                 edge(&look.body.hovered),
-                "native-theme-gpui/widgets/button.rs:245",
+                "native-theme-gpui/widgets/button.rs:285",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "toolbar.button",
                 drawn_fill(&look.body.pressed),
-                "native-theme-gpui/widgets/button.rs:245",
+                "native-theme-gpui/widgets/button.rs:285",
             ))
             .colors(edge_claim(
                 "pressed border",
                 "toolbar.button",
                 stroke_color_of(&look.body.pressed),
                 edge(&look.body.pressed),
-                "native-theme-gpui/widgets/button.rs:245",
+                "native-theme-gpui/widgets/button.rs:285",
             ))
             .colors(stated_claim(
                 "hovered text",
                 "toolbar.button_label",
                 Some(look.label.hovered),
-                "native-theme-gpui/widgets/button.rs:254",
+                "native-theme-gpui/widgets/button.rs:294",
             ))
             .colors(stated_claim(
                 "pressed text",
                 "toolbar.button_label",
                 Some(look.label.pressed),
-                "native-theme-gpui/widgets/button.rs:254",
+                "native-theme-gpui/widgets/button.rs:294",
             ))
             .colors(icon.then_some(()).and_then(|()| {
                 stated_claim(
                     "hovered icon",
                     "toolbar.button_icon",
                     Some(look.icon.hovered),
-                    "native-theme-gpui/widgets/button.rs:263",
+                    "native-theme-gpui/widgets/button.rs:303",
                 )
             }))
             .colors(icon.then_some(()).and_then(|()| {
@@ -2387,7 +2387,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                     "pressed icon",
                     "toolbar.button_icon",
                     Some(look.icon.pressed),
-                    "native-theme-gpui/widgets/button.rs:263",
+                    "native-theme-gpui/widgets/button.rs:303",
                 )
             })),
         (false, false) => info
@@ -2395,46 +2395,46 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "button.body",
                 drawn_fill(&look.body.hovered),
-                "native-theme-gpui/widgets/button.rs:247",
+                "native-theme-gpui/widgets/button.rs:287",
             ))
             .colors(edge_claim(
                 "hovered border",
                 "button.body",
                 stroke_color_of(&look.body.hovered),
                 edge(&look.body.hovered),
-                "native-theme-gpui/widgets/button.rs:247",
+                "native-theme-gpui/widgets/button.rs:287",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "button.body",
                 drawn_fill(&look.body.pressed),
-                "native-theme-gpui/widgets/button.rs:247",
+                "native-theme-gpui/widgets/button.rs:287",
             ))
             .colors(edge_claim(
                 "pressed border",
                 "button.body",
                 stroke_color_of(&look.body.pressed),
                 edge(&look.body.pressed),
-                "native-theme-gpui/widgets/button.rs:247",
+                "native-theme-gpui/widgets/button.rs:287",
             ))
             .colors(stated_claim(
                 "hovered text",
                 "button.label",
                 Some(look.label.hovered),
-                "native-theme-gpui/widgets/button.rs:256",
+                "native-theme-gpui/widgets/button.rs:296",
             ))
             .colors(stated_claim(
                 "pressed text",
                 "button.label",
                 Some(look.label.pressed),
-                "native-theme-gpui/widgets/button.rs:256",
+                "native-theme-gpui/widgets/button.rs:296",
             ))
             .colors(icon.then_some(()).and_then(|()| {
                 stated_claim(
                     "hovered icon",
                     "button.icon",
                     Some(look.icon.hovered),
-                    "native-theme-gpui/widgets/button.rs:265",
+                    "native-theme-gpui/widgets/button.rs:305",
                 )
             }))
             .colors(icon.then_some(()).and_then(|()| {
@@ -2442,7 +2442,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                     "pressed icon",
                     "button.icon",
                     Some(look.icon.pressed),
-                    "native-theme-gpui/widgets/button.rs:265",
+                    "native-theme-gpui/widgets/button.rs:305",
                 )
             })),
     };
