@@ -135,6 +135,14 @@ pub struct UiTimings {
     pub scrollbar_auto_hide_ms: Option<u32>,
     /// The delay before a hovered submenu opens, in milliseconds.
     pub menu_hover_open_ms: Option<u32>,
+    /// How long an open submenu stays open after the pointer left its row
+    /// for another row of the same menu, in milliseconds; entering the
+    /// submenu, or returning to its row, keeps it open. The row under the
+    /// pointer is highlighted at once, and where it has a submenu of its own
+    /// that one opens after [`menu_hover_open_ms`](Self::menu_hover_open_ms)
+    /// in place of the open one. `None` where no source states it: the
+    /// toolkit's own rule.
+    pub menu_hover_close_ms: Option<u32>,
     /// The delay before a held key repeats, in milliseconds.
     pub key_repeat_delay_ms: Option<u32>,
     /// The interval of a repeating key, in milliseconds.
@@ -257,6 +265,7 @@ mod tests {
             drag_threshold_px,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
+            menu_hover_close_ms,
             key_repeat_delay_ms,
             key_repeat_interval_ms,
         } = UiTimings::default();
@@ -270,6 +279,7 @@ mod tests {
             double_click_ms,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,
+            menu_hover_close_ms,
             key_repeat_delay_ms,
             key_repeat_interval_ms,
         ] {

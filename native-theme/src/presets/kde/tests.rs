@@ -847,7 +847,8 @@ fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
             theme.radio.label(rest),
             theme.tab.label(rest),
             theme.list.item_label(ListQuery::default()),
-            theme.input.text(rest),
+            theme.combo_box.label(rest),
+            theme.text_area.text(rest),
         ] {
             assert_eq!(text.centre_baseline, Some(offset), "{family} {px}");
         }
@@ -863,6 +864,277 @@ fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
     assert_eq!(theme.typography.body.centre_baseline, Some(5.046875));
     assert_eq!(theme.typography.monospace.centre_baseline, Some(4.5));
     Ok(())
+}
+
+/// kde-more.md K240 (`kde-measure/field-baseline/out_check.txt`): a single-line field's text
+/// stands in a box whose top is on a whole logical pixel, and the row of its baseline follows from
+/// `text_box_height` and `centre_baseline` alone. Each font: its size in px, the field's natural
+/// height, the box's, then the height and the baseline's row at scales 1, 1.25 and 2, of a
+/// `QLineEdit` at its natural height and one more, and of an editable `QComboBox` at its own and
+/// one more. At 18 px the box is 25 high and the field's line, which gives it its height, 24.
+#[test]
+fn a_field_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
+    type Row = (f32, [f32; 3]);
+    type Font = (&'static str, f32, f32, f32, [Row; 4]);
+    const MEASURED: [Font; 10] = [
+        (
+            FONT_FAMILY,
+            9.0,
+            28.0,
+            13.0,
+            [
+                (28.0, [18.0, 22.0, 35.0]),
+                (29.0, [18.0, 22.0, 35.0]),
+                (32.0, [20.0, 25.0, 39.0]),
+                (33.0, [20.0, 25.0, 39.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            11.0,
+            29.0,
+            15.0,
+            [
+                (29.0, [19.0, 23.0, 38.0]),
+                (30.0, [20.0, 25.0, 40.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [21.0, 26.0, 42.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            12.0,
+            31.0,
+            17.0,
+            [
+                (31.0, [20.0, 25.0, 40.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [21.0, 26.0, 42.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            32.0,
+            18.0,
+            [
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [22.0, 27.0, 44.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [22.0, 27.0, 44.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            33.0,
+            19.0,
+            [
+                (33.0, [22.0, 27.0, 44.0]),
+                (34.0, [23.0, 29.0, 46.0]),
+                (34.0, [23.0, 29.0, 46.0]),
+                (35.0, [23.0, 29.0, 46.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            34.0,
+            20.0,
+            [
+                (34.0, [23.0, 29.0, 46.0]),
+                (35.0, [24.0, 30.0, 48.0]),
+                (35.0, [24.0, 30.0, 48.0]),
+                (36.0, [24.0, 30.0, 48.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            36.0,
+            22.0,
+            [
+                (36.0, [24.0, 30.0, 48.0]),
+                (37.0, [25.0, 31.0, 50.0]),
+                (36.0, [24.0, 30.0, 48.0]),
+                (37.0, [25.0, 31.0, 50.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            38.0,
+            25.0,
+            [
+                (38.0, [26.0, 33.0, 52.0]),
+                (39.0, [26.0, 33.0, 52.0]),
+                (39.0, [26.0, 33.0, 52.0]),
+                (40.0, [27.0, 34.0, 54.0]),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            40.0,
+            26.0,
+            [
+                (40.0, [27.0, 34.0, 55.0]),
+                (41.0, [28.0, 35.0, 57.0]),
+                (40.0, [27.0, 34.0, 55.0]),
+                (41.0, [28.0, 35.0, 57.0]),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            29.0,
+            15.0,
+            [
+                (29.0, [19.0, 24.0, 38.0]),
+                (30.0, [20.0, 25.0, 40.0]),
+                (32.0, [21.0, 26.0, 42.0]),
+                (33.0, [21.0, 26.0, 42.0]),
+            ],
+        ),
+    ];
+    let rest = WidgetState::NONE;
+    for (family, px, natural, text_box, rows) in MEASURED {
+        let theme = with_ui_font(family, px);
+        let at = format!("{family} {px}");
+        let (field, text) = (theme.input.field(rest), theme.input.text(rest));
+        let content = text.line_height + field.padding.top + field.padding.bottom + 2.0;
+        let [_, least] = field.min_size;
+        assert_eq!(
+            content.max(least.ok_or("no least height")?),
+            natural,
+            "{at}"
+        );
+        assert_eq!(theme.input.text_box_height, Some(text_box), "{at}");
+        let offset = text.centre_baseline.ok_or("no baseline offset")?;
+        for (height, baselines) in rows {
+            let top = ((height - text_box) / 2.0).ceil();
+            let baseline = top + text_box / 2.0 + offset;
+            let drawn = [1.0, 1.25, 2.0].map(|scale| (baseline * scale + 0.5).floor());
+            assert_eq!(drawn, baselines, "{at} in {height}");
+        }
+    }
+    Ok(())
+}
+
+/// kde-more.md K240 (`kde-measure/field-baseline/out_check_placeholder.txt`, 410 of 410 readings by
+/// this rule): the placeholder stands in the text's box, at its own `centre_baseline` from the
+/// box's centre. Each font: its size in px, then the height and the baseline's row at scales 1,
+/// 1.25 and 2, of a `QLineEdit` at its natural height and one more.
+#[test]
+fn a_placeholder_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
+    type Row = (f32, [f32; 3]);
+    const MEASURED: [(&str, f32, [Row; 2]); 10] = [
+        (
+            FONT_FAMILY,
+            9.0,
+            [(28.0, [18.0, 22.0, 36.0]), (29.0, [18.0, 22.0, 36.0])],
+        ),
+        (
+            FONT_FAMILY,
+            11.0,
+            [(29.0, [19.0, 23.0, 38.0]), (30.0, [20.0, 25.0, 40.0])],
+        ),
+        (
+            FONT_FAMILY,
+            12.0,
+            [(31.0, [20.0, 25.0, 40.0]), (32.0, [21.0, 26.0, 42.0])],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            [(32.0, [21.0, 26.0, 42.0]), (33.0, [22.0, 28.0, 44.0])],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            [(33.0, [22.0, 27.0, 44.0]), (34.0, [23.0, 29.0, 46.0])],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            [(34.0, [23.0, 29.0, 46.0]), (35.0, [24.0, 30.0, 48.0])],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            [(36.0, [24.0, 30.0, 48.0]), (37.0, [25.0, 32.0, 50.0])],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            [(38.0, [26.0, 33.0, 53.0]), (39.0, [26.0, 33.0, 53.0])],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            [(40.0, [27.0, 34.0, 55.0]), (41.0, [28.0, 35.0, 57.0])],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            [(29.0, [19.0, 24.0, 38.0]), (30.0, [20.0, 25.0, 40.0])],
+        ),
+    ];
+    for (family, px, rows) in MEASURED {
+        let input = with_ui_font(family, px).input;
+        let text_box = input.text_box_height.ok_or("no box")?;
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            let placeholder = input.placeholder(state);
+            let offset = placeholder.centre_baseline.ok_or("no baseline offset")?;
+            for (height, baselines) in rows {
+                let top = ((height - text_box) / 2.0).ceil();
+                let baseline = top + text_box / 2.0 + offset;
+                let drawn = [1.0, 1.25, 2.0].map(|scale| (baseline * scale + 0.5).floor());
+                assert_eq!(drawn, baselines, "{family} {px} in {height}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The theme with this UI font, of the preset's own metrics where the family is one of its two.
+fn with_ui_font(family: &str, px: f32) -> ResolvedTheme {
+    let font = OsFont::new(
+        Some(Arc::from(family)),
+        Some(FontSize::Px(px)),
+        None,
+        None,
+        None,
+    );
+    let font = if family == MONO_FAMILY {
+        font.with_line_metrics(MONO_FACE)
+    } else {
+        font
+    };
+    light_with(SystemOverrides {
+        ui_font: Some(font),
+        ..SystemOverrides::default()
+    })
+}
+
+/// The text's box is a single-line field's under kde-breeze alone (K240):
+/// the multi-line field and the other presets state none.
+#[test]
+fn only_the_single_line_field_states_its_text_s_box() {
+    for theme in both_schemes() {
+        assert_eq!(theme.input.text_box_height, Some(18.0));
+        assert_eq!(theme.text_area.text_box_height, None);
+    }
+    for preset in Preset::ALL {
+        if *preset != Preset::KdeBreeze {
+            let theme = Theme::preset(*preset).resolve(&ThemeContext::light());
+            assert_eq!(theme.input.text_box_height, None, "{preset:?}");
+            let placeholder = theme.input.placeholder(WidgetState::NONE);
+            assert_eq!(placeholder.centre_baseline, None, "{preset:?}");
+            assert_eq!(theme.text_area.text_box_height, None, "{preset:?}");
+        }
+    }
 }
 
 /// kde-more.md K184, the bold metrics (`kde-measure/bold-metrics/out_x1.txt`): the bold face's
@@ -1503,13 +1775,13 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
         let hovered = theme.toolbar.button(WidgetState::HOVER);
         assert_eq!(
             hovered.stroke.prevailing(),
-            Stroke::uniform(1.0, theme.colors.selection.background).prevailing(),
+            pen_line(1.0, theme.colors.selection.background).prevailing(),
             "{scheme:?}"
         );
         let rest = theme.toolbar.button(WidgetState::NONE);
         assert_eq!(
             rest.stroke.prevailing(),
-            Stroke::uniform(1.0, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
+            pen_line(1.0, theme.colors.selection.background.with_alpha(0.0)).prevailing(),
             "{scheme:?}"
         );
     }
@@ -1545,7 +1817,7 @@ fn asked_about_disabled_the_disabled_checked_indicators_state_their_frame() {
         let track = theme.switch.track(asking);
         assert_eq!(
             outline_color(&track.stroke),
-            Some(c.switch_disabled_on_frame),
+            Some(c.disabled_highlight),
             "{scheme:?}"
         );
         assert!(track.from_state.contains(PartStated::STROKE), "{scheme:?}");
@@ -1603,7 +1875,7 @@ fn asked_about_disabled_the_disabled_checked_indicators_state_their_frame() {
             );
             assert_eq!(
                 outline_color(&indicator.stroke),
-                Some(c.switch_disabled_on_frame),
+                Some(c.disabled_highlight),
                 "{scheme:?} {part} {at:?}"
             );
             assert_eq!(indicator.stroke, unasked.stroke, "{scheme:?} {part} {at:?}");
@@ -2069,6 +2341,11 @@ fn solid(paint: &Paint) -> Option<Color> {
     }
 }
 
+/// Breeze's line in `color`, centred on the edge of its fill (kde-more.md K215).
+fn pen_line(width: f32, color: Color) -> Stroke {
+    Stroke::uniform_aligned(width, color, StrokeAlign::Center)
+}
+
 /// The colour of a uniform outline.
 fn outline_color(stroke: &Stroke) -> Option<Color> {
     match stroke {
@@ -2372,7 +2649,7 @@ fn a_system_without_the_window_s_colours_keeps_the_plain_handle() -> TestResult 
     }
     assert_eq!(
         theme.scrollbar.thumb(WidgetState::NONE).stroke,
-        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Inside)
+        Stroke::uniform_aligned(1.001, DECORATION_FOCUS.with_alpha(0.2), StrokeAlign::Center)
     );
     assert!(plain.stated.contains(PartStated::FILL));
     let dead: Vec<_> = theme
@@ -2553,7 +2830,7 @@ fn the_handle_and_the_frame_take_the_measured_roles() {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, FRAME_CONTRAST_DEFAULT as f32),
-            StrokeAlign::Inside,
+            StrokeAlign::Center,
         )
     };
     for (state, measured, stroke) in [
@@ -2608,7 +2885,7 @@ fn the_handle_s_states_under_a_system_with_distinct_decorations() {
         Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
             translucent(color, FRAME_CONTRAST_DEFAULT as f32),
-            StrokeAlign::Inside,
+            StrokeAlign::Center,
         )
     };
     for (state, fill, measured, stroke) in [
@@ -2686,6 +2963,7 @@ fn a_text_field_s_focus_outline_wins_over_its_hover_outline() {
         Edges::all(0.0),
         None,
         typography.body.line_height,
+        None,
         Motion::Scaled(1.0),
     );
     let stroke = |state| field.field(state).stroke;
@@ -2791,7 +3069,7 @@ fn pressed_and_selected_fills_win_over_hover() {
             Some(pressed.stroke.clone()),
             hover_width
                 .zip(solid(&pressed.fill))
-                .map(|(width, focus)| Stroke::uniform(width, focus)),
+                .map(|(width, focus)| pen_line(width, focus)),
             "{scheme:?}"
         );
         assert!(
@@ -3094,8 +3372,9 @@ fn the_groove_s_line_is_on_the_bar_s_own_side_for_each_orientation_and_direction
 }
 
 /// `S2`, the handle's outline: a `PenWidth::Frame` pen of 1.001 px inside
-/// the handle's edge, on its rectangle inset by half a pen (kde.md U39: the
-/// handle at columns 7..14, nothing outside), in the handle's own colour at
+/// the handle's box, on its rectangle inset by half a pen (kde.md U39: the
+/// handle at columns 7..14, nothing outside), the fill ending at the pen's
+/// centre line (kde-more.md K215), in the handle's own colour at
 /// alpha frameContrast (`Helper::renderScrollBarHandle`, breezehelper.cpp:1274-1287, and
 /// `scrollBarHandleColor`, :277-303 at breeze f0b1d75): WindowText,
 /// #23262933 / #fcfcfc33, in a view without the focus, with the pointer on
@@ -3106,7 +3385,7 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
     let [light, dark] = both_schemes();
     for (theme, text) in [(light, 0x2326_2933), (dark, 0xfcfc_fc33)] {
         let scheme = theme.context.scheme;
-        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Inside);
+        let pen = |rgba| Stroke::uniform_aligned(1.001, srgb8(rgba), StrokeAlign::Center);
         let stroke = |state| theme.scrollbar.thumb(state).stroke;
         assert_eq!(stroke(WidgetState::NONE), pen(0x3dae_e933), "{scheme:?}");
         for state in [WidgetState::UNFOCUSED_VIEW, BAR_HOVER_UNFOCUSED] {
@@ -3156,12 +3435,12 @@ fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
 
 /// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
 /// f0b1d75), and the outline of every slider and progress bar groove, and of
-/// the value part in it, lies inside the groove: `renderSliderGroove` and
-/// `renderProgressBarGroove` stroke a 1 px pen on the rectangle inset by 0.5
-/// (breezehelper.cpp at breeze v6.8.4; kde-more.md K130: the groove at rows 7
-/// to 12, nothing outside them).
+/// the value part in it, is centred on the edge of its fill:
+/// `renderSliderGroove` and `renderProgressBarGroove` draw a brush and a 1 px
+/// pen on the rectangle inset by 0.5 (breezehelper.cpp at breeze v6.8.4;
+/// kde-more.md K130, K215: the groove at rows 7 to 12, nothing outside them).
 #[test]
-fn the_handle_is_a_pill_and_the_groove_s_outlines_lie_inside() {
+fn the_handle_is_a_pill_and_the_grooves_fill_to_their_line_s_centre() {
     for theme in both_schemes() {
         for state in [
             WidgetState::NONE,
@@ -3200,7 +3479,7 @@ fn the_handle_is_a_pill_and_the_groove_s_outlines_lie_inside() {
                     stroke,
                     Stroke::Uniform {
                         width: 1.0,
-                        align: StrokeAlign::Inside,
+                        align: StrokeAlign::Center,
                         ..
                     }
                 ),
@@ -3571,8 +3850,9 @@ fn layered(scheme: SchemeColors, palette: Option<&Palette>, accent: Option<Color
 /// A colour of [`SchemeColors`] with its name.
 type Field = (&'static str, fn(&SchemeColors) -> Color);
 
-/// The colours no accent setting replaces; a palette replaces the Button set's and the alternate
-/// rows' among them, and keeps `shadow`, `find_highlight` and `scrollbar_track`.
+/// The colours no accent setting replaces; a palette replaces the Button set's, the alternate rows'
+/// and the Disabled group's among them, and keeps `shadow`, `find_highlight` and
+/// `scrollbar_track`.
 const KEPT: &[Field] = &[
     ("button_background", |c| c.button_background),
     ("button_foreground", |c| c.button_foreground),
@@ -3582,6 +3862,9 @@ const KEPT: &[Field] = &[
     ("switch_off", |c| c.switch_off),
     ("toolbar_button_checked", |c| c.toolbar_button_checked),
     ("list_alternate_row", |c| c.list_alternate_row),
+    ("list_alternate_row_disabled", |c| {
+        c.list_alternate_row_disabled
+    }),
     ("shadow", |c| c.shadow),
     ("button_disabled_background", |c| {
         c.button_disabled_background
@@ -3590,6 +3873,27 @@ const KEPT: &[Field] = &[
         c.button_disabled_foreground
     }),
     ("button_disabled_frame", |c| c.button_disabled_frame),
+    ("button_disabled_default", |c| c.button_disabled_default),
+    ("button_disabled_default_frame", |c| {
+        c.button_disabled_default_frame
+    }),
+    ("button_disabled_checked", |c| c.button_disabled_checked),
+    ("disabled_highlight", |c| c.disabled_highlight),
+    ("list_selected_disabled_hover", |c| {
+        c.list_selected_disabled_hover
+    }),
+    ("list_grid_disabled", |c| c.list_grid_disabled),
+    ("refused_day_hover", |c| c.refused_day_hover),
+    ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
+    ("scrollbar_thumb_disabled_bar_hover", |c| {
+        c.scrollbar_thumb_disabled_bar_hover
+    }),
+    ("tab_disabled", |c| c.tab_disabled),
+    ("group_box_disabled", |c| c.group_box_disabled),
+    ("placeholder_disabled", |c| c.placeholder_disabled),
+    ("progress_fill_disabled", |c| c.progress_fill_disabled),
+    ("card_border_disabled", |c| c.card_border_disabled),
+    ("card_shade_disabled", |c| c.card_shade_disabled),
     ("checkbox_pressed", |c| c.checkbox_pressed),
     ("combo_arrow", |c| c.combo_arrow),
     ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
@@ -3633,8 +3937,15 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
             "arrow_disabled",
             eight_bit(kde_disabled_mix(rgba(text), rgba(window), &fx, ARROW_SHADE)),
         ),
-        ("segment_disabled", disabled_window),
-        ("switch_disabled_on_frame", disabled_window),
+        ("disabled_highlight", disabled_window),
+        (
+            "group_box_disabled",
+            eight_bit(kcu_mix_qreal(
+                disabled_q(window, window, background, &fx),
+                disabled_q(p.view_bg, p.view_bg, background, &fx),
+                MENU_PANEL_MIX,
+            )),
+        ),
         (
             "segment_disabled_selected_frame",
             disabled(p.accent, window, KdeRoleKind::Decoration, &fx),
@@ -3816,6 +4127,53 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
     assert_eq!(moved(&c, &LIGHT), Vec::<&str>::new());
 }
 
+/// Of the Disabled group, the hovered line of each set and the information colour follow an
+/// explicit accent, each through the effects on its own set's background: the lines of a hovered
+/// disabled switch, tag and breadcrumb, a disabled information message and badge.
+#[test]
+fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
+    let accent = hex(MEASURED_ACCENT_RUN[0].1);
+    let fx = &BREEZE_DISABLED_EFFECTS;
+    let hover = WidgetState::DISABLED | WidgetState::HOVER;
+    let information = StatusQuery::from(StatusKind::Information).state(WidgetState::DISABLED);
+    for (scheme, c) in [(Scheme::Light, LIGHT), (Scheme::Dark, DARK)] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_accent(accent)
+            .resolve(&context(scheme));
+        let line = |set_bg: Color| Some(disabled(accent, set_bg, KdeRoleKind::Decoration, fx));
+        for (name, part, set_bg) in [
+            ("switch", theme.switch.thumb(hover), c.button_background),
+            ("tag", theme.tag.container(hover), c.window_background),
+            (
+                "breadcrumb",
+                theme.breadcrumb.container(hover),
+                c.view_background,
+            ),
+        ] {
+            assert_eq!(
+                outline_color(&part.stroke),
+                line(set_bg),
+                "{scheme:?} {name}"
+            );
+        }
+        let window = c.window_background;
+        let status = disabled_q(accent, window, KdeRoleKind::Foreground, fx);
+        let ground = tint_stored_wide(
+            held(disabled_q(window, window, KdeRoleKind::Background, fx)),
+            held(status),
+            f64::from(STATUS_FILL_ALPHA),
+        );
+        for part in [
+            theme.message.container(information),
+            theme.badge.container(information),
+        ] {
+            assert_eq!(outline_color(&part.stroke), Some(eight_bit(status)));
+            let [r, g, b, a] = ground.map(to_8bit);
+            assert_eq!(solid(&part.fill), Some(Color::from_srgb8(r, g, b, a)));
+        }
+    }
+}
+
 /// `#00000000` is Plasma's "accent from the colour scheme": no accent.
 #[test]
 fn a_fully_transparent_accent_is_no_accent() {
@@ -3909,8 +4267,8 @@ fn a_palette_replaces_the_settings_its_slots_name() {
         ("link_pressed", |c| c.link_pressed),
         ("arrow", |c| c.arrow),
         ("arrow_disabled", |c| c.arrow_disabled),
-        ("segment_disabled", |c| c.segment_disabled),
-        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("disabled_highlight", |c| c.disabled_highlight),
+        ("group_box_disabled", |c| c.group_box_disabled),
         ("segment_disabled_selected_frame", |c| {
             c.segment_disabled_selected_frame
         }),
@@ -4028,19 +4386,35 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "button_background",
             "button_checked",
             "button_disabled_background",
+            "button_disabled_checked",
+            "button_disabled_default",
+            "button_disabled_default_frame",
             "button_disabled_foreground",
             "button_disabled_frame",
             "button_foreground",
             "button_frame",
+            "card_border_disabled",
+            "card_shade_disabled",
             "checkbox_pressed",
             "combo_arrow",
             "combo_arrow_disabled",
+            "disabled_highlight",
+            "group_box_disabled",
             "list_alternate_row",
+            "list_alternate_row_disabled",
+            "list_grid_disabled",
+            "list_selected_disabled_hover",
+            "placeholder_disabled",
+            "progress_fill_disabled",
+            "refused_day_hover",
+            "scrollbar_thumb_disabled",
+            "scrollbar_thumb_disabled_bar_hover",
             "segment_disabled_selected",
             "switch_disabled_frame",
             "switch_disabled_off",
             "switch_frame",
             "switch_off",
+            "tab_disabled",
             "toolbar_button_checked",
             "window_alternate",
         ]
@@ -4226,9 +4600,12 @@ fn derivations_on_breeze_s_own_settings() {
         ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
         ("switch_disabled_off", |c| c.switch_disabled_off),
         ("switch_disabled_on", |c| c.switch_disabled_on),
-        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("disabled_highlight", |c| c.disabled_highlight),
         ("toolbar_button_disabled_foreground", |c| {
             c.toolbar_button_disabled_foreground
+        }),
+        ("toolbar_separator_disabled", |c| {
+            c.toolbar_separator_disabled
         }),
         ("tab_background", |c| c.tab_background),
         ("tab_selected_background", |c| c.tab_selected_background),
@@ -4240,7 +4617,36 @@ fn derivations_on_breeze_s_own_settings() {
         ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
         ("spin_arrow", |c| c.spin_arrow),
         ("spin_arrow_disabled", |c| c.spin_arrow_disabled),
-        ("segment_disabled", |c| c.segment_disabled),
+        ("list_alternate_row_disabled", |c| {
+            c.list_alternate_row_disabled
+        }),
+        ("list_selected_disabled_hover", |c| {
+            c.list_selected_disabled_hover
+        }),
+        ("list_grid_disabled", |c| c.list_grid_disabled),
+        ("refused_day_hover", |c| c.refused_day_hover),
+        ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
+        ("scrollbar_thumb_disabled_bar_hover", |c| {
+            c.scrollbar_thumb_disabled_bar_hover
+        }),
+        ("tab_disabled", |c| c.tab_disabled),
+        ("group_box_disabled", |c| c.group_box_disabled),
+        ("button_disabled_default", |c| c.button_disabled_default),
+        ("button_disabled_default_frame", |c| {
+            c.button_disabled_default_frame
+        }),
+        ("button_disabled_checked", |c| c.button_disabled_checked),
+        ("button_decoration_hover_disabled", |c| {
+            c.button_decoration_hover_disabled
+        }),
+        ("window_decoration_hover_disabled", |c| {
+            c.window_decoration_hover_disabled
+        }),
+        ("decoration_hover_disabled", |c| c.decoration_hover_disabled),
+        ("placeholder_disabled", |c| c.placeholder_disabled),
+        ("progress_fill_disabled", |c| c.progress_fill_disabled),
+        ("card_border_disabled", |c| c.card_border_disabled),
+        ("card_shade_disabled", |c| c.card_shade_disabled),
         ("segment_disabled_selected", |c| c.segment_disabled_selected),
         ("segment_disabled_frame", |c| c.segment_disabled_frame),
         ("segment_disabled_selected_frame", |c| {
@@ -4467,9 +4873,9 @@ fn sixteen_bit_colours(c: &SchemeColors) -> Vec<(&'static str, Color, Color)> {
             c.combo_arrow_disabled,
         ),
         (
-            "segment_disabled",
+            "disabled_highlight",
             window_disabled(c, c.window_background, background),
-            c.segment_disabled,
+            c.disabled_highlight,
         ),
         (
             "segment_disabled_selected",
@@ -5010,7 +5416,7 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
             );
             assert_eq!(
                 row.stroke,
-                Stroke::uniform(1.0, c.selection_background),
+                pen_line(1.0, c.selection_background),
                 "{state:?}"
             );
             assert_eq!(row.corners, Corners::uniform(5.0), "{state:?}");
@@ -5018,6 +5424,1286 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
         let row = theme.combo_box.item(WidgetState::NONE);
         assert_eq!(row.fill, Paint::None);
         assert_eq!(row.stroke, Stroke::None);
+    }
+}
+
+/// The pixels of a disabled row in a combo box's open list (kde-more.md K219, `out_m4_*`): the
+/// panel, the text, the Disabled group's Highlight, and under the pointer a colour row's highlight
+/// in it, its fill, its line at scale 1 and the line's outer and inner device pixel at scale 2.
+struct DisabledRow {
+    panel: u32,
+    text: u32,
+    highlight: u32,
+    fill: u32,
+    line: u32,
+    outer: u32,
+    inner: u32,
+}
+
+/// A disabled row of a combo box's list is lettered in the Disabled Text in every state; a plain
+/// one draws no highlight in any, which it states, and a colour combo box's, a list's row, draws
+/// under the pointer the hovered row's highlight in the Disabled group's Highlight, held the same,
+/// in a view with or without the focus, each pixel the measured one within a step (kde-more.md
+/// K219).
+#[test]
+fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
+    let disabled = WidgetState::DISABLED;
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let rows = [
+        DisabledRow {
+            panel: 0xf4f5f5,
+            text: 0xaaabac,
+            highlight: 0xe3e5e7,
+            fill: 0xeef0f0,
+            line: 0xe6e8ea,
+            outer: 0xe7e8ea,
+            inner: 0xe6e7e9,
+        },
+        DisabledRow {
+            panel: 0x1c1f22,
+            text: 0x606263,
+            highlight: 0x1f2124,
+            fill: 0x1d2023,
+            line: 0x1e2124,
+            outer: 0x1e2124,
+            inner: 0x1e2124,
+        },
+    ];
+    for (theme, want) in both_schemes().iter().zip(rows) {
+        let scheme = theme.context.scheme;
+        let combo_box = &theme.combo_box;
+        let text = hex(want.text);
+        for state in [disabled, disabled | hover, disabled | hover | pressed] {
+            assert_eq!(theme.list.item_label(state).color, text, "{state:?}");
+            assert_eq!(theme.sidebar.item_label(state).color, text, "{state:?}");
+        }
+        for state in [
+            disabled,
+            disabled | hover,
+            disabled | hover | pressed,
+            disabled | WidgetState::SELECTED,
+        ] {
+            assert_eq!(combo_box.item_label(state).color, text, "{state:?}");
+            let row = combo_box.item(state);
+            assert_eq!(row.fill, Paint::None, "{scheme:?} {state:?}");
+            assert_eq!(row.stroke, Stroke::None, "{scheme:?} {state:?}");
+            assert_eq!(row.shadows, None, "{scheme:?} {state:?}");
+            let nothing = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+            assert!(row.from_state.contains(nothing), "{scheme:?} {state:?}");
+        }
+        assert_eq!(theme.list.highlight(disabled).fill, Paint::None);
+        assert_eq!(theme.list.highlight(disabled).stroke, Stroke::None);
+        let row = theme.list.highlight(disabled | hover);
+        let unfocused = WidgetState::UNFOCUSED_VIEW;
+        for state in [
+            disabled | pressed,
+            disabled | hover | pressed,
+            disabled | unfocused | hover,
+        ] {
+            let other = theme.list.highlight(state);
+            assert_eq!(other.fill, row.fill, "{scheme:?} {state:?}");
+            assert_eq!(other.stroke, row.stroke, "{scheme:?} {state:?}");
+            assert_eq!(other.corners, row.corners, "{scheme:?} {state:?}");
+        }
+        let item = theme.sidebar.item(disabled | hover);
+        assert_eq!((&item.fill, &item.stroke), (&row.fill, &row.stroke));
+        let panel = combo_box.list(WidgetState::NONE).fill;
+        assert_eq!(solid(&panel), Some(hex(want.panel)), "{scheme:?}");
+        let fill = solid(&row.fill).ok_or("no solid fill")?;
+        let line = outline_color(&row.stroke).ok_or("no uniform line")?;
+        let align = uniform_align(&row.stroke).ok_or("no uniform line")?;
+        assert_eq!(fill, translucent(hex(want.highlight), 0.3), "{scheme:?}");
+        assert_eq!(line, translucent(hex(want.highlight), 0.8), "{scheme:?}");
+        let panel = hex(want.panel);
+        for (name, got, want) in [
+            ("fill", fill.composite_over(panel), want.fill),
+            (
+                "line",
+                edge(panel, fill, line, fill_share(align)),
+                want.line,
+            ),
+            ("outer", edge(panel, fill, line, 0.0), want.outer),
+            ("inner", edge(panel, fill, line, 1.0), want.inner),
+        ] {
+            assert!(
+                near_pixel(got, want),
+                "{scheme:?} {name}: {:?}, measured {want:06x}",
+                got.to_srgb8()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The colour of the one side a per-side `stroke` draws.
+fn side_color(stroke: &Stroke) -> Option<Color> {
+    let Stroke::Complex(sides) = stroke else {
+        return None;
+    };
+    let mut drawn = [&sides.top, &sides.right, &sides.bottom, &sides.left]
+        .into_iter()
+        .filter(|side| side.width > 0.0);
+    match (drawn.next(), drawn.next()) {
+        (Some(side), None) => solid(&side.paint),
+        _ => None,
+    }
+}
+
+/// A disabled view, tab bar, menu bar and group box are drawn from the Disabled colour group, each
+/// colour the measured one (kde-more.md K222: `out_m1_*`, `out_m2_*`, light then dark): the solid
+/// fills, lines and texts exactly, a translucent line over its ground within a step.
+#[test]
+fn a_disabled_view_is_drawn_in_the_measured_colours() -> TestResult {
+    let disabled = WidgetState::DISABLED;
+    let (hover, selected) = (WidgetState::HOVER, WidgetState::SELECTED);
+    let on_bar = disabled | WidgetState::HOVER_WITHIN;
+    for (at, theme) in both_schemes().iter().enumerate() {
+        let scheme = theme.context.scheme;
+        let (list, sidebar, tab) = (&theme.list, &theme.sidebar, &theme.tab);
+        let alternate = ListQuery::from(disabled).alternate(true);
+        let vertical = |state| StyleQuery::from(state).orientation(Orientation::Vertical);
+        let fill = |part: PartStyle| solid(&part.fill);
+        let line = |part: PartStyle| outline_color(&part.stroke);
+        let exact = [
+            (
+                "list.container",
+                fill(list.container(disabled)),
+                [0xf3f3f3, 0x131517],
+            ),
+            (
+                "list.container line",
+                line(list.container(disabled)),
+                [0xd6d7d9, 0x2d3033],
+            ),
+            (
+                "list.row alternate",
+                fill(list.row(alternate)),
+                [0xebebeb, 0x1c1e20],
+            ),
+            (
+                "list.highlight",
+                fill(list.highlight(disabled | selected)),
+                [0xe3e5e7, 0x1f2124],
+            ),
+            (
+                "list.highlight line",
+                line(list.highlight(disabled | selected)),
+                [0xe3e5e7, 0x1f2124],
+            ),
+            (
+                "list.highlight hovered",
+                fill(list.highlight(disabled | selected | hover)),
+                [0xfafcfe, 0x222528],
+            ),
+            (
+                "list.highlight hovered line",
+                line(list.highlight(disabled | selected | hover)),
+                [0xfafcfe, 0x222528],
+            ),
+            (
+                "list.item_label",
+                Some(list.item_label(disabled).color),
+                [0xaaabac, 0x606263],
+            ),
+            (
+                "list.item_label selected",
+                Some(list.item_label(disabled | selected).color),
+                [0xa0a1a3, 0x686a6c],
+            ),
+            (
+                "sidebar.container",
+                fill(sidebar.container(disabled)),
+                [0xf3f3f3, 0x131517],
+            ),
+            (
+                "sidebar.container line",
+                side_color(&sidebar.container(disabled).stroke),
+                [0xd6d7d9, 0x2d3033],
+            ),
+            (
+                "sidebar.item",
+                fill(sidebar.item(disabled | selected)),
+                [0xe3e5e7, 0x1f2124],
+            ),
+            (
+                "sidebar.item hovered",
+                fill(sidebar.item(disabled | selected | hover)),
+                [0xfafcfe, 0x222528],
+            ),
+            (
+                "sidebar.item_label",
+                Some(sidebar.item_label(disabled).color),
+                [0xaaabac, 0x606263],
+            ),
+            (
+                "sidebar.item_label selected",
+                Some(sidebar.item_label(disabled | selected).color),
+                [0xa0a1a3, 0x686a6c],
+            ),
+            (
+                "list.header",
+                fill(list.header(disabled)),
+                [0xf0f0f0, 0x272a2e],
+            ),
+            (
+                "list.header_rest",
+                fill(list.header_rest(disabled)),
+                [0xf0f0f0, 0x272a2e],
+            ),
+            (
+                "list.grid_color_disabled",
+                list.grid_color_disabled,
+                [0xbbc0c5, 0x1b1d20],
+            ),
+            (
+                "list.header_label",
+                Some(list.header_label(disabled).color),
+                [0xa8a9aa, 0x6d6f72],
+            ),
+            (
+                "list.sort_arrow",
+                Some(list.sort_arrow(disabled).color),
+                [0xb3b4b4, 0x636568],
+            ),
+            (
+                "scrollbar.thumb",
+                fill(theme.scrollbar.thumb(disabled)),
+                [0xd7d9db, 0x2c2e31],
+            ),
+            (
+                "scrollbar.thumb, the pointer on the bar",
+                fill(theme.scrollbar.thumb(on_bar)),
+                [0xd2d4d6, 0x313336],
+            ),
+            (
+                "scrollbar.thumb, the pointer on it",
+                fill(theme.scrollbar.thumb(on_bar | hover)),
+                [0xd2d4d6, 0x313336],
+            ),
+            (
+                "menu_bar.item_label",
+                Some(theme.menu_bar.item_label(disabled).color),
+                [0x95979a, 0x6d6f72],
+            ),
+            ("tab.tab", fill(tab.tab(disabled)), [0xbdbfc0, 0x191c1e]),
+            (
+                "tab.tab selected",
+                fill(tab.tab(disabled | selected)),
+                [0xe3e5e7, 0x1f2124],
+            ),
+            (
+                "tab.tab selected line",
+                line(tab.tab(disabled | selected)),
+                [0xd6d7d9, 0x2d3033],
+            ),
+            (
+                "tab.label",
+                Some(tab.label(disabled).color),
+                [0xa0a1a3, 0x686a6c],
+            ),
+            (
+                "tab.label selected",
+                Some(tab.label(disabled | selected).color),
+                [0xa0a1a3, 0x686a6c],
+            ),
+            (
+                "tab.indicator",
+                fill(tab.indicator(disabled | selected)),
+                [0xe3e5e7, 0x1f2124],
+            ),
+            (
+                "group_box.container",
+                fill(theme.group_box.container(disabled)),
+                [0xe8e9ea, 0x1b1e20],
+            ),
+            (
+                "group_box.container line",
+                line(theme.group_box.container(disabled)),
+                [0xd6d7d9, 0x2d3033],
+            ),
+            (
+                "group_box.title",
+                Some(theme.group_box.title(disabled).color),
+                [0xaaabac, 0x606263],
+            ),
+        ];
+        for (name, got, want) in exact {
+            let want = want.get(at).copied().ok_or("a scheme without a value")?;
+            assert_eq!(
+                got.map(Color::to_srgb8),
+                Some(hex(want).to_srgb8()),
+                "{scheme:?} {name}: {want:06x}"
+            );
+        }
+        let base = hex([0xf3f3f3, 0x131517][at]);
+        let button = hex([0xf0f0f0, 0x272a2e][at]);
+        let handle = |state, share: f32| {
+            let thumb = theme.scrollbar.thumb(state);
+            let fill = solid(&thumb.fill)?;
+            Some(edge(base, fill, outline_color(&thumb.stroke)?, share))
+        };
+        let centre = uniform_align(&theme.scrollbar.thumb(disabled).stroke)
+            .map(fill_share)
+            .ok_or("no uniform line")?;
+        let drawn = [
+            (
+                "list.header line",
+                side_color(&list.header(disabled).stroke).map(|c| c.composite_over(button)),
+                [0xe0e0e1, 0x34373b],
+            ),
+            (
+                "list.header_separator",
+                fill(list.header_separator(disabled)).map(|c| c.composite_over(button)),
+                [0xe0e0e1, 0x34373b],
+            ),
+            (
+                "list.header_rest line",
+                side_color(&list.header_rest(disabled).stroke).map(|c| c.composite_over(button)),
+                [0xe9e9e9, 0x2e3134],
+            ),
+            (
+                "scrollbar.track line",
+                side_color(&theme.scrollbar.track(vertical(disabled)).stroke)
+                    .map(|c| c.composite_over(base)),
+                [0xe4e4e4, 0x222526],
+            ),
+            (
+                "scrollbar.thumb line",
+                handle(disabled, centre),
+                [0xd7d8da, 0x2e2f33],
+            ),
+            (
+                "scrollbar.thumb line, outer",
+                handle(disabled, 0.0),
+                [0xe2e2e3, 0x242628],
+            ),
+            (
+                "scrollbar.thumb line, inner",
+                handle(disabled, 1.0),
+                [0xccced0, 0x383a3d],
+            ),
+            (
+                "scrollbar.thumb line, the pointer on the bar",
+                handle(on_bar, centre),
+                [0xd5d6d7, 0x303234],
+            ),
+            (
+                "scrollbar.thumb line, the pointer on the bar, inner",
+                handle(on_bar, 1.0),
+                [0xc8cacc, 0x3c3e41],
+            ),
+        ];
+        for (name, got, want) in drawn {
+            let got = got.ok_or(name)?;
+            let want = want.get(at).copied().ok_or("a scheme without a value")?;
+            assert!(
+                near_pixel(got, want),
+                "{scheme:?} {name}: {:?}, measured {want:06x}",
+                got.to_srgb8()
+            );
+        }
+        // Nothing is drawn behind a disabled menu title, and a disabled unselected tab has no line.
+        for state in [disabled, disabled | hover, disabled | WidgetState::OPEN] {
+            // Both stated, so a toolkit's own hover is not left in their place, as at a segment's
+            // divider, which Breeze does not draw.
+            for part in [
+                theme.menu_bar.item(state),
+                theme.segmented_control.separator(state),
+            ] {
+                assert_eq!((part.fill, part.stroke), (Paint::None, Stroke::None));
+                let both = PartStated::FILL | PartStated::STROKE;
+                assert!(part.stated.contains(both), "{state:?}");
+            }
+        }
+        assert_eq!(tab.tab(disabled | hover).stroke, Stroke::None);
+        let shown = tab.tab(disabled | selected);
+        assert_eq!(uniform_width(&shown.stroke), Some(1.0));
+        assert_eq!(uniform_align(&shown.stroke), Some(StrokeAlign::Center));
+    }
+    Ok(())
+}
+
+/// In a disabled view nothing but the pointer on a row or on the scroll bar changes a part's look:
+/// not the pointer, a press or a selected cell on a header, a menu title or a tab, not the focus
+/// the view lacks, not an inactive window, whatever its effects (kde-more.md K222).
+#[test]
+fn a_disabled_view_s_look_is_the_same_in_every_other_state() {
+    let disabled = WidgetState::DISABLED;
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let (selected, unfocused) = (WidgetState::SELECTED, WidgetState::UNFOCUSED_VIEW);
+    let within = WidgetState::HOVER_WITHIN;
+    let [light, dark] = both_schemes();
+    for theme in [light, dark, light_with(unlike_breeze_system())] {
+        let scheme = theme.context.scheme;
+        let list = &theme.list;
+        for view in [disabled, disabled | selected] {
+            for pointer in [WidgetState::NONE, hover, pressed, hover | pressed] {
+                let state = view | pointer;
+                assert_eq!(
+                    list.highlight(state | unfocused),
+                    list.highlight(state),
+                    "{scheme:?} {state:?}"
+                );
+                assert_eq!(
+                    theme.sidebar.item(state | unfocused),
+                    theme.sidebar.item(state),
+                    "{scheme:?} {state:?}"
+                );
+                for other in [state, state | unfocused] {
+                    assert_eq!(list.item_label(other), list.item_label(view), "{other:?}");
+                    assert_eq!(
+                        theme.sidebar.item_label(other),
+                        theme.sidebar.item_label(view),
+                        "{other:?}"
+                    );
+                }
+                let table = |state: WidgetState| {
+                    list.highlight(ListQuery::from(ListVariant::Table).state(state))
+                };
+                assert_eq!(table(state | unfocused), table(state), "{state:?}");
+            }
+            for pointer in [pressed, hover | pressed] {
+                assert_eq!(list.highlight(view | pointer), list.highlight(view | hover));
+            }
+            assert_eq!(theme.tab.label(view | hover), theme.tab.label(view));
+            for pointer in [hover, pressed, hover | pressed] {
+                assert_eq!(
+                    theme.tab.tab(view | pointer).fill,
+                    theme.tab.tab(view).fill,
+                    "{scheme:?} {pointer:?}"
+                );
+            }
+        }
+        for state in [hover, pressed, selected, hover | selected, unfocused] {
+            let state = disabled | state;
+            assert_eq!(list.header(state), list.header(disabled), "{state:?}");
+            assert_eq!(
+                theme.menu_bar.item_label(state),
+                theme.menu_bar.item_label(disabled)
+            );
+        }
+        for state in [hover, pressed, hover | pressed, unfocused] {
+            let state = disabled | state;
+            let thumb = |state: WidgetState| theme.scrollbar.thumb(state);
+            assert_eq!(thumb(state), thumb(disabled), "{state:?}");
+            assert_eq!(thumb(state | within), thumb(disabled | within), "{state:?}");
+            assert_eq!(
+                theme.group_box.container(state),
+                theme.group_box.container(disabled)
+            );
+        }
+    }
+    let fade = KdeStateEffects::new(
+        true,
+        KdeIntensityEffect::Shade,
+        0.1,
+        KdeColorEffect::Desaturate,
+        0.5,
+        hex(0x707070),
+        KdeContrastEffect::Fade,
+        0.2,
+    );
+    let mut os = unlike_breeze();
+    os.kde_effects = os
+        .kde_effects
+        .map(|e| KdeColorEffects::new(Some(fade), e.disabled, e.change_selection_color));
+    let preset = Theme::preset(Preset::KdeBreeze).with_system_overrides(SystemOverrides {
+        color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+        scheme: Some(Scheme::Light),
+        ..SystemOverrides::default()
+    });
+    let [active, inactive] =
+        [true, false].map(|on| preset.resolve(&ThemeContext::light().with_window_active(on)));
+    assert_ne!(
+        active.list.container(WidgetState::NONE),
+        inactive.list.container(WidgetState::NONE)
+    );
+    for state in [disabled, disabled | selected, disabled | hover] {
+        let looks = |theme: &ResolvedTheme| {
+            (
+                [
+                    theme.list.container(state),
+                    theme.list.row(ListQuery::from(state).alternate(true)),
+                    theme.list.highlight(state),
+                    theme.list.header(state),
+                    theme.list.header_rest(state),
+                    theme.list.header_separator(state),
+                    theme.sidebar.container(state),
+                    theme.sidebar.item(state),
+                    theme.scrollbar.track(state),
+                    theme.scrollbar.thumb(state),
+                    theme.menu_bar.item(state),
+                    theme.tab.tab(state),
+                    theme.tab.indicator(state),
+                    theme.group_box.container(state),
+                ]
+                .map(|part| (part.fill, part.stroke)),
+                [
+                    theme.list.item_label(state).color,
+                    theme.list.header_label(state).color,
+                    theme.sidebar.item_label(state).color,
+                    theme.menu_bar.item_label(state).color,
+                    theme.tab.label(state).color,
+                    theme.group_box.title(state).color,
+                ],
+                theme.list.sort_arrow(state).color,
+            )
+        };
+        assert_eq!(looks(&active), looks(&inactive), "{state:?}");
+    }
+}
+
+/// A disabled view's colours follow the system's scheme, through its own Disabled effects, and a
+/// palette's (S §3.2, §3.3; kde-more.md K222).
+#[test]
+fn a_disabled_view_follows_the_scheme() {
+    let disabled_state = WidgetState::DISABLED;
+    let selected = disabled_state | WidgetState::SELECTED;
+    let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
+    let check = |theme: &ResolvedTheme,
+                 [window, window_text]: [Color; 2],
+                 [view, view_text, alternate]: [Color; 3],
+                 [button, button_text]: [Color; 2],
+                 sidebar: Color,
+                 fx: &KdeStateEffects,
+                 contrast: f64| {
+        let d_window = disabled(window, window, background, fx);
+        let d_window_text = disabled(window_text, window, foreground, fx);
+        let handle = |alpha| {
+            let [r, g, b, _] = disabled_q(window_text, window, foreground, fx);
+            eight_bit(kcu_overlay(
+                disabled_q(window, window, background, fx),
+                [r, g, b, alpha],
+            ))
+        };
+        let pen = |color: Color| translucent(color, contrast as f32);
+        for (name, got, want) in [
+            (
+                "list",
+                solid(&theme.list.container(disabled_state).fill),
+                disabled(view, view, background, fx),
+            ),
+            (
+                "alternate row",
+                solid(
+                    &theme
+                        .list
+                        .row(ListQuery::from(disabled_state).alternate(true))
+                        .fill,
+                ),
+                disabled(alternate, view, background, fx),
+            ),
+            (
+                "selected row",
+                solid(&theme.list.highlight(selected).fill),
+                d_window,
+            ),
+            (
+                "selected row hovered",
+                solid(&theme.list.highlight(selected | WidgetState::HOVER).fill),
+                {
+                    let highlight = held(disabled_q(window, window, background, fx));
+                    let [r, g, b, a] = qt_lighter_stored(highlight, LIST_SELECTED_HOVER_LIGHTER);
+                    Color::from_srgb8(r, g, b, a)
+                },
+            ),
+            (
+                "selected text",
+                Some(theme.list.item_label(selected).color),
+                d_window_text,
+            ),
+            (
+                "row text",
+                Some(theme.sidebar.item_label(disabled_state).color),
+                disabled(view_text, view, foreground, fx),
+            ),
+            (
+                "side bar",
+                solid(&theme.sidebar.container(disabled_state).fill),
+                disabled(sidebar, sidebar, background, fx),
+            ),
+            (
+                "header",
+                solid(&theme.list.header(disabled_state).fill),
+                disabled(button, button, background, fx),
+            ),
+            (
+                "header text",
+                Some(theme.list.header_label(disabled_state).color),
+                disabled(button_text, button, foreground, fx),
+            ),
+            (
+                "header line",
+                solid(&theme.list.header_separator(disabled_state).fill),
+                pen(d_window_text),
+            ),
+            (
+                "handle",
+                solid(&theme.scrollbar.thumb(disabled_state).fill),
+                handle(SCROLLBAR_IDLE_HANDLE_ALPHA),
+            ),
+            (
+                "handle, the pointer on the bar",
+                solid(
+                    &theme
+                        .scrollbar
+                        .thumb(disabled_state | WidgetState::HOVER_WITHIN)
+                        .fill,
+                ),
+                handle(SCROLLBAR_BAR_HOVER_HANDLE_ALPHA),
+            ),
+            (
+                "handle line",
+                outline_color(&theme.scrollbar.thumb(disabled_state).stroke),
+                pen(d_window_text),
+            ),
+            ("tab", solid(&theme.tab.tab(disabled_state).fill), {
+                let held = held(disabled_q(window, window, background, fx));
+                let [r, g, b, a] = qt_darker_stored(held, TAB_DARKER);
+                Color::from_srgb8(r, g, b, a)
+            }),
+            (
+                "selected tab",
+                solid(&theme.tab.tab(selected).fill),
+                d_window,
+            ),
+            (
+                "tab text",
+                Some(theme.tab.label(selected).color),
+                d_window_text,
+            ),
+            (
+                "group box",
+                solid(&theme.group_box.container(disabled_state).fill),
+                eight_bit(kcu_mix_qreal(
+                    disabled_q(window, window, background, fx),
+                    disabled_q(view, view, background, fx),
+                    MENU_PANEL_MIX,
+                )),
+            ),
+            (
+                "enabled group box title",
+                Some(theme.group_box.title(WidgetState::NONE).color),
+                view_text,
+            ),
+            (
+                "group box title",
+                Some(theme.group_box.title(disabled_state).color),
+                disabled(view_text, view, foreground, fx),
+            ),
+        ] {
+            assert_eq!(got, Some(want), "{name}");
+        }
+    };
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    check(
+        &light_with(unlike_breeze_system()),
+        [hex(0xf0e0d0), hex(0x204060)],
+        [hex(0xfaf0e6), hex(0x302010), hex(0xf0e8e0)],
+        [hex(0xe8e0f0), hex(0x201030)],
+        hex(0xfaf0e6),
+        &c.disabled_effects,
+        0.3,
+    );
+    let p = distinct_palette();
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_palette(p.clone())
+        .resolve(&ThemeContext::light());
+    check(
+        &theme,
+        [p.window_bg, p.foreground],
+        [
+            p.view_bg,
+            p.foreground,
+            mix(p.view_bg, p.foreground, PALETTE_ALTERNATE_MIX),
+        ],
+        [p.surface_bg, p.foreground],
+        p.sidebar_bg,
+        &BREEZE_DISABLED_EFFECTS,
+        LIGHT.frame_contrast,
+    );
+}
+
+/// Every icon of a disabled control is its picture in Qt's grey at half alpha: a one-colour one in
+/// the grey of the enabled window text, a tool bar's of the bar's Disabled WindowText, a message's
+/// in its kind's own greys, whatever else the state says (kde-more.md K224, measured).
+#[test]
+fn a_disabled_control_s_icon_is_its_grey_at_half_alpha() {
+    let pointer = [WidgetState::NONE, WidgetState::HOVER];
+    let gray8 = |level: u8| Color::from_srgb8(level, level, level, 255);
+    for (theme, [text, bar]) in both_schemes()
+        .iter()
+        .zip([[gray8(37), gray8(150)], [gray8(252), gray8(110)]])
+    {
+        let scheme = theme.context.scheme;
+        let look = |icon: &IconStyle| (icon.opacity, icon.rendering_mode, icon.color);
+        for state in pointer.map(|state| state | WidgetState::DISABLED) {
+            let selected = state | WidgetState::SELECTED;
+            for variant in [
+                ButtonVariant::Standard,
+                ButtonVariant::Primary,
+                ButtonVariant::Flat,
+            ] {
+                let query = ButtonQuery::new(state).variant(ButtonKind {
+                    variant,
+                    ..ButtonKind::default()
+                });
+                assert_eq!(
+                    look(&theme.button.icon(query)),
+                    (0.5, IconRenderingMode::Grayscale, text),
+                    "{scheme:?} {variant:?}"
+                );
+            }
+            for (name, icon, color) in [
+                ("menu", theme.menu.icon(state), text),
+                ("list", theme.list.item_icon(state), text),
+                ("selected row", theme.list.item_icon(selected), text),
+                ("sidebar", theme.sidebar.item_icon(state), text),
+                ("selected item", theme.sidebar.item_icon(selected), text),
+                ("toolbar", theme.toolbar.button_icon(state), bar),
+            ] {
+                assert_eq!(
+                    look(&icon),
+                    (0.5, IconRenderingMode::Grayscale, color),
+                    "{scheme:?} {name}"
+                );
+            }
+            for (kind, _) in kinds(&LIGHT) {
+                let icon = theme.message.icon(StatusQuery::from(kind).state(state));
+                assert_eq!(icon.opacity, 0.5, "{scheme:?} {kind:?}");
+                assert_eq!(icon.rendering_mode, IconRenderingMode::Grayscale);
+                assert!(!icon.stated.contains(IconStated::COLOR), "{kind:?}");
+            }
+        }
+        for icon in [
+            theme.list.item_icon(WidgetState::SELECTED),
+            theme.menu.icon(WidgetState::HOVER),
+        ] {
+            let unstated = IconStated::COLOR | IconStated::OPACITY | IconStated::RENDERING_MODE;
+            assert!(!icon.stated.intersects(unstated), "{scheme:?}");
+        }
+    }
+}
+
+/// The flat button's query in `state`.
+fn flat(state: WidgetState) -> ButtonQuery {
+    ButtonQuery::new(state).variant(ButtonKind {
+        variant: ButtonVariant::Flat,
+        ..ButtonKind::default()
+    })
+}
+
+/// A disabled button, switch, field, progress bar, menu row, segment, expander, splitter, tag,
+/// message, badge, card and breadcrumb are drawn from the Disabled colour group, each colour the
+/// measured one (kde-more.md K223, light then dark): the solid ones exactly, a translucent one over
+/// its ground within a step.
+#[test]
+fn a_disabled_part_is_drawn_in_the_measured_colours() -> TestResult {
+    let disabled = WidgetState::DISABLED;
+    let (hover, checked) = (WidgetState::HOVER, WidgetState::CHECKED);
+    let (default, busy) = (WidgetState::DEFAULT, WidgetState::INDETERMINATE);
+    for (at, theme) in both_schemes().iter().enumerate() {
+        let scheme = theme.context.scheme;
+        let fill = |part: PartStyle| solid(&part.fill);
+        let line = |part: PartStyle| outline_color(&part.stroke);
+        let push = |state: WidgetState| theme.button.body(ButtonQuery::new(disabled | state));
+        let flat = |state: WidgetState| theme.button.body(flat(disabled | state));
+        let tool = |state: WidgetState| theme.toolbar.button(disabled | state);
+        let (switch, bar, tag) = (&theme.switch, &theme.progress_bar, &theme.tag);
+        let (expander, crumbs) = (&theme.expander, &theme.breadcrumb);
+        let mut exact = vec![
+            ("default", fill(push(default)), [0xeeeeee, 0x25282c]),
+            ("default line", line(push(default)), [0xe2e3e4, 0x2a2d30]),
+            ("checked", fill(push(checked)), [0xe7e7e7, 0x303336]),
+            ("checked line", line(push(checked)), [0xe2e2e2, 0x35383b]),
+            (
+                "checked default",
+                fill(push(checked | default)),
+                [0xe7e7e7, 0x303336],
+            ),
+            (
+                "flat default hovered line",
+                line(flat(default | hover)),
+                [0xe2e3e4, 0x2a2d30],
+            ),
+            ("tool line", line(tool(checked)), [0xe2e2e2, 0x35383b]),
+            (
+                "tool hovered line",
+                line(tool(checked | hover)),
+                [0xe2e2e2, 0x35383b],
+            ),
+            (
+                "switch hovered line",
+                line(switch.track(disabled | hover)),
+                [0xa2d8f3, 0x2e556b],
+            ),
+            (
+                "handle hovered line",
+                line(switch.thumb(disabled | hover)),
+                [0xa2d8f3, 0x2e556b],
+            ),
+            (
+                "checked switch hovered line",
+                line(switch.track(disabled | checked | hover)),
+                [0xe3e5e7, 0x1f2124],
+            ),
+            (
+                "input.placeholder",
+                Some(theme.input.placeholder(disabled).color),
+                [0xc2c8ce, 0x42464a],
+            ),
+            (
+                "text_area.placeholder",
+                Some(theme.text_area.placeholder(disabled).color),
+                [0xc2c8ce, 0x42464a],
+            ),
+            ("groove", fill(bar.track(disabled)), [0xd9dcdd, 0x2a2b2e]),
+            ("progress", fill(bar.fill(disabled)), [0xe3e4e6, 0x1e2124]),
+            (
+                "busy",
+                fill(bar.fill(disabled | busy)),
+                [0xe3e5e7, 0x1f2124],
+            ),
+            (
+                "menu.separator",
+                fill(theme.menu.separator(disabled)),
+                [0xd6d7d9, 0x2d3033],
+            ),
+            (
+                "segment hovered line",
+                line(theme.segmented_control.segment(disabled | hover)),
+                [0x9cd1eb, 0x285065],
+            ),
+            (
+                "expander.header_label",
+                Some(expander.header_label(disabled).color),
+                [0xa0a1a3, 0x686a6c],
+            ),
+            (
+                "expander.arrow",
+                Some(expander.arrow(disabled).color),
+                [0xaaacad, 0x5d5f61],
+            ),
+            (
+                "expander.arrow hovered",
+                Some(expander.arrow(disabled | hover).color),
+                [0xaaacad, 0x5d5f61],
+            ),
+            (
+                "splitter.handle",
+                fill(theme.splitter.handle(disabled)),
+                [0xd6d7d9, 0x2d3033],
+            ),
+            ("tag", fill(tag.container(disabled)), [0xe3e5e7, 0x1f2124]),
+            (
+                "tag line",
+                line(tag.container(disabled)),
+                [0xd6d7d9, 0x2c2f33],
+            ),
+            (
+                "tag hovered line",
+                line(tag.container(disabled | hover)),
+                [0x9cd1eb, 0x285065],
+            ),
+            (
+                "tag.label",
+                Some(tag.label(disabled).color),
+                [0xa0a1a3, 0x686a6c],
+            ),
+            (
+                "card",
+                fill(theme.card.container(disabled)),
+                [0xf3f3f3, 0x131517],
+            ),
+            (
+                "card line",
+                line(theme.card.container(disabled)),
+                [0xe4e5e5, 0x212326],
+            ),
+            (
+                "breadcrumb",
+                fill(crumbs.container(disabled)),
+                [0xebebeb, 0x1c1e20],
+            ),
+            (
+                "breadcrumb line",
+                line(crumbs.container(disabled)),
+                [0xd6d7d9, 0x2d3033],
+            ),
+            (
+                "breadcrumb hovered line",
+                line(crumbs.container(disabled | hover)),
+                [0xa3daf5, 0x21485d],
+            ),
+        ];
+        // The message lays the status colour over the window as a layer of its own, a step from the
+        // badge's blend in places: its measured fill within a step.
+        for (kind, message, badge, edge, text) in [
+            (
+                StatusKind::Information,
+                [0xd5e1e8, 0x212a31],
+                [0xd5e1e8, 0x202b31],
+                [0x9cd1eb, 0x285065],
+                [0x272727, 0xcfd7dc],
+            ),
+            (
+                StatusKind::Success,
+                [0xd6e0dd, 0x202a28],
+                [0xd6e0dd, 0x1f2b28],
+                [0xa1cfb5, 0x215038],
+                [0x262626, 0xd1dbd9],
+            ),
+            (
+                StatusKind::Warning,
+                [0xe6dcd3, 0x2d2622],
+                [0xe6dcd3, 0x2d2722],
+                [0xefb984, 0x663c18],
+                [0x272726, 0xdbd6d2],
+            ),
+            (
+                StatusKind::Error,
+                [0xe4d9dc, 0x2b2327],
+                [0xe3d9dc, 0x2b2427],
+                [0xe5a8af, 0x5d2c33],
+                [0x272626, 0xdbd5d8],
+            ),
+        ] {
+            let query = StatusQuery::from(kind).state(disabled);
+            let drawn = fill(theme.message.container(query)).ok_or("no message fill")?;
+            let want = message.get(at).copied().ok_or("a scheme without a value")?;
+            assert!(near_pixel(drawn, want), "{scheme:?} {kind:?}: {drawn:?}");
+            exact.extend([
+                ("message line", line(theme.message.container(query)), edge),
+                (
+                    "message.label",
+                    Some(theme.message.label(query).color),
+                    [0xa0a1a3, 0x686a6c],
+                ),
+                ("badge", fill(theme.badge.container(query)), badge),
+                ("badge line", line(theme.badge.container(query)), edge),
+                ("badge.label", Some(theme.badge.label(query).color), text),
+            ]);
+        }
+        for (name, got, want) in exact {
+            let want = want.get(at).copied().ok_or("a scheme without a value")?;
+            assert_eq!(
+                got.map(Color::to_srgb8),
+                Some(hex(want).to_srgb8()),
+                "{scheme:?} {name}: {want:06x}"
+            );
+        }
+        let window = theme.colors.window.background.ok_or("no window")?;
+        let tools = solid(&theme.toolbar.bar(WidgetState::NONE).fill).ok_or("no bar")?;
+        let groove = hex([0xd9dcdd, 0x2a2b2e][at]);
+        let progress = hex([0xe3e4e6, 0x1e2124][at]);
+        let chip = tag.container(disabled | checked);
+        let chip_fill = solid(&chip.fill).ok_or("no tag fill")?;
+        for (name, got, ground, want) in [
+            (
+                "flat default hovered",
+                fill(flat(default | hover)),
+                window,
+                [0xedeff0, 0x202326],
+            ),
+            (
+                "tool checked",
+                fill(tool(checked)),
+                tools,
+                [0xd7d9db, 0x323438],
+            ),
+            (
+                "tool checked hovered",
+                fill(tool(checked | hover)),
+                tools,
+                [0xd7d9db, 0x323438],
+            ),
+            ("tag checked", Some(chip_fill), window, [0xeceeef, 0x202325]),
+            (
+                "tag checked line",
+                outline_color(&chip.stroke),
+                window,
+                [0xe3e6e8, 0x1e2125],
+            ),
+            (
+                "groove line",
+                line(bar.track(disabled)),
+                groove.mix_srgb(window, 0.5),
+                [0xd6d8da, 0x333438],
+            ),
+            (
+                "progress line",
+                line(bar.fill(disabled)),
+                progress.mix_srgb(hex([0xd6d8da, 0x333438][at]), 0.5),
+                [0xdee0e1, 0x26292c],
+            ),
+        ] {
+            let got = got.ok_or(name)?.composite_over(ground);
+            let want = want.get(at).copied().ok_or("a scheme without a value")?;
+            assert!(
+                near_pixel(got, want),
+                "{scheme:?} {name}: {:?}, measured {want:06x}",
+                got.to_srgb8()
+            );
+        }
+        // The card's second shadow, the row under the card.
+        let card = theme.card.container(disabled).shadows.ok_or("no shadow")?;
+        let under = card.last().ok_or("no second shadow")?.color;
+        let want = [0xe5e5e5, 0x17191b][at];
+        assert!(near_pixel(under.composite_over(window), want), "{under:?}");
+        // Nothing is drawn under the pointer on a disabled tool button, menu row and path part.
+        assert_eq!(tool(hover).fill, Paint::None);
+        assert_eq!(line(tool(hover)).map(|c| c.a), Some(0.0));
+        for part in [
+            theme.menu.item(disabled | hover),
+            theme.breadcrumb.item(disabled | hover),
+            flat(WidgetState::NONE),
+            flat(hover),
+            flat(default),
+        ] {
+            assert_eq!((part.fill, part.stroke), (Paint::None, Stroke::None));
+        }
+    }
+    Ok(())
+}
+
+/// What a disabled part's look is drawn from, in a scheme.
+struct DisabledInputs {
+    window: [Color; 2],
+    view: [Color; 2],
+    button: [Color; 2],
+    muted: Color,
+    /// DecorationHover of the Window, the View and the Button set.
+    hover: [Color; 3],
+    error: Color,
+    effects: KdeStateEffects,
+    contrast: f64,
+}
+
+/// A disabled part's colours follow the system's scheme, through its own Disabled effects, and a
+/// palette's; an inactive window changes the default button's alone, which loses its tint as the
+/// enabled one does (S §3.2, §3.3; kde-more.md K223).
+#[test]
+fn a_disabled_part_follows_the_scheme() {
+    let state = WidgetState::DISABLED;
+    let hover = state | WidgetState::HOVER;
+    let push =
+        |theme: &ResolvedTheme, on: WidgetState| theme.button.body(ButtonQuery::new(state | on));
+    let check = |theme: &ResolvedTheme, i: &DisabledInputs| {
+        let fx = &i.effects;
+        let (background, foreground) = (KdeRoleKind::Background, KdeRoleKind::Foreground);
+        let decoration = KdeRoleKind::Decoration;
+        let group = |[bg, fg]: [Color; 2]| {
+            [
+                disabled_q(bg, bg, background, fx),
+                disabled_q(fg, bg, foreground, fx),
+            ]
+        };
+        let ([window, _], [view, view_text]) = (group(i.window), group(i.view));
+        let [button, button_text] = group(i.button);
+        let ([window_bg, window_fg], [view_bg, _]) = (i.window, i.view);
+        let [window_hover, view_hover, button_hover] = i.hover;
+        let fifth = tint_stored_wide(
+            held(window),
+            held(disabled_q(i.error, window_bg, foreground, fx)),
+            f64::from(STATUS_FILL_ALPHA),
+        );
+        let error = StatusQuery::from(StatusKind::Error).state(state);
+        let d_window_text = disabled(window_fg, window_bg, foreground, fx);
+        for (name, got, want) in [
+            (
+                "default button",
+                solid(&push(theme, WidgetState::DEFAULT).fill),
+                Some(eight_bit(kcu_mix_qreal(button, window, DEFAULT_BUTTON_MIX))),
+            ),
+            (
+                "default button's line",
+                outline_color(&push(theme, WidgetState::DEFAULT).stroke),
+                Some(eight_bit(kcu_mix_of_mix(
+                    window,
+                    button,
+                    button_text,
+                    i.contrast,
+                    DEFAULT_BUTTON_FRAME_MIX,
+                ))),
+            ),
+            (
+                "checked button",
+                solid(&push(theme, WidgetState::CHECKED).fill),
+                Some(eight_bit(kcu_mix_qreal(
+                    button,
+                    button_text,
+                    CHECKED_BUTTON_MIX,
+                ))),
+            ),
+            (
+                "switch",
+                outline_color(&theme.switch.thumb(hover).stroke),
+                Some(disabled(button_hover, i.button[0], decoration, fx)),
+            ),
+            (
+                "tag",
+                outline_color(&theme.tag.container(hover).stroke),
+                Some(disabled(window_hover, window_bg, decoration, fx)),
+            ),
+            (
+                "breadcrumb",
+                outline_color(&theme.breadcrumb.container(hover).stroke),
+                Some(disabled(view_hover, view_bg, decoration, fx)),
+            ),
+            (
+                "placeholder",
+                Some(theme.input.placeholder(state).color),
+                Some(disabled(i.muted, view_bg, foreground, fx)),
+            ),
+            (
+                "progress",
+                solid(&theme.progress_bar.fill(state).fill),
+                Some(eight_bit(kcu_overlay(
+                    window,
+                    [window[0], window[1], window[2], PROGRESS_FILL_ALPHA],
+                ))),
+            ),
+            (
+                "message's line",
+                outline_color(&theme.message.container(error).stroke),
+                Some(disabled(i.error, window_bg, foreground, fx)),
+            ),
+            (
+                "message",
+                solid(&theme.message.container(error).fill),
+                Some(eight_bit(
+                    fifth.map(|channel| f32::from(channel) / f32::from(u16::MAX)),
+                )),
+            ),
+            (
+                "message's text",
+                Some(theme.message.label(error).color),
+                Some(d_window_text),
+            ),
+            (
+                "badge's text",
+                Some(theme.badge.label(error).color),
+                badge_text_on(d_window_text, fifth),
+            ),
+            (
+                "card's line",
+                outline_color(&theme.card.container(state).stroke),
+                kirigami_lerp(view, view_text, i.contrast).map(eight_bit),
+            ),
+        ] {
+            assert!(want.is_some(), "{name}");
+            assert_eq!(got, want, "{name}");
+        }
+    };
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &unlike_breeze());
+    let system = DisabledInputs {
+        window: [hex(0xf0e0d0), hex(0x204060)],
+        view: [hex(0xfaf0e6), hex(0x302010)],
+        button: [hex(0xe8e0f0), hex(0x201030)],
+        muted: hex(0x907050),
+        hover: [hex(0x20a050), hex(0x30a0a0), hex(0xa04020)],
+        error: hex(0xc02040),
+        effects: c.disabled_effects,
+        contrast: 0.3,
+    };
+    check(&light_with(unlike_breeze_system()), &system);
+    let p = distinct_palette();
+    let theme = Theme::preset(Preset::KdeBreeze)
+        .with_palette(p.clone())
+        .resolve(&ThemeContext::light());
+    let palette = DisabledInputs {
+        window: [p.window_bg, p.foreground],
+        view: [p.view_bg, p.foreground],
+        button: [p.surface_bg, p.foreground],
+        muted: p.foreground_muted,
+        hover: [p.accent; 3],
+        error: p.error,
+        effects: BREEZE_DISABLED_EFFECTS,
+        contrast: LIGHT.frame_contrast,
+    };
+    check(&theme, &palette);
+
+    for scheme in [ThemeContext::light(), ThemeContext::dark()] {
+        let [active, inactive] = [true, false].map(|on| {
+            Theme::preset(Preset::KdeBreeze).resolve(&scheme.clone().with_window_active(on))
+        });
+        let looks = |theme: &ResolvedTheme, on: WidgetState| {
+            let status = StatusQuery::from(StatusKind::Warning).state(state);
+            [
+                push(theme, on),
+                theme.toolbar.button(state | on),
+                theme.switch.track(state | on),
+                theme.progress_bar.fill(state),
+                theme.segmented_control.segment(state | on),
+                theme.tag.container(state | on),
+                theme.message.container(status),
+                theme.badge.container(status),
+                theme.card.container(state),
+                theme.breadcrumb.container(state | on),
+            ]
+            .map(|part| (part.fill, part.stroke))
+        };
+        for on in [WidgetState::NONE, WidgetState::CHECKED, WidgetState::HOVER] {
+            assert_eq!(looks(&active, on), looks(&inactive, on), "{on:?}");
+        }
+        let rest = push(&active, WidgetState::NONE);
+        assert_eq!(push(&inactive, WidgetState::DEFAULT).fill, rest.fill);
+        assert_eq!(push(&inactive, WidgetState::DEFAULT).stroke, rest.stroke);
+        assert_ne!(push(&active, WidgetState::DEFAULT).fill, rest.fill);
+    }
+}
+
+/// Under a scheme that states its window but no status colours, a disabled message and badge stand
+/// on that scheme's Disabled Window as the enabled ones stand on its window, in the preset's status
+/// colours; in a background window under the Inactive effects they stay as they are, as the
+/// Disabled group is built from the scheme as read (kde-more.md K223).
+#[test]
+fn a_disabled_message_follows_a_scheme_without_status_colours() {
+    let mut os = unlike_breeze();
+    os.status = None;
+    os.kde_effects = os.kde_effects.map(|e| {
+        KdeColorEffects::new(Some(INACTIVE_EFFECTS), e.disabled, e.change_selection_color)
+    });
+    let resolve = |window_active: bool| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                color_schemes: vec![((Scheme::Light, Contrast::Normal), os.clone())],
+                scheme: Some(Scheme::Light),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_window_active(window_active))
+    };
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &os);
+    let (window, fx) = (hex(0xf0e0d0), c.disabled_effects);
+    let [active, inactive] = [true, false].map(resolve);
+    for (kind, own) in kinds(&LIGHT) {
+        let enabled = active.message.container(StatusQuery::from(kind));
+        let on_window = over(translucent(own, STATUS_FILL_ALPHA), window);
+        assert_eq!(solid(&enabled.fill), Some(on_window), "{kind:?}");
+
+        let query = StatusQuery::from(kind).state(WidgetState::DISABLED);
+        let line = disabled_q(own, window, KdeRoleKind::Foreground, &fx);
+        let ground = tint_stored_wide(
+            held(disabled_q(window, window, KdeRoleKind::Background, &fx)),
+            held(line),
+            f64::from(STATUS_FILL_ALPHA),
+        );
+        let text = disabled(hex(0x204060), window, KdeRoleKind::Foreground, &fx);
+        for theme in [&active, &inactive] {
+            for part in [theme.message.container(query), theme.badge.container(query)] {
+                let [r, g, b, a] = ground.map(to_8bit);
+                assert_eq!(solid(&part.fill), Some(Color::from_srgb8(r, g, b, a)));
+                assert_eq!(outline_color(&part.stroke), Some(eight_bit(line)));
+            }
+            assert_eq!(
+                Some(theme.badge.label(query).color),
+                badge_text_on(text, ground),
+                "{kind:?}"
+            );
+        }
     }
 }
 
@@ -5337,12 +7023,97 @@ fn a_segment_is_at_least_square() {
     }
 }
 
+/// The header's row beyond its last section keeps the header's fill and has
+/// a paler line of its own (kde-more.md K227, measured).
+#[test]
+fn the_header_s_rest_has_a_paler_line() -> TestResult {
+    for (theme, [fill, line]) in both_schemes()
+        .iter()
+        .zip([[0xfcfcfc, 0xe6e6e6], [0x292c30, 0x3e4144]])
+    {
+        let scheme = theme.context.scheme;
+        let rest = theme.list.header_rest(WidgetState::NONE);
+        assert_eq!(rest.fill, theme.list.header(WidgetState::NONE).fill);
+        assert_eq!(solid(&rest.fill), Some(hex(fill)), "{scheme:?}");
+        let Stroke::Complex(sides) = &rest.stroke else {
+            return Err("no line on one side".into());
+        };
+        assert_eq!(sides.bottom.width, 1.0);
+        let drawn = side_color(&rest.stroke)
+            .ok_or("no line on one side")?
+            .composite_over(hex(fill));
+        assert!(
+            near_pixel(drawn, line),
+            "{scheme:?}: {:?}",
+            drawn.to_srgb8()
+        );
+    }
+    Ok(())
+}
+
+/// The two kinds of disabled rows look the same: a row of a disabled view and
+/// a disabled row of an enabled one are asked with the same flags, and the
+/// pointer shows on both in the Disabled group's Highlight (kde-more.md K219,
+/// K222).
+#[test]
+fn one_rule_draws_both_kinds_of_disabled_rows() {
+    let hovered = WidgetState::DISABLED | WidgetState::HOVER;
+    for (theme, c) in both_schemes().iter().zip([LIGHT, DARK]) {
+        for variant in [ListVariant::Plain, ListVariant::Table] {
+            let look = |state: WidgetState| {
+                let part = theme.list.highlight(ListQuery::from(variant).state(state));
+                (part.fill, part.stroke)
+            };
+            let at_rest = look(WidgetState::DISABLED);
+            assert_eq!(
+                at_rest,
+                look(WidgetState::DISABLED | WidgetState::UNFOCUSED_VIEW)
+            );
+            assert_eq!(at_rest.0, Paint::None, "{variant:?}");
+            let shown = look(hovered);
+            assert_eq!(shown, look(hovered | WidgetState::UNFOCUSED_VIEW));
+            assert_eq!(
+                solid(&shown.0),
+                Some(translucent(c.disabled_highlight, BLEND_VALUE)),
+                "{variant:?}"
+            );
+        }
+    }
+}
+
+/// A field's helper text is the window's inactive text, the Disabled group's
+/// in a disabled field; its size is not measured and stays unstated
+/// (kde-more.md K229, measured).
+#[test]
+fn the_helper_text_is_the_window_s_inactive_text() {
+    for (theme, [rest, disabled]) in both_schemes()
+        .iter()
+        .zip([[0x707d8a, 0xb8bfc5], [0xa1a9b1, 0x4a4e53]])
+    {
+        let scheme = theme.context.scheme;
+        for input in [&theme.input, &theme.text_area] {
+            for (state, want) in [
+                (WidgetState::NONE, rest),
+                (WidgetState::FOCUSED, rest),
+                (WidgetState::DISABLED, disabled),
+                (WidgetState::DISABLED | WidgetState::HOVER, disabled),
+            ] {
+                let text = input.helper_text(state);
+                assert_eq!(text.color, hex(want), "{scheme:?} {state:?}");
+                assert!(!text.stated.contains(TextStated::SIZE_PX), "{state:?}");
+            }
+        }
+    }
+}
+
 /// KDE's answers to the model's small questions (kde-more.md K19, K47, K56, K75, K76, K80, K91,
-/// K92, K94, K96, K97, K116, K127; backlog 2214, K140).
+/// K92, K94, K96, K97, K116, K127, K185, K225; backlog 2214, K140).
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
         assert_eq!(theme.toolbar.button_takes_focus, Some(false));
+        assert_eq!(theme.timings.menu_hover_close_ms, Some(300));
+        assert_eq!(theme.combo_box.list_enter_reaches_parent, Some(true));
         assert_eq!(theme.list.grid_shown, Some(true));
         assert_eq!(theme.list.alternate_rows, Some(false));
         assert_eq!(theme.list.ascending_arrow_up, Some(true));
@@ -5445,8 +7216,8 @@ fn line8(stroke: &Stroke) -> Option<(f32, [u8; 4])> {
 }
 
 /// QGroupBox in Breeze: the frame of Window mixed towards Base in the frame's line, corners 5,
-/// no shadow, the same in every state; the title centred in the general font, normal weight,
-/// WindowText; the title 5 below the line and 1 from its sides, the content 10 below the title and
+/// no shadow, the same in every enabled state; the title centred in the general font, normal
+/// weight, the palette's Text; the title 5 below the line and 1 from its sides, the content 10 below the title and
 /// 7 inside the line (kde-more.md K112 to K114: breezestyle.cpp `drawFrameGroupBoxPrimitive`,
 /// `groupBoxSubControlRect`, breezehelper.cpp `frameBackgroundColor`, `frameOutlineColor` at breeze
 /// v6.8.4).
@@ -5552,12 +7323,13 @@ fn a_tag_s_states_are_kirigami_s_chip() {
         assert!(tag.is_native());
         let rest = tag.container(WidgetState::NONE);
         assert_eq!(rest.fill, Paint::Solid(c.window_background));
-        assert_eq!(rest.stroke, Stroke::uniform(1.0, c.popover_border));
+        let line = |color| Stroke::uniform_aligned(1.0, color, StrokeAlign::Outside);
+        assert_eq!(rest.stroke, line(c.popover_border));
         assert_eq!(rest.corners, Corners::uniform(5.0));
         assert_eq!(rest.padding, Edges::new(4.0, 7.0, 4.0, 7.0));
         let hovered = tag.container(WidgetState::HOVER);
         assert_eq!(hovered.fill, rest.fill);
-        assert_eq!(hovered.stroke, Stroke::uniform(1.0, c.decoration_hover));
+        assert_eq!(hovered.stroke, line(c.decoration_hover));
         let colours = |state: WidgetState| {
             let part = tag.container(state);
             let fill = match part.fill {
@@ -5587,9 +7359,7 @@ fn a_tag_s_states_are_kirigami_s_chip() {
             tag.container(WidgetState::CHECKED | WidgetState::HOVER),
             tag.container(WidgetState::CHECKED)
         );
-        for state in [WidgetState::FOCUS_VISIBLE, WidgetState::DISABLED] {
-            assert_eq!(tag.container(state), rest, "{state:?}");
-        }
+        assert_eq!(tag.container(WidgetState::FOCUS_VISIBLE), rest);
         for state in [
             WidgetState::NONE,
             WidgetState::HOVER,
@@ -6171,7 +7941,7 @@ fn the_breadcrumb_is_a_field_of_flat_parts() {
             assert_eq!(hovered.stroke, flat.stroke, "{state:?}");
             assert_eq!(
                 hovered.stroke,
-                Stroke::uniform(1.0, c.selection_background),
+                pen_line(1.0, c.selection_background),
                 "{state:?}"
             );
             assert_eq!(hovered.corners, flat.corners, "{state:?}");
@@ -6297,9 +8067,12 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
         ("switch_disabled_off", |c| c.switch_disabled_off),
         ("switch_disabled_on", |c| c.switch_disabled_on),
-        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("disabled_highlight", |c| c.disabled_highlight),
         ("toolbar_button_disabled_foreground", |c| {
             c.toolbar_button_disabled_foreground
+        }),
+        ("toolbar_separator_disabled", |c| {
+            c.toolbar_separator_disabled
         }),
         ("tab_background", |c| c.tab_background),
         ("tab_selected_background", |c| c.tab_selected_background),
@@ -6311,7 +8084,36 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
         ("spin_arrow", |c| c.spin_arrow),
         ("spin_arrow_disabled", |c| c.spin_arrow_disabled),
-        ("segment_disabled", |c| c.segment_disabled),
+        ("list_alternate_row_disabled", |c| {
+            c.list_alternate_row_disabled
+        }),
+        ("list_selected_disabled_hover", |c| {
+            c.list_selected_disabled_hover
+        }),
+        ("list_grid_disabled", |c| c.list_grid_disabled),
+        ("refused_day_hover", |c| c.refused_day_hover),
+        ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
+        ("scrollbar_thumb_disabled_bar_hover", |c| {
+            c.scrollbar_thumb_disabled_bar_hover
+        }),
+        ("tab_disabled", |c| c.tab_disabled),
+        ("group_box_disabled", |c| c.group_box_disabled),
+        ("button_disabled_default", |c| c.button_disabled_default),
+        ("button_disabled_default_frame", |c| {
+            c.button_disabled_default_frame
+        }),
+        ("button_disabled_checked", |c| c.button_disabled_checked),
+        ("button_decoration_hover_disabled", |c| {
+            c.button_decoration_hover_disabled
+        }),
+        ("window_decoration_hover_disabled", |c| {
+            c.window_decoration_hover_disabled
+        }),
+        ("decoration_hover_disabled", |c| c.decoration_hover_disabled),
+        ("placeholder_disabled", |c| c.placeholder_disabled),
+        ("progress_fill_disabled", |c| c.progress_fill_disabled),
+        ("card_border_disabled", |c| c.card_border_disabled),
+        ("card_shade_disabled", |c| c.card_shade_disabled),
         ("segment_disabled_selected", |c| c.segment_disabled_selected),
         ("segment_disabled_frame", |c| c.segment_disabled_frame),
         ("segment_disabled_selected_frame", |c| {
@@ -6635,6 +8437,43 @@ fn a_derived_indicator_s_frame_follows_its_state_s_role() {
     }
 }
 
+/// A background window's effects change no disabled icon (kde-more.md K222, K224), whose grey is
+/// that of the scheme's own window text, Breeze's or another's.
+#[test]
+fn a_background_window_changes_no_disabled_icon() {
+    let with = |mut os: OsColors, window_active: bool| {
+        os.kde_effects = Some(KdeColorEffects::new(Some(INACTIVE_EFFECTS), None, false));
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                color_schemes: vec![((Scheme::Light, Contrast::Normal), os)],
+                scheme: Some(Scheme::Light),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_window_active(window_active))
+    };
+    let mut other = LIGHT;
+    lay_system_over(&mut other, &unlike_breeze());
+    assert_ne!(other.window_foreground, LIGHT.window_foreground);
+    for (os, text) in [
+        (OsColors::default(), LIGHT.window_foreground),
+        (unlike_breeze(), other.window_foreground),
+    ] {
+        let (active, inactive) = (with(os.clone(), true), with(os, false));
+        assert_ne!(active.list.container, inactive.list.container, "no effect");
+        let state = WidgetState::DISABLED;
+        for theme in [active, inactive] {
+            for (name, icon) in [
+                ("button", theme.button.icon(state)),
+                ("menu", theme.menu.icon(state)),
+                ("list", theme.list.item_icon(state)),
+                ("sidebar", theme.sidebar.item_icon(state)),
+            ] {
+                assert_eq!(icon.color, gray(text), "{name}");
+            }
+        }
+    }
+}
+
 /// The `[ColorEffects:Inactive]` of the background-window tests: Shade 0.1, Desaturate 0.5,
 /// Fade 0.2.
 const INACTIVE_EFFECTS: KdeStateEffects = KdeStateEffects {
@@ -6892,7 +8731,7 @@ fn a_background_window_takes_the_inactive_effects() {
         )))
     );
     // Every other set too, each against its own background: View, Button, Selection,
-    // Tooltip, Header, and the View set's decoration and status text.
+    // Tooltip, Header, the View set's decoration and the Window set's status text.
     let set_effected = |own: Color, set_bg: Color, kind| {
         eight_bit(kde_effects(
             rgba(own),
@@ -6925,7 +8764,7 @@ fn a_background_window_takes_the_inactive_effects() {
             fg,
         ),
         ("link", laid.link, c.link, c.view_background, fg),
-        ("error", laid.error, c.error, c.view_background, fg),
+        ("error", laid.error, c.error, window, fg),
         ("focus", laid.accent, c.accent, c.view_background, deco),
         (
             "button",
@@ -7086,6 +8925,71 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
     // 18 px: ascent 19.234375, descent 5.265625 (K173's rule), + 6 = 30.5, rounded half up.
     assert_eq!(calendar.cell_min_height, Some(31.0));
     Ok(())
+}
+
+/// A day outside the date range stands on the Disabled Base, lighter under
+/// the pointer, with the measured colours in Breeze's schemes and derived in
+/// another (kde-more.md K236, measured).
+#[test]
+fn a_refused_day_stands_on_the_disabled_base() {
+    for (theme, [rest, hovered]) in both_schemes()
+        .iter()
+        .zip([[0xf3f3f3, 0xffffff], [0x131517, 0x151719]])
+    {
+        assert_eq!(theme.calendar.refused_day_fill, Some(hex(rest)));
+        assert_eq!(theme.calendar.refused_day_hover_fill, Some(hex(hovered)));
+    }
+    let theme = light_with(unlike_breeze_system());
+    let base = theme.calendar.refused_day_fill;
+    assert_ne!(base, Some(hex(0xf3f3f3)));
+    assert_eq!(
+        base,
+        solid(&theme.list.container(WidgetState::DISABLED).fill)
+    );
+    assert_ne!(theme.calendar.refused_day_hover_fill, base);
+}
+
+/// The tool bar's separator is a line of 1 in a room of 8, in the Header
+/// set's separator colour, the Disabled group's in a disabled bar, derived in
+/// another scheme (kde-more.md K239, measured).
+#[test]
+fn a_tool_bar_s_separator_is_the_header_set_s_line() {
+    for (theme, [rest, disabled]) in both_schemes()
+        .iter()
+        .zip([[0xb9bbbd, 0xc7c9cc], [0x535659, 0x35383b]])
+    {
+        let line = theme.toolbar.separator(WidgetState::NONE);
+        assert_eq!(solid(&line.fill), Some(hex(rest)));
+        assert_eq!(line.min_size, [Some(1.0), None]);
+        assert_eq!(line.margin.left + 1.0 + line.margin.right, 8.0);
+        assert_eq!((line.margin.top, line.margin.bottom), (0.0, 0.0));
+        let line = theme.toolbar.separator(WidgetState::DISABLED);
+        assert_eq!(solid(&line.fill), Some(hex(disabled)));
+    }
+    let theme = light_with(unlike_breeze_system());
+    let line = |state| solid(&theme.toolbar.separator(state).fill);
+    assert_ne!(line(WidgetState::NONE), Some(hex(0xb9bbbd)));
+    assert_ne!(line(WidgetState::DISABLED), Some(hex(0xc7c9cc)));
+    assert_ne!(line(WidgetState::DISABLED), line(WidgetState::NONE));
+}
+
+/// The text beside a progress bar is the body text in the view's colour, the
+/// Disabled group's in a disabled bar, 4 from the groove and 2 from the
+/// bar's edge (kde-more.md K237, measured).
+#[test]
+fn a_progress_bar_s_value_is_body_text_beside_the_groove() {
+    for (theme, [text, disabled]) in both_schemes()
+        .iter()
+        .zip([[0x232629, 0xaaabac], [0xfcfcfc, 0x606263]])
+    {
+        let bar = &theme.progress_bar;
+        let label = bar.label(WidgetState::NONE);
+        assert_eq!(label.color, hex(text));
+        assert_eq!(label.size_px, theme.typography.body.size_px);
+        assert_eq!(label.line_height, theme.typography.body.line_height);
+        assert_eq!(bar.label(WidgetState::DISABLED).color, hex(disabled));
+        assert_eq!((bar.label_gap, bar.label_end_inset), (Some(4.0), Some(2.0)));
+    }
 }
 
 /// The review of the heights batch (kde-more.md K162): a focused single-line field, a text area
@@ -8015,12 +9919,271 @@ fn an_indicator_s_fill_ends_at_its_line_s_centre_line() -> TestResult {
     Ok(())
 }
 
-/// Where the line of a uniform `stroke` lies; `None` of any other.
+/// How far the fill runs under a uniform `stroke`; `None` of any other.
 fn uniform_align(stroke: &Stroke) -> Option<StrokeAlign> {
     match stroke {
         Stroke::Uniform { align, .. } => Some(*align),
         _ => None,
     }
+}
+
+/// The alignment of a `stroke` that is drawn, uniform or per side.
+#[cfg(feature = "serde")]
+fn stroke_align(stroke: &Stroke) -> Option<StrokeAlign> {
+    match stroke {
+        Stroke::None => None,
+        Stroke::Uniform { align, .. } => Some(*align),
+        Stroke::Complex(sides) => Some(sides.align),
+    }
+}
+
+/// The alignment of every stroke `rules` states, the base's first, but of the rules whose matcher
+/// `skipped` names.
+#[cfg(feature = "serde")]
+fn rule_aligns<M>(
+    rules: &RuleSet<PartStyle, PartProp, M>,
+    skipped: impl Fn(&M) -> bool,
+) -> Vec<StrokeAlign> {
+    let stated = rules
+        .entries()
+        .filter(|(selector, _)| !skipped(&selector.matcher))
+        .flat_map(|(_, props)| props)
+        .filter_map(|prop| match prop {
+            PartProp::Stroke(stroke) => Some(stroke),
+            _ => None,
+        });
+    std::iter::once(&rules.base().stroke)
+        .chain(stated)
+        .filter_map(stroke_align)
+        .collect()
+}
+
+/// Core C12.2 (design run 13, Q1, Q2; kde-more.md K215, K216, K218): where each part's fill ends
+/// under its line, by the painter that draws the part: `Center` for every frame Breeze paints as
+/// one path with a brush and a pen, `Outside` for Qt Quick's rectangles, Kirigami's
+/// `ShadowedRectangle` and KWin's outline, `Inside` for a line on one edge of a filled bar. Every
+/// stroke a part's base and rules state, light, dark and under a scheme whose every role is stated;
+/// a table's cell apart ([`a_table_cell_s_hover_line_is_half_the_pen`]).
+#[cfg(feature = "serde")]
+#[test]
+fn every_fill_ends_where_its_painter_ends_it() {
+    fn all<M>(rules: &RuleSet<PartStyle, PartProp, M>) -> Vec<StrokeAlign> {
+        rule_aligns(rules, |_| false)
+    }
+    let one = |style: &PartStyle| stroke_align(&style.stroke).into_iter().collect::<Vec<_>>();
+    let [light, dark] = both_schemes();
+    for theme in [light, dark, light_with(unlike_breeze_system())] {
+        let t = &theme;
+        let center = [
+            ("button.body", all(&t.button.body)),
+            ("toolbar.button", all(&t.toolbar.button)),
+            ("combo_box.field", all(&t.combo_box.field)),
+            ("input.field", all(&t.input.field)),
+            ("text_area.field", all(&t.text_area.field)),
+            ("list.container", all(&t.list.container)),
+            ("group_box.container", all(&t.group_box.container)),
+            (
+                "list.highlight",
+                rule_aligns(&t.list.highlight, |matcher| {
+                    matcher.variant == Some(ListVariant::Table)
+                }),
+            ),
+            ("sidebar.item", all(&t.sidebar.item)),
+            ("scrollbar.thumb", all(&t.scrollbar.thumb)),
+            ("slider.track", all(&t.slider.track)),
+            ("slider.active_track", all(&t.slider.active_track)),
+            ("slider.thumb", all(&t.slider.thumb)),
+            ("progress_bar.track", all(&t.progress_bar.track)),
+            ("progress_bar.fill", all(&t.progress_bar.fill)),
+            ("menu.panel", all(&t.menu.panel)),
+            ("menu.item", all(&t.menu.item)),
+            ("tooltip.panel", one(&t.tooltip.panel)),
+            ("combo_box.list", all(&t.combo_box.list)),
+            ("combo_box.item", all(&t.combo_box.item)),
+            ("checkbox.indicator", all(&t.checkbox.indicator)),
+            ("radio.indicator", all(&t.radio.indicator)),
+            ("breadcrumb.container", all(&t.breadcrumb.container)),
+            ("breadcrumb.item", all(&t.breadcrumb.item)),
+            ("tab.tab", all(&t.tab.tab)),
+        ];
+        let outside = [
+            ("tag.container", all(&t.tag.container)),
+            ("badge.container", all(&t.badge.container)),
+            ("switch.track", all(&t.switch.track)),
+            ("switch.thumb", all(&t.switch.thumb)),
+            (
+                "segmented_control.segment",
+                all(&t.segmented_control.segment),
+            ),
+            ("card.container", all(&t.card.container)),
+            ("popover.panel", one(&t.popover.panel)),
+            ("dialog.panel", one(&t.dialog.panel)),
+            ("message.container", all(&t.message.container)),
+            (
+                "window.frame",
+                one(&t.window.frame(crate::WindowState::default())),
+            ),
+        ];
+        let inside = [
+            ("scrollbar.track", all(&t.scrollbar.track)),
+            ("list.header", all(&t.list.header)),
+            ("sidebar.container", all(&t.sidebar.container)),
+            ("toolbar.bar", all(&t.toolbar.bar)),
+            ("status_bar.bar", one(&t.status_bar.bar)),
+        ];
+        let wrong: Vec<_> = center
+            .iter()
+            .map(|part| (StrokeAlign::Center, part))
+            .chain(outside.iter().map(|part| (StrokeAlign::Outside, part)))
+            .chain(inside.iter().map(|part| (StrokeAlign::Inside, part)))
+            .filter(|(align, (_, stated))| {
+                stated.is_empty() || stated.iter().any(|stated| stated != align)
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{:?}: {wrong:?}", t.context.scheme);
+    }
+}
+
+/// Core C12.3 (design run 13, Q3; kde-more.md K217): Breeze centres a table cell's pen on the
+/// cell's edge and the view clips it to the cell, so a hovered, unselected cell shows half the pen,
+/// 0.5, over a fill that covers the whole cell, in a row's colours; a selected cell keeps the
+/// row's line, the colour of its fill. No rule is dead.
+#[test]
+fn a_table_cell_s_hover_line_is_half_the_pen() {
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let (unfocused, selected) = (WidgetState::UNFOCUSED_VIEW, WidgetState::SELECTED);
+    for theme in both_schemes() {
+        let scheme = theme.context.scheme;
+        let cell = |state| {
+            theme
+                .list
+                .highlight(ListQuery::from(ListVariant::Table).state(state))
+        };
+        let row = |state| theme.list.highlight(ListQuery::new(state));
+        for state in [
+            hover,
+            pressed,
+            unfocused | hover,
+            unfocused | pressed,
+            WidgetState::DISABLED | hover,
+            WidgetState::DISABLED | unfocused | pressed,
+        ] {
+            assert_eq!(
+                Some(cell(state).stroke),
+                outline_color(&row(state).stroke).map(|line| Stroke::uniform_aligned(
+                    0.5,
+                    line,
+                    StrokeAlign::Inside
+                )),
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [
+            selected,
+            selected | hover,
+            selected | pressed,
+            selected | unfocused,
+            selected | unfocused | hover,
+        ] {
+            assert_eq!(
+                cell(state).stroke,
+                row(state).stroke,
+                "{scheme:?} {state:?}"
+            );
+        }
+        for state in [hover, pressed, unfocused | hover, selected | hover] {
+            assert_eq!(cell(state).corners, Corners::NONE, "{scheme:?} {state:?}");
+            assert_eq!(cell(state).margin, Edges::ZERO, "{scheme:?} {state:?}");
+        }
+        let dead: Vec<_> = theme
+            .dead_rules()
+            .into_iter()
+            .filter(|(_, rules)| !rules.is_empty())
+            .collect();
+        assert!(dead.is_empty(), "{dead:?}");
+    }
+}
+
+/// The share of a pixel under a 1 px line that the part's fill covers, by where the fill ends.
+fn fill_share(align: StrokeAlign) -> f32 {
+    match align {
+        StrokeAlign::Inside => 1.0,
+        StrokeAlign::Center => 0.5,
+        StrokeAlign::Outside => 0.0,
+    }
+}
+
+/// A pixel of `ground` under `line`, `share` of it covered by `fill`.
+fn edge(ground: Color, fill: Color, line: Color, share: f32) -> Color {
+    line.composite_over(fill.with_alpha(fill.a * share).composite_over(ground))
+}
+
+/// Core C12.4 (design run 13; kde-more.md K167, K172, K217): a translucent line over its fill, the
+/// fill ending where the part's alignment says, gives the measured edge pixels, each within one
+/// step: the scroll bar's handle at rest in a view without the focus, its 1 px line at scale 1 and
+/// the outer and the inner device pixel of it at scale 2; a hovered side bar row with and without
+/// the focus; a hovered table cell, half the pen at scale 1 and the whole pen at scale 2 over the
+/// whole fill.
+#[test]
+fn translucent_lines_show_the_measured_edge_pixels() -> TestResult {
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let looks = |part: &PartStyle| -> Result<(Color, Color, StrokeAlign), &'static str> {
+        Ok((
+            solid(&part.fill).ok_or("no solid fill")?,
+            outline_color(&part.stroke).ok_or("no uniform line")?,
+            uniform_align(&part.stroke).ok_or("no uniform line")?,
+        ))
+    };
+    for (theme, handle, focused, not_focused) in both_schemes()
+        .into_iter()
+        .zip([
+            ([0xb8baba, 0xc6c8c9, 0xa9acac], 0x5ebbec, 0xcce5f7),
+            ([0x5b5d60, 0x4c4e50, 0x6a6c6e], 0x3694c5, 0x1a3a4b),
+        ])
+        .map(|(theme, (handle, focused, not_focused))| (theme, handle, focused, not_focused))
+    {
+        let scheme = theme.context.scheme;
+        let window = theme.colors.window.background.ok_or("no window")?;
+        let (fill, line, align) = looks(&theme.scrollbar.thumb(unfocused))?;
+        for (share, measured) in [fill_share(align), 0.0, 1.0].into_iter().zip(handle) {
+            let pixel = edge(window, fill, line, share);
+            assert!(
+                near_pixel(pixel, measured),
+                "{scheme:?} {share}: {:?} against {measured:06x}",
+                pixel.to_srgb8()
+            );
+        }
+        let base = theme.colors.view.background.ok_or("no view")?;
+        for (state, measured) in [
+            (WidgetState::HOVER, focused),
+            (WidgetState::HOVER | unfocused, not_focused),
+        ] {
+            let (fill, line, align) = looks(&theme.sidebar.item(state))?;
+            let pixel = edge(base, fill, line, fill_share(align));
+            assert!(
+                near_pixel(pixel, measured),
+                "{scheme:?} {state:?}: {:?} against {measured:06x}",
+                pixel.to_srgb8()
+            );
+        }
+    }
+    let [light, _] = both_schemes();
+    let base = light.colors.view.background.ok_or("no view")?;
+    let cell = light
+        .list
+        .highlight(ListQuery::from(ListVariant::Table).state(WidgetState::HOVER));
+    let (fill, line, align) = looks(&cell)?;
+    let width = uniform_width(&cell.stroke).ok_or("no uniform line")?;
+    for (covered, measured) in [(width, 0x8fd0f2), (1.0, 0x58b9ec)] {
+        let pen = line.with_alpha(line.a * covered);
+        let pixel = edge(base, fill, pen, fill_share(align));
+        assert!(
+            near_pixel(pixel, measured),
+            "{covered}: {:?} against {measured:06x}",
+            pixel.to_srgb8()
+        );
+    }
+    Ok(())
 }
 
 /// A pixel of `window` after `passes`, its share covered by the indicator's shape `shape`, the
@@ -8392,6 +10555,7 @@ fn a_checked_button_under_the_pointer_and_pressed_is_breeze_s() -> TestResult {
         let body = theme.button.body(ButtonQuery::new(checked | pressed));
         assert_eq!(solid(&body.fill).ok_or("no solid fill")?, hex(held));
         assert_eq!(outline_color(&body.stroke), Some(hex(0x3daee9)));
+        assert!(body.shadows.as_deref().is_none_or(<[_]>::is_empty));
     }
     Ok(())
 }
