@@ -17,6 +17,7 @@ use native_theme::{Direction, FocusKind, ResolvedTheme, WidgetState};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, faded_focus, frame_parts};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::opacity::{faded, ink};
 use crate::paint::{Look, paint_part};
 use crate::tab_flares::FlareLook;
 use crate::{
@@ -1100,7 +1101,7 @@ where
                             renderer,
                             theme,
                             &renderer::Style {
-                                text_color: tab.label.unwrap_or(style.text_color),
+                                text_color: tab.label.map_or(style.text_color, ink),
                             },
                             content,
                             cursor,
@@ -1129,7 +1130,7 @@ where
                                 },
                                 ..Quad::default()
                             },
-                            line.color,
+                            ink(line.color),
                         );
                     }
                 }
@@ -1141,7 +1142,7 @@ where
                             bounds: strip,
                             ..Quad::default()
                         },
-                        flares.fill,
+                        ink(flares.fill),
                     );
                 }
             });
@@ -1152,7 +1153,7 @@ where
                     };
                     renderer.with_layer(cut, |renderer| {
                         for ring in std::iter::once(flare.fill).chain(flare.outline) {
-                            let (quad, background) = ring.quad();
+                            let (quad, background) = faded(ring.quad());
                             renderer.fill_quad(quad, background);
                         }
                     });

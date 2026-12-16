@@ -18,6 +18,7 @@ use native_theme::{
     ColorSwatch, Edges, IconStated, PartStated, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
 
+use super::appear::{Appear, Comings};
 use super::mark::{MarkPaint, Turn, Written};
 use super::row::{Label, RowLook, merged, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
@@ -25,6 +26,7 @@ use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
 use crate::mapping::{padding_inside, padding_with};
+use crate::opacity::{ink, with_opacity};
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, text_color_of, to_color};
@@ -106,6 +108,8 @@ pub(crate) struct ListLook {
     pub(crate) line: f32,
     /// The scroll area's bars, in a view that holds the focus.
     pub(crate) scroll: ScrollLook,
+    /// What the list comes and goes by.
+    pub(crate) comings: Comings,
 }
 
 /// What a [`DropDown`] or a [`super::ComboBox`] draws, read once from the
@@ -279,7 +283,7 @@ fn fill_swatch<Renderer: iced_core::Renderer>(
             },
             ..renderer::Quad::default()
         },
-        colour,
+        ink(colour),
     );
 }
 
@@ -377,7 +381,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             r,
             c.edit_chevron(WidgetState::NONE).stated_fades(),
             "combo_box.edit_chevron(NONE).fades",
-        )?,
+        ),
     })
 }
 
@@ -508,6 +512,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         max_rows: c.max_rows.filter(|rows| *rows > 0),
         line,
         scroll: scroll_look(r, WidgetState::NONE)?,
+        comings: Comings::list(r),
     })
 }
 
@@ -586,7 +591,8 @@ impl DropDownLook {
     }
 }
 
-/// Draws the arrow centred in `column` in `paint`'s colour, else `color`:
+/// Draws the arrow centred in `column` in `paint`'s colour at the opacity
+/// drawn at now, else in `color`, which has it already:
 /// the written mark, else the renderer's chevron glyph at the chevron's
 /// stated size, else `size`.
 pub(crate) fn draw_arrow<Renderer: text::Renderer + svg::Renderer>(
@@ -597,7 +603,7 @@ pub(crate) fn draw_arrow<Renderer: text::Renderer + svg::Renderer>(
     color: Color,
     size: f32,
 ) {
-    let color = paint.color.unwrap_or(color);
+    let color = paint.color.map_or(color, ink);
     match &look.arrow {
         Some(arrow) => arrow.draw(renderer, column.center(), color, paint.opacity, column),
         None => renderer.fill_text(
@@ -641,8 +647,11 @@ pub(crate) fn line_text<Font>(
 
 /// The open list's own state, kept in its widget's.
 pub(crate) struct ListState<P: text::Paragraph> {
-    /// Whether the list is open.
+    /// Whether the list is open; one that is not may still be leaving
+    /// ([`Self::appear`]).
     pub(crate) open: bool,
+    /// The list's opacity on its way in or out.
+    appear: Appear,
     /// Whether the list was open when the application was last told.
     pub(crate) reported: bool,
     /// The scroll area's tree.
@@ -676,6 +685,7 @@ impl<P: text::Paragraph> ListState<P> {
     pub(crate) fn new() -> Self {
         Self {
             open: false,
+            appear: Appear::default(),
             reported: false,
             tree: Tree::empty(),
             labels: Vec::new(),
@@ -727,10 +737,25 @@ impl<P: text::Paragraph> ListState<P> {
         self.measured = texts.to_vec();
     }
 
-    /// Closes the list.
+    /// Closes the list, which its next frame sets on its way out.
     pub(crate) fn close(&mut self) {
         self.open = false;
         self.pressed.set(None);
+    }
+
+    /// Runs the list's opacity by `event`, where it is a frame.
+    pub(crate) fn appear<Message>(
+        &mut self,
+        comings: &Comings,
+        event: &Event,
+        shell: &mut Shell<'_, Message>,
+    ) {
+        self.appear.update(self.open, comings, event, shell);
+    }
+
+    /// Whether there is a list to draw: open, or leaving.
+    pub(crate) fn is_shown(&self, comings: &Comings) -> bool {
+        self.appear.is_shown(self.open, comings)
     }
 }
 
@@ -918,13 +943,13 @@ where
                 self.look.inner_radius,
                 look,
             );
-            let mut color = look.text().unwrap_or(style.text_color);
+            let mut color = look.text().map_or(style.text_color, ink);
             if let Some(colour) = self.swatches.colour(index) {
                 let (inset, radius) = match self.colour_rows {
                     Some(SwatchLook { swatch, .. }) => {
-                        color = to_color(swatch.text_on(native_theme::Color::new(
+                        color = ink(to_color(swatch.text_on(native_theme::Color::new(
                             colour.r, colour.g, colour.b, colour.a,
-                        )));
+                        ))));
                         (Edges::all(swatch.row_inset), swatch.radius)
                     }
                     None => (Edges::new(pad.top, pad.right, pad.bottom, pad.left), 0.0),
@@ -1060,11 +1085,14 @@ pub(crate) enum ListKeys {
     Arrows,
 }
 
-/// The open list, over the window.
+/// The open list, over the window; or one that is leaving, which is drawn,
+/// and takes no event and no pointer.
 pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     element: Element<'b, Message, Theme, Renderer>,
     tree: &'b mut Tree,
     look: &'b ListLook,
+    /// The opacity it is drawn at.
+    opacity: f32,
     /// The field, in the window.
     field: Rectangle,
     open: &'b mut bool,
@@ -1119,8 +1147,10 @@ where
         keys: ListKeys,
     ) -> Self {
         state.measure(texts, font, size, look.row_line(size));
+        let opacity = state.appear.opacity(state.open, &look.list.comings);
         let ListState {
             open,
+            appear: _,
             reported,
             measured: _,
             tree,
@@ -1174,6 +1204,7 @@ where
             element,
             tree,
             look: &look.list,
+            opacity,
             field,
             open,
             reported,
@@ -1362,19 +1393,29 @@ where
         cursor: mouse::Cursor,
     ) {
         let bounds = layout.bounds();
-        paint_part(renderer, bounds, &self.look.panel);
         if let Some(offset) = super::scroll::offset_of(self.tree) {
             self.scrolled.set(offset);
         }
-        if let Some(area) = layout.children().next() {
-            self.element
-                .as_widget()
-                .draw(self.tree, renderer, theme, style, area, cursor, &bounds);
-        }
+        let cursor = if *self.open {
+            cursor
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        with_opacity(self.opacity, || {
+            paint_part(renderer, bounds, &self.look.panel);
+            if let Some(area) = layout.children().next() {
+                let style = renderer::Style {
+                    text_color: ink(style.text_color),
+                };
+                self.element
+                    .as_widget()
+                    .draw(self.tree, renderer, theme, &style, area, cursor, &bounds);
+            }
+        });
     }
 
     fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
-        if let Some(area) = layout.children().next() {
+        if let Some(area) = layout.children().next().filter(|_| *self.open) {
             self.element
                 .as_widget_mut()
                 .operate(self.tree, area, renderer, operation);
@@ -1391,6 +1432,9 @@ where
         shell: &mut Shell<'_, Message>,
     ) {
         use keyboard::key::Named;
+        if !*self.open {
+            return;
+        }
         let bounds = layout.bounds();
         if let Event::Keyboard(keyboard::Event::KeyPressed {
             key, text, repeat, ..
@@ -1462,7 +1506,7 @@ where
         renderer: &Renderer,
     ) -> mouse::Interaction {
         let bounds = layout.bounds();
-        match layout.children().next() {
+        match layout.children().next().filter(|_| *self.open) {
             Some(area) => self
                 .element
                 .as_widget()
@@ -1950,6 +1994,7 @@ where
             state.list.close();
             shell.invalidate_layout();
         }
+        state.list.appear(&self.look.list.comings, event, shell);
         if state.list.open != state.list.reported {
             state.list.reported = state.list.open;
             let message = if state.list.reported {
@@ -2002,7 +2047,7 @@ where
         let column = self.column(bounds, size);
         let chosen = self.selected.is_some_and(|i| i < self.texts.len());
         let text = match (chosen, look.label, self.look.placeholder) {
-            (true, Some(color), _) | (false, _, Some(color)) => color,
+            (true, Some(color), _) | (false, _, Some(color)) => ink(color),
             _ => style.text_color,
         };
         let room = Rectangle {
@@ -2035,7 +2080,7 @@ where
             );
         }
         let label = match look.label {
-            Some(color) => color,
+            Some(color) => ink(color),
             None => style.text_color,
         };
         draw_arrow(renderer, &self.look, column, look.arrow, label, size);
@@ -2080,7 +2125,7 @@ where
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
-        if !(state.list.open && self.enabled) {
+        if !state.list.is_shown(&self.look.list.comings) {
             return None;
         }
         let list = ListOverlay::new(

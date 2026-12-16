@@ -12,6 +12,7 @@ use native_theme::{ResolvedTheme, TextStyle};
 use super::drop_down::text_size;
 use super::row::Label;
 use super::state_of;
+use crate::opacity::ink;
 use crate::text_color_of;
 
 /// `content` on one line in a text style's values, each the style leaves
@@ -126,7 +127,7 @@ where
             Some(*viewport)
         };
         if let Some(view) = view {
-            let color = self.color.unwrap_or(style.text_color);
+            let color = self.color.map_or(style.text_color, ink);
             renderer.fill_paragraph(paragraph, bounds.position(), color, view);
         }
     }

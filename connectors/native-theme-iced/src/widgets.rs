@@ -12,6 +12,7 @@ use native_theme::{ResolvedTheme, WidgetState};
 
 use crate::{Mapped, fill_of};
 
+mod appear;
 mod blink;
 mod boxes;
 mod button;
@@ -28,6 +29,7 @@ mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
 mod one_line;
+mod popover;
 mod progress_bar;
 mod row;
 mod rows;
@@ -42,7 +44,8 @@ mod text_field;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{window_scale, window_scale_changes};
-pub use boxes::{card, close_button, dialog, popover, status_bar, tool_bar};
+pub use appear::transitions_unmapped;
+pub use boxes::{card, close_button, dialog, status_bar, tool_bar};
 #[cfg(test)]
 pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(all(test, feature = "iced_aw"))]
@@ -67,6 +70,7 @@ pub use mark::number_arrows;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use mark::{MarkPaint, StepColors, StepColumn};
 pub use mark::{Turn, expander_arrow, mark};
+pub use popover::{Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use progress_bar::progress_bar_look;

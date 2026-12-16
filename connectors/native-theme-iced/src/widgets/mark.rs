@@ -16,6 +16,7 @@ use iced_core::{
 use native_theme::{IconStated, IconStyle, MarkShape, ResolvedTheme, WidgetState};
 
 use crate::fade::{Fades, FlagRuns, looks, mix_colors};
+use crate::opacity::ink;
 use crate::{Mapped, Unmapped, to_color};
 
 /// Which way a mark is turned. A shape is stated pointing down, as
@@ -309,7 +310,7 @@ where
         self.mark.draw(
             renderer,
             layout.bounds().center(),
-            self.paint.color.unwrap_or(style.text_color),
+            self.paint.color.map_or(style.text_color, ink),
             self.paint.opacity,
             *viewport,
         );
@@ -424,7 +425,7 @@ where
                 wrapping: text::Wrapping::None,
             },
             bounds.center(),
-            self.color.unwrap_or(style.text_color),
+            self.color.map_or(style.text_color, ink),
             *viewport,
         );
     }
@@ -511,6 +512,8 @@ where
 mod number;
 #[cfg(feature = "iced_aw")]
 pub use number::number_arrows;
+#[cfg(feature = "iced_aw")]
+pub(crate) use number::step_arrow_fades;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use number::{StepColors, StepColumn};
 

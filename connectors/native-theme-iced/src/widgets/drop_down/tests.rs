@@ -4,6 +4,7 @@ use std::rc::Rc;
 use iced::advanced::renderer::Headless as _;
 use iced_core::keyboard::key;
 use iced_core::text::{Paragraph as _, Renderer as _};
+use iced_core::time::{Duration, Instant};
 use iced_core::{Renderer as _, clipboard};
 use native_theme::{ComboBoxRule, Direction, Edges, PartPatch, Preset, ThemeContext, ThemePatch};
 
@@ -205,6 +206,169 @@ fn the_combo_box_line_changes_at_once() -> TestResult {
     Ok(())
 }
 
+/// The frame at `at` with the pointer away, sent as iced's runtime sends
+/// it, and the window drawn as it leaves it.
+pub(crate) fn frame(window: &mut Window<'_>, at: Instant) -> Vec<u8> {
+    let redraw = Event::Window(window::Event::RedrawRequested(at));
+    let _ = send(window, redraw, mouse::Cursor::Unavailable);
+    drawn(window, mouse::Cursor::Unavailable)
+}
+
+/// What `shot`, of a window `SIZE` large, draws off white in `area`, summed
+/// over the pixels and the channels.
+fn ink_in(shot: &[u8], area: Rectangle) -> f32 {
+    let width = SIZE.width as usize;
+    shot.as_chunks::<4>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| area.contains(Point::new((i % width) as f32, (i / width) as f32)))
+        .flat_map(|(_, pixel)| pixel.iter().take(3))
+        .map(|c| 255.0 - f32::from(*c))
+        .sum()
+}
+
+/// kde-breeze's list comes in over 150 ms, evenly, from its first frame on
+/// (K59): half the alpha at 75 ms of its panel, its current row, its rows'
+/// text and its scroll bar. In dark, where the panel itself is seen.
+#[test]
+fn the_list_fades_in() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let all = options(12);
+    let element = framed(drop_down(&r, &all, all.first(), &Rc::default())?, None);
+    let mut window = Window::new(element, SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    assert!(press(&mut window, at.center()));
+    let (panel, _) = list(&mut window).ok_or("the list is closed")?;
+    // The list below the field's own line.
+    let below = Rectangle {
+        y: panel.y + 1.0,
+        height: panel.height - 1.0,
+        ..panel
+    };
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    let first = frame(&mut window, ms(0));
+    assert_eq!(ink_in(&first, below), 0.0, "drawn in its first frame");
+    let half = frame(&mut window, ms(75));
+    let whole = frame(&mut window, ms(150));
+    let row = |n: f32| panel.y + 30.0 * n + 15.0;
+    let letter = (0..60)
+        .map(|x| (panel.x + 8.0 + x as f32, row(1.0)))
+        .filter_map(|at| px(&whole, at.0, at.1).map(|[red, ..]| (red, at)))
+        .max_by_key(|(red, _)| *red)
+        .map(|(_, at)| at)
+        .ok_or("no letter")?;
+    let under = px(&whole, panel.center_x(), row(1.0)).ok_or("no panel")?;
+    for (what, (x, y)) in [
+        ("a row", (panel.center_x(), row(1.0))),
+        ("the current row", (panel.center_x(), row(0.0))),
+        ("a letter", letter),
+        ("the scroll bar", (panel.x + panel.width - 6.0, row(0.0))),
+    ] {
+        let got = px(&half, x, y).ok_or("no pixel")?;
+        let end = px(&whole, x, y).ok_or("no pixel")?;
+        for ((got, end), under) in got.into_iter().zip(end).zip(under) {
+            // Half the panel over the window's white, and half of what
+            // lies on the panel over that: an opaque ink gives the lower
+            // value, one as good as clear the upper.
+            let (got, end, under) = (f32::from(got), f32::from(end), f32::from(under));
+            let panel = (255.0 + under) / 2.0;
+            let opaque = (panel + end) / 2.0;
+            let clear = panel + (end - under) / 2.0;
+            let want = match what {
+                "a row" => panel..=panel,
+                "a letter" => opaque..=opaque,
+                _ => opaque..=clear,
+            };
+            assert!(
+                (want.start() - 4.0..=want.end() + 4.0).contains(&got),
+                "{what}: {got}, not {want:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// kde-breeze's list leaves over 600 ms by `QuartOut` (K59): at 300 ms it
+/// is drawn at 0.0625 of itself, at 600 ms there is none; on its way out it
+/// shows no pointer and takes no press, which reaches the window.
+#[test]
+fn the_list_fades_out_in_600_ms_quart() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::dark());
+    let all = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    assert!(press(&mut window, at.center()));
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    let _ = frame(&mut window, ms(0));
+    let whole = frame(&mut window, ms(1000));
+    let (panel, _) = list(&mut window).ok_or("the list is closed")?;
+    let inside = panel.shrink(5.0);
+    assert!(named(&mut window, key::Named::Escape));
+    let closed = frame(&mut window, ms(2000));
+    assert_eq!(ink_in(&closed, inside), ink_in(&whole, inside), "closed");
+
+    let _ = frame(&mut window, ms(2100));
+    let cursor = mouse::Cursor::Available(panel.center());
+    let viewport = Rectangle::with_size(SIZE);
+    let interaction = window
+        .element
+        .as_widget_mut()
+        .overlay(
+            &mut window.tree,
+            Layout::new(&window.node),
+            &window.renderer,
+            &viewport,
+            Vector::ZERO,
+        )
+        .map(|mut overlay| {
+            let node = overlay.as_overlay_mut().layout(&window.renderer, SIZE);
+            overlay
+                .as_overlay()
+                .mouse_interaction(Layout::new(&node), cursor, &window.renderer)
+        });
+    assert_eq!(interaction, Some(mouse::Interaction::None));
+    assert!(
+        !press(&mut window, panel.center()),
+        "a leaving row took a press"
+    );
+    assert!(picked.borrow().is_empty());
+
+    let late = frame(&mut window, ms(2300));
+    let share = ink_in(&late, inside) / ink_in(&whole, inside);
+    assert!((share - 0.0625).abs() < 0.01, "{share}");
+    let _ = frame(&mut window, ms(2600));
+    assert!(list(&mut window).is_none(), "still there at 600 ms");
+    Ok(())
+}
+
+/// A list on its way out that opens again takes the keys again.
+#[test]
+fn a_leaving_list_opens_again() -> TestResult {
+    let r = kde();
+    let all = options(3);
+    let picked = Picked::default();
+    let mut window = Window::new(framed(drop_down(&r, &all, None, &picked)?, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    assert!(press(&mut window, at.center()));
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    let _ = frame(&mut window, ms(0));
+    let _ = frame(&mut window, ms(1000));
+    assert!(press(&mut window, at.center()), "closed by a press");
+    let _ = frame(&mut window, ms(1100));
+    assert!(list(&mut window).is_some(), "gone at once");
+    assert!(press(&mut window, at.center()), "opened by a press");
+    let _ = frame(&mut window, ms(1110));
+    assert!(named(&mut window, key::Named::ArrowDown));
+    let _ = named(&mut window, key::Named::Enter);
+    assert_eq!(*picked.borrow(), ["Option 1"]);
+    Ok(())
+}
+
 /// The keys K185 presses on a closed combo box, each with its name: the
 /// arrows, paging, Home, End, the letter D, Space, Alt+Down, Alt+Up, F4
 /// and Enter (iced's Enter is Return too).
@@ -295,13 +459,26 @@ fn state<'t>(
     state_of(&window.tree)
 }
 
-/// The window drawn with its open list over it, at scale 1 over white.
+/// The window drawn with its open list over it, at scale 1 over white, what
+/// comes or goes settled.
 pub(crate) fn shot(window: &mut Window<'_>) -> Vec<u8> {
     shot_at(window, mouse::Cursor::Unavailable)
 }
 
 /// [`shot`], the list under `cursor`.
 fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+    let now = Instant::now();
+    for at in [now, now + Duration::from_secs(1)] {
+        if window.redraw_at(at).layout_invalid {
+            window.relayout();
+        }
+    }
+    drawn(window, cursor)
+}
+
+/// The window drawn as its last frame left it, its overlay under `cursor`,
+/// at scale 1 over white.
+pub(crate) fn drawn(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
     let viewport = Rectangle::with_size(window.size);
     window.renderer.reset(viewport);
     let style = renderer::Style {

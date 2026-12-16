@@ -81,6 +81,8 @@ mod font_database;
 pub mod icons;
 mod mapping;
 #[cfg(feature = "widgets")]
+mod opacity;
+#[cfg(feature = "widgets")]
 mod paint;
 #[cfg(feature = "widgets")]
 mod scale;

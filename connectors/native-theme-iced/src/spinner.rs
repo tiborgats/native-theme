@@ -562,7 +562,8 @@ where
             Some((fade, now)) if self.fade.is_some() => fade.look(*now),
             _ => self.opacity,
         }
-        .clamp(0.0, 1.0);
+        .clamp(0.0, 1.0)
+            * crate::opacity::current();
         if opacity <= 0.0 {
             return;
         }

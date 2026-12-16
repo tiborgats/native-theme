@@ -41,7 +41,11 @@ fn each_box_maps_and_pads_its_content() -> TestResult {
     type BoxFn = fn(&ResolvedTheme, El<'static>) -> Mapped<El<'static>>;
     type PartFn = fn(&ResolvedTheme) -> PartStyle;
     let boxes: [(&str, BoxFn, PartFn); 5] = [
-        ("popover", |r, c| popover(r, c), |r| r.popover.panel.clone()),
+        (
+            "popover",
+            |r, c| crate::widgets::popover(r, c),
+            |r| r.popover.panel.clone(),
+        ),
         (
             "status_bar",
             |r, c| status_bar(r, c),

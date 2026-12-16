@@ -21,6 +21,7 @@ use native_theme::{ResolvedTheme, WidgetState};
 use super::blink::Blink;
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
+use crate::opacity::{Faded as _, ink};
 use crate::paint::Look;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, to_color};
 
@@ -143,26 +144,38 @@ pub(crate) struct FieldFades {
 
 impl FieldFades {
     /// The fades of `part`, a field at rest, stated at `home`.
-    ///
-    /// # Errors
-    ///
-    /// [`FlagRuns::of`]'s.
-    pub(crate) fn of(
-        r: &ResolvedTheme,
-        part: &native_theme::PartStyle,
-        home: &'static str,
-    ) -> Mapped<Self> {
-        Ok(Self {
-            runs: FlagRuns::of(r, part.stated_fades(), home)?,
+    fn of(r: &ResolvedTheme, part: &native_theme::PartStyle, home: &'static str) -> Self {
+        Self {
+            runs: FlagRuns::of(r, part.stated_fades(), home),
             drawn: Rc::new(Cell::new(None)),
-        })
+        }
+    }
+
+    /// `input.field`'s.
+    pub(crate) fn input(r: &ResolvedTheme) -> Self {
+        let field = r.input.field(WidgetState::NONE);
+        Self::of(r, &field, "input.field(NONE).fades")
+    }
+
+    /// `text_area.field`'s.
+    pub(crate) fn text_area(r: &ResolvedTheme) -> Self {
+        let field = r.text_area.field(WidgetState::NONE);
+        Self::of(r, &field, "text_area.field(NONE).fades")
     }
 
     /// What a style closure answers for its fill and its line in place of
-    /// `own`: those [`Self::draw`] last gave, where it gave any.
+    /// `own`: those [`Self::draw`] last gave, where it gave any, at the
+    /// opacity drawn at now.
     pub(crate) fn faded(&self) -> impl Fn(FieldBox) -> FieldBox + use<> {
         let drawn = Rc::clone(&self.drawn);
-        move |own| drawn.get().unwrap_or(own)
+        move |own| {
+            let (fill, line) = drawn.get().unwrap_or(own);
+            let line = Border {
+                color: ink(line.color),
+                ..line
+            };
+            (fill.faded(), line)
+        }
     }
 
     /// The frame at `now` of a field at `state`, its progress in `fades`,
@@ -255,9 +268,10 @@ where
         text_input::Style {
             background,
             border,
+            icon: ink(own.icon),
+            placeholder: ink(own.placeholder),
             value: Color::TRANSPARENT,
             selection: Color::TRANSPARENT,
-            ..own
         }
     })
 }
@@ -323,11 +337,7 @@ where
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
         let style: StyleFn<'a> = Rc::new(crate::styles::text_input(r)?);
         let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
-        let fades = FieldFades::of(
-            r,
-            &r.input.field(WidgetState::NONE),
-            "input.field(NONE).fades",
-        )?;
+        let fades = FieldFades::input(r);
         Ok(Self {
             input: input_of_style(placeholder, value, &style, &fades),
             placeholder: placeholder.to_owned(),
@@ -776,6 +786,7 @@ where
         };
         let bounds = text_layout.bounds();
         let colors = (self.style)(theme, field_status(shown));
+        let text = ink(colors.value);
         let value = self.shown();
         let raw = state.value.raw();
         let caret = caret.state(&value);
@@ -829,15 +840,15 @@ where
                                 bounds: strip(from - shift, to - shift),
                                 ..Quad::default()
                             },
-                            fill,
+                            ink(fill),
                         );
                     });
                     if !empty {
                         let (from, to) = (from.clamp(bounds.x, right), to.clamp(bounds.x, right));
                         for (clip, color) in [
-                            (strip(bounds.x, from), colors.value),
-                            (strip(from, to), selected),
-                            (strip(to, right), colors.value),
+                            (strip(bounds.x, from), text),
+                            (strip(from, to), ink(selected)),
+                            (strip(to, right), text),
                         ] {
                             if clip.width > 0.0 {
                                 renderer.fill_paragraph(raw, at, color, clip);
@@ -865,16 +876,16 @@ where
                             },
                             ..Quad::default()
                         },
-                        self.look.caret,
+                        ink(self.look.caret),
                     );
                 });
                 if !empty {
-                    renderer.fill_paragraph(raw, at, colors.value, bounds);
+                    renderer.fill_paragraph(raw, at, text, bounds);
                 }
             }
             cursor::State::Index(_) | cursor::State::Selection { .. } => {
                 if !empty {
-                    renderer.fill_paragraph(raw, at, colors.value, bounds);
+                    renderer.fill_paragraph(raw, at, text, bounds);
                 }
             }
         }

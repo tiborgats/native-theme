@@ -21,6 +21,7 @@ use super::mark::faded_paint;
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
 use crate::fade::Fades;
+use crate::opacity::ink;
 
 #[cfg(test)]
 mod tests;
@@ -364,6 +365,7 @@ where
             if !self.enabled && state.list.open {
                 state.list.close();
                 shell.invalidate_layout();
+                shell.request_redraw();
             }
         }
         let pressed = matches!(
@@ -465,7 +467,9 @@ where
         if state.list.open && lost {
             state.list.close();
             shell.invalidate_layout();
+            shell.request_redraw();
         }
+        state.list.appear(&self.look.list.comings, event, shell);
     }
 
     fn draw(
@@ -515,7 +519,7 @@ where
             None => renderer.default_size().0,
         };
         let column = self.column(layout.bounds(), size);
-        draw_arrow(renderer, &self.look, column, paint, color, size);
+        draw_arrow(renderer, &self.look, column, paint, ink(color), size);
     }
 
     fn mouse_interaction(
@@ -552,7 +556,7 @@ where
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
-        if !(state.list.open && self.enabled) {
+        if !state.list.is_shown(&self.look.list.comings) {
             return None;
         }
         let list = ListOverlay::new(

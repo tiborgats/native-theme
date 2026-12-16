@@ -23,6 +23,7 @@ use native_theme::{
 use super::text_field::state_of;
 use crate::fade::{FadedPart, Fades, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, Unmapped};
 
@@ -1193,7 +1194,7 @@ where
                         bounds: corner,
                         ..Quad::default()
                     },
-                    fill,
+                    ink(fill),
                 );
             }
         };

@@ -285,6 +285,13 @@ let controls: Column<'_, Message> = column![
   text stands over their box (a "Custom…" row: the text and the colour dialog
   are the application's), in black or white by the box's colour, and
   `swatch_shown` gives the field a colour that is in no row.
+- The list of `widgets::DropDown` and `widgets::ComboBox` fades in over
+  `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
+  and out over `combo_box.list_exit_transition`, taking no input on its way
+  out.
+- `widgets::transitions_unmapped` — the theme's transitions whose timing's
+  parameters draw no curve, by their names, for an application that reports
+  what it can't draw. Such a part changes at once and keeps its whole look.
 - `widgets::group_box` — content under a title in `group_box.container`'s
   box, the title on one line inside the line, shortened with "…" to its room,
   at the side `group_box.title_align` names (mirrored from right to left) and
@@ -427,8 +434,13 @@ let controls: Column<'_, Message> = column![
 - `Spinner` (feature `spinner`, default) — the theme's busy icon turning, the
   icon set's animated loading indicator, or a rotating arc (see
   [Animated spinners](#animated-spinners)).
-- `popover`, `status_bar`, `tool_bar`, `card`, `dialog` — any content in
-  the theme's box of that part (`popover.panel`, `status_bar.bar`,
+- `widgets::Popover` / `popover` — any content in `popover.panel`'s box and
+  `popover.text`'s colour, fading in over the panel's transition and, where
+  `Popover::open(false)` closes it, out over `popover.exit_transition`. While
+  it fades out it takes no input; once gone it lays out as nothing. `popover`
+  is one always open. Where it stands is the application's.
+- `status_bar`, `tool_bar`, `card`, `dialog` — any content in
+  the theme's box of that part (`status_bar.bar`,
   `toolbar.bar`, `card.container`, `dialog.panel`), drawn by `part_box`,
   padded by the part's padding inside its stroke, in the part's text colour
   (a card's text is the colour around it); kde-breeze's status bar draws its
@@ -885,11 +897,23 @@ set's frames.
 Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 
 - **Missing widgets & chrome:** iced has no built-in popover, status bar,
-  tool bar or dialog: `widgets::popover`, `status_bar`, `tool_bar`, `card`
+  tool bar or dialog: `widgets::Popover`, `status_bar`, `tool_bar`, `card`
   and `dialog` draw the theme's box round any content. It has no dialog
   entrance animation, and no custom window title-bar colour (only a
   light/dark window flag). `styles::dialog` and `styles::toolbar` style
   app-built containers with iced's one border and one shadow.
+- **Fading panels:** iced 0.14 has no opacity for a group of widgets, so a
+  popover's and a drop-down list's fade reaches what this crate draws in it
+  (the panel, its line and shadow, the crate's widgets and their icons) and
+  the text in the colour the panel hands down. A colour the application sets
+  itself (`text(..).color(..)`), iced's own widgets' boxes and the text of a
+  `widgets::TextArea`, whose colours iced's editor keeps, are there whole
+  from the first frame to the last. And iced draws nothing the view no
+  longer holds: a popover the application takes out of its view, rather than
+  closing it by `Popover::open(false)`, is gone at once.
+- **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
+  in the first frame and no more in the one that closes it, so
+  `menu.panel`'s transition and `menu.exit_transition` are not drawn.
 - **Strokes, corners, fills, shadows:** `Border` holds one colour and width
   (a per-side stroke of one width whose sides are solid, at least three of them
   one colour, is drawn uniform in that colour via `Stroke::prevailing`; any

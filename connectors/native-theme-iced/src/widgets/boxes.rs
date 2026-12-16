@@ -1,5 +1,5 @@
-//! The theme's panels as boxes round any content: [`popover`],
-//! [`status_bar`], [`tool_bar`], [`card`] and [`dialog`], each the part's
+//! The theme's panels as boxes round any content: [`status_bar`],
+//! [`tool_bar`], [`card`] and [`dialog`], each the part's
 //! [`part_box`] (its shadows, fill, stroke and corners) with the content
 //! padded inside its stroke and in its text colour; and [`close_button`],
 //! a flat button with the theme's close icon.
@@ -16,7 +16,7 @@ use crate::{IconRole, Mapped};
 
 /// `content` on `part`'s box, padded by the part's padding inside its
 /// stroke (none on a side the part states none), in `text`'s colour.
-fn boxed<'a, Message, Renderer>(
+pub(super) fn boxed<'a, Message, Renderer>(
     part: &PartStyle,
     home: &'static str,
     text: Option<&TextStyle>,
@@ -28,29 +28,6 @@ where
 {
     let padded = container(content).padding(padding_inside(part, Padding::ZERO));
     part_box(part, home, text, padded)
-}
-
-/// `content` in the theme's popover: `popover.panel`'s box (KDE's panel
-/// shadow K11) in `popover.text`'s colour.
-///
-/// # Errors
-///
-/// [`crate::Unmapped`] where `popover.panel` states a value the painter
-/// cannot draw ([`part_box`]).
-pub fn popover<'a, Message, Renderer>(
-    r: &ResolvedTheme,
-    content: impl Into<Element<'a, Message, Theme, Renderer>>,
-) -> Mapped<Element<'a, Message, Theme, Renderer>>
-where
-    Message: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    boxed(
-        &r.popover.panel,
-        "popover.panel",
-        Some(&r.popover.text),
-        content,
-    )
 }
 
 /// `content` in the theme's status bar: `status_bar.bar`'s box, KDE's

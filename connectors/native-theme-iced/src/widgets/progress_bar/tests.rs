@@ -109,7 +109,7 @@ fn a_stated_transition_moves_the_fill() -> TestResult {
         delay_ms: 0,
         timing: native_theme::Timing::Linear,
     };
-    look.motion = Motion::of(&kde(), Some(hundred), "test")?;
+    look.motion = Motion::of(&kde(), Some(hundred), "test");
     let bar = |value| ProgressBar {
         look: look.clone(),
         value: Some(value),

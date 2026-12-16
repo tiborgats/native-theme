@@ -19,6 +19,7 @@ use native_theme::{
 
 use crate::fade::{looks, mix_colors};
 use crate::mapping::borders::{corner_radii, line_align};
+use crate::opacity::ink;
 use crate::shadow::{self, Cells, Shape};
 use crate::toolkit::styles::{Line, composite_over, faded_as_one};
 use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
@@ -628,7 +629,10 @@ fn quad(bounds: Rectangle, border: Border) -> Quad {
 }
 
 /// Draws `look` on `bounds` at the scale [`crate::scale::current`] gives:
-/// the outer shadows, the fill, the inner shadows, the stroke.
+/// the outer shadows, the fill, the inner shadows, the stroke. Each colour
+/// is multiplied by [`crate::opacity::current`] only as it is handed to the
+/// renderer: the shapes, the way the line is drawn and the shadow's key in
+/// the cache are the whole look's, so a fade computes no cells anew.
 pub(crate) fn paint_part<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
@@ -688,7 +692,7 @@ fn body<Renderer: iced_core::Renderer>(
         },
         ..Border::default()
     };
-    renderer.fill_quad(quad(shape, border), fill);
+    renderer.fill_quad(quad(shape, border), ink(fill));
 }
 
 /// The stroke `line` of a part on `bounds` with corners of `radii`, over
@@ -708,7 +712,7 @@ fn stroke<Renderer: iced_core::Renderer>(
             let [top_left, top_right, bottom_right, bottom_left] = radii;
             let border = Border {
                 width,
-                color: color.scale_alpha(opacity * share),
+                color: ink(color.scale_alpha(opacity * share)),
                 radius: Radius {
                     top_left,
                     top_right,
@@ -869,7 +873,8 @@ fn sides<Renderer: iced_core::Renderer>(
     ];
     for ((side, (width, share)), color) in quads.into_iter().zip(bands).zip(colors) {
         if let Some(color) = color.filter(|_| width > 0.0) {
-            renderer.fill_quad(quad(side, Border::default()), color.scale_alpha(share));
+            let color = ink(color.scale_alpha(share));
+            renderer.fill_quad(quad(side, Border::default()), color);
         }
     }
 }
@@ -960,7 +965,7 @@ fn shadows<Renderer: iced_core::Renderer>(
                 snap,
                 ..Quad::default()
             },
-            Color::from_rgba8(r, g, b, f32::from(a) / 255.0),
+            ink(Color::from_rgba8(r, g, b, f32::from(a) / 255.0)),
         );
     });
 }
@@ -1062,7 +1067,7 @@ where
             paint_part(renderer, bounds, &self.look);
         }
         let style = renderer::Style {
-            text_color: self.look.text.unwrap_or(style.text_color),
+            text_color: self.look.text.map_or(style.text_color, ink),
         };
         self.content
             .as_widget()

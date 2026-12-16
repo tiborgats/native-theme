@@ -25,6 +25,7 @@ use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part, shadows_of};
 use crate::toolkit::styles::{Line, painted};
 use crate::{Mapped, RingHomes, part_ring_look, to_color};
@@ -61,8 +62,7 @@ pub enum ButtonKind {
     Toolbar,
 }
 
-/// Every kind, for the tests and the contract's walk.
-#[cfg(test)]
+/// Every kind.
 pub(crate) const KINDS: [ButtonKind; 9] = [
     ButtonKind::Plain,
     ButtonKind::Primary,
@@ -347,7 +347,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
                 .body(r, WidgetState::NONE, WidgetState::NONE)
                 .stated_fades(),
             homes.fades,
-        )?,
+        ),
     })
 }
 
@@ -394,7 +394,8 @@ impl IconPaint {
     /// The paint as the renderers take it: both drop `Svg::color`'s alpha
     /// (iced_wgpu 0.14.0 `src/image/vector.rs`, iced_tiny_skia 0.14.1
     /// `src/vector.rs`), so a translucent colour's alpha goes into the
-    /// opacity.
+    /// opacity. An icon in its own colours is at the opacity drawn at now
+    /// ([`crate::opacity`]), one in a colour has it in the colour.
     pub(super) fn svg(self, handle: &svg::Handle) -> Svg {
         let own = Svg::new(handle.clone());
         let opacity = self.opacity.unwrap_or(own.opacity);
@@ -402,7 +403,7 @@ impl IconPaint {
             Some(color) => own
                 .color(Color { a: 1.0, ..color })
                 .opacity(opacity * color.a.clamp(0.0, 1.0)),
-            None => own.opacity(opacity),
+            None => own.opacity(opacity * crate::opacity::current()),
         }
     }
 }
@@ -1229,7 +1230,7 @@ where
             color: if self.own_colors {
                 None
             } else {
-                Some(look.icon_color.unwrap_or(style.text_color))
+                Some(ink(look.icon_color.unwrap_or(style.text_color)))
             },
             opacity: look.icon_opacity,
         });
@@ -1239,7 +1240,7 @@ where
                 renderer,
                 theme,
                 &renderer::Style {
-                    text_color: style.text_color,
+                    text_color: ink(style.text_color),
                 },
                 content,
                 cursor,

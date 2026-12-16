@@ -260,7 +260,7 @@ where
                     bounds: strip,
                     ..Quad::default()
                 },
-                self.look.fill,
+                crate::opacity::ink(self.look.fill),
             );
         }
         for flare in self.look.flares(tab) {
@@ -269,7 +269,7 @@ where
             };
             renderer.with_layer(clip, |renderer| {
                 for ring in std::iter::once(flare.fill).chain(flare.outline) {
-                    let (quad, background) = ring.quad();
+                    let (quad, background) = crate::opacity::faded(ring.quad());
                     renderer.fill_quad(quad, background);
                 }
             });

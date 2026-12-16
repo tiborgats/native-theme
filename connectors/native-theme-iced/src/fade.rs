@@ -17,6 +17,7 @@
 //! fade's progress kept in the widget's tree ([`Fades`]), what it shows the
 //! sum the core gives ([`native_theme::fade_states`], [`faded_look`]).
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use iced_core::time::{Duration, Instant};
@@ -82,7 +83,11 @@ impl Curve {
     /// this crate does not know.
     pub(crate) fn of(timing: Timing) -> Option<Self> {
         let drawn = match timing {
-            Timing::Linear | Timing::SineInOut | Timing::ExpoOut | Timing::QuadInOut => true,
+            Timing::Linear
+            | Timing::SineInOut
+            | Timing::ExpoOut
+            | Timing::QuadInOut
+            | Timing::QuartOut => true,
             Timing::CubicBezier(x1, y1, x2, y2) => {
                 [x1, y1, x2, y2].iter().all(|v| v.is_finite())
                     && (0.0..=1.0).contains(&x1)
@@ -138,6 +143,9 @@ impl Curve {
             Timing::ExpoOut => 1.0 - 2f32.powf(-10.0 * t),
             Timing::QuadInOut if t < 0.5 => 2.0 * t * t,
             Timing::QuadInOut => 1.0 - (2.0 - 2.0 * t).powi(2) / 2.0,
+            // Qt's `easeOutQuart`, KWin's `QEasingCurve::OutQuart` for a
+            // closing popup (kde-more.md K59).
+            Timing::QuartOut => 1.0 - (1.0 - t).powi(4),
             _ => t,
         }
     }
@@ -192,6 +200,20 @@ fn spring(mass: f32, stiffness: f32, damping: f32, seconds: f32) -> f32 {
     1.0 - x
 }
 
+thread_local! {
+    /// The homes whose transition [`Motion::of`] could not draw since
+    /// [`undrawn`] began, `None` outside it.
+    static UNDRAWN: RefCell<Option<Vec<&'static str>>> = const { RefCell::new(None) };
+}
+
+/// The homes of the transitions `read`, a reading of the theme's looks,
+/// meets whose curve draws none, each once, in the order met.
+pub(crate) fn undrawn(read: impl FnOnce()) -> Vec<&'static str> {
+    let _ = UNDRAWN.with(|cell| cell.replace(Some(Vec::new())));
+    read();
+    UNDRAWN.with(|cell| cell.replace(None)).unwrap_or_default()
+}
+
 /// How a change of look runs: its delay, its duration and its curve. `None`
 /// of [`Motion::of`] is at once.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -202,33 +224,38 @@ pub(crate) struct Motion {
 }
 
 impl Motion {
-    /// The motion of a part's `transition` in a theme `r`: `Ok(None)`, at
-    /// once, where it is unstated or 0 ms long, or where the theme was
-    /// resolved for less motion than `MotionPreference::Full` (the shared
-    /// specification's §2.5: whatever the theme states, a connector
-    /// animates nothing for a user who asked for less motion).
-    ///
-    /// # Errors
-    ///
-    /// [`crate::Unmapped`] at `home` where the transition states a curve
-    /// whose parameters draw none ([`Curve::of`]).
+    /// The motion of a part's `transition`, stated at `home`, in a theme
+    /// `r`: `None`, at once, where it is unstated or 0 ms long, or where
+    /// the theme was resolved for less motion than `MotionPreference::Full`
+    /// (the shared specification's §2.5: whatever the theme states, a
+    /// connector animates nothing for a user who asked for less motion).
+    /// At once too where its curve's parameters draw none ([`Curve::of`]):
+    /// a transition costs a part its motion, never its look, and
+    /// [`crate::widgets::transitions_unmapped`] names it ([`undrawn`]).
     pub(crate) fn of(
         r: &ResolvedTheme,
         transition: Option<Transition>,
         home: &'static str,
-    ) -> crate::Mapped<Option<Self>> {
-        let Some(transition) = transition else {
-            return Ok(None);
+    ) -> Option<Self> {
+        let transition = transition?;
+        let Some(curve) = Curve::of(transition.timing) else {
+            UNDRAWN.with(|cell| {
+                if let Some(homes) = cell.borrow_mut().as_mut()
+                    && !homes.contains(&home)
+                {
+                    homes.push(home);
+                }
+            });
+            return None;
         };
-        let curve = Curve::of(transition.timing).ok_or(crate::Unmapped(home))?;
         if r.context.motion != MotionPreference::Full || transition.duration_ms == 0 {
-            return Ok(None);
+            return None;
         }
-        Ok(Some(Self {
+        Some(Self {
             delay: Duration::from_millis(u64::from(transition.delay_ms)),
             duration: Duration::from_millis(u64::from(transition.duration_ms)),
             curve,
-        }))
+        })
     }
 }
 
@@ -418,7 +445,8 @@ impl Crossing {
 
 /// A part's stated fades (the shared specification's §2.5, R13), each with
 /// the motion its progress runs by: `None` for one of 0 ms, or under less
-/// motion than `MotionPreference::Full`, which never runs.
+/// motion than `MotionPreference::Full`, or whose curve draws none, which
+/// never runs.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct FlagRuns<P = PartStated> {
     fades: Arc<[FlagFade<P>]>,
@@ -429,28 +457,25 @@ impl<P: Copy> FlagRuns<P> {
     /// The runs of `fades`, a part's or an icon's `stated_fades()` in a
     /// theme `r`: `None` where the theme states none (the part is then
     /// drawn by its `transition`), an empty list where it states that it
-    /// has none.
-    ///
-    /// # Errors
-    ///
-    /// [`crate::Unmapped`] at `home` where a fade's transition states a curve
-    /// whose parameters draw none ([`Curve::of`]).
+    /// has none. A fade whose curve draws none never runs ([`Motion::of`]).
     pub(crate) fn of(
         r: &ResolvedTheme,
         fades: Option<&[FlagFade<P>]>,
         home: &'static str,
-    ) -> crate::Mapped<Option<Self>> {
-        let Some(fades) = fades else {
-            return Ok(None);
-        };
-        let motions = fades
+    ) -> Option<Self> {
+        fades.map(|fades| Self::stated(r, fades, home))
+    }
+
+    /// The runs of the stated `fades` ([`Self::of`]).
+    fn stated(r: &ResolvedTheme, fades: &[FlagFade<P>], home: &'static str) -> Self {
+        let motions: Vec<_> = fades
             .iter()
             .map(|fade| Motion::of(r, Some(fade.transition), home))
-            .collect::<crate::Mapped<Vec<_>>>()?;
-        Ok(Some(Self {
+            .collect();
+        Self {
             fades: fades.into(),
             motions: motions.into(),
-        }))
+        }
     }
 
     /// The fades, in the theme's order.
@@ -727,7 +752,7 @@ impl FadedPart {
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] as [`FlagRuns::of`] and as `look` says.
+    /// [`crate::Unmapped`] as `look` says.
     pub(crate) fn of(
         r: &ResolvedTheme,
         rest: &PartStyle,
@@ -735,7 +760,7 @@ impl FadedPart {
         flags: &[WidgetState],
         look: impl Fn(WidgetState) -> crate::Mapped<Look>,
     ) -> crate::Mapped<Option<Self>> {
-        let Some(runs) = FlagRuns::of(r, rest.stated_fades(), home)? else {
+        let Some(runs) = FlagRuns::of(r, rest.stated_fades(), home) else {
             return Ok(None);
         };
         let mut states = vec![WidgetState::NONE];
@@ -881,6 +906,12 @@ mod tests {
             Timing::ExpoOut,
             duration,
             [0.0, expo(0.25), expo(0.5), expo(0.75), 1.0],
+        );
+        let quart = |t: f32| 1.0 - (1.0 - t).powi(4);
+        assert_points(
+            Timing::QuartOut,
+            duration,
+            [0.0, quart(0.25), 0.9375, quart(0.75), 1.0],
         );
         assert_points(Timing::Steps(4), duration, [0.0, 0.25, 0.5, 0.75, 1.0]);
         assert_points(
@@ -1201,7 +1232,7 @@ mod tests {
     /// gives no motion, so the new look is there in the first frame and no
     /// further frame is asked for. So does a transition of 0 ms or none.
     #[test]
-    fn factor_0_gives_one_frame() -> crate::Mapped<()> {
+    fn factor_0_gives_one_frame() {
         use native_theme::{Preset, Theme, ThemeContext};
         let transition = Transition {
             duration_ms: 100,
@@ -1212,28 +1243,27 @@ mod tests {
             Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_motion(motion))
         };
         let full = theme(MotionPreference::Full);
-        assert!(Motion::of(&full, Some(transition), "test")?.is_some());
+        assert!(Motion::of(&full, Some(transition), "test").is_some());
         for still in [MotionPreference::None, MotionPreference::Reduced] {
-            assert_eq!(Motion::of(&theme(still), Some(transition), "test")?, None);
+            assert_eq!(Motion::of(&theme(still), Some(transition), "test"), None);
         }
         let instant = Transition {
             duration_ms: 0,
             ..transition
         };
-        assert_eq!(Motion::of(&full, Some(instant), "test")?, None);
-        assert_eq!(Motion::of(&full, None, "test")?, None);
+        assert_eq!(Motion::of(&full, Some(instant), "test"), None);
+        assert_eq!(Motion::of(&full, None, "test"), None);
 
         let start = Instant::now();
         let mut fade = Fade::new(0.0_f32, start);
         fade.go(1.0, None, start);
         assert_eq!(fade.look(start), 1.0);
         assert!(!fade.is_running(start));
-        Ok(())
     }
 
-    /// A transition whose curve draws none is no value iced can take.
+    /// A transition whose curve draws none is at once, and named once.
     #[test]
-    fn a_transition_without_a_curve_is_unmapped() {
+    fn a_transition_without_a_curve_is_at_once_and_named() {
         let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
             .resolve(&native_theme::ThemeContext::light());
         let broken = Transition {
@@ -1241,10 +1271,13 @@ mod tests {
             delay_ms: 0,
             timing: Timing::Steps(0),
         };
-        assert_eq!(
-            Motion::of(&r, Some(broken), "button.body.transition"),
-            Err(crate::Unmapped("button.body.transition"))
-        );
+        let read = || Motion::of(&r, Some(broken), "button.body.transition");
+        assert_eq!(read(), None);
+        let named = undrawn(|| {
+            assert_eq!((read(), read()), (None, None));
+        });
+        assert_eq!(named, ["button.body.transition"]);
+        assert!(undrawn(|| {}).is_empty());
     }
 
     use native_theme::{FadeDrawn, fade_states};
@@ -1278,11 +1311,7 @@ mod tests {
     }
 
     fn runs_of(fades: &[FlagFade]) -> FlagRuns {
-        let r = light(MotionPreference::Full);
-        match FlagRuns::of(&r, Some(fades), "test") {
-            Ok(Some(runs)) => runs,
-            other => panic!("{other:?}"),
-        }
+        FlagRuns::stated(&light(MotionPreference::Full), fades, "test")
     }
 
     fn hover_line() -> FlagFade {
@@ -1573,9 +1602,7 @@ mod tests {
         let start = Instant::now();
         for motion in [MotionPreference::None, MotionPreference::Reduced] {
             let r = light(motion);
-            let Ok(Some(runs)) = FlagRuns::of(&r, Some(&[hover_line()]), "test") else {
-                panic!("no runs");
-            };
+            let runs = FlagRuns::stated(&r, &[hover_line()], "test");
             let mut fades = Fades::default();
             let _ = fades.frame(&runs, WidgetState::NONE, start);
             assert!(!fades.frame(&runs, WidgetState::HOVER, start).1);
@@ -1597,12 +1624,11 @@ mod tests {
     /// Unstated fades are `None` (the part's `transition` draws it); stated
     /// none, an empty list.
     #[test]
-    fn an_unstated_list_is_none_a_stated_none_is_empty() -> crate::Mapped<()> {
+    fn an_unstated_list_is_none_a_stated_none_is_empty() {
         let r = light(MotionPreference::Full);
-        assert_eq!(FlagRuns::<PartStated>::of(&r, None, "test")?, None);
-        let empty = FlagRuns::<PartStated>::of(&r, Some(&[]), "test")?;
+        assert_eq!(FlagRuns::<PartStated>::of(&r, None, "test"), None);
+        let empty = FlagRuns::<PartStated>::of(&r, Some(&[]), "test");
         assert!(empty.is_some_and(|runs| runs.fades().is_empty()));
-        Ok(())
     }
 
     /// A state changed since the last frame is drawn at once until a frame

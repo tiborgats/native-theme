@@ -23,6 +23,7 @@ use super::text_field::{
 };
 use crate::fade::Fades;
 use crate::focus_ring::{FocusRing, RingLook};
+use crate::opacity::ink;
 use crate::toolkit::styles::{InputSource, text_editor_from};
 use crate::{Mapped, RingHomes};
 
@@ -366,11 +367,7 @@ where
         let (ring, key_ring) =
             field_rings(r, |state| r.text_area.field(state), RingHomes::TEXT_AREA)?;
         let selection = Rc::new(Cell::new(None));
-        let fades = FieldFades::of(
-            r,
-            &r.text_area.field(WidgetState::NONE),
-            "text_area.field(NONE).fades",
-        )?;
+        let fades = FieldFades::text_area(r);
         let faded = fades.faded();
         let style = text_editor_from(&source);
         let fill = Rc::clone(&selection);
@@ -391,8 +388,8 @@ where
                     background,
                     border,
                     value,
-                    selection: fill.get().unwrap_or(own.selection),
-                    ..own
+                    placeholder: ink(own.placeholder),
+                    selection: ink(fill.get().unwrap_or(own.selection)),
                 }
             })
             .highlight_with::<Paint>(
@@ -768,7 +765,7 @@ where
                     bounds: bar,
                     ..Quad::default()
                 },
-                self.look.caret,
+                ink(self.look.caret),
             );
         }
     }

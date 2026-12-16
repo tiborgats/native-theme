@@ -29,6 +29,7 @@ use super::scroll::{Scroll, ScrollLook, scroll_looks, scroll_with};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades, frame_parts};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, RingHomes, Unmapped, fill_of, part_ring_look, text_color_of};
 
@@ -1264,10 +1265,10 @@ where
                                     ),
                                     ..renderer::Quad::default()
                                 },
-                                color,
+                                ink(color),
                             );
                         }
-                        let text = paint.text.unwrap_or(style.text_color);
+                        let text = paint.text.map_or(style.text_color, ink);
                         if let Some(title) = node.children().next() {
                             header.as_widget().draw(
                                 child,
@@ -1296,7 +1297,7 @@ where
                             arrow.draw(
                                 renderer,
                                 Point::new(x, y),
-                                paint.arrow.color.unwrap_or(text),
+                                paint.arrow.color.map_or(text, ink),
                                 paint.arrow.opacity,
                                 clip,
                             );
@@ -1655,7 +1656,7 @@ where
                         renderer,
                         theme,
                         &renderer::Style {
-                            text_color: paint.look.text().unwrap_or(style.text_color),
+                            text_color: paint.look.text().map_or(style.text_color, ink),
                         },
                         content,
                         cursor,
@@ -1680,7 +1681,7 @@ where
                                 bounds,
                                 ..renderer::Quad::default()
                             },
-                            look.grid_color,
+                            ink(look.grid_color),
                         );
                     }
                 }

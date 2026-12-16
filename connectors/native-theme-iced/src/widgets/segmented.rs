@@ -18,6 +18,7 @@ use native_theme::{Direction, GroupPosition, ResolvedTheme, StyleQuery, WidgetSt
 use super::checkbox::is_click_key;
 use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::SegmentPosition;
 use crate::{Mapped, RingHomes, part_ring_look, text_color_of};
@@ -862,7 +863,7 @@ where
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.look.radii();
                     }
-                    draw_label(renderer, i, look.label.unwrap_or(style.text_color));
+                    draw_label(renderer, i, look.label.map_or(style.text_color, ink));
                 }
             }
             (None, Some(today)) => {
@@ -891,7 +892,7 @@ where
                                 },
                                 ..Quad::default()
                             },
-                            color,
+                            ink(color),
                         );
                     }
                 }
@@ -911,7 +912,7 @@ where
                         *r = look.radii();
                     }
                     paint_part(renderer, *bounds, &look);
-                    draw_label(renderer, i, drawn.text_color);
+                    draw_label(renderer, i, ink(drawn.text_color));
                 }
             }
             (None, None) => {}

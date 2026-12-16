@@ -22,6 +22,8 @@ use iced_core::{
 };
 use native_theme::WidgetState;
 
+use crate::opacity::ink;
+
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's
 /// `focus_ring` ([`crate::ring_look`]).
@@ -145,8 +147,8 @@ impl RingLook {
 }
 
 /// A ring of `bounds`, `width` wide in `color` with corners `radius`, as
-/// iced draws a quad's border inside its bounds over a transparent fill;
-/// `None` where the bounds are empty.
+/// iced draws a quad's border inside its bounds over a transparent fill, at
+/// the opacity drawn at now; `None` where the bounds are empty.
 fn ring_quad(
     bounds: Rectangle,
     color: Color,
@@ -158,7 +160,7 @@ fn ring_quad(
             Quad {
                 bounds,
                 border: Border {
-                    color,
+                    color: ink(color),
                     width,
                     radius,
                 },
@@ -214,7 +216,8 @@ impl UnderlineLook {
         })
     }
 
-    /// The quad that fills [`rect`](Self::rect), in the line's colour.
+    /// The quad that fills [`rect`](Self::rect), in the line's colour at
+    /// the opacity drawn at now.
     pub(crate) fn quad(
         &self,
         text: Rectangle,
@@ -227,7 +230,7 @@ impl UnderlineLook {
                     bounds,
                     ..Quad::default()
                 },
-                Background::Color(self.color),
+                Background::Color(ink(self.color)),
             )
         })
     }

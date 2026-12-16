@@ -19,6 +19,7 @@ use num_traits::FromPrimitive;
 use super::text_field::{state_mut, state_of};
 use crate::fade::{FadedPart, Fades};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 use crate::toolkit::styles::faded_as_one;
 use crate::{Mapped, RingHomes, fill_of, part_ring_look, to_color};
@@ -928,7 +929,7 @@ where
                             snap: true,
                             ..Quad::default()
                         },
-                        Background::Color(color),
+                        Background::Color(ink(color)),
                     );
                 }
             }

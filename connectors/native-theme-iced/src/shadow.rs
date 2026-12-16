@@ -1332,6 +1332,12 @@ fn cached(key: Vec<u64>, make: impl FnOnce() -> Option<Slices>) -> Option<Arc<Sl
     })
 }
 
+/// How many shadows' cells this thread's cache keeps.
+#[cfg(test)]
+pub(crate) fn kept() -> usize {
+    CACHE.with(|cache| cache.borrow().len())
+}
+
 /// The cells computed so far, at most [`CACHE_BOUND`] bytes of them: the
 /// least recently used dropped first, never the one used last.
 #[derive(Default)]
@@ -1385,6 +1391,12 @@ impl Cache {
             }
         }
         Some(slices)
+    }
+
+    /// The keys kept.
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.entries.len()
     }
 
     /// The bytes the kept cells take.

@@ -21,6 +21,7 @@ use num_traits::{Bounded, Num, NumAssignOps};
 use super::super::text_field::{FieldFades, field_state, field_status, state_mut, state_of};
 use super::{MarkPaint, Turn, Written, faded_paint};
 use crate::fade::{Fades, FlagRuns};
+use crate::opacity::ink;
 use crate::text_color_of;
 
 /// The step buttons' arrows' colours: `input.step_arrow`'s in each state,
@@ -85,6 +86,15 @@ pub(crate) fn number_steps(colors: StepColors) -> impl Fn(&Theme, Status) -> Sty
         },
         None => iced_aw::style::number_input::primary(theme, status),
     }
+}
+
+/// The fades of a number input's arrows, `input.step_arrow(NONE)`'s.
+pub(crate) fn step_arrow_fades(r: &ResolvedTheme) -> Option<FlagRuns<IconStated>> {
+    FlagRuns::of(
+        r,
+        r.input.step_arrow(WidgetState::NONE).stated_fades(),
+        "input.step_arrow(NONE).fades",
+    )
 }
 
 /// The arrows `marks.arrow` gives a number input, up and down, at
@@ -476,7 +486,7 @@ where
                 shown,
                 style.text_color,
                 |x| MarkPaint {
-                    color: self.colors.at(x),
+                    color: self.colors.at(x).map(ink),
                     opacity: None,
                 },
             );
@@ -556,11 +566,7 @@ where
         input
     };
     let style: FieldStyle = Rc::new(crate::styles::text_input(r)?);
-    let fades = FieldFades::of(
-        r,
-        &r.input.field(WidgetState::NONE),
-        "input.field(NONE).fades",
-    )?;
+    let fades = FieldFades::input(r);
     let faded = fades.faded();
     let inner = Rc::clone(&style);
     let input = input.input_style(move |theme, status| {
@@ -585,11 +591,7 @@ where
         arrows,
         column,
         colors,
-        arrow_fades: FlagRuns::of(
-            r,
-            r.input.step_arrow(WidgetState::NONE).stated_fades(),
-            "input.step_arrow(NONE).fades",
-        )?,
+        arrow_fades: step_arrow_fades(r),
         style,
         fades,
     }))

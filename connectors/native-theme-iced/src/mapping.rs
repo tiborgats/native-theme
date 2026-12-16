@@ -1374,7 +1374,7 @@ where
     Renderer: iced_core::Renderer + 'a,
 {
     Ok(crate::switch_from(
-        (switch_look(r), switch_slide(r)?),
+        (switch_look(r), switch_slide(r)),
         styles::toggler_over(r, backdrop)?,
         styles::toggler_pressed_over(r, backdrop)?,
         is_toggled,
@@ -1385,26 +1385,21 @@ where
 
 /// How a switch's thumb slides: by `switch.thumb`'s `transition` in the
 /// state it goes to, off at the leading end of the context's direction.
-///
-/// # Errors
-///
-/// [`Unmapped`] where the transition states a curve whose parameters draw
-/// none.
 #[cfg(feature = "widgets")]
-pub(crate) fn switch_slide(r: &ResolvedTheme) -> Mapped<crate::SwitchSlide> {
+pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
     let motion = |state: WidgetState| {
         let thumb = r.switch.thumb(state);
         crate::fade::Motion::of(r, thumb.transition, "switch.thumb.transition")
     };
-    let each = |state: WidgetState| Ok([motion(state)?, motion(state | WidgetState::CHECKED)?]);
-    Ok(crate::SwitchSlide {
+    let each = |state: WidgetState| [motion(state), motion(state | WidgetState::CHECKED)];
+    crate::SwitchSlide {
         motions: [
-            each(WidgetState::NONE)?,
-            each(WidgetState::HOVER)?,
-            each(WidgetState::DISABLED)?,
+            each(WidgetState::NONE),
+            each(WidgetState::HOVER),
+            each(WidgetState::DISABLED),
         ],
         rtl: r.context.direction == native_theme::Direction::Rtl,
-    })
+    }
 }
 
 /// The focus ring round a switch's track at `FOCUSED` and at
@@ -2171,7 +2166,7 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
         color: to_color(s.color),
         current_color: to_color(text),
         period_ms,
-        fade: crate::fade::Motion::of(r, s.fade, "spinner.fade")?,
+        fade: crate::fade::Motion::of(r, s.fade, "spinner.fade"),
     })
 }
 

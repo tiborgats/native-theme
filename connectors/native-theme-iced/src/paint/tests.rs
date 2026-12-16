@@ -522,6 +522,56 @@ fn an_unwrapped_tree_after_a_wrapped_one_gets_one() {
     assert!(!unwrapped.is_empty() && on_grid(&unwrapped, 1.0));
 }
 
+/// A part with a shadow, a translucent fill and an opaque line drawn at
+/// half its opacity draws the quads it draws whole, each colour's alpha
+/// halved, and its shadow from the cells computed already.
+#[test]
+fn faded_part_keeps_its_shadow_key_and_scales_alpha() -> Mapped<()> {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(ModelColor::new(0.2, 0.4, 0.6, 0.5));
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 1.0,
+        blur: 3.0,
+        spread: 0.0,
+        color: ModelColor::new(0.0, 0.0, 0.0, 0.3),
+        inset: false,
+    }]));
+    part.stated = PartStated::SHADOWS | PartStated::FILL;
+    let mut look = Look::of(&part, "test", None)?;
+    look.line = Some(Lines::Uniform {
+        width: 1.0,
+        color: Color::BLACK,
+        align: LineAlign::Inside,
+    });
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), Size::new(100.0, 40.0));
+    let drawn = |opacity: f32| {
+        let mut recorder = Recorder::default();
+        crate::opacity::with_opacity(opacity, || paint_part(&mut recorder, bounds, &look));
+        recorder.0
+    };
+    let whole = drawn(1.0);
+    let kept = crate::shadow::kept();
+    let half = drawn(0.5);
+    assert_eq!((kept, crate::shadow::kept()), (1, 1));
+    assert!(whole.len() > 3, "a shadow, a fill and a line");
+    assert_eq!(whole.len(), half.len());
+    let alpha = |background: &Background| match background {
+        Background::Color(color) => color.a,
+        Background::Gradient(_) => f32::NAN,
+    };
+    for ((a, whole), (b, half)) in whole.iter().zip(&half) {
+        assert_eq!(
+            (a.bounds, a.border.width, a.border.radius),
+            (b.bounds, b.border.width, b.border.radius)
+        );
+        assert_eq!(b.border.color, a.border.color.scale_alpha(0.5));
+        assert_eq!(alpha(half), alpha(whole) * 0.5);
+    }
+    assert_eq!(crate::opacity::current(), 1.0);
+    Ok(())
+}
+
 /// A part whose shadow would take more than the cache's bound at scale 1
 /// (a blur of 2000 or 1e9, an offset of 1e9) is `Unmapped` at its home;
 /// one that fits at 1 but not at a window scale of 1e6 draws no shadow

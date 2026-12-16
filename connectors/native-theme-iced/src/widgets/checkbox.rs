@@ -23,6 +23,7 @@ use super::mark::{MarkPaint, Turn, Written};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Crossing, Fades, FlagRuns, Motion, faded_focus, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, key_or_pointer, text_box, weighted};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_indicator, paint_part};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::undrawn::Undrawn;
@@ -324,7 +325,7 @@ impl ContainerLook {
     /// # Errors
     ///
     /// [`crate::Unmapped`] where it states a focus of another kind than a
-    /// line under the label, or one of its fades a curve that draws none.
+    /// line under the label.
     fn of(r: &ResolvedTheme, control: Control) -> Mapped<Self> {
         let part = |q: WidgetState| container(r, control, q);
         let (homes, fades_home) = match control {
@@ -360,7 +361,7 @@ impl ContainerLook {
                 underline(WidgetState::FOCUSED)?,
                 underline(WidgetState::FOCUS_VISIBLE)?,
             ],
-            fades: FlagRuns::of(r, rest.stated_fades(), fades_home)?,
+            fades: FlagRuns::of(r, rest.stated_fades(), fades_home),
         })
     }
 
@@ -458,7 +459,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let state = |q: WidgetState| -> Mapped<StateLook> {
         let (indicator, label) = parts(r, control, q);
         Ok(StateLook {
-            check: Motion::of(r, indicator.transition, check_home)?,
+            check: Motion::of(r, indicator.transition, check_home),
             indicator: Look::of(&rounded(indicator, own_corners), home, None)?,
             mark: match control {
                 Control::Checkbox => MarkPaint::of(&r.checkbox.checkmark(q)),
@@ -538,7 +539,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     Ok(ToggleLook {
         states,
         disabled,
-        fades: FlagRuns::of(r, rest.stated_fades(), fades_home)?,
+        fades: FlagRuns::of(r, rest.stated_fades(), fades_home),
         lines,
         container: ContainerLook::of(r, control)?,
         size,
@@ -1114,7 +1115,7 @@ where
                 renderer,
                 theme,
                 &renderer::Style {
-                    text_color: look.label.unwrap_or(style.text_color),
+                    text_color: look.label.map_or(style.text_color, ink),
                 },
                 label,
                 cursor,
@@ -1229,7 +1230,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     let changing = fades.check(state).map(|(_, c)| c);
     match (control, check) {
         (Control::Checkbox, 1) => {
-            let color = look.mark.color.unwrap_or(text_color);
+            let color = look.mark.color.map_or(text_color, ink);
             match toggle.marks.first().and_then(Option::as_ref) {
                 Some(mark) => {
                     mark.draw(
@@ -1247,7 +1248,7 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             if changing.is_none()
                 && let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
             {
-                let color = look.mark.color.unwrap_or(text_color);
+                let color = look.mark.color.map_or(text_color, ink);
                 mark.draw(
                     renderer,
                     bounds.center(),

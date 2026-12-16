@@ -41,7 +41,7 @@ pub(crate) struct ProgressBarLook {
 /// # Errors
 ///
 /// [`crate::Unmapped`] where the theme states a value the painter cannot
-/// draw, or a fill's curve that cannot be drawn.
+/// draw.
 pub(crate) fn progress_bar_look(r: &ResolvedTheme) -> Mapped<ProgressBarLook> {
     let bar = &r.progress_bar;
     let track = bar.track(WidgetState::NONE);
@@ -49,7 +49,7 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme) -> Mapped<ProgressBarLook> {
     let busy = bar.fill(WidgetState::INDETERMINATE);
     let [min_width, height] = track.min_size;
     Ok(ProgressBarLook {
-        motion: Motion::of(r, fill.transition, "progress_bar.fill(NONE).transition")?,
+        motion: Motion::of(r, fill.transition, "progress_bar.fill(NONE).transition"),
         fill: Look::of(&fill, "progress_bar.fill", None)?,
         busy: Look::of(&busy, "progress_bar.fill", None)?,
         min_width,

@@ -1,11 +1,12 @@
 use iced_core::keyboard::key;
+use iced_core::time::{Duration, Instant};
 use iced_core::{Color, Point};
 use native_theme::{ComboBoxRule, IconPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 use crate::widgets::drop_down::tests::{
-    Picked, SIZE, field, framed, k185_keys, key_event, letter, list, named, near, press, px, send,
-    shot,
+    Picked, SIZE, drawn, field, frame, framed, k185_keys, key_event, letter, list, named, near,
+    press, px, send, shot,
 };
 use crate::widgets::text_field::tests::{
     TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
@@ -91,6 +92,35 @@ fn typing_opens_the_list_and_enter_takes_its_row() -> TestResult {
     );
     assert!(!is_open(&window), "Enter closes");
     assert_eq!(*picked.borrow(), ["Banana"]);
+    Ok(())
+}
+
+/// The combo box's list leaves as the drop-down's: closed by Enter it is
+/// still there at 100 ms, gone at 600; a Space, an arrow or an Enter pressed
+/// meanwhile is the field's, not the list's, and takes no row.
+#[test]
+fn a_leaving_list_takes_no_key() -> TestResult {
+    let r = kde();
+    let all = fruit();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let ours = combo_box(&r, &all, "", &typed, &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    let start = Instant::now();
+    let ms = |ms| start + Duration::from_millis(ms);
+    assert!(named(&mut window, key::Named::F4));
+    let _ = frame(&mut window, ms(0));
+    let _ = frame(&mut window, ms(1000));
+    let _ = named(&mut window, key::Named::ArrowDown);
+    let _ = named(&mut window, key::Named::Enter);
+    assert_eq!(*picked.borrow(), ["Apple"]);
+    let _ = frame(&mut window, ms(2000));
+    let _ = frame(&mut window, ms(2100));
+    assert!(list(&mut window).is_some(), "gone at once");
+    assert!(!named(&mut window, key::Named::Enter), "Enter is captured");
+    assert_eq!(*picked.borrow(), ["Apple"], "taken twice");
+    let _ = frame(&mut window, ms(2600));
+    assert!(list(&mut window).is_none(), "still there at 600 ms");
     Ok(())
 }
 
@@ -240,7 +270,8 @@ fn the_arrow_column_opens_and_takes_its_colours() -> TestResult {
         Event::Mouse(mouse::Event::CursorMoved { position: on }),
         mouse::Cursor::Available(on),
     );
-    let pixels = shot(&mut window);
+    // The frames that settle the list would take the pointer away.
+    let pixels = drawn(&mut window, mouse::Cursor::Unavailable);
     let hover = nearest(&pixels, column, crate::to_color(green));
     assert!(
         near(hover, crate::to_color(green), 40.0),

@@ -24,6 +24,7 @@ use super::scroll::{Scroll, ScrollLook, scroll_with};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, faded_look};
 use crate::focus_ring::{Focus, RingLook, key_or_pointer};
+use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
 
 /// The homes of the row part `$part` in the states a row is read in, in
@@ -81,7 +82,7 @@ impl FrameLook {
     /// # Errors
     ///
     /// [`crate::Unmapped`] at a state's home where its part is one iced
-    /// cannot draw ([`Look::of`]), and as [`FlagRuns::of`] says.
+    /// cannot draw ([`Look::of`]).
     pub(crate) fn of(
         r: &ResolvedTheme,
         homes: [&'static str; 4],
@@ -98,7 +99,7 @@ impl FrameLook {
                 Look::of(&part(s2), focused, None)?,
                 Look::of(&part(s3), both, None)?,
             ],
-            runs: FlagRuns::of(r, at_rest.stated_fades(), fades)?,
+            runs: FlagRuns::of(r, at_rest.stated_fades(), fades),
         })
     }
 
@@ -1079,7 +1080,7 @@ where
                 paint_part(renderer, bounds, under);
             }
             paint_row(renderer, bounds, clip, clip, look.inner_radius, &paint.look);
-            let color = paint.look.text().unwrap_or(style.text_color);
+            let color = paint.look.text().map_or(style.text_color, ink);
             let mut parts = node.children();
             if let Some(label) = parts.next() {
                 row.label.as_widget().draw(
@@ -1097,7 +1098,7 @@ where
                     color: if icon.own_colors {
                         None
                     } else {
-                        Some(paint.icon.color.unwrap_or(color))
+                        Some(paint.icon.color.map_or(color, ink))
                     },
                     opacity: paint.icon.opacity,
                 };
@@ -1106,7 +1107,7 @@ where
             }
         }
         let header_style = renderer::Style {
-            text_color: look.header.unwrap_or(style.text_color),
+            text_color: look.header.map_or(style.text_color, ink),
         };
         for ((_, header), (node, child)) in self.headers.iter().zip(nodes.zip(children)) {
             if let Some(content) = node.children().next() {
