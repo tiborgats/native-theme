@@ -1832,21 +1832,23 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         // Only while closed: on an open list the press outside the panel
         // has closed it already (`on_mouse_down_out`), as on the trigger of
         // a `DropDown`.
-        let arrow =
-            arrow
-                .when_some(column, |a, w| a.w(px(w)).h_full())
-                .when(!disabled && !open, |a| {
-                    a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
-                        cx.stop_propagation();
-                        window.prevent_default();
-                        toggle.update(cx, |s, cx| s.toggle(window, cx));
-                    })
-                });
-        // The arrow at the field's inner edge in either direction (K45).
+        let arrow = arrow
+            .when_some(column, |a, w| a.w(px(w)).self_stretch())
+            .when(!disabled && !open, |a| {
+                a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    toggle.update(cx, |s, cx| s.toggle(window, cx));
+                })
+            });
+        // The arrow at the field's inner edge in either direction (K45), as
+        // high as the field: its row stretches it, a share of the row's own
+        // height, which the text gives it, would be none.
+        let framed = theme.is_some_and(|r| super::TextField::frames(r, false));
         let suffix = div()
             .flex()
             .map(|s| gpui_base::LogicalStyledExt::flex_row_dir(s, cx))
-            .h_full()
+            .when(!framed, |s| s.h_full())
             .items_center()
             .when(column.is_some(), |s| {
                 s.child(div().flex_none().w(px(trail)))
@@ -1861,7 +1863,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         // Inside a theme's frame the arrow follows the text in the frame:
         // component's suffix keeps its own end padding and fades a second
         // time where the field is disabled (input.rs, `Input::render`).
-        let field = if theme.is_some_and(|r| super::TextField::frames(r, false)) {
+        let field = if framed {
             let field = field.when(column.is_some(), |input| {
                 if rtl {
                     input.pl(px(0.))
@@ -2568,7 +2570,10 @@ fn themed(
             crate::radius_of(&r.combo_box.field(at | shown)),
             |f, radius| f.rounded(px(radius.max(0.0))),
         )
-        .when_some(resting.min_size[1], |f, h| f.min_h(px(h)))
+        .when_some(
+            crate::mapping::builders::least_height(&resting, &r.combo_box.label(WidgetState::NONE)),
+            |f, h| f.min_h(px(h)),
+        )
         .child(label)
         .when(look.column.is_some(), |f| {
             f.child(div().flex_none().w(px(trail)))

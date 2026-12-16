@@ -358,7 +358,7 @@ pub fn input(t: &Theme, field: InputField, taken: FieldTaken) -> WidgetInfo {
         InputField::HeightOnly if styled => info
             .instance(
                 "height",
-                "the height rule of the field above without the rest of its refinement: what geometry::input_height is for. At a text scale of 1 or less both are input.field(NONE).min_size[1] tall; above 1 each grows around its own text and padding, and this one's are upstream's text_sm and input_py for Size::Medium (input/input.rs, Input::render), not the platform's, so it no longer lines up with the field above",
+                "the height rule of the field above without the rest of its refinement: what geometry::input_height is for. At a text scale of 1 or less both are input.field(NONE).min_size[1] tall, or as tall as the line, the vertical padding and the stroke the theme states where they come to more; above 1 each grows around its own text and padding, and this one's are upstream's text_sm and input_py for Size::Medium (input/input.rs, Input::render), not the platform's, so it no longer lines up with the field above",
             )
             .instance(
                 "padding",

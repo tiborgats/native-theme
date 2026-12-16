@@ -13,7 +13,7 @@ use gpui_component::Size;
 use gpui_component::dialog::DialogEntrance;
 use native_theme::{
     ButtonQuery, DecorationKind, DialogEntranceStyle, DialogPlacement, IconStated, IconStyle,
-    PartStated, PartStyle, ResolvedTheme, Stroke, TextStated, WidgetState,
+    PartStated, PartStyle, ResolvedTheme, Stroke, TextStated, TextStyle, WidgetState,
 };
 
 use super::{
@@ -45,7 +45,7 @@ pub(crate) fn button(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         line: stated_line(&label),
         text_scale: r.context.text_scale,
         min_width: body.min_size[0],
-        min_height: body.min_size[1],
+        min_height: least_height(&body, &label),
         padding: padding_of(&body),
         radius: radius(&body, "button.body(NONE).corners")?,
         border: line_of(&body, "button.body(NONE).stroke.color"),
@@ -340,7 +340,7 @@ pub(crate) fn input(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let field = r.input.field(WidgetState::NONE);
     Ok(geometry::input_from(
         &geometry::FieldFrame {
-            min_height: field.min_size[1],
+            min_height: input_least_height(r),
             padding: padding_of(&field),
             radius: radius(&field, "input.field(NONE).corners")?,
             border_width: stroke_width_of(&field),
@@ -377,7 +377,7 @@ pub(crate) fn text_area(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 /// [`super::geometry::input_height`].
 pub(crate) fn input_height(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::input_height_from(
-        r.input.field(WidgetState::NONE).min_size[1],
+        input_least_height(r),
         stated_line(&r.input.text(WidgetState::NONE)),
         line_height(r),
         r.context.text_scale,
@@ -413,7 +413,7 @@ fn combo_frame(r: &ResolvedTheme) -> Mapped<geometry::ComboFrame> {
     let field = c.field(WidgetState::NONE);
     Ok(geometry::ComboFrame {
         field: geometry::FieldFrame {
-            min_height: field.min_size[1],
+            min_height: least_height(&field, &c.label(WidgetState::NONE)),
             padding: padding_of(&field),
             radius: radius(&field, "combo_box.field(NONE).corners")?,
             border_width: stroke_width_of(&field),
@@ -1276,6 +1276,30 @@ pub(crate) fn sidebar(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
         Some(width) => StyleRefinement::default().w(px(width)),
         None => StyleRefinement::default(),
     })
+}
+
+/// The least height of a control of one line, `part` round `text`: the stated
+/// one, or the line, the vertical padding and the stroke's two sides where
+/// the theme states each and they come to more, as Breeze's field, 28 at
+/// least, is 18 + 12 + 2 at 10 pt (kde-more.md K174). Where the text states
+/// no line of its own the stated height stands: its line box is then the
+/// platform's multiplier times its size, no measure of the control's. `None`
+/// where the theme states no least height.
+pub(crate) fn least_height(part: &PartStyle, text: &TextStyle) -> Option<f32> {
+    let [top, _, bottom, _] = padding_of(part);
+    let stroke = stroke_width_of(part);
+    let laid: Option<f32> = [stated_line(text), top, bottom, stroke, stroke]
+        .into_iter()
+        .sum();
+    part.min_size[1].map(|least| laid.map_or(least, |laid| least.max(laid)))
+}
+
+/// A single-line field's [`least_height`].
+fn input_least_height(r: &ResolvedTheme) -> Option<f32> {
+    least_height(
+        &r.input.field(WidgetState::NONE),
+        &r.input.text(WidgetState::NONE),
+    )
 }
 
 #[cfg(test)]

@@ -1476,6 +1476,40 @@ fn edit_window(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
     (cx, edited)
 }
 
+/// The editable field's arrow stands in the middle of the field, 32 high,
+/// its column as high as the field inside the line (kde-more.md K160: ink in
+/// rows 14 to 18). The ink by the painted path, which GPUI Fast alone gives.
+#[gpui::test]
+fn the_editable_fields_arrow_is_in_its_middle(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (cx, _) = edit_window(cx);
+    settle(cx);
+    let field = bounds(cx, "ec");
+    let arrow = bounds(cx, "ec-arrow");
+    assert_eq!(field.size.height, px(32.));
+    assert_eq!(arrow.center().y, field.center().y, "the arrow's column");
+    assert!(arrow.size.height >= px(30.), "{arrow:?}");
+    #[cfg(feature = "gpui-fast")]
+    {
+        let colour = crate::icon_color(&r.combo_box.edit_chevron(WidgetState::NONE));
+        let ink: Vec<[f32; 2]> = cx.update(|window, _| {
+            super::scene_read::scene_paths(window)
+                .into_iter()
+                .filter(|(_, drawn)| drawn.is_some_and(|c| same(c, colour)))
+                .map(|(path, _)| path.center().y.0 / window.scale_factor())
+                .map(|y| y - f32::from(field.top()))
+                .map(|y| [y, y - 16.5])
+                .collect()
+        });
+        assert!(
+            matches!(ink[..], [[_, off]] if off.abs() <= 1.0),
+            "the arrow's ink from the field's top, and from Breeze's middle: {ink:?}"
+        );
+    }
+    #[cfg(not(feature = "gpui-fast"))]
+    let _ = r;
+}
+
 /// The editable field is `input.field`'s frame with the arrow's column,
 /// `arrow_area_width` wide, at the line's inner edge (K45, K160).
 #[gpui::test]

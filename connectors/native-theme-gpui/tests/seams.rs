@@ -67,7 +67,9 @@ use gpui_component::{
     table::{Column, DataTable, TableDelegate, TableState},
     tooltip::Tooltip,
 };
-use native_theme::{PartStyle, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState};
+use native_theme::{
+    PartStyle, Preset, ResolvedTheme, TextStated, TextStyle, Theme, ThemeContext, WidgetState,
+};
 use native_theme_gpui::ActiveNativeTheme as _;
 use native_theme_gpui::{Mapped, geometry, padding_of, stroke_width_of};
 
@@ -1022,8 +1024,22 @@ fn a_textarea_draws_no_padding_in(cx: &mut TestAppContext) -> TestResult {
     Ok(())
 }
 
+/// The height a control of one line takes at text scale 1: the part's stated
+/// least one, or the line its text states, the vertical padding and the two
+/// sides of its stroke where they come to more.
+fn least(part: &PartStyle, text: &TextStyle) -> Option<f32> {
+    let least = part.min_size[1]?;
+    if !text.stated.contains(TextStated::LINE_HEIGHT) {
+        return Some(least);
+    }
+    let stroke = stroke_width_of(part)?;
+    let insets = part.padding.top + part.padding.bottom + stroke + stroke;
+    Some(least.max(text.line_height + insets))
+}
+
 /// Under every native preset, at its own DPI: at text scale 1 each single-line
-/// control is its stated height where the preset states one (KDE's menu and
+/// control is its stated height, or what its stated line and insets come to
+/// ([`least`]), where the preset states one (KDE's menu and
 /// list rows and GNOME's list row size to their content), and its text lies
 /// inside it; at text scale 2
 /// it is at least that tall, and its text still lies inside it. Growth is the
@@ -1045,13 +1061,22 @@ fn single_line_controls_are_their_stated_height_and_fit_the_text_at_every_scale_
             r.button.body(WidgetState::NONE).min_size[1]
         }),
         ("input", probed_input, geometry::input, |r| {
-            r.input.field(WidgetState::NONE).min_size[1]
+            least(
+                &r.input.field(WidgetState::NONE),
+                &r.input.text(WidgetState::NONE),
+            )
         }),
         ("select", probed_select, geometry::select, |r| {
-            r.combo_box.field(WidgetState::NONE).min_size[1]
+            least(
+                &r.combo_box.field(WidgetState::NONE),
+                &r.combo_box.label(WidgetState::NONE),
+            )
         }),
         ("combobox", probed_combobox, geometry::combobox, |r| {
-            r.combo_box.field(WidgetState::NONE).min_size[1]
+            least(
+                &r.combo_box.field(WidgetState::NONE),
+                &r.combo_box.label(WidgetState::NONE),
+            )
         }),
         ("menu row", probed_menu_row, geometry::menu_item, |r| {
             r.menu.item(WidgetState::NONE).max_size[1]

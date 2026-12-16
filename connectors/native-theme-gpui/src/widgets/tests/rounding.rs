@@ -521,6 +521,140 @@ mod baselines {
         fields_on_qts(base, Shown::Placeholder, field::<1, false>);
     }
 
+    /// Every single-line field is as high as Breeze's: the text's line and
+    /// the padding and lines, 28 the least (kde-more.md K174, measured with
+    /// Noto Sans; 28 at 7 pt by K240's run). The combo box's frame is 2 less
+    /// than its widget, at least 30 (kde.md U80): the line and 12. At a
+    /// fractional scale gpui puts the height on a whole device pixel.
+    #[gpui::test]
+    fn the_fields_are_as_high_as_breezes(base: &mut TestAppContext) {
+        fn height(h: f32) -> (f32, [(&'static str, Content); 5]) {
+            (
+                h,
+                [
+                    ("text", |window, cx| {
+                        let state = window.use_keyed_state("state", cx, |window, cx| {
+                            gpui_component::input::InputState::new(window, cx).default_value("L")
+                        });
+                        let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme");
+                        let style = crate::geometry::input(r).expect("the field maps");
+                        let mut input = gpui_component::input::Input::new(&state);
+                        gpui::Refineable::refine(input.style(), &style);
+                        TextField::input(&state, input).into_any_element()
+                    }),
+                    ("number", |window, cx| {
+                        let state = window.use_keyed_state("state", cx, |window, cx| {
+                            gpui_component::input::InputState::new(window, cx).default_value("5")
+                        });
+                        TextField::number(&state).into_any_element()
+                    }),
+                    ("time", |window, cx| {
+                        let state =
+                            window.use_keyed_state("state", cx, gpui_base::TimeFieldState::new);
+                        TextField::time(&state).into_any_element()
+                    }),
+                    ("editable", |window, cx| {
+                        let state = window.use_keyed_state("state", cx, |window, cx| {
+                            DropDownState::new(
+                                gpui_component::searchable_list::SearchableVec::new(vec!["L"]),
+                                vec![gpui_component::IndexPath::default()],
+                                window,
+                                cx,
+                            )
+                        });
+                        let input = window.use_keyed_state("input", cx, |window, cx| {
+                            gpui_component::input::InputState::new(window, cx).default_value("L")
+                        });
+                        EditableDropDown::new(&state, &input).into_any_element()
+                    }),
+                    ("kit's alone", |window, cx| {
+                        let state = window.use_keyed_state("state", cx, |window, cx| {
+                            gpui_component::input::InputState::new(window, cx).default_value("L")
+                        });
+                        let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme");
+                        let style = crate::geometry::input(r).expect("the field maps");
+                        let mut input = gpui_component::input::Input::new(&state);
+                        gpui::Refineable::refine(input.style(), &style);
+                        input.into_any_element()
+                    }),
+                ],
+            )
+        }
+        let mut off = Vec::new();
+        for (points, (high, fields)) in [
+            (7.0, height(28.0)),
+            (9.0, height(31.0)),
+            (10.0, height(32.0)),
+            (10.5, height(33.0)),
+            (11.0, height(34.0)),
+            (12.0, height(36.0)),
+            (13.5, height(38.0)),
+            (14.0, height(40.0)),
+        ] {
+            let r = breeze_at(points);
+            let colour = crate::to_hsla(r.input.text(WidgetState::NONE).color);
+            for (name, field) in fields {
+                for (scale, (drawn, _)) in SCALES.into_iter().zip(drawn(base, &r, colour, field)) {
+                    if (drawn - high).abs() * scale > 0.51 {
+                        off.push(format!(
+                            "{name}, {points} pt at {scale}: {drawn}, Breeze's {high}"
+                        ));
+                    }
+                }
+            }
+        }
+        for (points, high) in [
+            (9.0, 30.0),
+            (10.0, 30.0),
+            (10.5, 32.0),
+            (11.0, 33.0),
+            (12.0, 34.0),
+            (13.5, 37.0),
+            (14.0, 38.0),
+        ] {
+            let r = breeze_at(points);
+            let colour = crate::to_hsla(r.combo_box.label(WidgetState::NONE).color);
+            let combos: [(&str, Content); 2] = [
+                ("drop-down", |window, cx| {
+                    let state = window.use_keyed_state("state", cx, |window, cx| {
+                        DropDownState::new(
+                            gpui_component::searchable_list::SearchableVec::new(vec!["L"]),
+                            vec![gpui_component::IndexPath::default()],
+                            window,
+                            cx,
+                        )
+                    });
+                    DropDown::new(&state).into_any_element()
+                }),
+                ("kit's select", |window, cx| {
+                    let state = window.use_keyed_state("state", cx, |window, cx| {
+                        gpui_component::select::SelectState::new(
+                            gpui_component::searchable_list::SearchableVec::new(vec!["L"]),
+                            Some(gpui_component::IndexPath::default()),
+                            window,
+                            cx,
+                        )
+                    });
+                    let ThemeSource::Next(r) = ThemeSource::of(cx).expect("a theme");
+                    let style = crate::geometry::select(r).expect("the combo box maps");
+                    let mut select = gpui_component::select::Select::new(&state);
+                    gpui::Refineable::refine(select.style(), &style);
+                    select.into_any_element()
+                }),
+            ];
+            for (name, field) in combos {
+                for (scale, (drawn, _)) in SCALES.into_iter().zip(drawn(base, &r, colour, field)) {
+                    if (drawn - high).abs() * scale > 0.51 {
+                        off.push(format!(
+                            "{name}, {points} pt at {scale}: {drawn}, Breeze's {high}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(off.is_empty(), "{off:#?}");
+    }
+
     /// A field between device pixels: centred in a row that leaves it an odd
     /// spare height.
     #[gpui::test]

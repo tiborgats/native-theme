@@ -37,7 +37,11 @@
 //! trigger, `h_8` for `Size::Medium`, `sizing.rs:256-257`, `:281-284`).
 //! Above 1 each takes the stated height as a minimum and an automatic
 //! height, so layout grows the control around its drawn text and padding;
-//! the rule takes the scale from the theme's context. `tests/seams.rs` lays
+//! the rule takes the scale from the theme's context. The stated height is a
+//! least one: where a theme states the text's line, the vertical padding and
+//! the stroke too and they come to more, that sum takes its place, as under
+//! KDE, whose field is at least 28 high and 32 at its 10 pt font.
+//! `tests/seams.rs` lays
 //! each control out under every native preset, at its platform's DPI, and
 //! checks that the text lies inside it at text scales 1, 1.1 and 2. Where
 //! the theme states no height, the builder sets the line height alone and

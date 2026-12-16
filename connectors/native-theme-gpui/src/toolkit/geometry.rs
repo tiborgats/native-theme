@@ -978,6 +978,7 @@ pub(crate) fn layout_metric(v: Option<f32>) -> Option<Pixels> {
 mod tests {
     use super::*;
     use crate::Mapped;
+    use crate::mapping::builders::least_height;
     use gpui::{AbsoluteLength, DefiniteLength, Length};
     use native_theme::{
         ButtonRule, Preset, ResolvedTheme as NtResolved, TextPatch, TextStyle, Theme as NtTheme,
@@ -1057,8 +1058,9 @@ mod tests {
     }
 
     /// The control-height rule: the line box of the control's text `text`
-    /// ([`line_box`]); the stated height at s <= 1, above 1 a stated minimum
-    /// and an automatic height.
+    /// ([`line_box`]); the stated height, or what a stated line and its
+    /// control's insets come to, at s <= 1, above 1 as a minimum with an
+    /// automatic height.
     fn assert_next_height_rule(
         out: &StyleRefinement,
         r: &NtResolved,
@@ -1429,7 +1431,8 @@ mod tests {
             let field = r.input.field(WidgetState::NONE);
             let out = crate::geometry::input(&r)?;
             let text = r.input.text(WidgetState::NONE);
-            stated.height(&out, (&r, &text), field.min_size[1], s, "input");
+            let least = least_height(&field, &text);
+            stated.height(&out, (&r, &text), least, s, "input");
             stated.padding(&out, crate::padding_of(&field), "input");
             assert_eq!(
                 out.corner_radii.top_left,
@@ -2193,7 +2196,8 @@ mod tests {
             let out = crate::geometry::input_height(&r)?;
             let field = r.input.field(WidgetState::NONE);
             let text = r.input.text(WidgetState::NONE);
-            stated.height(&out, (&r, &text), field.min_size[1], s, "input_height");
+            let least = least_height(&field, &text);
+            stated.height(&out, (&r, &text), least, s, "input_height");
             let full = crate::geometry::input(&r)?;
             assert_eq!(out.size.height, full.size.height, "{at}");
             assert_eq!(out.min_size.height, full.min_size.height, "{at}");
@@ -2994,7 +2998,8 @@ mod tests {
             )?);
             let out = crate::geometry::select(&r)?;
             let label = cb.label(WidgetState::NONE);
-            stated.height(&out, (&r, &label), field.min_size[1], s, "select");
+            let least = least_height(&field, &label);
+            stated.height(&out, (&r, &label), least, s, "select");
             stated.padding(&out, p, "select");
             assert_eq!(out.min_size.width, min_width, "{at}");
             assert_eq!(
@@ -3009,7 +3014,7 @@ mod tests {
             let combobox = crate::geometry::combobox(&r)?;
             assert_eq!(combobox.border_widths.top, edge, "{at}");
             assert_eq!(combobox.min_size.width, min_width, "{at}");
-            stated.height(&combobox, (&r, &label), field.min_size[1], s, "combobox");
+            stated.height(&combobox, (&r, &label), least, s, "combobox");
             stated.padding(&combobox, p, "combobox");
         }
         stated.assert_each_compared();

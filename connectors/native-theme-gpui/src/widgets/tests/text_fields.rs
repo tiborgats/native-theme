@@ -608,20 +608,14 @@ fn step_column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {
                     div()
                         .debug_selector(|| FIELD.into())
                         .w(px(84.))
-                        .h(px(32.))
                         .child(TextField::number(&state)),
                 )
                 .into_any_element()
         }),
     );
     redraw(cx);
-    let outer = bounds(cx, FIELD);
-    let height = r.input.field(WidgetState::NONE).min_size[1].map(px);
-    assert!(height.is_some(), "kde-breeze states the field's height");
-    let field = gpui::Bounds::new(
-        outer.origin,
-        gpui::size(outer.size.width, height.unwrap_or_default()),
-    );
+    let field = bounds(cx, FIELD);
+    assert_eq!(field.size.height, px(32.), "Breeze's field at 10 pt (K174)");
     let (up, down) = (bounds(cx, "native-step-up"), bounds(cx, "native-step-down"));
     for (b, what) in [(up, "up"), (down, "down")] {
         assert_eq!(b.size.width, px(20.), "{what}: 20 wide: {b:?}");

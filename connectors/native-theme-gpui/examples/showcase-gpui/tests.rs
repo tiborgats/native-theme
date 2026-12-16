@@ -9121,8 +9121,9 @@ fn scale_text(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, factor: f
 }
 
 /// The Input given `geometry::input_height` alone takes the height rule the
-/// refined Input takes: at text scale 1 both are
-/// `input.field(NONE).min_size[1]` tall; at text scale 2 both grow past it.
+/// refined Input takes: at text scale 1 both are 32 tall, Breeze's line,
+/// padding and stroke past the least 28 `input.field(NONE).min_size[1]`
+/// states (kde-more.md K174); at text scale 2 both grow past it.
 ///
 /// Above text scale 1 the two do not line up, and this test does not claim
 /// they do. The coordinator's ruling on Task 3 (fix round 1): above scale 1
@@ -9145,10 +9146,11 @@ fn the_height_only_field_takes_the_height_rule(cx: &mut TestAppContext) {
     );
     let field = bounds_of(&mut cx, INPUTS_FIELD_HEIGHT_ONLY).size.height;
     let refined = bounds_of(&mut cx, INPUTS_FIELD).size.height;
+    assert_eq!(stated, Some(px(28.)), "precondition: U44");
     assert_eq!(
-        Some(field),
-        stated,
-        "at text scale 1 the height-only field is not input.field(NONE).min_size[1] tall"
+        field,
+        px(32.),
+        "at text scale 1 the height-only field is not Breeze's height"
     );
     assert_eq!(
         field, refined,
