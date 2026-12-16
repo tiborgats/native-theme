@@ -256,9 +256,11 @@ steps, where the pens mixed by `o` miss by 6.3 to 8.1). The fill is mixed by R13
 from `indicator_passes`, at rest too, which a connector calls in place of `fade_states` for them: for each pass in
 order, its fill and then its line, each laid over what is drawn at its own alpha times the pass's opacity, in
 gamma-encoded sRGB, the two not grouped at that opacity. A `Looks` fill is the indicator's fill at those states; a
-`LineColor` fill is the line's colour at those states times `alpha`, in the indicator's shape up to the line's centre
-line and no further out; every line lies on the one path at its width (K211). The mark or the dot comes after the last
-pass.
+`LineColor` fill is the line's colour at those states times `alpha`, in the indicator's shape. Every fill of a pass,
+`Looks` and `LineColor`, ends where the `align` of the indicator's stroke says: under the whole line at `Inside`, at
+the line's centre line at `Center`, at its inner edge at `Outside`. kde-breeze's indicators state `Center` in every
+state: Breeze fills and strokes one path. Every line lies on the one path at its width (K211). The mark or the dot
+comes after the last pass.
 
 - **The check mark.** From partially checked to checked, and from checked to partially checked, the end state at once,
   whole, the fill unchanged: Breeze animates nothing between two states that are not off (K178). From unchecked to
