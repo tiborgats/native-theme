@@ -704,6 +704,49 @@ fn a_wide_table_from_right_to_left_opens_on_its_first_column() -> TestResult {
     Ok(())
 }
 
+/// A press on the table's scroll bar gives the table the focus, as a press
+/// on a cell does (K212): after the press and a release with the pointer
+/// off the bar, the table holds the focus and the handle is drawn as in a
+/// table that held it before; nothing is chosen.
+#[test]
+fn a_press_on_the_bar_gives_the_table_the_focus() -> TestResult {
+    let r = kde();
+    let mut shots = Vec::new();
+    for focused_before in [false, true] {
+        let spec = Spec {
+            rows: 20,
+            height: Length::Fill,
+            ..Spec::default()
+        };
+        let (mut window, log) = table_of(&r, spec)?;
+        if focused_before {
+            window.focus(ID);
+        }
+        // The scroll area, its bars beside the cells' view.
+        let view = Layout::new(&window.node)
+            .children()
+            .last()
+            .ok_or("no area")?
+            .bounds();
+        let bar = Point::new(view.x + view.width - 4.0, view.center_y());
+        let off = Point::new(view.x + 20.0, view.center_y());
+        let moved = |position| Event::Mouse(mouse::Event::CursorMoved { position });
+        let _ = send(&mut window, moved(bar), at(bar));
+        assert!(
+            send(&mut window, press(), at(bar)),
+            "the bar takes the press"
+        );
+        let _ = send(&mut window, moved(off), at(off));
+        let _ = send(&mut window, release(), at(off));
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        assert!(log.borrow().is_empty(), "nothing chosen");
+        let shot = shot_at(&mut window, at(off));
+        shots.push(px(&window, &shot, bar.x, bar.y));
+    }
+    assert_eq!(shots.first(), shots.get(1), "the focused view's handle");
+    Ok(())
+}
+
 /// A press on a cell chooses its row and gives the table the focus; then
 /// the keys move the selection as a list's.
 #[test]

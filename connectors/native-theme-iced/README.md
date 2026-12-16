@@ -300,7 +300,8 @@ let controls: Column<'_, Message> = column![
   and `UNFOCUSED_VIEW` while the list lacks the focus, the label in
   `list.item_label`'s colour; a row's icon at `list.icon_inset`,
   `list.icon_size` large, the label `list.icon_text_gap` after it. A press
-  chooses a row and takes the focus; Up, Down, Home, End, Page Up and Page
+  chooses a row and takes the focus, and a press on the scroll bar takes
+  the focus too, as on a Qt view (the table's likewise); Up, Down, Home, End, Page Up and Page
   Down move the selection and scroll it into view, and with nothing chosen
   each chooses the first row. A row with an icon on a theme that states no
   icon size or gap is reported (`Unmapped`), not drawn at a size of ours.

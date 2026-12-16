@@ -505,8 +505,8 @@ struct Shared {
     /// Whether the table holds the focus, which the cells' view state and
     /// the bars follow.
     focused: Rc<Cell<bool>>,
-    /// Whether the last press fell on a cell.
-    hit: Cell<bool>,
+    /// Whether the last press fell on a cell or on a bar.
+    hit: Rc<Cell<bool>>,
     /// Each column's width as its cells want it, the body's last layout's.
     natural: Cell<Vec<f32>>,
     /// Each column's width as laid out; empty while the panel measures.
@@ -646,7 +646,8 @@ where
         let area = scroll_with(focused, Scroll::Both, Element::new(body))
             .width(Length::Fill)
             .height(tall)
-            .following(unfocused, Rc::clone(&shared.focused));
+            .following(unfocused, Rc::clone(&shared.focused))
+            .telling_presses(Rc::clone(&shared.hit));
         // From right to left the first column stands at the right end.
         let area = if look.rtl {
             area.anchored_right()

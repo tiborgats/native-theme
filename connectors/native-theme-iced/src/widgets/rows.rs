@@ -266,7 +266,8 @@ where
         };
         let mut area = scroll_with(scroll, Scroll::Vertical, Element::new(content))
             .width(inner)
-            .height(tall);
+            .height(tall)
+            .telling_presses(Rc::clone(&shared.hit));
         if let Some(unfocused) = unfocused {
             area = area.following(unfocused, Rc::clone(&shared.focused));
         }
@@ -286,11 +287,11 @@ where
 
 /// What the view's panel and its rows share: whether the view holds the
 /// focus, which its rows' view state and its bars follow, and whether the
-/// last press fell on a row.
+/// last press fell on a row or on a bar.
 #[derive(Debug, Default)]
 struct View {
     focused: Rc<Cell<bool>>,
-    hit: Cell<bool>,
+    hit: Rc<Cell<bool>>,
 }
 
 /// The view as drawn: the frame, its focus and keys, round the scroll area

@@ -276,6 +276,7 @@ where
         direction,
         look,
         unfocused: None,
+        pressed: None,
     }
 }
 
@@ -288,6 +289,14 @@ where
     /// that does.
     pub(crate) fn following(mut self, unfocused: ScrollLook, focused: Rc<Cell<bool>>) -> Self {
         self.unfocused = Some((unfocused, focused));
+        self
+    }
+
+    /// The area setting `pressed` at a press on its bars or their corner:
+    /// a view that takes the focus from it as from a press inside it, as a
+    /// press on a Qt view's bar gives the view the focus (K212).
+    pub(crate) fn telling_presses(mut self, pressed: Rc<Cell<bool>>) -> Self {
+        self.pressed = Some(pressed);
         self
     }
 
@@ -311,6 +320,9 @@ where
     /// The bars' look in a view without the focus, drawn while the view
     /// the cell follows lacks it, where the area's owner holds the focus.
     unfocused: Option<(ScrollLook, Rc<Cell<bool>>)>,
+    /// Set at a press on the bars or their corner, where the area's owner
+    /// takes the focus from one.
+    pressed: Option<Rc<Cell<bool>>>,
 }
 
 impl<'a, Message, Renderer> ScrollArea<'a, Message, Renderer>
@@ -880,6 +892,9 @@ where
                     } else if bars.corner.is_some_and(|corner| corner.contains(point)) {
                         ours = true;
                     }
+                }
+                if ours && let Some(pressed) = &self.pressed {
+                    pressed.set(true);
                 }
             }
             Event::Mouse(mouse::Event::CursorMoved { position })

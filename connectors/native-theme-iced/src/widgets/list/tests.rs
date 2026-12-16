@@ -309,6 +309,51 @@ fn a_press_selects_and_takes_the_focus() -> TestResult {
     Ok(())
 }
 
+/// A press on the list's scroll bar gives the list the focus, as a press
+/// inside it does (K212): after the press and a release with the pointer
+/// off the bar, the list holds the focus and the handle is drawn as in a
+/// list that held it before; nothing is chosen.
+#[test]
+fn a_press_on_the_bar_gives_the_list_the_focus() -> TestResult {
+    let r = kde();
+    let height = Length::Fixed(100.0);
+    let mut shots = Vec::new();
+    for focused_before in [false, true] {
+        let (mut window, chosen) = rows_of(&r, 20, None, height)?;
+        if focused_before {
+            window.focus(ID);
+        }
+        let (list, _) = nodes(&window);
+        let bar = Point::new(list.x + list.width - 4.0, list.center_y());
+        let off = Point::new(list.x + 20.0, list.center_y());
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::CursorMoved { position: bar }),
+            at(bar),
+        );
+        assert!(
+            send(&mut window, press(), at(bar)),
+            "the bar takes the press"
+        );
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::CursorMoved { position: off }),
+            at(off),
+        );
+        let _ = send(
+            &mut window,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            at(off),
+        );
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        assert!(chosen.borrow().is_empty(), "nothing chosen");
+        let shot = shot_at(&mut window, at(off));
+        shots.push(px(&window, &shot, bar.x, bar.y));
+    }
+    assert_eq!(shots.first(), shots.get(1), "the focused view's handle");
+    Ok(())
+}
+
 /// With the focus, Up, Down, Home, End, Page Up and Page Down choose, on
 /// repeats too, and stop at the ends; with nothing chosen each chooses the
 /// first row (qtableview.cpp `moveCursor`).
