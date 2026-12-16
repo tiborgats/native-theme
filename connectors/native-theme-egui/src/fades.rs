@@ -16,7 +16,7 @@ use std::ops::BitAnd;
 
 use egui::{Color32, Context, Id, Stroke};
 use native_theme::{
-    Color, FlagFade, IndicatorPass, MotionPreference, PartStated, ResolvedTheme, Timing,
+    Color, FadeDrawn, FlagFade, IndicatorPass, MotionPreference, PartStated, ResolvedTheme, Timing,
     Transition, WidgetState, fade_states,
 };
 
@@ -39,28 +39,34 @@ impl Blend for f32 {
 /// The four channels egui keeps, premultiplied and gamma-encoded, mixed one by one, as Breeze
 /// mixes the two colours of a fade (`KColorUtils::mix`): a fade from a transparent colour keeps
 /// the colour it goes to and darkens nothing half-way. Past either end each channel is held to
-/// a colour's range.
+/// a colour's range, red, green and blue to the alpha they are multiplied by.
 impl Blend for Color32 {
     fn part_way(&self, to: &Self, t: f32) -> Self {
-        let channel = |from: u8, to: u8| {
+        let channel = |from: u8, to: u8, most: f32| {
             f32::from(from)
                 .part_way(&f32::from(to), t)
                 .round()
-                .clamp(0.0, 255.0)
+                .clamp(0.0, most)
         };
         let [r, g, b, a] = self.to_array();
         let [to_r, to_g, to_b, to_a] = to.to_array();
+        let alpha = channel(a, to_a, 255.0);
+        let most = if (0.0..=1.0).contains(&t) {
+            255.0
+        } else {
+            alpha
+        };
         Self::from_rgba_premultiplied(
-            channel(r, to_r) as u8,
-            channel(g, to_g) as u8,
-            channel(b, to_b) as u8,
-            channel(a, to_a) as u8,
+            channel(r, to_r, most) as u8,
+            channel(g, to_g, most) as u8,
+            channel(b, to_b, most) as u8,
+            alpha as u8,
         )
     }
 }
 
-/// Width and colour part of the way; a line that shows nothing (no width, or transparent) is the
-/// other at alpha 0, at the other's width.
+/// Width and colour part of the way, no width below 0; a line that shows nothing (no width, or
+/// transparent) is the other at alpha 0, at the other's width.
 impl Blend for Stroke {
     fn part_way(&self, to: &Self, t: f32) -> Self {
         let from = if shows(self) {
@@ -74,7 +80,7 @@ impl Blend for Stroke {
             Self::new(from.width, Color32::TRANSPARENT)
         };
         Self::new(
-            from.width.part_way(&to.width, t),
+            from.width.part_way(&to.width, t).max(0.0),
             from.color.part_way(&to.color, t),
         )
     }
@@ -367,15 +373,16 @@ impl<T: Blend> Fade<T> {
     /// Sets off towards `look` at `now`, by `motion`: nothing where it is on its way there
     /// already; back from where it stands, at the speed it came, where `look` is the one it
     /// left (Qt's `QAbstractAnimation::setDirection` on a running animation); else from the
-    /// look it shows now. At once where `motion` is `None`.
+    /// look it shows now. At once where `motion` is `None`, on its way too: the user has asked
+    /// for less motion since.
     fn go(&mut self, look: T, motion: Option<Motion>, now: f64) {
-        if *self.target() == look {
-            return;
-        }
         let Some(motion) = motion else {
             *self = Self::new(look, now);
             return;
         };
+        if *self.target() == look {
+            return;
+        }
         let other = if self.forward {
             &self.left
         } else {
@@ -571,6 +578,10 @@ impl<P: Copy + PartialEq + BitAnd<Output = P> + Into<u32>> Record<P> {
                 };
                 *off = !on;
             }
+            if motion.is_none() {
+                // the user has asked for less motion since it set off
+                *progress = Progress::at_end(on, now);
+            }
         }
         let record = Self {
             fades: fades.to_vec(),
@@ -698,7 +709,8 @@ where
             if let Some((motion, mark, _)) = shown {
                 motion.request_repaint(ctx, ms_between(mark, now));
             }
-            drawn.push(shown.map(|(.., curve)| curve));
+            // a share of a look, which no curve takes past the look itself
+            drawn.push(shown.map(|(.., curve)| curve.clamp(0.0, 1.0)));
         }
         Self {
             fades: fades.to_vec(),
@@ -753,7 +765,59 @@ where
     }
 }
 
+/// The states in which an indicator is on.
+const ON: WidgetState = WidgetState::CHECKED.union(WidgetState::INDETERMINATE);
+
+/// The progress of an indicator's check, kept as a fade's is: on while it is in either state, by
+/// the `transition` the part states.
+fn check_fade(transition: Transition) -> FlagFade {
+    let none = PartStated::default();
+    FlagFade::new(ON, WidgetState::NONE, none, FadeDrawn::Both, transition)
+}
+
+/// The state an indicator is on in at `state`; off, the `last` it was on in, which it leaves.
+fn check_mark(last: Option<WidgetState>, state: WidgetState) -> WidgetState {
+    if state.contains(WidgetState::INDETERMINATE) {
+        WidgetState::INDETERMINATE
+    } else if state.contains(WidgetState::CHECKED) {
+        WidgetState::CHECKED
+    } else {
+        last.unwrap_or(WidgetState::CHECKED)
+    }
+}
+
 impl FlagFades<PartStated> {
+    /// How far the check of the indicator `id` has come at `state`, 0 to 1 with the curve, by
+    /// the `transition` its part states there, with the state it comes to or leaves, `CHECKED`
+    /// or `INDETERMINATE`: the first argument of [`Self::indicator_passes`]. `None` at its end.
+    /// From one of the two states to the other the mark changes at once, a check on its way
+    /// going on with the new one.
+    ///
+    /// Call it once per pass for an `id`, in every pass the indicator is drawn in.
+    #[must_use]
+    pub fn check(
+        ctx: &Context,
+        id: Id,
+        r: &ResolvedTheme,
+        transition: Option<Transition>,
+        state: WidgetState,
+    ) -> Option<(WidgetState, f32)> {
+        let mark = with_kept(ctx, id, |last: Option<WidgetState>| {
+            let mark = check_mark(last, state);
+            (mark, mark)
+        });
+        // kept at its end where the state states no way, so that the next one sets off from there
+        let at_once = Transition {
+            duration_ms: 0,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        };
+        let fade = check_fade(transition.unwrap_or(at_once));
+        let key = (id.with("native_theme_check"), None);
+        let check = Self::of(ctx, key, r, &[fade], state);
+        Some((mark, check.progress(0)?))
+    }
+
     /// The passes that paint the fill and the line of the indicator of a check box or a radio
     /// button whose `fades` these are (the core's `indicator_passes`, its rustdoc for the three
     /// arguments).
@@ -771,6 +835,20 @@ impl FlagFades<PartStated> {
             &self.drawn,
             checked_fill_alpha,
             hover_line_over,
+        )
+    }
+
+    /// The states whose lines are summed to draw the line of a scroll bar's handle whose `fades`
+    /// these are, `idle_line_weight` its widget's (the core's `scrollbar_thumb_line_states`).
+    pub(crate) fn thumb_line_states(
+        &self,
+        idle_line_weight: Option<f32>,
+    ) -> Vec<(WidgetState, f32)> {
+        native_theme::scrollbar_thumb_line_states(
+            &self.fades,
+            self.state,
+            &self.drawn,
+            idle_line_weight,
         )
     }
 

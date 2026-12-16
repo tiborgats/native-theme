@@ -19,8 +19,9 @@
 //! the layer that needs the most places gives them to all. A side's share of a pixel is read from
 //! the layer's edge profile, [`PROFILE_STEP`] standard deviations apart, linearly. What a
 //! rounded corner cuts off is read from a table of the corner, [`TABLE_STEP`] standard deviations
-//! apart, bilinearly, and only near the corner; a corner whose table would not fit the cache is
-//! summed on the rows within the blur's reach of each place. A layer with a smaller standard
+//! apart, bilinearly, and only near the corner; a corner whose table would not fit the cache, or
+//! would take longer than it saves ([`TABLE_WORK`]), is summed on the rows within the blur's reach
+//! of each place, the Gaussian read from the same profile. A layer with a smaller standard
 //! deviation, one without a blur among them, is drawn in cells: flat quads on whole physical
 //! pixels next to the part, as far as it reaches, each the formula's mean over its pixel, equal
 //! neighbours of a row joined; the rings begin beyond them. Where the layers reach past the clip
@@ -67,6 +68,13 @@ const TABLE_STEP: f64 = 0.045;
 /// How far apart a layer's edge profile holds its values, in standard deviations: a quarter of the
 /// corners' tables' step, as its error falls with the step's square.
 const PROFILE_STEP: f64 = TABLE_STEP / 4.0;
+
+/// The most products one corner's table is summed from: above it the four corners' places are
+/// summed faster each near itself than the table is built. Measured 2026-12-16 on radii of 2 to
+/// 128 pixels under standard deviations of 2 to 16, a release build
+/// (`a_corners_table_is_timed_against_the_sum_near_each_place`): the table took 93 ms against 115
+/// at 1.4e8 products, 191 against 156 at 2.9e8.
+const TABLE_WORK: f64 = 2.0e8;
 
 /// The standard deviation, in physical pixels, below which a layer is drawn in cells, not rings:
 /// two, the least T2 measured the rings at (blur 4; the 0.8.3 spec's E10, Settled, Q1).
@@ -1400,6 +1408,13 @@ impl Profile {
     fn share(&self, c: f64, a: f64, b: f64) -> f64 {
         self.at(c - a) - self.at(c - b)
     }
+
+    /// The density of the pixel's mean Gaussian at `d` from its centre ([`vertical_density`]):
+    /// the profile's slope there, over a step to either side.
+    fn density(&self, d: f64) -> f64 {
+        let step = self.per.recip();
+        0.5 * self.per * (self.at(d + step) - self.at(d - step))
+    }
 }
 
 /// What a rounded corner cuts off a layer's blurred box.
@@ -1499,7 +1514,7 @@ impl Field {
                 let (u, v) = corner.local(x, y);
                 match cut {
                     Cut::Fine => corner.fine_cut(sigma, u, v),
-                    Cut::Near => corner.near_cut(sigma, u, v),
+                    Cut::Near => corner.near_cut(sigma, u, v, self.profile.as_ref()),
                     Cut::Table(table) => table.at(u, v),
                 }
             })
@@ -1552,8 +1567,7 @@ impl Corner {
     /// the box's edge, so that the strip's width `r − w·√(2r − q)` is smooth in `w`; `dq = 2w dw`.
     fn nodes(&self, sigma: f64) -> Vec<Node> {
         let r = self.radius;
-        let step = (sigma / 2.0).max(1.0 / 16.0);
-        gauss_legendre_nodes(0.0, r.sqrt(), pieces(r, step))
+        gauss_legendre_nodes(0.0, r.sqrt(), Self::node_pieces(r, sigma))
             .into_iter()
             .map(|(w, weight)| {
                 let q = w * w;
@@ -1564,6 +1578,11 @@ impl Corner {
                 }
             })
             .collect()
+    }
+
+    /// How many pieces [`Self::nodes`] cuts the rows of a corner of radius `r` into.
+    fn node_pieces(r: f64, sigma: f64) -> u32 {
+        pieces(r, (sigma / 2.0).max(1.0 / 16.0))
     }
 
     /// Whether the pixel centred on `(u, v)` lies within the blur's reach of the corner's square.
@@ -1588,20 +1607,20 @@ impl Corner {
     /// What the corner cuts off the pixel centred on `(u, v)` of a box blurred by `sigma`, summed
     /// on the rows within the blur's reach of the pixel, in pieces of half a standard deviation and
     /// at least 1/16 of a pixel, as [`Self::nodes`] lays them: as many as that reach holds, however
-    /// large the radius.
-    fn near_cut(&self, sigma: f64, u: f64, v: f64) -> f64 {
-        self.summed_cut(sigma, u, v, false)
+    /// large the radius. The Gaussian is read from the layer's `profile` where there is one.
+    fn near_cut(&self, sigma: f64, u: f64, v: f64, profile: Option<&Profile>) -> f64 {
+        self.summed_cut(sigma, u, v, false, profile)
     }
 
     /// What the corner cuts off the pixel centred on `(u, v)` of a box blurred by `sigma`, summed
     /// between the integrand's bends: the pixel's own rows and the depths where the arc crosses
     /// its columns (the iced connector's `Corner::fine_cut`).
     fn fine_cut(&self, sigma: f64, u: f64, v: f64) -> f64 {
-        self.summed_cut(sigma, u, v, true)
+        self.summed_cut(sigma, u, v, true, None)
     }
 
     /// The cut of [`Self::near_cut`], or with `fine` that of [`Self::fine_cut`].
-    fn summed_cut(&self, sigma: f64, u: f64, v: f64, fine: bool) -> f64 {
+    fn summed_cut(&self, sigma: f64, u: f64, v: f64, fine: bool, profile: Option<&Profile>) -> f64 {
         let r = self.radius;
         if r <= 0.0 || !self.reaches(sigma, u, v) {
             return 0.0;
@@ -1639,10 +1658,12 @@ impl Corner {
             .map(|(w, weight)| {
                 let q = w * w;
                 let arc = w * (2.0 * r - q).max(0.0).sqrt();
-                2.0 * w
-                    * weight
-                    * vertical_density(sigma, v - (r - q))
-                    * pixel_share(sigma, u, arc, r)
+                let d = v - (r - q);
+                let (row, column) = match profile {
+                    Some(profile) => (profile.density(d), profile.share(u, arc, r)),
+                    None => (vertical_density(sigma, d), pixel_share(sigma, u, arc, r)),
+                };
+                2.0 * w * weight * row * column
             })
             .sum()
     }
@@ -1662,11 +1683,14 @@ struct Table {
 
 impl Table {
     /// Whether the table of a corner of radius `r` under `sigma` takes no more than the cache
-    /// holds ([`CACHE_BOUND`]): its places grow with the square of the radius over the blur.
+    /// holds ([`CACHE_BOUND`]) and no more products than it saves ([`TABLE_WORK`]): its places
+    /// grow with the square of the radius over the blur, its products with the cube.
     fn fits(r: f64, sigma: f64) -> bool {
         let reach = 0.5 + REACH * sigma;
         let count = ((r + 2.0 * reach) / (TABLE_STEP * sigma)).ceil() + 1.0;
-        count * count * (size_of::<f64>() as f64) <= CACHE_BOUND as f64
+        let places = count * count;
+        let nodes = f64::from(Corner::node_pieces(r, sigma)) * NODES_PER_PIECE;
+        places * (size_of::<f64>() as f64) <= CACHE_BOUND as f64 && places * nodes <= TABLE_WORK
     }
 
     /// The table of a corner of radius `r` under `sigma`: each node's vertical share once per
@@ -1800,6 +1824,9 @@ fn vertical_density(sigma: f64, d: f64) -> f64 {
     }
     normal_cdf((d + 0.5) / sigma) - normal_cdf((d - 0.5) / sigma)
 }
+
+/// The nodes [`gauss_legendre_nodes`] gives each piece.
+const NODES_PER_PIECE: f64 = 5.0;
 
 /// The nodes and weights of the five-point Gauss–Legendre rule on `n` equal pieces from `a` to
 /// `b`. The rule's closed forms: `±⅓·√(5 ∓ 2√(10/7))` with `(322 ± 13√70) / 900`, and 0 with

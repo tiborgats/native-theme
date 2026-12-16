@@ -493,6 +493,40 @@ fn the_atlas_notes_an_all_gradient_fill_at_its_home() -> Result<(), Box<dyn std:
     Ok(())
 }
 
+/// A field's fades this connector cannot draw are noted at their home: one of a property other
+/// than the line, or whose timing draws no curve; kde-breeze's own, the line's, are not.
+#[test]
+fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Error>> {
+    let noted = |patch: &str, home: &str| -> Result<usize, Box<dyn std::error::Error>> {
+        let atlas = patched_light(Preset::KdeBreeze, patch)?;
+        let at =
+            |note: &&crate::Note| matches!(note, crate::Note::Unmapped { path } if *path == home);
+        Ok(atlas.notes().iter().filter(at).count())
+    };
+    for (widget, home) in [
+        ("input", "input.field(NONE).fades"),
+        ("text_area", "text_area.field(NONE).fades"),
+    ] {
+        assert_eq!(noted("", home)?, 0, "{home}: kde-breeze's own");
+        let of = |property: &str, timing: &str| {
+            format!(
+                "[[widgets.{widget}.rules]]\nstates = []\nfield.fades = [{{ flags = [\"hover\"], \
+                 unless = [], properties = [\"{property}\"], drawn = \"both\", transition = \
+                 {{ duration_ms = 100, delay_ms = 0, timing = {timing} }} }}]\n"
+            )
+        };
+        for (property, timing, count) in [
+            ("stroke", "\"linear\"", 0),
+            ("fill", "\"linear\"", 1),
+            ("stroke", "{ cubic_bezier = [1.5, 0.0, 0.5, 1.0] }", 1),
+        ] {
+            let got = noted(&of(property, timing), home)?;
+            assert_eq!(got, count, "{home}: {property}, {timing}");
+        }
+    }
+    Ok(())
+}
+
 /// `to_theme` builds each scheme from its own theme, which the atlas then holds
 /// (`resolved_for`; `resolved_for` is `None`): the scheme's focus ring is
 /// the one its theme's ring source builds, and its title bar frame fills from
@@ -2636,7 +2670,7 @@ fn two_flag_site<T: PartialEq + std::fmt::Debug>(
     Ok(())
 }
 
-/// The check box's, the mixed box's and the switch's sources keep egui's own treatment of a
+/// The check box's, the mixed box's, the switch's and the radio's sources keep egui's own treatment of a
 /// flag over a value stated for a state with another flag only where the theme states nothing
 /// for the flag by either of the two queries ([`two_flag_site`]).
 #[test]
@@ -2762,7 +2796,133 @@ fn a_rule_for_two_flags_states_the_value_for_the_flag_asked()
         magenta,
         |r| source(r).switch[1].map(crate::convert::to_color32),
     )?;
+    for (i, name, states) in [(0, "hovered", hover_checked), (1, "pressed", press_checked)] {
+        let of = |entries: [Option<crate::convert::Rgba>; 2]| {
+            let [hovered, pressed] = entries;
+            [hovered, pressed].into_iter().nth(i).flatten()
+        };
+        two_flag_site(
+            &mut misses,
+            &format!("radio {name} checked fill"),
+            ("radio", "indicator.fill"),
+            states,
+            [base, value],
+            magenta,
+            |r| {
+                of(source(r)
+                    .radio_checked
+                    .look
+                    .state_fill
+                    .map(|f| f.map(|(c, _)| c)))
+                .map(crate::convert::to_color32)
+            },
+        )?;
+        two_flag_site(
+            &mut misses,
+            &format!("radio {name} checked dot"),
+            ("radio", "dot.fill"),
+            states,
+            [base, value],
+            magenta,
+            |r| {
+                let [_, hovered, pressed] = source(r).radio_checked.mark;
+                of([hovered, pressed]).map(crate::convert::to_color32)
+            },
+        )?;
+    }
+    two_flag_site(
+        &mut misses,
+        "radio disabled checked outline",
+        ("radio", "indicator.stroke"),
+        disabled_checked,
+        [base_line, line],
+        magenta,
+        |r| {
+            source(r)
+                .radio_checked
+                .disabled_border
+                .and_then(|(l, _)| l.color)
+                .map(crate::convert::to_color32)
+        },
+    )?;
+    two_flag_site(
+        &mut misses,
+        "radio disabled checked dot",
+        ("radio", "dot.fill"),
+        disabled_checked,
+        [base, value],
+        magenta,
+        |r| {
+            source(r)
+                .radio_checked
+                .disabled_mark
+                .map(crate::convert::to_color32)
+        },
+    )?;
+    two_flag_site(
+        &mut misses,
+        "radio disabled checked label",
+        ("radio", "label.color"),
+        disabled_checked,
+        [base, value],
+        magenta,
+        |r| {
+            source(r)
+                .radio_checked
+                .disabled_label
+                .map(crate::convert::to_color32)
+        },
+    )?;
     assert!(misses.is_empty(), "{misses:#?}");
+    Ok(())
+}
+
+/// The unchecked radio's cells hold no dot colour, which egui would letter a label with no
+/// colour of its own in: on windows-11, whose rules for `HOVER | CHECKED` and
+/// `PRESSED | CHECKED` state the dot, the checked radio's cell holds those at each state, and the
+/// label's own colour is what its checked cell letters.
+#[test]
+fn an_unchecked_radio_takes_no_dot_colour() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::{Role, RoleVariant};
+    let atlas = patched_light(Preset::Windows11, "")?;
+    let r = Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let styles = atlas.scheme(egui::Theme::Light);
+    let cell = |variant| &styles.cell(Role::Radio, variant).visuals;
+    let (on, off) = (cell(RoleVariant::Selected), cell(RoleVariant::Normal));
+    let base = &styles.cell(Role::Window, RoleVariant::Normal).visuals;
+    for (name, state, on, off, base) in [
+        (
+            "rest",
+            WidgetState::NONE,
+            on.widgets.inactive,
+            off.widgets.inactive,
+            base.widgets.inactive,
+        ),
+        (
+            "hovered",
+            WidgetState::HOVER,
+            on.widgets.hovered,
+            off.widgets.hovered,
+            base.widgets.hovered,
+        ),
+        (
+            "pressed",
+            WidgetState::PRESSED,
+            on.widgets.active,
+            off.widgets.active,
+            base.widgets.active,
+        ),
+    ] {
+        let dot = super::fill_of(&r.radio.dot(state | WidgetState::CHECKED), "radio.dot")?
+            .ok_or("no checked dot")?;
+        assert_eq!(on.fg_stroke.color, dot, "{name}: the checked dot");
+        assert_ne!(base.fg_stroke.color, dot, "{name}: the test proves nothing");
+        assert_eq!(
+            off.fg_stroke.color, base.fg_stroke.color,
+            "{name}: the unchecked radio"
+        );
+    }
+    assert_eq!(on.override_text_color, off.override_text_color, "the label");
     Ok(())
 }
 

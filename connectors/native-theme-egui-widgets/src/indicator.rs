@@ -4,15 +4,12 @@
 //! drawn"; `docs/todo_v0.8.3_correct-values-facts/kde-more.md` K178, K179, K211).
 
 use native_theme_egui::native_theme::{
-    FadeDrawn, FlagFade, IndicatorFill, IndicatorPass, PartStated, PartStyle, ResolvedTheme,
-    Stroke, StrokeAlign, WidgetState,
+    IndicatorFill, IndicatorPass, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeAlign,
+    WidgetState,
 };
 use native_theme_egui::{FlagFades, egui};
 
 use crate::{fade, reads};
-
-/// The states in which an indicator is on.
-const ON: WidgetState = WidgetState::CHECKED.union(WidgetState::INDETERMINATE);
 
 /// What an indicator's widget states beside its part: `checked_fill_alpha`, `hover_line_over`.
 pub(crate) type Stated = (Option<f32>, Option<bool>);
@@ -70,35 +67,10 @@ impl Indicator {
             rest.stated_fades().unwrap_or_default(),
             state,
         );
-        // the check's own progress, kept as a fade's is: on while the indicator is in either
-        // state; the second tells which of the two it left
-        let check = now.transition.map(|transition| {
-            [ON, WidgetState::INDETERMINATE].map(|flags| {
-                let none = PartStated::default();
-                FlagFade::new(flags, WidgetState::NONE, none, FadeDrawn::Both, transition)
-            })
-        });
-        let checks = FlagFades::of(
-            ctx,
-            (id.with("native_theme_check"), None),
-            r,
-            check.as_ref().map_or(&[], |check| check.as_slice()),
-            state,
-        );
-        let mixed = if state.intersects(ON) {
-            state.contains(WidgetState::INDETERMINATE)
-        } else {
-            checks.progress(1).is_some()
-        };
-        let flag = if mixed {
-            WidgetState::INDETERMINATE
-        } else {
-            WidgetState::CHECKED
-        };
-        let check = checks.progress(0);
+        let check = FlagFades::check(ctx, id, r, now.transition, state);
         Self {
-            passes: fades.indicator_passes(check.map(|c| (flag, c)), alpha, over),
-            check,
+            passes: fades.indicator_passes(check, alpha, over),
+            check: check.map(|(_, come)| come),
             under_line: under_line(now),
         }
     }

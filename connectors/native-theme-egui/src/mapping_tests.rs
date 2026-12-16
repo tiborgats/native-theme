@@ -45,8 +45,10 @@ fn a_focus_line_is_on_whole_pixels_and_cut_to_its_widget() {
 
 /// `tested_by` names a clause §13's table defines: a test `T1` to `T18`, T1b, T10's T10b and
 /// T10c, or one of the lettered clauses a test states — T4 (a)–(c), T6 (a)–(e), T8 (a)–(c),
-/// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h); and T6 (f), the
-/// 0.8.3 spec's E2: a text style is drawn in a face of its own (`install_tests.rs`).
+/// T11 (a)–(d), T13 (a)–(d), T14 (a)–(d), T15 (a)–(c) and T18 (a)–(h); T6 (f), the
+/// 0.8.3 spec's E2: a text style is drawn in a face of its own (`install_tests.rs`); and
+/// T18 (i), its E13: the scroll bars as `native_scroll` draws them, and the wheel at a view's
+/// end (`scroll/tests.rs`).
 fn is_clause(s: &str) -> bool {
     const LETTERED: [(&str, &str); 8] = [
         ("T4", "abc"),
@@ -56,7 +58,7 @@ fn is_clause(s: &str) -> bool {
         ("T13", "abcd"),
         ("T14", "abcd"),
         ("T15", "abc"),
-        ("T18", "abcdefgh"),
+        ("T18", "abcdefghi"),
     ];
     let mut clauses: BTreeSet<String> = (1..=18).map(|n| format!("T{n}")).collect();
     clauses.extend(["T1b", "T10b", "T10c"].map(str::to_owned));
@@ -74,7 +76,7 @@ fn is_clause_accepts_only_the_clauses_section_13_defines() {
         assert!(is_clause(s), "{s}");
     }
     for s in [
-        "T3(z)", "T13(q)", "T2(a)", "T19", "T0", "T5b", "T18(i)", "t6(d)", "T6(d) ",
+        "T3(z)", "T13(q)", "T2(a)", "T19", "T0", "T5b", "T18(j)", "t6(d)", "T6(d) ",
     ] {
         assert!(!is_clause(s), "{s}");
     }
@@ -101,8 +103,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 236, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 888, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 269, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 921, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -381,16 +383,16 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 236 rows of [`MODEL_ONLY`] (Foundation 3 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
-/// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 32 SCOPED, 6
-/// DERIVED and 10 UNMAPPABLE, Indicators 3 SCOPED
+/// the 269 rows of [`MODEL_ONLY`] (Foundation 6 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
+/// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 71 SCOPED and 5 UNMAPPABLE, Inputs 32 SCOPED, 6
+/// DERIVED and 10 UNMAPPABLE, Indicators 4 SCOPED, 11 DERIVED
 /// and 21 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
-/// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
+/// UNMAPPABLE (the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (155 widgets-crate, 88 egui-limited, 2 source-void, no source-side gap; the
-/// nineteen widget text families DERIVED since the atlas draws each in a face of its own, E2,
-/// the radio label's widgets-crate and the text area's egui-limited as their sizes are; the
+/// sub-tags (124 widgets-crate, 97 egui-limited, 2 source-void, no source-side gap; the
+/// twenty widget text families DERIVED since the atlas draws each in a face of its own, E2,
+/// the text area's egui-limited as its sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
 /// shadows egui-limited, as egui's widgets cast none; the card's, the three panel parts' and the
 /// menu panel's shadows DERIVED, as the frames and the popup shadow draw a stated drop layer);
@@ -421,11 +423,11 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [19, 3, 46, 18],
+        [19, 3, 49, 18],
         [8, 73, 47, 60],
-        [17, 101, 42, 75],
+        [17, 136, 46, 54],
         [3, 78, 45, 32],
-        [5, 19, 15, 45],
+        [5, 20, 27, 44],
         [0, 84, 38, 15],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -438,8 +440,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(155));
-    assert_eq!(tags.get("egui-limited").copied(), Some(88));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(124));
+    assert_eq!(tags.get("egui-limited").copied(), Some(97));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -593,12 +595,14 @@ pub(crate) fn variant_by_key(key: &str) -> RoleVariant {
 
 /// The cell a role's `variant` cell is built from (§3.4; §13.1, *Inheritance*): `None` for a
 /// `Normal` cell, which is built from the base style; the `Normal` cell for `Selected` and
-/// `Disabled`; for `SelectedDisabled` the checkbox's `Selected` cell, and every other role's
+/// `Disabled`; for `SelectedDisabled` the checkbox's and the radio's `Selected` cell, and every other role's
 /// `Disabled` cell, which it shares.
 pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant> {
     match variant {
         RoleVariant::Selected | RoleVariant::Disabled => Some(RoleVariant::Normal),
-        RoleVariant::SelectedDisabled if role == Role::Checkbox => Some(RoleVariant::Selected),
+        RoleVariant::SelectedDisabled if matches!(role, Role::Checkbox | Role::Radio) => {
+            Some(RoleVariant::Selected)
+        }
         RoleVariant::SelectedDisabled => Some(RoleVariant::Disabled),
         _ => None,
     }
@@ -1431,8 +1435,13 @@ const HOMES: &[&str] = &[
 /// cells, `combo_height`, the grace time): the menu panel's line, colour and width, the list's
 /// fill, line, corners, shadows and padding on each side, the current row's fill, line and
 /// corners hovered and pressed, the rows' padding on each side, the rows the list shows, and
-/// the reshow window; and the seven of a drop-down of colours, its box and its rows, unmappable
-/// widgets-crate, egui having none. Each row has no `leaf` and notes why.
+/// the reshow window; the fifteen of the scroll bars (the 0.8.3 spec's E13): the three
+/// switches of a view's ends and edges, the handle's curve in egui's highlight, and what
+/// `native_scroll` draws, the handle's lines, its fill with the pointer on the bar, its fades
+/// and the line beside the content; the eighteen of the radio button that `Role::Radio`'s
+/// cells read by state (the 0.8.3 spec's E11), as the check box's; and the seven of a drop-down
+/// of colours, its box and its rows, unmappable widgets-crate, egui having none. Each row has no
+/// `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1468,6 +1477,21 @@ const MODEL_ONLY: &[&str] = &[
     "menu.item(HOVER).stroke.width",
     "menu.shortcut(NONE).color",
     "scrollbar.thumb(NONE).corners",
+    "layout.overscroll",
+    "layout.scroll_chaining",
+    "layout.scroll_edge_fade",
+    "scrollbar.idle_line_weight",
+    "scrollbar.thumb(HOVER).stroke.color",
+    "scrollbar.thumb(HOVER_WITHIN).fill",
+    "scrollbar.thumb(NONE).fades",
+    "scrollbar.thumb(NONE).stroke.color",
+    "scrollbar.thumb(NONE).stroke.width",
+    "scrollbar.thumb(NONE).transition",
+    "scrollbar.thumb(UNFOCUSED_VIEW).stroke.color",
+    "scrollbar.track(NONE; orientation=Horizontal).stroke.color",
+    "scrollbar.track(NONE; orientation=Horizontal).stroke.width",
+    "scrollbar.track(NONE; orientation=Vertical).stroke.color",
+    "scrollbar.track(NONE; orientation=Vertical).stroke.width",
     "segmented_control.segment(HOVER).stroke.color",
     "segmented_control.segment(PRESSED).fill",
     "segmented_control.segment(PRESSED).stroke.color",
@@ -1503,6 +1527,24 @@ const MODEL_ONLY: &[&str] = &[
     "checkbox.indicator(HOVER|CHECKED).fill",
     "checkbox.indicator(PRESSED).stroke.width",
     "checkbox.indicator(PRESSED|CHECKED).fill",
+    "radio.dot(DISABLED|CHECKED).fill",
+    "radio.dot(HOVER|CHECKED).fill",
+    "radio.dot(PRESSED|CHECKED).fill",
+    "radio.indicator(CHECKED).stroke.width",
+    "radio.indicator(DISABLED).stroke.color",
+    "radio.indicator(DISABLED).stroke.width",
+    "radio.indicator(DISABLED|CHECKED).stroke.color",
+    "radio.indicator(DISABLED|CHECKED).stroke.width",
+    "radio.indicator(HOVER).stroke.width",
+    "radio.indicator(HOVER|CHECKED).fill",
+    "radio.indicator(HOVER|CHECKED).stroke.width",
+    "radio.indicator(PRESSED).fill",
+    "radio.indicator(PRESSED).stroke.color",
+    "radio.indicator(PRESSED).stroke.width",
+    "radio.indicator(PRESSED|CHECKED).fill",
+    "radio.indicator(PRESSED|CHECKED).stroke.color",
+    "radio.indicator(PRESSED|CHECKED).stroke.width",
+    "radio.label(DISABLED|CHECKED).color",
     "combo_box.field(HOVER).stroke.width",
     "combo_box.field(OPEN).stroke.width",
     "combo_box.field(PRESSED).stroke.width",

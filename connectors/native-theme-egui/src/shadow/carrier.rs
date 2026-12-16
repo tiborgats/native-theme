@@ -429,9 +429,10 @@ pub(super) fn within_sides(
     let [top, right, bottom, left] = insets;
     // in from the rectangle as the tessellator would have rounded it
     frame.round_to_pixels = Some(false);
-    frame.rect = rect;
-    frame.rect.min += egui::vec2(left, top);
-    frame.rect.max -= egui::vec2(right, bottom);
+    frame.rect = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + left, rect.top() + top),
+        egui::pos2(rect.right() - right, rect.bottom() - bottom),
+    );
     let less = |radius: u8, a: f32, b: f32| (f32::from(radius) - a.max(b)).max(0.0).round() as u8;
     let radius = &mut frame.corner_radius;
     radius.nw = less(radius.nw, top, left);

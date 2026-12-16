@@ -167,6 +167,10 @@ pub(crate) struct BaseSource {
     pub disabled_opacity: Read<f32>,
     pub menu_fill: Option<Rgba>,
     pub overlay_scrollbar: bool,
+    /// Whether a view scrolls past the ends of its content and springs back.
+    pub overscroll: Option<bool>,
+    /// Whether the content fades out at the edges it goes on beyond.
+    pub scroll_edge_fade: Option<bool>,
     pub track: Option<Rgba>,
     pub input_fill: Option<Rgba>,
     pub alternate_row: Option<Rgba>,
@@ -435,6 +439,13 @@ pub(crate) fn base_style_from(
         notes,
     );
     sp.scroll.foreground_color = false; // the handle reads `bg_fill` (§5.5)
+    if let Some(overscroll) = src.overscroll {
+        sp.scroll.kinetic.rubber_band = overscroll;
+    }
+    // a theme that fades its edges states no strength: egui's own stays
+    if src.scroll_edge_fade == Some(false) {
+        sp.scroll.fade.strength = 0.0;
+    }
     if no_groove {
         sp.scroll.dormant_background_opacity = 0.0;
         sp.scroll.active_background_opacity = 0.0;

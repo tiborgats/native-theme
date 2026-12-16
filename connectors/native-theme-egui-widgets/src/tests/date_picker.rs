@@ -654,6 +654,40 @@ fn without_an_atlas_the_calendar_still_works() -> TestResult {
     Ok(())
 }
 
+/// The focus the keys gave the days: no ring on KDE, whose `KDateTable` draws none; elsewhere the
+/// theme's, round the chosen day and not the month.
+#[test]
+fn the_focus_ring_goes_round_the_chosen_day() -> TestResult {
+    use native_theme_egui::native_theme::Stroke;
+    for (preset, ringed) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
+        let theme = NtTheme::preset(preset);
+        let r = light(&theme);
+        let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
+            return Err(format!("{preset:?}: the ring is one line").into());
+        };
+        let line = egui::Stroke::new(width, native_theme_egui::focus_ring_color(&r));
+        let mut picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        picker.press(egui::Key::ArrowRight);
+        assert_eq!(picker.chosen(), Some("2026-12-16".to_owned()), "{preset:?}");
+        let (day, _) = picker.day(date(2026, 12, 16))?;
+        let rings: Vec<_> = rects(&picker.out)
+            .into_iter()
+            .filter(|s| {
+                s.stroke == line
+                    && s.stroke_kind == egui::StrokeKind::Outside
+                    && s.rect.center().y > picker.opener.bottom()
+            })
+            .map(|s| s.rect)
+            .collect();
+        if ringed {
+            assert_eq!(rings, [day.expand(r.focus_ring.offset)], "{preset:?}");
+        } else {
+            assert_eq!(rings, [], "{preset:?}");
+        }
+    }
+    Ok(())
+}
+
 /// The navigation's icons by name; a set without them leaves the arrows of the month's buttons
 /// and no year's. The icon themes are fixtures in a child process.
 #[cfg(all(target_os = "linux", feature = "system-icons"))]

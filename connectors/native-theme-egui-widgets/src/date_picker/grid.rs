@@ -8,7 +8,7 @@ use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
-use native_theme_egui::{Note, ThemeAtlas, padding_of, to_color32};
+use native_theme_egui::{Note, ThemeAtlas, padding_of, register_focus_shape, to_color32};
 
 use crate::highlight::Highlight;
 use crate::{reads, scope, text};
@@ -458,6 +458,10 @@ pub(super) fn show(
             });
             if response.clicked() {
                 act = Some(Act::Accept(date));
+            }
+            if chosen {
+                // a focus ring goes round the day the keys move, not round the whole month
+                register_focus_shape(ui.ctx(), id, look.inside(cell), look.chosen.corners);
             }
             let hovered = known && response.hovered();
             let lit = match (chosen, hovered) {

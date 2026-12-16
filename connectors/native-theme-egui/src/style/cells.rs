@@ -107,10 +107,12 @@ pub(crate) struct InputCell {
     pub disabled_opacity: Read<f32>,
 }
 
+/// The check box's reads, and the radio button's, its circle the box and its dot the mark.
 pub(crate) struct CheckboxCell {
     /// The unchecked box at rest, hovered and pressed.
     pub fill: [Read<Rgba>; 3],
-    /// The check mark at rest, hovered and pressed.
+    /// The check mark at rest, hovered and pressed; the radio's dot is in its checked cells
+    /// alone ([`CheckedBox::mark`](super::variants::CheckedBox::mark)).
     pub mark: [Option<Rgba>; 3],
     pub outline: Outline,
     /// The hovered and the pressed box's outline.
@@ -121,8 +123,16 @@ pub(crate) struct CheckboxCell {
     pub indicator: Read<f32>,
     pub label_gap: Read<f32>,
     pub disabled_opacity: Read<f32>,
-    /// The box's padding, the mark's inset.
-    pub padding: Sides,
+    /// The room between the mark and the box.
+    pub mark_room: MarkRoom,
+}
+
+/// What a box's mark is sized by.
+pub(crate) enum MarkRoom {
+    /// The check box's padding, the mark's inset.
+    Padding(Sides),
+    /// The radio's dot, across.
+    Dot(Read<f32>),
 }
 
 pub(crate) struct DialogCell {
@@ -138,6 +148,16 @@ pub(crate) struct ScrollbarCell {
     pub min_thumb: Read<f32>,
     /// The handle's and the trough's radius (§6.8).
     pub radius: Read<f32>,
+    pub transition: Option<HoverFade>,
+}
+
+/// How egui fades a hovered highlight in, in its seconds.
+#[derive(Clone, Copy)]
+pub(crate) struct HoverFade {
+    pub duration: f32,
+    pub delay: f32,
+    /// `None` for a curve egui's enum lacks.
+    pub easing: Option<egui::emath::easing::Easing>,
 }
 
 pub(crate) struct SliderCell {
@@ -338,6 +358,7 @@ pub(crate) struct CellSource {
     pub menu: MenuCell,
     pub input: InputCell,
     pub checkbox: CheckboxCell,
+    pub radio: CheckboxCell,
     pub tooltip: Text,
     pub popover: Text,
     pub dialog: DialogCell,

@@ -273,7 +273,7 @@ impl Styled {
 }
 
 /// The properties of `PartStyle` a home reads.
-const PART_PROPERTIES: [&str; 23] = [
+const PART_PROPERTIES: [&str; 24] = [
     "fill",
     "stroke.color",
     "stroke.width",
@@ -295,6 +295,7 @@ const PART_PROPERTIES: [&str; 23] = [
     "focus",
     "ripple",
     "transition",
+    "fades",
     "cursor",
     "transform",
 ];
@@ -859,11 +860,12 @@ const LENGTHS: [&str; 55] = [
 
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
-/// (`combo_box.max_rows`) or of characters
-/// (`timings.tooltip_hide_per_char.after_chars`), a timing curve's control
-/// points (`Timing::CubicBezier`, in its square of one by one), a colour
-/// channel's level (`combo_box.swatch.dark_text_above`, in `0.0..=1.0`).
-const UNITLESS: [&str; 12] = [
+/// (`combo_box.max_rows`), of characters
+/// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
+/// (`Timing::Steps`), a timing curve's control points
+/// (`Timing::CubicBezier`, in its square of one by one), a share of a
+/// colour's alpha or of its brightest channel.
+const UNITLESS: [&str; 15] = [
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -875,6 +877,9 @@ const UNITLESS: [&str; 12] = [
     "font_dpi",
     "max_rows",
     "after_chars",
+    "idle_line_weight",
+    "steps",
+    "checked_fill_alpha",
     "dark_text_above",
 ];
 

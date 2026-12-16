@@ -236,6 +236,7 @@ fn a_check_box_toggles_on_spaces_release_and_held_has_no_hover_line() -> TestRes
         Some(line),
         "the box's edge, held by Space alone"
     );
+    assert_eq!(drawn.line, at_rest.line, "the edge it has at rest");
     assert_eq!(
         drawn.fill,
         reads::fill_of(&part, "checkbox.indicator(PRESSED).fill")?,
@@ -296,6 +297,7 @@ fn a_held_radio_button_has_no_hover_line() -> TestResult {
     let line = drawn.line.ok_or("the line")?;
     let part = r.radio.indicator(S::PRESSED);
     assert_eq!(Some(line.color), reads::stroke_color_of(&part), "the line");
+    assert_eq!(drawn.line, at_rest.line, "the line it has at rest");
     assert_ne!(
         reads::stroke_color_of(&part),
         reads::stroke_color_of(&r.radio.indicator(S::HOVER | S::PRESSED)),
@@ -470,6 +472,41 @@ fn a_drop_down_opens_on_space_alt_down_and_f4_not_on_enter() -> TestResult {
         let _ = run(&ctx, chord(opener, modifiers), &mut add)?;
         let _ = run(&ctx, idle(), &mut add)?;
         assert!(open(&ctx, id), "{opener:?} with {modifiers:?} opens it");
+    }
+    Ok(())
+}
+
+/// The expander's header is a Tab stop, and Space and Enter (Return too, one key to egui) open
+/// and close it, as KCollapsibleGroupBox's does (kwidgetsaddons v6.31.0).
+#[test]
+fn the_expander_takes_tab_and_toggles_on_space_and_enter() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let mut add = |ui: &mut egui::Ui| {
+        Expander::new("Details")
+            .show(ui, |ui| ui.label("Body"))
+            .header_response
+    };
+    let laid = run(&ctx, idle(), &mut add)?;
+    let tab = run(&ctx, key(egui::Key::Tab, true), &mut add)?;
+    let _ = run(&ctx, idle(), &mut add)?;
+    let held = ctx.memory(egui::Memory::focused);
+    assert_eq!(held, Some(tab.response.id), "Tab reaches the header");
+    let open = |ctx: &egui::Context| {
+        egui::collapsing_header::CollapsingState::load(ctx, laid.response.id)
+            .is_some_and(|state| state.is_open())
+    };
+    let mut want = false;
+    assert_eq!(open(&ctx), want);
+    for toggler in [
+        egui::Key::Space,
+        egui::Key::Enter,
+        egui::Key::Enter,
+        egui::Key::Space,
+    ] {
+        let _ = run(&ctx, key(toggler, true), &mut add)?;
+        let _ = run(&ctx, key(toggler, false), &mut add)?;
+        want = !want;
+        assert_eq!(open(&ctx), want, "{toggler:?}");
     }
     Ok(())
 }

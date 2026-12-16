@@ -148,6 +148,7 @@ enum Val {
     Shadow(Shadow),
     Offset([i8; 2]),
     Handle(egui::style::HandleShape),
+    Easing(egui::emath::easing::Easing),
 }
 
 fn widget_entry<'a>(
@@ -311,7 +312,11 @@ fn read_style(style: &Style, path: &str) -> Option<Val> {
         ["override_font_id", "size"] => {
             Val::OptF32(style.override_font_id.as_ref().map(|f| f.size))
         }
+        ["spacing", "scroll", "fade", "strength"] => Val::F32(sp.scroll.fade.strength),
+        ["spacing", "scroll", "kinetic", "rubber_band"] => Val::Bool(sp.scroll.kinetic.rubber_band),
         ["animation_time"] => Val::F32(style.animation_time),
+        ["hover_highlight", "delay"] => Val::F32(style.hover_highlight.delay),
+        ["hover_highlight", "easing"] => Val::Easing(style.hover_highlight.easing),
         ["interaction", "tooltip_delay"] => Val::F32(style.interaction.tooltip_delay),
         ["interaction", "tooltip_grace_time"] => Val::F32(style.interaction.tooltip_grace_time),
         _ => return None,
@@ -608,8 +613,8 @@ fn state_outline(
 /// The homes under a query with a state that the 0.8.0 build reads whole, with what the query's
 /// style states at rest: a part the widget draws in that state alone (`mapping::build`), so its
 /// look at rest is its look there — the selected tab's outline (`cell_source`, the table of
-/// homes' `tab.border` rows), the check mark of a checked box, the outline of the checked box
-/// (`marked_box`, `line_of`), and the scroll bar thumb of a view without the focus, where a theme
+/// homes' `tab.border` rows), the check mark of a checked box and the dot of a checked radio, the
+/// outline of either (`marked_box`, `line_of`), and the scroll bar thumb of a view without the focus, where a theme
 /// with no rule for that state draws its plain thumb (`base_source`).
 const READ_WHOLE: &[&str] = &[
     "tab.tab(SELECTED).corners",
@@ -617,6 +622,8 @@ const READ_WHOLE: &[&str] = &[
     "tab.tab(SELECTED).stroke.width",
     "checkbox.checkmark(CHECKED).color",
     "checkbox.indicator(CHECKED).stroke.color",
+    "radio.dot(CHECKED).fill",
+    "radio.indicator(CHECKED).stroke.color",
     "scrollbar.thumb(UNFOCUSED_VIEW).fill",
 ];
 
@@ -656,6 +663,14 @@ fn part_value(p: &native_theme::PartStyle, property: &str) -> Option<Native> {
         "opacity" => number_or_null(stated(PartStated::OPACITY).then_some(p.opacity)),
         "shadows" if stated(PartStated::SHADOWS) => Native::Other("shadows".to_owned()),
         "shadows" => Native::Null,
+        "transition" => match p.transition.filter(|_| stated(PartStated::TRANSITION)) {
+            Some(transition) => Native::Other(format!("{transition:?}")),
+            None => Native::Null,
+        },
+        "fades" => match p.fades.as_ref().filter(|_| stated(PartStated::FADES)) {
+            Some(fades) => Native::Other(format!("{fades:?}")),
+            None => Native::Null,
+        },
         _ => return None,
     })
 }
@@ -807,7 +822,7 @@ fn entry_fill(style: &Style, state: &str, scope: Option<&str>) -> Option<Color32
     match scope {
         Some("input") => None,
         Some("toolbar" | "status_bar" | "sidebar") if state == "noninteractive" => None,
-        Some("checkbox" | "slider" | "scrollbar") => Some(e.bg_fill),
+        Some("checkbox" | "radio" | "slider" | "scrollbar") => Some(e.bg_fill),
         _ => Some(e.weak_bg_fill),
     }
 }
@@ -957,6 +972,7 @@ fn state_part(scope: Option<&str>, field: &str) -> Option<&'static str> {
         (Some("combo_box"), "weak_bg_fill" | "bg_stroke") => "combo_box.field",
         (Some("input"), "bg_stroke") => "input.field",
         (Some("checkbox"), "bg_fill" | "bg_stroke") => "checkbox.indicator",
+        (Some("radio"), "bg_fill" | "bg_stroke") => "radio.indicator",
         (Some("tab"), "weak_bg_fill" | "bg_stroke") => "tab.tab",
         (Some("segmented_control"), "weak_bg_fill" | "bg_stroke") => "segmented_control.segment",
         (Some("switch"), "weak_bg_fill") => "switch.track",
@@ -977,6 +993,7 @@ fn rest_outline(scope: Option<&str>) -> Option<&'static str> {
         Some("combo_box") => "combo_box.field(NONE)",
         Some("input") => "input.field(NONE)",
         Some("checkbox") => "checkbox.indicator(NONE)",
+        Some("radio") => "radio.indicator(NONE)",
         Some("tab") => "tab.tab(SELECTED)",
         Some("segmented_control") => "segmented_control.track(NONE)",
         _ => return None,
@@ -1175,10 +1192,12 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     let stated_for = |alone: &PartStyle, own: &PartStyle, bit: PartStated| {
         alone.from_state.contains(bit) || own.from_state.contains(bit)
     };
-    let box_at = |flag: S, with: S| {
-        r.checkbox
-            .indicator(StyleQuery::new(flag | with).asking(flag))
+    // the check box's box or the radio's circle, which egui draws from the same fields
+    let indicator = |query: StyleQuery| match scope {
+        Some("radio") => r.radio.indicator(query),
+        _ => r.checkbox.indicator(query),
     };
+    let box_at = |flag: S, with: S| indicator(StyleQuery::new(flag | with).asking(flag));
     Ok(Some(match (scope, variant, surface, p) {
         // ---- E1 on the 0.8.0 model (`style::roles::menu`): the hovered item's fill and text,
         // which `active` copies (S6) and `open` takes (S4); its outline the one a rule states
@@ -1231,20 +1250,20 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // `CHECKED` query's, drawn over each entry's fill; under the pointer and pressed the
         // combined state's where a rule states it for `HOVER` or `PRESSED` (the two queries),
         // else egui's own (rule 0) ----
-        (Some("checkbox"), "selected", None, _)
+        (Some(w @ ("checkbox" | "radio")), "selected", None, _)
             if matches!(field, "bg_fill" | "bg_stroke.color" | "bg_stroke.width") =>
         {
-            let checked = r.checkbox.indicator(S::CHECKED);
+            let checked = indicator(S::CHECKED.into());
             let at = if state == "hovered" {
                 S::HOVER
             } else {
                 S::PRESSED
             };
-            let (alone, own) = (r.checkbox.indicator(at), box_at(at, S::CHECKED));
+            let (alone, own) = (indicator(at.into()), box_at(at, S::CHECKED));
             let fill = entry_fill(loc, state, scope);
             match field {
                 "bg_fill" => {
-                    let Some(rest) = colour_at(c, "checkbox.indicator(CHECKED).fill")? else {
+                    let Some(rest) = colour_at(c, &format!("{w}.indicator(CHECKED).fill"))? else {
                         return Ok(Some(None));
                     };
                     if hover_or_press {
@@ -1279,12 +1298,72 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     let stated = (hover_or_press && stated_for(&alone, &own, PartStated::STROKE))
                         .then(|| crate::stroke_width_of(&own))
                         .flatten();
-                    match (hover_or_press, stated.or(rest)) {
+                    match (hover_or_press, stated) {
                         (true, None) => Some(rule_0(c, sink, p)?),
-                        (_, w) => w.map(|w| Val::F32(convert::clamp_length(w))),
+                        (_, w) => w.or(rest).map(|w| Val::F32(convert::clamp_length(w))),
                     }
                 }
             }
+        }
+        // ---- the radio's dot, which egui draws in the checked cells' `fg_stroke`: the colour
+        // `radio.dot` states, hovered, pressed and disabled the one a rule states for the state
+        // (the two queries), else egui's own under the pointer and pressed (rule 0); disabled,
+        // the disabled label's with a stated disabled circle, else the checked dot's. The label
+        // is held to its colour at rest where a dot is stated (`style::variants::mark_colours`)
+        (Some("radio"), "selected", None, _) if field == "fg_stroke.color" => {
+            let dot = |query: StyleQuery| crate::fill_color(&r.radio.dot(query));
+            let Some(rest) = dot(S::CHECKED.into()) else {
+                return Ok(Some(None));
+            };
+            if hover_or_press {
+                let at = if state == "hovered" {
+                    S::HOVER
+                } else {
+                    S::PRESSED
+                };
+                let own = StyleQuery::new(at | S::CHECKED).asking(at);
+                let stated = stated_for(&r.radio.dot(at), &r.radio.dot(own), PartStated::FILL)
+                    .then(|| dot(own))
+                    .flatten();
+                Some(or_rule_0(stated.map(c32), p)?)
+            } else {
+                Some(c32(rest))
+            }
+        }
+        (Some("radio"), "selected_disabled", None, "visuals.widgets.inactive.fg_stroke.color") => {
+            let off_on = StyleQuery::new(S::DISABLED | S::CHECKED).asking(S::DISABLED);
+            let own = r.radio.dot(off_on);
+            let dot = stated_for(&r.radio.dot(S::DISABLED), &own, PartStated::FILL)
+                .then(|| crate::fill_color(&own))
+                .flatten();
+            let fill = stated_for(
+                &indicator(S::DISABLED.into()),
+                &indicator(off_on),
+                PartStated::FILL,
+            );
+            let (label_off, label) = (r.radio.label(S::DISABLED), r.radio.label(off_on));
+            let label = if label_off
+                .from_state
+                .contains(native_theme::TextStated::COLOR)
+                || label.from_state.contains(native_theme::TextStated::COLOR)
+            {
+                crate::text_color_of(&label)
+            } else {
+                crate::state_text_color_of(&label_off)
+            };
+            dot.or(label.filter(|_| fill)).map(c32)
+        }
+        // the radio's dot's size, and its circle's outer edge held by each entry's expansion
+        // (`style::derived::mark_size`, `hold_circle`)
+        (Some("radio"), "normal", None, "spacing.icon_width_inner") => {
+            number_at(c, "radio.dot(NONE).min_size[0]")?
+                .filter(|d| d.is_finite())
+                .map(|d| Val::F32(convert::clamp_length(1.5 * d)))
+        }
+        (Some("radio"), _, None, p) if p.ends_with(".expansion") => {
+            let cell = cell().ok_or("a scoped sink")?;
+            let w = widget_entry(&cell.visuals.widgets, state).ok_or("a widget entry")?;
+            Some(Val::F32(-w.bg_stroke.width))
         }
         // ---- D7: a tool button's hovered and pressed fill, the one a rule states for the state,
         // else the cell's own; its outline, each of colour and width the one
@@ -1465,18 +1544,18 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         }
         // The unchecked box at rest, and `open`, which copies it (§6.1): its fill, and its outline
         // drawn over its entry's fill, each where stated.
-        (Some("checkbox"), "normal", None, _)
+        (Some(w @ ("checkbox" | "radio")), "normal", None, _)
             if matches!(state, "inactive" | "open") && field == "bg_fill" =>
         {
-            colour_at(c, "checkbox.indicator(NONE).fill")?.map(c32)
+            colour_at(c, &format!("{w}.indicator(NONE).fill"))?.map(c32)
         }
-        (Some("checkbox"), "normal", None, _)
+        (Some(w @ ("checkbox" | "radio")), "normal", None, _)
             if matches!(state, "noninteractive" | "inactive" | "open")
                 && field == "bg_stroke.color" =>
         {
             outline_at(
                 c,
-                "checkbox.indicator(NONE).stroke.color",
+                &format!("{w}.indicator(NONE).stroke.color"),
                 entry_fill(loc, state, scope),
             )?
             .map(c32)
@@ -1585,12 +1664,12 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // over a stated disabled fill (`outline_over`), then the one a rule states for
         // `DISABLED`, colour and width, drawn where it lies (`stated_outline`; the combo box
         // takes none); with neither, the cell it is built from stands ----
-        (Some(w @ ("button" | "checkbox" | "combo_box")), "disabled", None, _)
+        (Some(w @ ("button" | "checkbox" | "radio" | "combo_box")), "disabled", None, _)
             if state == "inactive" && kind == "bg_stroke" =>
         {
             let name = match w {
                 "button" => "body",
-                "checkbox" => "indicator",
+                "checkbox" | "radio" => "indicator",
                 _ => "field",
             };
             let part = format!("{w}.{name}");
@@ -1619,14 +1698,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 .map(|x| crate::stroke_color_over(&off, x, fill));
             own.or(over_fill).map(c32)
         }
-        (Some("checkbox"), "selected_disabled", None, _)
+        (Some("checkbox" | "radio"), "selected_disabled", None, _)
             if state == "inactive" && kind == "bg_stroke" =>
         {
             let (alone, own) = (
-                r.checkbox.indicator(S::DISABLED),
+                indicator(S::DISABLED.into()),
                 box_at(S::DISABLED, S::CHECKED),
             );
-            let checked = r.checkbox.indicator(S::CHECKED);
+            let checked = indicator(S::CHECKED.into());
             let stated = stated_for(&alone, &own, PartStated::STROKE);
             let fill = entry_fill(loc, state, scope);
             if field == "bg_stroke.width" {
@@ -1660,7 +1739,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // ---- §6.3 on the 0.8.0 model (`mapping::build::variant_source`): a disabled cell's fill is
         // the one a rule states for `DISABLED`, else the cell it is built from stands ----
         (
-            Some(w @ ("button" | "combo_box" | "checkbox" | "slider" | "switch")),
+            Some(w @ ("button" | "combo_box" | "checkbox" | "radio" | "slider" | "switch")),
             "disabled",
             None,
             "visuals.widgets.inactive.weak_bg_fill" | "visuals.widgets.inactive.bg_fill",
@@ -1669,6 +1748,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 "button" => "button.body",
                 "combo_box" => "combo_box.field",
                 "checkbox" => "checkbox.indicator",
+                "radio" => "radio.indicator",
                 "slider" => "slider.track",
                 _ => "switch.track",
             };
@@ -1704,9 +1784,14 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         // The disabled checked box (`style::variants::selected_disabled_cell`): the fill stated
         // for `DISABLED` of the checked box (the two queries), else its checked self; its mark
         // the disabled mark where stated, else the disabled label with that fill.
-        (Some("checkbox"), "selected_disabled", None, "visuals.widgets.inactive.bg_fill") => {
+        (
+            Some("checkbox" | "radio"),
+            "selected_disabled",
+            None,
+            "visuals.widgets.inactive.bg_fill",
+        ) => {
             let own = box_at(S::DISABLED, S::CHECKED);
-            stated_for(&r.checkbox.indicator(S::DISABLED), &own, PartStated::FILL)
+            stated_for(&indicator(S::DISABLED.into()), &own, PartStated::FILL)
                 .then(|| crate::fill_color(&own))
                 .flatten()
                 .map(c32)
@@ -2215,6 +2300,31 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             .motion_tokens
             .fast
             .map(|fast| Val::F32((f64::from(fast.duration_ms) / 1000.0) as f32)),
+        // E13: the views' ends and edges, and how egui fades a scroll bar's hovered handle in
+        (None, _, None, "spacing.scroll.kinetic.rubber_band") => r.layout.overscroll.map(Val::Bool),
+        (None, _, None, "spacing.scroll.fade.strength") => r
+            .layout
+            .scroll_edge_fade
+            .filter(|fades| !fades)
+            .map(|_| Val::F32(0.0)),
+        (
+            Some("scrollbar"),
+            _,
+            None,
+            "animation_time" | "hover_highlight.delay" | "hover_highlight.easing",
+        ) => {
+            use egui::emath::easing::Easing;
+            use native_theme::Timing;
+            let thumb = r.scrollbar.thumb(StyleQuery::new(S::NONE));
+            let seconds = |ms: u32| Some(Val::F32((f64::from(ms) / 1000.0) as f32));
+            thumb.transition.and_then(|t| match (p, t.timing) {
+                ("animation_time", _) => seconds(t.duration_ms),
+                ("hover_highlight.delay", _) => seconds(t.delay_ms),
+                (_, Timing::Linear) => Some(Val::Easing(Easing::Linear)),
+                (_, Timing::QuadInOut) => Some(Val::Easing(Easing::QuadraticInOut)),
+                _ => None,
+            })
+        }
         // ---- the caret's blink: the theme's milliseconds as egui's seconds, written only where
         // the theme states a hidden duration ----
         (None, _, None, "visuals.text_cursor.blink") => {
@@ -2924,6 +3034,25 @@ const PAIRS: &[Pair] = &[
         native: [
             "checkbox.checkmark(CHECKED).color",
             "checkbox.indicator(CHECKED).fill",
+            "colors.window.background",
+        ],
+        asserted: true,
+        exceptions: &[],
+    },
+    Pair {
+        what: "The radio's dot on the checked circle",
+        site: "egui 0.38.0 src/widgets/radio_button.rs",
+        emitted: |c| {
+            let s = c.cell(Role::Radio, RoleVariant::Selected);
+            (
+                s.visuals.widgets.inactive.fg_stroke.color,
+                s.visuals.widgets.inactive.bg_fill,
+                s.visuals.panel_fill,
+            )
+        },
+        native: [
+            "radio.dot(CHECKED).fill",
+            "radio.indicator(CHECKED).fill",
             "colors.window.background",
         ],
         asserted: true,

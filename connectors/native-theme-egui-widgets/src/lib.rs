@@ -31,8 +31,8 @@
 //! * [`dialog::Dialog`] and [`dialog::buttons`]: a dialog with a title, a close button, a body
 //!   that scrolls and a button row, which comes in and leaves as the theme says; egui's `Modal`
 //!   is one area that fades in and is gone at once.
-//! * [`radio_button::RadioButton`]: egui's radio button with the dot the theme
-//!   states; egui sizes it from the check mark's box.
+//! * [`radio_button::RadioButton`]: egui's radio button whose dot grows and
+//!   fades in as the theme states; egui's changes at once.
 //! * [`check_box::CheckBox`]: egui's check box with the theme's check and
 //!   half-checked marks; egui draws its own from fixed points.
 //! * [`marks::shape`]: the theme's marks and arrows as egui shapes, which the
@@ -150,8 +150,8 @@
 //! but by its own `segmented_control.disabled_opacity`, the `Ui`'s fade taken
 //! back. A disabled checked radio button opens the connector's
 //! `SelectedDisabled` scope: where the theme states no disabled fill for the
-//! checked circle (`checkbox.indicator`, or `radio.indicator` laid over it), it
-//! is its checked self, the checked fill and its dot, faded.
+//! checked circle (`radio.indicator`), it is its checked self, the checked fill
+//! and its dot, faded.
 
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
@@ -206,8 +206,8 @@ pub use native_theme_egui as connector;
 /// [`Note::Unmapped`](connector::Note::Unmapped) at its home, the channel the atlas reports its
 /// own on ([`ThemeAtlas::notes`](connector::ThemeAtlas::notes)): a fill the theme states as
 /// layers that are all gradients, which have no single colour for egui to paint
-/// (docs/archive/v0.8.0-spec.md §10, rule 4). The [`switch::Switch`], [`radio_button::RadioButton`],
-/// [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
+/// (docs/archive/v0.8.0-spec.md §10, rule 4). A [`radio_button::RadioButton`]'s are the atlas's,
+/// its scope's cell holding them. The [`switch::Switch`], [`slider::Slider`], [`segmented_control::SegmentedControl`], the [`expander::Expander`]'s
 /// frame, the links ([`links::link`], [`links::hyperlink`]) and the drop-down's rows
 /// ([`combo_box::row`]) draw egui's own there, as where
 /// the theme states no fill (rule 0); a
@@ -245,9 +245,6 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     spin_box::noted(r, &mut unmapped);
     #[cfg(feature = "datepicker")]
     date_picker::noted(r, &mut unmapped);
-    for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
-        radio_button::Over::noted(r, checked, disabled, &mut unmapped);
-    }
     unmapped
 }
 

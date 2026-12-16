@@ -9,7 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
-use crate::{keys, layers, look, motion, reads, scope};
+use crate::{dialog, keys, layers, look, motion, reads, scope};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -18,7 +18,8 @@ pub enum ButtonKind {
     /// A push button: `button.body`, `.label` and `.icon`.
     #[default]
     Push,
-    /// The default button of a dialog: the push button's parts asked with `DEFAULT`.
+    /// The default button of a dialog: the push button's parts asked with `DEFAULT`. In a
+    /// [`dialog::Dialog`] Enter presses it where no widget takes the key.
     Default,
     /// A primary button: the push button's parts in the `Primary` variant.
     Primary,
@@ -74,6 +75,7 @@ pub struct Button<'a> {
     small: bool,
     min_size: egui::Vec2,
     image_tint_follows_icon_color: bool,
+    tab_stop: bool,
 }
 
 impl<'a> Button<'a> {
@@ -88,7 +90,15 @@ impl<'a> Button<'a> {
             small: false,
             min_size: egui::Vec2::ZERO,
             image_tint_follows_icon_color: false,
+            tab_stop: false,
         }
+    }
+
+    /// Keeps a tool button in the Tab order whatever `toolbar.button_takes_focus` says, for one
+    /// that stands in no tool bar.
+    pub(crate) fn tab_stop(mut self) -> Self {
+        self.tab_stop = true;
+        self
     }
 
     /// Which button it is; [`ButtonKind::Push`] unless set.
@@ -171,19 +181,29 @@ impl egui::Widget for Button<'_> {
             small,
             min_size,
             image_tint_follows_icon_color,
+            tab_stop,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
             let button = egui_button(atoms, kind, selected, false, (small, min_size))
                 .image_tint_follows_text_color(image_tint_follows_icon_color);
-            return ui.add_enabled(enabled, button);
+            let response = ui.add_enabled(enabled, button);
+            dialog::keep_button(ui, kind, &response);
+            return response;
+        };
+        // a push button in a dialog clicks on Enter (K177), a tool button never
+        let enter = if kind != ButtonKind::Tool && dialog::takes_enter(ui) {
+            keys::Enter::Clicks
+        } else {
+            keys::Enter::Passes
         };
         let on = selected == Some(true);
         let role = match kind {
             ButtonKind::Tool => Role::Toolbar,
             _ => Role::Button,
         };
-        let skips_tab = kind == ButtonKind::Tool && r.toolbar.button_takes_focus == Some(false);
+        let skips_tab =
+            kind == ButtonKind::Tool && !tab_stop && r.toolbar.button_takes_focus == Some(false);
         let filled_at_rest = kind == ButtonKind::Tool
             && reads::fill_of(
                 &r.toolbar.button(WidgetState::NONE),
@@ -193,7 +213,7 @@ impl egui::Widget for Button<'_> {
             .flatten()
             .is_some();
         let row = ui.spacing().interact_size.y;
-        scope::open_selected(ui, role, on, enabled, |ui| {
+        let response = scope::open_selected(ui, role, on, enabled, |ui| {
             if kind == ButtonKind::Tool {
                 // The toolbar cell's `interact_size.y` is the bar's height
                 // (`toolbar.bar(NONE).min_size[1]`), not its buttons': a tool button is as tall
@@ -202,7 +222,7 @@ impl egui::Widget for Button<'_> {
             }
             // The id egui's `Button::atom_ui` styles the button by: the scope's next.
             let id = ui.next_auto_id();
-            keys::add(ui, id, |ui, press| {
+            keys::add(ui, id, enter, |ui, press| {
                 let mut state = look::pass_state(ui, id);
                 if press.held {
                     state |= WidgetState::PRESSED;
@@ -270,7 +290,9 @@ impl egui::Widget for Button<'_> {
                 slot.fill(ui, &look.body, layers::Drawn::boxed(rect, &visuals));
                 response
             })
-        })
+        });
+        dialog::keep_button(ui, kind, &response);
+        response
     }
 }
 

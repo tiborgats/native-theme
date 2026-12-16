@@ -3,11 +3,12 @@
 use egui::IntoAtoms as _;
 use native_theme::icons::IconSet;
 use native_theme::icons::{IconRole, IconSetChoice};
-use native_theme::{DialogButtonOrder, IconStated, PartStated, StatusKind, WidgetState};
+use native_theme::{IconStated, PartStated, StatusKind, WidgetState};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
-use native_theme_egui::{PanelSide, Role, RoleVariant, Surface};
+use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind};
 use native_theme_egui_widgets::combo_box::ComboBox;
+use native_theme_egui_widgets::dialog::Dialog;
 use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
 use native_theme_showcase_support::{cli, rows, status};
@@ -17,7 +18,6 @@ use crate::{
     app::{App, ModeChoice, Page, ThemeChoice},
     demo::{self, PanelSeams, Registry},
     pages::basic::{ToggleOn, toggle_on_at},
-    pages::inner_extent,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1219,11 +1219,11 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             let room = ui.available_rect_before_wrap();
             let mut inspector =
                 ui.new_child(egui::UiBuilder::new().id_salt("inspector").max_rect(room));
-            let area = egui::ScrollArea::vertical()
-                .auto_shrink([false, false])
-                .show(&mut inspector, |ui| {
-                    padded(ui, margin, |ui| inspector_content(app, ui))
-                });
+            let area = inspector.native_scroll(
+                egui::ScrollArea::vertical().auto_shrink([false, false]),
+                false,
+                |ui| padded(ui, margin, |ui| inspector_content(app, ui)),
+            );
             ui.advance_cursor_after_rect(room);
             // The inspector is the room below the tabs, its scroll bar's included.
             app.registry.place(ui, "chrome.side_panel.inspector", room);
@@ -1964,53 +1964,6 @@ fn watcher_note_banner(app: &mut App, ui: &mut egui::Ui, note: String) {
     );
 }
 
-/// A dialog's title row, as gpui-component's `Dialog` draws one (gpui-component 0.9.1
-/// `src/dialog/dialog.rs:806-813`, the `DialogTitle`, and `:846-862`, the Ghost close button) and
-/// the gpui showcase titles its palette and About (`showcase-gpui/demo.rs:2758`, `:2800`): the
-/// title in `dialog.title` of the installed 0.8.0 theme — its size is the dialog role's
-/// `Heading` slot (§5), its colour read from the theme, egui's own heading's where it states
-/// none — and flush right a Ghost close button, the chosen icon theme's `WindowClose` at
-/// `icons.sizes.small`, or "Close" where the icon theme has none or the theme states no such
-/// size (§10.4's icon rule). Added through the dialog body's seam; returns whether the button
-/// was clicked.
-fn dialog_title(
-    reg: &mut Registry,
-    ui: &mut egui::Ui,
-    body: demo::Applied,
-    (set, icon_theme): &(IconSet, Option<String>),
-    title: &'static str,
-) -> bool {
-    let colour = demo::value(ui, |r| native_theme_egui::text_color_of(&r.dialog.title)).flatten();
-    let image = demo::small_icon_size(ui).and_then(|size| {
-        demo::role_image(ui, IconRole::WindowClose, *set, icon_theme.as_deref(), size)
-    });
-    let mut clicked = false;
-    ui.horizontal(|ui| {
-        body.add(reg, ui, "Label · dialog title", |ui| {
-            let text = egui::RichText::new(title).heading();
-            ui.label(match colour {
-                Some(colour) => text.color(colour),
-                None => text,
-            })
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            demo::ghost(ui);
-            let flat = demo::flat(ui);
-            let button = match image {
-                Some(image) => egui::Button::image(image),
-                None => egui::Button::new("Close"),
-            }
-            .frame_when_inactive(false);
-            let r = body.add(reg, ui, "Button · dialog close", |ui| ui.add(button));
-            reg.ghost_last();
-            reg.flat_last(&flat);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Close"));
-            clicked = r.clicked();
-        });
-    });
-    clicked
-}
-
 /// What a palette row runs: an action, or a preset to install.
 enum Pick {
     Action(Action),
@@ -2070,25 +2023,24 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
     ]
 }
 
-/// The command palette (§10.4), as the gpui showcase's (`showcase-gpui/demo.rs:2741-2778`): a
-/// `Modal` in the dialog surface, its body in `Role::Dialog`, titled "Command Palette" with a
-/// close button, a focused field, then rows in `Role::List` grouped under small weak headers.
+/// The command palette (§10.4), as the gpui showcase's (`showcase-gpui/demo.rs:2741-2778`): the
+/// widgets crate's `Dialog`, called every pass, closed too, so that it leaves as the theme says,
+/// its body in `Role::Dialog`, titled "Command Palette", a focused field, then rows in
+/// `Role::List` grouped under small weak headers, which scroll under the field.
 /// Its keys are those of gpui-component 0.9.1's `Command` (`src/command/state.rs:65-68`): Up and
 /// Down move the highlighted row, Enter runs it, and Escape clears, then closes. They are the
 /// palette's while its field has the focus or nothing has; a row or the close button that has it
-/// keeps egui's own keys. They are matched as egui matches `Modifiers::NONE`, logically, extra
+/// keeps its own keys. They are matched as egui matches `Modifiers::NONE`, logically, extra
 /// Shift and Alt ignored (`egui/src/input_state/mod.rs:682-691`), so Shift+Up and Shift+Down move
 /// the highlight too, and select no text in the field, and Shift+Enter runs the highlighted row,
 /// where gpui-component binds the bare keys.
 pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
-    let Some(palette) = app.palette.clone() else {
-        return;
-    };
-    // The four dialog extents, `dialog.panel.min_size` and `max_size` of the installed 0.8.0
-    // theme, as the Overlays page's modal takes them; one the theme states not, egui's own, none.
-    let ([min_w, min_h], [max_w, max_h]) =
-        demo::value(ui, |r| (r.dialog.panel.min_size, r.dialog.panel.max_size))
-            .unwrap_or(([None; 2], [None; 2]));
+    let open = app.palette.is_some();
+    if let Some(palette) = &app.palette {
+        app.palette_shown = Some(palette.clone());
+    }
+    // while it leaves it shows what it showed last
+    let palette = app.palette_shown.clone().unwrap_or_default();
     // A hovered row's outline, the pen a rule states for `list.highlight(HOVER)`
     // (`demo::state_pen`).
     let hover_pen = demo::value(ui, |r| {
@@ -2098,137 +2050,140 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
         )
     })
     .flatten();
-    let groups = palette_groups(app, ui.ctx());
-    let chosen_icons = app.chosen_icons();
+    let groups = app
+        .palette_shown
+        .is_some()
+        .then(|| palette_groups(app, ui.ctx()));
     let mut query = palette.query.clone();
     let mut selected = palette.selected;
     let query_id = egui::Id::unique("command-palette").with("query");
     let mut chosen: Option<Action> = None;
     let mut chosen_theme: Option<ThemeChoice> = None;
-    let mut should_close = false;
-    let mut close_clicked = false;
+    let closed = std::cell::Cell::new(false);
     let App {
         registry, settings, ..
     } = app;
-    demo::surfaced(
+    let shown = demo::surfaced(
         registry,
         ui,
         Surface::Dialog,
         false,
         None,
-        "command palette backdrop",
+        "command palette dialog",
         |ui, chrome, registry| {
-            let inner = |stated: Option<f32>, horizontal| {
-                stated.and_then(|s| inner_extent(s, &chrome.frame, horizontal))
-            };
-            let (min_w, max_w) = (inner(min_w, true), inner(max_w, true));
-            let (min_h, max_h) = (inner(min_h, false), inner(max_h, false));
-            let out = egui::Modal::new(egui::Id::unique("command-palette"))
+            let out = Dialog::new(egui::Id::unique("command-palette"))
+                .title("Command Palette")
+                .open(open)
+                .on_close(|| closed.set(true))
+                .scroll_body(false)
                 .frame(chrome.frame)
-                .show(ui.ctx(), |ui| {
-                    let dialog = demo::styled(
-                        registry,
-                        ui,
-                        Role::Dialog,
-                        RoleVariant::Normal,
-                        "command palette",
-                    );
-                    if let Some(w) = min_w {
-                        ui.set_min_width(w);
-                    }
-                    if let Some(w) = max_w {
-                        ui.set_max_width(w);
-                    }
-                    if let Some(h) = min_h {
-                        ui.set_min_height(h);
-                    }
-                    if let Some(h) = max_h {
-                        ui.set_max_height(h);
-                    }
-                    close_clicked =
-                        dialog_title(registry, ui, dialog, &chosen_icons, "Command Palette");
-                    // Escape: clear the query first; only an empty query lets it close the modal
-                    // (§10.4). It is consumed before the field, so the cleared query is a changed
-                    // one below, and `should_close` sees it only when the query was already
-                    // empty, and still answers a click on the backdrop, which closes whatever the
-                    // query holds.
-                    if !query.is_empty()
-                        && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-                    {
-                        query.clear();
-                    }
-                    // Up, Down and Enter, consumed before the field reads them: a single-line
-                    // `TextEdit` moves its cursor on Up and Down and gives up the focus on Enter.
-                    let palette_keys = ui.memory(|m| m.focused().is_none_or(|id| id == query_id));
-                    let (down, up, enter) = if palette_keys {
-                        ui.input_mut(|i| {
-                            (
-                                i.count_and_consume_key(
-                                    egui::Modifiers::NONE,
-                                    egui::Key::ArrowDown,
-                                ),
-                                i.count_and_consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                                i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                .show(
+                    ui.ctx(),
+                    |ui| {
+                        let dialog = demo::styled(
+                            registry,
+                            ui,
+                            Role::Dialog,
+                            RoleVariant::Normal,
+                            "command palette",
+                        );
+                        // Escape: clear the query first; only an empty query lets it close the
+                        // dialog (§10.4). It is consumed before the field, so the cleared query is a
+                        // changed one below, and the dialog sees it only when the query was already
+                        // empty; a click beside the dialog closes it whatever the query holds.
+                        if open
+                            && !query.is_empty()
+                            && ui.input_mut(|i| {
+                                i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
+                            })
+                        {
+                            query.clear();
+                            // egui takes the focus from any widget on Escape
+                            ui.memory_mut(|m| m.request_focus(query_id));
+                        }
+                        // Up, Down and Enter, consumed before the field reads them: a single-line
+                        // `TextEdit` moves its cursor on Up and Down and gives up the focus on Enter.
+                        let palette_keys =
+                            open && ui.memory(|m| m.focused().is_none_or(|id| id == query_id));
+                        let (down, up, enter) = if palette_keys {
+                            ui.input_mut(|i| {
+                                (
+                                    i.count_and_consume_key(
+                                        egui::Modifiers::NONE,
+                                        egui::Key::ArrowDown,
+                                    ),
+                                    i.count_and_consume_key(
+                                        egui::Modifiers::NONE,
+                                        egui::Key::ArrowUp,
+                                    ),
+                                    i.consume_key(egui::Modifiers::NONE, egui::Key::Enter),
+                                )
+                            })
+                        } else {
+                            (0, 0, false)
+                        };
+                        // as wide as the dialog, whose width the rows give where it is as wide as
+                        // its content
+                        let width = if ui.is_sizing_pass() {
+                            0.0
+                        } else {
+                            ui.available_width()
+                        };
+                        dialog.add(registry, ui, "palette query", |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut query)
+                                    .id(query_id)
+                                    .hint_text("A page, a preset or a colour mode…")
+                                    .desired_width(width),
                             )
-                        })
-                    } else {
-                        (0, 0, false)
-                    };
-                    let field = dialog.add(registry, ui, "palette query", |ui| {
-                        ui.add(
-                            egui::TextEdit::singleline(&mut query)
-                                .id(query_id)
-                                .hint_text("A page, a preset or a colour mode…")
-                                .desired_width(ui.available_width()),
-                        )
-                    });
-                    registry.note_last(
-                        "padding",
-                        "outside the input scope: the button's padding, one value per axis \
+                        });
+                        registry.note_last(
+                            "padding",
+                            "outside the input scope: the button's padding, one value per axis \
                          (egui-0.37.0 src/theme/default_style.rs:155), button.body(NONE).padding \
                          under the pair rule, egui's own 8 × 2 (src/style.rs:1568) on a pair \
                          the theme states neither side of",
-                    );
-                    if !field.has_focus() && palette.query.is_empty() {
-                        field.request_focus();
-                    }
-                    let needle = query.to_lowercase();
-                    let groups: Vec<_> = groups
-                        .into_iter()
-                        .map(|(header, rows)| {
-                            let rows: Vec<_> = rows
-                                .into_iter()
-                                .filter(|(_, matched, _)| matched.to_lowercase().contains(&needle))
-                                .collect();
-                            (header, rows)
-                        })
-                        .filter(|(_, rows)| !rows.is_empty())
-                        .collect();
-                    let query_changed = query != palette.query;
-                    let count = groups.iter().map(|(_, rows)| rows.len()).sum();
-                    if let Some(highlight) =
-                        palette_highlight(selected, query_changed, down, up, count)
-                    {
-                        selected = highlight;
-                    } else if query_changed {
-                        selected = 0;
-                    }
-                    // The highlighted row is scrolled into view wherever it moved, as gpui's
-                    // `pending_scroll` is set by `select_by` and `reset_selection`.
-                    let reveal = query_changed || down > 0 || up > 0;
-                    let mut index = 0usize;
-                    demo::scoped_container(
-                        registry,
-                        ui,
-                        Role::List,
-                        RoleVariant::Normal,
-                        "palette rows",
-                        |ui, row, registry| {
-                            // The rows scroll within the dialog's height and span its width, as
-                            // gpui's `Command` list's do.
-                            egui::ScrollArea::vertical()
-                                .auto_shrink([false, true])
-                                .show(ui, |ui| {
+                        );
+                        let needle = query.to_lowercase();
+                        let groups: Vec<_> = groups
+                            .into_iter()
+                            .flatten()
+                            .map(|(header, rows)| {
+                                let rows: Vec<_> = rows
+                                    .into_iter()
+                                    .filter(|(_, matched, _)| {
+                                        matched.to_lowercase().contains(&needle)
+                                    })
+                                    .collect();
+                                (header, rows)
+                            })
+                            .filter(|(_, rows)| !rows.is_empty())
+                            .collect();
+                        let query_changed = query != palette.query;
+                        let count = groups.iter().map(|(_, rows)| rows.len()).sum();
+                        if let Some(highlight) =
+                            palette_highlight(selected, query_changed, down, up, count)
+                        {
+                            selected = highlight;
+                        } else if query_changed {
+                            selected = 0;
+                        }
+                        // The highlighted row is scrolled into view wherever it moved, as gpui's
+                        // `pending_scroll` is set by `select_by` and `reset_selection`.
+                        let reveal = query_changed || down > 0 || up > 0;
+                        let mut index = 0usize;
+                        demo::scoped_container(
+                            registry,
+                            ui,
+                            Role::List,
+                            RoleVariant::Normal,
+                            "palette rows",
+                            |ui, row, registry| {
+                                // The rows scroll within the dialog's height and span its width, as
+                                // gpui's `Command` list's do; the focus stays in the field.
+                                let area = egui::ScrollArea::vertical()
+                                    .auto_shrink([ui.is_sizing_pass(), true]);
+                                ui.native_scroll(area, false, |ui| {
                                     ui.with_layout(
                                         egui::Layout::top_down_justified(egui::Align::Min),
                                         |ui| {
@@ -2286,19 +2241,24 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                                     .response
                                 })
                                 .inner
-                        },
-                    );
-                });
-            should_close = out.should_close();
-            Some(out.backdrop_response)
+                            },
+                        );
+                    },
+                    |_| {},
+                )?;
+            Some(out.response)
         },
     );
-    let close = chosen.is_some() || chosen_theme.is_some() || should_close || close_clicked;
-    app.palette = if close {
-        None
-    } else {
-        Some(PaletteState { query, selected })
-    };
+    if !open {
+        if shown.is_none() {
+            app.palette_shown = None;
+        }
+        return;
+    }
+    let state = PaletteState { query, selected };
+    let close = chosen.is_some() || chosen_theme.is_some() || closed.get();
+    app.palette = (!close).then(|| state.clone());
+    app.palette_shown = Some(state);
     if let Some(choice) = chosen_theme {
         settings.theme = choice;
         let ctx = ui.ctx().clone();
@@ -2550,76 +2510,110 @@ const COMPATIBILITY_URL: &str = concat!(
     "/connectors/native-theme-egui/README.md#compatibility"
 );
 
-/// About: a `Modal` in the dialog surface with the crate's name and version, a
-/// `Hyperlink` to the README's Compatibility section, and its buttons in
-/// `dialog_button_order` (§4.7).
+/// About: the widgets crate's `Dialog`, called every pass, closed too, so that it leaves as the
+/// theme says, with the crate's name and version and a button that copies them, a `Hyperlink` to
+/// the README's Compatibility section, and Close, its default button.
 pub(crate) fn about(app: &mut App, ui: &mut egui::Ui) {
-    if !app.about_open {
-        return;
-    }
-    let ctx = ui.ctx().clone();
-    let r = app.atlas.shown(&ctx);
-    // The primary button is Close: at the trailing end on PrimaryRight, the leading on
-    // PrimaryLeft; where the theme states no `dialog.button_order`, egui having none of its own,
-    // in the order the Overlays page's modal writes its buttons where unstated, the primary
-    // first (`pages::overlays::modal_buttons`).
-    let labels = match r.and_then(|r| native_theme_egui::dialog_button_order(r).ok()) {
-        Some(DialogButtonOrder::PrimaryRight) => ["Copy version", "Close"],
-        Some(DialogButtonOrder::PrimaryLeft) | None => ["Close", "Copy version"],
-    };
-    let max_width = r.and_then(|r| r.dialog.panel.max_size[0]);
     let version = concat!(env!("CARGO_PKG_NAME"), " ", env!("CARGO_PKG_VERSION"));
-    let chosen_icons = app.chosen_icons();
-    let mut close = false;
+    let close = std::cell::Cell::new(false);
+    let App {
+        registry,
+        about_open,
+        ..
+    } = app;
     demo::surfaced(
-        &mut app.registry,
+        registry,
         ui,
         Surface::Dialog,
         false,
         None,
         "about",
-        |_, chrome, registry| {
-            let max_w = max_width.and_then(|w| inner_extent(w, &chrome.frame, true));
-            let response = egui::Modal::new(egui::Id::unique("about")).frame(chrome.frame).show(&ctx, |ui| {
-        let body = demo::styled(registry, ui, Role::Dialog, RoleVariant::Normal, "about body");
-        if let Some(w) = max_w {
-            ui.set_max_width(w);
-        }
-        // The gpui showcase's About (`showcase-gpui/demo.rs:2783-2856`): its title, the name
-        // and version, then the description in `dialog.body` — the dialog role's `Body`
-        // slot and text colour (§5) — ending in the link to the Compatibility table at this
-        // version's tag.
-        close |= dialog_title(registry, ui, body, &chosen_icons, "About");
-        body.add(registry, ui, "about version", |ui| ui.label(version));
-        // The link on a line of its own: a widget in a role scope of its own sits in a child
-        // `Ui` a wrapping row cannot carry on to its next line (`demo::Applied`).
-        body.add(registry, ui, "Label · about description", |ui| {
-            ui.label("The egui and egui_extras versions it requires, and those it was verified against, are in")
-        });
-        demo::scoped(registry, ui, Role::Link, RoleVariant::Normal, "compatibility link", |ui| {
-            ui.hyperlink_to(
-                concat!("the README's Compatibility table at v", env!("CARGO_PKG_VERSION")),
-                COMPATIBILITY_URL,
-            )
-        });
-        ui.horizontal(|ui| {
-            for label in labels {
-                if demo::scoped(registry, ui, Role::Button, RoleVariant::Normal, "about button", |ui| ui.button(label)).clicked() {
-                    if label == "Close" {
-                        close = true;
-                    } else {
-                        ui.ctx().copy_text(version.to_string());
-                    }
-                }
-            }
-        });
-    });
-            close |= response.should_close();
-            Some(response.response)
+        |ui, chrome, registry| {
+            // the body and the footer both record what they add
+            let registry = std::cell::RefCell::new(registry);
+            let button = |ui: &mut egui::Ui, label: &str, kind| {
+                demo::widget(
+                    &mut registry.borrow_mut(),
+                    ui,
+                    Role::Button,
+                    RoleVariant::Normal,
+                    "about button",
+                    |ui| ui.add(ThemedButton::new(label).kind(kind)),
+                )
+            };
+            let out = Dialog::new(egui::Id::unique("about"))
+                .title("About")
+                .open(*about_open)
+                .on_close(|| close.set(true))
+                .frame(chrome.frame)
+                .show(
+                    ui.ctx(),
+                    // The gpui showcase's About (`showcase-gpui/demo.rs:2783-2856`): its title,
+                    // the name and version, then the description in `dialog.body` — the dialog
+                    // role's `Body` slot and text colour (§5) — ending in the link to the
+                    // Compatibility table at this version's tag.
+                    |ui| {
+                        let body = demo::styled(
+                            &mut registry.borrow_mut(),
+                            ui,
+                            Role::Dialog,
+                            RoleVariant::Normal,
+                            "about body",
+                        );
+                        ui.horizontal(|ui| {
+                            body.add(&mut registry.borrow_mut(), ui, "about version", |ui| {
+                                ui.label(version)
+                            });
+                            if button(ui, "Copy version", ButtonKind::Push).clicked() {
+                                ui.ctx().copy_text(version.to_string());
+                            }
+                        });
+                        // The link on a line of its own: a widget in a role scope of its own sits
+                        // in a child `Ui` a wrapping row cannot carry on to its next line
+                        // (`demo::Applied`).
+                        let registry = &mut registry.borrow_mut();
+                        body.add(registry, ui, "Label · about description", |ui| {
+                            ui.label(
+                                "The egui and egui_extras versions it requires, and those it was \
+                                 verified against, are in",
+                            )
+                        });
+                        demo::scoped(
+                            registry,
+                            ui,
+                            Role::Link,
+                            RoleVariant::Normal,
+                            "compatibility link",
+                            |ui| {
+                                ui.hyperlink_to(
+                                    concat!(
+                                        "the README's Compatibility table at v",
+                                        env!("CARGO_PKG_VERSION")
+                                    ),
+                                    COMPATIBILITY_URL,
+                                )
+                            },
+                        );
+                    },
+                    |ui| {
+                        // at the end of the dialog's width, which a sizing pass finds out
+                        let layout = if ui.is_sizing_pass() {
+                            egui::Layout::left_to_right(egui::Align::TOP)
+                        } else {
+                            egui::Layout::right_to_left(egui::Align::TOP)
+                        };
+                        ui.with_layout(layout, |ui| {
+                            if button(ui, "Close", ButtonKind::Default).clicked() {
+                                close.set(true);
+                            }
+                        });
+                    },
+                )?;
+            Some(out.response)
         },
     );
-    if close {
-        app.about_open = false;
+    if close.get() {
+        *about_open = false;
     }
 }
 

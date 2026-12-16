@@ -7,7 +7,8 @@ use egui::containers::menu::SubMenuButton;
 use native_theme::icons::IconRole;
 use native_theme::icons::IconSet;
 use native_theme::{DialogButtonOrder, IconStated, ResolvedTheme, WidgetState};
-use native_theme_egui::{NativeThemeResponseExt as _, Role, RoleVariant, Surface};
+use native_theme_egui::{NativeThemeResponseExt as _, NativeThemeUiExt as _};
+use native_theme_egui::{Role, RoleVariant, Surface};
 use native_theme_egui::{dialog_button_order, window_title_bar_text_color};
 use native_theme_egui_widgets::dialog::{self, Dialog};
 use native_theme_egui_widgets::menu;
@@ -70,7 +71,8 @@ pub(crate) fn show(
     caption(
         reg,
         ui,
-        "Window (Surface::Window, Surface::WindowTitleBar, body Role::Window)",
+        "Window (Surface::Window, Surface::WindowTitleBar, body Role::Window), coming in by \
+         Ui::native_entrance",
     );
     let open = demo::scoped(reg, ui, Role::Button, normal, "open window button", |ui| {
         ui.add(Button::new("Open window").min_size(min))
@@ -111,6 +113,7 @@ pub(crate) fn show(
             }
             window
                 .show(ui.ctx(), |ui| {
+                    ui.native_entrance();
                     let body = demo::styled(reg, ui, Role::Window, normal, "window body");
                     for line in 0..WINDOW_LINES {
                         body.add(reg, ui, "window line", |ui| {
@@ -158,6 +161,7 @@ pub(crate) fn show(
                 .title("A dialog")
                 .open(*modal_open)
                 .on_close(|| closed.set(true))
+                .default_button(dialog::Choice::Accept)
                 .frame(chrome.frame)
                 .show(
                     ui.ctx(),

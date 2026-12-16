@@ -88,6 +88,8 @@ pub(crate) struct DemoState {
     pub basic_tab: usize,
     pub basic_segment: usize,
     pub basic_list: usize,
+    /// Whether a row of the Basic page's list had the keyboard focus in the last pass.
+    pub basic_list_focused: bool,
     /// The Basic page's number input, its focused field, and whether that field was given the
     /// keyboard focus yet (once, at the start).
     pub basic_number: f64,
@@ -162,6 +164,7 @@ impl Default for DemoState {
             basic_tab: 0,
             basic_segment: 1,
             basic_list: 1,
+            basic_list_focused: false,
             basic_number: basic::NUMBER,
             basic_focused: "Focused".to_string(),
             basic_focus_given: false,
@@ -321,36 +324,6 @@ impl Framed for egui::TextEdit<'_> {
             Some(frame) => self.frame(frame),
             None => self,
         }
-    }
-}
-
-/// A dialog extent the theme states, less the frame's own margins and stroke,
-/// floored at `0.0` and passed only when finite: `Ui::set_min_*` debug-assert a
-/// size of at least `0.0` (`egui/src/ui.rs:739-743`, `:749-753`), and
-/// `set_max_*` reach the same assert through `Placer` and `Layout`
-/// (`egui/src/placer.rs:233-234`, `egui/src/layout.rs:584-587`).
-pub(crate) fn inner_extent(stated: f32, frame: &egui::Frame, horizontal: bool) -> Option<f32> {
-    let (a, b, c, d) = if horizontal {
-        (
-            frame.inner_margin.left,
-            frame.inner_margin.right,
-            frame.outer_margin.left,
-            frame.outer_margin.right,
-        )
-    } else {
-        (
-            frame.inner_margin.top,
-            frame.inner_margin.bottom,
-            frame.outer_margin.top,
-            frame.outer_margin.bottom,
-        )
-    };
-    let margins = f32::from(a) + f32::from(b) + f32::from(c) + f32::from(d);
-    let inner = stated - margins - 2.0 * frame.stroke.width;
-    if inner.is_finite() {
-        Some(inner.max(0.0))
-    } else {
-        None
     }
 }
 

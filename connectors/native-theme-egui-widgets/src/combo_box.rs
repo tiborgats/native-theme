@@ -11,6 +11,7 @@ use crate::marks::{self, Arrow};
 use crate::parts::Parts;
 use crate::{keys, layers, look as pass, motion, reads, scope};
 
+mod bars;
 mod color;
 mod edit;
 mod items;
@@ -410,8 +411,10 @@ impl ComboBox {
             if closed_focus && items::opening(&ctx) {
                 egui::Popup::open_id(&ctx, popup_id(button_id));
             }
+            let mut list_bars = None;
             let contents = |ui: &mut egui::Ui| {
                 register_popup(ui, Role::ComboBoxList);
+                list_bars = Some(bars::ListBars::begin(ui));
                 contents(ui)
             };
             // Enter passes on from the closed drop-down alone: an open list's rows, and a field
@@ -421,6 +424,9 @@ impl ComboBox {
             } else {
                 combo.show_ui(ui, contents)
             };
+            if let Some(list_bars) = list_bars {
+                list_bars.paint(&ctx, button_id);
+            }
             if let Some(field) = &field {
                 let rect = out.response.rect.expand(look.expansion);
                 slot.fill(ui, field, layers::Drawn::boxed(rect, &look));

@@ -388,7 +388,12 @@ fn the_checked_fill_follows_the_thumb() -> TestResult {
     let (left, right) = (far - g.unchecked_thumb, track.left() + g.track.x);
     assert!(checked.is_none() && unchecked.is_some());
     on.set(true);
-    let _ = drawn(100.0)?;
+    let (_, first, checked, unchecked) = drawn(100.0)?;
+    let reached = checked.ok_or("no checked fill in the first frame")?;
+    assert_eq!(first, far, "the first frame is where it sets off");
+    assert!((reached.1 - far).abs() < 0.01, "{reached:?}, not to {far}");
+    let whole = unchecked.ok_or("no unchecked fill in the first frame")?;
+    assert!(whole.1 >= right - 1.0, "{whole:?}, not to {right}");
     let (_, half, checked, unchecked) = drawn(145.0)?;
     let reached = checked.ok_or("no checked fill on the way")?;
     assert!(unchecked.is_some(), "the unchecked fill under it");
@@ -401,6 +406,176 @@ fn the_checked_fill_follows_the_thumb() -> TestResult {
         (half - 0.5 * (far + end)).abs() < 0.01,
         "{far} {half} {end}"
     );
+    // the way back sets off with the checked fill over the whole track
+    on.set(false);
+    let (_, first, checked, unchecked) = drawn(300.0)?;
+    assert_eq!(first, end, "the first frame back");
+    let reached = checked.ok_or("no checked fill in the first frame back")?;
+    assert!((reached.1 - end.min(right)).abs() < 0.01, "{reached:?}");
+    assert!(unchecked.is_some());
+    let (_, last, checked, unchecked) = drawn(390.0)?;
+    assert_eq!((last, checked), (far, None), "back");
+    assert!(unchecked.is_some());
+    Ok(())
+}
+
+/// From right to left the switch is mirrored: the thumb at rest, on its way and at its end, and
+/// the checked fill, which reaches from the right.
+#[test]
+fn the_switch_is_mirrored_from_right_to_left() -> TestResult {
+    use native_theme_egui::native_theme::Direction;
+    let ltr = NtTheme::preset(Preset::KdeBreeze);
+    let rtl = ltr
+        .clone()
+        .with_transform(|r| r.context.direction = Direction::Rtl);
+    let look = crate::switch::Look::of(&light(&ltr)).ok_or("no look")?;
+    let shown = |theme: &NtTheme, left_to_right: bool| -> Result<Vec<_>, &'static str> {
+        let on = std::cell::Cell::new(false);
+        let mut scene = Scene::new(theme, |ui: &mut egui::Ui| {
+            let mut shown = on.get();
+            ui.add(Switch::new(&mut shown))
+        });
+        let mut seen = Vec::new();
+        for (ms, checked) in [(0.0, false), (100.0, true), (145.0, true), (190.0, true)] {
+            on.set(checked);
+            let (out, response) = scene.at(ms, vec![]);
+            let track = Parts::of(&response).and_then(|parts| parts.get("track"));
+            let track = track.ok_or("no track")?;
+            // how far from the end the thumb rests at while off
+            let along = |x: f32| match left_to_right {
+                true => x - track.left(),
+                false => track.right() - x,
+            };
+            let thumb = circles(&out).first().copied().ok_or("no thumb")?;
+            let mut fills = rects(&out).into_iter();
+            let fill = fills.rfind(|s| s.fill == look.checked_background);
+            let fill = fill.map(|s| {
+                let ends = [along(s.rect.left()), along(s.rect.right())];
+                [ends[0].min(ends[1]), ends[0].max(ends[1])]
+            });
+            seen.push((along(thumb.center.x), fill));
+        }
+        Ok(seen)
+    };
+    let (want, got) = (shown(&ltr, true)?, shown(&rtl, false)?);
+    for ((centre, fill), (own, own_fill)) in want.iter().zip(&got) {
+        assert!((centre - own).abs() < 0.01, "{want:?} {got:?}");
+        let ends = |fill: &Option<[f32; 2]>| fill.unwrap_or([f32::MIN; 2]);
+        let pairs = ends(fill).into_iter().zip(ends(own_fill));
+        assert!(
+            pairs.clone().all(|(a, b)| (a - b).abs() < 0.01),
+            "{want:?} {got:?}"
+        );
+    }
+    assert!(got[0].0 < got[2].0 && got[2].0 < got[3].0, "{got:?}");
+    Ok(())
+}
+
+/// Curves that go below their start or past their end take no size, no place and no alpha out
+/// of its range: a check box's mark, a radio button's dot and a switch's thumb stay within what
+/// they are at rest, every colour within its alpha.
+#[test]
+fn an_overshooting_curve_takes_nothing_past_its_ends() -> TestResult {
+    let on = std::cell::Cell::new(false);
+    for bezier in ["[0.5, 2.0, 0.5, 1.0]", "[0.5, -1.0, 0.5, 1.0]"] {
+        let way = format!(
+            "{{ duration_ms = 100, delay_ms = 0, timing = {{ cubic_bezier = {bezier} }} }}"
+        );
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!(
+                "[[widgets.switch.rules]]\nstates = []\nthumb.transition = {way}\n\
+                 [[widgets.checkbox.rules]]\nstates = []\nindicator.transition = {way}\n\
+                 [[widgets.radio.rules]]\nstates = []\nindicator.transition = {way}\n\
+                 [[widgets.button.rules]]\nstates = []\nbody.fades = [{{ flags = [\"hover\"], \
+                 unless = [], properties = [\"fill\", \"stroke\"], drawn = \"both\", \
+                 transition = {way} }}]\n"
+            ),
+        );
+        on.set(false);
+        let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+            let mut shown = on.get();
+            ui.vertical(|ui| {
+                ui.add(Switch::new(&mut shown));
+                ui.add(crate::check_box::CheckBox::new(&mut shown, "Check"));
+                ui.add(RadioButton::new(shown, "Radio"));
+                ui.add(Button::new("Bold"))
+            })
+            .inner
+        });
+        let centre = scene.centre();
+        let (mut thumbs, mut dots) = (Vec::new(), Vec::new());
+        for turn in [true, false] {
+            on.set(turn);
+            for step in 0..=12 {
+                let start = if turn { 0.0 } else { 500.0 };
+                let events = if turn { enter(centre) } else { leave() };
+                let (out, _) = scene.at(start + 10.0 * f64::from(step), events);
+                for shape in flat(&out.shapes) {
+                    let colours = match shape {
+                        egui::Shape::Rect(r) => [r.fill, r.stroke.color],
+                        egui::Shape::Circle(c) => [c.fill, c.stroke.color],
+                        _ => continue,
+                    };
+                    for [r, g, b, a] in colours.map(|c| c.to_array()) {
+                        assert!(r.max(g).max(b) <= a, "{bezier} {turn} {step}: {colours:?}");
+                    }
+                }
+                thumbs.push(circles(&out).first().ok_or("no thumb")?.center.x);
+                dots.push(super::indicator::dot(&out));
+            }
+        }
+        let (off, full) = (thumbs[25], thumbs[12]);
+        assert!(off < full, "{off} {full}");
+        assert!(
+            thumbs.iter().all(|x| (off..=full).contains(x)),
+            "{bezier}: {thumbs:?}"
+        );
+        let whole = dots[12].ok_or("no dot")?;
+        let own = dots
+            .iter()
+            .flatten()
+            .filter(|dot| dot.center == whole.center);
+        let radii: Vec<f32> = own.map(|dot| dot.radius).collect();
+        assert!(radii.len() > 12, "{bezier}: {radii:?}");
+        assert!(
+            radii.iter().all(|r| (0.0..=whole.radius).contains(r)),
+            "{bezier}: {radii:?}"
+        );
+    }
+    Ok(())
+}
+
+/// A stated delay is waited in the look the switch leaves.
+#[test]
+fn a_delayed_switch_waits_in_its_old_look() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.switch.rules]]\nstates = []\n\
+         thumb.transition = { duration_ms = 90, delay_ms = 50, timing = \"linear\" }\n",
+    );
+    let look = crate::switch::Look::of(&light(&theme)).ok_or("no look")?;
+    let on = std::cell::Cell::new(false);
+    let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+        let mut shown = on.get();
+        ui.add(Switch::new(&mut shown))
+    });
+    let mut widths = |ms: f64| {
+        let (out, _) = scene.at(ms, vec![]);
+        [look.unchecked_background, look.checked_background].map(|colour| {
+            let fills = rects(&out).into_iter().filter(|s| s.fill == colour);
+            fills.map(|s| s.rect.width()).next_back()
+        })
+    };
+    let [off, _] = widths(0.0);
+    on.set(true);
+    let waiting = [100.0, 120.0, 149.0].map(&mut widths);
+    assert!(
+        waiting.iter().all(|w| *w == waiting[0] && w[0] == off),
+        "{waiting:?}"
+    );
+    let [_, reached] = widths(195.0);
+    assert!(reached > waiting[0][1], "{reached:?} {waiting:?}");
     Ok(())
 }
 
@@ -428,4 +603,69 @@ fn an_undrawable_transition_is_noted_and_at_once() {
          thumb.transition = { duration_ms = 90, delay_ms = 0, timing ={ cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }\n",
     );
     assert_eq!(noted(&of(&broken)), 1, "{:?}", of(&broken));
+}
+
+/// A transition or a fade is noted at the state and the part whose widget goes by it and draws
+/// it not: the check's transition beside an indicator's fades, a segment's chosen, a fade of a
+/// property the widget changes at once; what it draws is not.
+#[test]
+fn each_state_and_property_a_widget_does_not_draw_is_noted() {
+    let of = |widget: &str, rule: &str| {
+        let rule = format!("[[widgets.{widget}.rules]]\n{rule}\n");
+        let mut notes = Vec::new();
+        let theme = patched_theme(Preset::KdeBreeze, &rule);
+        crate::motion::noted(&light(&theme), &mut notes);
+        notes
+    };
+    let bad =
+        "{ duration_ms = 90, delay_ms = 0, timing = { cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }";
+    let fade = |property: &str| {
+        format!(
+            "[{{ flags = [\"hover\"], unless = [], properties = [\"{property}\"], \
+             drawn = \"both\", transition = {{ duration_ms = 90, delay_ms = 0, timing = \"linear\" }} }}]"
+        )
+    };
+    for (widget, rule, home) in [
+        (
+            "checkbox",
+            format!("states = [\"checked\"]\nindicator.transition = {bad}"),
+            Some("checkbox.indicator(CHECKED).transition"),
+        ),
+        (
+            "segmented_control",
+            format!("states = [\"selected\"]\nsegment.transition = {bad}"),
+            Some("segmented_control.segment(SELECTED).transition"),
+        ),
+        (
+            "segmented_control",
+            format!("states = []\nsegment.fades = {}", fade("stroke")),
+            Some("segmented_control.segment(NONE).fades"),
+        ),
+        (
+            "segmented_control",
+            format!("states = []\nsegment.fades = {}", fade("fill")),
+            None,
+        ),
+        (
+            "slider",
+            format!("states = []\nthumb.fades = {}", fade("fill")),
+            Some("slider.thumb(NONE).fades"),
+        ),
+        (
+            "slider",
+            format!("states = []\nthumb.fades = {}", fade("stroke")),
+            None,
+        ),
+        (
+            "list",
+            format!("states = []\nheader.fades = {}", fade("stroke")),
+            Some("list.header(NONE).fades"),
+        ),
+    ] {
+        let expected: Vec<_> = home
+            .map(native_theme_egui::Note::unmapped)
+            .into_iter()
+            .collect();
+        assert_eq!(of(widget, &rule), expected, "{widget}: {rule}");
+    }
 }

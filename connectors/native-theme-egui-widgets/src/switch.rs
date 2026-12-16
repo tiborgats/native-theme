@@ -3,7 +3,8 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::{self, AtomExt as _, accesskit};
 use native_theme_egui::native_theme::{
-    LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, WidgetState,
+    Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated,
+    WidgetState,
 };
 use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, register_focus_shape};
 
@@ -39,7 +40,8 @@ use crate::{keys, layers, reads, scope};
 ///   where none is stated or under reduced motion; meanwhile the track is in its unchecked fill,
 ///   the checked one over it from its leading end to the thumb's far edge, and the two outlines
 ///   are the new state's at once
-///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190).
+///   (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K190). Where the theme's
+///   `context.direction` is `Rtl`, the track is mirrored: off at the right, on at the left.
 /// * The track is outlined inside its edge in `switch.track`'s stroke at the switch's state,
 ///   and the thumb inside its edge in `switch.thumb(NONE)`'s or `switch.thumb(CHECKED)`'s
 ///   stroke, where the theme states the colour and the width; a stroke stated as none is no
@@ -522,7 +524,7 @@ fn switch_ui(
     }
 
     let id = ui.next_auto_id();
-    let (mut prepared, press) = keys::add(ui, id, |ui, press| {
+    let (mut prepared, press) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
         let prepared = egui::WidgetAtom::new(atoms)
             .gap(if stretched { 0.0 } else { gap })
             .sense(egui::Sense::click())
@@ -582,7 +584,8 @@ fn switch_ui(
         .and_then(|(r, part)| Motion::of(r, part.transition, "").ok())
         .flatten();
     let target = if checked { 1.0 } else { 0.0 };
-    let position = fade(ui.ctx(), prepared.response.id, target, slide);
+    // a curve that overshoots takes the thumb no further than its ends
+    let position = fade(ui.ctx(), prepared.response.id, target, slide).clamp(0.0, 1.0);
     let (rest_text, hover_text, pressed_text, disabled_text) = if checked {
         (
             sw.checked_text,
@@ -669,8 +672,12 @@ fn switch_ui(
     // track's height in from its end: the thumb inset `0.5 · (track_height − thumb_diameter)`;
     // a thumb taller than the track half its own diameter in, flush with the end.
     let half = 0.5 * g.track.y.max(diameter);
-    let ends = (track.left() + half)..=(track.right() - half);
-    let centre = egui::pos2(egui::lerp(ends, position), track.center().y);
+    let rtl = resolved.is_some_and(|r| r.context.direction == Direction::Rtl);
+    let (off_end, on_end) = match rtl {
+        true => (track.right() - half, track.left() + half),
+        false => (track.left() + half, track.right() - half),
+    };
+    let centre = egui::pos2(egui::lerp(off_end..=on_end, position), track.center().y);
     // Where the track's and the thumb's fills end under their outlines, which lie inside them.
     let track_end = resolved
         .map(|r| under_line(&r.switch.track(state)))
@@ -694,9 +701,9 @@ fn switch_ui(
     });
     let (fill, thumb) = (faded(*ground, fill), faded(on_ground, thumb));
     let painter = ui.painter();
-    // While the thumb travels, the unchecked fill and over it the checked one from the track's
-    // leading end to the thumb's far edge (kde-more.md K190); the track's line, as the thumb's,
-    // is the switch's own at once.
+    // While the thumb travels, from the frame it sets off in, the unchecked fill and over it the
+    // checked one from the track's leading end to the thumb's far edge (kde-more.md K190); the
+    // track's line, as the thumb's, is the switch's own at once.
     let [off, on] = match enabled {
         true => [
             sw.hover_unchecked_background
@@ -715,14 +722,18 @@ fn switch_ui(
     };
     let edge = edge.unwrap_or(egui::Stroke::NONE);
     let hidden = egui::Stroke::new(edge.width, egui::Color32::TRANSPARENT);
-    let fill = if position > 0.0 && position < 1.0 {
+    let fill = if position != target {
         let under = ground.map(|ground| ground.blend(off));
         let off = Some(faded(*ground, off));
         Outline::Box(track, radius).paint(painter, off, hidden, track_end);
         let mut reached = track;
         // the checked fill ends at the thumb's far edge, not as far within it as under a line
-        let far = centre.x + 0.5 * diameter + track_end * edge.width;
-        reached.set_right(far.min(track.right()));
+        let far = 0.5 * diameter + track_end * edge.width;
+        if rtl {
+            reached.set_left((centre.x - far).max(track.left()));
+        } else {
+            reached.set_right((centre.x + far).min(track.right()));
+        }
         let on = Some(faded(under, on));
         Outline::Box(reached, radius).paint(painter, on, hidden, track_end);
         None

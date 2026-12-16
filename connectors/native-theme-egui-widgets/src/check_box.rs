@@ -131,7 +131,7 @@ impl egui::Widget for CheckBox<'_> {
             .and_then(scope::length);
         scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
             let id = ui.next_auto_id();
-            keys::add(ui, id, |ui, press| {
+            keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                 let last = ui.ctx().read_response(id);
                 let mut held = WidgetState::PRESSED;
                 if indeterminate {

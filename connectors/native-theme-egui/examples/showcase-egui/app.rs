@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use native_theme::icons::{IconSetChoice, default_icon_choice};
 use native_theme::{AccessibilityPreferences, icons::IconSet};
 use native_theme::{Contrast, Direction, MotionPreference, Palette, Preset, Scheme, ThemeContext};
-use native_theme_egui::ThemeAtlas;
+use native_theme_egui::{NativeThemeUiExt as _, ThemeAtlas};
 use native_theme_showcase_support::capture::{Content, FrameCapture};
 use native_theme_showcase_support::cli::{self, Output, Outputs};
 use native_theme_showcase_support::{CAPTURE_WAIT, Kind, dump, rows};
@@ -689,6 +689,8 @@ pub(crate) struct App {
     pub(crate) side_panel_visible: bool,
     /// The command palette, while it is open.
     pub(crate) palette: Option<PaletteState>,
+    /// What the command palette showed last, until it is gone.
+    pub(crate) palette_shown: Option<PaletteState>,
     pub(crate) preferences_open: bool,
     pub(crate) about_open: bool,
     pub(crate) inspector_tab: InspectorTab,
@@ -823,6 +825,7 @@ impl App {
             icon_cache: demo::IconCache::default(),
             side_panel_visible: true,
             palette: None,
+            palette_shown: None,
             preferences_open: false,
             about_open: false,
             inspector_tab: InspectorTab::Widget,
@@ -1557,14 +1560,14 @@ impl eframe::App for App {
             }
             // The page scrolls vertically in the panel, padded by the panel's margin inside the
             // scroll area, which spans the panel: its bar at the panel's edge, as the gpui and
-            // iced content panels draw theirs. At rest it is at the top.
-            let _page = egui::ScrollArea::vertical()
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    egui::Frame::NONE
-                        .inner_margin(margin)
-                        .show(ui, |ui| pages::show(app, ui));
-                });
+            // iced content panels draw theirs. At rest it is at the top. Its bar is that of a view
+            // without the focus, which is a widget's on the page and never the page's own.
+            let area = egui::ScrollArea::vertical().auto_shrink([false, true]);
+            let _page = ui.native_scroll(area, false, |ui| {
+                egui::Frame::NONE
+                    .inner_margin(margin)
+                    .show(ui, |ui| pages::show(app, ui));
+            });
             #[cfg(test)]
             {
                 app.page_scrolls = _page.content_size.y > _page.inner_rect.height();

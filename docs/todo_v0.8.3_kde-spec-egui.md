@@ -563,11 +563,12 @@ alone. *Waits for:* E4, E5, E6, E8; O1 and O2 first. **L**
 - **egui's own check box.** In a `Role::Checkbox` scope, where `checkbox.indicator` states a focus, the plugin rings the box egui painted
   and not the whole widget. A scope can hold a button or a field as well, and egui tells nobody in a release build what a widget is
   (`Context::register_widget_info` fills `WidgetRects::info` only with debug assertions and a debug option on). So the plugin looks at
-  what was painted: among the layer's shapes (`Painter::for_each_shape`) the square `RectShape` of `spacing.icon_width` at the
-  focused widget's left edge, centred on its height, which is where `Checkbox` draws it from right to left too. Its rectangle and
-  corners are the ring's. Where no such box was painted, the widget is ringed whole, as today.
-- **Radio buttons:** a new `Role::Radio`, whose cell is `radio.*` and whose ring is `radio.indicator`'s. There the plugin looks for
-  the `CircleShape` of that size in the same place. Our `RadioButton` and the README use the role.
+  what was painted: among the layer's shapes (`Painter::for_each_shape`) the square `RectShape` of `spacing.icon_width` inside the
+  focused widget's rectangle, centred on its height, the leftmost where several match (`Checkbox` draws it at the left from right to
+  left too; a centred or justified layout moves it inward). Its rectangle and corners are the ring's. Where no such box was painted, the widget is ringed whole, as today.
+- **Radio buttons:** a new `Role::Radio`, whose cell holds every value of `radio.*` that egui's radio button draws (fills, lines, the
+  dot, the label, the sizes, the gap, the disabled opacity), so `RadioButton` reads none of them a second time, and whose ring is
+  `radio.indicator`'s. There the plugin looks for the `CircleShape` in the same place. Our `RadioButton` and the README use the role.
 - `register_focus_shape` still wins over both. Our sliders call it with the handle's rectangle; egui's own slider keeps its
   whole rectangle, since nobody can ask where its handle is.
 
@@ -624,11 +625,18 @@ The time is egui's 0.2 s instead of Breeze's. Splitters and panel lines use the 
 *Built:*
 
 - *Setting:* the `Role::Scrollbar` cell takes `animation_time` and `hover_highlight.easing` from `scrollbar.thumb`'s
-  `transition` (K50: 100 ms, linear, which is `Easing::Linear`).
+  `transition` (K50: 100 ms, linear, which is `Easing::Linear`)
+  and `hover_highlight.delay` from its `delay_ms`; a curve egui's `Easing` lacks keeps egui's own and is reported unmapped
+  (Breeze's ten steps are one).
 - *Layer:* `fn native_scroll<R>(&mut self, area: egui::ScrollArea, focused: bool, add: impl FnOnce(&mut egui::Ui) -> R) ->
-  egui::containers::scroll_area::ScrollAreaOutput<R>` on the extension trait. The bar takes the handle of a focused view
-  (`scrollbar.thumb(NONE)`) or of one without the focus (`UNFOCUSED_VIEW`, today's everywhere); the contents keep the caller's
-  style. Then `paint_edges` draws `scrollbar.track`'s line on the bar's inner side. The bar's rectangle is that of the response
+  egui::containers::scroll_area::ScrollAreaOutput<R>` on the extension trait. It colours the handle egui painted: it finds the
+  handle's `RectShape` in the layer after the area is shown and rewrites its fill and its pen (backlog 1999's S2) from
+  `scrollbar.thumb` in the state it works out itself: the focused view's or not (`UNFOCUSED_VIEW`), the pointer on the bar off the
+  handle (`HOVER_WITHIN`, S4), on the handle, pressed; the colours fade both ways by the part's `fades` (K199), else over its
+  `transition` (K49). Where the shape is not found egui's own handle shows. The contents keep the caller's style. A `ScrollArea`
+  shown without `native_scroll` keeps the cell's handle, the unfocused view's, with egui's own fade. A view that shows its
+  `ScrollArea` itself, as egui_extras' table does, takes `ScrollBars::begin` and `ScrollBars::paint` round it. A press on a bar
+  gives the view the focus (K212): `table::Table` does it itself, an application calls `scroll_bar_focuses_view`. Then `paint_edges` draws `scrollbar.track`'s line on the bar's inner side. The bar's rectangle is that of the response
   `ScrollArea` makes under `output.id.with(0_usize)` for the horizontal and `with(1_usize)` for the vertical bar; another integer
   type gives another id.
 - *Setting:* `spacing.scroll.kinetic.rubber_band` from `layout.overscroll` (K80: none). Under reduced motion it is `false` and
@@ -636,9 +644,14 @@ The time is egui's 0.2 s instead of Breeze's. Splitters and panel lines use the 
   it with the wheel as behaviour (K79), so that half of backlog 2589 is a wish, not an error.
 - *Setting:* `spacing.scroll.fade.strength` is 0, egui's own way to switch it off, where `layout.scroll_edge_fade` is
   `Some(false)` (K91). Otherwise egui's 0.5 stays.
-- *`layout.scroll_chaining`* (K127: the outer area takes over) needs nothing. egui's inner area leaves the wheel alone once it is at
-  its end (`AxisPhysics::wheel` returns `false`), and the outer one takes it. Only with the rubber band on does a touch pad's run-out
-  stay inside. egui has no switch for `Some(false)`; no preset states it.
+- *Layer: `layout.scroll_chaining`* (K127: the outer area takes over). egui's inner area leaves the wheel alone once it is at its
+  end (`AxisPhysics::wheel` returns `false`), and the outer one takes it. But egui spreads one notch over several passes
+  (`WheelState::after_events`), so the rest of the notch that met the inner end went to the outer area, where Qt uses the notch up
+  inside (measured while building): `native_scroll` and `ScrollBars` keep the rest of a notch in the view it moved. Only with
+  the rubber band on does a touch pad's run-out stay inside. egui has no switch for `Some(false)`, which is reported unmapped;
+  no preset states it.
+- *Limit:* from right to left the vertical bar stays at the right: `ScrollArea` has no option for the side. `[toolkit]`; the README
+  and a limits row say so, and the track's line is drawn on the inner side.
 
 *Decided:* the application says whether the view has the focus, since egui's focus belongs to widgets, not to views.
 *Tests:* handle colour focused and not, hovered, half way through the fade; the line's rectangle in both directions; no
@@ -754,8 +767,14 @@ A spring is read at the linear progress times the duration (§2.5): egui 0.38's 
 - *Size and keys* (K189): with `dialog.width_from_content` `Some(true)` no width is set, as egui's `Modal` is as wide as its
   content already. A stated `window_margin` constrains the area to the screen shrunk by it (`Area::constrain_to`), and the
   body's `ScrollArea` gets the screen's height less twice the margin, the header and the footer as its greatest height.
-  Escape and a click outside the panel close a dialog that has `on_close` (`ModalResponse::should_close`). The buttons
-  mirror right to left (at the left end, OK right of Cancel; not measured).
+  Escape and a click outside the panel close a dialog that has `on_close`; while a popup is open in it, or was when the
+  press went down, they close the popup alone. The width is measured again when the window, the title, the body's content
+  or the button row changes its width. Enter presses the focused push button (K177); one that no widget takes presses the
+  default button (`Dialog::default_button`, or a `Button` of `ButtonKind::Default`), never in the pass the dialog opens in,
+  and never by a press held from before. On opening the first widget gets the focus, the default button where that is a
+  push button; the close button is in the Tab order whatever `toolbar.button_takes_focus` says. `Dialog::scroll_body(false)`
+  leaves the scrolling to a body that scrolls a part of itself. The buttons mirror right to left (at the left end, OK right
+  of Cancel; not measured).
 - *Movement:* the plugin's `on_end_pass` moves the layer's shapes, which is what egui names the hook for
   (`PaintList::transform_after_rounding_range` from the dialog's first shape on, so the scrim stands still; for a window
   `Context::transform_layer_shapes_after_rounding`). Input is not moved.

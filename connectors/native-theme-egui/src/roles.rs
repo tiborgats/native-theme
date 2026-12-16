@@ -4,12 +4,11 @@
 /// A widget role: the *content* style for one kind of widget.
 ///
 /// **Exactly one variant per widget field of
-/// [`ResolvedTheme`](native_theme::ResolvedTheme)**, `text_area`, `radio` and
+/// [`ResolvedTheme`](native_theme::ResolvedTheme)**, `text_area` and
 /// `menu_bar` aside: a multi-line `TextEdit` is drawn in `Role::Input`, and its own border
 /// reaches it through [`text_area_margin`](crate::text_area_margin) and
-/// [`text_area_frame`](crate::text_area_frame); a `RadioButton` is drawn in its
-/// scope's cell; a menu bar's titles are drawn in `Role::Menu`'s cell with the bar's own
-/// fields. And `ComboBoxList`, the open list of `combo_box`, which egui styles apart from the
+/// [`text_area_frame`](crate::text_area_frame); a menu bar's titles are drawn in `Role::Menu`'s
+/// cell with the bar's own fields. And `ComboBoxList`, the open list of `combo_box`, which egui styles apart from the
 /// field (`ComboBox::popup_style`).
 /// When native-theme grows a widget, this enum grows one variant and `mapping.toml`
 /// grows one section; nothing else in this crate's API changes.
@@ -86,6 +85,9 @@ pub enum Role {
     /// pressed look of `combo_box.item` and the text of `list.item_label`, and a chosen row the
     /// hovered row's fill.
     ComboBoxList,
+    /// The radio button: `ResolvedTheme::radio`. A `RadioButton` in it has the stated circle,
+    /// its line inside its width, and the stated dot.
+    Radio,
 }
 
 /// Which appearance of a [`Role`] to use.
@@ -101,11 +103,12 @@ pub enum RoleVariant {
     #[default]
     Normal,
     /// The checked appearance of a `Checkbox` or `RadioButton` (which takes no
-    /// selected flag of its own), drawn from `checkbox.indicator(CHECKED)`.
+    /// selected flag of its own), drawn from `checkbox.indicator(CHECKED)` and
+    /// `radio.indicator(CHECKED)`.
     /// Primary buttons, active tabs/segments, and on switches use their
-    /// `Normal` cells via `Button::selected(..)`; every role but `Checkbox`
-    /// has its `Normal` cell as its `Selected` one. A disabled checked control
-    /// uses [`SelectedDisabled`](Self::SelectedDisabled).
+    /// `Normal` cells via `Button::selected(..)`; every role but `Checkbox` and
+    /// `Radio` has its `Normal` cell as its `Selected` one. A disabled checked
+    /// control uses [`SelectedDisabled`](Self::SelectedDisabled).
     Selected,
     /// The platform's disabled appearance, written into `inactive` alongside
     /// the role's `disabled_opacity` as `Visuals::disabled_alpha`, which
@@ -114,11 +117,11 @@ pub enum RoleVariant {
     Disabled,
     /// The disabled appearance of a checked `Checkbox` or `RadioButton`:
     /// `checkbox.indicator(DISABLED | CHECKED)` and
-    /// `checkbox.label(DISABLED)`. Where the theme states no disabled fill for
-    /// a checked box, it keeps its checked fill and checkmark faded by
-    /// `disabled_alpha`; where it states one, the box takes that fill and the
-    /// checkmark the label's disabled colour (or a disabled checkmark colour the
-    /// theme states). Every other role's `SelectedDisabled` cell is its
+    /// `checkbox.label(DISABLED)`, or `radio`'s. Where the theme states no
+    /// disabled fill for a checked box or circle, it keeps its checked fill and
+    /// its mark faded by `disabled_alpha`; where it states one, it takes that
+    /// fill and the mark the label's disabled colour (or a disabled mark colour
+    /// the theme states). Every other role's `SelectedDisabled` cell is its
     /// `Disabled` one.
     SelectedDisabled,
 }
@@ -222,7 +225,7 @@ pub enum TextRole {
 }
 
 /// Every `Role`, in declaration order: the layout of the atlas's cells (`SchemeStyles::cells`).
-pub(crate) const ROLES: [Role; 26] = [
+pub(crate) const ROLES: [Role; 27] = [
     Role::Window,
     Role::Button,
     Role::Input,
@@ -249,6 +252,7 @@ pub(crate) const ROLES: [Role; 26] = [
     Role::Expander,
     Role::Link,
     Role::ComboBoxList,
+    Role::Radio,
 ];
 
 impl Role {
@@ -292,6 +296,7 @@ impl Role {
             Self::Expander => "expander",
             Self::Link => "link",
             Self::ComboBoxList => "combo_box.list",
+            Self::Radio => "radio",
         }
     }
 
@@ -444,17 +449,11 @@ mod tests {
 
     /// The widget fields of the 0.8.0 `ResolvedTheme` that are no role of their own, each with
     /// the cell that draws it.
-    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 9] = [
+    const WIDGETS_WITHOUT_A_ROLE: [(&str, &str); 8] = [
         (
             "text_area",
             "a multi-line `TextEdit` is drawn in `Role::Input`; its own border reaches it \
              through `text_area_margin` and `text_area_frame`",
-        ),
-        (
-            "radio",
-            "egui has no radio role: a `RadioButton` is drawn in its scope's cell and takes \
-             its scope's ring; a ring the radio's indicator states is noted unmapped \
-             (`mapping::build`)",
         ),
         (
             "menu_bar",
@@ -554,8 +553,8 @@ mod tests {
             assert!(!reason.is_empty(), "{role:?} has its reason");
         }
         let all_keys: BTreeSet<&str> = Role::all().iter().map(|r| r.key()).collect();
-        assert_eq!(Role::all().len(), 26);
-        assert_eq!(all_keys.len(), 26, "keys are distinct");
+        assert_eq!(Role::all().len(), 27);
+        assert_eq!(all_keys.len(), 27, "keys are distinct");
         for (i, r) in Role::all().iter().enumerate() {
             assert_eq!(r.index(), i, "{r:?}");
             assert_eq!(ROLES[i], *r);

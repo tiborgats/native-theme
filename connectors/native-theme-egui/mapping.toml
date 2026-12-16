@@ -193,6 +193,7 @@ sinks   = [
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "checkbox", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "combo_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "expander", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
   { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "segmented_control", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
 ]
 
@@ -303,6 +304,21 @@ sinks   = [
 leaf    = "defaults.border.corner_radius_lg"
 verdict = "direct"
 sinks   = [{ path = "visuals.menu_corner_radius" }]
+
+["layout.overscroll"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: whether a view scrolls past the ends of its content and springs back; unstated, egui's own stays; false under reduced motion, whatever the theme states (the 0.8.3 spec's E13)"
+sinks   = [{ path = "spacing.scroll.kinetic.rubber_band" }]
+
+["layout.scroll_chaining"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the wheel at a view's end scrolls the view round it, which is egui's own way: nothing to write where a theme states true, and egui has no switch for false"
+tested_by = "T18(i)"
+
+["layout.scroll_edge_fade"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: whether a view's content fades out at the edges it goes on beyond; false writes egui's strength 0, true and unstated leave egui's own, no theme stating a strength (the 0.8.3 spec's E13)"
+sinks   = [{ path = "spacing.scroll.fade.strength" }]
 
 ["layout.section_gap"]
 leaf    = "layout.section_gap"
@@ -2754,135 +2770,261 @@ tested_by = "T18(a)"
 
 ["radio.disabled_opacity"]
 leaf    = "checkbox.disabled_opacity"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.disabled_alpha", scope = "radio" },
+  { path = "visuals.disabled_alpha", scope = "radio", variant = "disabled" },
+  { path = "visuals.disabled_alpha", scope = "radio", variant = "selected_disabled" },
+]
 
 ["radio.dot(CHECKED).fill"]
 leaf    = "checkbox.indicator_color"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's checkbox.checkmark(CHECKED).color; the 0.8.0 build reads no radio home (mapping::build)"
+verdict = "scoped"
+note    = "egui paints the dot in fg_stroke, in which it letters a label with no colour of its own, so the dot's colour is in the checked cells alone, the label held to its own (style::variants::mark_colours)"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.open.fg_stroke.color", scope = "radio", variant = "selected" },
+]
+
+["radio.dot(DISABLED|CHECKED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked disabled circle's dot where a rule states a colour for DISABLED or DISABLED|CHECKED (mapping::build::checked_radio, the two queries; style::variants::selected_disabled_cell); with none, the disabled label's colour over a stated disabled fill, else the checked dot egui dims by disabled_alpha"
+sinks   = [{ path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected_disabled", when = "a rule states a dot for DISABLED or DISABLED|CHECKED" }]
+
+["radio.dot(HOVER|CHECKED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for HOVER or HOVER|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.hovered.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for HOVER, alone or with CHECKED; else egui's own (0.8.0 spec §10, rule 0)" }]
 
 ["radio.dot(NONE).max_size[0]"]
 leaf    = "checkbox.radio_dot_diameter"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8)"
+sub_tag  = "egui-limited"
+upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.dot(NONE).min_size[0] alone (mapping::build)"
 
 ["radio.dot(NONE).max_size[1]"]
 leaf    = "checkbox.radio_dot_diameter"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8)"
+sub_tag  = "egui-limited"
+upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.dot(NONE).min_size[0] alone (mapping::build)"
 
 ["radio.dot(NONE).min_size[0]"]
 leaf    = "checkbox.radio_dot_diameter"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8)"
+verdict = "derived"
+sinks   = [{ path = "spacing.icon_width_inner", scope = "radio" }]
 
 ["radio.dot(NONE).min_size[1]"]
 leaf    = "checkbox.radio_dot_diameter"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8)"
+sub_tag  = "egui-limited"
+upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.dot(NONE).min_size[0] alone (mapping::build)"
+
+["radio.dot(PRESSED|CHECKED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the checked circle's dot where a rule states a colour for PRESSED or PRESSED|CHECKED (mapping::build::checked_radio, the two queries; style::variants::mark_colours); with none, egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.active.fg_stroke.color", scope = "radio", variant = "selected", when = "a rule states a dot for PRESSED, alone or with CHECKED; else egui's own (0.8.0 spec §10, rule 0)" }]
 
 ["radio.indicator(CHECKED).fill"]
 leaf    = "checkbox.checked_background"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_fill", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.open.bg_fill", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
 
 ["radio.indicator(CHECKED).stroke.color"]
 leaf    = "checkbox.border.color"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and hover in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the hovered one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "no rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::marked_box): egui's own (0.8.0 spec §10, rule 0), which egui's own entries change between rest and press in both schemes (style::states::state_borders); where a rule states it, a stated resting stroke reaches the pressed one through it (T2: adwaita, ios-13)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", variant = "selected" },
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", when = "no rule states the stroke for CHECKED: the checked circle's outline is then the resting one, radio.indicator(NONE).stroke.color, which the unchecked circle draws" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", when = "no rule states the stroke for CHECKED: the checked circle's outline is then the resting one, radio.indicator(NONE).stroke.color, which the unchecked circle draws" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", when = "no rule states the stroke for CHECKED: the checked circle's outline is then the resting one, radio.indicator(NONE).stroke.color, which the unchecked circle draws" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected_disabled", when = "a rule states the fill for DISABLED or DISABLED|CHECKED (the two queries) and none the stroke: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the checked outline stays" },
+]
+
+["radio.indicator(CHECKED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has one outline width of the circle, checked or not, checkbox.border.line_width; the checked circle's width where a rule states it for CHECKED (mapping::build::marked_box, state_line), on every entry (style::variants::marked_box)"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.noninteractive.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.inactive.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.inactive.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.hovered.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.active.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.open.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+  { path = "visuals.widgets.open.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for CHECKED; else the unchecked circle's width stays" },
+]
 
 ["radio.indicator(DISABLED).fill"]
 leaf    = "checkbox.disabled_background"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.inactive.bg_fill", scope = "radio", variant = "disabled", when = "stated; else the resting fill stays" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "radio", variant = "selected_disabled", when = "stated; else the checked circle's fill stays" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected_disabled", when = "stated, the dot takes the disabled label's colour where a rule states radio.label(DISABLED).color and radio.dot(DISABLED|CHECKED) states no colour of its own; else the checked circle's dot stays, radio.dot(CHECKED).fill, §6.3 (style::variants::selected_disabled_cell)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "disabled", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected_disabled", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
+
+["radio.indicator(DISABLED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the resting outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (0.8.0 spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "disabled", when = "a rule states the stroke for DISABLED; else radio.indicator(NONE).stroke.color, composited over a stated disabled fill where translucent and inside" }]
+
+["radio.indicator(DISABLED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no disabled outline; the width a rule states for DISABLED (mapping::build::variant_source, state_edge) over the entry's (style::variants::stated_outline); with none, the resting width stays"
+sinks   = [
+  { path = "visuals.widgets.inactive.bg_stroke.width", scope = "radio", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting width stays" },
+  { path = "visuals.widgets.inactive.expansion", scope = "radio", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting width stays" },
+]
 
 ["radio.indicator(DISABLED|CHECKED).fill"]
 leaf    = "checkbox.disabled_background"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.inactive.bg_fill", scope = "radio", variant = "selected_disabled", when = "stated; else the checked circle's fill stays" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected_disabled", when = "stated, the dot takes the disabled label's colour where a rule states radio.label(DISABLED).color and radio.dot(DISABLED|CHECKED) states no colour of its own; else the checked circle's dot stays, radio.dot(CHECKED).fill, §6.3 (style::variants::selected_disabled_cell)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected_disabled", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
+
+["radio.indicator(DISABLED|CHECKED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no disabled outline; the outline a rule states for DISABLED or DISABLED|CHECKED, the two queries (mapping::build::checked_radio, stated_for), drawn over the disabled fill where it lies inside it (style::variants::stated_outline); with none, the checked outline stays, itself drawn over a stated disabled fill (style::variants::outline_over), and egui dims it by disabled_alpha (0.8.0 spec §10, rule 0)"
+sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "selected_disabled", when = "a rule states the stroke for DISABLED or DISABLED|CHECKED; else radio.indicator(CHECKED).stroke.color, composited over a stated disabled fill where translucent and inside" }]
+
+["radio.indicator(DISABLED|CHECKED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no disabled outline; the width a rule states for DISABLED or DISABLED|CHECKED, the two queries (mapping::build::checked_radio, stated_for), over the entry's (style::variants::stated_outline); with none, the checked circle's width stays"
+sinks   = [
+  { path = "visuals.widgets.inactive.bg_stroke.width", scope = "radio", variant = "selected_disabled", when = "a rule states the stroke for DISABLED or DISABLED|CHECKED; else the checked circle's width stays" },
+  { path = "visuals.widgets.inactive.expansion", scope = "radio", variant = "selected_disabled", when = "a rule states the stroke for DISABLED or DISABLED|CHECKED; else the checked circle's width stays" },
+]
 
 ["radio.indicator(HOVER).fill"]
 leaf    = "checkbox.hover_background"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_fill", scope = "radio", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
 
 ["radio.indicator(HOVER).stroke.color"]
 leaf    = "checkbox.hover_border_color"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["radio.indicator(HOVER).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "radio", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.expansion", scope = "radio", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["radio.indicator(HOVER|CHECKED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no checked hover fill; the checked circle's hovered fill (mapping::build::checked_radio, style::variants::marked_box)"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_fill", scope = "radio", variant = "selected", when = "a rule states the fill for HOVER, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the HOVER|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
 
 ["radio.indicator(HOVER|CHECKED).stroke.color"]
 leaf    = "checkbox.hover_border_color"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "radio", variant = "selected", when = "stated; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["radio.indicator(HOVER|CHECKED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no checked hover outline width; the checked circle's hovered outline width (mapping::build::checked_radio, style::variants::marked_box)"
+sinks   = [
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the HOVER|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for HOVER, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the HOVER|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+]
 
 ["radio.indicator(NONE).fill"]
 leaf    = ["checkbox.background_color", "checkbox.unchecked_background"]
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's checkbox.indicator(NONE).fill; the 0.8.0 build reads no radio home (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.inactive.bg_fill", scope = "radio", leaf = "checkbox.background_color", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_fill", scope = "radio", leaf = "checkbox.background_color", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_fill", scope = "radio", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_fill", scope = "radio", leaf = "checkbox.unchecked_background", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", leaf = "checkbox.background_color", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", leaf = "checkbox.unchecked_background", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", leaf = "checkbox.background_color", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", leaf = "checkbox.unchecked_background", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
 
 ["radio.indicator(NONE).max_size[0]"]
 leaf    = "checkbox.radio_indicator_width"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's radio shares the check box's spacing.icon_width"
+sub_tag  = "egui-limited"
+upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.indicator(NONE).min_size[0] alone (mapping::build)"
 
 ["radio.indicator(NONE).max_size[1]"]
 leaf    = "checkbox.radio_indicator_width"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's radio shares the check box's spacing.icon_width"
+sub_tag  = "egui-limited"
+upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.indicator(NONE).min_size[0] alone (mapping::build)"
 
 ["radio.indicator(NONE).min_size[0]"]
 leaf    = "checkbox.radio_indicator_width"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's radio shares the check box's spacing.icon_width"
+verdict = "scoped"
+sinks   = [
+  { path = "spacing.icon_width", scope = "radio" },
+  { path = "spacing.interact_size.y", scope = "radio" },
+]
 
 ["radio.indicator(NONE).min_size[1]"]
 leaf    = "checkbox.radio_indicator_width"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's radio shares the check box's spacing.icon_width"
+sub_tag  = "egui-limited"
+upstream = "egui: one length per size (spacing); the 0.8.0 build reads radio.indicator(NONE).min_size[0] alone (mapping::build)"
 
 ["radio.indicator(NONE).padding.bottom"]
 leaf    = "checkbox.border.padding.bottom"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+sub_tag  = "egui-limited"
+upstream = "egui: its radio dot is sized by one length, spacing.icon_width_inner, which holds radio.dot(NONE).min_size[0] (style::derived::mark_size)"
 
 ["radio.indicator(NONE).padding.left"]
 leaf    = "checkbox.border.padding.left"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+sub_tag  = "egui-limited"
+upstream = "egui: its radio dot is sized by one length, spacing.icon_width_inner, which holds radio.dot(NONE).min_size[0] (style::derived::mark_size)"
 
 ["radio.indicator(NONE).padding.right"]
 leaf    = "checkbox.border.padding.right"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+sub_tag  = "egui-limited"
+upstream = "egui: its radio dot is sized by one length, spacing.icon_width_inner, which holds radio.dot(NONE).min_size[0] (style::derived::mark_size)"
 
 ["radio.indicator(NONE).padding.top"]
 leaf    = "checkbox.border.padding.top"
 verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+sub_tag  = "egui-limited"
+upstream = "egui: its radio dot is sized by one length, spacing.icon_width_inner, which holds radio.dot(NONE).min_size[0] (style::derived::mark_size)"
 
 ["radio.indicator(NONE).shadows"]
 leaf    = "checkbox.border.shadow_enabled"
@@ -2892,27 +3034,95 @@ upstream = "egui: a widget shadow; WidgetVisuals holds none and no stock widget 
 
 ["radio.indicator(NONE).stroke.color"]
 leaf    = "checkbox.unchecked_border_color"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.color", scope = "radio", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.open.bg_stroke.color", scope = "radio", when = "stated; else the base style's stays (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.inactive.bg_stroke.color", scope = "radio", variant = "disabled", when = "radio.indicator(DISABLED).fill is stated and no rule states the stroke for DISABLED: drawn over the disabled fill where translucent and inside (style::variants::outline_over); else the resting outline stays" },
+]
 
 ["radio.indicator(NONE).stroke.width"]
 leaf    = "checkbox.border.line_width"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.widgets.noninteractive.bg_stroke.width", scope = "radio" },
+  { path = "visuals.widgets.noninteractive.expansion", scope = "radio" },
+  { path = "visuals.widgets.inactive.bg_stroke.width", scope = "radio" },
+  { path = "visuals.widgets.inactive.expansion", scope = "radio" },
+  { path = "visuals.widgets.open.bg_stroke.width", scope = "radio" },
+  { path = "visuals.widgets.open.expansion", scope = "radio" },
+]
+
+["radio.indicator(PRESSED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no pressed fill; the fill a rule states for PRESSED (mapping::build::cell_source, state_fill_at), else egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [
+  { path = "visuals.widgets.active.bg_fill", scope = "radio", when = "a rule states the fill for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
+
+["radio.indicator(PRESSED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill, else egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["radio.indicator(PRESSED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
+sinks   = [
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "radio", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.expansion", scope = "radio", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["radio.indicator(PRESSED|CHECKED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no checked pressed fill; the checked circle's active fill (mapping::build::checked_radio, style::variants::marked_box)"
+sinks   = [
+  { path = "visuals.widgets.active.bg_fill", scope = "radio", variant = "selected", when = "a rule states the fill for PRESSED, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
+
+["radio.indicator(PRESSED|CHECKED).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has no checked pressed outline; the checked circle's active outline (mapping::build::checked_radio, style::variants::marked_box), drawn over its fill"
+sinks   = [
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+]
+
+["radio.indicator(PRESSED|CHECKED).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no checked pressed outline width; the checked circle's active outline width (mapping::build::checked_radio, style::variants::marked_box)"
+sinks   = [
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.expansion", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED (the two queries, mapping::build::checked_radio, stated_for): the PRESSED|CHECKED query's; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "radio", variant = "selected", when = "a rule states the stroke for PRESSED, alone or with CHECKED: the PRESSED|CHECKED query's line is read whole, its colour with its width, in place of egui's own (mapping::build::marked_box, line_of; style::states::state_borders)" },
+]
 
 ["radio.label(DISABLED).color"]
 leaf    = "checkbox.disabled_text_color"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [
+  { path = "visuals.override_text_color", scope = "radio", variant = "disabled" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "disabled" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected_disabled", when = "a rule states the circle's fill for DISABLED (radio.indicator(DISABLED).fill or radio.indicator(DISABLED|CHECKED).fill) and radio.dot(DISABLED|CHECKED) states no colour of its own, §6.3 (style::variants::selected_disabled_cell)" },
+]
+
+["radio.label(DISABLED|CHECKED).color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [checkbox] (the radio's too) has one disabled label colour; the checked disabled circle's label where a rule states a colour for DISABLED or DISABLED|CHECKED (mapping::build::checked_radio, the two queries; style::variants::selected_disabled_cell, §6.3), and its dot with a stated disabled fill"
+sinks   = [
+  { path = "visuals.override_text_color", scope = "radio", variant = "selected_disabled" },
+  { path = "visuals.widgets.inactive.fg_stroke.color", scope = "radio", variant = "selected_disabled", when = "the checked disabled circle's fill is stated for DISABLED or DISABLED|CHECKED and no dot colour is" },
+]
 
 ["radio.label(NONE).color"]
 leaf    = "checkbox.font.color"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [{ path = "visuals.override_text_color", scope = "radio" }]
+note    = "egui letters a label in override_text_color whatever the pointer does (egui-0.37.0/src/widget_text.rs:831-835), so where the label's colour is stated a hovered or pressed radio button keeps it, neither a hovered label colour a rule states nor egui's own (widgets.hovered.fg_stroke, src/theme/default_style.rs:172-186) is drawn"
 
 ["radio.label(NONE).defined_size"]
 leaf    = "checkbox.font.defined_size"
@@ -2922,33 +3132,30 @@ upstream = "egui: a stated-size unit beside FontId::size (§5.1)"
 
 ["radio.label(NONE).family"]
 leaf    = "checkbox.font.family"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict   = "derived"
+tested_by = "T6(f)"
 
 ["radio.label(NONE).size_px"]
 leaf    = "checkbox.font.size"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [{ path = "override_font_id.size", scope = "radio" }]
 
 ["radio.label(NONE).style"]
 leaf    = "checkbox.font.style"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict   = "derived"
+tested_by = "T18(d)"
+probe     = "italic"
 
 ["radio.label(NONE).weight"]
 leaf    = "checkbox.font.weight"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict   = "derived"
+tested_by = "T18(c)"
+probe     = 700
 
 ["radio.label_gap"]
 leaf    = "checkbox.label_gap"
-verdict  = "unmappable"
-sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: RadioButton (docs/archive/todo_egui-widgets-spec.md §4.8): egui's own RadioButton is drawn in its scope's cell, from the check box's homes; the 0.8.0 build reads no radio home but the focus ring's (mapping::build)"
+verdict = "scoped"
+sinks   = [{ path = "spacing.icon_spacing", scope = "radio" }]
 
 ["segmented_control.disabled_opacity"]
 leaf    = "segmented_control.disabled_opacity"
@@ -4601,10 +4808,56 @@ sinks   = [
 
 ["scrollbar.thumb(NONE).fill"]
 leaf    = "scrollbar.thumb_color"
-not_on  = ["kde-breeze"]
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: one thumb fill for a view with and without the focus; the 0.8.0 build reads it at scrollbar.thumb(UNFOCUSED_VIEW).fill (mapping::build), which a resting thumb fill reaches where no rule states that state"
+verdict   = "derived"
+note      = "the handle of a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui has one resting fill for a view with and without the focus, which holds scrollbar.thumb(UNFOCUSED_VIEW).fill (mapping::build), and a resting thumb fill reaches that home where no rule states the state"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line in a view with the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE).stroke.width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line, inside the handle, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line under the pointer, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+probe     = "#ff000080"
+
+["scrollbar.thumb(HOVER_WITHIN).fill"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle with the pointer on its bar, off the handle, in a view with and without the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no such state"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(UNFOCUSED_VIEW).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the handle's line in a view without the focus, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
+tested_by = "T18(i)"
+probe     = "#ff000080"
+
+["scrollbar.thumb(NONE).fades"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: which changes of state the handle fades at, each by a progress of its own, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+
+["scrollbar.idle_line_weight"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the share of the resting handle's line in the mix while a fade of the line runs, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(NONE).transition"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: how egui fades the hovered handle in, for a ScrollArea the application shows itself; a curve egui's Easing lacks keeps egui's own and is noted Unmapped; `native_scroll` and `ScrollBars` fade the handle both ways where the theme states no fades (the 0.8.3 spec's E13)"
+sinks   = [
+  { path = "animation_time", scope = "scrollbar" },
+  { path = "hover_highlight.delay", scope = "scrollbar", when = "the transition states a delay, which no bundled preset's does: each writes egui's own 0" },
+  { path = "hover_highlight.easing", scope = "scrollbar", when = "a curve egui's Easing has: linear, or the quadratic in and out" },
+]
+probe   = { duration_ms = 130, delay_ms = 50, timing = "linear" }
 
 ["scrollbar.thumb(NONE).corners"]
 verdict = "scoped"
@@ -4685,6 +4938,28 @@ sinks   = [
   { path = "spacing.scroll.active_background_opacity", when = "an overlay bar with a fully transparent track: 0, no groove" },
   { path = "spacing.scroll.interact_background_opacity", when = "an overlay bar with a fully transparent track: 0, no groove" },
 ]
+
+["scrollbar.track(NONE; orientation=Horizontal).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).stroke.width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the width of the line of scrollbar.track(NONE; orientation=Horizontal).stroke.color, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+probe     = { width = 2.0, color = "#ff000080" }
+
+["scrollbar.track(NONE; orientation=Vertical).stroke.color"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line. From right to left egui's bar stays at the right, and its line is drawn on the bar's left"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).stroke.width"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the width of the line of scrollbar.track(NONE; orientation=Vertical).stroke.color, drawn by `native_scroll` and `ScrollBars`"
+tested_by = "T18(i)"
+probe     = { width = 2.0, color = "#ff000080" }
 
 ["scrollbar.track(NONE; orientation=Horizontal).max_size[1]"]
 leaf    = "scrollbar.groove_width"
@@ -5969,8 +6244,6 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "explanation_tooltips"  = "whether widgets explain themselves in tooltips is application behaviour (§5.10)"
 "url_in_tooltip"        = "application behaviour (§5.10)"
 "always_scroll_the_only_direction" = "input behaviour (§5.10)"
-"hover_highlight.delay" = "no theme states a hover transition; the fade lasts animation_time, which is 0 under reduced motion (egui-0.38.0/src/style/interaction.rs, `DelayedHighlight`)"
-"hover_highlight.easing" = "as hover_highlight.delay"
 "debug"                 = "egui's developer debug painting, DebugOptions (egui/src/style.rs:324, :1333): not appearance data"
 "spacing.menu_width"    = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
 "spacing.menu_spacing"  = "no reader in egui 0.37.0 but its style editor's field for it (egui-0.37.0/src/style.rs, `Spacing::ui`) (§5.10)"
@@ -5979,11 +6252,9 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "spacing.scroll.content_margin.right"  = "as spacing.scroll.content_margin.left"
 "spacing.scroll.content_margin.top"    = "as spacing.scroll.content_margin.left"
 "spacing.scroll.content_margin.bottom" = "as spacing.scroll.content_margin.left"
-"spacing.scroll.fade.strength" = "no platform fact records a scroll-edge fade (§5.10)"
-"spacing.scroll.fade.size"     = "as spacing.scroll.fade.strength"
-"spacing.scroll.kinetic.decay_time"    = "input behaviour, no native leaf"
+"spacing.scroll.fade.size" = "no theme states how far a scroll-edge fade reaches: layout.scroll_edge_fade is a switch"
+"spacing.scroll.kinetic.decay_time"    = "input behaviour, no native leaf: egui's own, and 0 under reduced motion (style::finish)"
 "spacing.scroll.kinetic.stop_distance" = "input behaviour, no native leaf"
-"spacing.scroll.kinetic.rubber_band"   = "input behaviour, no native leaf"
 "interaction.interact_radius"               = "input-behaviour policy with no ResolvedTheme field (§5.10)"
 "interaction.resize_grab_radius_side"       = "as interaction.interact_radius"
 "interaction.resize_grab_radius_corner"     = "as interaction.interact_radius"

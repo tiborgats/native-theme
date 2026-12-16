@@ -915,8 +915,56 @@ fn a_cache_miss_is_timed() -> Result<(), String> {
     Ok(())
 }
 
+/// What [`TABLE_WORK`] is set from: for a corner's radius and a blur, the table's work and time,
+/// and the time the four corners' places on the rings take summed near each.
+#[test]
+#[ignore = "a measure that prints; run in a release build with --ignored --nocapture"]
+fn a_corners_table_is_timed_against_the_sum_near_each_place() {
+    for sigma in [2.0, 4.0, 8.0, 16.0] {
+        for radius in [
+            2.0, 4.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0, 96.0, 128.0,
+        ] {
+            let _ = Table::new(radius, sigma);
+            let start = Instant::now();
+            let table = Table::new(radius, sigma);
+            let tabulated = start.elapsed().as_secs_f64() * 1000.0;
+            let corner = Corner::new(radius, 0.0, 0.0, 1.0, 1.0);
+            let profile = Profile::new(sigma);
+            let step = RING_STEP * sigma;
+            let rings = pieces(RING_REACH * sigma, step);
+            let places = pieces((radius + RING_REACH * sigma) * FRAC_PI_2, step);
+            let mut differ = 0.0_f64;
+            let start = Instant::now();
+            let mut sum = 0.0;
+            for k in 0..=rings {
+                let d = radius + step * f64::from(k);
+                for i in 0..=places {
+                    let angle = FRAC_PI_2 * f64::from(i) / f64::from(places);
+                    let (u, v) = (d * angle.cos(), d * angle.sin());
+                    sum += corner.near_cut(sigma, u, v, Some(&profile));
+                }
+            }
+            let near = 4.0 * start.elapsed().as_secs_f64() * 1000.0;
+            for i in 0..=places {
+                let angle = FRAC_PI_2 * f64::from(i) / f64::from(places);
+                let (u, v) = (radius * angle.cos(), radius * angle.sin());
+                let exact = corner.near_cut(sigma, u, v, None);
+                let read = corner.near_cut(sigma, u, v, Some(&profile));
+                differ = differ.max((exact - read).abs());
+            }
+            println!(
+                "sigma {sigma}, radius {radius}: table {:.1e} products, {tabulated:.2} ms; near {near:.2} ms \
+                 ({} places, {:.1e} off the formula, sum {sum:.0})",
+                (table.count * table.count * corner.nodes(sigma).len()) as f64,
+                4 * (rings + 1) * (places + 1),
+                differ
+            );
+        }
+    }
+}
+
 /// A pill 320 points high, radius 160, under one layer of blur 4 (sigma 2): the corner whose
-/// table is the largest the cache holds (2048 places a side).
+/// table would be the largest the cache holds (2048 places a side).
 fn pill() -> (Vec<ShadowLayer>, [f32; 4], egui::Vec2) {
     let layer = ShadowLayer {
         offset_x: 0.0,
@@ -942,6 +990,33 @@ fn pill_miss(
     let start = Instant::now();
     let mesh = placed(rect, corners, layers, false, under_all(1.0), cuts).ok_or("no mesh")?;
     Ok((start.elapsed().as_secs_f64() * 1000.0, mesh.vertices.len()))
+}
+
+/// A large corner under a small blur builds no table, whose work would grow with the cube of the
+/// radius over the blur, and its places, summed each near itself, stay within one step of the
+/// formula: the pill, and one drawn in rings; kde-breeze's own corners keep their tables
+/// ([`a_corners_table_is_kept`]).
+#[test]
+fn a_large_corner_under_a_small_blur_builds_no_table() -> Result<(), String> {
+    let (mut layers, corners, size) = pill();
+    let rect = egui::Rect::from_min_size(egui::pos2(37.0, 41.0), size);
+    for blur in [4.0, 5.0] {
+        for layer in &mut layers {
+            layer.blur = blur;
+        }
+        emptied();
+        let m = layers_against_formula(&layers, corners, rect, 1.0)?;
+        assert!(m.worst <= 1.0, "blur {blur}: {:.3} steps", m.worst);
+        let tables = in_cache(|cache| {
+            cache
+                .entries
+                .values()
+                .filter(|entry| matches!(entry.kept, Kept::Table(_)))
+                .count()
+        })?;
+        assert_eq!(tables, 0, "blur {blur}");
+    }
+    Ok(())
 }
 
 /// The cache's bound as its doc measures it: every kde-breeze part's mesh at 1, 1.25 and 2

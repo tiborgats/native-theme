@@ -1,4 +1,4 @@
-//! The 26 `Normal` role cells (§3.4, §4.4): a copy of the base style plus the role's writes.
+//! The 27 `Normal` role cells (§3.4, §4.4): a copy of the base style plus the role's writes.
 
 use egui::style::Widgets;
 use egui::{FontFamily, FontId, TextStyle};
@@ -6,7 +6,7 @@ use egui::{FontFamily, FontId, TextStyle};
 use super::base::{
     Read, Sides, button_padding_of, length, margin_of, opacity, radius, sanitised_size, stroke,
 };
-use super::cells::{CellSource, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
+use super::cells::{CellSource, CheckboxCell, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
 use super::frames::SurfaceSource;
 use super::push_note;
 use super::states::{
@@ -65,7 +65,8 @@ pub(crate) fn role_cell_from(
         Role::Splitter => {}            // its three strokes are D7 (§6.9), in `derived::apply_role`
         Role::Button => button(&mut s, base, src, &cx, notes),
         Role::Input => input_role(&mut s, base, src, &cx, notes),
-        Role::Checkbox => checkbox(&mut s, base, src, &cx, notes),
+        Role::Checkbox => checkbox(&mut s, base, &src.checkbox, &cx, notes),
+        Role::Radio => checkbox(&mut s, base, &src.radio, &cx, notes),
         Role::Menu => menu(&mut s, base, src, &cx, notes),
         Role::Tooltip => surface_text(&mut s, base, &src.tooltip, &cx, notes),
         Role::Scrollbar => scrollbar(&mut s, base, src, &cx, notes),
@@ -633,14 +634,15 @@ fn input_role(
     set_opacity(s, i.disabled_opacity, own, notes);
 }
 
+/// The check box's cell, and the radio button's: egui draws the circle from the fields it draws
+/// the box from.
 fn checkbox(
     s: &mut egui::Style,
     own: &egui::Style,
-    src: &CellSource,
+    k: &CheckboxCell,
     cx: &Cx<'_>,
     notes: &mut Vec<Note>,
 ) {
-    let k = &src.checkbox;
     write_states_with(
         &mut s.visuals.widgets,
         &StateSource {
@@ -773,6 +775,13 @@ fn scrollbar(
         own.spacing.scroll.handle_min_length,
         notes,
     );
+    if let Some(fade) = sb.transition {
+        s.animation_time = fade.duration;
+        s.hover_highlight.delay = fade.delay;
+        if let Some(easing) = fade.easing {
+            s.hover_highlight.easing = easing;
+        }
+    }
 }
 
 fn slider(
@@ -1918,7 +1927,8 @@ mod tests {
             let r = resolved(preset, scheme);
             let mut notes = Vec::new();
             let src = cell_source(&r, &mut notes);
-            assert!(notes.is_empty(), "{preset:?} {scheme:?}: {notes:?}");
+            let unknown = crate::known_notes::unknown(preset, &notes);
+            assert!(unknown.is_empty(), "{preset:?} {scheme:?}: {unknown:?}");
             cases.push((format!("{preset:?} {scheme:?}"), preset, scheme, r, src));
         }
         let r = resolved(Preset::Adwaita, egui::Theme::Light);

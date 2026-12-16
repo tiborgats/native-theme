@@ -1,6 +1,9 @@
+use std::sync::Arc;
+
 use crate::atlas::carry_name_keys;
-use crate::plugin::{PartRings, capped, record_scope, window_active};
+use crate::plugin::{ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
+use crate::scroll::ScrollBars;
 use crate::style::egui_preset;
 use crate::{Role, RoleVariant, Surface, ThemeAtlas};
 
@@ -116,6 +119,28 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// window leaves as egui closes it, at once or by its own fade; a dialog that also leaves by
     /// the theme is the widgets crate's `Dialog`.
     fn native_entrance(&mut self);
+
+    /// Show `add_contents` in `area` with the theme's scroll bars: the whole groove in
+    /// `scrollbar.track`'s fill with the line it states beside the content, and the handle in
+    /// `scrollbar.thumb`'s fill and line at the state it is in, `focused` whether the view in
+    /// `area` has the focus, whose handle is another on KDE (`UNFOCUSED_VIEW` in a view without
+    /// it, and in a window that is not active). The handle's colours fade as the theme states.
+    /// Its place, its length and its input are egui's.
+    ///
+    /// The contents keep this `Ui`'s own style, and the focus ring round a widget in them its
+    /// corners. A press on a bar does not focus anything by itself: ask
+    /// [`scroll_bar_focuses_view`](crate::scroll_bar_focuses_view) with the output's `id` for it,
+    /// where the view takes the focus. With no atlas installed it is
+    /// `area.show(self, add_contents)`.
+    ///
+    /// From right to left a vertical bar stays at the right, as egui's `ScrollArea` has no
+    /// option for the side; the line beside the content is then drawn on the left of the bar.
+    fn native_scroll<R>(
+        &mut self,
+        area: egui::ScrollArea,
+        focused: bool,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::scroll_area::ScrollAreaOutput<R>;
 }
 
 impl NativeThemeUiExt for egui::Ui {
@@ -133,11 +158,10 @@ impl NativeThemeUiExt for egui::Ui {
             carry_name_keys(self.style(), styles.cell(role, variant)),
             atlas.text_size_cap(),
         );
-        let radius = style.visuals.widgets.active.corner_radius;
-        let rings = styles.part_rings(role, variant);
+        let look = ScopeLook::of(role, &style, styles.part_rings(role, variant));
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
             // A child `Ui` of this pass: no earlier record holds its id.
-            record_scope(child.ctx(), child.unique_id(), radius, rings, false);
+            record_scope(child.ctx(), child.unique_id(), look, false);
             register_popup(child, role);
             add_contents(child)
         })
@@ -152,9 +176,8 @@ impl NativeThemeUiExt for egui::Ui {
             carry_name_keys(self.style(), styles.cell(role, variant)),
             atlas.text_size_cap(),
         );
-        let radius = style.visuals.widgets.active.corner_radius;
-        let rings = styles.part_rings(role, variant);
-        record_scope(self.ctx(), self.unique_id(), radius, rings, true);
+        let look = ScopeLook::of(role, &style, styles.part_rings(role, variant));
+        record_scope(self.ctx(), self.unique_id(), look, true);
         register_popup(self, role);
         self.set_style(style);
     }
@@ -162,14 +185,7 @@ impl NativeThemeUiExt for egui::Ui {
     fn native_set_style_with_ring(&mut self, style: impl Into<std::sync::Arc<egui::Style>>) {
         let style = style.into();
         if ThemeAtlas::from_ctx(self.ctx()).is_some() {
-            let radius = style.visuals.widgets.active.corner_radius;
-            record_scope(
-                self.ctx(),
-                self.unique_id(),
-                radius,
-                PartRings::default(),
-                true,
-            );
+            record_scope(self.ctx(), self.unique_id(), ScopeLook::own(&style), true);
         }
         self.set_style(style);
     }
@@ -183,6 +199,41 @@ impl NativeThemeUiExt for egui::Ui {
 
     fn native_entrance(&mut self) {
         register_entrance(self.ctx(), self.layer_id());
+    }
+
+    fn native_scroll<R>(
+        &mut self,
+        area: egui::ScrollArea,
+        focused: bool,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::scroll_area::ScrollAreaOutput<R> {
+        let Some(atlas) = ThemeAtlas::from_ctx(self.ctx()) else {
+            return area.show(self, add_contents);
+        };
+        let caller = Arc::clone(self.style());
+        let styles = atlas.styles(self.ctx());
+        let mut style = capped(
+            carry_name_keys(&caller, styles.cell(Role::Scrollbar, RoleVariant::Normal)),
+            atlas.text_size_cap(),
+        );
+        if style.spacing.scroll.floating {
+            // one colour for every state, so the opacity egui paints a floating handle at is
+            // its alpha's share of that colour's (`scroll::shown_at`)
+            let widgets = &mut Arc::make_mut(&mut style).visuals.widgets;
+            widgets.hovered.bg_fill = widgets.inactive.bg_fill;
+            widgets.active.bg_fill = widgets.inactive.bg_fill;
+        }
+        // not `native_scope`: its record would give the contents' focus ring the bar's corners
+        self.scope_builder(egui::UiBuilder::new().style(style), |ui| {
+            let bars = ScrollBars::begin(ui);
+            let out = area.show(ui, |ui| {
+                ui.set_style(caller);
+                add_contents(ui)
+            });
+            bars.of(out.id).paint(ui, focused);
+            out
+        })
+        .inner
     }
 }
 

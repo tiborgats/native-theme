@@ -47,11 +47,12 @@ or the API reference on docs.rs):
 | `colors.window.border` at `layout.border_width`, `layout.corner_radius_lg` | `visuals.{window_stroke,menu_corner_radius}` |
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
 | `input.field`, `colors.caret`, `caret.blink_*` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
-| `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills |
+| `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills; the rest by `ui.native_scroll`, see [Scroll bars](#scroll-bars) |
+| `layout.{overscroll,scroll_edge_fade}` | `spacing.scroll.kinetic.rubber_band`, `spacing.scroll.fade.strength` (0 where the theme fades no edge) |
 | `layout.widget_gap`, slider/checkbox/combo metrics | `spacing.{item_spacing,slider_rail_height,icon_width,icon_spacing,combo_width}` |
 | `timings.tooltip_show_ms`, `.tooltip_reshow_ms`, `tooltip.panel` | `interaction.{tooltip_delay,tooltip_grace_time}`, `spacing.tooltip_width` |
 | `typography` (body, monospace, caption, headline) | `text_styles` (`Body`, `Monospace`, `Small`, `Heading`) |
-| `context.motion` (reduced motion) | `animation_time`, `scroll_animation` |
+| `context.motion` (reduced motion) | `animation_time`, `scroll_animation`, `spacing.scroll.kinetic` (no coasting, no springing back) |
 
 ### Companion crates & dependencies
 
@@ -257,6 +258,40 @@ style's `panel_fill`, the theme's `colors.window.background`, from
 - **Without an atlas** every helper degrades to plain egui and never panics;
   `role_modifier(ui, ..)` returns `None` then, and the popup or menu keeps
   egui's own style.
+
+### Scroll bars
+
+`ui.native_scroll(area, focused, |ui| ...)` shows an `egui::ScrollArea` with the
+theme's scroll bars: the groove with its line beside the content, and the handle
+in the fill and the line of its state, fading as the theme states. `focused`
+says whether the view in the area has the focus, as KDE's handle of such a view
+is another; only the application knows what its view is. A press on a bar gives
+a KDE view the focus, which the application asks for:
+
+```rust,no_run
+use native_theme_egui::egui;
+use native_theme_egui::{NativeThemeUiExt, scroll_bar_focuses_view};
+
+fn log(ui: &mut egui::Ui, text: &mut String) {
+    let id = egui::Id::unique("log");
+    let focused = ui.memory(|m| m.has_focus(id));
+    let area = egui::ScrollArea::vertical().max_height(200.0);
+    let out = ui.native_scroll(area, focused, |ui| {
+        ui.add(egui::TextEdit::multiline(text).id(id));
+    });
+    scroll_bar_focuses_view(ui, out.id, id);
+}
+```
+
+A view inside another takes the wheel alone until it is at its end, and then the
+outer one, where the theme says so (`layout.scroll_chaining`): a notch that
+still moves the inner one is used up there. A widget that shows its
+`ScrollArea` itself, as `egui_extras`' table does, takes `ScrollBars::begin(ui)`
+before it and `.paint(ui, focused)` after it, in the same `Ui`.
+
+A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
+fills: the handle of a view without the focus, without its line, fading in over
+the theme's time and out at once.
 
 ### Per-widget geometry & free accessors
 
@@ -638,6 +673,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   table's frame and rows, which
   `native-theme-egui-widgets` paints itself, have their fill end where the
   stroke's `StrokeAlign` says, under the line as stated.
+- **Scroll bars:** from right to left a vertical scroll bar stays at the right
+  (egui's `ScrollArea` has no side option); its line is drawn on the inner side.
+  egui senses the pointer in the handle's strip alone, not in the rest of the
+  groove beside it, so a press there moves nothing; it still lights the handle
+  and counts as a press on the bar. A theme whose wheel stays in a view at its
+  end is reported as a `Note::Unmapped`.
 - **Corners:** a continuous (squircle) corner is drawn circular; uniform radii
   map directly, and a pill is drawn as 255, which epaint clamps to half the
   rect's shorter side. Radii that differ per corner, or are concentric with a
@@ -674,6 +715,7 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   | `Button` | `button.body` |
   | `Input` | `input.field` |
   | `Checkbox` | `checkbox.indicator` |
+  | `Radio` | `radio.indicator` |
   | `Slider` | `slider.thumb` |
   | `Tab` | `tab.tab` |
   | `Switch` | `switch.track` |
@@ -686,9 +728,13 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   | `Sidebar` | `sidebar.item` |
 
   A widget in no scope takes `button.body`'s ring; every other role, and a
-  scope `native_set_style_with_ring` styled, the global ring. egui has no
-  radio role: a `RadioButton` in `Role::Checkbox` takes `checkbox.indicator`'s
-  ring, and `radio.indicator`'s own is reported as a `Note::Unmapped`.
+  scope `native_set_style_with_ring` styled, the global ring. The ring of
+  `checkbox.indicator` and of `radio.indicator` goes round the box or the
+  circle egui painted, and round the whole widget where it painted none (a
+  button in a `Role::Checkbox` scope). `slider.thumb`'s goes round the handle
+  of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
+  `Slider` is ringed whole, as it tells nobody where its handle is. A widget
+  of your own names its shape with `register_focus_shape`.
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To

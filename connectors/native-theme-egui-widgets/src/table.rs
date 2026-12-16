@@ -17,7 +17,10 @@ use native_theme_egui::native_theme::{
     IconStated, ListKind, ListQuery, ListVariant, PartStated, PartStyle, ResolvedTheme, TextStated,
     TextStyle, TitleAlign, WidgetState,
 };
-use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, ThemeAtlas};
+use native_theme_egui::{
+    NativeThemeUiExt as _, Role, RoleVariant, ScrollBars, ThemeAtlas, press_focuses_view,
+    register_focus_shape,
+};
 
 use crate::indicator::{Outline, under_line};
 use crate::{layers, marks, motion, reads, scope};
@@ -36,7 +39,8 @@ pub enum Sort {
 /// **Tier C** (the 0.8.3 spec, E7). [`Table::show`] opens the `Role::List` scope, draws
 /// `list.container`'s frame round table and scroll bar (its fill, line, corners, padding and
 /// layers; `FOCUSED` with [`Table::focused`], `HOVER` under the pointer, from one to the other by
-/// the part's fades or transition, as a title's section by `list.header`'s) and hands the caller a
+/// the part's fades or transition, as a title's section by `list.header`'s), draws the bar as
+/// [`ScrollBars`] does, and hands the caller a
 /// `TableBuilder` inside it with the [`Look`] its titles and rows are drawn by. egui_extras' own
 /// stripe, hover and selection fills are transparent there: [`Rows::row`] draws them under each
 /// row. The resize lines take `splitter.handle`'s colours. With no atlas installed, the builder
@@ -64,7 +68,8 @@ impl<'a> Table<'a> {
     /// selected row of a view without it is `UNFOCUSED_VIEW`'s, its fill and its text. Where not
     /// given, the view holds it while a widget inside the frame (a cell of a table that senses
     /// clicks among them, which takes it when pressed) has egui's focus in an active window, as
-    /// the last pass laid it.
+    /// the last pass laid it, and a press on its header or its scroll bar gives it the focus;
+    /// where given, that is the application's to do too.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = Some(focused);
         self
@@ -109,15 +114,64 @@ impl<'a> Table<'a> {
     }
 }
 
-/// Whether the window is active and the widget with egui's focus lies in `rect` on `ui`'s layer,
+/// The widget with egui's focus, where the window is active and it lies in `rect` on `ui`'s layer,
 /// as the last pass laid it.
-fn holds_focus(ui: &egui::Ui, rect: egui::Rect) -> bool {
+fn focus_in(ui: &egui::Ui, rect: egui::Rect) -> Option<egui::Id> {
     ui.memory(egui::Memory::focused)
         .filter(|_| ui.input(|i| i.focused))
-        .and_then(|id| ui.ctx().read_response(id))
-        .is_some_and(|held| {
-            held.layer_id == ui.layer_id() && rect.contains(held.interact_rect.center())
+        .filter(|id| {
+            ui.ctx().read_response(*id).is_some_and(|held| {
+                held.layer_id == ui.layer_id() && rect.contains(held.interact_rect.center())
+            })
         })
+}
+
+/// Gives the view of the table `id` the focus where the pointer went down on its scroll bar or its
+/// header (`pressed`), which is no row to take it (kde-more.md K212): the widget of the view that
+/// `held` it keeps it, though egui takes it from a widget the pointer is released beside; else a
+/// stop of the view's own takes it, at `header`, so that the arrow keys go on to the rows, and
+/// with no ring.
+fn focus_view(
+    ui: &egui::Ui,
+    id: egui::Id,
+    held: Option<egui::Id>,
+    header: egui::Rect,
+    pressed: bool,
+) {
+    let view = id.with("view");
+    // at a release reading the response for `held` has taken the focus already (`focus_in`)
+    let sense = if held == Some(view) {
+        egui::Sense::focusable_noninteractive()
+    } else {
+        egui::Sense::hover()
+    };
+    let _ = ui.interact(header, view, sense);
+    register_focus_shape(
+        ui.ctx(),
+        view,
+        egui::Rect::NOTHING,
+        egui::CornerRadius::ZERO,
+    );
+    press_focuses_view(ui, id, held.unwrap_or(view), pressed);
+}
+
+/// The resize lines egui_extras drew over the table's whole height in the shapes of `ui`'s layer
+/// from `first` on, the upright lines from above `header`'s middle to below it, begun at `top`:
+/// the header has lines of its own between its titles.
+fn below_header(ui: &egui::Ui, first: egui::layers::ShapeIdx, header: egui::Rect, top: f32) {
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(ui.layer_id());
+        for i in first.0..list.next_idx().0 {
+            list.mutate_shape(egui::layers::ShapeIdx(i), |drawn| {
+                if let egui::Shape::LineSegment { points, .. } = &mut drawn.shape {
+                    let [from, to] = points;
+                    if from.x == to.x && from.y < header.center().y && to.y > top {
+                        from.y = top;
+                    }
+                }
+            });
+        }
+    });
 }
 
 /// [`Table::show`] in the `Role::List` scope `ui` of the installed `atlas`; `id` keys what one
@@ -136,7 +190,9 @@ fn show_themed<R>(
             d.get_temp::<bool>(id.with("selected")).unwrap_or(false),
         )
     });
-    let focused = focused.unwrap_or_else(|| before.is_some_and(|rect| holds_focus(ui, rect)));
+    let own_focus = focused.is_none() && ui.is_enabled();
+    let held = before.and_then(|rect| focus_in(ui, rect));
+    let focused = focused.unwrap_or(held.is_some());
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
         state = WidgetState::DISABLED;
@@ -198,15 +254,15 @@ fn show_themed<R>(
         // states one (`Look::title`), so no pixel takes both: egui_extras draws the header's in
         // its cells from this colour, the gap's width kept; `body` gives the rows theirs back
         let column = table.column_stroke;
-        if scope::length(r.separator.thickness).is_some()
+        let lined = scope::length(r.separator.thickness).is_some()
             && reads::fill_of(
                 &r.list.header_separator(query(WidgetState::NONE, false)),
                 "list.header_separator(NONE).fill",
             )
             .ok()
             .flatten()
-            .is_some()
-        {
+            .is_some();
+        if lined {
             table.column_stroke.color = egui::Color32::TRANSPARENT;
         }
         // egui_extras draws the resize lines after the body from these two of the table's `Ui`
@@ -251,7 +307,21 @@ fn show_themed<R>(
             lines: RefCell::new(Vec::new()),
             column,
         };
+        let bars = ScrollBars::begin(ui);
+        let first = ctx.graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
         let out = add(TableBuilder::new(ui), &look);
+        if let Some(header) = look.header.get().filter(|_| lined) {
+            below_header(
+                ui,
+                first,
+                header,
+                header.bottom() + ui.visuals().table.header_stroke.width,
+            );
+        }
+        let mut pressed = bars.paint(ui, focused);
+        if let Some(header) = look.header.get() {
+            pressed |= ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(header);
+        }
         // the line under the header lies in a gap the header's cells do not fill
         // (`TableStyle::header_stroke`): the header's fill under it
         let painter = ui.painter();
@@ -277,7 +347,12 @@ fn show_themed<R>(
         // the rows' fills, now that the table's own rectangle is known: with
         // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
         look.finish_rows(r, ui.min_rect());
-        (out, look.selected.get(), look.header.get(), ui.min_rect())
+        let table = ui.min_rect();
+        if own_focus {
+            let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
+            focus_view(ui, id, held, look.header.get().unwrap_or(top), pressed);
+        }
+        (out, look.selected.get(), look.header.get(), table)
     });
     let (out, selected, header, table) = shown.inner;
     let rect = shown.response.rect;
@@ -390,7 +465,7 @@ fn corners(
         for (k, p) in arc.iter().enumerate() {
             mesh.colored_vertex(*p, backdrop);
             if k > 0 {
-                mesh.add_triangle(0, next - 1, next);
+                mesh.add_triangle(0, next.saturating_sub(1), next);
             }
             next = next.saturating_add(1);
         }

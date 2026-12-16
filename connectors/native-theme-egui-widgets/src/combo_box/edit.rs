@@ -2,7 +2,9 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{Direction, ResolvedTheme as NtResolvedTheme, WidgetState};
-use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas, register_popup};
+use native_theme_egui::{
+    NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_popup,
+};
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
 use super::{ComboBox, Sides, popup_id, shown_height};
@@ -132,13 +134,12 @@ impl ComboBox {
             let clicked = list.show(|ui| {
                 register_popup(ui, Role::ComboBoxList);
                 ui.set_min_width(ui.available_width());
-                egui::ScrollArea::vertical()
-                    .max_height(height)
-                    .show(ui, |ui| {
-                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                        rows(ui, &items, chosen, true)
-                    })
-                    .inner
+                let area = egui::ScrollArea::vertical().max_height(height);
+                ui.native_scroll(area, true, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    rows(ui, &items, chosen, true)
+                })
+                .inner
             });
             take(clicked.and_then(|out| out.inner), &mut chosen, text);
         }

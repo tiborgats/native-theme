@@ -25,8 +25,8 @@ that no `Style` reaches, this crate draws it:
 | `combo_box::ComboBox::show_editable` | A drop-down whose text can be typed, which egui does not have |
 | `combo_box::row` | The open list's one current row, the row the pointer was on last, the chosen one until then, in `combo_box.item`'s look (egui highlights the hovered row and the chosen one apart) |
 | `combo_box::ComboBox::selected_color`, `combo_box::color_row`, `color_text_row` | A drop-down of colours, which egui does not have: the colour as a box in the field and in each row; `Item::color` gives the same to `show_index` |
-| `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines and a button row in the platform's order, which comes in and leaves as the theme says (egui's `Modal` is one area without a title, fades in and is gone at once) |
-| `radio_button::RadioButton` | Independent indicator width and dot diameter (egui ties dot size to the checkbox checkmark box); the dot grows and fades in as the theme states it (egui changes at once) |
+| `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines and a button row in the platform's order, which comes in and leaves as the theme says, gives the focus to its first widget and back once it is gone, and has a default button Enter presses (`Dialog::default_button`) (egui's `Modal` is one area without a title, gives nothing the focus, fades in and is gone at once) |
+| `radio_button::RadioButton` | egui's own in the connector's `Role::Radio` scope; the dot grows and fades in as the theme states it (egui changes at once) |
 | `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points), and the theme's way from one to the next: the mark drawn along, the fill and the hover line fading (egui changes at once) |
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
@@ -85,7 +85,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 |---|---|---|
 | `button::Button` | `button.body` fill, outline, corners and outer shadows, `button.label` colour and `button.icon` colour (the `Primary` or `Flat` variant, `DEFAULT` for a dialog's default button), or `toolbar.button`, `.button_label` and `.button_icon` for a tool button, each at the state of the pass (rest, hovered, pressed, focused by a key or otherwise, disabled), with `CHECKED` while on; `toolbar.button_takes_focus` | the `Role::Button` or `Role::Toolbar` cell's look for the state |
 | `switch::Switch` | `switch.track` & `switch.thumb` (fills, outlines, sizes, track corners, the thumb's shadows; at rest, checked, hovered, disabled), `switch.label` colour (else `typography.body.color`) and size, `switch.label_gap`, `switch.label_side`, `switch.label_gap_stretches` | `egui::Checkbox` where the track size, checked thumb size, track or checked thumb fill, or one-radius track corners are unstated, or the label size is not a positive finite number |
-| `radio_button::RadioButton` | `radio.indicator` width, fill and stroke (rest, hovered, pressed), `radio.dot` diameter and checked fill, `radio.label` colour, `radio.label_gap`, `radio.disabled_opacity`, `radio.checked_fill_alpha`, `radio.hover_line_over` and `radio.indicator(NONE)`'s transition and fades, and the focus line under the label with the fades `radio.container` states, laid over its `Role::Checkbox` cell | the `Role::Checkbox` cell's circle, dot, label colour and `icon_spacing` |
+| `radio_button::RadioButton` | over the connector's `Role::Radio` cell (`radio.indicator`, `radio.dot`, `radio.label`, `radio.label_gap`, `radio.disabled_opacity`): `radio.checked_fill_alpha`, `radio.hover_line_over` and `radio.indicator(NONE)`'s transition and fades, and the focus line under the label with the fades `radio.container` states | the `Role::Radio` cell's circle and dot, changing at once |
 | `progress_bar::ProgressBar` | `progress_bar.track` minimum width, corners, and stroke, side by side where it is stated per side; busy: `progress_bar.indeterminate_stripes` width and colour, `progress_bar.fill(INDETERMINATE)` fill, corners and stroke, `progress_bar.track(INDETERMINATE)`, `progress_bar.indeterminate_period_ms`, `context.direction` | egui's minimum width, pill radius, no outline; busy without stripes: egui's animated bar at 0 |
 | `spinner::Spinner` | `spinner.color`, `diameter`, `stroke_width`, plus `colors.window.foreground` for freedesktop `currentColor` indicators | egui's text colour |
 | `slider::Slider`, `slider::RangeSlider` | `slider.track`, `active_track`, and `thumb` fills, sizes, margin (the handle's space), thumb rest/hover/focus outlines and the thumb's shadows; with `ticks`, `slider.tick_length`, `slider.tick_length_above_only` and `slider.tick`'s fill (passed: `CHECKED`; `DISABLED`), least width and margin (for a `vertical()` one, its `orientation=Vertical` margin) | egui's slider dimensions and colours; a mark one point wide at the rail's edge, and none where no fill is stated |
@@ -97,7 +97,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `combo_box::row` | `combo_box.item` at `HOVER` (with `PRESSED`) for the current row, `NONE` and `DISABLED` for the others, each property it leaves unstated from `list.highlight(HOVER)` and `list.row`; `list.item_label`'s colour | neither `combo_box.list` nor `combo_box.item` stated: `Ui::selectable_label`'s button |
 | `combo_box::ComboBox::selected_color`, `color_row`, `color_text_row` | `combo_box.swatch`: the box's edges in the field and in a row, its corners, the highlight's edges, the text's place and its black or white over a colour, the rows shown; `list.highlight` at `SELECTED`, `HOVER` and `PRESSED`; `list.item_label`'s colour | no `combo_box.swatch`: a square box in the label's room and in the content's room of `combo_box::row` |
 | `dialog::Dialog` | `dialog.panel` (fill, outline, corners, shadows, padding, least and greatest size), `dialog.header_padding` and `dialog.footer_padding` (both stated), `dialog.area_line`, `dialog.title`, `dialog.close_button`, `dialog.window_margin`, `dialog.width_from_content`, `dialog.entrance`, `.entrance_distance`, `.entrance_transition` and `.exit_transition`, `colors.scrim` | `egui::Modal`'s frame, scrim and width; one padding round the whole; no line, no close button; there and gone at once |
-| `dialog::buttons` | `dialog.button_order`, `dialog.button_gap`, `dialog.button_icons` with `button.icon`'s size and colour, `button.body(NONE)`'s least width, `context.direction` | the accepting button left of the rejecting one, egui's gap, no icons |
+| `dialog::buttons` | `dialog.button_order`, `dialog.button_gap`, `dialog.button_icons` with `button.icon`'s size and colour, `button.body(NONE)`'s least width, the button's look with `DEFAULT` for the default one, `context.direction` | the accepting button left of the rejecting one, egui's gap, no icons |
 | `menu::Item`, `menu::SubMenu` | `menu.item` fill, outline and corners at rest, hovered, pressed, disabled (`OPEN` with `HOVER` while a submenu shows), `menu.item(NONE)` padding and height, `menu.item_label`, `menu.shortcut` and `menu.icon` of the state, `menu.icon_text_gap`, `menu.check_style`, `menu.check_column`, `checkbox.indicator`, `checkbox.checkmark`, `radio.indicator`, `radio.dot` and `marks.check` with the item's state and `CHECKED`; `menu.submenu_arrow` and `marks.arrow`, `menu.submenu_offset`, `timings.menu_hover_open_ms` | egui's padding, height and text colour, no fill, the indicator leading the row, egui's triangle, its 2-point gap, no wait |
 | `menu::BarTitle` | `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)` while its menu shows | the scope's `widgets.open` |
 | `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
@@ -155,8 +155,7 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   weight or slant than the body's and the atlas's font plan has one, egui's
   `Proportional` otherwise.
 - **Translucent outlines:** egui ends a fill at its stroke's inner edge, so a
-  translucent stroke laid inside (or across) the edge of a radio button's
-  circle, a drop-down, a segmented control's frame and dividers, or an
+  translucent stroke laid inside (or across) the edge of a drop-down, a segmented control's frame and dividers, or an
   expander's frame is drawn composited over that part's fill; one laid outside
   is drawn as stated (see
   [`native-theme-egui` Limits](../native-theme-egui/README.md#limits)).
@@ -183,9 +182,10 @@ and `datepicker`, which adds `date_picker::DatePickerButton` and re-exports
 `table::Table` (feature `tables`) is a layer over `egui_extras::TableBuilder`:
 widths, resizing, scrolling and virtual rows stay egui_extras'. `show` opens the
 `Role::List` scope, draws `list.container`'s frame round table and scroll bar
-(`FOCUSED` while a
-widget in it has egui's focus, or as `.focused(..)` says, `HOVER` under the pointer) and hands the
-closure the builder and a `Look`:
+(`FOCUSED` while a widget in it has egui's focus, or as `.focused(..)` says,
+`HOVER` under the pointer), the bar as `scrollbar` states it, and hands the
+closure the builder and a `Look`. A press on the header or the scroll bar gives
+the view the focus, unless `.focused(..)` leaves that to the application:
 
 - `Look::row_height()` and `Look::header_height()` are the inner heights
   `TableBody::row`/`rows` and `TableBuilder::header` take, from `list.row` and
@@ -207,10 +207,9 @@ closure the builder and a `Look`:
 A stock egui_extras table counts its header as row 0 and so stripes the first
 body row; `TableRow::index` restarts with each `rows` call, so a body filled by
 `rows` after single `row`s restarts the stripes. The resize lines take
-`splitter.handle`'s colours and cross the header too, over the line between two
-titles, since egui_extras draws them after the body over the table's whole
-height; where a title draws that line, the column line is kept out of the
-header. `Look::header_overrun` says how much taller than stated a header is
+`splitter.handle`'s colours. Where the theme states the line between two titles
+(`list.header_separator`), the titles draw it, and neither the column lines nor
+the resize lines enter the header; elsewhere egui_extras' lines cross it. `Look::header_overrun` says how much taller than stated a header is
 drawn whose stated height is less than the cell margin above and below and its
 line (egui_extras lays one margin round every cell). The frame's top right
 corner is square while the vertical scroll bar stands beside the header. A
@@ -248,7 +247,8 @@ egui_extras' own `TableBuilder::striped`.
 - `SpinBox` steps once at each press of an arrow: holding one does not repeat,
   and the wheel does not step it.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
-  else the control's border colour.
+  else the control's border colour; there are none where the theme states
+  `segmented_control.segment_gap`.
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
   two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
   need not be (not checked on a device).

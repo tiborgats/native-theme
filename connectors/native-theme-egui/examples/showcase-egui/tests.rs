@@ -2190,6 +2190,15 @@ fn the_command_palette_runs_what_it_lists() -> Result<(), String> {
         Some(""),
         "the first Escape clears"
     );
+    harness.event(egui::Event::Text("y".to_owned()));
+    harness.run_steps(2);
+    assert_eq!(
+        harness.state().palette.as_ref().map(|p| p.query.as_str()),
+        Some("y"),
+        "and the field still takes the keys"
+    );
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(2);
     harness.key_press(egui::Key::Escape);
     harness.run_steps(2);
     assert!(
@@ -3432,7 +3441,8 @@ fn the_mixed_box_reads_the_mixed_state() -> Result<(), String> {
 /// unchecked one with what the theme states for the mixed state (`native_theme_egui::mixed_checkbox`).
 #[test]
 fn a_checked_radio_or_box_is_drawn_selected() {
-    let variant_of = |harness: &Harness<'_, App>, kind: &str| {
+    use native_theme_egui::Role;
+    let variant_of = |harness: &Harness<'_, App>, kind: &str, role: Role| {
         let seams: Vec<Seam> = harness
             .state()
             .registry
@@ -3442,13 +3452,13 @@ fn a_checked_radio_or_box_is_drawn_selected() {
             .flat_map(|r| r.info.seams.clone())
             .collect();
         match seams.as_slice() {
-            [Seam::Role(native_theme_egui::Role::Checkbox, variant)] => *variant,
+            [Seam::Role(of, variant)] if *of == role => *variant,
             other => panic!("{kind} recorded {other:?}"),
         }
     };
     let mut harness = open_page(Page::Selection, egui::Theme::Light);
     assert_eq!(
-        variant_of(&harness, "checkbox (indeterminate)"),
+        variant_of(&harness, "checkbox (indeterminate)", Role::Checkbox),
         RoleVariant::Normal
     );
     for (kind, variant) in [
@@ -3456,7 +3466,8 @@ fn a_checked_radio_or_box_is_drawn_selected() {
         ("ui.radio", RoleVariant::Normal),
         ("ui.radio_value", RoleVariant::Normal),
     ] {
-        assert_eq!(variant_of(&harness, kind), variant, "{kind} at start");
+        let at_start = variant_of(&harness, kind, Role::Radio);
+        assert_eq!(at_start, variant, "{kind} at start");
     }
     harness.get_by_label("ui.radio_value").click();
     harness.run_steps(2);
@@ -3465,7 +3476,8 @@ fn a_checked_radio_or_box_is_drawn_selected() {
         ("ui.radio", RoleVariant::Normal),
         ("ui.radio_value", RoleVariant::Selected),
     ] {
-        assert_eq!(variant_of(&harness, kind), variant, "{kind} after a click");
+        let clicked = variant_of(&harness, kind, Role::Radio);
+        assert_eq!(clicked, variant, "{kind} after a click");
     }
 }
 
@@ -5007,52 +5019,65 @@ fn the_icons_placeholder_takes_the_08_button_fill() -> Result<(), String> {
     Ok(())
 }
 
-/// Parity items 19 and 21: the command palette and About are titled, as gpui-component's
-/// `Dialog` is, and the close button of the title row closes them.
+/// Parity items 19 and 21: the command palette and About are the widgets crate's `Dialog`s,
+/// titled, in the theme's scrim; under kde-breeze, whose dialogs state one, the title row's close
+/// button closes them, and they leave over `dialog.exit_transition`.
 #[test]
-fn the_palette_and_about_are_titled_and_close() {
-    let mut harness = open_default();
-    harness.run_steps(SETTLE);
-    let ctx = harness.ctx.clone();
+fn the_palette_and_about_are_dialogs() -> Result<(), String> {
     for (action, title) in [
         (Action::OpenCommandPalette, "Command Palette"),
         (Action::OpenAbout, "About"),
     ] {
+        let mut harness = open(egui::Theme::Light, cli(&[("--theme", "kde-breeze")]));
+        harness.run_steps(SETTLE);
+        let scrim = {
+            let r = harness.state().atlas.resolved(egui::Theme::Light);
+            let r = r.ok_or("no theme")?;
+            let exit = r.dialog.exit_transition.ok_or("no exit")?;
+            assert!((1..250).contains(&exit.duration_ms), "{exit:?}");
+            native_theme_egui::convert::to_color32(r.colors.scrim.ok_or("no scrim")?.into())
+        };
+        let ctx = harness.ctx.clone();
+        let screen = ctx.content_rect();
+        let scrims = |harness: &Harness<'_, App>| -> Vec<egui::Color32> {
+            let shapes = harness.output().shapes.iter();
+            shapes
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(r) if r.rect == screen && r.fill.a() < 255 => Some(r.fill),
+                    _ => None,
+                })
+                .filter(|fill| fill.a() > 0)
+                .collect()
+        };
+        let open = |harness: &Harness<'_, App>| {
+            let app = harness.state();
+            app.palette.is_some() || app.about_open
+        };
         harness.state_mut().run_action(action, &ctx);
-        harness.run_steps(2);
-        let titles: Vec<egui::accesskit::NodeId> = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .filter(|r| r.info.kind == "Label · dialog title")
-            .map(|r| r.id.accesskit_id())
-            .collect();
-        let shown: Vec<String> = harness
-            .query_all(By::new().predicate(move |n| titles.contains(&n.locate().0)))
-            .filter_map(|n| n.accesskit_node().value())
-            .collect();
-        assert_eq!(shown, vec![title.to_string()]);
-        let closes: Vec<egui::accesskit::NodeId> = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .filter(|r| r.info.kind == "Button · dialog close")
-            .map(|r| r.id.accesskit_id())
-            .collect();
-        harness
-            .query_all(By::new().predicate(move |n| closes.contains(&n.locate().0)))
-            .next()
-            .expect("the title row's close button")
-            .click();
-        harness.run_steps(2);
-        let app = harness.state();
+        harness.run_steps(SETTLE);
+        assert!(open(&harness), "{title}");
         assert!(
-            app.palette.is_none() && !app.about_open,
-            "{title}: the close button left it open"
+            harness
+                .query_by_role_and_label(Role::Dialog, title)
+                .is_some(),
+            "{title}: the dialog's name"
         );
+        assert_eq!(scrims(&harness), [scrim], "{title}: the theme's scrim");
+        // About's own Close stands after the title row's
+        harness
+            .query_all_by_role_and_label(Role::Button, "Close")
+            .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+            .ok_or("no close button")?
+            .click();
+        harness.step();
+        assert!(!open(&harness), "{title}: the close button left it open");
+        // the first frame of its way out, which takes less than the harness's next step
+        harness.step();
+        assert_eq!(scrims(&harness), [scrim], "{title}: it leaves");
+        harness.step();
+        assert_eq!(scrims(&harness), [], "{title}: gone");
     }
+    Ok(())
 }
 
 /// Where a Ghost button is found: the `n`th record of a kind, or the first button of an
@@ -5107,10 +5132,6 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
     type Setup = fn(&mut Harness<'static, App>);
     let none: Setup = |_| {};
     let panel_hidden: Setup = |h| h.state_mut().side_panel_visible = false;
-    let about: Setup = |h| {
-        let ctx = h.ctx.clone();
-        h.state_mut().run_action(Action::OpenAbout, &ctx);
-    };
     let info_shown: Setup = |h| {
         let pos = centre_of(h, "Label (typography)");
         hover_and_settle(h, pos);
@@ -5118,7 +5139,7 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
     };
     // The last field: whether the button is Ghost there; the side-panel toggle that is on is the
     // widgets crate's checked button, framed at rest, and keeps its size as egui lays it.
-    let cases: [(&str, Setup, GhostAt, bool); 6] = [
+    let cases: [(&str, Setup, GhostAt, bool); 5] = [
         ("toolbar", none, GhostAt::Label("Command Palette"), true),
         (
             "side panel toggle, panel shown",
@@ -5136,12 +5157,6 @@ fn a_ghost_button_keeps_its_size_when_hovered_and_pressed() {
             "Pages menu button",
             none,
             GhostAt::Kind("Menu button · Pages", 0),
-            true,
-        ),
-        (
-            "dialog close",
-            about,
-            GhostAt::Kind("Button · dialog close", 0),
             true,
         ),
         (
@@ -6953,19 +6968,23 @@ fn the_tables_keep_their_columns_under(preset: native_theme::Preset) -> Result<(
 
 /// A Theme Map colour value too long for its Value column is cut short on its one line, beside
 /// its swatch, and shows its whole text on hover, as the column's other texts are: at the
-/// largest text scale under the test preset, scrolled to the longest leaf (the Leaf column as
-/// wide as the room the other columns leave at their headers' widths, the longest homes cut
-/// short), the Value column is about its header's width, narrower than a colour's swatch and
-/// hex. Every colour value's galley in view is one row, and one cut short is hovered.
+/// largest text scale under the test preset, scrolled to the longest leaf of a colour (the Leaf
+/// column as wide as the room the other columns leave at their headers' widths, the longest
+/// homes cut short), the Value column is about its header's width, narrower than a colour's
+/// swatch and hex. Every colour value's galley in view is one row, and one cut short is hovered.
 #[test]
 fn a_narrow_colour_cell_is_cut_short_and_whole_on_hover() {
-    let manifest = Manifest::parse(MANIFEST).expect("the manifest parses");
+    let mut map = open_page_scaled(Page::ThemeMap, TEST_PRESET, crate::chrome::TEXT_SCALE_MAX);
+    let (manifest, json) = manifest_and_json(&map).expect("the manifest parses");
     let longest = manifest
         .rows
         .iter()
+        .filter(|r| {
+            let ([_, value, ..], _) = crate::info::row_cells(r, (&json, TEST_PRESET));
+            value.starts_with('#')
+        })
         .max_by_key(|r| r.home.chars().count())
-        .expect("the manifest has rows");
-    let mut map = open_page_scaled(Page::ThemeMap, TEST_PRESET, crate::chrome::TEXT_SCALE_MAX);
+        .expect("the manifest has a colour's row");
     map.state_mut().demo_state.theme_map_filter = Some(longest.verdict);
     map.run_steps(2);
     // Down to the longest leaf, as `the_tables_keep_their_columns_at_the_largest_text_scale`
@@ -7753,6 +7772,30 @@ fn past_an_arc(
     })
 }
 
+/// Each two shapes painted one after the other that are rectangles, or rectangles drawn as one
+/// shape, as `native_scroll` draws a bar's track and its thumb: each one's whole box, and the
+/// fill of its first rectangle.
+fn box_pairs(harness: &Harness<'_, App>) -> impl Iterator<Item = [(egui::Rect, egui::Color32); 2]> {
+    let boxed = |shape: &egui::Shape| {
+        let rect = |shape: &egui::Shape| match shape {
+            egui::Shape::Rect(r) => Some((r.rect, r.fill)),
+            _ => None,
+        };
+        match shape {
+            egui::Shape::Vec(shapes) => shapes
+                .iter()
+                .filter_map(rect)
+                .reduce(|(all, fill), (next, _)| (all.union(next), fill)),
+            shape => rect(shape),
+        }
+    };
+    harness
+        .output()
+        .shapes
+        .windows(2)
+        .filter_map(move |pair| Some([boxed(&pair[0].shape)?, boxed(&pair[1].shape)?]))
+}
+
 /// A wheel turned over whatever the pointer is on, moving its content by `delta`.
 fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
     harness.event(egui::Event::MouseWheel {
@@ -7765,13 +7808,15 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
 }
 
 /// The Basic list's solid scroll bar keeps inside its frame's arcs, at rest and scrolled to the
-/// end, under material-3, whose bar lies nearer the frame's inside than the inside's radius, and
-/// under kde-breeze, whose bar lies farther in than that, so it is the inside's whole height. The
-/// frame's inside is its place less its line, rounded by `list.container(NONE)`'s radius less
-/// that line; the bar is each `Shape::Rect` in the scope's groove or thumb colour beside the
-/// rows. No corner of one lies past an arc; the groove is the inside's height less, at each end,
-/// how far down the arc a square end `bar_outer_margin` in from the side meets it; the parity
-/// list's bar is the one drawn.
+/// end, under material-3, whose groove has a fill out to the frame's line, and under kde-breeze,
+/// whose groove has none and whose thumb lies farther in than the inside's radius, so the bar is
+/// the inside's whole height. The frame's inside is its place less its line, rounded by
+/// `list.container(NONE)`'s radius less that line; the groove is the first of the shapes
+/// `native_scroll` draws for the track, the whole room beside the rows, and the thumb, after it,
+/// is in the theme's fill of a view without the focus. No corner of one that has a fill lies past
+/// an arc; the groove is the inside's height less, at each end, how far down the arc a square end
+/// meets it, the groove's where it has a fill, else the thumb's; the parity list's bar is the one
+/// drawn.
 #[test]
 fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), String> {
     use crate::pages::basic::{LIST_ROWS, LIST_VISIBLE};
@@ -7782,13 +7827,20 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
     let mut shortened = Vec::new();
     for preset in ["material-3", "kde-breeze"] {
         let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
-        let part = harness
+        let r = harness
             .state()
             .atlas
             .resolved(egui::Theme::Light)
-            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?
-            .list
-            .container(WidgetState::NONE);
+            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+        let part = r.list.container(WidgetState::NONE);
+        let vertical = |state| {
+            native_theme::StyleQuery::new(state).orientation(native_theme::Orientation::Vertical)
+        };
+        let thumb_fill =
+            crate::demo::drawn_fill(&r.scrollbar.thumb(vertical(WidgetState::UNFOCUSED_VIEW)))
+                .ok_or_else(|| format!("{preset}: no thumb fill"))?;
+        let clear = crate::demo::drawn_fill(&r.scrollbar.track(vertical(WidgetState::NONE)))
+            == Some(egui::Color32::TRANSPARENT);
         let width = native_theme_egui::stroke_width_of(&part).unwrap_or_default();
         let inner = native_theme_egui::radius_of(&part).unwrap_or_default() - width;
         let style = scope_style(&harness, native_theme_egui::Role::List)?;
@@ -7797,16 +7849,8 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             inner > 0.0 && !scroll.floating,
             "{preset}: the list's frame is rounded inside its line, and its bar is solid"
         );
-        let groove_fill = style.visuals.extreme_bg_color;
-        let resting = &style.visuals.widgets.inactive;
-        let thumb_fill = if scroll.foreground_color {
-            resting.fg_stroke.color
-        } else {
-            resting.bg_fill
-        };
-        assert_ne!(groove_fill, thumb_fill, "{preset}: the bar's two fills");
-        // the arc's height at `bar_outer_margin` from the side, from its centre's circle
-        let off = scroll.bar_outer_margin;
+        // the arc's height at the bar's outer side, from its centre's circle
+        let off = if clear { scroll.bar_outer_margin } else { 0.0 };
         let inset = if off < inner {
             let across = inner - off;
             inner - (inner * inner - across * across).sqrt()
@@ -7827,30 +7871,26 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             let at = format!("{preset}, at the end {at_end}");
             let places = harness.state().registry.places();
             let inside = places["basic.list.frame"].shrink(width);
-            let drawn = |fill: egui::Color32| -> Result<egui::epaint::RectShape, String> {
-                let found: Vec<egui::epaint::RectShape> = harness
-                    .output()
-                    .shapes
-                    .iter()
-                    .filter_map(|clipped| match &clipped.shape {
-                        egui::Shape::Rect(r)
-                            if r.fill == fill
-                                && inside.expand(SLACK).contains_rect(r.rect)
-                                && close(r.rect.right(), inside.right() - off)
-                                && close(r.rect.width(), scroll.bar_width) =>
-                        {
-                            Some(r.clone())
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                match found.as_slice() {
-                    [one] => Ok(one.clone()),
-                    _ => Err(format!("{at}: the bar's parts in {fill:?} are {found:?}")),
-                }
+            let found: Vec<[egui::Rect; 2]> = box_pairs(&harness)
+                .filter(|[(groove, _), (_, fill)]| {
+                    inside.expand(SLACK).contains_rect(*groove)
+                        && close(groove.right(), inside.right())
+                        && close(groove.width(), scroll.allocated_width())
+                        && *fill == thumb_fill
+                })
+                .map(|[(groove, _), (thumb, _)]| [groove, thumb])
+                .collect();
+            let [groove, thumb] = match found.as_slice() {
+                [one] => *one,
+                _ => return Err(format!("{at}: the list's bars are {found:?}")),
             };
-            let (groove, thumb) = (drawn(groove_fill)?.rect, drawn(thumb_fill)?.rect);
+            if !close(thumb.width(), scroll.bar_width) {
+                wrong.push(format!("{at}: the thumb is {thumb:?}"));
+            }
             for (what, rect) in [("groove", groove), ("thumb", thumb)] {
+                if what == "groove" && clear {
+                    continue;
+                }
                 if let Some(point) = past_an_arc(rect, egui::CornerRadius::ZERO, (inside, inner)) {
                     wrong.push(format!(
                         "{at}: the {what} {rect:?} lies past an arc of radius {inner} of \
@@ -7867,7 +7907,8 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
             } else {
                 (thumb.top(), track.min)
             };
-            if !close(end, want) {
+            // the thumb is drawn on whole pixels, one of them a point here
+            if (end - want).abs() > 0.5 {
                 wrong.push(format!("{at}: the thumb {thumb:?} on {track:?}"));
             }
             for (id, rect) in [
@@ -7875,7 +7916,13 @@ fn the_basic_lists_scroll_bar_keeps_inside_the_frames_corners() -> Result<(), St
                 ("basic.list.scrollbar.thumb", thumb),
             ] {
                 let place = places[id];
-                if !close(place.top(), rect.top()) || !close(place.bottom(), rect.bottom()) {
+                let sides = [
+                    (place.left(), rect.left()),
+                    (place.top(), rect.top()),
+                    (place.right(), rect.right()),
+                    (place.bottom(), rect.bottom()),
+                ];
+                if !sides.iter().all(|(placed, drawn)| close(*placed, *drawn)) {
                     wrong.push(format!(
                         "{at}: {id} is placed at {place:?}, drawn at {rect:?}"
                     ));
@@ -8382,21 +8429,15 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
                 }
             }
             // The lines between the columns, in the header and in the first row: in the header
-            // the line between two titles where the theme states one, no column line under it
-            // (`table::Look::title`, 0.8.3 E7 ruling 9); a resize line egui_extras draws over
-            // the table's whole height after the body (egui_extras-0.38.0 `src/table.rs`,
-            // `Table::body`)
+            // the line between two titles where the theme states one, no column or resize line
+            // with it (`table::Look::title`, 0.8.3 E7 ruling 9)
             let separated = reads_separator(&r);
             if !between.is_empty() {
                 for x in &lines_x {
                     for (y, want) in [
                         (
                             header.center(),
-                            if separated && !data {
-                                Vec::new()
-                            } else {
-                                vec![between]
-                            },
+                            if separated { Vec::new() } else { vec![between] },
                         ),
                         (row(0).center(), vec![between]),
                     ] {
@@ -8867,26 +8908,23 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
             r.list.item_label(WidgetState::NONE).size_px,
         )?;
 
-        // The bar: each rectangle the bar's own room wide, whatever its fill.
-        let bar =
-            |harness: &Harness<'_, App>, inside: egui::Rect| -> Vec<egui::epaint::RectShape> {
-                harness
-                    .output()
-                    .shapes
-                    .iter()
-                    .filter_map(|clipped| match &clipped.shape {
-                        egui::Shape::Rect(r)
-                            if close(r.rect.right(), inside.right() - scroll.bar_outer_margin)
-                                && r.rect.width() <= scroll.bar_width + SLACK
-                                && r.rect.top() > inside.top() + header - SLACK
-                                && inside.expand(SLACK).contains_rect(r.rect) =>
-                        {
-                            Some(r.clone())
-                        }
-                        _ => None,
-                    })
-                    .collect()
-            };
+        // The bar: a thumb on its groove, the bar's whole room wide where it takes room.
+        let (room, margin) = if scroll.floating {
+            (scroll.bar_width, scroll.bar_outer_margin)
+        } else {
+            (scroll.allocated_width(), 0.0)
+        };
+        let bar = |harness: &Harness<'_, App>, inside: egui::Rect| {
+            box_pairs(harness)
+                .filter(|[(groove, _), (thumb, _)]| {
+                    close(groove.right(), inside.right() - margin)
+                        && groove.width() <= room + SLACK
+                        && groove.top() > inside.top() + header - SLACK
+                        && inside.expand(SLACK).contains_rect(*groove)
+                        && groove.expand(SLACK).contains_rect(*thumb)
+                })
+                .collect::<Vec<_>>()
+        };
         let (_, inside) = table(&harness, width, padding)?;
         harness.hover_at(egui::pos2(
             inside.right() - scroll.bar_outer_margin - 0.5 * scroll.bar_width,
@@ -8896,7 +8934,8 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
         let mut tops = Vec::new();
         for scrolled in [false, true] {
             if scrolled {
-                wheel(&mut harness, egui::vec2(0.0, -row));
+                // enough rows, an odd number, to move the thumb by a whole pixel
+                wheel(&mut harness, egui::vec2(0.0, -11.0 * row));
                 harness.run_steps(30);
             }
             let at = format!("{preset}, scrolled {scrolled}");
@@ -8904,17 +8943,17 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
             let drawn = drawn_in(&harness, frame, width);
             wrong.extend(corners_last(&drawn, frame, &at));
             let parts = bar(&harness, inside);
-            let [groove, thumb] = parts.as_slice() else {
+            let [[(groove, _), (thumb, fill)]] = parts.as_slice() else {
                 return Err(format!("{at}: the bar's parts are {parts:?}"));
             };
-            if thumb.fill.a() == 0 {
+            if fill.a() == 0 {
                 wrong.push(format!("{at}: the thumb is not shown"));
             }
-            tops.push(thumb.rect.top());
-            if !close(groove.rect.bottom(), inside.bottom()) {
+            tops.push(thumb.top());
+            if !close(groove.bottom(), inside.bottom()) {
                 wrong.push(format!(
                     "{at}: the body's view ends at {}, not at {inside:?}'s bottom",
-                    groove.rect.bottom()
+                    groove.bottom()
                 ));
             }
             let lowest = drawn
@@ -8930,7 +8969,7 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
                     _ => None,
                 })
                 .fold(f32::NEG_INFINITY, f32::max);
-            if lowest > groove.rect.bottom() + SLACK {
+            if lowest > groove.bottom() + SLACK {
                 wrong.push(format!("{at}: a fill ends at {lowest}, below the view"));
             }
         }
@@ -10426,6 +10465,139 @@ fn a_tab_reached_by_tab_shows_its_focus_line() -> Result<(), String> {
         lines,
         Vec::new(),
         "a focus not by a key shows no line in {tab:?}"
+    );
+    Ok(())
+}
+
+/// Under kde-breeze a tab changes by the fades `tab.tab` states (`demo::tab_fades`), 100 ms linear,
+/// read 25 ms apart: an unselected tab's hover fill comes in through a quarter, a half and three
+/// quarters (K198); of two tabs left one after the other only the last still fades out, the
+/// first at rest at once; the focus line under the selected tab's label goes out the same way
+/// when Tab takes the focus on (K203).
+#[test]
+fn a_tabs_hover_fill_and_focus_line_fade() -> Result<(), String> {
+    use native_theme::WidgetState as S;
+    use native_theme_egui::{Blend as _, fill_of};
+    const KIND: &str = "Tab · Basic";
+    const SHARES: [f32; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let cli = cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]);
+    let mut harness = Harness::builder()
+        .with_context_setup(emoji_fallbacks)
+        .with_theme(egui::Theme::Light)
+        .with_size(crate::WINDOW_SIZE)
+        .with_step_dt(0.025)
+        .build_eframe(move |cc| {
+            App::new(cc, &cli).expect("the showcase starts under a bundled preset")
+        });
+    harness.run_steps(SETTLE);
+    install_under(&mut harness, egui::Theme::Light, "kde-breeze");
+    let r = harness
+        .state()
+        .atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?
+        .clone();
+    if r.context.motion != native_theme::MotionPreference::Full {
+        // the desktop the test runs on asks for less motion, so nothing fades
+        return Ok(());
+    }
+    /// The share of the way from `from` to `to` that `got` is at, of [`SHARES`].
+    fn share(from: egui::Color32, to: egui::Color32, got: egui::Color32) -> Option<f32> {
+        SHARES.into_iter().find(|share| {
+            let want = from.part_way(&to, *share).to_array();
+            want.iter()
+                .zip(got.to_array())
+                .all(|(a, b)| a.abs_diff(b) <= 2)
+        })
+    }
+    /// The fill of the one rectangle at `place`, transparent where none is drawn there.
+    fn fill_at(harness: &Harness<'_, App>, place: egui::Rect) -> egui::Color32 {
+        flat_shapes(harness)
+            .iter()
+            .find_map(|s| match s {
+                egui::Shape::Rect(r) if near_rect(r.rect, place) => Some(r.fill),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+    let fill = |state| {
+        fill_of(&r.tab.tab(state), "tab.tab.fill")
+            .map(Option::unwrap_or_default)
+            .map_err(|e| format!("{e:?}"))
+    };
+    let (rest, hover) = (fill(S::NONE)?, fill(S::HOVER)?);
+    let tabs: Vec<egui::Rect> = harness
+        .state()
+        .registry
+        .records()
+        .iter()
+        .filter(|r| r.info.kind == "Tab · Page")
+        .map(|r| r.rect)
+        .collect();
+    let idle: Vec<egui::Rect> = tabs
+        .into_iter()
+        .filter(|tab| fill_at(&harness, *tab) == rest)
+        .collect();
+    let [first, second, ..] = idle[..] else {
+        return Err(format!("two tabs at rest: {idle:?}"));
+    };
+    // the fill at each pass, the repeated ones of its ends once
+    let mut coming = Vec::new();
+    harness.hover_at(first.center());
+    for _ in 0..8 {
+        harness.step();
+        let got = fill_at(&harness, first);
+        coming.push(share(rest, hover, got).ok_or(format!("{got:?} is on no way"))?);
+    }
+    coming.dedup();
+    assert!(
+        coming.ends_with(&[0.25, 0.5, 0.75, 1.0]),
+        "the hover fill comes in: {coming:?}"
+    );
+    // the first left for the second, and that one on the next pass
+    harness.hover_at(second.center());
+    harness.step();
+    harness.remove_cursor();
+    // egui lets the hover go in the pass after the pointer's; by its own time the first would
+    // be three quarters out in the one after that
+    harness.run_steps(3);
+    assert_eq!(fill_at(&harness, first), rest, "the earlier one at rest");
+    assert_eq!(
+        share(rest, hover, fill_at(&harness, second)),
+        Some(0.75),
+        "the last one on its way out, from its end"
+    );
+
+    let tab = tab_to(&mut harness, KIND)?;
+    harness.key_press(egui::Key::Space);
+    harness.run_steps(8);
+    let line = native_theme_egui::focus_underline_of(
+        &r.tab.tab(S::FOCUSED | S::FOCUS_VISIBLE | S::SELECTED),
+    )
+    .ok_or("kde-breeze states a focus line on a tab")?;
+    let place = flat_shapes(&harness)
+        .iter()
+        .find_map(|s| match s {
+            egui::Shape::Rect(r)
+                if r.fill == line.color && tab.contains_rect(r.rect) && r.rect != tab =>
+            {
+                Some(r.rect)
+            }
+            _ => None,
+        })
+        .ok_or("no focus line under the selected tab's label")?;
+    let mut going = Vec::new();
+    harness.key_press(egui::Key::Tab);
+    for _ in 0..8 {
+        harness.step();
+        let got = fill_at(&harness, place);
+        let gone = share(line.color, egui::Color32::TRANSPARENT, got);
+        going.push(gone.ok_or(format!("{got:?} is on no way"))?);
+    }
+    going.dedup();
+    assert!(
+        going.ends_with(&[0.25, 0.5, 0.75, 1.0]),
+        "the focus line goes out: {going:?}"
     );
     Ok(())
 }
@@ -13062,7 +13234,7 @@ fn test_functions(source: &str) -> BTreeSet<String> {
 /// The Theme Map says what checks a per-call route in words a reader can follow: no row's text
 /// holds a §13 clause label such as `T18(a)`, which only the archived spec explains, and every
 /// row that `mapping.toml` checks through `tested_by` names a test of the connector by its
-/// function name, one of the `#[test]` functions of `src/install_tests.rs`; so does each
+/// function name, one of the `#[test]` functions of `info::CONNECTOR_TESTS`; so does each
 /// clause's text Widget Info's route line takes (`info::checked_by`).
 #[test]
 fn the_theme_map_names_the_tests_that_check_a_per_call_route() {
@@ -13070,8 +13242,12 @@ fn the_theme_map_names_the_tests_that_check_a_per_call_route() {
     let read = manifest_and_json(&harness);
     assert!(read.is_ok(), "{read:?}");
     let Ok((manifest, json)) = read else { return };
-    let tests = test_functions(include_str!("../../src/install_tests.rs"));
-    assert!(!tests.is_empty(), "no test function was read");
+    let mut tests = BTreeSet::new();
+    for (source, path) in crate::info::CONNECTOR_TESTS {
+        let read = test_functions(source);
+        assert!(!read.is_empty(), "{path}: no test function was read");
+        tests.extend(read);
+    }
     let mut wrong = Vec::new();
     for row in &manifest.rows {
         let (cells, _) = crate::info::row_cells(row, (&json, TEST_PRESET));

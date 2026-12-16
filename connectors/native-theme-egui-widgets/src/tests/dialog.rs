@@ -389,7 +389,8 @@ fn the_dialog_leaves_backwards_and_keeps_the_window_until_gone() -> TestResult {
     let focused = stage.ctx.memory(|m| m.focused()).ok_or("no focus")?;
     stage.open.set(true);
     let shown = stage.settled();
-    assert_eq!(stage.ctx.memory(|m| m.focused()), None, "the dialog's now");
+    let inside = stage.ctx.memory(|m| m.focused());
+    assert!(inside.is_some_and(|id| id != focused), "the dialog's now");
     let yes = shown.button("Yes")?.center();
     stage.open.set(false);
     let start = stage.pass(0.0, vec![]);

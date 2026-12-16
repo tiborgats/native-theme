@@ -42,10 +42,34 @@ pub(crate) fn shown(
     (shown, true)
 }
 
+/// The home of a part's transition in each state its widget asks it in, at rest first.
+macro_rules! homes {
+    ($part:literal, $variant:literal, [$($state:ident),+]) => {
+        &[
+            (WidgetState::NONE, concat!($part, "(NONE", $variant, ").transition")),
+            $((
+                WidgetState::$state,
+                concat!($part, "(", stringify!($state), $variant, ").transition"),
+            )),+
+        ]
+    };
+}
+
+/// A part a widget changes the look of, as [`noted`] checks it.
+struct Part<'a> {
+    at: &'a dyn Fn(WidgetState) -> PartStyle,
+    transitions: &'static [(WidgetState, &'static str)],
+    /// The home of its fades.
+    fades: &'static str,
+    /// What of it the widget draws by them.
+    drawn: PartStated,
+    /// Whether the widget goes by the transition beside the fades too, as an indicator's check.
+    with_fades: bool,
+}
+
 /// A [`Note::Unmapped`] in `unmapped` at each transition the widgets change a look by whose
 /// timing draws no curve ([`Motion::of`]), and at the fades of each part that state such a one
-/// or a property the widgets change at once: any but a box's fill and line, and but the focus
-/// line under a label.
+/// or a property its widget changes at once.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     let mut note = |home| {
         let note = Note::unmapped(home);
@@ -53,94 +77,174 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             unmapped.push(note);
         }
     };
-    let (rest, checked) = (WidgetState::NONE, WidgetState::CHECKED);
-    let transitions = [
-        (
-            r.switch.thumb(rest).transition,
-            "switch.thumb(NONE).transition",
-        ),
-        (
-            r.switch.thumb(checked).transition,
-            "switch.thumb(CHECKED).transition",
-        ),
+    for (transition, home) in [
         (r.dialog.entrance_transition, "dialog.entrance_transition"),
         (r.dialog.exit_transition, "dialog.exit_transition"),
-    ];
-    for (transition, home) in transitions {
+    ] {
         if Motion::of(r, transition, home).is_err() {
             note(home);
         }
     }
-    let parts = [
-        (
-            r.button.body(rest),
-            "button.body(NONE).transition",
-            "button.body(NONE).fades",
-        ),
-        (
-            r.button.body(ButtonQuery::primary()),
-            "button.body(NONE; variant=Primary).transition",
-            "button.body(NONE; variant=Primary).fades",
-        ),
-        (
-            r.button.body(ButtonQuery::flat()),
-            "button.body(NONE; variant=Flat).transition",
-            "button.body(NONE; variant=Flat).fades",
-        ),
-        (
-            r.toolbar.button(rest),
-            "toolbar.button(NONE).transition",
-            "toolbar.button(NONE).fades",
-        ),
-        (
-            r.segmented_control.segment(rest),
-            "segmented_control.segment(NONE).transition",
-            "segmented_control.segment(NONE).fades",
-        ),
-        (
-            r.checkbox.indicator(rest),
-            "checkbox.indicator(NONE).transition",
-            "checkbox.indicator(NONE).fades",
-        ),
-        (
-            r.radio.indicator(rest),
-            "radio.indicator(NONE).transition",
-            "radio.indicator(NONE).fades",
-        ),
-        (
-            r.combo_box.field(rest),
-            "combo_box.field(NONE).transition",
-            "combo_box.field(NONE).fades",
-        ),
-        (
-            r.slider.thumb(rest),
-            "slider.thumb(NONE).transition",
-            "slider.thumb(NONE).fades",
-        ),
-        (
-            r.list.header(rest),
-            "list.header(NONE).transition",
-            "list.header(NONE).fades",
-        ),
-        (
-            r.list.container(rest),
-            "list.container(NONE).transition",
-            "list.container(NONE).fades",
-        ),
-    ];
+    let (fill, line) = (PartStated::FILL, PartStated::STROKE);
     let undrawn = |part: &PartStyle, drawn: PartStated, home| {
         part.stated_fades().unwrap_or_default().iter().any(|fade| {
             !drawn.contains(fade.properties) || Motion::of(r, Some(fade.transition), home).is_err()
         })
     };
-    for (part, transition, fades) in parts {
-        if part.stated_fades().is_none() && Motion::of(r, part.transition, transition).is_err() {
-            note(transition);
+    for part in [
+        Part {
+            at: &|state| r.switch.thumb(state),
+            transitions: homes!(
+                "switch.thumb",
+                "",
+                [HOVER, PRESSED, FOCUSED, CHECKED, DISABLED]
+            ),
+            fades: "switch.thumb(NONE).fades",
+            drawn: PartStated::default(),
+            with_fades: true,
+        },
+        Part {
+            at: &|state| r.button.body(state),
+            transitions: homes!(
+                "button.body",
+                "",
+                [
+                    HOVER,
+                    PRESSED,
+                    FOCUSED,
+                    FOCUS_VISIBLE,
+                    CHECKED,
+                    DEFAULT,
+                    DISABLED
+                ]
+            ),
+            fades: "button.body(NONE).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.button.body(ButtonQuery::primary().state(state)),
+            transitions: homes!(
+                "button.body",
+                "; variant=Primary",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+            ),
+            fades: "button.body(NONE; variant=Primary).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.button.body(ButtonQuery::flat().state(state)),
+            transitions: homes!(
+                "button.body",
+                "; variant=Flat",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+            ),
+            fades: "button.body(NONE; variant=Flat).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.toolbar.button(state),
+            transitions: homes!(
+                "toolbar.button",
+                "",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+            ),
+            fades: "toolbar.button(NONE).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.segmented_control.segment(state),
+            transitions: homes!(
+                "segmented_control.segment",
+                "",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, SELECTED, DISABLED]
+            ),
+            fades: "segmented_control.segment(NONE).fades",
+            drawn: fill,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.checkbox.indicator(state),
+            transitions: homes!(
+                "checkbox.indicator",
+                "",
+                [
+                    HOVER,
+                    PRESSED,
+                    FOCUSED,
+                    FOCUS_VISIBLE,
+                    CHECKED,
+                    INDETERMINATE,
+                    DISABLED
+                ]
+            ),
+            fades: "checkbox.indicator(NONE).fades",
+            drawn: fill | line,
+            with_fades: true,
+        },
+        Part {
+            at: &|state| r.radio.indicator(state),
+            transitions: homes!(
+                "radio.indicator",
+                "",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+            ),
+            fades: "radio.indicator(NONE).fades",
+            drawn: fill | line,
+            with_fades: true,
+        },
+        Part {
+            at: &|state| r.combo_box.field(state),
+            transitions: homes!(
+                "combo_box.field",
+                "",
+                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, OPEN, DISABLED]
+            ),
+            fades: "combo_box.field(NONE).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.slider.thumb(state),
+            transitions: homes!("slider.thumb", "", [HOVER, PRESSED, FOCUSED, DISABLED]),
+            fades: "slider.thumb(NONE).fades",
+            drawn: line,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.list.header(state),
+            transitions: homes!("list.header", "", [HOVER, PRESSED, SELECTED, DISABLED]),
+            fades: "list.header(NONE).fades",
+            drawn: fill,
+            with_fades: false,
+        },
+        Part {
+            at: &|state| r.list.container(state),
+            transitions: homes!("list.container", "", [HOVER, FOCUSED, DISABLED]),
+            fades: "list.container(NONE).fades",
+            drawn: fill | line,
+            with_fades: false,
+        },
+    ] {
+        let rest = (part.at)(WidgetState::NONE);
+        if part.with_fades || rest.stated_fades().is_none() {
+            for (state, home) in part.transitions {
+                let transition = (part.at)(*state).transition;
+                // one the state takes over from the rest is noted there
+                let own = *state == WidgetState::NONE || transition != rest.transition;
+                if own && Motion::of(r, transition, home).is_err() {
+                    note(home);
+                }
+            }
         }
-        if undrawn(&part, PartStated::FILL | PartStated::STROKE, fades) {
-            note(fades);
+        if undrawn(&rest, part.drawn, part.fades) {
+            note(part.fades);
         }
     }
+    let rest = WidgetState::NONE;
     // the parts whose focus line alone fades (`focus_line`)
     for (part, fades) in [
         (r.checkbox.container(rest), "checkbox.container(NONE).fades"),

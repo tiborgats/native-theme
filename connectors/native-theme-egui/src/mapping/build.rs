@@ -8,8 +8,8 @@
 use native_theme::{
     ButtonQuery, CheckboxWidget, Color, CornerRadius, FocusIndicator, FocusKind, FocusTrigger,
     IconStated, IconStyle, ListKind, ListQuery, ListVariant, Orientation, Paint, PartStated,
-    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, WidgetState,
-    WindowState,
+    PartStyle, Preset, ResolvedTheme, Stroke, StyleQuery, TextStated, TextStyle, Timing,
+    WidgetState, WindowState,
 };
 
 use super::{Mapped, Unmapped, padding_of, radius_of, reads, stroke_width_of};
@@ -19,9 +19,9 @@ use crate::plugin::FocusRingSource;
 use crate::style::base::{BaseSource, ButtonStates, DropShadow, Read, Sides};
 use crate::style::cells::{
     ButtonCell, Capsule, CellSource, CheckboxCell, ComboBoxCell, ComboBoxListCell, DialogCell,
-    ExpanderCell, InputCell, ListCell, MenuCell, Outline, PanelCell, PanelEdge, ProgressBarCell,
-    RowLook, ScrollbarCell, SegmentedControlCell, SeparatorCell, SidebarCell, SliderCell,
-    SpinnerCell, SplitterCell, SwitchCell, TabCell, Text, ToolbarCell,
+    ExpanderCell, HoverFade, InputCell, ListCell, MarkRoom, MenuCell, Outline, PanelCell,
+    PanelEdge, ProgressBarCell, RowLook, ScrollbarCell, SegmentedControlCell, SeparatorCell,
+    SidebarCell, SliderCell, SpinnerCell, SplitterCell, SwitchCell, TabCell, Text, ToolbarCell,
 };
 use crate::style::frames::{FrameSource, SurfaceSource};
 use crate::style::line::LineAlign;
@@ -418,6 +418,7 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
     let horizontal = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
     let frame = r.window.frame(WindowState::default());
     let menu_panel = r.menu.panel(WidgetState::NONE);
+    note_unchained(r, notes);
     BaseSource {
         sizes: [
             size(
@@ -454,6 +455,8 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
         disabled_opacity: Some((c.disabled_opacity, "colors.disabled_opacity")),
         menu_fill: fill(&menu_panel, "menu.panel(NONE).fill", notes),
         overlay_scrollbar: sb.overlay_mode,
+        overscroll: r.layout.overscroll,
+        scroll_edge_fade: r.layout.scroll_edge_fade,
         track: fill(
             &sb.track(WidgetState::NONE),
             "scrollbar.track(NONE).fill",
@@ -661,6 +664,38 @@ fn thumb(r: &ResolvedTheme, notes: &mut Vec<Note>) -> [Read<Rgba>; 3] {
 /// ([`meet_corners`]), with its home ([`radius_at`]).
 fn thumb_radius(thumb: &PartStyle, notes: &mut Vec<Note>) -> Read<f32> {
     radius_at(thumb, "scrollbar.thumb(NONE).corners", notes)
+}
+
+/// Whether the theme keeps the wheel in a view at its end (`layout.scroll_chaining`), which
+/// egui's `ScrollArea` has no switch for.
+fn note_unchained(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    if r.layout.scroll_chaining == Some(false) {
+        let path = "layout.scroll_chaining";
+        push_note(notes, Note::Unmapped { path });
+    }
+}
+
+/// The scroll bar thumb's transition (`scrollbar.thumb(NONE).transition`) as egui's highlight
+/// takes it, for a `ScrollArea` the application shows itself: its curve only where egui's
+/// `Easing` has the same one (`emath-0.38.0/src/easing.rs`), else egui's own stays, noted.
+fn thumb_transition(thumb: &PartStyle, notes: &mut Vec<Note>) -> Option<HoverFade> {
+    use egui::emath::easing::Easing;
+    let transition = thumb.transition?;
+    let easing = match transition.timing {
+        Timing::Linear => Some(Easing::Linear),
+        Timing::QuadInOut => Some(Easing::QuadraticInOut),
+        _ => None,
+    };
+    if easing.is_none() {
+        let path = crate::scroll::THUMB_TRANSITION_HOME;
+        push_note(notes, Note::Unmapped { path });
+    }
+    let seconds = |ms: u32| (f64::from(ms) / 1000.0) as f32;
+    Some(HoverFade {
+        duration: seconds(transition.duration_ms),
+        delay: seconds(transition.delay_ms),
+        easing,
+    })
 }
 
 /// A part's outline with the homes of its corners and stroke width ([`edge_at`]).
@@ -1149,7 +1184,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             indicator: indicator.min_size[0].map(|v| (v, "checkbox.indicator(NONE).min_size[0]")),
             label_gap: Some((k.label_gap, "checkbox.label_gap")),
             disabled_opacity: opacity_at(k.disabled_opacity, "checkbox.disabled_opacity"),
-            padding: sides(
+            mark_room: MarkRoom::Padding(sides(
                 &indicator,
                 [
                     "checkbox.indicator(NONE).padding.top",
@@ -1157,8 +1192,9 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
                     "checkbox.indicator(NONE).padding.bottom",
                     "checkbox.indicator(NONE).padding.left",
                 ],
-            ),
+            )),
         },
+        radio: radio_cell(r, notes),
         tooltip: text(&r.tooltip.text, "tooltip.text.size_px"),
         popover: text(&r.popover.text, "popover.text.size_px"),
         dialog: DialogCell {
@@ -1171,6 +1207,7 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
             thumb: thumb(r, notes),
             min_thumb: Some((sb.min_thumb_length, "scrollbar.min_thumb_length")),
             radius: thumb_radius(&sb.thumb(S::NONE), notes),
+            transition: thumb_transition(&sb.thumb(S::NONE), notes),
         },
         slider: SliderCell {
             fill: fill(
@@ -1591,6 +1628,48 @@ pub(crate) fn cell_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CellSourc
     }
 }
 
+/// The unchecked radio button's circle and label, and the sizes both its cells share. Its
+/// corners are read by none, as egui draws a circle, and its dot's colour by the checked cells
+/// alone ([`checked_radio`]).
+fn radio_cell(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckboxCell {
+    use WidgetState as S;
+    let k = &r.radio;
+    let indicator = k.indicator(S::NONE);
+    let width = "radio.indicator(NONE).stroke.width";
+    meet_stroke(&indicator, width, notes);
+    let (line, align) = edge(&indicator);
+    let hover = k.indicator(S::HOVER);
+    let press = k.indicator(S::PRESSED);
+    CheckboxCell {
+        fill: [
+            fill_at(&indicator, "radio.indicator(NONE).fill", notes),
+            state_fill_at(&hover, "radio.indicator(HOVER).fill", notes),
+            state_fill_at(&press, "radio.indicator(PRESSED).fill", notes),
+        ],
+        mark: [None; 3],
+        outline: Outline {
+            edge: Edge {
+                radius: None,
+                ..line
+            },
+            paths: ["radio.indicator(NONE).corners", width],
+            align,
+        },
+        state_border: [
+            state_line(&hover, "radio.indicator(HOVER).stroke.width", notes),
+            state_line(&press, "radio.indicator(PRESSED).stroke.width", notes),
+        ],
+        mark_width: [None; 3],
+        label: text(&k.label(S::NONE), "radio.label(NONE).size_px"),
+        indicator: indicator.min_size[0].map(|v| (v, "radio.indicator(NONE).min_size[0]")),
+        label_gap: Some((k.label_gap, "radio.label_gap")),
+        disabled_opacity: opacity_at(k.disabled_opacity, "radio.disabled_opacity"),
+        mark_room: MarkRoom::Dot(
+            k.dot(S::NONE).min_size[0].map(|v| (v, "radio.dot(NONE).min_size[0]")),
+        ),
+    }
+}
+
 /// A role's disabled look: the label's and the fill's values a rule states for the disabled
 /// state, and the role's resting outline that fill is drawn under.
 fn disabled(
@@ -1620,55 +1699,71 @@ fn state_edge(
 }
 
 /// The homes a note names a [`MarkedBox`]'s values by: its fill and outline width at rest, the
-/// hovered and the pressed ones, and its mark's width at rest, hovered and pressed.
+/// hovered and the pressed ones.
 struct MarkedHomes {
     fill: &'static str,
     width: &'static str,
     state_fill: [&'static str; 2],
     state_width: [&'static str; 2],
-    mark_width: [&'static str; 3],
 }
 
-/// The box `flag` marks (`CHECKED`, `INDETERMINATE`): its fill and its outline's width where a
-/// rule states them for the flag; its outline colour, the flag's query's, transparent for one
-/// stated as none (0.8.0 spec §10, rule 2), so the box does not keep the unchecked box's over its
-/// own fill; its mark's width where a rule states it for the flag; and under the pointer and
-/// pressed, each of fill, outline and mark width the combined state's where the theme states it
-/// for `HOVER` or `PRESSED`, else `None`, and the box keeps egui's own treatment of the hover or
-/// the press (0.8.0 spec §2, `from_state`: a connector that keeps its own treatment of one flag
-/// asks the two queries, the flag alone and the combined state asking it; [`stated_for`]).
-fn marked_box(
+/// The check mark's width in the box `flag` marks, at rest, hovered and pressed, each where a
+/// rule states it, by the two queries ([`icon_stated_for`]), with its home of `homes`.
+fn checkmark_widths(
     k: &CheckboxWidget,
     flag: WidgetState,
-    homes: MarkedHomes,
-    notes: &mut Vec<Note>,
-) -> MarkedBox {
+    homes: [&'static str; 3],
+) -> [Read<f32>; 3] {
     use WidgetState as S;
-    let part = k.indicator(flag);
-    // the box at `state | flag`, asking `state`
-    let own = |state: WidgetState| k.indicator(StyleQuery::new(state | flag).asking(state));
-    let stated_fill = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
-        let own = own(state);
-        stated_for(&k.indicator(state), &own, PartStated::FILL)
-            .then(|| fill_at(&own, home, notes))
-            .flatten()
-    };
-    let stated_line = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
-        let own = own(state);
-        stated_for(&k.indicator(state), &own, PartStated::STROKE)
-            .then(|| line_of(&own, home, notes))
-    };
     // the mark's width where a rule states it for `asked`, the query `at`'s asking it
-    let mark_width = |asked: WidgetState, at: WidgetState, home: &'static str| {
+    let width = |asked: WidgetState, at: WidgetState, home: &'static str| {
         let own = k.checkmark(StyleQuery::new(at).asking(asked));
         icon_stated_for(&k.checkmark(asked), &own, IconStated::STROKE_WIDTH)
             .then_some(own.stroke_width)
             .flatten()
             .map(|v| (v, home))
     };
+    let [rest, hover, press] = homes;
+    [
+        width(flag, flag, rest),
+        width(S::HOVER, S::HOVER | flag, hover),
+        width(S::PRESSED, S::PRESSED | flag, press),
+    ]
+}
+
+/// The box `flag` marks (`CHECKED`, `INDETERMINATE`): its fill and its outline's width where a
+/// rule states them for the flag; its outline colour, the flag's query's, transparent for one
+/// stated as none (0.8.0 spec §10, rule 2), so the box does not keep the unchecked box's over its
+/// own fill; its `mark_width` as given; and under the pointer and
+/// pressed, each of fill and outline the combined state's where the theme states it
+/// for `HOVER` or `PRESSED`, else `None`, and the box keeps egui's own treatment of the hover or
+/// the press (0.8.0 spec §2, `from_state`: a connector that keeps its own treatment of one flag
+/// asks the two queries, the flag alone and the combined state asking it; [`stated_for`]).
+/// `indicator` is the box at a query: the check box's, or the radio's circle.
+fn marked_box(
+    indicator: &dyn Fn(StyleQuery) -> PartStyle,
+    flag: WidgetState,
+    mark_width: [Read<f32>; 3],
+    homes: MarkedHomes,
+    notes: &mut Vec<Note>,
+) -> MarkedBox {
+    use WidgetState as S;
+    let part = indicator(flag.into());
+    // the box at `state | flag`, asking `state`
+    let own = |state: WidgetState| indicator(StyleQuery::new(state | flag).asking(state));
+    let stated_fill = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
+        let own = own(state);
+        stated_for(&indicator(state.into()), &own, PartStated::FILL)
+            .then(|| fill_at(&own, home, notes))
+            .flatten()
+    };
+    let stated_line = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
+        let own = own(state);
+        stated_for(&indicator(state.into()), &own, PartStated::STROKE)
+            .then(|| line_of(&own, home, notes))
+    };
     let [hover_fill, press_fill] = homes.state_fill;
     let [hover_width, press_width] = homes.state_width;
-    let [mark_rest, mark_hover, mark_press] = homes.mark_width;
     MarkedBox {
         fill: state_fill_at(&part, homes.fill, notes),
         width: state_line(&part, homes.width, notes).and_then(|line| line.width),
@@ -1682,11 +1777,7 @@ fn marked_box(
             stated_line(S::HOVER, hover_width, notes),
             stated_line(S::PRESSED, press_width, notes),
         ],
-        mark_width: [
-            mark_width(flag, flag, mark_rest),
-            mark_width(S::HOVER, S::HOVER | flag, mark_hover),
-            mark_width(S::PRESSED, S::PRESSED | flag, mark_press),
-        ],
+        mark_width,
     }
 }
 
@@ -1705,8 +1796,17 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
     };
     MixedBox {
         look: marked_box(
-            k,
+            &|q| k.indicator(q),
             flag,
+            checkmark_widths(
+                k,
+                flag,
+                [
+                    "checkbox.checkmark(INDETERMINATE).stroke_width",
+                    "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
+                    "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
+                ],
+            ),
             MarkedHomes {
                 fill: "checkbox.indicator(INDETERMINATE).fill",
                 width: "checkbox.indicator(INDETERMINATE).stroke.width",
@@ -1718,11 +1818,6 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
                     "checkbox.indicator(HOVER|INDETERMINATE).stroke.width",
                     "checkbox.indicator(PRESSED|INDETERMINATE).stroke.width",
                 ],
-                mark_width: [
-                    "checkbox.checkmark(INDETERMINATE).stroke_width",
-                    "checkbox.checkmark(HOVER|INDETERMINATE).stroke_width",
-                    "checkbox.checkmark(PRESSED|INDETERMINATE).stroke_width",
-                ],
             },
             notes,
         ),
@@ -1731,6 +1826,73 @@ pub(crate) fn mixed_box(r: &ResolvedTheme, notes: &mut Vec<Note>) -> MixedBox {
             state_mark(S::HOVER),
             state_mark(S::PRESSED),
         ],
+    }
+}
+
+/// The radio's checked circle, read as the checked check box is, its dot's fill the mark's
+/// colour: at rest `radio.dot(CHECKED)`'s, hovered, pressed and disabled the combined state's
+/// where the theme states one for that state by the two queries ([`stated_for`]).
+fn checked_radio(r: &ResolvedTheme, notes: &mut Vec<Note>) -> CheckedBox {
+    use WidgetState as S;
+    let k = &r.radio;
+    let off_on = StyleQuery::new(S::DISABLED | S::CHECKED).asking(S::DISABLED);
+    let (circle_off, circle_off_on) = (k.indicator(S::DISABLED), k.indicator(off_on));
+    let (label_off, label_off_on) = (k.label(S::DISABLED), k.label(off_on));
+    let state_dot = |state: WidgetState, home: &'static str, notes: &mut Vec<Note>| {
+        let own = k.dot(StyleQuery::new(state | S::CHECKED).asking(state));
+        stated_for(&k.dot(state), &own, PartStated::FILL)
+            .then(|| fill(&own, home, notes))
+            .flatten()
+    };
+    CheckedBox {
+        look: marked_box(
+            &|q| k.indicator(q),
+            S::CHECKED,
+            [None; 3],
+            MarkedHomes {
+                fill: "radio.indicator(CHECKED).fill",
+                width: "radio.indicator(CHECKED).stroke.width",
+                state_fill: [
+                    "radio.indicator(HOVER|CHECKED).fill",
+                    "radio.indicator(PRESSED|CHECKED).fill",
+                ],
+                state_width: [
+                    "radio.indicator(HOVER|CHECKED).stroke.width",
+                    "radio.indicator(PRESSED|CHECKED).stroke.width",
+                ],
+            },
+            notes,
+        ),
+        mark: [
+            fill(&k.dot(S::CHECKED), "radio.dot(CHECKED).fill", notes),
+            state_dot(S::HOVER, "radio.dot(HOVER|CHECKED).fill", notes),
+            state_dot(S::PRESSED, "radio.dot(PRESSED|CHECKED).fill", notes),
+        ],
+        disabled_fill: stated_for(&circle_off, &circle_off_on, PartStated::FILL)
+            .then(|| {
+                fill_at(
+                    &circle_off_on,
+                    "radio.indicator(DISABLED|CHECKED).fill",
+                    notes,
+                )
+            })
+            .flatten(),
+        disabled_mark: state_dot(S::DISABLED, "radio.dot(DISABLED|CHECKED).fill", notes),
+        disabled_border: stated_for(&circle_off, &circle_off_on, PartStated::STROKE).then(|| {
+            (
+                line_of(
+                    &circle_off_on,
+                    "radio.indicator(DISABLED|CHECKED).stroke.width",
+                    notes,
+                ),
+                edge(&circle_off_on).1,
+            )
+        }),
+        disabled_label: if text_stated_for(&label_off, &label_off_on, TextStated::COLOR) {
+            text_color(&label_off_on)
+        } else {
+            state_text_color(&label_off)
+        },
     }
 }
 
@@ -1800,8 +1962,17 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
         },
         checked: CheckedBox {
             look: marked_box(
-                k,
+                &|q| k.indicator(q),
                 S::CHECKED,
+                checkmark_widths(
+                    k,
+                    S::CHECKED,
+                    [
+                        "checkbox.checkmark(CHECKED).stroke_width",
+                        "checkbox.checkmark(HOVER|CHECKED).stroke_width",
+                        "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
+                    ],
+                ),
                 MarkedHomes {
                     fill: "checkbox.indicator(CHECKED).fill",
                     width: "checkbox.indicator(CHECKED).stroke.width",
@@ -1813,14 +1984,10 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
                         "checkbox.indicator(HOVER|CHECKED).stroke.width",
                         "checkbox.indicator(PRESSED|CHECKED).stroke.width",
                     ],
-                    mark_width: [
-                        "checkbox.checkmark(CHECKED).stroke_width",
-                        "checkbox.checkmark(HOVER|CHECKED).stroke_width",
-                        "checkbox.checkmark(PRESSED|CHECKED).stroke_width",
-                    ],
                 },
                 notes,
             ),
+            mark: [None; 3],
             disabled_fill: stated_for(&box_off, &box_off_on, PartStated::FILL)
                 .then(|| {
                     fill_at(
@@ -1853,6 +2020,21 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
                 state_text_color(&label_off)
             },
         },
+        radio: Disabled {
+            border: state_edge(
+                &r.radio.indicator(S::DISABLED),
+                "radio.indicator(DISABLED).stroke.width",
+                notes,
+            ),
+            ..disabled(
+                &r.radio.label(S::DISABLED),
+                &r.radio.indicator(S::DISABLED),
+                "radio.indicator(DISABLED).fill",
+                &r.radio.indicator(S::NONE),
+                notes,
+            )
+        },
+        radio_checked: checked_radio(r, notes),
         input: Disabled {
             text: state_text_color(&i.text(S::DISABLED)),
             fill: state_fill_at(&i.field(S::DISABLED), "input.field(DISABLED).fill", notes),
@@ -2181,6 +2363,10 @@ fn focus_part(
             r.checkbox.indicator(state),
             part_ring_homes!("checkbox.indicator"),
         ),
+        R::Radio => (
+            r.radio.indicator(state),
+            part_ring_homes!("radio.indicator"),
+        ),
         R::Slider => (r.slider.thumb(state), part_ring_homes!("slider.thumb")),
         R::Tab => (r.tab.tab(state), part_ring_homes!("tab.tab")),
         R::Switch => (r.switch.track(state), part_ring_homes!("switch.track")),
@@ -2206,8 +2392,8 @@ fn focus_part(
 
 /// What each role's part ([`focus_part`]) states of its own ring in each variant, asked at
 /// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (0.8.0
-/// spec §2, `FocusIndicator`), a checked check box's (`Selected`, `SelectedDisabled`) with
-/// `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
+/// spec §2, `FocusIndicator`), a checked check box's or radio button's (`Selected`,
+/// `SelectedDisabled`) with `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
 /// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home. A line
 /// under the expander's title gives no note: the widgets crate's `Expander` draws it.
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
@@ -2217,7 +2403,7 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
     let mut rings = crate::style::PartRingSources::default();
     for (row, role) in rings.iter_mut().zip(Role::all()) {
         for (slot, variant) in row.iter_mut().zip(crate::roles::VARIANTS) {
-            let checked = *role == Role::Checkbox
+            let checked = matches!(role, Role::Checkbox | Role::Radio)
                 && matches!(
                     variant,
                     RoleVariant::Selected | RoleVariant::SelectedDisabled
@@ -2267,19 +2453,6 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                     },
                 };
             }
-        }
-    }
-    // egui has no radio role: a `RadioButton` takes its scope's ring (README, the focus ring),
-    // so a ring the radio's indicator states is not drawn
-    for (focus, path) in [
-        (WidgetState::FOCUSED, "radio.indicator(FOCUSED).focus"),
-        (
-            WidgetState::FOCUS_VISIBLE,
-            "radio.indicator(FOCUS_VISIBLE).focus",
-        ),
-    ] {
-        if r.radio.indicator(focus).stated.contains(PartStated::FOCUS) {
-            push_note(notes, Note::Unmapped { path });
         }
     }
     rings
