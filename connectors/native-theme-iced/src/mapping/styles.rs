@@ -1633,6 +1633,51 @@ pub fn toggler_over(
     Ok(old::toggler_from(&switch_source(r)?, backdrop))
 }
 
+/// [`toggler_over`]'s look of a switch Space holds pressed with the pointer
+/// away, on and off (the `bool`): the track as `switch.track(PRESSED)`
+/// states it, without `HOVER` (Breeze draws a hover look only for the
+/// pointer, all-lanes item 8a); the look at rest where the theme states
+/// nothing for a pressed track.
+///
+/// # Errors
+///
+/// As [`toggler_over`].
+pub(crate) fn toggler_pressed_over(
+    r: &ResolvedTheme,
+    backdrop: iced_core::Color,
+) -> Mapped<impl Fn(&Theme, bool) -> iced_widget::toggler::Style + use<>> {
+    use iced_widget::toggler::Status;
+    let s = &r.switch;
+    let pressed = WidgetState::PRESSED;
+    let pressed_on = asking(pressed | WidgetState::CHECKED, pressed);
+    let mut source = switch_source(r)?;
+    source.hovered_checked_background = flagged(
+        &s.track(pressed),
+        &s.track(pressed_on),
+        PartStated::FILL,
+        |p| layer(p, "switch.track(PRESSED|CHECKED).fill"),
+    )?
+    .map(Layer::as_given);
+    source.hovered_unchecked_background =
+        state_layer(&s.track(pressed), "switch.track(PRESSED).fill")?.map(Layer::as_given);
+    let stated = (
+        source.hovered_unchecked_background.is_some(),
+        source.hovered_checked_background.is_some(),
+    );
+    let style = old::toggler_from(&source, backdrop);
+    Ok(move |theme: &Theme, is_toggled: bool| {
+        let by_pressed = if is_toggled { stated.1 } else { stated.0 };
+        style(
+            theme,
+            if by_pressed {
+                Status::Hovered { is_toggled }
+            } else {
+                Status::Active { is_toggled }
+            },
+        )
+    })
+}
+
 /// The platform's own drop-down field, for `pick_list(..).style(..)`: the
 /// combo box's field, its label and the input's placeholder.
 ///

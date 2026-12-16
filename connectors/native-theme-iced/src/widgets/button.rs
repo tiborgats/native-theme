@@ -217,6 +217,10 @@ pub(crate) struct ButtonLook {
     /// the key's press and clicked at its release; else it acts at the
     /// press, as `KCollapsibleGroupBox::keyPressEvent` toggles.
     pub(crate) space_at_release: bool,
+    /// Whether a press of the pointer acts at once and gives no focus, the
+    /// release doing nothing, as `KCollapsibleGroupBox::mousePressEvent`
+    /// toggles and its `Qt::TabFocus` takes the focus by Tab alone.
+    pub(crate) acts_at_press: bool,
 }
 
 impl ButtonLook {
@@ -235,6 +239,7 @@ impl ButtonLook {
             rings: (None, None),
             takes_focus: false,
             space_at_release: false,
+            acts_at_press: false,
         }
     }
 
@@ -316,6 +321,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
         ),
         takes_focus: !(kind == ButtonKind::Toolbar && r.toolbar.button_takes_focus == Some(false)),
         space_at_release: true,
+        acts_at_press: false,
     })
 }
 
@@ -646,8 +652,10 @@ where
 
     /// The header of the platform's own expander, drawn by `style` (the
     /// header's, [`crate::styles::expander`]), `label` in it: a Tab stop
-    /// that Space and Enter press, as KDE's `KCollapsibleGroupBox`
-    /// (kwidgetsaddons v6.31.0), ringed while it holds the focus by
+    /// that Space and Enter press at the key's press, and that a press of
+    /// the pointer presses at once without giving it the focus, as KDE's
+    /// `KCollapsibleGroupBox` (`keyPressEvent`, `mousePressEvent`,
+    /// `Qt::TabFocus`; kwidgetsaddons v6.33.0), ringed while it holds the focus by
     /// `expander.header(FOCUSED)`'s focus indicator where the theme states
     /// one, else the theme's `focus_ring`. Its padding is
     /// `expander.header(NONE)`'s stated sides, iced's button padding on the
@@ -687,6 +695,7 @@ where
         button.enabled = None;
         button.look.rings = rings;
         button.look.takes_focus = true;
+        button.look.acts_at_press = true;
         Ok(button)
     }
 
@@ -948,11 +957,15 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if focusable {
+                        if focusable && !self.look.acts_at_press {
                             state.focus.focus();
                         }
-                        if self.enabled && self.on_press.is_some() {
-                            state.pressed = true;
+                        if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
+                            if self.look.acts_at_press {
+                                shell.publish(message.clone());
+                            } else {
+                                state.pressed = true;
+                            }
                             shell.capture_event();
                         }
                     }

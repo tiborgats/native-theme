@@ -207,9 +207,11 @@ let controls: Column<'_, Message> = column![
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
   size the theme leaves unstated is iced's own `Toggler`'s. It takes the
   keyboard focus (Tab and a press; Space and Select toggle it once per key
-  press, at the key's release, as Qt's buttons; Enter is left to the
-  application, a dialog's default button) and draws the focus ring round
-  its track.
+  press, at the key's release, as Qt's buttons, its track drawn as
+  `switch.track(PRESSED)` states it while the key holds it with the pointer
+  away, Escape or the focus leaving letting it go untoggled; Enter is left
+  to the application, a dialog's default button) and draws the focus ring
+  round its track.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
   are drawn as `checkbox.*` and `radio.*` state them at rest, hovered (also
@@ -314,8 +316,9 @@ let controls: Column<'_, Message> = column![
   in the label's (`Icon::in_text_color`), or in its own colours
   (`Icon::in_own_colors`). It needs a renderer with SVG support (iced's
   `svg` feature). `Button::expander_header` is an expander's header in
-  `styles::expander`: a Tab stop that Space and Enter toggle, as KDE's
-  `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED)`'s focus where
+  `styles::expander`: a Tab stop that Space and Enter toggle at the key's
+  press and a pointer's press toggles at once without giving it the focus,
+  as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED)`'s focus where
   the theme states one, else the theme's `focus_ring`.
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states

@@ -646,6 +646,37 @@ fn the_expander_header_is_a_tab_stop_that_space_and_enter_toggle() -> TestResult
     Ok(())
 }
 
+/// The expander's header toggles at the pointer's press, the release
+/// doing nothing, and the press gives it no focus, as
+/// `KCollapsibleGroupBox::mousePressEvent` and its `Qt::TabFocus`.
+#[test]
+fn the_expander_header_toggles_at_the_press_without_the_focus() -> TestResult {
+    let r = kde();
+    let header: Ours = Button::expander_header(
+        &r,
+        crate::styles::expander(&r)?,
+        iced_widget::text("Details").size(14.0),
+    )?
+    .on_press_maybe(Some(()))
+    .id(ID);
+    let mut window = Window::new(framed(header), SIZE)?;
+    let b = bounds(&window).ok_or("no header")?;
+    let on = mouse::Cursor::Available(b.center());
+    let press = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        on,
+    );
+    assert_eq!(press.published, 1, "toggled at the press");
+    assert!(press.captured);
+    assert_eq!(window.focused(), None, "no focus by a press");
+    let release = window.event(
+        Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+        on,
+    );
+    assert_eq!(release.published, 0, "nothing at the release");
+    Ok(())
+}
+
 /// A press dragged off the button before its release sends nothing; one
 /// released on it sends its message.
 #[test]

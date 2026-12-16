@@ -215,12 +215,14 @@ pub(crate) struct SwitchLook {
     pub(crate) unchecked_thumb_diameter: f32,
 }
 
-/// [`switch_over()`] at `look`'s sizes, coloured by `track`, with the focus
-/// rings `rings` at `FOCUSED` and at `FOCUS_VISIBLE`.
+/// [`switch_over()`] at `look`'s sizes, coloured by `track`, its track by
+/// `pressed` while a key holds it pressed, with the focus rings `rings` at
+/// `FOCUSED` and at `FOCUS_VISIBLE`.
 #[cfg(feature = "widgets")]
 pub(crate) fn switch_from<'a, Message, Renderer>(
     look: SwitchLook,
     track: impl Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
+    pressed: impl Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a,
     is_toggled: bool,
     on_toggle: Option<Message>,
     rings: (Option<focus_ring::RingLook>, Option<focus_ring::RingLook>),
@@ -244,6 +246,7 @@ where
         is_toggled,
         on_toggle,
         style: Box::new(track),
+        pressed: Box::new(pressed),
         width: look.track_width,
         track_height: look.track_height,
         round,
@@ -267,6 +270,8 @@ struct SwitchBox<'a, Message> {
     is_toggled: bool,
     on_toggle: Option<Message>,
     style: SwitchStyle<'a>,
+    /// The track's look, on or off, while a key holds the switch pressed.
+    pressed: Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>,
     width: f32,
     track_height: f32,
     /// The track's corner radius where the style states none.
@@ -420,6 +425,7 @@ where
             return;
         };
         let before = state.focus;
+        let held_before = state.key_held;
         if let Some(key) = focus_ring::key_or_pointer(event) {
             state.focus.key_last = key;
         }
@@ -474,13 +480,30 @@ where
                     }
                     shell.capture_event();
                 }
+                // Escape while a key holds it pressed lets it go untoggled,
+                // as `QAbstractButton` does.
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                    ..
+                }) if state.key_held => {
+                    state.key_held = false;
+                    shell.capture_event();
+                }
                 _ => {}
             }
+        }
+        // A switch a key holds pressed that loses the focus, or whose window
+        // loses it, is let go untoggled.
+        if state.key_held && !(state.focus.field && state.focus.window) {
+            state.key_held = false;
         }
         let status = self.status(bounds, cursor);
         if let Event::Window(window::Event::RedrawRequested(_)) = event {
             state.last_status = Some(status);
-        } else if state.last_status.is_some_and(|last| last != status) || state.focus != before {
+        } else if state.last_status.is_some_and(|last| last != status)
+            || state.focus != before
+            || state.key_held != held_before
+        {
             shell.request_redraw();
         }
     }
@@ -520,7 +543,12 @@ where
         });
         let is_toggled = self.is_toggled;
         let (track, thumb) = switch_parts(bounds, self.track_height, self.diameter, is_toggled);
-        let t = (self.style)(theme, self.status(bounds, cursor));
+        let held = widgets::state_of::<SwitchState>(tree).is_some_and(|state| state.key_held);
+        let t = if held && self.on_toggle.is_some() && !cursor.is_over(bounds) {
+            (self.pressed)(theme, is_toggled)
+        } else {
+            (self.style)(theme, self.status(bounds, cursor))
+        };
         // The thumb takes the Active or the Disabled foreground, as iced's
         // toggler draws one thumb in every enabled status.
         let thumb_style = (self.style)(

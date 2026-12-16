@@ -1313,8 +1313,10 @@ fn switch_look_of(
 ///
 /// It takes the keyboard focus: `focus_next` and `focus_previous` reach it,
 /// a left press on it gives it the focus and a press elsewhere takes it
-/// away, Space and Enter toggle it once for each press of the key while it
-/// holds the focus, and it draws the focus ring round the track
+/// away, Space and Select toggle it at the key's release while it holds the
+/// focus, its track drawn as `switch.track(PRESSED)` states it while the key
+/// holds it with the pointer away, Escape or the focus leaving letting it go
+/// untoggled, Enter left to the dialog, and it draws the focus ring round the track
 /// (`switch.track`'s own where stated, else `focus_ring`), which shows for
 /// a focus that followed a click only where the ring is not keyboard-only.
 /// A disabled switch is no Tab stop and holds no focus.
@@ -1364,6 +1366,7 @@ where
     Ok(crate::switch_from(
         switch_look(r),
         styles::toggler_over(r, backdrop)?,
+        styles::toggler_pressed_over(r, backdrop)?,
         is_toggled,
         on_toggle,
         switch_rings(r)?,
