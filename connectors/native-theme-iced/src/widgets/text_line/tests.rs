@@ -221,7 +221,8 @@ fn a_line_is_shortened_to_its_room() -> TestResult {
 }
 
 /// Each line of a text of several, broken by itself or by its room, stands
-/// on the row Qt puts it on, its top at every part of a device pixel.
+/// on the row Qt puts it on, its top at every part of a device pixel, the
+/// lines `line_gap` apart, or as much over each other (design run 15, Q3).
 #[test]
 fn each_line_of_several_stands_on_qt_s_row() -> TestResult {
     for size in [12.0_f32, 13.0, 18.0] {
@@ -229,28 +230,71 @@ fn each_line_of_several_stands_on_qt_s_row() -> TestResult {
         let face = Metrics::of(size);
         for scale in SCALES {
             for top in [10.0_f32, 11.0, 12.0, 13.0] {
-                for (content, room) in [("H\nH\nH", 60.0), ("H H H", size)] {
-                    let lines = TextLines(line(&r, &r.combo_box.label(WidgetState::NONE), content));
+                for (gap, content, room) in [
+                    (None, "H\nH\nH", 60.0),
+                    (None, "H H H", size),
+                    (Some(0.0), "H\nH\nH", 60.0),
+                    (Some(3.0), "H\nH\nH", 60.0),
+                    (Some(3.0), "H H H", size),
+                    (Some(-1.0), "H\nH\nH", 60.0),
+                ] {
+                    let mut style = r.combo_box.label(WidgetState::NONE);
+                    style.line_gap = gap;
+                    let pitch = face.line + gap.unwrap_or_default();
+                    let lines = TextLines(line(&r, &style, content));
                     let padded = iced_widget::container(Element::from(lines))
                         .max_width(room + 4.0)
                         .padding(Padding::new(2.0).top(top));
                     let element = window_scale(Some(scale), padded);
                     let mut window = Window::new(element, Size::new(80.0, 90.0))?;
+                    let at = format!("{content:?}, {gap:?}, {size} px from {top} at {scale}");
+                    let [(_, whole)] = texts(&mut window)[..] else {
+                        return Err("not one text".into());
+                    };
+                    assert_eq!(
+                        (whole.y, whole.height),
+                        (top, pitch + pitch + face.line),
+                        "{at}"
+                    );
                     let shot = window.shot(scale);
                     for i in [0.0_f32, 1.0, 2.0] {
                         let own = Rectangle::new(
-                            Point::new(1.0, top + i * face.line),
+                            Point::new(1.0, top + i * pitch),
                             Size::new(60.0, face.line),
                         );
                         assert_eq!(
                             baseline_row(&window, &shot, scale, own),
                             qt_row(scale, own.center_y(), face.centre),
-                            "line {i} of {content:?}, {size} px from {top} at {scale}"
+                            "line {i} of {at}"
                         );
                     }
                 }
             }
         }
+    }
+    Ok(())
+}
+
+/// A gap changes nothing on one line, nor where it is no number or would
+/// leave the lines no height.
+#[test]
+fn a_gap_parts_lines_alone() -> TestResult {
+    let r = kde();
+    let style = r.tooltip.text.clone();
+    let stated = crate::stated_line(&style).ok_or("no line")?;
+    for (content, gap, height) in [
+        ("H", Some(3.0), stated),
+        ("H\nH", Some(3.0), stated + 3.0 + stated),
+        ("H\nH", Some(-stated), stated + stated),
+        ("H\nH", Some(f32::NAN), stated + stated),
+    ] {
+        let mut style = style.clone();
+        style.line_gap = gap;
+        let mut window = window(TextLines(line(&r, &style, content)).into(), 1.0)?;
+        let [(_, whole)] = texts(&mut window)[..] else {
+            return Err("not one text".into());
+        };
+        assert_eq!(whole.height, height, "{content:?}, {gap:?}");
     }
     Ok(())
 }

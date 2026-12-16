@@ -50,6 +50,8 @@ pub struct TextLine<'a> {
     content: text::Fragment<'a>,
     size: Option<f32>,
     line: text::LineHeight,
+    /// What lies between two lines of a [`TextLines`], where stated.
+    gap: Option<f32>,
     font: Option<Font>,
     color: Option<Color>,
     baseline: Option<Baseline>,
@@ -65,6 +67,7 @@ impl<'a> TextLine<'a> {
                 Some(line) => text::LineHeight::Absolute(line.into()),
                 None => text::LineHeight::Relative(r.typography.line_height_multiplier),
             },
+            gap: style.line_gap.filter(|gap| gap.is_finite()),
             #[cfg(feature = "system-fonts")]
             font: crate::font(style).ok(),
             #[cfg(not(feature = "system-fonts"))]
@@ -219,9 +222,19 @@ where
 
 /// A text in the style of the [`TextLine`] it holds on as many lines as its
 /// own line breaks and its room make, as iced's `text` breaks it, each line
-/// on the row the platform puts it on.
+/// on the row the platform puts it on, the style's `line_gap` between two:
+/// `n` lines are `n * line_height + (n - 1) * line_gap` high.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TextLines<'a>(pub(crate) TextLine<'a>);
+
+impl TextLines<'_> {
+    /// What lies between two lines of a text of `size`, negative where they
+    /// overlap; nothing where that left them no height.
+    fn gap(&self, size: Pixels) -> f32 {
+        let line = self.0.line.to_absolute(size).0;
+        (self.0.gap.filter(|gap| line + gap > 0.0)).unwrap_or_default()
+    }
+}
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for TextLines<'_>
 where
@@ -248,12 +261,20 @@ where
         let Some(shaped) = state_mut::<paragraph::Plain<Renderer::Paragraph>>(tree) else {
             return layout::Node::new(Size::ZERO);
         };
+        let line = self.0.line_of(&self.0.content, renderer);
+        let gap = self.gap(line.size);
+        // The gap is laid in each line's own height and is none after the
+        // last.
+        let pitch = line.line_height.to_absolute(line.size).0 + gap;
         let _ = shaped.update(text::Text {
             bounds: limits.max(),
+            line_height: text::LineHeight::Absolute(Pixels(pitch)),
             wrapping: text::Wrapping::default(),
-            ..self.0.line_of(&self.0.content, renderer)
+            ..line
         });
-        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, shaped.min_bounds()))
+        let Size { width, height } = shaped.min_bounds();
+        let text = Size::new(width, height - gap);
+        layout::Node::new(limits.resolve(Length::Shrink, Length::Shrink, text))
     }
 
     fn operate(
@@ -287,12 +308,14 @@ where
         let bounds = layout.bounds();
         let paragraph = shaped.raw();
         let color = self.0.ink(style.text_color);
-        let line = paragraph.line_height().to_absolute(paragraph.size()).0;
-        let count = (paragraph.min_bounds().height / line).round() as usize;
-        let above = |i: usize| line * i as f32;
+        // From one line to the next, the gap with it.
+        let pitch = paragraph.line_height().to_absolute(paragraph.size()).0;
+        let line = pitch - self.gap(paragraph.size());
+        let count = (paragraph.min_bounds().height / pitch).round() as usize;
+        let above = |i: usize| pitch * i as f32;
         let middle = |i: usize| bounds.y + above(i) + line / 2.0;
         let tops: Vec<f32> = (0..count)
-            .map(|i| paragraph_top(self.0.baseline, middle(i), line, above(i)))
+            .map(|i| paragraph_top(self.0.baseline, middle(i), pitch, above(i)))
             .collect();
         let Some(first) = tops.first() else {
             return;
@@ -304,7 +327,7 @@ where
         }
         // Between two lines, on the edge of a device pixel: `line_top` is
         // half of one below it.
-        let cut = |i: usize| line_top(self.0.baseline, middle(i), line) - 0.5 / scale::current();
+        let cut = |i: usize| line_top(self.0.baseline, middle(i), pitch) - 0.5 / scale::current();
         let foot = viewport.y + viewport.height;
         for (i, top) in tops.iter().enumerate() {
             let next = i.saturating_add(1);
