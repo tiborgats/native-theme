@@ -111,11 +111,21 @@ pub(crate) fn radius(part: &PartStyle, width: Option<f32>, height: Option<f32>) 
     }
 }
 
-/// An icon's colour, where stated.
+/// An icon's colour at its opacity, where the colour is stated (kde-breeze's disabled icons are
+/// half their grey, kde-more.md K224).
 pub(crate) fn icon(i: &IconStyle) -> Option<Color32> {
     i.stated
         .contains(IconStated::COLOR)
-        .then(|| to_color32(i.color))
+        .then(|| to_color32(i.color).gamma_multiply(icon_opacity(i)))
+}
+
+/// An icon's opacity: 1 where none is stated, or none a colour can be faded by.
+pub(crate) fn icon_opacity(i: &IconStyle) -> f32 {
+    if i.stated.contains(IconStated::OPACITY) && i.opacity.is_finite() {
+        i.opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
+    }
 }
 
 /// The window's background, `colors.window.background`, where stated: the ground a disabled

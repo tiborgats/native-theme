@@ -1182,13 +1182,11 @@ impl Knob {
 }
 
 /// Paint `knob`: [`Slider`]'s rule, its disc and outline faded as one over the ground where
-/// the slider is; the focus ring goes round it.
+/// the slider is; the focus ring goes round it where `slider.thumb` states a ring of its own.
 fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let (sl, g, fade) = (p.sl, p.g, p.fade);
     let place =
         egui::Rect::from_center_size(knob.centre, egui::Vec2::splat(knob.radius + knob.radius));
-    let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
-    register_focus_shape(ui.ctx(), knob.id, place, round);
     let enabled = ui.is_enabled();
     let rest_thumb = sl.thumb_color.unwrap_or(match fade {
         Some(f) => f.before.bg_fill,
@@ -1223,6 +1221,16 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let state = knob.state(enabled);
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    if knob.focused
+        && resolved.is_some_and(|r| {
+            [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE]
+                .into_iter()
+                .any(|state| r.slider.thumb(state).stated.contains(PartStated::FOCUS))
+        })
+    {
+        let round = to_corner_radius(egui::CornerRadius::ZERO, knob.radius);
+        register_focus_shape(ui.ctx(), knob.id, place, round);
+    }
     let part = resolved.map(|r| r.slider.thumb(state));
     let (thumb, mut outline) = match resolved.zip(part.as_ref()) {
         Some((r, part)) => {

@@ -48,6 +48,12 @@ pub(crate) fn stated(rest: &PartStyle, (alpha, over): Stated) -> bool {
         || over == Some(true)
 }
 
+/// The radius the theme states for `part`'s corners where that is no whole number of points,
+/// which egui's own boxes round.
+pub(crate) fn fractional_radius(part: &PartStyle) -> Option<f32> {
+    reads::radius_of(part).filter(|r| *r > 0.0 && r.is_finite() && r.fract() > 0.0)
+}
+
 impl Indicator {
     /// The indicator of the widget `id` at `state` in this pass, `rest` its part at its base and
     /// `now` the part at `state`, whose transition the check goes by. Call it once per pass, in
@@ -110,21 +116,42 @@ impl Indicator {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Outline {
     Box(egui::Rect, egui::CornerRadius),
+    /// A box whose corners' radius is no whole number of points, which egui's `CornerRadius`
+    /// cannot hold.
+    Rounded(egui::Rect, f32),
     /// Its centre and its radius.
     Circle(egui::Pos2, f32),
 }
 
 impl Outline {
+    /// The box `rect` of `part`, at the radius its theme states, the style's `corners` where
+    /// that is a whole number of points, or none is stated.
+    pub(crate) fn stated_box(
+        rect: egui::Rect,
+        part: &PartStyle,
+        corners: egui::CornerRadius,
+    ) -> Self {
+        match fractional_radius(part) {
+            Some(radius) => Self::Rounded(rect, radius),
+            None => Self::Box(rect, corners),
+        }
+    }
+
     /// A box on the pixels egui's own would lie on
     /// (`TessellationOptions::round_rects_to_pixels`).
     fn snapped(self, painter: &egui::Painter) -> Self {
         use egui::emath::GuiRounding as _;
-        let ctx = painter.ctx();
+        if !painter
+            .ctx()
+            .tessellation_options(|o| o.round_rects_to_pixels)
+        {
+            return self;
+        }
+        let on_pixels = |rect: egui::Rect| rect.round_to_pixels(painter.pixels_per_point());
         match self {
-            Self::Box(rect, corners) if ctx.tessellation_options(|o| o.round_rects_to_pixels) => {
-                Self::Box(rect.round_to_pixels(painter.pixels_per_point()), corners)
-            }
-            other => other,
+            Self::Box(rect, corners) => Self::Box(on_pixels(rect), corners),
+            Self::Rounded(rect, radius) => Self::Rounded(on_pixels(rect), radius),
+            circle => circle,
         }
     }
 
@@ -142,7 +169,8 @@ impl Outline {
     /// `fill` and over it `line`, as `painter` draws them: the line inside the edge, the fill a
     /// shape of its own, which ends `under_line` of the line's width in from the edge
     /// ([`under_line`]), its corners' radii less by as much. A line narrower than a physical
-    /// pixel is one pixel wide at that share of its alpha.
+    /// pixel is one pixel wide at that share of its alpha. An opaque line in the fill's colour is
+    /// one shape with it.
     pub(crate) fn shapes(
         self,
         painter: &egui::Painter,
@@ -152,6 +180,11 @@ impl Outline {
     ) -> Vec<egui::Shape> {
         let outline = self.snapped(painter);
         let fill = fill.filter(|fill| *fill != egui::Color32::TRANSPARENT);
+        // an opaque line in the fill's own colour: one shape, as the pixels of a round corner
+        // that the fill and the line each cover partly show the ground between them
+        if fill == Some(line.color) && line.color.is_opaque() && !line.is_empty() {
+            return vec![outline.filled(0.0, line.color)];
+        }
         let pixels = line.width * painter.pixels_per_point();
         let drawn = if pixels < 1.0 {
             let width = 1.0 / painter.pixels_per_point();
@@ -173,6 +206,10 @@ impl Outline {
                     .with_round_to_pixels(false)
                     .into()
             }
+            Self::Rounded(rect, radius) => {
+                let path = rounded(rect, radius, inset);
+                egui::Shape::convex_polygon(path, fill, egui::Stroke::NONE)
+            }
             Self::Circle(centre, radius) => {
                 egui::Shape::circle_filled(centre, (radius - inset).max(0.0), fill)
             }
@@ -185,6 +222,9 @@ impl Outline {
             Self::Box(rect, corners) => {
                 egui::Shape::rect_stroke(rect, corners, line, egui::StrokeKind::Inside)
             }
+            Self::Rounded(rect, radius) => {
+                egui::Shape::closed_line(rounded(rect, radius, 0.5 * line.width), line)
+            }
             // epaint strokes a circle outside its radius, and draws none whose radius is not above
             // 0 (`tessellator.rs`, `tessellate_circle`): a line as wide as the radius fills it
             Self::Circle(centre, radius) if radius > line.width => {
@@ -193,6 +233,16 @@ impl Outline {
             Self::Circle(centre, radius) => egui::Shape::circle_filled(centre, radius, line.color),
         }
     }
+}
+
+/// The outline of `rect` rounded by `radius`, `inset` from its edge, as epaint itself lays a
+/// rectangle's.
+fn rounded(rect: egui::Rect, radius: f32, inset: f32) -> Vec<egui::Pos2> {
+    let corners = egui::epaint::CornerRadiusF32::same((radius - inset).max(0.0));
+    let shape = egui::epaint::RoundedRect::new(rect.shrink(inset), corners);
+    let mut path = Vec::new();
+    egui::epaint::tessellator::path::rounded_rectangle(&mut path, shape);
+    path
 }
 
 /// `rect` and its `corners` `inset` from the edge, egui's radii whole points.

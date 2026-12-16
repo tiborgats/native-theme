@@ -398,7 +398,10 @@ fn the_checked_fill_follows_the_thumb() -> TestResult {
     let reached = checked.ok_or("no checked fill on the way")?;
     assert!(unchecked.is_some(), "the unchecked fill under it");
     assert!((reached.1 - half).abs() < 0.01, "to the thumb's far edge");
-    assert!(reached.0 <= left && half > far && half < right);
+    // the fill ends at the line's inner edge (`Outside`, K216)
+    let line = native_theme_egui::stroke_width_of(&r.switch.track(S::CHECKED));
+    let line = line.ok_or("the track's line")?;
+    assert!(reached.0 <= left + line && half > far && half < right);
     let (_, end, checked, unchecked) = drawn(190.0)?;
     assert!(checked.is_some() && unchecked.is_none(), "at the end");
     // half-way in time is half-way along: the curve is its own mirror
@@ -411,7 +414,11 @@ fn the_checked_fill_follows_the_thumb() -> TestResult {
     let (_, first, checked, unchecked) = drawn(300.0)?;
     assert_eq!(first, end, "the first frame back");
     let reached = checked.ok_or("no checked fill in the first frame back")?;
-    assert!((reached.1 - end.min(right)).abs() < 0.01, "{reached:?}");
+    let over = end.min(right - line);
+    assert!(
+        (reached.1 - over).abs() < 0.01,
+        "{reached:?}, not to {over}"
+    );
     assert!(unchecked.is_some());
     let (_, last, checked, unchecked) = drawn(390.0)?;
     assert_eq!((last, checked), (far, None), "back");

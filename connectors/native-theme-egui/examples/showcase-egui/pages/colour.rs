@@ -89,7 +89,7 @@ pub(crate) fn show(
             Some(colour) => Item::from(*colour),
             None => Item::new("Custom").color(custom),
         };
-        let rows = COLOURS.len() + 1;
+        let rows = COLOURS.len().saturating_add(1);
         for (enabled, variant, name) in [
             (true, RoleVariant::Normal, "themed ComboBox (colours)"),
             (

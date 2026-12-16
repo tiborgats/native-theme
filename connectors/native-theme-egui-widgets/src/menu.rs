@@ -774,7 +774,8 @@ impl Indicator {
                 let radius = reads::radius_of(&part)
                     .map(|v| to_corner_radius(own.corner_radius, v))
                     .unwrap_or(own.corner_radius);
-                Outline::Box(rect, radius).paint(painter, Some(fill), stroke, under_line(&part));
+                let outline = Outline::stated_box(rect, &part, radius);
+                outline.paint(painter, Some(fill), stroke, under_line(&part));
                 if on {
                     self.mark(ui, r, rect);
                 }
@@ -931,7 +932,7 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         let icon = menu.submenu_arrow(q);
         Arrow {
             side: icon_size(&icon).unwrap_or(ui.spacing().icon_width),
-            color: reads::icon(&icon).map(|c| c.gamma_multiply(icon.opacity)),
+            color: reads::icon(&icon),
             width: icon_pen(&icon).unwrap_or(own_pen),
             mark: r.marks.arrow.clone().filter(marks::known),
             rtl,

@@ -240,6 +240,10 @@ egui_extras' own `TableBuilder::striped`.
   model carries no fin geometry).
 - `table::Table` is left to right only: egui_extras 0.38's `StripLayout` lays
   its cells out left to right whatever the `Ui`'s layout.
+- `CheckBox` and a `menu` row's box draw corners of any stated radius
+  (kde-breeze's 4.5), where egui's own `Checkbox` rounds it to a whole point;
+  epaint covers a corner's pixels by the distance of their centre from the edge
+  and not by area, up to 15 of 255 from Breeze's pixels.
 - `DatePickerButton` knows no locale: its week starts on Monday, Saturday and
   Sunday are free, its names are English and its dates ISO 8601 unless the
   application says otherwise. KDE's calendar was not measured at scales other
@@ -251,7 +255,8 @@ egui_extras' own `TableBuilder::striped`.
   and the wheel does not step it.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour; there are none where the theme states
-  `segmented_control.segment_gap`.
+  `segmented_control.segment_gap`. The segments stand `separator_width` apart
+  there too, not that space, and have no line of their own.
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,
   two bands wide; WebGL 1 repeats only a texture whose sides are powers of two, which this one
   need not be (not checked on a device).

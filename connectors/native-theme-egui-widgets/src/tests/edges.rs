@@ -7,6 +7,7 @@ use super::pixels::{Picture, apart};
 use super::*;
 
 use crate::indicator::Outline;
+use crate::reads;
 
 const FILL: egui::Color32 = egui::Color32::from_rgb(0xff, 0x00, 0xff);
 const GROUND: egui::Color32 = egui::Color32::WHITE;
@@ -113,6 +114,172 @@ fn the_bands_of_a_busy_bar_end_under_their_line() -> TestResult {
             .ok_or("no line")?;
         assert_eq!(outline.rect, response.rect, "{align}");
         assert_eq!(outline.stroke_kind, egui::StrokeKind::Inside, "{align}");
+    }
+    Ok(())
+}
+
+/// The colour `hex` writes.
+fn colour(hex: &str) -> Result<egui::Color32, Box<dyn std::error::Error>> {
+    Ok(egui::Color32::from_hex(hex).map_err(|e| format!("{hex}: {e:?}"))?)
+}
+
+/// The shapes of a pass over `ground` as pixels, the shadows left out, and its first `n` pixels
+/// in from the `edge` along `inwards`.
+fn in_from(
+    ctx: &egui::Context,
+    out: egui::FullOutput,
+    ground: egui::Color32,
+    (edge, inwards): (egui::Pos2, egui::Vec2),
+    n: u8,
+) -> Vec<egui::Color32> {
+    let shapes = out
+        .shapes
+        .into_iter()
+        .filter(|s| !matches!(s.shape, egui::Shape::Mesh(_)))
+        .collect();
+    let picture = Picture::of(ctx, shapes);
+    let pixel = 1.0 / picture.pixels_per_point;
+    (0..n)
+        .map(|i| {
+            let along = 0.5 * pixel * (egui::Vec2::splat(1.0) - inwards);
+            picture.at(
+                ground,
+                edge + along + (f32::from(i) + 0.5) * pixel * inwards,
+            )
+        })
+        .collect()
+}
+
+/// Each of `got` within a step of the pixel `want` writes, in order.
+#[track_caller]
+fn assert_pixels(name: &str, got: &[egui::Color32], want: &[&str]) -> TestResult {
+    assert_eq!(got.len(), want.len(), "{name}");
+    for (got, hex) in got.iter().zip(want) {
+        assert!(
+            apart(*got, colour(hex)?) <= 1,
+            "{name}: {got:?}, not {hex} of {want:?}"
+        );
+    }
+    Ok(())
+}
+
+/// What Breeze and Kirigami draw at the edge of kde-breeze's parts with a see-through line, from
+/// the box inwards, as the one painter of this crate's parts draws them: a side bar's hovered row
+/// (K167), a pressed tag (K216) and a table's hovered cell (K217).
+#[test]
+fn see_through_lines_show_the_measured_edge_pixels() -> TestResult {
+    use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let dark = theme.resolve(&ThemeContext::dark());
+    let light = light(&theme);
+    let place = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(60.0, 24.0));
+    let away = S::HOVER | S::UNFOCUSED_VIEW;
+    let cell = ListQuery::new(S::HOVER).variant(ListKind {
+        variant: ListVariant::Table,
+        alternate: false,
+    });
+    let (base, black) = ("#ffffff", "#141618");
+    let window = "#eff0f1";
+    let cases = [
+        ("row", light.sidebar.item(S::HOVER), base, 1.0, "#5ebbec"),
+        ("row", dark.sidebar.item(S::HOVER), black, 1.0, "#3694c5"),
+        ("row, view", light.sidebar.item(away), base, 1.0, "#cce5f7"),
+        ("row, view", dark.sidebar.item(away), black, 1.0, "#1a3a4b"),
+        (
+            "tag",
+            light.tag.container(S::PRESSED),
+            window,
+            1.0,
+            "#72c2eb",
+        ),
+        (
+            "tag",
+            light.tag.container(S::PRESSED),
+            window,
+            2.0,
+            "#72c2eb",
+        ),
+        ("cell", light.list.highlight(cell), base, 1.0, "#8fd0f2"),
+        ("cell", light.list.highlight(cell), base, 2.0, "#58b9ec"),
+    ];
+    for (name, part, ground, scale, want) in cases {
+        let ctx = bare();
+        ctx.set_pixels_per_point(scale);
+        let fill = reads::fill_of(&part, name)?.ok_or("a fill")?;
+        let width = reads::stroke_width_of(&part).ok_or("a line's width")?;
+        let line = reads::stroke_color_of(&part).ok_or("a line's colour")?;
+        assert!(line.a() < u8::MAX, "{name}: an opaque line proves nothing");
+        let corners = reads::radius_of(&part).map_or(egui::CornerRadius::ZERO, Into::into);
+        let mut add = |ui: &mut egui::Ui| {
+            let line = egui::Stroke::new(width, line);
+            let end = crate::indicator::under_line(&part);
+            let outline = Outline::stated_box(place, &part, corners);
+            outline.paint(ui.painter(), Some(fill), line, end);
+        };
+        let _ = pass(&ctx, at(0.0), &mut add);
+        let out = pass(&ctx, at(0.0), &mut add);
+        let pixels = if name == "tag" { scale as u8 } else { 1 };
+        let top = (place.center_top(), egui::Vec2::DOWN);
+        let drawn = in_from(&ctx, out, colour(ground)?, top, pixels);
+        let want = vec![want; pixels.into()];
+        assert_pixels(&format!("{name} at {scale} on {ground}"), &drawn, &want)?;
+    }
+    Ok(())
+}
+
+/// K172: a scroll bar's handle at rest in a view without the focus, its line over the bar and,
+/// from the line's middle, over the fill: one pixel at scale 1, two at scale 2, from the box
+/// inwards.
+#[test]
+fn a_scroll_bars_handle_shows_the_measured_edge_pixels() -> TestResult {
+    use native_theme_egui::native_theme::WidgetState;
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for (scheme, context, scale, want) in [
+        (
+            egui::Theme::Light,
+            ThemeContext::light(),
+            1.0,
+            &["#b8baba"][..],
+        ),
+        (egui::Theme::Dark, ThemeContext::dark(), 1.0, &["#5b5d60"]),
+        (
+            egui::Theme::Light,
+            ThemeContext::light(),
+            2.0,
+            &["#c6c8c9", "#a9acac"],
+        ),
+        (
+            egui::Theme::Dark,
+            ThemeContext::dark(),
+            2.0,
+            &["#4c4e50", "#6a6c6e"],
+        ),
+    ] {
+        let r = theme.resolve(&context);
+        let part = r.scrollbar.thumb(WidgetState::UNFOCUSED_VIEW);
+        let line = reads::stroke_color_of(&part).ok_or("the handle's line")?;
+        let ground = reads::window_background(&r).ok_or("the window's fill")?;
+        let ctx = installed(&theme);
+        ctx.set_theme(scheme);
+        ctx.set_pixels_per_point(scale);
+        let mut add = |ui: &mut egui::Ui| {
+            let area = egui::ScrollArea::vertical().max_height(100.0);
+            ui.native_scroll(area, false, |ui| ui.allocate_space(egui::vec2(60.0, 400.0)));
+        };
+        for time in [0.0, 1.0] {
+            let _ = pass(&ctx, at(time), &mut add);
+        }
+        let out = pass(&ctx, at(2.0), &mut add);
+        let handle = rects(&out)
+            .into_iter()
+            .find(|s| s.stroke.width > 0.0 && s.stroke.color == line)
+            .ok_or("no handle")?
+            .rect;
+        let count = want.len() as u8;
+        // its ends are round
+        let side = (handle.left_center(), egui::Vec2::RIGHT);
+        let drawn = in_from(&ctx, out, ground, side, count);
+        assert_pixels(&format!("{scheme:?} at {scale}"), &drawn, want)?;
     }
     Ok(())
 }

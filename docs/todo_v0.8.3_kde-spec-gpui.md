@@ -148,9 +148,11 @@ front:
    (`paint_drop_shadows`), so the box is grown and rounded before the call and the spread given as 0; and it paints
    under the whole box. The box is cut out with `Window::with_content_mask`, four bands round it and, at a round
    corner, one mask per pixel row outside the arc. An opaque fill needs no cut at the corners, as it covers them.
-2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
-   showcase's `faded_surface` does. So Windows' edge is right as well.
-3. **The lines**. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
+2. **The fill**, on the box inset by 0, half or the whole line's width (`align` `Inside`, `Center`, `Outside`) with its
+   corners' radii less by the same, under an opaque line and a translucent one alike (L26; shared §2.5, design run 13).
+   So Windows' edge is right as well. Where a toolkit's own widget draws the part, the contract's border colour, and the
+   limit is recorded.
+3. **The lines**, over the fill and inside the box whatever the `align`. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
    lacks; a round corner between two different sides is not drawn by any preset of 0.8.3, and stays `Unmapped`.
 4. **Inner shadows**, through `Window::paint_inset_shadows`, whose corners follow the spread already.
 

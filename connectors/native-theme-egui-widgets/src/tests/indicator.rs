@@ -28,13 +28,12 @@ pub(super) fn drawn(out: &egui::FullOutput, centre: egui::Pos2) -> Drawn {
     let shapes: Vec<(f32, egui::Color32, egui::Stroke)> = flat(&out.shapes)
         .into_iter()
         .filter_map(|s| match s {
-            egui::Shape::Rect(r) if r.rect.center().distance(centre) < 0.5 => {
-                Some((r.rect.width(), r.fill, r.stroke))
-            }
             egui::Shape::Circle(c) if c.center.distance(centre) < 0.5 => {
                 Some((2.0 * (c.radius + c.stroke.width), c.fill, c.stroke))
             }
-            _ => None,
+            other => as_rect(&other)
+                .filter(|r| r.rect.center().distance(centre) < 0.5)
+                .map(|r| (r.rect.width(), r.fill, r.stroke)),
         })
         .filter(|(_, fill, line)| fill.a() > 0 || (line.width > 0.0 && line.color.a() > 0))
         .collect();
@@ -144,6 +143,36 @@ fn line(part: &PartStyle) -> egui::Color32 {
     crate::reads::stroke_color_of(part).expect("kde-breeze states it")
 }
 
+/// kde-breeze's check box at `place`, its corners' radius of 4.5 as stated.
+fn box_outline(r: &Resolved, place: egui::Rect) -> Outline {
+    let part = r.checkbox.indicator(S::NONE);
+    let outline = Outline::stated_box(place, &part, egui::CornerRadius::ZERO);
+    assert!(
+        matches!(outline, Outline::Rounded(_, 4.5)),
+        "kde.md D27: {outline:?}"
+    );
+    outline
+}
+
+/// Corners of 4.5 are drawn so in a theme that states no motion of its check box too.
+#[test]
+fn a_fractional_corner_needs_no_motion() {
+    let patch = "[[widgets.checkbox.rules]]\nstates = []\nindicator.corners = { radius = 4.5 }\n";
+    let theme = patched_theme(Preset::Windows11, patch);
+    let r = light(&theme);
+    let rest = r.checkbox.indicator(S::NONE);
+    let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
+    assert!(!crate::indicator::stated(&rest, stated));
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, check_box(&shown));
+    let drawn = shot(&mut scene, &r, 0.0, vec![]);
+    let paths = drawn.shapes.iter().filter(|shape| {
+        matches!(shape, egui::Shape::Path(path)
+            if path.closed && drawn.place.expand(1.0).contains_rect(shape.visual_bounding_rect()))
+    });
+    assert!(paths.count() > 0, "{:?}", drawn.shapes);
+}
+
 /// K211: a checked indicator's line is laid twice, so on a pixel it covers partly, at a box's
 /// corner or along a circle, the pixel is the one two strokes give and not the one of one.
 #[test]
@@ -155,16 +184,11 @@ fn a_pixel_the_line_covers_partly_shows_two_strokes() {
     let mut round = Scene::new(&theme, radio(&shown));
     let box_shot = shot(&mut boxed, &r, 0.0, vec![]);
     let round_shot = shot(&mut round, &r, 0.0, vec![]);
-    let corners = box_shot.shapes.iter().find_map(|s| match s {
-        egui::Shape::Rect(b) if b.rect == box_shot.place => Some(b.corner_radius),
-        _ => None,
-    });
-    let corners = corners.expect("the box's line");
     let outlines = [
         (
             &boxed.ctx,
             &box_shot,
-            Outline::Box(box_shot.place, corners),
+            box_outline(&r, box_shot.place),
             r.checkbox.indicator(S::CHECKED),
         ),
         (
@@ -517,15 +541,17 @@ fn hex(cell: &str) -> Result<egui::Color32, Box<dyn std::error::Error>> {
 /// K211: the pixels Breeze's indicator covers partly (`breeze_indicator.tsv`), at rest, under
 /// the pointer and while the check fades, on the pixels epaint covers alike: at scale 1 and 2,
 /// the one whose own two shares, read with the shape and the line drawn alone, lie nearest the
-/// row's, where both are within `ALIKE`. Every row of the radio button has such a pixel; 42 rows
-/// of the check box have none, its corner pixels, which epaint's rounded corner covers otherwise
-/// (the shares 0.039 and 0.443, 0.859 and 0.671, 0.302 and 0.792, 0.184 and 0.714, 0.992 and
-/// 0.863, and of one row 1 and 0.435), the one disabled row's among them.
+/// row's. Where both are within `ALIKE` the pixel is Breeze's within 8 of 255, every row of the
+/// radio button among them. The rest are corner pixels of the check box, which epaint covers by
+/// the distance of their centre from the edge and Qt by area: there a share differs by up to 0.13
+/// and the pixel by up to 15.
 #[test]
 fn partly_covered_pixels_are_breezes() -> TestResult {
     /// How far a share may lie from the row's: what is between changes a pixel of full
     /// contrast by 8 of 255.
     const ALIKE: f32 = 8.0 / 255.0;
+    /// As far as a share of a corner pixel lies.
+    const AT_A_CORNER: f32 = 0.13;
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../native-theme/tests/vectors/breeze_indicator.tsv");
     let table = std::fs::read_to_string(path)?;
@@ -533,15 +559,14 @@ fn partly_covered_pixels_are_breezes() -> TestResult {
     let r = light(&theme);
     let mut rows = table.lines().filter(|line| !line.starts_with('#'));
     let _ = rows.next();
-    let (mut reached, mut missed) = (0, Vec::new());
+    let (mut alike, mut corners) = (0, 0);
     for row in rows {
         let cells: Vec<&str> = row.split('\t').collect();
         let [scheme, control, state, check, c, window, s, k, result] = cells.as_slice() else {
             return Err(format!("columns: {row}").into());
         };
         if state.contains("disabled") {
-            // its shares are those of a corner pixel the enabled rows miss too
-            missed.push(row);
+            // the one such row, its shares those of an enabled one's corner pixel
             continue;
         }
         let (shape, stroke, ground) = (s.parse::<f32>()?, k.parse::<f32>()?, hex(window)?);
@@ -587,13 +612,9 @@ fn partly_covered_pixels_are_breezes() -> TestResult {
             shown.set(to);
             let _ = scene.at(0.0, vec![]);
             let drawn = shot(&mut scene, &r, 100.0 * share, vec![]);
-            let corners = drawn.shapes.iter().find_map(|s| match s {
-                egui::Shape::Rect(b) if b.rect == place => Some(b.corner_radius),
-                _ => None,
-            });
-            let outline = match corners {
-                Some(corners) => Outline::Box(place, corners),
-                None => Outline::Circle(place.center(), 0.5 * place.width()),
+            let outline = match is_box {
+                true => box_outline(&r, place),
+                false => Outline::Circle(place.center(), 0.5 * place.width()),
             };
             let width = crate::reads::stroke_width_of(&part).ok_or("no line")?;
             let inset = crate::indicator::under_line(&part) * width;
@@ -616,19 +637,17 @@ fn partly_covered_pixels_are_breezes() -> TestResult {
             }
         }
         let (far, got) = nearest.ok_or("no pixel")?;
-        if far > ALIKE {
-            missed.push(row);
-            continue;
-        }
-        reached += 1;
+        let (count, most) = if far <= ALIKE {
+            (&mut alike, 8)
+        } else {
+            assert!(is_box && far <= AT_A_CORNER, "{row}: {far}");
+            (&mut corners, 15)
+        };
+        *count += 1;
         let want = hex(result)?;
-        assert!(apart(got, want) <= 8, "{row}: {got:?} at {far}");
+        assert!(apart(got, want) <= most, "{row}: {got:?} at {far}");
     }
-    assert!(
-        missed.iter().all(|row| row.contains("\tcheck\t")),
-        "{missed:#?}"
-    );
-    assert_eq!((reached, missed.len()), (88, 42), "{missed:#?}");
+    assert_eq!((alike, corners), (92, 37));
     Ok(())
 }
 

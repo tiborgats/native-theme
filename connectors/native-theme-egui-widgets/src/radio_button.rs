@@ -75,7 +75,7 @@ impl RadioButton {
 
 /// Where egui's `RadioButton` painted its circle, its dot and its label
 /// (`egui/src/widgets/radio_button.rs`): its icon atom `Spacing::icon_width` wide at the start
-/// of its row, the circle and the dot `Spacing::icon_rectangles` of that atom, the dot a third
+/// of its [`block`](crate::parts::block), the circle and the dot `Spacing::icon_rectangles` of that atom, the dot a third
 /// of the inner one in radius, the label `Spacing::icon_spacing` after the atom.
 fn radio_parts(
     ui: &egui::Ui,
@@ -83,7 +83,7 @@ fn radio_parts(
     checked: bool,
     label: egui::Vec2,
 ) -> Parts {
-    let rect = response.rect;
+    let rect = crate::parts::block(ui, response, None, egui::epaint::MarginF32::ZERO);
     let atom = egui::Rect::from_x_y_ranges(
         rect.left()..=rect.left() + ui.spacing().icon_width,
         rect.y_range(),

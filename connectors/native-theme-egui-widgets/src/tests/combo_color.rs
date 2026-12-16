@@ -235,8 +235,10 @@ fn a_rows_highlight_has_the_lists_four_looks() -> TestResult {
             );
             assert!(under.iter().any(|(_, f, _)| *f == fill), "{case}, {fill:?}");
             assert!(
-                under.iter().any(|(rect, _, s)| {
-                    s.color == line && (rect.min - want.min).length() < 0.6
+                under.iter().any(|(rect, f, s)| {
+                    // an opaque line in the fill's own colour is one shape with it
+                    let drawn = if s.is_empty() { *f } else { s.color };
+                    drawn == line && (rect.min - want.min).length() < 0.6
                 }),
                 "{case}, {line:?} on {want:?}"
             );

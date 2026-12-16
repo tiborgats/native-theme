@@ -155,6 +155,153 @@ fn a_dialog_that_changes_its_width_is_drawn_in_every_frame() -> TestResult {
     Ok(())
 }
 
+/// The button under a resting pointer has its hover look in every frame while the text changes
+/// the dialog's width in each, and so does the close button; with one pass a frame too.
+#[test]
+fn a_hovered_button_stays_hovered_while_the_dialog_changes_its_width() -> TestResult {
+    let texts = [
+        "a hundred of a hundred and ten files.",
+        "a hundred of a hundred and ten files...",
+    ];
+    for passes in [1, 2] {
+        for name in ["No", "Close"] {
+            let busy = Busy::new();
+            busy.ctx.options_mut(|o| {
+                o.max_passes =
+                    std::num::NonZeroUsize::new(passes).unwrap_or(std::num::NonZeroUsize::MIN)
+            });
+            *busy.label.borrow_mut() = texts[0].to_owned();
+            for _ in 0..4 {
+                let _ = busy.frame(vec![]);
+            }
+            let button = |busy: &Busy| -> Result<egui::Id, Box<dyn std::error::Error>> {
+                let (out, _) = busy.frame(vec![]);
+                let update = out.platform_output.accesskit_update.ok_or("no nodes")?;
+                let named = |node: &egui::accesskit::Node| node.label() == Some(name);
+                let found = update.nodes.iter().find(|(_, node)| named(node));
+                let (id, _) = found.ok_or("no such button")?;
+                let ids = busy.ctx.viewport(|v| {
+                    let all = v.prev_pass.widgets.layers().flat_map(|(_, all)| all);
+                    let same = all.filter(|w| w.id.accesskit_id() == *id);
+                    same.map(|w| w.id).collect::<Vec<_>>()
+                });
+                Ok(*ids.first().ok_or("no widget")?)
+            };
+            let id = button(&busy)?;
+            let at = busy.ctx.read_response(id).ok_or("no answer")?.rect.center();
+            for _ in 0..4 {
+                let _ = busy.frame(enter(at));
+            }
+            let mut widths = std::collections::BTreeSet::new();
+            for n in 0..20 {
+                *busy.label.borrow_mut() = texts[n % 2].to_owned();
+                let (_, panel) = busy.frame(vec![]);
+                widths.insert(panel.ok_or("no dialog")?.width() as i32);
+                let answer = busy.ctx.read_response(id).ok_or("no answer")?;
+                assert!(answer.hovered(), "{name}, {passes} passes, frame {n}");
+            }
+            assert!(widths.len() > 1, "it followed, {widths:?}");
+        }
+    }
+    Ok(())
+}
+
+/// What goes with the dialog's width does not widen it frame by frame, a text the program
+/// breaks is no reason to, and one the window broke has its line once there is room.
+#[test]
+fn the_dialog_settles_whatever_is_in_it() -> TestResult {
+    let long = "words that go on ".repeat(12);
+    type Body<'a> = &'a dyn Fn(&mut egui::Ui, &str);
+    let bodies: [(&str, Body<'_>); 6] = [
+        ("a separator", &|ui, text| {
+            ui.separator();
+            ui.label(text);
+        }),
+        ("a button after a field", &|ui, text| {
+            ui.horizontal(|ui| {
+                let mut field = String::new();
+                ui.add(egui::TextEdit::singleline(&mut field).desired_width(f32::INFINITY));
+                let _ = ui.button("Browse");
+            });
+            ui.label(text);
+        }),
+        ("its own width", &|ui, text| {
+            ui.set_max_width(200.0);
+            ui.label(text);
+        }),
+        ("a frame", &|ui, text| {
+            egui::Frame::NONE
+                .inner_margin(9)
+                .show(ui, |ui| ui.label(text));
+        }),
+        ("from the far end", &|ui, text| {
+            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                ui.label(text)
+            });
+        }),
+        ("centred", &|ui, text| {
+            ui.vertical_centered(|ui| ui.label(text));
+        }),
+    ];
+    for (case, body) in bodies {
+        let busy = Busy::new();
+        let show = |text: &str, width: f32| {
+            busy.window.set(egui::vec2(width, 600.0));
+            busy.ms.set(busy.ms.get() + 16.0);
+            let input = egui::RawInput {
+                time: Some(10.0 + busy.ms.get() / 1000.0),
+                screen_rect: Some(busy.screen()),
+                ..Default::default()
+            };
+            let mut panel = None;
+            let _ = pass(&busy.ctx, input, |ui| {
+                let shown = Dialog::new(egui::Id::unique("settles")).show(
+                    ui.ctx(),
+                    |ui| body(ui, text),
+                    |ui| buttons(ui, "Yes", "No"),
+                );
+                panel = shown.map(|shown| shown.response.rect.width());
+            });
+            panel
+        };
+        let mut widths = Vec::new();
+        for (text, width) in [
+            ("short", 800.0),
+            (long.as_str(), 800.0),
+            (long.as_str(), 400.0),
+            (long.as_str(), 2000.0),
+            ("short", 2000.0),
+        ] {
+            let mut last = vec![];
+            for n in 0..24 {
+                let wide = show(text, width).ok_or("no dialog")?;
+                if n >= 8 {
+                    last.push(wide);
+                }
+            }
+            let what = format!("{case}, {} letters, window {width}", text.len());
+            assert!(
+                last.windows(2).all(|two| two[0] == two[1]),
+                "{what}: {last:?}"
+            );
+            widths.push(*last.first().ok_or("no frame")?);
+        }
+        let [short, _, narrow, wide, again] = widths[..] else {
+            return Err("five widths".into());
+        };
+        assert!(narrow <= 384.0, "{case}: {narrow} in a window of 400");
+        if case == "its own width" {
+            assert!(wide <= short.max(200.0 + 18.0), "{case}: {wide}");
+        } else {
+            assert!(wide > 1100.0, "{case}: {wide}, the text on one line");
+        }
+        if ["its own width", "a frame"].contains(&case) {
+            assert_eq!(again, short, "{case}: as narrow again");
+        }
+    }
+    Ok(())
+}
+
 /// Measured again, the dialog keeps the focus of the field in it and the letter typed in that
 /// frame, and a button held by Space is clicked as it is let go.
 #[test]

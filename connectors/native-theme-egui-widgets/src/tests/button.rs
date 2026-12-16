@@ -749,15 +749,15 @@ fn image_tint_follows_icon_color() -> TestResult {
             .collect();
         assert_eq!(painted, [want], "follows {follows}, tint {tint:?}");
     }
-    // no icon colour stated (kde-breeze's own): a white image takes the label's colour, on and
-    // off, at rest and disabled
+    // no icon colour stated (kde-breeze's own, enabled): a white image takes the label's colour,
+    // on and off
     let plain = NtTheme::preset(Preset::KdeBreeze);
     assert_eq!(
         Look::of(&light(&plain), ButtonKind::Tool, S::NONE, &mut Vec::new()).icon,
         None,
         "kde-breeze states the tool button's icon colour: the case is not tested"
     );
-    for (selected, enabled) in [(false, true), (true, true), (true, false)] {
+    for selected in [false, true] {
         let ctx = installed(&plain);
         let out = pass(&ctx, idle(), |ui| {
             let image = egui::Image::from_texture(sized).tint(white);
@@ -765,7 +765,6 @@ fn image_tint_follows_icon_color() -> TestResult {
                 Button::new((image, "Bold"))
                     .kind(ButtonKind::Tool)
                     .selected(selected)
-                    .enabled(enabled)
                     .image_tint_follows_icon_color(true),
             );
         });
@@ -780,11 +779,53 @@ fn image_tint_follows_icon_color() -> TestResult {
             .collect();
         let label = painted_label(&out, "Bold");
         assert_ne!(label, Some(white), "the test proves nothing");
-        assert_eq!(
-            painted.first().copied(),
-            label,
-            "on {selected}, enabled {enabled}"
-        );
+        assert_eq!(painted.first().copied(), label, "on {selected}");
+    }
+    Ok(())
+}
+
+/// K224: a disabled button's icon is drawn in its grey at half its alpha over the button's
+/// disabled fill, in a push button and in a tool bar's.
+#[test]
+fn a_disabled_buttons_icon_is_its_grey_at_half_alpha() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let texture = egui::TextureId::User(7);
+    let sized = egui::load::SizedTexture::new(texture, [16.0, 16.0]);
+    let push = ["#f0f0f0", "#272a2e"];
+    let tool = ["#dee0e2", "#292c30"];
+    for (kind, grounds, want) in [
+        (ButtonKind::Push, push, ["#8a8a8a", "#929395"]),
+        (ButtonKind::Tool, tool, ["#babbbc", "#4c4d4f"]),
+    ] {
+        for (scheme, (ground, want)) in [egui::Theme::Light, egui::Theme::Dark]
+            .into_iter()
+            .zip(grounds.into_iter().zip(want))
+        {
+            let ctx = installed(&theme);
+            ctx.set_theme(scheme);
+            let out = pass(&ctx, idle(), |ui| {
+                let image = egui::Image::from_texture(sized).tint(egui::Color32::WHITE);
+                let button = Button::new((image, "Bold"))
+                    .kind(kind)
+                    .enabled(false)
+                    .image_tint_follows_icon_color(true);
+                ui.add(button);
+            });
+            let painted = rects(&out).into_iter().find(|r| {
+                let brush = r.brush.as_ref();
+                brush.is_some_and(|b| b.fill_texture_id == texture)
+            });
+            let tint = painted.ok_or("no icon")?.fill;
+            let drawn = egui::Color32::from_hex(ground)
+                .map_err(|e| format!("{e:?}"))?
+                .blend(tint);
+            let want = egui::Color32::from_hex(want).map_err(|e| format!("{e:?}"))?;
+            let apart = [0, 1, 2].map(|i| drawn[i].abs_diff(want[i]));
+            assert!(
+                apart.iter().all(|d| *d <= 1),
+                "{kind:?} {scheme:?}: {drawn:?}, not {want:?}"
+            );
+        }
     }
     Ok(())
 }

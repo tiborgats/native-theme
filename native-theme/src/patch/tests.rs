@@ -710,6 +710,12 @@ fn corner_scale_scales_the_radii_and_nothing_else() -> Result<(), String> {
     assert!(radius(&before.corners)? > 0.0);
     assert_eq!(after.corners, scaled(before.corners, SCALE)?);
     assert_eq!(after.margin, before.margin);
+    // A message's fill, stated beside its container.
+    let fill = Corners::uniform(2.0);
+    let earlier = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().fill_corners(fill)));
+    let message = patched([earlier, ThemePatch::new().corner_scale(SCALE)]).message;
+    assert_eq!(message.fill_corners, Some(scaled(fill, SCALE)?));
     // The window chrome and the layout's radii.
     let window = WindowState::default();
     assert_eq!(
@@ -1159,7 +1165,11 @@ fn a_patch_states_each_new_widget_s_metric() {
                             .title_align(TitleAlign::End)
                             .title_padding(Edges::new(1.0, 2.0, 3.0, 4.0)),
                     )
-                    .message(MessagePatch::new().icon_text_gap(6.0))
+                    .message(
+                        MessagePatch::new()
+                            .icon_text_gap(6.0)
+                            .fill_corners(Corners::uniform(2.0)),
+                    )
                     .breadcrumb(BreadcrumbPatch::new().arrow_room(12.0)),
             ),
         )
@@ -1170,6 +1180,7 @@ fn a_patch_states_each_new_widget_s_metric() {
         Some(Edges::new(1.0, 2.0, 3.0, 4.0))
     );
     assert_eq!(theme.message.icon_text_gap, Some(6.0));
+    assert_eq!(theme.message.fill_corners, Some(Corners::uniform(2.0)));
     assert_eq!(theme.breadcrumb.arrow_room, Some(12.0));
 
     let error = StatusQuery::from(StatusKind::Error);
@@ -1218,6 +1229,13 @@ fn a_negative_title_padding_is_refused() -> Result<(), String> {
         &ThemePatch::new()
             .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(-1.0))),
         "widgets.message.icon_text_gap",
+        "negative",
+    )?;
+    assert_rejected(
+        &ThemePatch::new().widget_rules(
+            WidgetPatchMap::new().message(MessagePatch::new().fill_corners(Corners::uniform(-1.0))),
+        ),
+        "widgets.message.fill_corners.radius",
         "negative",
     )?;
     assert_rejected(
@@ -1466,6 +1484,8 @@ fn spacing_scale_leaves_a_control_s_own_sizes() {
     let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
     assert!(base.input.step_column.is_some());
     assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.input.text_box_height.is_some());
+    assert_eq!(theme.input.text_box_height, base.input.text_box_height);
     assert!(base.slider.tick_length_above_only.is_some());
     assert_eq!(
         theme.slider.tick_length_above_only,

@@ -387,6 +387,8 @@ pub fn ruled_style(
         ("list", "header_label") => Styled::Text(theme.list.header_label(q.list()?)),
         ("list", "header_separator") => Styled::Part(theme.list.header_separator(q.list()?)),
         ("list", "sort_arrow") => Styled::Icon(theme.list.sort_arrow(q.list()?)),
+        ("list", "item_icon") => Styled::Icon(theme.list.item_icon(q.list()?)),
+        ("list", "header_rest") => Styled::Part(theme.list.header_rest(q.list()?)),
         ("input", "field") => Styled::Part(theme.input.field(q.input()?)),
         ("input", "text") => Styled::Text(theme.input.text(q.input()?)),
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
@@ -405,6 +407,7 @@ pub fn ruled_style(
         ("slider", "tick") => Styled::Part(theme.slider.tick(q.style()?)),
         ("progress_bar", "track") => Styled::Part(theme.progress_bar.track(q.style()?)),
         ("progress_bar", "fill") => Styled::Part(theme.progress_bar.fill(q.style()?)),
+        ("progress_bar", "label") => Styled::Text(theme.progress_bar.label(q.style()?)),
         ("splitter", "handle") => Styled::Part(theme.splitter.handle(q.style()?)),
         ("tab", "bar") => Styled::Part(theme.tab.bar(q.tab()?)),
         ("tab", "tab") => Styled::Part(theme.tab.tab(q.tab()?)),
@@ -800,7 +803,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 55] = [
+const LENGTHS: [&str; 57] = [
     "arrow_room",
     "step_column",
     "arrow_column",
@@ -856,6 +859,8 @@ const LENGTHS: [&str; 55] = [
     "centre_baseline",
     "row_inset",
     "text_inset",
+    "label_end_inset",
+    "text_box_height",
 ];
 
 /// The properties and fields shown without a unit: an opacity, a weight or

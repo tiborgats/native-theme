@@ -315,6 +315,41 @@ fn a_press_on_the_bar_focuses_the_view() {
     }
 }
 
+/// In a view shorter than the theme's least handle the handle is longer than the bar, and still
+/// the theme's.
+#[test]
+fn a_handle_longer_than_its_bar_is_the_themes() {
+    let r = kde(&ThemeContext::light());
+    let ctx = installed(&r);
+    let mut shown = Vec::new();
+    for n in 0..4 {
+        let input = egui::RawInput {
+            time: Some(f64::from(n)),
+            focused: true,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 400.0))),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            let least = ui.spacing().scroll.handle_min_length;
+            let area = ScrollArea::vertical()
+                .max_height(0.5 * least)
+                .min_scrolled_height(0.0)
+                .auto_shrink(false);
+            ui.native_scroll(area, true, |ui| ui.allocate_space(vec2(100.0, 600.0)));
+        });
+        out.textures_delta.clear();
+        shown = out.shapes;
+    }
+    let (fill, line) = look(&r, S::NONE);
+    let themed = shown.iter().any(|s| match &s.shape {
+        Shape::Vec(handle) => handle.iter().any(
+            |shape| matches!(shape, Shape::Rect(box_) if box_.fill == fill || box_.stroke == line),
+        ),
+        _ => false,
+    });
+    assert!(themed, "{shown:?}");
+}
+
 /// A theme that keeps the wheel in a view at its end: egui hands it on, which is noted.
 #[test]
 fn a_view_that_keeps_the_wheel_is_noted() {
