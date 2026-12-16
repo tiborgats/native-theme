@@ -3123,6 +3123,36 @@ fn the_handle_s_outline_is_its_own_colour_at_frame_contrast() {
     }
 }
 
+/// Core C10.1 (design run 11, ruling 2; kde-more.md K199): the bar's factor reaches the handle's
+/// fill alone: Breeze sets the pen's alpha absolutely (breezehelper.cpp `renderScrollBarHandle` at
+/// breeze v6.8.4), so the line is the same with and without the pointer on the bar in every state
+/// the handle's rules name.
+#[test]
+fn the_pointer_on_the_bar_leaves_the_handle_s_line() {
+    for theme in both_schemes() {
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::HOVER | WidgetState::PRESSED,
+        ] {
+            for view in [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW] {
+                let off_bar = theme.scrollbar.thumb(state | view);
+                let on_bar = theme
+                    .scrollbar
+                    .thumb(state | view | WidgetState::HOVER_WITHIN);
+                assert_ne!(off_bar.stroke, Stroke::None);
+                assert_eq!(
+                    off_bar.stroke, on_bar.stroke,
+                    "{:?} {state:?} {view:?}",
+                    theme.context.scheme
+                );
+                assert_ne!(off_bar.fill, on_bar.fill, "{state:?} {view:?}");
+            }
+        }
+    }
+}
+
 /// The handle is a pill in every state (breezehelper.cpp:1274-1287 at breeze
 /// f0b1d75), and the outline of every slider and progress bar groove, and of
 /// the value part in it, lies inside the groove: `renderSliderGroove` and
