@@ -197,7 +197,9 @@ pub struct OsColors {
     pub link: Option<Color>,
     /// A visited link's colour.
     pub link_visited: Option<Color>,
-    /// The status colours, `[error, warning, success, info]`.
+    /// The status colours, `[error, warning, success, info]` (KDE
+    /// `[Colors:Window]` ForegroundNegative, ForegroundNeutral,
+    /// ForegroundPositive and ForegroundActive).
     pub status: Option<[Option<Color>; 4]>, // [error, warning, success, info]
     /// Disabled text (macOS `disabledControlTextColor`; Windows
     /// `COLOR_GRAYTEXT` under high contrast); KDE leaves it `None`: the

@@ -207,6 +207,8 @@ pub(crate) mod gnome;
 /// - [`icons::load_icon`] and [`icons::load_icon_indicator`], which load from
 ///   whichever set they are given.
 /// - The icon-set choice of a settings UI, [`icons::IconSetChoice`].
+/// - An icon in its greys, [`icons::gray`] and [`icons::gray_icon`], for a
+///   style that states [`IconRenderingMode::Grayscale`].
 pub mod icons;
 #[cfg(all(target_os = "linux", feature = "kde"))]
 pub(crate) mod kde;
@@ -341,8 +343,9 @@ pub use rules::{
 };
 pub use style::{
     DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
-    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, PartStated, PartStyle,
-    RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
+    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
+    PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle, fade_states,
+    indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
 pub use widgets::{

@@ -101,6 +101,21 @@ fn without_a_theme_the_buttons_keep_their_names(cx: &mut TestAppContext) {
     }
 }
 
+/// The next page's icon stands after its label with a theme and without one.
+#[gpui::test]
+fn the_next_pages_icon_stands_last(cx: &mut TestAppContext) {
+    for theme in [None, Some((Preset::KdeBreeze, ThemeContext::light()))] {
+        let (cx, _) = window(cx, theme);
+        let button = bounds(cx, "pages-next");
+        let icon = bounds(cx, "pages-next-icon");
+        assert!(button.contains(&icon.center()));
+        assert!(
+            button.right() - icon.right() < icon.left() - button.left(),
+            "{icon:?} in {button:?}"
+        );
+    }
+}
+
 /// The keyboard reaches the buttons in order, and Enter presses the one
 /// that has the focus.
 #[gpui::test]

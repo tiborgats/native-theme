@@ -1027,7 +1027,7 @@ impl ColorPatch {
 // ---------------------------------------------------------------------------
 
 sparse! {
-    /// A sparse [`LayoutMetrics`](super::LayoutMetrics): the scrolling
+    /// A sparse [`LayoutMetrics`]: the scrolling
     /// behaviour it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
@@ -1049,8 +1049,8 @@ impl LayoutPatch {
 }
 
 sparse! {
-    /// A sparse [`UiTimings`](super::UiTimings): the tooltip timings it
-    /// states.
+    /// A sparse [`UiTimings`]: the timings it states of the tooltip and of a
+    /// submenu.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
@@ -1058,6 +1058,8 @@ sparse! {
         tooltip_linger_ms: opt u32,
         /// `tooltip_hide_per_char`.
         tooltip_hide_per_char: opt TooltipCharTime,
+        /// `menu_hover_close_ms`.
+        menu_hover_close_ms: opt u32,
     }
 }
 
@@ -1073,6 +1075,7 @@ impl TimingsPatch {
             &mut timings.tooltip_hide_per_char,
             self.tooltip_hide_per_char,
         );
+        set_some(&mut timings.menu_hover_close_ms, self.menu_hover_close_ms);
     }
 }
 
@@ -1140,7 +1143,11 @@ widget_patch! {
             step_arrow: IconPatch,
         }
         set {}
-        opt { disabled_opacity: f32 => unit, step_column: [f32; 3] => sizes }
+        opt {
+            disabled_opacity: f32 => unit,
+            step_column: [f32; 3] => sizes,
+            text_box_height: f32 => size,
+        }
     }
 }
 
@@ -1148,7 +1155,11 @@ widget_patch! {
     ruled checkbox: CheckboxWidget, CheckboxPatch, CheckboxRule<()> {
         parts { indicator: PartPatch, checkmark: IconPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            checked_fill_alpha: f32 => unit,
+            hover_line_over: bool => none,
+        }
     }
 }
 
@@ -1156,7 +1167,11 @@ widget_patch! {
     ruled radio: RadioWidget, RadioPatch, RadioRule<()> {
         parts { indicator: PartPatch, dot: PartPatch, label: TextPatch, container: PartPatch }
         set { label_gap: f32 => size }
-        opt { disabled_opacity: f32 => unit }
+        opt {
+            disabled_opacity: f32 => unit,
+            checked_fill_alpha: f32 => unit,
+            hover_line_over: bool => none,
+        }
     }
 }
 
@@ -1184,11 +1199,13 @@ widget_patch! {
 
 widget_patch! {
     ruled progress_bar: ProgressBarWidget, ProgressBarPatch, ProgressBarRule<()> {
-        parts { track: PartPatch, fill: PartPatch }
+        parts { track: PartPatch, fill: PartPatch, label: TextPatch }
         set {}
         opt {
             indeterminate_period_ms: u32 => none,
             indeterminate_stripes: ProgressStripes => stripes,
+            label_gap: f32 => size,
+            label_end_inset: f32 => size,
         }
     }
 }
@@ -1197,7 +1214,7 @@ widget_patch! {
     ruled scrollbar: ScrollbarWidget, ScrollbarPatch, ScrollbarRule<()> {
         parts { track: PartPatch, thumb: PartPatch }
         set { min_thumb_length: f32 => size, overlay_mode: bool => none }
-        opt {}
+        opt { idle_line_weight: f32 => unit }
     }
 }
 
@@ -1264,6 +1281,8 @@ widget_patch! {
             header_label: TextPatch,
             header_separator: PartPatch,
             sort_arrow: IconPatch,
+            item_icon: IconPatch,
+            header_rest: PartPatch,
         }
         set { grid_color: Color => color }
         opt {
@@ -1276,6 +1295,7 @@ widget_patch! {
             icon_room: f32 => size,
             sort_arrow_gap: f32 => size,
             header_align: TitleAlign => none,
+            grid_color_disabled: Color => color,
         }
     }
 }
@@ -1333,6 +1353,7 @@ widget_patch! {
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
+            list_enter_reaches_parent: bool => none,
         }
     }
 }
@@ -1398,7 +1419,7 @@ widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch, icon: IconPatch }
         set {}
-        opt { icon_text_gap: f32 => size }
+        opt { icon_text_gap: f32 => size, fill_corners: Corners => corners }
     }
 }
 
@@ -1435,6 +1456,8 @@ widget_patch! {
             cell_min_height: f32 => size,
             cell_extra_width: f32 => size,
             highlight_margin: Edges => padding,
+            refused_day_fill: Color => color,
+            refused_day_hover_fill: Color => color,
         }
     }
 }
@@ -1742,7 +1765,12 @@ impl Finite for MenuSection {
 
 impl Finite for ColorSwatch {
     fn all_finite(&self) -> bool {
-        self.field_inset.all_finite() && self.row_inset.is_finite() && self.radius.is_finite()
+        self.field_inset.all_finite()
+            && self.row_inset.is_finite()
+            && self.radius.is_finite()
+            && self.highlight_margin.all_finite()
+            && self.text_inset.is_finite()
+            && self.dark_text_above.is_finite()
     }
 }
 
@@ -2287,6 +2315,9 @@ impl Rescale {
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
+        if let Some(corners) = &mut theme.message.fill_corners {
+            self.corners(corners);
+        }
         self.optional_gap(&mut theme.list.icon_inset);
         self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_room);
@@ -3169,11 +3200,16 @@ pub(crate) mod check {
     }
 
     /// A colour combo box's swatch: its field inset finite, which may be
-    /// negative, its row inset and radius sizes.
+    /// negative, its row inset, radius, highlight margin and text inset
+    /// sizes, its text's threshold in `0.0..=1.0`, its row limit above zero.
     pub(super) fn swatch(path: &str, value: &ColorSwatch) -> Result<(), Error> {
         edges(&format!("{path}.field_inset"), &value.field_inset, finite)?;
         size(&format!("{path}.row_inset"), &value.row_inset)?;
-        size(&format!("{path}.radius"), &value.radius)
+        size(&format!("{path}.radius"), &value.radius)?;
+        padding(&format!("{path}.highlight_margin"), &value.highlight_margin)?;
+        size(&format!("{path}.text_inset"), &value.text_inset)?;
+        unit(&format!("{path}.dark_text_above"), &value.dark_text_above)?;
+        positive(&format!("{path}.max_rows"), &value.max_rows)
     }
 
     /// A text decoration: its colour and thickness, where stated.

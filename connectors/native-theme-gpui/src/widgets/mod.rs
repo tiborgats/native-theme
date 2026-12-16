@@ -1216,39 +1216,90 @@ into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
 
 /// The transitions of `r` whose parameters draw no curve (a Bézier that is
 /// no function of time, a spring without a stiffness, no steps), by their
-/// homes, of those the widgets play themselves: a popup's, a dialog's, a
-/// check box's, a radio's, a switch's and a progress bar's. Such a part
-/// keeps its look and changes at once; empty where every one is played.
+/// homes, of those the widgets play themselves: a menu's and a dialog's
+/// coming and going, and the fade of every part a widget draws between its
+/// looks, asked at rest, focused, selected, checked, partly checked, open
+/// and disabled, each alone, under the pointer and pressed (a button in
+/// every variant, the rest in their standard one). Such a part keeps its
+/// look and changes at once; empty where every one is played.
 #[must_use]
 pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
-    const CHECKED: WidgetState = WidgetState::CHECKED;
-    const NONE: WidgetState = WidgetState::NONE;
-    [
-        ("menu.panel(NONE).transition", r.menu.panel(NONE).transition),
+    use native_theme::{ButtonQuery, ButtonVariant, PartStyle, ResolvedTheme, Transition};
+    type Part = fn(&ResolvedTheme, WidgetState) -> PartStyle;
+    const STATES: [WidgetState; 7] = [
+        WidgetState::NONE,
+        WidgetState::FOCUSED,
+        WidgetState::SELECTED,
+        WidgetState::CHECKED,
+        WidgetState::INDETERMINATE,
+        WidgetState::OPEN,
+        WidgetState::DISABLED,
+    ];
+    const BUTTONS: [ButtonVariant; 8] = [
+        ButtonVariant::Standard,
+        ButtonVariant::Primary,
+        ButtonVariant::Secondary,
+        ButtonVariant::Destructive,
+        ButtonVariant::Outlined,
+        ButtonVariant::Flat,
+        ButtonVariant::Glass,
+        ButtonVariant::Link,
+    ];
+    const PARTS: [(&str, Part); 19] = [
+        ("toolbar.button.transition", |r, s| r.toolbar.button(s)),
+        ("input.field.transition", |r, s| r.input.field(s)),
+        ("text_area.field.transition", |r, s| r.text_area.field(s)),
+        ("combo_box.field.transition", |r, s| r.combo_box.field(s)),
+        ("combo_box.list.transition", |r, s| r.combo_box.list(s)),
+        ("menu.panel.transition", |r, s| r.menu.panel(s)),
+        ("menu_bar.item.transition", |r, s| r.menu_bar.item(s)),
+        ("checkbox.indicator.transition", |r, s| {
+            r.checkbox.indicator(s)
+        }),
+        ("radio.indicator.transition", |r, s| r.radio.indicator(s)),
+        ("radio.dot.transition", |r, s| r.radio.dot(s)),
+        ("switch.thumb.transition", |r, s| r.switch.thumb(s)),
+        ("segmented_control.segment.transition", |r, s| {
+            r.segmented_control.segment(s)
+        }),
+        ("tab.tab.transition", |r, s| r.tab.tab(s)),
+        ("expander.header.transition", |r, s| r.expander.header(s)),
+        ("list.highlight.transition", |r, s| r.list.highlight(s)),
+        ("list.header.transition", |r, s| r.list.header(s)),
+        ("splitter.handle.transition", |r, s| r.splitter.handle(s)),
+        ("scrollbar.thumb.transition", |r, s| r.scrollbar.thumb(s)),
+        ("progress_bar.fill.transition", |r, s| {
+            r.progress_bar.fill(s)
+        }),
+    ];
+    let undrawn = |transition: Option<Transition>| frame::Motion::of(transition).is_none();
+    let looks = |part: &dyn Fn(WidgetState) -> PartStyle| {
+        STATES.into_iter().any(|state| {
+            [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED]
+                .into_iter()
+                .any(|pointer| undrawn(part(state | pointer).transition))
+        })
+    };
+    let own = [
         ("menu.exit_transition", r.menu.exit_transition),
         ("dialog.entrance_transition", r.dialog.entrance_transition),
         ("dialog.exit_transition", r.dialog.exit_transition),
-        (
-            "checkbox.indicator(CHECKED).transition",
-            r.checkbox.indicator(CHECKED).transition,
-        ),
-        (
-            "radio.dot(CHECKED).transition",
-            r.radio.dot(CHECKED).transition,
-        ),
-        (
-            "switch.thumb(CHECKED).transition",
-            r.switch.thumb(CHECKED).transition,
-        ),
-        (
-            "progress_bar.fill(NONE).transition",
-            r.progress_bar.fill(NONE).transition,
-        ),
-    ]
-    .into_iter()
-    .filter(|(_, transition)| frame::Motion::of(*transition).is_none())
-    .map(|(home, _)| Unmapped(home))
-    .collect()
+    ];
+    let button = BUTTONS
+        .into_iter()
+        .any(|variant| looks(&|state| r.button.body(ButtonQuery::from(variant).state(state))));
+    own.into_iter()
+        .filter(|(_, transition)| undrawn(*transition))
+        .map(|(home, _)| home)
+        .chain(button.then_some("button.body.transition"))
+        .chain(
+            PARTS
+                .into_iter()
+                .filter(|(_, part)| looks(&|state| part(r, state)))
+                .map(|(home, _)| home),
+        )
+        .map(Unmapped)
+        .collect()
 }
 
 impl LabelFont {

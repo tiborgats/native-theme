@@ -241,6 +241,7 @@
     "drag_threshold_px": null,
     "scrollbar_auto_hide_ms": null,
     "menu_hover_open_ms": null,
+    "menu_hover_close_ms": null,
     "key_repeat_delay_ms": null,
     "key_repeat_interval_ms": null
   },
@@ -546,6 +547,7 @@
     "origin": "native",
     "disabled_opacity": 0.5,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.1)",
@@ -656,6 +658,7 @@
     "origin": "native",
     "disabled_opacity": 0.5,
     "step_column": null,
+    "text_box_height": null,
     "field": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.1)",
@@ -762,6 +765,8 @@
     "origin": "native",
     "label_gap": 8.0,
     "disabled_opacity": 0.5,
+    "checked_fill_alpha": null,
+    "hover_line_over": null,
     "indicator": {
       "base": {
         "fill": "#303034",
@@ -950,6 +955,8 @@
     "origin": "native",
     "label_gap": 8.0,
     "disabled_opacity": 0.5,
+    "checked_fill_alpha": null,
+    "hover_line_over": null,
     "indicator": {
       "base": {
         "fill": "#303034",
@@ -1348,6 +1355,8 @@
     "origin": "native",
     "indeterminate_period_ms": null,
     "indeterminate_stripes": null,
+    "label_gap": null,
+    "label_end_inset": null,
     "track": {
       "base": {
         "fill": "#929292",
@@ -1376,12 +1385,16 @@
       "base": {
         "fill": "#9141ac"
       }
+    },
+    "label": {
+      "base": {}
     }
   },
   "scrollbar": {
     "origin": "native",
     "min_thumb_length": 40.0,
     "overlay_mode": true,
+    "idle_line_weight": null,
     "track": {
       "base": {
         "fill": "#222226"
@@ -1729,6 +1742,7 @@
     "icon_room": null,
     "sort_arrow_gap": null,
     "header_align": null,
+    "grid_color_disabled": null,
     "container": {
       "base": {
         "fill": "#222226",
@@ -1849,6 +1863,12 @@
       "base": {}
     },
     "sort_arrow": {
+      "base": {}
+    },
+    "item_icon": {
+      "base": {}
+    },
+    "header_rest": {
       "base": {}
     }
   },
@@ -2072,6 +2092,7 @@
     "max_rows": null,
     "swatch": null,
     "list_exit_transition": null,
+    "list_enter_reaches_parent": null,
     "field": {
       "base": {
         "fill": "srgb(1, 1, 1, 0.1)",
@@ -2682,6 +2703,7 @@
   "message": {
     "origin": "native",
     "icon_text_gap": null,
+    "fill_corners": null,
     "container": {
       "base": {}
     },
@@ -2729,7 +2751,9 @@
     "title": {},
     "cell_min_height": null,
     "cell_extra_width": null,
-    "highlight_margin": null
+    "highlight_margin": null,
+    "refused_day_fill": null,
+    "refused_day_hover_fill": null
   },
   "custom_colors": {},
   "custom_metrics": {}

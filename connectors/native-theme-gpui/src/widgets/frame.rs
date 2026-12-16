@@ -13,6 +13,7 @@
 
 mod mesh;
 mod motion;
+mod passes;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -20,7 +21,7 @@ use std::rc::Rc;
 use gpui::{
     AnyElement, App, Bounds, BoxShadow, Corners, DispatchPhase, Div, Edges, Element, ElementId,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, PathBuilder, Pixels,
     StyleRefinement, Styled, Window, canvas, div, point, px,
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
@@ -29,6 +30,7 @@ use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, Widg
 use mesh::{DeviceBox, MeshLayer};
 pub(crate) use motion::Motion;
 use motion::mix;
+pub(crate) use passes::Passes;
 
 use crate::{Mapped, StrokeSides, Unmapped, fill_of};
 
@@ -131,6 +133,9 @@ pub struct PartFrame {
     /// The looks whose line is drawn in place of the frame's own
     /// ([`PartFrame::line_of`]).
     held_line: Option<Looks>,
+    /// An indicator's passes, whose fills and lines are painted in place of
+    /// the looks' ([`PartFrame::in_passes`]).
+    passes: Option<Passes>,
 }
 
 /// The pointer an answering [`PartFrame`] follows, shared with an element
@@ -208,9 +213,11 @@ impl PartFrame {
     /// draw: a fill or a side in gradients alone, a concentric corner, a
     /// round corner beside sides of different colours that have no
     /// prevailing line ([`Stroke::prevailing`]), an opacity that is not
-    /// finite, a transition whose curve its parameters do not draw, or an
-    /// outer shadow whose numbers are not finite or whose mesh passes its
-    /// bound round an empty box at scale 1 (8 MiB, as iced's painter).
+    /// finite, or an outer shadow whose numbers are not finite or whose mesh
+    /// passes its bound round an empty box at scale 1 (8 MiB, as iced's
+    /// painter). A transition whose parameters draw no curve is none of
+    /// them: the part then changes at once
+    /// ([`transitions_unmapped`](super::transitions_unmapped)).
     pub fn new(part: &PartStyle, home: &'static str) -> Mapped<Self> {
         Ok(Self::with(Looks::One(Box::new(Look::of(part, home)?))))
     }
@@ -289,6 +296,41 @@ impl PartFrame {
         self
     }
 
+    /// Rounds the fill by `corners`, the radii of its own outline
+    /// (`MessageWidget::fill_corners`), where a theme states them; else they
+    /// are the part's less the line's share.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] for corners that cannot be drawn.
+    pub(super) fn fill_corners(
+        mut self,
+        corners: Option<&native_theme::Corners>,
+        home: &'static str,
+    ) -> Mapped<Self> {
+        let Some(corners) = corners else {
+            return Ok(self);
+        };
+        let own = super::ring_corners(corners, home)?;
+        if !own.iter().all(|radius| radius.is_finite()) {
+            return Err(Unmapped(home));
+        }
+        match &mut self.looks {
+            Looks::One(look) => look.fill_radii = Some(own),
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => {
+                for look in [rest, hovered, pressed] {
+                    look.fill_radii = Some(own);
+                }
+            }
+        }
+        Ok(self)
+    }
+
     /// Draws the line of `other` at the look this frame shows (at rest,
     /// hovered or pressed), its colours and widths unfaded, in place of
     /// this frame's own, while the fill and the rest fade as before: a
@@ -300,31 +342,12 @@ impl PartFrame {
         self
     }
 
-    /// Reads a line stated `Inside` its fill as centred on the fill's edge,
-    /// as Breeze fills a scroll bar's handle on the rectangle its pen
-    /// strokes, half a pen in (`strokedRect`): the line's outer half lies
-    /// over what is under the part, its inner half over the fill, and at a
-    /// scale where the middle falls inside a device pixel that pixel holds
-    /// the fill by its share (kde-more.md K172: #b8baba at scale 1, #c6c8c9
-    /// then #a9acac at 2, light).
+    /// Paints the fills and the lines of `passes`, an indicator's, with the
+    /// pointer as this frame has it, in place of its looks' own, which
+    /// change at once.
     #[must_use]
-    pub(crate) fn filled_from_line_middle(mut self) -> Self {
-        let centred = |look: &mut Look| {
-            if matches!(look.align, StrokeAlign::Inside) {
-                look.align = StrokeAlign::Center;
-            }
-        };
-        match &mut self.looks {
-            Looks::One(look) => centred(look),
-            Looks::Three {
-                rest,
-                hovered,
-                pressed,
-                ..
-            } => [rest, hovered, pressed]
-                .into_iter()
-                .for_each(|look| centred(look)),
-        }
+    pub(crate) fn in_passes(mut self, passes: Passes) -> Self {
+        self.passes = Some(passes);
         self
     }
 
@@ -338,6 +361,7 @@ impl PartFrame {
             pressed: None,
             shared: None,
             held_line: None,
+            passes: None,
         }
     }
 
@@ -375,6 +399,8 @@ impl ParentElement for PartFrame {
 struct Memory {
     pressed: Rc<Cell<bool>>,
     colours: TransitionState<Look>,
+    /// How far an indicator's fades are on ([`Passes`]).
+    clocks: passes::Clocks,
     /// The theme the colours were last drawn under
     /// ([`crate::NativeTheme::shown`]).
     theme: Option<(u64, bool)>,
@@ -387,8 +413,9 @@ pub struct Laid {
     shown: Option<f32>,
 }
 
-/// An answering [`PartFrame`]'s colours on their way to the look it shows.
-pub struct Colours(Option<TransitionState<Look>>);
+/// An answering [`PartFrame`]'s colours on their way to the look it shows,
+/// and its passes' clocks.
+pub struct Colours(Option<(TransitionState<Look>, passes::Clocks)>);
 
 impl Element for PartFrame {
     type RequestLayoutState = Laid;
@@ -445,6 +472,7 @@ impl Element for PartFrame {
                     // A new theme is drawn at once, its colours not faded to.
                     if memory.theme != theme {
                         memory.colours = TransitionState::default();
+                        memory.clocks = passes::Clocks::default();
                         memory.theme = theme;
                     }
                     (memory.clone(), memory)
@@ -463,7 +491,7 @@ impl Element for PartFrame {
                     self.hitbox = Some(hitbox);
                     self.pressed = Some(memory.pressed);
                 }
-                Some(memory.colours)
+                Some((memory.colours, memory.clocks))
             }
             _ => None,
         };
@@ -495,8 +523,8 @@ impl Element for PartFrame {
                     FrameLook::Hovered => hovered,
                     FrameLook::Pressed => pressed,
                 });
-                match colours.0.as_ref() {
-                    Some(colours) => {
+                match colours.0.as_ref().filter(|_| self.passes.is_none()) {
+                    Some((colours, _)) => {
                         let policy = Motion::policy(target.motion);
                         colours.sample(target, policy, window, cx).value
                     }
@@ -521,7 +549,23 @@ impl Element for PartFrame {
             look.sides = line.sides;
             look.align = line.align;
         }
-        look.paint(bounds, laid.shown, window);
+        let looks = match &self.passes {
+            Some(passes) => {
+                let pointed = self.hitbox.as_ref().is_some_and(|h| h.is_hovered(window));
+                let pointer = match picked {
+                    FrameLook::Rest => WidgetState::NONE,
+                    FrameLook::Hovered => WidgetState::HOVER,
+                    FrameLook::Pressed if pointed => WidgetState::HOVER | WidgetState::PRESSED,
+                    FrameLook::Pressed => WidgetState::PRESSED,
+                };
+                let clocks = colours.0.as_ref().map(|(_, clocks)| clocks);
+                passes.looks(&look, pointer, clocks, window, cx)
+            }
+            None => vec![look],
+        };
+        for look in looks {
+            look.paint(bounds, laid.shown, window);
+        }
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
             listen(hitbox, pressed, picked, window);
         }
@@ -578,10 +622,17 @@ struct Look {
     align: StrokeAlign,
     /// Top left, top right, bottom right, bottom left.
     radii: [f32; 4],
+    /// The fill's own corner radii, in the same order, where they are not
+    /// the box's less the line's share ([`PartFrame::fill_corners`]).
+    fill_radii: Option<[f32; 4]>,
     /// The model's list, the front one first.
     shadows: Vec<ShadowLayer>,
     opacity: f32,
     motion: Option<Motion>,
+    /// Whether a fill that ends within a device pixel is drawn as a path
+    /// that ends there, not as a whole pixel's share of it: on a ring 1 px
+    /// wide that share shows outside the line.
+    fine: bool,
     /// The part's place in the theme model, which a shadow left out while
     /// painting is reported at ([`dropped_shadows`]).
     home: &'static str,
@@ -618,9 +669,11 @@ impl Look {
                 _ => StrokeAlign::Inside,
             },
             radii,
+            fill_radii: None,
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
-            motion: Motion::of(part.transition).ok_or(Unmapped(home))?,
+            motion: Motion::drawn(part.transition),
+            fine: false,
             home,
         })
     }
@@ -694,8 +747,8 @@ impl Look {
             // gpui lays a quad's border over its background, which reaches
             // the quad's edge: a line inside the fill is the fill's own
             // quad's. A fill that ends under the line is a quad of its own.
-            let ends_at_the_edge =
-                !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
+            let ends_at_the_edge = self.fill_radii.is_none()
+                && !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
             let background = if ends_at_the_edge {
                 self.fill.map(faded).unwrap_or_default()
             } else {
@@ -829,7 +882,26 @@ impl Look {
         let scale = window.scale_factor();
         let edge = snapped(bounds, scale);
         let ends = self.fill_ends(scale);
+        // The fill's own radii are those where it ends, so grown out to the
+        // edge they come back to the stated ones there.
+        let radii = match self.fill_radii {
+            Some(own) => {
+                let ended = moved(edge, ends.map(|end| Some(-end / scale)));
+                let own = RoundBox::new(ended, own).radii;
+                adjusted(own, ends.map(|end| Some(end / scale)))
+            }
+            None => radii,
+        };
         let inward = |device: f32| (device > 0.0).then_some(-device / scale);
+        let [end, ..] = ends;
+        if self.fine && end.fract() > 0.0 && ends.iter().all(|other| *other == end) {
+            let by = [inward(end); 4];
+            let shape = RoundBox::new(moved(edge, by), adjusted(radii, by));
+            if let Some(path) = shape.path() {
+                window.paint_path(path, faded(fill));
+                return;
+            }
+        }
         let whole = ends.map(|end| inward(end.ceil()));
         let body = moved(edge, whole);
         if body.size.width > Pixels::ZERO && body.size.height > Pixels::ZERO {
@@ -868,7 +940,7 @@ impl Look {
 /// `colour` of a line `width` wide as it is drawn at `scale`: one narrower
 /// than a device pixel, which gpui draws one device pixel wide
 /// ([`device_stroke`]), by its share of that pixel.
-fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
+pub(super) fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
     Hsla {
         a: colour.a * (width.max(0.0) * scale).min(1.0),
         ..colour
@@ -1051,6 +1123,29 @@ impl RoundBox {
             self.radii = self.radii.map(|radius| radius * factor);
         }
         self
+    }
+
+    /// The box as a path, its corners quarter circles; `None` where gpui
+    /// builds none.
+    fn path(&self) -> Option<gpui::Path> {
+        let [tl, tr, br, bl] = self.radii;
+        let (l, t, r, b) = (self.left, self.top, self.right, self.bottom);
+        let at = |x: f32, y: f32| point(px(x), px(y));
+        let mut path = PathBuilder::fill();
+        path.move_to(at(l + tl, t));
+        for (from, radius, to) in [
+            (at(r - tr, t), tr, at(r, t + tr)),
+            (at(r, b - br), br, at(r - br, b)),
+            (at(l + bl, b), bl, at(l, b - bl)),
+            (at(l, t + tl), tl, at(l + tl, t)),
+        ] {
+            path.line_to(from);
+            if radius > 0.0 {
+                path.arc_to(at(radius, radius), px(0.0), false, true, to);
+            }
+        }
+        path.close();
+        path.build().ok()
     }
 
     /// The box in device pixels of `scale`, moved by `-origin` device

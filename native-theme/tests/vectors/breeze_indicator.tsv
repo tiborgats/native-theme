@@ -1,0 +1,149 @@
+# function: breeze_indicator
+# route: observable_behaviour
+# source: breeze@6.8.4
+# source: qtbase@6.12.1
+# generations: kde-breeze
+# generator: scripts/generate_breeze_indicator_vectors.py
+# date: 2026-12-16
+# inputs: scheme:enum<Scheme> control:string state:string check:string c:option<number> window:colour s:number k:number
+# outputs: result:colour
+# written by scripts/generate_breeze_indicator_vectors.py; do not edit. Pixels the indicator of a QCheckBox or
+# QRadioButton covers partly, as the installed Breeze draws it offscreen (PySide6 6.12.1) at scales 1 and 2. Provenance:
+# the recorded outputs of two measurements (design run 11's M2, k211_strokes.py, and run 11b's M4, k211b_fade.py), which
+# are not in the repository; the generator names the files and their SHA-256 and takes every value from them.
+# First the settled rows (c none) and M2's check fade with the pointer away, then M4's fades: checked under the pointer,
+# unchecked with the pointer away, unchecked under the pointer, partially checked with the pointer away.
+# state: the state's flags joined by `+`; check: the flag the running check fade goes to or leaves, c its progress, 0
+# unchecked and 1 on. window: the window behind the indicator. s, k: the shares of the pixel the indicator's shape (to the
+# line's centre line) and its line cover, measured with each drawn alone. result: Breeze's pixel.
+scheme	control	state	check	c	window	s	k	result
+dark	check	checked	none	none	#202326	1.0	0.1961	#337296
+dark	check	checked	none	none	#202326	0.0392	0.4431	#3484ae
+dark	check	checked+hover	none	none	#202326	1.0	0.1961	#357ea7
+dark	check	checked+hover	none	none	#202326	0.0392	0.4431	#3897c8
+dark	check	hover	none	none	#202326	1.0	0.1961	#334a5a
+dark	check	hover	none	none	#202326	0.0392	0.4431	#386c87
+dark	radio	checked	none	none	#202326	1.0	0.1804	#337092
+dark	radio	checked	none	none	#202326	0.9843	0.4784	#3994c5
+dark	radio	checked+hover	none	none	#202326	1.0	0.1804	#357ba2
+light	check	checked	none	none	#eff0f1	0.0392	0.4431	#74c2ec
+light	check	checked+hover	none	none	#eff0f1	0.0392	0.4431	#5cb9ea
+light	check	hover	none	none	#eff0f1	0.8588	0.6706	#70bce3
+light	check	checked+disabled	none	none	#e3e5e7	0.8588	0.6706	#e3e6e7
+dark	check	checked	checked	0.5	#202326	0.859	0.671	#444f57
+dark	check	checked	checked	0.9	#202326	0.855	0.675	#47535c
+dark	radio	checked	checked	0.9	#202326	0.984	0.482	#435661
+light	check	checked	checked	0.9	#eff0f1	1.000	0.435	#bcd0db
+light	radio	checked	checked	0.9	#eff0f1	0.984	0.478	#bccfd9
+light	check	checked+hover	checked	0.5	#eff0f1	0.8588	0.6745	#96c4da
+light	check	checked+hover	checked	0.9	#eff0f1	0.8588	0.6745	#71b9e0
+light	check	checked+hover	checked	0.5	#eff0f1	0.302	0.7922	#91c1d9
+light	check	checked+hover	checked	0.9	#eff0f1	0.302	0.7922	#65b7e1
+light	check	none	checked	0.5	#eff0f1	1.0	0.1961	#d5e5ed
+light	check	none	checked	0.9	#eff0f1	1.0	0.1961	#c2dbe9
+light	check	none	checked	0.5	#eff0f1	0.1843	0.7137	#cbcfd0
+light	check	none	checked	0.9	#eff0f1	0.1843	0.7137	#c8ccce
+light	check	hover	checked	0.5	#eff0f1	0.8588	0.6745	#96c4da
+light	check	hover	checked	0.9	#eff0f1	0.8588	0.6745	#71b9e0
+light	check	hover	checked	0.5	#eff0f1	0.302	0.7922	#91c1d9
+light	check	hover	checked	0.9	#eff0f1	0.302	0.7922	#65b7e1
+light	check	partial	partial	0.5	#eff0f1	1.0	0.1961	#d5e5ed
+light	check	partial	partial	0.9	#eff0f1	1.0	0.1961	#c2dbe9
+light	check	partial	partial	0.5	#eff0f1	0.1843	0.7137	#cbcfd0
+light	check	partial	partial	0.9	#eff0f1	0.1843	0.7137	#c8ccce
+light	radio	checked+hover	checked	0.5	#eff0f1	0.6	0.8863	#87bdd9
+light	radio	checked+hover	checked	0.9	#eff0f1	0.6	0.8863	#59b3e2
+light	radio	checked+hover	checked	0.5	#eff0f1	0.3255	0.8275	#8ec0d9
+light	radio	checked+hover	checked	0.9	#eff0f1	0.3255	0.8275	#61b5e2
+light	radio	none	checked	0.5	#eff0f1	1.0	0.1843	#d6e6ee
+light	radio	none	checked	0.9	#eff0f1	1.0	0.1843	#c2dce9
+light	radio	none	checked	0.5	#eff0f1	0.3255	0.8275	#c7ccce
+light	radio	none	checked	0.9	#eff0f1	0.3255	0.8275	#c5c9cd
+light	radio	hover	checked	0.5	#eff0f1	0.6	0.8863	#87bdd9
+light	radio	hover	checked	0.9	#eff0f1	0.6	0.8863	#59b3e2
+light	radio	hover	checked	0.5	#eff0f1	0.3255	0.8275	#8ec0d9
+light	radio	hover	checked	0.9	#eff0f1	0.3255	0.8275	#61b5e2
+light	check	checked+hover	checked	0.5	#eff0f1	0.9922	0.8627	#86bdda
+light	check	checked+hover	checked	0.9	#eff0f1	0.9922	0.8627	#5ab3e2
+light	check	checked+hover	checked	0.5	#eff0f1	0.0235	0.8902	#8abed8
+light	check	checked+hover	checked	0.9	#eff0f1	0.0235	0.8902	#59b3e2
+light	check	none	checked	0.5	#eff0f1	1.0	0.1569	#d7e7f0
+light	check	none	checked	0.9	#eff0f1	1.0	0.1569	#c2dceb
+light	check	none	checked	0.5	#eff0f1	0.0	0.5725	#d2d5d5
+light	check	none	checked	0.9	#eff0f1	0.0	0.5725	#cfd0d2
+light	check	hover	checked	0.5	#eff0f1	0.9922	0.8627	#86bdda
+light	check	hover	checked	0.9	#eff0f1	0.9922	0.8627	#5ab3e2
+light	check	hover	checked	0.5	#eff0f1	0.0235	0.8902	#8abed8
+light	check	hover	checked	0.9	#eff0f1	0.0235	0.8902	#59b3e2
+light	check	partial	partial	0.5	#eff0f1	1.0	0.1569	#d7e7f0
+light	check	partial	partial	0.9	#eff0f1	1.0	0.1569	#c2dceb
+light	check	partial	partial	0.5	#eff0f1	0.0	0.5725	#d2d5d5
+light	check	partial	partial	0.9	#eff0f1	0.0	0.5725	#cfd0d2
+light	radio	checked+hover	checked	0.5	#eff0f1	1.0	0.8157	#89bfdb
+light	radio	checked+hover	checked	0.9	#eff0f1	1.0	0.8157	#60b4e1
+light	radio	checked+hover	checked	0.5	#eff0f1	0.0078	0.8471	#8dc0d8
+light	radio	checked+hover	checked	0.9	#eff0f1	0.0078	0.8471	#5fb4e1
+light	radio	none	checked	0.5	#eff0f1	1.0	0.1176	#d8e9f2
+light	radio	none	checked	0.9	#eff0f1	1.0	0.1176	#c3dfed
+light	radio	none	checked	0.5	#eff0f1	0.0	0.5725	#d2d5d5
+light	radio	none	checked	0.9	#eff0f1	0.0	0.5725	#cfd0d2
+light	radio	hover	checked	0.5	#eff0f1	1.0	0.8157	#89bfdb
+light	radio	hover	checked	0.9	#eff0f1	1.0	0.8157	#60b4e1
+light	radio	hover	checked	0.5	#eff0f1	0.0078	0.8471	#8dc0d8
+light	radio	hover	checked	0.9	#eff0f1	0.0078	0.8471	#5fb4e1
+dark	check	checked+hover	checked	0.5	#202326	0.8588	0.6706	#416f88
+dark	check	checked+hover	checked	0.9	#202326	0.8588	0.6706	#418ab0
+dark	check	checked+hover	checked	0.5	#202326	0.302	0.7922	#42738d
+dark	check	checked+hover	checked	0.9	#202326	0.302	0.7922	#4193be
+dark	check	none	checked	0.5	#202326	1.0	0.1961	#344652
+dark	check	none	checked	0.9	#202326	1.0	0.1961	#375263
+dark	check	none	checked	0.5	#202326	0.302	0.7922	#464c51
+dark	check	none	checked	0.9	#202326	0.302	0.7922	#494e53
+dark	check	hover	checked	0.5	#202326	0.8588	0.6706	#416f88
+dark	check	hover	checked	0.9	#202326	0.8588	0.6706	#418ab0
+dark	check	hover	checked	0.5	#202326	0.302	0.7922	#42738d
+dark	check	hover	checked	0.9	#202326	0.302	0.7922	#4193be
+dark	check	partial	partial	0.5	#202326	1.0	0.1961	#344652
+dark	check	partial	partial	0.9	#202326	1.0	0.1961	#375263
+dark	check	partial	partial	0.5	#202326	0.302	0.7922	#464c51
+dark	check	partial	partial	0.9	#202326	0.302	0.7922	#494e53
+dark	radio	checked+hover	checked	0.5	#202326	0.6	0.8863	#447a97
+dark	radio	checked+hover	checked	0.9	#202326	0.6	0.8863	#409acb
+dark	radio	checked+hover	checked	0.5	#202326	0.3255	0.8275	#437590
+dark	radio	checked+hover	checked	0.9	#202326	0.3255	0.8275	#4195c2
+dark	radio	none	checked	0.5	#202326	1.0	0.1804	#344651
+dark	radio	none	checked	0.9	#202326	1.0	0.1804	#375363
+dark	radio	none	checked	0.5	#202326	0.0627	0.5451	#3f4145
+dark	radio	none	checked	0.9	#202326	0.0627	0.5451	#424549
+dark	radio	hover	checked	0.5	#202326	0.6	0.8863	#447a97
+dark	radio	hover	checked	0.9	#202326	0.6	0.8863	#409acb
+dark	radio	hover	checked	0.5	#202326	0.3255	0.8275	#437590
+dark	radio	hover	checked	0.9	#202326	0.3255	0.8275	#4195c2
+dark	check	checked+hover	checked	0.5	#202326	0.9922	0.8627	#447b98
+dark	check	checked+hover	checked	0.9	#202326	0.9922	0.8627	#409ac8
+dark	check	checked+hover	checked	0.5	#202326	0.0235	0.8941	#437894
+dark	check	checked+hover	checked	0.9	#202326	0.0235	0.8941	#409acb
+dark	check	none	checked	0.5	#202326	1.0	0.1569	#334550
+dark	check	none	checked	0.9	#202326	1.0	0.1569	#365263
+dark	check	none	checked	0.5	#202326	0.0	0.5725	#3f4143
+dark	check	none	checked	0.9	#202326	0.0	0.5725	#434548
+dark	check	hover	checked	0.5	#202326	0.9922	0.8627	#447b98
+dark	check	hover	checked	0.9	#202326	0.9922	0.8627	#409ac8
+dark	check	hover	checked	0.5	#202326	0.0235	0.8941	#437894
+dark	check	hover	checked	0.9	#202326	0.0235	0.8941	#409acb
+dark	check	partial	partial	0.5	#202326	1.0	0.1569	#334550
+dark	check	partial	partial	0.9	#202326	1.0	0.1569	#365263
+dark	check	partial	partial	0.5	#202326	0.0	0.5725	#3f4143
+dark	check	partial	partial	0.9	#202326	0.0	0.5725	#434548
+dark	radio	checked+hover	checked	0.5	#202326	1.0	0.8157	#437995
+dark	radio	checked+hover	checked	0.9	#202326	1.0	0.8157	#4095c2
+dark	radio	checked+hover	checked	0.5	#202326	0.0078	0.8431	#43748f
+dark	radio	checked+hover	checked	0.9	#202326	0.0078	0.8431	#4096c3
+dark	radio	none	checked	0.5	#202326	1.0	0.1686	#334651
+dark	radio	none	checked	0.9	#202326	1.0	0.1686	#355262
+dark	radio	none	checked	0.5	#202326	0.0	0.5412	#3e3f42
+dark	radio	none	checked	0.9	#202326	0.0	0.5412	#424447
+dark	radio	hover	checked	0.5	#202326	1.0	0.8157	#437995
+dark	radio	hover	checked	0.9	#202326	1.0	0.8157	#4095c2
+dark	radio	hover	checked	0.5	#202326	0.0078	0.8431	#43748f
+dark	radio	hover	checked	0.9	#202326	0.0078	0.8431	#4096c3

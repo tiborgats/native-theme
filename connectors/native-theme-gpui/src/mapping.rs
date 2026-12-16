@@ -153,14 +153,14 @@ fn fill_color_of(part: &PartStyle) -> Option<Color> {
 /// gpui paints a quad's border over its background, inside its bounds, so
 /// the fill runs under the whole border: `StrokeAlign::Inside` (0.8.0 spec §2,
 /// below `PartStyle`), which it draws from the stated colours. Under an
-/// opaque stroke the three alignments paint the same picture, so `Center`
-/// and `Outside` are drawn exactly from the stated colours too. A
+/// opaque stroke the three alignments paint the same picture on every pixel
+/// it covers whole; on those it covers partly, a round corner's rim, gpui
+/// shows the fill, `Center` and `Outside` what lies behind the part, and a
 /// translucent `Center` or `Outside` stroke shows the fill under the whole
 /// band where the theme has it end at the band's centre line or inner edge;
 /// no border colour can take the fill away there, and each builder gives a
 /// part as one style refinement, which gpui paints as one quad, so gpui's
-/// extent stays and the connector's README records the limit (0.8.0 spec §10,
-/// rule 4).
+/// extent stays, a limit the README records (0.8.0 spec §10, rule 4).
 ///
 /// A per-side stroke [`Stroke::prevailing`] does not reduce whose sides draw
 /// one colour gives that colour, as [`control_line`] reads it.

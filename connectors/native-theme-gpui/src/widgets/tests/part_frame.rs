@@ -10,7 +10,7 @@ use native_theme::{
 };
 
 #[cfg(not(feature = "gpui-fast"))]
-use super::scroll_bars::composited;
+use super::scroll_bars::{composited, near};
 use super::*;
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -676,6 +676,33 @@ fn a_parts_fill_ends_where_its_line_is_aligned(cx: &mut TestAppContext) {
     }
 }
 
+/// kde-more.md K216 (measured): a pressed tag's line on the window is
+/// #72c2eb in light, its translucent line over the window alone, as the
+/// fill ends at its inner edge; at scale 2 both its device pixels are that
+/// one tone.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_pressed_tags_line_is_kirigamis(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let ground = r.colors.window.background.map(crate::hsla);
+    assert!(ground.is_some(), "kde-breeze states the window's colour");
+    let Some(ground) = ground else { return };
+    let part = r.tag.container(native_theme::WidgetState::PRESSED);
+    let cx = frame_window(cx, move || {
+        PartFrame::new(&part, "tag.container").expect("maps")
+    });
+    for scale in [1.0_f32, 2.0] {
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let b = device_box(cx);
+        let y = b.origin.y.0 + (b.size.height.0 / 2.0).floor() + 0.5;
+        for pixel in 0..scale as usize {
+            let got = composited(cx, b.origin.x.0 + pixel as f32 + 0.5, y, ground);
+            assert!(near(got, 0x72c2eb), "scale {scale}, {pixel}: {got:02x?}");
+        }
+    }
+}
+
 /// No quad of a part reaches outside its box, whatever its line's width,
 /// alignment and alpha, all round and on one side; and its fill, the
 /// largest opaque blue quad, ends by the line's share on the sides that
@@ -766,6 +793,49 @@ fn a_side_s_line_is_one_width_at_every_place(cx: &mut TestAppContext) {
         assert_eq!(lines, vec![(rounded(left), 1.0)], "at {left}");
     }
     assert_eq!(apart, [1.0, 2.0], "the two places round apart");
+}
+
+/// A fill's own corners (`MessageWidget::fill_corners`) are the radii of its
+/// own outline, where it ends under the line; the line keeps the part's.
+#[gpui::test]
+fn a_fills_own_corners_round_it_where_it_ends(cx: &mut TestAppContext) {
+    use native_theme::Corners;
+    let scale = 2.0_f32;
+    for (align, end) in [
+        (StrokeAlign::Inside, 0.0),
+        (StrokeAlign::Center, 1.0),
+        (StrokeAlign::Outside, 2.0),
+    ] {
+        let mut part = lined(1.0, 1.0, align, true);
+        part.corners = Corners::uniform(5.0);
+        part.stated |= native_theme::PartStated::CORNERS;
+        let cx = frame_window(cx, move || {
+            PartFrame::new(&part, "test")
+                .and_then(|frame| frame.fill_corners(Some(&Corners::uniform(3.0)), "test"))
+                .expect("maps")
+        });
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        let outer = device_box(cx);
+        let quads = cx.update(|window, _| scene_quads(window));
+        let fill: Vec<_> = quads
+            .iter()
+            .filter(|q| q.background.as_solid() == Some(crate::hsla(BLUE)))
+            .map(|q| {
+                (
+                    q.bounds.origin.x.0 - outer.origin.x.0,
+                    q.corner_radii.top_left.0,
+                )
+            })
+            .collect();
+        assert_eq!(fill, [(end, 3.0 * scale)], "{align:?}: the fill");
+        let line: Vec<_> = quads
+            .iter()
+            .filter(|q| q.border_widths.top.0 > 0.0)
+            .map(|q| q.corner_radii.top_left.0)
+            .collect();
+        assert_eq!(line, [5.0 * scale], "{align:?}: the line");
+    }
 }
 
 /// A line narrower than a device pixel is drawn one device pixel wide, its

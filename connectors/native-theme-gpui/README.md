@@ -799,10 +799,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   says, the system's notification centre through gpui-component. A dialog
   opened with gpui-component's own `open_dialog` keeps its close button, a
   ghost button no style reaches; its panel takes `geometry::dialog` and its
-  place `geometry::dialog_placement`. An entrance stated as `ScaleFade` is
-  drawn as a fade: gpui scales no element. How far a sheet reaches into the
-  window is the application's to say, as no field of the model states it, and
-  gpui-component's own extent where it does not.
+  place `geometry::dialog_placement`. Enter in a dialog presses the button
+  that has the focus where that is a `widgets::Button`; on gpui-component's
+  own `Button` it accepts the dialog, as gpui-component binds it. An entrance
+  stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
+  sheet reaches into the window is the application's to say, as no field of
+  the model states it, and gpui-component's own extent where it does not.
 - **Date field:** its calendar follows KDE's date picker, measured left to
   right at scale 1; right to left it is mirrored and at other scales laid out
   alike, neither measured against KDE. The language is the application's
@@ -882,6 +884,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   fourth side's colour not drawn (Windows' darker bottom edge on its round
   buttons, combo boxes and text fields), and reports the part `Unmapped`
   where they do not.
+  Every other painter fills a part under the whole of its line: every widget
+  gpui-component draws, and in `widgets` a disabled check box's and radio's
+  box, the switch, the slider, the progress bar, the selected tab and the segments'
+  common frame, each a quad with its border. Under an opaque line that shows
+  on the pixels the line covers partly, the rim of a round corner, where
+  Breeze shows what lies behind the part (kde-more.md K215): a button up to 20
+  steps of 255 on 56 pixels, a slider's handle 37 on 96, a selected row 83 on
+  64, a pressed menu item 71 on 64, a text field 7 on 40, a panel on its
+  window 9 on 40.
   Continuous (squircle) corners render
   circular, a pill as gpui-component's full radius; differing per-corner or
   concentric radii are `Unmapped`. A layered fill is drawn in its fallback
@@ -889,7 +900,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **A radio's ring:** GPUI anti-aliases its 1 px line in its own way: at scale
   1 a pixel of an unchecked radio is up to 3 steps of 255 off Breeze's in the
   light scheme and 4 in the dark. A path of two discs, the other way GPUI has,
-  is further off.
+  is further off. A checked one's line is laid twice, as Breeze lays it
+  (kde-more.md K211), and GPUI's difference with it: up to 21 and 24 steps on
+  the eight pixels where the ring leaves its box's edge, at most 9 elsewhere. A
+  disabled check box's or radio's line is laid once, not twice.
 - **No font at all:** GPUI panics where neither a text's family nor one of its
   own fallback families is installed (`TextSystem::resolve_font`, on both
   engines), and it has no form that reports it instead.

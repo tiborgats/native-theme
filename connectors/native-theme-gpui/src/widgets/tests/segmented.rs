@@ -92,7 +92,7 @@ fn quads_in(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<(usize, gpui::
                 && q.bounds.origin.y.0 + q.bounds.size.height.0
                     <= b.origin.y.0 + b.size.height.0 + tol
         };
-        scene_quads(window)
+        part_quads(window)
             .into_iter()
             .enumerate()
             .filter(|(_, q)| within(q))

@@ -57,7 +57,7 @@ fn rows_window_under<'a>(
 fn quads_in(cx: &mut VisualTestContext, row: Bounds<Pixels>) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
         let b = row.scale(window.scale_factor());
-        scene_quads(window)
+        part_quads(window)
             .into_iter()
             .filter(|q| b.contains(&q.bounds.center()))
             .collect()
@@ -166,6 +166,49 @@ fn list_rows_draw_each_state(cx: &mut TestAppContext) {
         "a selected row is as large as one at rest"
     );
     assert_eq!(two.size, zero.size, "a right-clicked row likewise");
+}
+
+/// kde-more.md K167, K215 (measured): a hovered row's line on the list's
+/// ground at scale 1, its fill ending at the line's centre: #5ebbec in light
+/// and #3694c5 in dark in a view with the focus, #cce5f7 and #1a3a4b in one
+/// without.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_hovered_rows_line_is_breezes(cx: &mut TestAppContext) {
+    use super::scroll_bars::{composited, near};
+    for (ctx, focused, want) in [
+        (ThemeContext::light(), true, 0x5ebbec),
+        (ThemeContext::dark(), true, 0x3694c5),
+        (ThemeContext::light(), false, 0xcce5f7),
+        (ThemeContext::dark(), false, 0x1a3a4b),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let ground = crate::fill_of(&r.list.container(WidgetState::NONE), "list.container");
+        let Ok(Some(ground)) = ground else {
+            panic!("kde-breeze states the list's fill");
+        };
+        let margin = margin_of(&r.list.highlight(WidgetState::HOVER));
+        let what = format!("{:?}, focused {focused}", ctx.scheme);
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ctx)),
+            Box::new(move |_, _| {
+                div()
+                    .debug_selector(|| ROWS[0].into())
+                    .w(px(200.))
+                    .child(ListRow::new("zero").child("Zero").view_focused(focused))
+                    .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(1.0);
+        let row = bounds(cx, ROWS[0]);
+        cx.simulate_mouse_move(centre(row), None, Modifiers::default());
+        redraw(cx);
+        let [_, _, _, left] = margin;
+        let x = f32::from(row.left()) + left + 0.5;
+        let got = composited(cx, x, f32::from(centre(row).y).floor() + 0.5, ground);
+        assert!(near(got, want), "{what}: {got:02x?}");
+    }
 }
 
 /// A row's text in `list.item_label`'s colour at its state: at rest, under

@@ -18,6 +18,7 @@ use native_theme::{
     WidgetState,
 };
 
+use super::frame::pixel_share;
 use super::table::Layered;
 use super::{FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
@@ -251,25 +252,11 @@ impl TableParts {
             .relative()
             .when(look.grid == Some(false), |row| row.border_b_0())
             .when(fill.is_some() || edge.is_some(), |row| {
-                row.child(
-                    div()
-                        .absolute()
-                        .inset_0()
-                        .when_some(fill, |over, fill| over.bg(fill))
-                        .when_some(edge, |over, (_, width)| {
-                            over.border(width).border_color(gpui::transparent_black())
-                        })
-                        .group_hover(ROW_GROUP, move |style| {
-                            let style = match hover_fill {
-                                Some(fill) => style.bg(fill),
-                                None => style,
-                            };
-                            match edge {
-                                Some((edge, _)) => style.border_color(edge),
-                                None => style,
-                            }
-                        }),
-                )
+                row.child(RowOver {
+                    fill,
+                    hover_fill,
+                    edge,
+                })
             })
     }
 
@@ -288,6 +275,45 @@ impl TableParts {
             selected,
             paddings: self.padding,
         }
+    }
+}
+
+/// What a row draws over component's fills and under its cells: its
+/// selected fill, and under the pointer its hovered fill and its outline.
+#[derive(IntoElement)]
+struct RowOver {
+    fill: Option<Hsla>,
+    hover_fill: Option<Hsla>,
+    edge: Option<(Hsla, Pixels)>,
+}
+
+impl RenderOnce for RowOver {
+    fn render(self, window: &mut Window, _: &mut App) -> impl IntoElement {
+        let Self {
+            fill,
+            hover_fill,
+            edge,
+        } = self;
+        let scale = window.scale_factor();
+        div()
+            .absolute()
+            .inset_0()
+            .when_some(fill, |over, fill| over.bg(fill))
+            .when_some(edge, |over, (_, width)| {
+                over.border(width).border_color(gpui::transparent_black())
+            })
+            .group_hover(ROW_GROUP, move |style| {
+                let style = match hover_fill {
+                    Some(fill) => style.bg(fill),
+                    None => style,
+                };
+                match edge {
+                    Some((edge, width)) => {
+                        style.border_color(pixel_share(edge, f32::from(width), scale))
+                    }
+                    None => style,
+                }
+            })
     }
 }
 

@@ -735,6 +735,13 @@ pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
 - **Focus:** an overlay gives it back to what had it, or, where that is gone, to the topmost overlay still open; one
   opened while another leaves gives it to what the first would have. Where the focused control in an overlay is drawn
   no more, its nearest ancestor there takes it.
+- **First focus and keys of a dialog** (K234): the focus starts on the first control of the Tab order, on the accepting
+  button where that control is a push button, and stays on the dialog where its only control is the title's close
+  button; a control the application focuses as it opens keeps it. Tab goes through the body, the dialog's buttons and
+  the close button, a Tab stop though `toolbar.button_takes_focus` is `Some(false)`, and round. Enter presses a
+  `widgets::Button`, opens its menu and follows a `widgets::Link`, in gpui-component's dialog too; on anything that
+  takes no Enter itself it accepts, and without an accepting button it goes on to what lies round the dialog. Space
+  presses at its release (K177).
 - **Scrim token:** component's `overlay` changes too. It is made today from `colors.shadow`, which becomes KDE's menu
   shadow, at an alpha of the connector's own (0.5 dark, 0.4 light); a shadow colour is no scrim. A stated scrim is
   read (`colors.scrim`), else GPUI Kit's own `overlay` (`upstream_colors(r).overlay`, the default theme's
@@ -1076,7 +1083,9 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    **Result (2026-12-16, both engines, scale 1; no picture of Breeze's at scale 2 was read):** unchecked, the quad is
    at most 3 steps of 255 off in the light scheme and 4 in the dark, two discs 6, the fill and the line as two quads 5
    and 8: the quad stays, `[toolkit]`. Checked it is 37 and 40 off, as the line is laid once where Breeze lays it twice
-   (K211): the connector's, ended by drawing `indicator_passes`, and measured again then.
+   (K211): the connector's, ended by drawing `indicator_passes`. **Measured again with them:** unchecked 3 and 4,
+   checked 21 and 24, on both engines; the fill ends at the line's middle as a path, since a whole pixel's share of it
+   shows outside the ring (5 steps in the dark scheme). A disabled one is still laid once.
 3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
    empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays, one list per engine
    since GPUI Fast 0.1.23 has its own (the move's U1); `[toolkit]`.
@@ -1091,8 +1100,10 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
    and tab labels first, one test per widget; where component lays the text, the difference per size goes into the
    report and README *Limits*, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scale 1.25 is recorded, not
    asserted (K188 was measured at scale 1).
-   **Result (both engines, 7 to 14 pt, scale 1):** the labels of the push button, the toolbar button, the segment, the
-   list row, the check box, the radio and the switch stand on Qt's row. At 9 pt the tab's and the drop-down's stand 1 px
+   **Result (both engines, 7 to 14 pt, scales 1 and 2; GPUI's read from the pixels of its headless renderer):** the
+   labels of the push button, the toolbar button, the segment, the list row, the check box, the radio and the switch
+   stand on Qt's row, and at 1.25 and 1.5 on the row the rule gives there too, which no measurement of Breeze's
+   backs. At 9 pt the tab's and the drop-down's stand 1 px
    above it (row 19, Qt's 20): open, not built. A text field's, which component lays, stands on 18 at 9 pt where the
    rule gives 19; K188 was not measured on a line edit, so which is Breeze's is open.
 

@@ -278,8 +278,10 @@ fn steps(ring: Ring, ctx: &ThemeContext, checked: bool, breeze: &Quarter) -> u32
 
 /// The ring [`Radio`] draws is nearer Breeze's than either other drawing,
 /// and no further from it than measured on 2026-12-16 on both engines.
-/// Checked, most of the difference is the connector's: it lays the line once
-/// where Breeze lays it twice (kde-more.md K211).
+/// Checked, the line is laid twice as Breeze lays it (kde-more.md K211), and
+/// the engine's own share of a pixel at the ring's rim weighs twice too: the
+/// largest differences are the fifth pixel of the top row and its mirrors;
+/// every other pixel is at most 9 steps off.
 #[test]
 fn the_radio_ring_against_breeze() {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
@@ -289,8 +291,8 @@ fn the_radio_ring_against_breeze() {
     for (ctx, checked, breeze, measured) in [
         (ThemeContext::light(), false, &LIGHT, 3),
         (ThemeContext::dark(), false, &DARK, 4),
-        (ThemeContext::light(), true, &LIGHT_CHECKED, 37),
-        (ThemeContext::dark(), true, &DARK_CHECKED, 40),
+        (ThemeContext::light(), true, &LIGHT_CHECKED, 21),
+        (ThemeContext::dark(), true, &DARK_CHECKED, 24),
     ] {
         let [ours, quads, discs] = [Ring::Ours, Ring::TwoQuads, Ring::Discs]
             .map(|ring| steps(ring, &ctx, checked, breeze));

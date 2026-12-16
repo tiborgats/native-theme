@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use gpui::{Hsla, KeyDownEvent};
+use gpui::{Hsla, KeyDownEvent, MouseButton};
 use native_theme::WidgetState;
 
 use super::*;
@@ -231,16 +231,136 @@ fn the_kde_mark_lies_where_breeze_draws_it(cx: &mut TestAppContext) {
     }
 }
 
-/// The quad that paints the indicator's box: as large as it, with a line.
+/// The indicator's box as its passes lay it, read as one quad: its fills,
+/// each over those before it, and its lines likewise, on their outer half,
+/// which no fill reaches (kde-more.md K211).
 fn indicator_quad(cx: &mut VisualTestContext) -> gpui::Quad {
+    let (lines, fills) = indicator_passes(cx);
+    let laid = |colours: &[Hsla]| colours.iter().copied().reduce(crate::colors::over);
+    let colours: Vec<Hsla> = lines.iter().map(|q| q.border_color).collect();
+    let mut quad = *lines.last().expect("the box is painted with its line");
+    quad.border_color = laid(&colours).expect("a line");
+    quad.background = laid(&fills).unwrap_or_default().into();
+    quad
+}
+
+/// The indicator's lines, each a quad as large as its box, and the fills
+/// under them, each in the order it is painted.
+fn indicator_passes(cx: &mut VisualTestContext) -> (Vec<gpui::Quad>, Vec<Hsla>) {
     let b = bounds(cx, "native-checkbox-indicator");
+    let mut quads = cx.update(|window, _| scene_quads(window));
+    quads.sort_by_key(|q| q.order);
     let want = cx.update(|window, _| b.scale(window.scale_factor()));
-    let found = cx.update(|window, _| {
-        scene_quads(window)
-            .into_iter()
-            .rfind(|q| q.bounds == want && q.border_widths.top.0 > 0.0)
-    });
-    found.expect("the box is painted with its line")
+    let lined = |q: &gpui::Quad| q.border_widths.top.0 > 0.0;
+    let within = |q: &gpui::Quad| {
+        let gaps = [
+            q.bounds.left().0 - want.left().0,
+            q.bounds.top().0 - want.top().0,
+            want.right().0 - q.bounds.right().0,
+            want.bottom().0 - q.bounds.bottom().0,
+        ];
+        gaps.iter().all(|gap| (0.0..=2.0).contains(gap))
+    };
+    let fills = quads
+        .iter()
+        .filter(|q| within(q))
+        .filter_map(|q| q.background.as_solid())
+        .filter(|c| c.a > 0.0)
+        .collect();
+    quads.retain(|q| q.bounds == want && lined(q));
+    (quads, fills)
+}
+
+/// K211: a checked box's line is laid twice, the hover line over the line
+/// in a pass of its own, and it stays while the mouse presses the box; an
+/// unchecked box's line is laid once. A radio's the same.
+#[gpui::test]
+fn an_indicators_line_is_laid_in_breezes_passes(cx: &mut TestAppContext) {
+    let r = breeze();
+    let builds: [(Control, &str); 2] = [(checkbox, "check box"), (radio, "radio")];
+    for (build, what) in builds {
+        let part = |s: WidgetState| {
+            if what == "radio" {
+                r.radio.indicator(s)
+            } else {
+                r.checkbox.indicator(s)
+            }
+        };
+        let line = |s: WidgetState| crate::stroke_color_of(&part(s)).expect("a line");
+        for checked in [false, true] {
+            let at = if checked {
+                WidgetState::CHECKED
+            } else {
+                WidgetState::NONE
+            };
+            let mut want = vec![line(at)];
+            if checked {
+                want.push(line(at));
+            }
+            let cx = toggle_window(cx, Rc::new(Cell::new(checked)), build);
+            let drawn = |cx: &mut VisualTestContext, want: &[Hsla], when: &str| {
+                after(cx, 150);
+                let (lines, fills) = indicator_passes(cx);
+                let got: Vec<Hsla> = lines.iter().map(|q| q.border_color).collect();
+                assert!(
+                    got.len() == want.len() && got.iter().zip(want).all(|(g, w)| same(*g, *w)),
+                    "{what}, checked {checked}, {when}: {got:?} against {want:?}"
+                );
+                assert_eq!(
+                    fills.len(),
+                    1,
+                    "{what}, checked {checked}, {when}: one fill"
+                );
+                fills[0]
+            };
+            cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+            redraw(cx);
+            drawn(cx, &want, "at rest");
+            want.push(line(at | WidgetState::HOVER));
+            let on_it = centre(bounds(cx, "native-checkbox-indicator"));
+            cx.simulate_mouse_move(on_it, None, Modifiers::default());
+            redraw(cx);
+            drawn(cx, &want, "under the pointer");
+            cx.simulate_mouse_down(on_it, MouseButton::Left, Modifiers::default());
+            redraw(cx);
+            let fill = drawn(cx, &want, "pressed");
+            let pressed = part(at | WidgetState::HOVER | WidgetState::PRESSED);
+            let pressed = crate::fill(&pressed, "fill").expect("a pressed fill");
+            assert!(same(fill, pressed), "{what}, checked {checked}: {fill:?}");
+        }
+    }
+}
+
+/// K208, K211: half-way through a check the unchecked box is drawn, its line
+/// laid again at the check's progress over the checked line's colour at
+/// `checked_fill_alpha`.
+#[gpui::test]
+fn a_checking_box_lays_the_checked_fill_over_the_unchecked(cx: &mut TestAppContext) {
+    let r = breeze();
+    let alpha = r.checkbox.checked_fill_alpha.expect("a stated alpha");
+    let part = |s: WidgetState| r.checkbox.indicator(s);
+    let line = |s: WidgetState| crate::stroke_color_of(&part(s)).expect("a line");
+    let (off, on) = (line(WidgetState::NONE), line(WidgetState::CHECKED));
+    let bare = crate::fill(&part(WidgetState::NONE), "fill").expect("a fill");
+    let state = Rc::new(Cell::new(0));
+    let cx = tri_window(cx, state.clone());
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    after(cx, 200);
+    set_state(cx, &state, 2);
+    after(cx, 50);
+    let (lines, fills) = indicator_passes(cx);
+    let lines: Vec<Hsla> = lines.iter().map(|q| q.border_color).collect();
+    let alike = |got: &[Hsla], want: &[Hsla]| {
+        got.len() == want.len() && got.iter().zip(want).all(|(g, w)| same(*g, *w))
+    };
+    assert!(
+        alike(&lines, &[off, off.opacity(0.5)]),
+        "the lines: {lines:?}"
+    );
+    assert!(
+        alike(&fills, &[bare, on.opacity(alpha * 0.5)]),
+        "the fills: {fills:?}"
+    );
 }
 
 /// K111: under the pointer, on the box or on its label, a box's line is the

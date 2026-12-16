@@ -1350,11 +1350,17 @@ macro_rules! ruled_widget {
 ruled_widget! {
     ButtonWidget { origin, icon_text_gap, disabled_opacity; body, label, icon }
     InputWidget {
-        origin, disabled_opacity, step_column;
+        origin, disabled_opacity, step_column, text_box_height;
         field, text, placeholder, helper_text, step_arrow
     }
-    CheckboxWidget { origin, label_gap, disabled_opacity; indicator, checkmark, label, container }
-    RadioWidget { origin, label_gap, disabled_opacity; indicator, dot, label, container }
+    CheckboxWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        indicator, checkmark, label, container
+    }
+    RadioWidget {
+        origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over;
+        indicator, dot, label, container
+    }
     SwitchWidget {
         origin, label_side, label_gap, label_gap_stretches, show_state_glyphs, disabled_opacity;
         track, thumb, label
@@ -1363,8 +1369,11 @@ ruled_widget! {
         origin, tick_length, tick_length_above_only, disabled_opacity;
         track, active_track, thumb, tick
     }
-    ProgressBarWidget { origin, indeterminate_period_ms, indeterminate_stripes; track, fill }
-    ScrollbarWidget { origin, min_thumb_length, overlay_mode; track, thumb }
+    ProgressBarWidget {
+        origin, indeterminate_period_ms, indeterminate_stripes, label_gap, label_end_inset;
+        track, fill, label
+    }
+    ScrollbarWidget { origin, min_thumb_length, overlay_mode, idle_line_weight; track, thumb }
     TabWidget {
         origin, item_gap, indicator_side, active_outward_corner_radius;
         bar, tab, label, indicator, close_button, close_icon
@@ -1377,8 +1386,9 @@ ruled_widget! {
     MenuBarWidget { origin, item_gap; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, alternate_rows, ascending_arrow_up, icon_inset,
-        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align;
-        container, row, highlight, item_label, header, header_label, header_separator, sort_arrow
+        icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled;
+        container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
+        item_icon, header_rest
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room;
@@ -1390,7 +1400,7 @@ ruled_widget! {
     }
     ComboBoxWidget {
         origin, arrow_area_width, disabled_opacity, row_padding, max_rows, swatch,
-        list_exit_transition;
+        list_exit_transition, list_enter_reaches_parent;
         field, label, list, item, item_label, chevron, edit_chevron
     }
     SegmentedControlWidget {
@@ -1405,7 +1415,7 @@ ruled_widget! {
     SplitterWidget { origin, divider_width; handle }
     LinkWidget { origin; container, label }
     GroupBoxWidget { origin, title_align, title_padding; container, title }
-    MessageWidget { origin, icon_text_gap; container, label, icon }
+    MessageWidget { origin, icon_text_gap, fill_corners; container, label, icon }
     TagWidget { origin; container, label }
     BadgeWidget { origin; container, label }
     BreadcrumbWidget { origin, arrow_room; container, item, item_label }

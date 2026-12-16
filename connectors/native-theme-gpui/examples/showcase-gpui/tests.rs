@@ -6277,25 +6277,13 @@ fn toggle_fill(cx: &mut VisualTestContext, selector: &'static str) -> Option<gpu
 
 /// How deep the line of `framed`, a resting framed button's body, lies
 /// inside its edge on each side, top, right, bottom, left, read from the
-/// theme: its width inside, half of it centred, none outside; `None` on a
-/// side that draws no line. A `widgets::Button` adds it to its padding.
+/// theme: its whole width, whatever its alignment; `None` on a side that
+/// draws no line. A `widgets::Button` adds it to its padding.
 #[cfg(feature = "widgets")]
 fn framed_band_inside(framed: &native_theme::PartStyle) -> [Option<f32>; 4] {
-    use native_theme::{Stroke, StrokeAlign};
-    let align = match &framed.stroke {
-        Stroke::Uniform { align, .. } => *align,
-        Stroke::Complex(sides) => sides.align,
-        _ => StrokeAlign::Inside,
-    };
-    let sides =
-        native_theme_gpui::widgets::stroke_sides_of(framed, "button.body").unwrap_or_default();
-    sides.map(|side| {
-        side.map(|(_, width)| match align {
-            StrokeAlign::Center => width / 2.0,
-            StrokeAlign::Outside => 0.0,
-            _ => width,
-        })
-    })
+    native_theme_gpui::widgets::stroke_sides_of(framed, "button.body")
+        .unwrap_or_default()
+        .map(|side| side.map(|(_, width)| width))
 }
 
 /// Let every transition a theme-drawn control started run to its end, and

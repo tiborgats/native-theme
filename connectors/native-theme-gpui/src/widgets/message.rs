@@ -13,7 +13,7 @@ use gpui_base::LogicalStyledExt as _;
 use gpui_component::StyledExt as _;
 use gpui_component::alert::Alert;
 use native_theme::icons::IconRole;
-use native_theme::{ButtonVariant, IconStated, PartStyle, ResolvedTheme, StatusKind};
+use native_theme::{ButtonVariant, Corners, IconStated, PartStyle, ResolvedTheme, StatusKind};
 
 use super::button::bands_inside;
 use super::named_icon::{ByName, Named, icon_size, named_icon};
@@ -35,6 +35,8 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// What a message paints, from `MessageWidget` at its kind.
 struct Look {
     container: PartStyle,
+    /// The fill's own corners, where the theme states them.
+    fill_corners: Option<Corners>,
     /// The text's distance from the box's edge, the line counted in.
     inside: [f32; 4],
     colour: Hsla,
@@ -47,7 +49,7 @@ impl Look {
     fn of(r: &ResolvedTheme, kind: StatusKind) -> Mapped<Self> {
         let m = &r.message;
         let container = m.container(kind);
-        PartFrame::new(&container, "message.container")?;
+        frame(&container, m.fill_corners.as_ref())?;
         let label = m.label(kind);
         let icon = m.icon(kind);
         let size = icon
@@ -63,12 +65,19 @@ impl Look {
         Ok(Self {
             inside: inside(&container, PADDING, "message.container"),
             container,
+            fill_corners: m.fill_corners,
             colour: crate::text_color(&label, "message.label.color")?,
             font: LabelFont::of(&label, r.typography.line_height_multiplier, "message.label")?,
             icon: size,
             gap,
         })
     }
+}
+
+/// The message's box.
+fn frame(container: &PartStyle, fill_corners: Option<&Corners>) -> Mapped<PartFrame> {
+    PartFrame::new(container, "message.container")?
+        .fill_corners(fill_corners, "message.fill_corners")
 }
 
 /// The content's distance from the edge of a box drawn as `part`, top,
@@ -163,7 +172,7 @@ impl RenderOnce for Message {
         let Some(look) = look else {
             return self.fallback();
         };
-        let Ok(frame) = PartFrame::new(&look.container, "message.container") else {
+        let Ok(frame) = frame(&look.container, look.fill_corners.as_ref()) else {
             return self.fallback();
         };
         let role = IconRole::for_message(self.kind);

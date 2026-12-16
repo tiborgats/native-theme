@@ -15,8 +15,8 @@ use crate::query::{
 };
 use crate::roles::StatusKind;
 use crate::style::{
-    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconStated,
-    PartStated, TextDecoration,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
+    IconStated, PartStated, TextDecoration,
 };
 use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
@@ -621,6 +621,184 @@ fn layered_and_restarts_are_read_and_written_only_where_true() -> TestResult {
     Ok(())
 }
 
+/// Core C9.1 (spec §2.6): `checked_fill_alpha` is read and written on the check box and the radio
+/// button; a value outside 0 to 1 or not finite is refused, as an opacity is.
+#[test]
+fn a_checked_fill_alpha_is_read_written_and_checked() -> TestResult {
+    for widget in ["checkbox", "radio"] {
+        let file = format!("[widgets.{widget}]\nchecked_fill_alpha = 0.6\n");
+        let patch = ThemePatch::from_toml(&file)?;
+        let written = toml::to_string(&patch)?;
+        assert!(written.contains("checked_fill_alpha = 0.6"), "{written}");
+        assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+        let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"material-3\"\n{file}"))?
+            .resolve(&ThemeContext::light());
+        let alpha = match widget {
+            "checkbox" => theme.checkbox.checked_fill_alpha,
+            _ => theme.radio.checked_fill_alpha,
+        };
+        assert_eq!(alpha, Some(0.6), "{widget}");
+        for value in ["1.5", "-0.1", "nan", "inf"] {
+            assert_eq!(
+                invalid(ThemePatch::from_toml(&format!(
+                    "[widgets.{widget}]\nchecked_fill_alpha = {value}\n"
+                )))?,
+                format!("widgets.{widget}.checked_fill_alpha"),
+                "{widget} {value}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Core C10.3 (spec §2.6): `hover_line_over` is read, written and laid over its base on the check
+/// box and the radio button; what is not a boolean is the reader's error.
+#[test]
+fn a_hover_line_over_is_read_written_and_checked() -> TestResult {
+    for widget in ["checkbox", "radio"] {
+        for stated in [true, false] {
+            let file = format!("[widgets.{widget}]\nhover_line_over = {stated}\n");
+            let patch = ThemePatch::from_toml(&file)?;
+            let written = toml::to_string(&patch)?;
+            assert!(
+                written.contains(&format!("hover_line_over = {stated}")),
+                "{written}"
+            );
+            assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+            for base in ["material-3", "kde-breeze"] {
+                let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"{base}\"\n{file}"))?
+                    .resolve(&ThemeContext::light());
+                let over = match widget {
+                    "checkbox" => theme.checkbox.hover_line_over,
+                    _ => theme.radio.hover_line_over,
+                };
+                assert_eq!(over, Some(stated), "{widget} on {base}");
+            }
+        }
+        for value in ["1", "\"true\"", "{}"] {
+            let file = format!("[widgets.{widget}]\nhover_line_over = {value}\n");
+            assert!(ThemePatch::from_toml(&file).is_err(), "{widget} {value}");
+        }
+    }
+    Ok(())
+}
+
+/// Core C9.5 (spec §2.6): `idle_line_weight` is read and written on the scroll bar; a value outside
+/// 0 to 1 or not finite is refused, as an opacity is.
+#[test]
+fn an_idle_line_weight_is_read_written_and_checked() -> TestResult {
+    let file = "[widgets.scrollbar]\nidle_line_weight = 0.6\n";
+    let patch = ThemePatch::from_toml(file)?;
+    let written = toml::to_string(&patch)?;
+    assert!(written.contains("idle_line_weight = 0.6"), "{written}");
+    assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+    let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"material-3\"\n{file}"))?
+        .resolve(&ThemeContext::light());
+    assert_eq!(theme.scrollbar.idle_line_weight, Some(0.6));
+    for value in ["1.5", "-0.1", "nan", "inf"] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&format!(
+                "[widgets.scrollbar]\nidle_line_weight = {value}\n"
+            )))?,
+            "widgets.scrollbar.idle_line_weight",
+            "{value}"
+        );
+    }
+    Ok(())
+}
+
+/// Core C11 (spec §2.6): a colour combo box's swatch is read, written and laid over its base whole;
+/// each of its numbers is checked, only the field inset may be negative, and a table without one of
+/// the keys is refused, naming it.
+#[test]
+fn a_swatch_is_read_written_and_checked() -> TestResult {
+    const KEYS: [(&str, &str); 7] = [
+        (
+            "field_inset",
+            "{ top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }",
+        ),
+        ("row_inset", "3.0"),
+        ("radius", "2.0"),
+        (
+            "highlight_margin",
+            "{ top = 1.0, right = 2.0, bottom = 1.0, left = 2.0 }",
+        ),
+        ("text_inset", "1.0"),
+        ("dark_text_above", "0.5"),
+        ("max_rows", "13"),
+    ];
+    // the file with `key`'s value replaced, or without the key where there is none
+    let file = |key: &str, value: Option<&str>| {
+        let keys: Vec<String> = KEYS
+            .iter()
+            .filter_map(|&(name, usual)| {
+                let value = if name == key { value? } else { usual };
+                Some(format!("{name} = {value}"))
+            })
+            .collect();
+        format!("[widgets.combo_box]\nswatch = {{ {} }}\n", keys.join(", "))
+    };
+    let text = file("max_rows", Some("12"));
+    let patch = ThemePatch::from_toml(&text)?;
+    let written = toml::to_string(&patch)?;
+    assert_eq!(ThemePatch::from_toml(&written)?, patch, "{written}");
+    let swatch = ColorSwatch::new(
+        Edges::new(0.0, -1.0, 0.0, 0.0),
+        3.0,
+        2.0,
+        Edges::new(1.0, 2.0, 1.0, 2.0),
+        1.0,
+        0.5,
+        12,
+    );
+    for base in ["material-3", "kde-breeze"] {
+        let theme = Theme::from_toml(&format!("name = \"x\"\nbase = \"{base}\"\n{text}"))?
+            .resolve(&ThemeContext::light());
+        assert_eq!(theme.combo_box.swatch, Some(swatch), "{base}");
+    }
+    for (key, value, path) in [
+        (
+            "field_inset",
+            "{ top = 0.0, right = nan, bottom = 0.0, left = 0.0 }",
+            "field_inset.right",
+        ),
+        ("row_inset", "-3.0", "row_inset"),
+        ("radius", "inf", "radius"),
+        (
+            "highlight_margin",
+            "{ top = 1.0, right = 2.0, bottom = -1.0, left = 2.0 }",
+            "highlight_margin.bottom",
+        ),
+        (
+            "highlight_margin",
+            "{ top = nan, right = 2.0, bottom = 1.0, left = 2.0 }",
+            "highlight_margin.top",
+        ),
+        ("text_inset", "-1.0", "text_inset"),
+        ("text_inset", "nan", "text_inset"),
+        ("dark_text_above", "1.5", "dark_text_above"),
+        ("dark_text_above", "-0.1", "dark_text_above"),
+        ("dark_text_above", "nan", "dark_text_above"),
+        ("max_rows", "0", "max_rows"),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&file(key, Some(value))))?,
+            format!("widgets.combo_box.swatch.{path}"),
+            "{key} = {value}"
+        );
+    }
+    for (key, _) in KEYS {
+        match ThemePatch::from_toml(&file(key, None)) {
+            Ok(_) => return Err(format!("read without {key}").into()),
+            Err(error) => assert!(
+                error.to_string().contains(&format!("`{key}`")),
+                "{key}: {error}"
+            ),
+        }
+    }
+    Ok(())
+}
+
 /// Spec §2.5, R13: a `Leaving` fade is drawn only as it goes off. A theme file gives the pressed
 /// button its own line: on pointer enter the button's line fade is on, and its ends would mix the
 /// hovered line with that pressed line, but it does not run, so the hovered line shows at once.
@@ -968,9 +1146,11 @@ mixed = { boxes = [[0.25, 0.45, 0.5, 0.1]], corner_radius = 0.0 }
 tooltip_reshow_delay_ms = 30
 tooltip_linger_ms = 400
 tooltip_hide_per_char = { ms = 50, after_chars = 80 }
+menu_hover_close_ms = 450
 
 [widgets.input]
 step_column = [1.0, 16.0, 18.0]
+text_box_height = 21.0
 
 [[widgets.input.rules]]
 states = ["hover"]
@@ -1000,6 +1180,8 @@ title.color = "#00ff00"
 cell_min_height = 30.0
 cell_extra_width = 4.0
 highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }
+refused_day_fill = "#ff0000"
+refused_day_hover_fill = "#00ff00"
 
 [[widgets.checkbox.rules]]
 container.padding = { top = 1.0, right = 2.0, bottom = 3.0, left = 4.0 }
@@ -1030,10 +1212,18 @@ icon_size = 20.0
 icon_room = 4.0
 sort_arrow_gap = 6.0
 header_align = "start"
+grid_color_disabled = "#ff0000"
+
+[[widgets.list.rules]]
+header_rest.fill = "#00ff00"
 
 [[widgets.list.rules]]
 states = ["hover"]
 sort_arrow.color = "#0000ff"
+
+[[widgets.list.rules]]
+states = ["disabled"]
+item_icon = { opacity = 0.25, rendering_mode = "grayscale" }
 
 [widgets.sidebar]
 width = 200.0
@@ -1047,8 +1237,9 @@ button_takes_focus = true
 [widgets.combo_box]
 row_padding = { top = 2.0, right = 6.0, bottom = 2.0, left = 6.0 }
 max_rows = 7
-swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0 }
+swatch = { field_inset = { top = 1.0, right = -2.0, bottom = 1.0, left = 0.0 }, row_inset = 4.0, radius = 1.0, highlight_margin = { top = 2.0, right = 3.0, bottom = 2.0, left = 3.0 }, text_inset = 2.0, dark_text_above = 0.25, max_rows = 5 }
 list_exit_transition = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
+list_enter_reaches_parent = false
 
 [[widgets.combo_box.rules]]
 list.padding = { top = -1.0, right = 0.0, bottom = -1.0, left = 0.0 }
@@ -1074,6 +1265,11 @@ fade = { duration_ms = 300, delay_ms = 0, timing = "quart_out" }
 
 [widgets.progress_bar]
 indeterminate_stripes = { width = 10.0, color = "#ff0000" }
+label_gap = 7.0
+label_end_inset = 3.0
+
+[[widgets.progress_bar.rules]]
+label.color = "#0000ff"
 
 [widgets.group_box]
 title_align = "start"
@@ -1084,6 +1280,7 @@ container.fill = "#00ff00"
 
 [widgets.message]
 icon_text_gap = 6.0
+fill_corners = 2
 
 [[widgets.message.rules]]
 variant = "warning"
@@ -1145,12 +1342,14 @@ fn every_new_key_reads_and_applies() -> TestResult {
     );
     assert_eq!(resolved.timings.tooltip_reshow_delay_ms, Some(30));
     assert_eq!(resolved.timings.tooltip_linger_ms, Some(400));
+    assert_eq!(resolved.timings.menu_hover_close_ms, Some(450));
     assert_eq!(
         resolved.timings.tooltip_hide_per_char,
         Some(TooltipCharTime::new(50, 80))
     );
 
     assert_eq!(resolved.input.step_column, Some([1.0, 16.0, 18.0]));
+    assert_eq!(resolved.input.text_box_height, Some(21.0));
     assert_eq!(resolved.input.step_arrow(WidgetState::HOVER).color, GREEN);
     assert_eq!(resolved.slider.tick_length_above_only, Some(5.0));
 
@@ -1188,6 +1387,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.tooltip.exit_transition, quart);
     assert_eq!(resolved.popover.exit_transition, quart);
     assert_eq!(resolved.combo_box.list_exit_transition, quart);
+    assert_eq!(resolved.combo_box.list_enter_reaches_parent, Some(false));
     assert_eq!(resolved.spinner.fade, quart);
 
     let calendar = &resolved.calendar;
@@ -1199,6 +1399,8 @@ fn every_new_key_reads_and_applies() -> TestResult {
         calendar.highlight_margin,
         Some(Edges::new(2.0, 3.0, 2.0, 3.0))
     );
+    assert_eq!(calendar.refused_day_fill, Some(RED));
+    assert_eq!(calendar.refused_day_hover_fill, Some(GREEN));
     assert_eq!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         Edges::new(1.0, 2.0, 3.0, 4.0)
@@ -1228,6 +1430,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.icon_size, Some(20.0));
     assert_eq!(resolved.list.icon_room, Some(4.0));
     assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
+    let item_icon = resolved.list.item_icon(WidgetState::DISABLED);
+    assert_eq!(item_icon.opacity, 0.25);
+    assert_eq!(item_icon.rendering_mode, IconRenderingMode::Grayscale);
+    let header_rest = resolved.list.header_rest(WidgetState::NONE);
+    assert_eq!(header_rest.fill, Paint::Solid(GREEN));
+    assert_eq!(resolved.list.grid_color_disabled, Some(RED));
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
     assert_eq!(resolved.sidebar.icon_inset, Some(3.0));
@@ -1236,7 +1444,15 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.header_align, Some(TitleAlign::Start));
     assert_eq!(
         resolved.combo_box.swatch,
-        Some(ColorSwatch::new(Edges::new(1.0, -2.0, 1.0, 0.0), 4.0, 1.0))
+        Some(ColorSwatch::new(
+            Edges::new(1.0, -2.0, 1.0, 0.0),
+            4.0,
+            1.0,
+            Edges::new(2.0, 3.0, 2.0, 3.0),
+            2.0,
+            0.25,
+            5
+        ))
     );
     assert_eq!(resolved.toolbar.button_takes_focus, Some(true));
     assert_eq!(
@@ -1271,6 +1487,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
         resolved.progress_bar.indeterminate_stripes,
         Some(ProgressStripes::new(10.0, RED))
     );
+    let bar = &resolved.progress_bar;
+    assert_eq!((bar.label_gap, bar.label_end_inset), (Some(7.0), Some(3.0)));
+    assert_eq!(bar.label(WidgetState::NONE).color, BLUE);
     assert_eq!(resolved.group_box.title_align, Some(TitleAlign::Start));
     assert_eq!(
         resolved.group_box.title_padding,
@@ -1281,6 +1500,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Paint::Solid(GREEN)
     );
     assert_eq!(resolved.message.icon_text_gap, Some(6.0));
+    assert_eq!(resolved.message.fill_corners, Some(Corners::uniform(2.0)));
     let warning = StatusQuery::from(StatusKind::Warning);
     assert_eq!(resolved.message.container(warning).fill, Paint::Solid(RED));
     assert_ne!(
@@ -1347,8 +1567,12 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(marks.mixed);
     differs_from_base!(timings.tooltip_reshow_delay_ms);
     differs_from_base!(timings.tooltip_linger_ms);
+    differs_from_base!(timings.menu_hover_close_ms);
+    differs_from_base!(list.grid_color_disabled);
+    differs_from_base!(combo_box.list_enter_reaches_parent);
     differs_from_base!(timings.tooltip_hide_per_char);
     differs_from_base!(input.step_column);
+    differs_from_base!(input.text_box_height);
     differs_from_base!(slider.tick_length_above_only);
     differs_from_base!(dialog.entrance_distance);
     differs_from_base!(dialog.entrance_transition);
@@ -1370,6 +1594,10 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(calendar.cell_min_height);
     differs_from_base!(calendar.cell_extra_width);
     differs_from_base!(calendar.highlight_margin);
+    differs_from_base!(calendar.refused_day_fill);
+    differs_from_base!(calendar.refused_day_hover_fill);
+    differs_from_base!(progress_bar.label_gap);
+    differs_from_base!(progress_bar.label_end_inset);
     assert_ne!(
         resolved.checkbox.container(WidgetState::NONE).padding,
         base.checkbox.container(WidgetState::NONE).padding
@@ -1412,6 +1640,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(group_box.title_align);
     differs_from_base!(group_box.title_padding);
     differs_from_base!(message.icon_text_gap);
+    differs_from_base!(message.fill_corners);
     differs_from_base!(breadcrumb.arrow_room);
     assert_ne!(
         resolved.checkbox.indicator(WidgetState::NONE).fades,
@@ -1487,14 +1716,6 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.sidebar]\nicon_inset = -1.0",
             "widgets.sidebar.icon_inset",
-        ),
-        (
-            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = nan, bottom = 0.0, left = 0.0 }, row_inset = 3.0, radius = 2.0 }",
-            "widgets.combo_box.swatch.field_inset.right",
-        ),
-        (
-            "[widgets.combo_box]\nswatch = { field_inset = { top = 0.0, right = -1.0, bottom = 0.0, left = 0.0 }, row_inset = -3.0, radius = 2.0 }",
-            "widgets.combo_box.swatch.row_inset",
         ),
         (
             "[marks]\nmixed = { boxes = [[0.0, 0.0, -0.5, 0.1]], corner_radius = 0.0 }",
@@ -1575,6 +1796,10 @@ fn the_new_keys_are_checked() -> TestResult {
         (
             "[widgets.input]\nstep_column = [2.0, 20.0, -20.0]",
             "widgets.input.step_column[2]",
+        ),
+        (
+            "[widgets.input]\ntext_box_height = -18.0",
+            "widgets.input.text_box_height",
         ),
         (
             "[widgets.spinner]\nicon_sizes = [16.0, 22.0, 22.0]",

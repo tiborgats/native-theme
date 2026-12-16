@@ -282,6 +282,14 @@ pub(super) fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsl
     [out.r, out.g, out.b].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
 }
 
+/// Whether a pixel read by [`composited`] is the measured `want`
+/// (0xrrggbb) within two steps of 255 a channel.
+#[cfg(not(feature = "gpui-fast"))]
+pub(super) fn near(got: [u8; 3], want: u32) -> bool {
+    let [_, r, g, b] = want.to_be_bytes();
+    got.iter().zip([r, g, b]).all(|(g, w)| g.abs_diff(w) <= 2)
+}
+
 /// kde-more.md K172 (measured): at rest, the view unfocused and the
 /// pointer away, the handle's line pixels at scale 1 are #b8baba in light
 /// and #5b5d60 in dark, and at scale 2 its two device pixels, outside in,
@@ -293,10 +301,6 @@ pub(super) fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsl
 #[cfg(not(feature = "gpui-fast"))]
 #[gpui::test]
 fn the_handles_line_pixels_are_breezes(cx: &mut TestAppContext) {
-    let near = |got: [u8; 3], want: u32| {
-        let want = [(want >> 16) as u8, (want >> 8) as u8, want as u8];
-        got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2)
-    };
     for (ctx, one, two) in [
         (ThemeContext::light(), 0xb8baba, [0xc6c8c9, 0xa9acac]),
         (ThemeContext::dark(), 0x5b5d60, [0x4c4e50, 0x6a6c6e]),

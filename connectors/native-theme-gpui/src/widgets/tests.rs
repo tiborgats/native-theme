@@ -22,7 +22,7 @@ use super::*;
 #[allow(dead_code)]
 #[path = "scene_read.rs"]
 mod scene_read;
-use scene_read::scene_quads;
+use scene_read::{part_quads, scene_quads};
 
 mod button;
 mod code_editor;
@@ -5529,8 +5529,7 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
         let (fill, edge, ends) = cx.update(|window, _| {
             let scale = window.scale_factor();
             let indicator = indicator.scale(scale);
-            let quads = scene_quads(window);
-            // gpui paints a box's fill and its border as two quads.
+            let quads = part_quads(window);
             let fill = quads
                 .iter()
                 .find(|q| q.bounds == indicator && !q.background.is_transparent())

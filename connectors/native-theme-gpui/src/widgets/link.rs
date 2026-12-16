@@ -11,7 +11,7 @@ use gpui::{
 use gpui_component::StyledExt as _;
 use native_theme::{DecorationKind, TextStated, WidgetState};
 
-use super::{LabelFont, OwnTrigger, RingHomes, ThemeSource, focus_seen};
+use super::{LabelFont, OwnTrigger, RingHomes, ThemeSource, focus_seen, keys};
 use crate::{Mapped, Unmapped};
 
 /// The underline's thickness where the theme states none: gpui-component's
@@ -205,6 +205,7 @@ impl ParentElement for Link {
 
 impl RenderOnce for Link {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        keys::claim(cx);
         let Some(look) = ThemeSource::of(cx).and_then(|source| source.look(LinkLook::of)) else {
             return self.fallback();
         };
@@ -242,7 +243,9 @@ impl RenderOnce for Link {
             children,
             style,
         } = self;
-        let mut link = gpui_base::Link::new(id).disabled(disabled);
+        let mut link = gpui_base::Link::new(id)
+            .disabled(disabled)
+            .when(!disabled, |link| link.key_context(keys::LINK));
         if let Some(href) = href {
             link = link.href(href).open_with(|url, _, _, cx| cx.open_url(url));
         }

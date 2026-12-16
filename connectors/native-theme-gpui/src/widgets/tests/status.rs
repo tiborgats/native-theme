@@ -362,14 +362,18 @@ fn component_tags_take_the_themes_tag_and_badge(cx: &mut TestAppContext) {
     let (plain, status) = (bounds(cx, "plain"), bounds(cx, "status"));
     assert_eq!(plain.size.height, px(28.));
     assert_eq!(status.size.height, px(23.));
-    check_body(cx, plain, &r.tag.container(WidgetState::NONE), 1.0, "tag");
-    check_body(
-        cx,
-        status,
-        &r.badge.container(StatusKind::Warning),
-        1.0,
-        "status",
-    );
+    // gpui-component draws its tag as one quad, whose fill runs under the
+    // whole line wherever the theme ends it.
+    let as_one_quad = |mut part: native_theme::PartStyle| {
+        if let native_theme::Stroke::Uniform { align, .. } = &mut part.stroke {
+            *align = native_theme::StrokeAlign::Inside;
+        }
+        part
+    };
+    let tag = as_one_quad(r.tag.container(WidgetState::NONE));
+    check_body(cx, plain, &tag, 1.0, "tag");
+    let badge = as_one_quad(r.badge.container(StatusKind::Warning));
+    check_body(cx, status, &badge, 1.0, "status");
     let bare = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     let none = gpui::StyleRefinement::default();
     for style in [

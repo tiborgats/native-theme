@@ -479,8 +479,7 @@ impl Bar {
         let axis = self.axis;
         let track = PartFrame::new(&s.track(query(view | on_track, axis)), "scrollbar.track")?;
         let thumbs = FrameParts::of(rest, |state| s.thumb(query(state, axis)));
-        let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?
-            .filled_from_line_middle();
+        let thumb = PartFrame::told("native-scroll-bar-thumb", &thumbs, look, "scrollbar.thumb")?;
         Ok((track, thumb))
     }
 }
