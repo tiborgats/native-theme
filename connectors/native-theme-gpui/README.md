@@ -725,12 +725,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `muted_foreground` token in every state, so an application that wants
   Breeze's draws its shortcut text itself in `menu.shortcut(state)`, as the
   showcase's menu bar does), `AppMenuBar`'s bar and titles, a
-  hovered `ListItem` or `DataTable` row's outline and the header's separators,
+  hovered `ListItem`'s outline, a `DataTable`'s own header and sort button,
   an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
   swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
   `ColorPicker` builds gpui-base's `ColorSwatch` with no focus style). The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
-  separator, and draws a splitter's line in the groups `widgets::h_resizable`
+  separator, a `List`'s rows (`widgets::ListRow`, a `ListDelegate`'s item)
+  and a `DataTable`'s header cells, rows and cells (`widgets::TableParts`,
+  for a `TableDelegate`), and draws a splitter's line in the groups `widgets::h_resizable`
   and `v_resizable` build and in a dock's splits (`widgets::DockSkin`), and
   the scroll bars round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
@@ -751,6 +753,20 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   which paints it in one of gpui's layers, so every text, path and icon of
   the table is drawn above all of its fills while what is painted after the
   table (a bar laid over it, a sheet) stays above the whole of it.
+- **Lists and tables:** `widgets::ListRow` draws `list.highlight` at the
+  row's state inset by its margin, with its outline, and letters the row in
+  `list.item_label`; it draws nothing of its own for a right-clicked row (the
+  model states no such state). `widgets::TableParts` draws a `DataTable`'s
+  header cells (`list.header` hovered and pressed where the cell sorts,
+  `list.header_separator`, the sort arrow), a hovered row's outline, the grid
+  (`list.grid_shown`) and a selected row's or cell's text; the application
+  sorts in `HeadCell::on_sort`, one column at a time, and leaves its columns
+  unsortable for gpui-component, whose own sort buttons, and its sort by
+  several keys, an application that needs them keeps instead. Where a column
+  is resizable gpui-component paints its own 1 px line in `table_row_border`
+  (`list.grid_color`) at the column's trailing edge over the header's
+  separator; and a row's hover fill is gpui-component's, in the
+  `table_hover` token (`list.highlight(HOVER)`'s fill).
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width

@@ -415,20 +415,23 @@ nothing scrolls; a press on the track, then a move, drags the handle.
 Ends 2530, L24 (rows and header), and the cell's half of 3499 and L25.
 
 - `widgets::ListRow` from the showcase's: `list.row` and `list.highlight` at the state, through `PartFrame::answering`,
-  with the outline, inset and corners, the label's colour, the alternate fill. It is `Selectable`, so it serves as a
-  `ListDelegate`'s item.
-- `widgets::TableParts`: `head_cell(…)`, `row(…)`, `cell(…)` for a `TableDelegate`'s `render_th`, `render_tr`,
-  `render_td`: the header's fills hovered and pressed, `list.header_separator`, the sort arrow (K47: `marks.arrow` at
+  with the outline, inset and corners, the label's colour, the alternate fill for a row marked `.alternate(true)`. It is
+  `Selectable`, so it serves as a `ListDelegate`'s item.
+- `widgets::TableParts`: `head_cell(col_ix, content)` (with `sorted`, `on_sort`, `paddings`), `row(…)`, `cell(…)`,
+  `stripes()` for a `TableDelegate`'s `render_th`, `render_tr`, `render_td`: the header's fills hovered and pressed
+  where the cell has an `on_sort`, as Qt shows them only on clickable sections; component's own sort control is not
+  used, the columns are unsortable for it; `list.header_separator`, the sort arrow (K47: `marks.arrow` at
   `combo_box.chevron`'s size and stroke, `ascending_arrow_up`), a hovered row's outline. Grid lines where
   `list.grid_shown` is `Some(true)`, the right and lower edge of a cell in `list.grid_color`; stripes by
-  `DataTable::stripe(alternate_rows)`, off unless stated true. KDE's answers are K75 and K76.
+  `DataTable::stripe(parts.stripes())`, off unless stated true. KDE's answers are K75 and K76.
 - **The selected cell's text:** component lays `table_active` over the cell (`table/state.rs`). `TableParts::cell`
   puts the content of the selected cell into a small element of our own, which paints it above that, in
   `list.item_label(SELECTED)`. It lays its child out in place, as gpui's `deferred` does, and in prepaint hands it to
   `Window::defer_draw` with `Some(window.content_mask())`: `deferred` itself passes no mask (`elements/deferred.rs`),
   and the text would run over the header and the fixed columns. A deferred element is drawn above everything in normal
   flow: above a bar that floats over the table, and above component's sheet and its scrim (`root.rs`, `sheet_layer`).
-  So nothing is deferred while a sheet is open, component's (`WindowExt::has_active_sheet`) or ours (G12); see
+  *Open* 13's trial comes first; the deferred element is built only if it fails. So nothing is deferred while a sheet
+  is open, component's (`WindowExt::has_active_sheet`) or ours (G12); see
   *Open* 13. The selected row keeps the platform's opaque colour.
 
 **Tests.** The showcase's table and list under kde-breeze, all states; the glyphs of a selected cell are painted after
