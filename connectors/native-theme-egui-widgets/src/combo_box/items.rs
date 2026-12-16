@@ -74,10 +74,10 @@ impl ComboBox {
     /// before, Home and End the first and the last, a letter the next that starts with it; Space,
     /// Alt+Down and F4 open the list. Open, Up, Down, Home, End and a letter move the highlight,
     /// Enter, Alt+Down and F4 choose its row (the Enter then passes on, to a dialog's default
-    /// button, where `combo_box.list_enter_reaches_parent` is stated true), Escape closes the list
-    /// as it was; Space and Tab do
-    /// nothing, and the focus stays on the drop-down. The keys pass over a disabled row. Without
-    /// rows no list opens.
+    /// button, where `combo_box.list_enter_reaches_parent` is stated true, but not from a row with
+    /// a text among colours, which asks the application for one), Escape closes the list as it
+    /// was; Space and Tab do nothing, and the focus stays on the drop-down. The keys pass over a
+    /// disabled row. Without rows no list opens.
     ///
     /// Where a row has a colour ([`Item::color`]) it is a drop-down of colours
     /// ([`Self::selected_color`]): each row is a [`color_row`](super::color_row) or a
@@ -342,7 +342,12 @@ pub(super) fn open_keys(
                         closed: true,
                         passed: false,
                     };
-                    done.passed = passes && *key == egui::Key::Enter && done.chosen.is_some();
+                    let answers = |row: usize| {
+                        let asks = |item: &Item| of_colors(items) && !item.text.is_empty();
+                        !items.get(row).is_some_and(asks)
+                    };
+                    done.passed =
+                        passes && *key == egui::Key::Enter && done.chosen.is_some_and(answers);
                     return !done.passed;
                 }
                 match key {

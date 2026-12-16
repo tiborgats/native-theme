@@ -449,7 +449,8 @@ impl ComboBox {
             if !egui::ComboBox::is_open(ui.ctx(), button_id) {
                 // with the focus still on the drop-down Enter is egui's click on it, which shuts
                 // the list with nothing chosen
-                if on_a_row && items::enter_passes(&ctx) {
+                let asked = color::asked(&ctx, popup_id(button_id));
+                if on_a_row && !asked && items::enter_passes(&ctx) {
                     keys::let_enter_pass(&ctx);
                 }
                 // a list opened again starts at the chosen row ([`row`])
@@ -540,7 +541,8 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 ///
 /// Where the theme states `combo_box.list` or `combo_box.item`, the list has one current row,
 /// as KDE's (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K132): the row the pointer
-/// was on last, the chosen one until the pointer has been on a row; it stays when the pointer leaves the list. The current
+/// was on last or the focus has come to, the chosen one until then; it stays when the pointer leaves the list, and a
+/// pointer that moves to another row takes a row's focus along. The current
 /// row is drawn in `combo_box.item(HOVER)`, with `PRESSED` while a pointer button is down on
 /// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`; a property the
 /// item does not state comes from the list's rows, `list.highlight(HOVER)` for the current one,
@@ -650,8 +652,26 @@ fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
             .rows
             .iter()
             .position(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()));
-        if current.led.is_none() && hovered.is_some() {
+        let focused = ui.memory(|m| m.focused());
+        let focused = current.rows.iter().position(|row| focused == Some(*row));
+        if focused.is_some() && focused != current.focused {
+            current.row = focused;
+            current.led = Some(pointer);
+            current.reveal = true;
+        } else if current.led.is_none() && hovered.is_some() {
             current.row = hovered;
+        }
+        current.focused = focused;
+        // the pointer takes the focus of a row along
+        if current.led.is_none()
+            && focused.is_some()
+            && focused != current.row
+            && let Some((row, id)) = current
+                .row
+                .and_then(|row| Some((row, *current.rows.get(row)?)))
+        {
+            ui.memory_mut(|m| m.request_focus(id));
+            current.focused = Some(row);
         }
     }
     current.seen.push(id);
@@ -721,6 +741,8 @@ fn current_key(popup: egui::Id) -> egui::Id {
 struct Current {
     /// `None` until the pointer or a key has moved it: the chosen row.
     row: Option<usize>,
+    /// The row that had the focus in the last pass.
+    focused: Option<usize>,
     rows: Vec<egui::Id>,
     seen: Vec<egui::Id>,
     pass: u64,

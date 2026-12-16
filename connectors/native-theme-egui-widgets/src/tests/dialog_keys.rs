@@ -1068,6 +1068,91 @@ fn an_enter_no_row_took_does_not_accept_the_dialog() -> TestResult {
     Ok(())
 }
 
+/// The Enter that chooses the text row of a drop-down of colours, which asks the application for
+/// a colour, is not the dialog's, though `combo_box.list_enter_reaches_parent` passes on the one
+/// that chooses a colour: in a drop-down that knows its rows and in one whose rows the
+/// application adds.
+#[test]
+fn an_enter_that_asks_for_a_colour_does_not_accept_the_dialog() -> TestResult {
+    let colors = [egui::Color32::RED, egui::Color32::BLUE];
+    for (known, custom) in [(true, true), (true, false), (false, true), (false, false)] {
+        let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+        let choices = RefCell::new(Vec::new());
+        let chosen = Cell::new(1);
+        let field = Cell::new(egui::Id::NULL);
+        let rows = RefCell::new(Vec::new());
+        let show = |ui: &mut egui::Ui| {
+            let dialog = Dialog::new(egui::Id::unique("colour")).default_button(Choice::Accept);
+            let body = |ui: &mut egui::Ui| {
+                let combo = ComboBox::from_id_salt("colors");
+                let response = if known {
+                    let mut row = chosen.get();
+                    let shown = combo.show_index(ui, &mut row, 3, |row| match row {
+                        0 => combo_box::Item::new("Custom"),
+                        row => colors[row - 1].into(),
+                    });
+                    chosen.set(row);
+                    shown
+                } else {
+                    let shown = combo.show_ui(ui, |ui| {
+                        rows.borrow_mut().clear();
+                        for n in 0..3 {
+                            let on = chosen.get() == n;
+                            let row = match n {
+                                0 => combo_box::color_text_row(ui, on, "Custom", None),
+                                n => combo_box::color_row(ui, on, colors[n - 1]),
+                            };
+                            rows.borrow_mut().push(row.id);
+                            if row.clicked() {
+                                chosen.set(n);
+                                ui.close();
+                            }
+                        }
+                    });
+                    shown.response
+                };
+                field.set(response.id);
+            };
+            let _ = dialog.show(ui.ctx(), body, |ui| {
+                choices.borrow_mut().extend(buttons(ui, "Yes", "No"));
+            });
+        };
+        let ms = Cell::new(0.0);
+        let step = |events: Vec<egui::Event>| {
+            ms.set(ms.get() + 100.0);
+            let _ = run(&ctx, ms.get(), events, show);
+        };
+        let settle = || (0..4).for_each(|_| step(vec![]));
+        settle();
+        ctx.memory_mut(|m| m.request_focus(field.get()));
+        settle();
+        step(strike(egui::Key::F4, true));
+        settle();
+        assert!(egui::Popup::is_any_open(&ctx), "{known}: the list is open");
+        let row = if custom { 0 } else { 2 };
+        if known {
+            let key = if custom {
+                egui::Key::Home
+            } else {
+                egui::Key::End
+            };
+            step(strike(key, true));
+        } else {
+            let id = *rows.borrow().get(row).ok_or("no row")?;
+            ctx.memory_mut(|m| m.request_focus(id));
+        }
+        step(vec![]);
+        step(strike(ENTER, true));
+        settle();
+        let case = format!("known {known}, custom {custom}");
+        assert!(!egui::Popup::is_any_open(&ctx), "{case}: the list closes");
+        assert_eq!(chosen.get(), row, "{case}: the row");
+        let accepted = !choices.borrow().is_empty();
+        assert_eq!(accepted, !custom, "{case}: the dialog");
+    }
+    Ok(())
+}
+
 /// The Enter that chooses a row of a drop-down that knows its rows, a field's or not, presses
 /// the dialog's default button where `combo_box.list_enter_reaches_parent` says so.
 #[test]
@@ -1117,6 +1202,61 @@ fn the_enter_of_a_list_presses_the_default_button_where_stated() {
         let accepted = choices.borrow().contains(&Choice::Accept);
         assert_eq!(accepted, preset == Preset::KdeBreeze, "{editable}");
     }
+}
+
+/// A space is typed in a search field that an open list holds in a dialog, and an Enter there
+/// presses nothing.
+#[test]
+fn a_space_is_typed_in_the_search_field_of_an_open_list() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let (text, choices) = (RefCell::new(String::new()), RefCell::new(Vec::new()));
+    let (opener, search) = (Cell::new(egui::Id::NULL), Cell::new(None));
+    let show = |ui: &mut egui::Ui| {
+        let dialog = Dialog::new(egui::Id::unique("search")).default_button(Choice::Accept);
+        let _ = dialog.show(
+            ui.ctx(),
+            |ui| {
+                let list = ComboBox::from_id_salt("fruit")
+                    .selected_text("Apple")
+                    .show_ui(ui, |ui| {
+                        let field = ui.text_edit_singleline(&mut *text.borrow_mut());
+                        search.set(Some(field.id));
+                        let _ = combo_box::row(ui, true, "Apple");
+                    });
+                opener.set(list.response.id);
+            },
+            |ui| choices.borrow_mut().extend(buttons(ui, "Yes", "No")),
+        );
+    };
+    let ms = Cell::new(0.0);
+    let step = |events: Vec<egui::Event>| {
+        ms.set(ms.get() + 100.0);
+        let _ = run(&ctx, ms.get(), events, show);
+    };
+    let settle = || (0..4).for_each(|_| step(vec![]));
+    settle();
+    ctx.memory_mut(|m| m.request_focus(opener.get()));
+    settle();
+    step(strike(egui::Key::F4, true));
+    settle();
+    let field = search.get().ok_or("the list is open")?;
+    ctx.memory_mut(|m| m.request_focus(field));
+    step(vec![]);
+    for (key, typed) in [
+        (egui::Key::A, "a"),
+        (egui::Key::Space, " "),
+        (egui::Key::B, "b"),
+    ] {
+        let mut events = strike(key, true);
+        events.push(egui::Event::Text(typed.to_owned()));
+        step(events);
+    }
+    assert_eq!(*text.borrow(), "a b");
+    assert_eq!(ctx.memory(|m| m.focused()), Some(field));
+    step(strike(ENTER, true));
+    settle();
+    assert!(choices.borrow().is_empty(), "{:?}", choices.borrow());
+    Ok(())
 }
 
 /// Of two dialogs, one over the other, Escape closes the upper one, and the next Escape the

@@ -26,7 +26,8 @@ pub fn color_row(ui: &mut egui::Ui, selected: bool, color: egui::Color32) -> egu
 
 /// A row of a colour's drop-down with a text, for a colour of the application's own choosing:
 /// `color` that colour where there is one yet, its box then under the text. What a click on the
-/// row does is the application's, a colour dialog for one.
+/// row does is the application's, a colour dialog for one; an Enter that clicks it is not passed
+/// on to the dialog the drop-down is in.
 ///
 /// The text stands at the row's left in both directions, as KDE draws it; it is `list.item_label`'s,
 /// and over a box black or white by the swatch's rule.
@@ -36,7 +37,24 @@ pub fn color_text_row(
     text: &str,
     color: Option<egui::Color32>,
 ) -> egui::Response {
-    draw(ui, false, selected, text, color)
+    let response = draw(ui, false, selected, text, color);
+    if response.clicked() {
+        let pass = ui.ctx().cumulative_pass_nr();
+        let key = asked_key(ui.layer_id().id);
+        ui.data_mut(|d| d.insert_temp(key, pass));
+    }
+    response
+}
+
+/// Where the pass is kept in which a [`color_text_row`] of the list `popup` was clicked.
+fn asked_key(popup: egui::Id) -> egui::Id {
+    popup.with("native-theme-color-asked")
+}
+
+/// Whether a [`color_text_row`] of the list `popup` was clicked in this pass.
+pub(super) fn asked(ctx: &egui::Context, popup: egui::Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.remove_temp::<u64>(asked_key(popup))) == Some(pass)
 }
 
 /// [`color_text_row`], the list's keys moving its current row where it is `keyed`.
@@ -84,7 +102,7 @@ fn swatch_row(
     let id = ui.next_auto_id();
     let (current, reveal) = current_row(ui, id, selected);
     let size = egui::vec2(ui.available_width(), row_height(ui, ui.style(), swatch));
-    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::CLICK);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if reveal {
         response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
     }

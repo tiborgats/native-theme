@@ -172,7 +172,107 @@ fn one_current_row(stock: bool) -> TestResult {
     Ok(())
 }
 
-/// A list of twelve rows shows ten, `combo_box.max_rows`, kde-breeze's (K132), each row as tall
+/// The keys that move the focus in a list of rows the application adds, or of colours, move its
+/// one current row, which Enter chooses: a pointer at rest does not take it back, and one that
+/// moves to another row takes the focus along.
+#[test]
+fn the_current_row_goes_with_the_focus() -> TestResult {
+    let color = |n: u8| egui::Color32::from_rgb(40 + n, 0, 0);
+    for colors in [false, true] {
+        let theme = NtTheme::preset(Preset::KdeBreeze);
+        let r = light(&theme);
+        let ctx = installed(&theme);
+        let rows = RefCell::new(Vec::<(egui::Id, egui::Rect)>::new());
+        let (clock, chosen) = (Cell::new(0.0), Cell::new(3));
+        let frame = |mut input: egui::RawInput| {
+            clock.set(clock.get() + 0.25);
+            input.time = Some(clock.get());
+            input.focused = true;
+            rows.borrow_mut().clear();
+            response(&ctx, input, |ui| {
+                let combo = ComboBox::from_id_salt("focus").selected_text("Row");
+                let shown = combo.show_ui(ui, |ui| {
+                    for n in 0..6_u8 {
+                        let on = chosen.get() == n;
+                        let row = if colors {
+                            combo_box::color_row(ui, on, color(n))
+                        } else {
+                            combo_box::row(ui, on, format!("Row {n}"))
+                        };
+                        rows.borrow_mut().push((row.id, row.rect));
+                        if row.clicked() {
+                            chosen.set(n);
+                            ui.close();
+                        }
+                    }
+                });
+                shown.response
+            })
+        };
+        let key = |key| egui::RawInput {
+            events: [true, false]
+                .map(|pressed| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                })
+                .into(),
+            ..idle()
+        };
+        let fills = if colors {
+            let chosen = WidgetState::SELECTED;
+            [chosen, chosen | WidgetState::HOVER]
+                .map(|state| native_theme_egui::fill_of(&r.list.highlight(state), "fill").ok())
+                .map(Option::flatten)
+        } else {
+            [Some(current_fill()?); 2]
+        };
+        // the rows with a highlight of the current row's fill
+        let current = |out: &egui::FullOutput| -> Vec<usize> {
+            let drawn = rects(out);
+            let of = |(n, (_, row)): (usize, &(egui::Id, egui::Rect))| {
+                let lit = |s: &&egui::epaint::RectShape| {
+                    fills.contains(&Some(s.fill))
+                        && s.rect.width() > 0.8 * row.width()
+                        && row.expand(1.5).contains_rect(s.rect)
+                };
+                drawn.iter().find(lit).map(|_| n)
+            };
+            rows.borrow().iter().enumerate().filter_map(of).collect()
+        };
+        let settled = || {
+            let _ = frame(idle());
+            let _ = frame(idle());
+            current(&frame(idle()).0)
+        };
+        let field = frame(idle()).1;
+        ctx.memory_mut(|m| m.request_focus(field.id));
+        let _ = frame(idle());
+        let _ = frame(key(egui::Key::F4));
+        assert_eq!(settled(), [3], "{colors}: the chosen row");
+        let at = |n: usize| rows.borrow().get(n).copied().ok_or("no row");
+        let _ = frame(moved(at(5)?.1.center()));
+        assert_eq!(settled(), [5], "{colors}: the pointer's row");
+        ctx.memory_mut(|m| m.request_focus(at(1).map_or(egui::Id::NULL, |row| row.0)));
+        assert_eq!(settled(), [1], "{colors}: the focused row");
+        let _ = frame(key(egui::Key::ArrowDown));
+        assert_eq!(settled(), [2], "{colors}: Down");
+        let _ = frame(moved(at(4)?.1.center()));
+        assert_eq!(settled(), [4], "{colors}: the pointer moves");
+        assert_eq!(ctx.memory(|m| m.focused()), Some(at(4)?.0), "{colors}");
+        let _ = frame(key(egui::Key::ArrowUp));
+        assert_eq!(settled(), [3], "{colors}: Up");
+        let _ = frame(key(egui::Key::ArrowUp));
+        let _ = settled();
+        let _ = frame(key(egui::Key::Enter));
+        assert_eq!(chosen.get(), 2, "{colors}: Enter");
+    }
+    Ok(())
+}
+
+/// A list of twelve rows shows ten,`combo_box.max_rows`, kde-breeze's (K132), each row as tall
 /// as its padding and text make it.
 #[test]
 fn a_list_shows_its_max_rows() -> TestResult {
