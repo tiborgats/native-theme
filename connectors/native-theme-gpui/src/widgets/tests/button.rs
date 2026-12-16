@@ -99,12 +99,11 @@ fn quads_on(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
     })
 }
 
-/// The quads painted on the box `b` (logical) and up to two logical pixels
-/// out of it, where a line outside the edge lies, as they were recorded: a
-/// side's band is not read as a piece of the fill.
+/// The quads painted inside the box `b` (logical), within a pixel, as they
+/// were recorded: a side's band is not read as a piece of the fill.
 fn quads_within(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<gpui::Quad> {
     cx.update(|window, _| {
-        let slack = 2.0 * window.scale_factor();
+        let slack = 1.0;
         let b = b.scale(window.scale_factor());
         scene_quad_pieces(window)
             .into_iter()
@@ -128,6 +127,23 @@ fn wanted(part: &native_theme::PartStyle, whole: f32) -> (Option<Hsla>, Option<H
         .filter(|(width, _)| *width > 0.0)
         .map(|(_, colour)| colour);
     (fill.map(|f| faded(f, by)), line.map(|l| faded(l, by)))
+}
+
+/// How far inside the body's box its fill ends: under the whole line, under
+/// its outer half or before it, as `StrokeAlign` says.
+fn fill_inset(part: &native_theme::PartStyle) -> f32 {
+    use native_theme::{Stroke, StrokeAlign};
+    let width = crate::line_of(part, "button.body").map_or(0.0, |(width, _)| width);
+    let align = match &part.stroke {
+        Stroke::Uniform { align, .. } => *align,
+        Stroke::Complex(sides) => sides.align,
+        _ => StrokeAlign::Inside,
+    };
+    match align {
+        StrokeAlign::Center => width / 2.0,
+        StrokeAlign::Outside => width,
+        _ => 0.0,
+    }
 }
 
 /// Checks the quads on `b` against `part`, faded by `whole`.
@@ -157,11 +173,12 @@ fn check_body_ringed(
         .collect();
     let (fill, line) = wanted(part, whole);
     if let Some(fill) = fill.filter(|f| f.a > 0.0) {
+        let filled = quads_on(cx, b.inset(px(fill_inset(part))));
         assert!(
-            quads
+            filled
                 .iter()
                 .any(|q| q.background.as_solid().is_some_and(|c| same(c, fill))),
-            "{what}: the fill {fill:?} in {quads:?}"
+            "{what}: the fill {fill:?} in {filled:?}"
         );
     }
     let by = part.opacity.clamp(0.0, 1.0) * whole;
@@ -216,7 +233,6 @@ fn check_body_ringed(
     }
     match line.filter(|l| l.a > 0.0) {
         Some(line) => {
-            // Across or outside the edge, the line's box is the body's grown.
             let near = quads_within(cx, b);
             assert!(
                 near.iter()

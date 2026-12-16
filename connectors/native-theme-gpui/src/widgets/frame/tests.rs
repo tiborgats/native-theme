@@ -573,15 +573,28 @@ fn part_of(fill: Option<Color>, line: Option<(f32, Color, StrokeAlign)>) -> Part
 /// §4): a filled part with no line, its fill (the G11 G10 review, item 1:
 /// it was lost there); an opaque line inside the edge on no fill and on a
 /// translucent fill, the line whole; a translucent line inside over a
-/// translucent fill, both composited, `1 − (1 − f)(1 − σ)`; a line across
-/// the edge, its own alone where it lies a device pixel deep, nothing where
-/// it lies less; a line outside, the fill; neither fill nor line, nothing;
-/// a faded part, its faded alphas.
+/// translucent fill, both composited, `1 − (1 − f)(1 − σ)`; a line centred
+/// on the fill's edge, over the share of the pixel the fill reaches; a line
+/// round the fill, its own alone; a line narrower than a device pixel, its
+/// alpha by its share of the pixel; a line on one side alone, what lies on
+/// the side that has least; neither fill nor line, nothing; a faded part,
+/// its faded alphas.
 #[test]
 fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
     let half = |c: Color| Color { a: 0.5, ..c };
     let grey = Color::new(0.5, 0.5, 0.5, 1.0);
-    let cases: [(&str, PartStyle, f32, f32, Option<f32>); 10] = [
+    let below = |align| {
+        let none = native_theme::StrokeSide::default;
+        let line = native_theme::StrokeSide {
+            width: 1.0,
+            paint: native_theme::Paint::Solid(grey),
+        };
+        let mut part = part_of(Some(half(grey)), None);
+        part.stroke = Stroke::sides(none(), none(), line, none(), align);
+        part.stated |= PartStated::STROKE;
+        part
+    };
+    let cases: [(&str, PartStyle, f32, f32, Option<f32>); 14] = [
         (
             "filled, no line",
             part_of(Some(half(grey)), None),
@@ -614,14 +627,24 @@ fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
             Some(0.75),
         ),
         (
-            "line across, half a pixel deep",
+            "opaque line centred on the fill's edge",
             part_of(Some(half(grey)), Some((1.0, grey, StrokeAlign::Center))),
             1.0,
             1.0,
-            None,
+            Some(1.0),
         ),
         (
-            "line across, a device pixel deep",
+            "translucent line centred, the fill under half the pixel",
+            part_of(
+                Some(half(grey)),
+                Some((1.0, half(grey), StrokeAlign::Center)),
+            ),
+            1.0,
+            1.0,
+            Some(0.625),
+        ),
+        (
+            "translucent line centred, the fill a device pixel in",
             part_of(
                 Some(half(grey)),
                 Some((1.0, half(grey), StrokeAlign::Center)),
@@ -631,8 +654,32 @@ fn the_shadow_is_cut_by_all_that_lies_over_the_edge() {
             Some(0.5),
         ),
         (
-            "line outside",
-            part_of(Some(half(grey)), Some((1.0, grey, StrokeAlign::Outside))),
+            "translucent line round the fill",
+            part_of(
+                Some(grey),
+                Some((1.0, Color { a: 0.25, ..grey }, StrokeAlign::Outside)),
+            ),
+            1.0,
+            1.0,
+            Some(0.25),
+        ),
+        (
+            "line half a device pixel wide",
+            part_of(Some(half(grey)), Some((0.5, grey, StrokeAlign::Inside))),
+            1.0,
+            1.0,
+            Some(0.75),
+        ),
+        (
+            "line on the bottom alone, over the fill",
+            below(StrokeAlign::Inside),
+            1.0,
+            1.0,
+            Some(0.5),
+        ),
+        (
+            "line on the bottom alone, round the fill",
+            below(StrokeAlign::Outside),
             1.0,
             1.0,
             Some(0.5),

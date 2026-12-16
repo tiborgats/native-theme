@@ -396,7 +396,7 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
 | `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
 | `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
-| `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
+| `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line inside the box or per side, the fill ending where its alignment says, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
 | `h_resizable`, `v_resizable`, `splitter_handle`, `DockSkin` | `splitter.handle` at rest, under the pointer and held, `splitter.divider_width` thick, in gpui-base's resize handles and a dock's splits |
@@ -748,9 +748,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   text size, `PopupMenu` rows (a hovered item's outline, the pressed item, the
   rows' inset, gap, padding and height, and a shortcut's own colour,
   `menu.shortcut`: a row draws its key binding as a `Kbd` in the
-  `muted_foreground` token in every state, so an application that wants
-  Breeze's draws its shortcut text itself in `menu.shortcut(state)`, as the
-  showcase's menu bar does), `AppMenuBar`'s bar and titles, a
+  `muted_foreground` token in every state, where `widgets::Menu` draws it as
+  text in `menu.shortcut(state)`), `AppMenuBar`'s bar and titles, a
   hovered `ListItem`'s outline, a `DataTable`'s own header and sort button,
   an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
   swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
@@ -758,10 +757,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
   separator, a `List`'s rows (`widgets::ListRow`, a `ListDelegate`'s item)
   and a `DataTable`'s header cells, rows and cells (`widgets::TableParts`,
-  for a `TableDelegate`), and draws a splitter's line in the groups `widgets::h_resizable`
+  for a `TableDelegate`), `PopupMenu` and `AppMenuBar` (`widgets::Menu`
+  built by `widgets::MenuBuilder`, `widgets::MenuBar`, and a context menu
+  through `widgets::ContextMenuExt`; a `PopupMenu` an application meets
+  elsewhere, as a `DropdownButton`'s, a `TableDelegate::context_menu`, a
+  dock's menus and an `Input`'s outside `widgets::TextField`, keeps the look
+  above), and draws a splitter's line in the groups `widgets::h_resizable`
   and `v_resizable` build and in a dock's splits (`widgets::DockSkin`), a
   `Select`, a `Combobox`, a `DatePicker` and a `Pagination`
-  (`widgets::DropDown`, `DateField`, `Pagination`), and the scroll bars round content whose handle the application holds
+  (`widgets::DropDown`, `DateField`, `Pagination`), and the scroll bars
+  round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
   `set_scrollbar_renderer`). A `MessageScroller` (its list's handle is
   private), a `Tree`, a `Command` and `Settings` keep gpui-base's bar, which
@@ -814,18 +819,38 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   table (a bar laid over it, a sheet) stays above the whole of it.
 - **Lists and tables:** `widgets::ListRow` draws `list.highlight` at the
   row's state inset by its margin, with its outline, and letters the row in
-  `list.item_label`; it draws nothing of its own for a right-clicked row (the
-  model states no such state). `widgets::TableParts` draws a `DataTable`'s
-  header cells (`list.header` hovered and pressed where the cell sorts,
-  `list.header_separator`, the sort arrow), a hovered row's outline, the grid
-  (`list.grid_shown`) and a selected row's or cell's text; the application
-  sorts in `HeadCell::on_sort`, one column at a time, and leaves its columns
-  unsortable for gpui-component, whose own sort buttons, and its sort by
-  several keys, an application that needs them keeps instead. Where a column
-  is resizable gpui-component paints its own 1 px line in `table_row_border`
-  (`list.grid_color`) at the column's trailing edge over the header's
-  separator; and a row's hover fill is gpui-component's, in the
-  `table_hover` token (`list.highlight(HOVER)`'s fill).
+  `list.item_label`, right to left from the right; it draws nothing of its
+  own for a right-clicked row (the model states no such state). Tell it and
+  `TableParts` whether the view has the focus (`view_focused`): a selected
+  row of a view without it is drawn with `UNFOCUSED_VIEW`, Qt's Inactive
+  group. `widgets::TableParts` draws a `DataTable`'s header cells (`list.header`
+  over the whole cell, hovered and pressed where the cell sorts, at
+  `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
+  after every section but the one `HeadCell::last` marks; the sort arrow),
+  a row's selected fill and its outline under the pointer, the grid
+  (`list.grid_shown`) and a selected row's or cell's text (`TableCell`).
+  Hand it the table's `header_row_height` and a column's own paddings
+  (`HeadCell::paddings`, `TableCell::paddings`), so its parts fill the cells
+  gpui-component lays. The application sorts in `HeadCell::on_sort`, which a
+  click anywhere on the cell runs and which selects no column, one column at
+  a time, and leaves its columns unsortable for gpui-component, whose own
+  sort buttons, and its sort by several keys, an application that needs
+  them keeps instead. Where a column is resizable gpui-component paints its
+  own 1 px line in `table_row_border` (`list.grid_color`), `border` under
+  the pointer, at the column's right edge after the cell; inside a
+  `widgets::TableLayer` the header's separator is drawn over it, outside one
+  under it. On GPUI Fast that holds only for a table without gpui-component's
+  border (`DataTable::bordered(false)`): a bordered one rounds its header's
+  clip, and GPUI Fast draws a rounded clip's content as a scene of its own,
+  outside the layers open round it, so there the line lies over the
+  separator. gpui-component lays a `DataTable`'s columns from the left under
+  a right-to-left layout as well, so the separators and the grid stay at the
+  cells' right edges, between the columns. It draws a 1 px
+  line in `border` along the header row's lower edge, outside the cells it
+  clips, so a theme whose header has a bottom line of its own (`kde-breeze`)
+  shows two lines there. A row's
+  hover fill is gpui-component's, in the `table_hover` token
+  (`list.highlight(HOVER)`'s fill).
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width
@@ -835,9 +860,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   bar's and the sidebar's take the stated side's colour, the toolbar draws its
   bottom side); the theme-drawn controls draw one whose sides share one
   colour on those sides, and report one of several colours `Unmapped`.
-  `widgets::PartFrame` draws a part's box itself: its fill ends at the inner
-  edge of a line laid across or outside the edge, and a per-side stroke is a
-  quad per side, each in its own colour; beside a round corner it draws the
+  `widgets::PartFrame` draws a part's box itself: its line lies inside the box
+  and its fill ends where the line's alignment says (under the whole line, at
+  its centre line or at its inner edge), and a per-side stroke is a quad per
+  side, each in its own colour; beside a round corner it draws the
   prevailing line (`Stroke::prevailing`) where the sides reduce to one, the
   fourth side's colour not drawn (Windows' darker bottom edge on its round
   buttons, combo boxes and text fields), and reports the part `Unmapped`
@@ -898,7 +924,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   a suffix that take the field's text colour; with a part of it selected it
   keeps the text's colour. The number field's step column is placed by
   `TextField` itself, at the trailing end, so it is mirrored right to left
-  (gpui-base lays its own column in a row it does not mirror).
+  (gpui-base lays its own column in a row it does not mirror). Its context
+  menu is a `widgets::Menu` with gpui-component's rows where the menu is not
+  the system's (all but macOS and Windows), lettered in English unless the
+  application sets `widgets::InputMenuLabels` (`InputMenuLabels::set_global`),
+  as gpui-component's translations of them are private. A menu set on the
+  `Input` itself (`Input::context_menu`) does not show, as its rows cannot be
+  read: `TextField::context_menu` hands the application the menu's rows to
+  add to, or to replace.
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
@@ -944,6 +977,17 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and `widgets::WheelChain` only. Elsewhere gpui-base bounces by build target
   (macOS, iOS and Android), never under reduced motion, and hands the wheel on
   at an area's end.
+- **Text rendering:** `apply` sets the `App`'s text rendering mode from the
+  theme's `typography.rendering` (KDE's from `kdeglobals`): LCD where it
+  states a subpixel order or subpixel antialiasing, greyscale otherwise, and
+  greyscale for antialiasing off too, as gpui has no mode without
+  antialiasing (the edges stay smoothed). gpui obeys no hinting: its Linux
+  text systems rasterise hinted and lay out unhinted whatever the setting
+  (gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu 0.1.23 `cosmic_text_system.rs`,
+  `rasterize_glyph`, `layout_line_no_separators`), and the subpixel order is the
+  platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
+  the theme only switches LCD on or off. A theme that states no rendering,
+  as every bundled preset, leaves the application's mode.
 - **Observer assumptions:** `apply` assumes it owns `gpui_base::Theme` and the
   12 private base-palette fields; loading a theme via `ThemeRegistry` under the
   same display name replaces the connector's colours.

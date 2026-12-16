@@ -110,7 +110,7 @@ pub use native_theme::detect::LinuxDesktop;
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
-use gpui::{App, Global, Hsla, SharedString, px};
+use gpui::{App, Global, Hsla, SharedString, TextRenderingMode, px};
 use gpui_base::input::CursorBlink;
 use gpui_component::highlighter::HighlightThemeStyle;
 use gpui_component::scroll::ScrollbarMode;
@@ -566,6 +566,37 @@ fn cursor_blink_to_install(theme: Option<CursorBlink>, cx: &mut App) -> CursorBl
     blink
 }
 
+/// The text rendering mode the connector last installed, and the
+/// application's own, which a theme without a rendering brings back (G16).
+#[derive(Default)]
+struct TextRenderingWrite {
+    /// What the connector last installed; `None` before its first write.
+    last_written: Option<TextRenderingMode>,
+    /// The mode set before the connector's first write, or by the
+    /// application since.
+    app_mode: TextRenderingMode,
+}
+
+impl Global for TextRenderingWrite {}
+
+/// Installs `theme`'s text rendering mode on the `App`, or the application's
+/// where the theme states none. A current mode that is not the one the
+/// connector last wrote was set by the application (or is gpui's default,
+/// before the first write), so it becomes the application's mode. Decided
+/// by value, as [`cursor_blink_to_install`] decides.
+fn install_text_rendering(theme: Option<TextRenderingMode>, cx: &mut App) {
+    let current = cx.text_rendering_mode();
+    let state = cx.default_global::<TextRenderingWrite>();
+    if state.last_written != Some(current) {
+        state.app_mode = current;
+    }
+    let mode = theme.unwrap_or(state.app_mode);
+    state.last_written = Some(mode);
+    if mode != current {
+        cx.set_text_rendering_mode(mode);
+    }
+}
+
 /// [`install_tooltip_delay`] for the stored variant of the styled theme's
 /// current mode, or for no delay where none is stored.
 fn install_variant_tooltip_delay(cx: &mut App) {
@@ -592,6 +623,10 @@ pub(crate) fn apply_inner(
     let variant_blink = if is_dark { &dark } else { &light }
         .as_ref()
         .map(|installed| installed.caret_blink);
+    // Its text rendering, likewise; none handed leaves the mode alone.
+    let variant_rendering = if is_dark { &dark } else { &light }
+        .as_ref()
+        .map(|installed| installed.text_rendering);
     {
         let nt = cx.default_global::<NativeTheme>();
         // The stored pair is the two modes of one theme: another theme's
@@ -665,6 +700,9 @@ pub(crate) fn apply_inner(
     write_base_overrides(cx, false);
     forward_reduce_motion(prefs.reduce_motion, cx);
     install_variant_tooltip_delay(cx);
+    if let Some(rendering) = variant_rendering {
+        install_text_rendering(rendering, cx);
+    }
     install_observer_once(cx);
     gpui_base::Root::register_plugin::<FocusBand>(cx, |_, _| FocusBand::default());
     #[cfg(feature = "widgets")]

@@ -34,6 +34,7 @@ mod keys;
 mod line_height;
 mod link;
 mod lists;
+mod menu;
 mod overlay;
 mod pagination;
 

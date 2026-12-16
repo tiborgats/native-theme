@@ -9,6 +9,8 @@ use native_theme::{
     StrokeSide, Timing, Transition,
 };
 
+#[cfg(not(feature = "gpui-fast"))]
+use super::scroll_bars::composited;
 use super::*;
 
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
@@ -388,7 +390,7 @@ fn sides_of_four_colours_are_four_quads(cx: &mut TestAppContext) {
             (at(r - 2.0, t + 1.0, r, bt - 3.0), GREEN),
             (at(l, bt - 3.0, r, bt), BLUE),
             (at(l, t + 1.0, l + 4.0, bt - 3.0), BLACK),
-            (at(l + 4.0, t + 1.0, r - 2.0, bt - 3.0), WHITE),
+            (at(l, t, r, bt), WHITE),
         ];
         let painted = scene_quads(window);
         expected.map(|(bounds, colour)| {
@@ -542,12 +544,13 @@ fn windows_11s_rounded_fields_map_with_their_prevailing_line() {
     }
 }
 
-/// L26: windows-11's button body, its line outside the edge and
-/// translucent: the fill ends at the edge and the line lies round it. The
-/// body states a darker bottom side beside round corners, drawn as its
-/// other three sides' line, `#0000000f` outside (`Stroke::prevailing`).
+/// L26: windows-11's button body, its line `Outside` its fill and
+/// translucent: the line lies inside the body's box and the fill ends at
+/// the line's inner edge, so the line shows nothing of it. The body states
+/// a darker bottom side beside round corners, drawn as its other three
+/// sides' line, `#0000000f` (`Stroke::prevailing`).
 #[gpui::test]
-fn a_translucent_line_outside_the_edge_does_not_show_the_fill(cx: &mut TestAppContext) {
+fn a_translucent_line_round_the_fill_does_not_show_it(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
     let part = r.button.body(WidgetState::NONE);
     assert!(
@@ -562,7 +565,7 @@ fn a_translucent_line_outside_the_edge_does_not_show_the_fill(cx: &mut TestAppCo
     } = prevailing
     else {
         panic!(
-            "windows-11's button.body states a line outside the edge: {:?}",
+            "windows-11's button.body states a line outside its fill: {:?}",
             part.stroke
         );
     };
@@ -575,19 +578,19 @@ fn a_translucent_line_outside_the_edge_does_not_show_the_fill(cx: &mut TestAppCo
     let b = bounds(cx, "frame");
     let (fills, lines) = cx.update(|window, _| {
         let s = window.scale_factor();
-        let grown = Bounds::from_corners(
-            point(b.left() - px(width), b.top() - px(width)),
-            point(b.right() + px(width), b.bottom() + px(width)),
+        let inside = Bounds::from_corners(
+            point(b.left() + px(width), b.top() + px(width)),
+            point(b.right() - px(width), b.bottom() - px(width)),
         )
         .scale(s);
         let painted = scene_quads(window);
         let fills = painted
             .iter()
-            .filter(|q| q.bounds == b.scale(s) && q.background.as_solid() == Some(fill))
+            .filter(|q| q.bounds == inside && q.background.as_solid() == Some(fill))
             .count();
         let lines: Vec<_> = painted
             .iter()
-            .filter(|q| q.bounds == grown && q.border_widths.top.0 > 0.0)
+            .filter(|q| q.bounds == b.scale(s) && q.border_widths.top.0 > 0.0)
             .map(|q| {
                 (
                     q.background.is_transparent(),
@@ -598,12 +601,197 @@ fn a_translucent_line_outside_the_edge_does_not_show_the_fill(cx: &mut TestAppCo
             .collect();
         (fills, lines)
     });
-    assert_eq!(fills, 1, "the fill on the part's edge");
+    assert_eq!(fills, 1, "the fill at the line's inner edge");
     assert_eq!(
         lines,
         vec![(true, crate::hsla(color), width)],
-        "the line round it, over nothing of the fill"
+        "the line on the part's edge, over nothing of the fill"
     );
+}
+
+/// The three alignments, each with the share of a line's width its fill
+/// ends in from the part's edge.
+const ALIGNS: [(StrokeAlign, f32); 3] = [
+    (StrokeAlign::Inside, 0.0),
+    (StrokeAlign::Center, 0.5),
+    (StrokeAlign::Outside, 1.0),
+];
+
+/// A blue part whose line `width` wide, black at `alpha`, is aligned
+/// `align`: all round, or on its left side alone.
+fn lined(width: f32, alpha: f32, align: StrokeAlign, all_round: bool) -> PartStyle {
+    let line = Color { a: alpha, ..BLACK };
+    let mut part = filled(BLUE);
+    part.stroke = if all_round {
+        Stroke::uniform_aligned(width, line, align)
+    } else {
+        let none = StrokeSide::default;
+        let left = StrokeSide {
+            width,
+            paint: Paint::Solid(line),
+        };
+        Stroke::sides(none(), none(), none(), left, align)
+    };
+    part.stated |= PartStated::STROKE;
+    part
+}
+
+/// A part's line lies inside its box at every alignment, which says where
+/// the fill ends (design run 13): under an opaque and a translucent line 2
+/// wide, all round and on the left side alone, the line's outer pixel and
+/// its inner one show the line over the fill where the fill reaches them,
+/// both at `Inside`, the inner one at `Center`, none at `Outside`, and over
+/// what is under the part where it does not; a line 1 wide at `Center` over
+/// half the fill at scale 1; the pixel outside the box stays as it was and
+/// the one inside the line is the fill.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn a_parts_fill_ends_where_its_line_is_aligned(cx: &mut TestAppContext) {
+    // White is red 255; the fill and the line are red 0.
+    let red = |covered: f32, alpha: f32| 255.0 * (1.0 - covered) * (1.0 - alpha);
+    for alpha in [1.0, 0.4] {
+        for all_round in [true, false] {
+            for (align, share) in ALIGNS {
+                for (width, scale) in [(2.0_f32, 1.0_f32), (1.0, 1.0), (1.0, 2.0)] {
+                    let part = lined(width, alpha, align, all_round);
+                    let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+                    cx.simulate_scale_factor_change(scale);
+                    redraw(cx);
+                    let b = device_box(cx);
+                    let y = b.origin.y.0 + (b.size.height.0 / 2.0).floor() + 0.5;
+                    let mut at =
+                        |x: f32| f32::from(composited(cx, b.origin.x.0 + x, y, gpui::white())[0]);
+                    let line = (width * scale) as usize;
+                    let what = format!("{align:?}, {width} at {scale}, {alpha}, {all_round}");
+                    assert_eq!(at(-0.5), 255.0, "{what}: outside the box");
+                    for pixel in 0..line {
+                        let covered = (pixel as f32 + 1.0 - share * width * scale).clamp(0.0, 1.0);
+                        let (got, want) = (at(pixel as f32 + 0.5), red(covered, alpha));
+                        assert!((got - want).abs() <= 1.0, "{what}, {pixel}: {got}, {want}");
+                    }
+                    assert_eq!(at(line as f32 + 0.5), 0.0, "{what}: the fill");
+                }
+            }
+        }
+    }
+}
+
+/// No quad of a part reaches outside its box, whatever its line's width,
+/// alignment and alpha, all round and on one side; and its fill, the
+/// largest opaque blue quad, ends by the line's share on the sides that
+/// have one.
+#[gpui::test]
+fn no_quad_reaches_outside_the_box(cx: &mut TestAppContext) {
+    for (align, share) in ALIGNS {
+        for (width, alpha) in [(2.0, 1.0), (2.0, 0.3), (4.0, 0.3)] {
+            for all_round in [true, false] {
+                let part = lined(width, alpha, align, all_round);
+                let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+                let b = device_box(cx);
+                let s = cx.update(|window, _| window.scale_factor());
+                let quads = cx.update(|window, _| scene_quads(window));
+                let what = format!("{align:?}, {width}, {alpha}, {all_round}");
+                let sides = |b: Bounds<gpui::ScaledPixels>| {
+                    let (l, t) = (b.origin.x.0, b.origin.y.0);
+                    [l, t, l + b.size.width.0, t + b.size.height.0]
+                };
+                let [l, t, r, bt] = sides(b);
+                let part_quads: Vec<_> = quads
+                    .iter()
+                    .filter(|q| q.bounds.intersects(&b.dilate(gpui::ScaledPixels(8.0 * s))))
+                    .filter(|q| !q.background.is_transparent() || q.border_widths.left.0 > 0.0)
+                    .collect();
+                for q in &part_quads {
+                    let [ql, qt, qr, qb] = sides(q.bounds);
+                    assert!(
+                        ql >= l && qt >= t && qr <= r && qb <= bt,
+                        "{what}: {:?} outside {b:?}",
+                        q.bounds
+                    );
+                }
+                let end = share * width * s;
+                let rest = if all_round { end } else { 0.0 };
+                let body = part_quads
+                    .iter()
+                    .filter(|q| q.background.as_solid() == Some(crate::hsla(BLUE)))
+                    .map(|q| sides(q.bounds))
+                    .max_by(|a, b| (a[2] - a[0]).total_cmp(&(b[2] - b[0])));
+                assert_eq!(
+                    body,
+                    Some([l + end, t + rest, r - rest, bt - rest]),
+                    "{what}: the fill"
+                );
+            }
+        }
+    }
+}
+
+/// A line 1 px wide on one side is one device pixel wide at scale 1.25
+/// wherever the part stands, as gpui's own border is (`snap_stroke`): at
+/// the second place the line's two edges, each rounded by itself, would be
+/// two device pixels apart. gpui lays elements out on device pixels, so the
+/// part is painted on bounds between two.
+#[gpui::test]
+fn a_side_s_line_is_one_width_at_every_place(cx: &mut TestAppContext) {
+    let scale = 1.25_f32;
+    // gpui rounds an edge to the nearest device pixel, a half toward zero.
+    let rounded = |at: f32| (at * scale - 0.5).ceil();
+    let mut apart = Vec::new();
+    for left in [20.0_f32, 20.4] {
+        let part = lined(1.0, 1.0, StrokeAlign::Inside, false);
+        let cx = window_with(
+            cx,
+            None,
+            Box::new(move |_, _| {
+                let frame = PartFrame::new(&part, "test").expect("maps");
+                let at = Bounds::new(point(px(left), px(20.)), gpui::size(px(100.), px(40.)));
+                gpui::canvas(
+                    |_, _, _| (),
+                    move |_, (), window, _| frame.paint_at(at, window),
+                )
+                .size_full()
+                .into_any_element()
+            }),
+        );
+        cx.simulate_scale_factor_change(scale);
+        redraw(cx);
+        apart.push(rounded(left + 1.0) - rounded(left));
+        let lines: Vec<_> = cx.update(|window, _| {
+            scene_quads(window)
+                .into_iter()
+                .filter(|q| q.background.as_solid() == Some(crate::hsla(BLACK)))
+                .map(|q| (q.bounds.origin.x.0, q.bounds.size.width.0))
+                .collect()
+        });
+        assert_eq!(lines, vec![(rounded(left), 1.0)], "at {left}");
+    }
+    assert_eq!(apart, [1.0, 2.0], "the two places round apart");
+}
+
+/// A line narrower than a device pixel is drawn one device pixel wide, its
+/// alpha times its share of that pixel (design run 13).
+#[gpui::test]
+fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share(cx: &mut TestAppContext) {
+    for (align, _) in ALIGNS {
+        for (scale, share) in [(1.0, 0.5), (2.0, 1.0)] {
+            let part = lined(0.5, 0.8, align, true);
+            let cx = frame_window(cx, move || PartFrame::new(&part, "test").expect("maps"));
+            cx.simulate_scale_factor_change(scale);
+            redraw(cx);
+            let lines: Vec<_> = cx.update(|window, _| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|q| q.border_widths.top.0 > 0.0 && q.border_color.l == 0.0)
+                    .map(|q| (q.border_widths.top.0, q.border_color.a))
+                    .collect()
+            });
+            assert!(
+                matches!(lines.as_slice(), [(width, alpha)]
+                    if *width == 1.0 && (alpha - 0.8 * share).abs() < 1e-6),
+                "{align:?} at {scale}: {lines:?}"
+            );
+        }
+    }
 }
 
 /// Three looks differing in their fill: red at rest, green hovered, blue

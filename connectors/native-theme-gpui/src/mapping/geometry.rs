@@ -273,7 +273,8 @@ builders! {
     /// No gpui-component widget takes this style: upstream's `MenuItemElement`
     /// is crate-private in a private module (`src/menu/menu_item.rs:10-11`,
     /// `src/menu/mod.rs:6`) and `PopupMenu` builds its own rows, so the
-    /// receiver the v0.5.8 documentation named does not exist.
+    /// receiver the v0.5.8 documentation named does not exist. A whole menu
+    /// in the theme's look is `widgets::Menu`.
     ///
     /// Height by the control-height rule (module doc), through `h`, where
     /// `menu.item(NONE).max_size[1]` is stated, an exact height being stated

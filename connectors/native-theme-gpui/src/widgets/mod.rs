@@ -1133,7 +1133,7 @@ fn shown_focus(
 // The text fields (0.8.3 spec, the gpui part, G4).
 mod text_field;
 
-pub use text_field::TextField;
+pub use text_field::{InputMenuLabels, TextField};
 
 into_element!(TextField);
 
@@ -1142,11 +1142,21 @@ mod list_row;
 mod table;
 mod table_parts;
 
-pub use list_row::{ListRow, ListRowLook};
+pub use list_row::ListRow;
+#[cfg(test)]
+pub(crate) use list_row::ListRowLook;
 pub use table::TableLayer;
-pub use table_parts::{HeadCell, TableParts};
+pub use table_parts::{HeadCell, TableCell, TableParts};
 
-into_element!(ListRow, HeadCell);
+into_element!(ListRow, HeadCell, TableCell);
+
+// Menus, the menu bar and the context menu (0.8.3 spec, the gpui part, G9).
+mod menu;
+
+pub use menu::{
+    ContextMenuExt, Menu, MenuBar, MenuBuilder, MenuEvent, MenuItem, MenuLook, MenuPart,
+    MenuPartBounds, NativeContextMenu,
+};
 
 // Drop-down lists (0.8.3 spec, the gpui part, G8).
 mod drop_down;

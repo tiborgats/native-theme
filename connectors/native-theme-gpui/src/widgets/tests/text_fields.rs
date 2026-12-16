@@ -1008,3 +1008,261 @@ fn a_disabled_field_is_faded_once_as_a_whole(base: &mut TestAppContext) {
     });
     assert!(filled, "the frame's fill in {fill:?}");
 }
+
+/// G7 review: under adwaita, whose disabled field is wrapped in a box
+/// faded as a whole, a disabled and an enabled field side by side in a flex
+/// row 400 wide are laid alike: their frames the same size.
+#[gpui::test]
+fn a_disabled_field_is_laid_as_an_enabled_one_in_a_row(cx: &mut TestAppContext) {
+    const ROW: &str = "row";
+    let ctx = ThemeContext::light();
+    let r = preset_resolved(Preset::Adwaita, &ctx);
+    assert!(
+        r.input.disabled_opacity.is_some_and(|fade| fade < 1.0),
+        "precondition: adwaita fades a disabled field, which wraps it"
+    );
+    let cx = window_with(
+        cx,
+        Some((Preset::Adwaita, ctx)),
+        Box::new(move |window, cx| {
+            let field = |key: &'static str, disabled: bool, window: &mut Window, cx: &mut App| {
+                let state = window.use_keyed_state(key, cx, |window, cx| {
+                    InputState::new(window, cx).default_value("Text")
+                });
+                TextField::input(&state, Input::new(&state)).disabled(disabled)
+            };
+            let enabled = field("enabled", false, window, cx);
+            let disabled = field("disabled", true, window, cx);
+            div()
+                .debug_selector(|| ROW.into())
+                .flex()
+                .w(px(400.))
+                .child(enabled)
+                .child(disabled)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let row = bounds(cx, ROW);
+    // The fields' frames: the tallest filled boxes in the row, from the left.
+    let mut frames = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background.as_solid().is_some_and(|c| c.a > 0.)
+                    && q.bounds.intersects(&row.scale(scale))
+            })
+            .map(|q| q.bounds)
+            .collect::<Vec<_>>()
+    });
+    let tallest = frames
+        .iter()
+        .map(|b| b.size.height)
+        .fold(gpui::ScaledPixels(0.), |a, b| if b > a { b } else { a });
+    frames.retain(|b| b.size.height == tallest);
+    frames.sort_by(|a, b| a.left().0.total_cmp(&b.left().0));
+    let [enabled, disabled] = frames[..] else {
+        panic!("not the two fields' frames: {frames:?}");
+    };
+    assert!(
+        disabled.left() >= enabled.right(),
+        "the fields overlap: {enabled:?} {disabled:?}"
+    );
+    assert_eq!(
+        enabled.size, disabled.size,
+        "the enabled field's frame {enabled:?} and the disabled one's {disabled:?}"
+    );
+}
+
+/// Draws the frames a menu's fade-in takes.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn menu_shown(cx: &mut VisualTestContext) {
+    redraw(cx);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(400));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+    redraw(cx);
+}
+
+/// G9: where the menu is not the system's, a right click on a themed field
+/// opens our menu, not component's: component's rows in its order (Cut,
+/// Copy, Paste, a separator, Select All), Cut and Copy disabled with
+/// nothing selected, and a chosen row's action dispatched to the field,
+/// which Select All selects whole.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn a_right_click_opens_the_themed_menu_with_components_rows(cx: &mut TestAppContext) {
+    let (cx, state) = field_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        Some("Hello"),
+        false,
+    );
+    let at = bounds(cx, FIELD).center();
+    cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+    cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+    menu_shown(cx);
+    assert!(
+        cx.debug_bounds("native-menu-panel-0").is_some(),
+        "no themed menu opened"
+    );
+    for selector in [
+        "native-menu-row-0-0",
+        "native-menu-row-0-1",
+        "native-menu-row-0-2",
+        "native-menu-row-0-4",
+    ] {
+        assert!(cx.debug_bounds(selector).is_some(), "{selector} missing");
+    }
+    assert!(
+        cx.debug_bounds("native-menu-separator").is_some(),
+        "no separator before Select All"
+    );
+    assert!(
+        cx.debug_bounds("native-menu-row-0-5").is_none(),
+        "more rows than component's"
+    );
+    let cut = bounds(cx, "native-menu-row-0-0").center();
+    cx.simulate_mouse_move(cut, None, gpui::Modifiers::default());
+    cx.simulate_click(cut, gpui::Modifiers::default());
+    redraw(cx);
+    assert!(
+        cx.debug_bounds("native-menu-panel-0").is_some(),
+        "a click on Cut with nothing selected closed the menu"
+    );
+    assert_eq!(state.read_with(cx, |s, _| s.value()), "Hello");
+    let all = bounds(cx, "native-menu-row-0-4").center();
+    cx.simulate_mouse_move(all, None, gpui::Modifiers::default());
+    cx.simulate_click(all, gpui::Modifiers::default());
+    cx.run_until_parked();
+    redraw(cx);
+    assert_eq!(
+        state.read_with(cx, |s, _| s.selected_range()),
+        0..5,
+        "Select All did not select the whole text"
+    );
+    assert!(
+        cx.debug_bounds("native-menu-panel-0").is_none(),
+        "the menu stayed open after its row ran"
+    );
+}
+
+/// `TextField::context_menu`: the rows it adds follow component's in the
+/// themed menu and run their handlers; it may leave them out; and with no
+/// row left no menu opens.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn the_context_menu_hook_decides_the_fields_rows(cx: &mut TestAppContext) {
+    use crate::widgets::{MenuBuilder, MenuItem};
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Hook {
+        Adds,
+        Replaces,
+        Empties,
+    }
+    for hook in [Hook::Adds, Hook::Replaces, Hook::Empties] {
+        let ran = Rc::new(std::cell::Cell::new(0));
+        let count = ran.clone();
+        let cx = window_with(
+            cx,
+            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("hooked", cx, InputState::new);
+                let count = count.clone();
+                let field =
+                    TextField::input(&state, Input::new(&state)).context_menu(move |rows, _, _| {
+                        let count = count.clone();
+                        let own =
+                            MenuItem::new("Own").on_click(move |_, _| count.set(count.get() + 1));
+                        match hook {
+                            Hook::Adds => rows.separator().item(own),
+                            Hook::Replaces => MenuBuilder::new().item(own),
+                            Hook::Empties => MenuBuilder::new(),
+                        }
+                    });
+                div()
+                    .debug_selector(|| FIELD.into())
+                    .child(field)
+                    .into_any_element()
+            }),
+        );
+        redraw(cx);
+        let at = bounds(cx, FIELD).center();
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+        menu_shown(cx);
+        let (own, after) = match hook {
+            Hook::Adds => ("native-menu-row-0-6", "native-menu-row-0-7"),
+            Hook::Replaces => ("native-menu-row-0-0", "native-menu-row-0-1"),
+            Hook::Empties => {
+                assert!(
+                    cx.debug_bounds("native-menu-panel-0").is_none(),
+                    "a menu of no row opened"
+                );
+                continue;
+            }
+        };
+        assert!(cx.debug_bounds(after).is_none(), "{hook:?}: more rows");
+        let row = bounds(cx, own).center();
+        cx.simulate_mouse_move(row, None, gpui::Modifiers::default());
+        cx.simulate_click(row, gpui::Modifiers::default());
+        redraw(cx);
+        assert_eq!(ran.get(), 1, "{hook:?}: the row did not run");
+    }
+}
+
+/// The labels set are the ones a field's menu letters; English otherwise,
+/// as component's `en` labels.
+#[gpui::test]
+fn the_field_menu_labels_are_english_unless_set(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        assert_eq!(
+            InputMenuLabels::global(cx).select_all.as_ref(),
+            "Select All"
+        );
+        let labels = InputMenuLabels::default().select_all("Alles auswählen");
+        InputMenuLabels::set_global(cx, labels.clone());
+        assert_eq!(InputMenuLabels::global(cx), labels);
+    });
+}
+
+/// A label set reaches the menu a right click opens: Select All lettered
+/// "All" is narrower than in English.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn a_label_set_letters_the_fields_menu(cx: &mut TestAppContext) {
+    let (cx, _) = field_window(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        Some("Hello"),
+        false,
+    );
+    let at = bounds(cx, FIELD).center();
+    let mut widths = Vec::new();
+    for labels in [None, Some(InputMenuLabels::default().select_all("All"))] {
+        if let Some(labels) = labels {
+            cx.update(|_, cx| InputMenuLabels::set_global(cx, labels));
+        }
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::default());
+        menu_shown(cx);
+        widths.push(bounds(cx, "native-menu-label-0-4").size.width);
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_none(),
+            "Escape left the field's menu open"
+        );
+    }
+    let [english, set] = widths[..] else {
+        panic!("not two widths: {widths:?}");
+    };
+    assert!(
+        set < english,
+        "the label set ({set:?}) is not narrower than the English one ({english:?})"
+    );
+}

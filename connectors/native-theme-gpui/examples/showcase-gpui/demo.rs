@@ -7,16 +7,21 @@ use crate::{OVERLAYS_DIALOG_CLOSE, OVERLAYS_DIALOG_FOOTER};
 use gpui::DefiniteLength;
 use gpui::{
     Action, AnyElement, App, Axis, ClickEvent, ClipboardItem, Context, Div, ElementId, Entity,
-    FontWeight, Global, Hsla, ImageSource, KeyDownEvent, Keystroke, Length, MouseButton, Pixels,
-    Rems, RenderOnce, SharedString, Stateful, StyleRefinement, StyledText, Task, Window, anchored,
-    deferred, div, prelude::*, px, relative, rems,
+    FontWeight, Global, Hsla, ImageSource, Keystroke, Length, Pixels, Rems, RenderOnce,
+    SharedString, Stateful, StyleRefinement, StyledText, Task, Window, div, prelude::*, px,
+    relative, rems,
 };
+#[cfg(not(feature = "widgets"))]
+use gpui::{KeyDownEvent, MouseButton, anchored, deferred};
+
+#[cfg(not(feature = "widgets"))]
+use crate::support::demo_border_width;
 use gpui_base::{ResizeHandleContext, ResizeHandleRenderer};
 #[cfg(feature = "widgets")]
 use gpui_component::select::Caret;
 use gpui_component::{
     ActiveTheme, ChildElement, Collapsible, Disableable as _, Icon, IconName, IndexPath,
-    Selectable, Side, Sizable, Size, StyledExt as _, ThemeStyled as _, TitleBar, WindowExt as _,
+    Selectable, Side, Sizable, Size, StyledExt as _, TitleBar, WindowExt as _,
     accordion::Accordion,
     alert::Alert,
     attachment::{
@@ -71,7 +76,7 @@ use gpui_component::{
     list::{List, ListDelegate, ListItem, ListState},
     live_region::LiveRegion,
     marker::{Marker, MarkerContent, MarkerIcon, MarkerLoadingStyle, MarkerVariant},
-    menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenu, PopupMenuItem},
+    menu::{DropdownMenu as _, PopupMenu, PopupMenuItem},
     message::{Message, MessageAlignment, MessageContent},
     message_scroller::{MessageScroller, MessageScrollerState},
     pagination::Pagination,
@@ -108,7 +113,9 @@ use gpui_component::{
 };
 #[cfg(not(feature = "widgets"))]
 use gpui_component::{
+    ThemeStyled as _,
     dialog::{DialogClose, DialogFooter},
+    menu::ContextMenuExt as _,
     notification::Notification,
 };
 use lsp_types::{InlayHint, InlayHintKind, InlayHintLabel};
@@ -117,6 +124,8 @@ use native_theme::icons::IconSet;
 use native_theme_gpui::icons::with_spin_animation;
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets;
+#[cfg(feature = "widgets")]
+use native_theme_gpui::widgets::ContextMenuExt as _;
 use native_theme_gpui::{AccessibilityPreferences, ActiveNativeTheme as _};
 
 use crate::app::{ChoiceState, Quit, ShowPage};
@@ -126,9 +135,9 @@ use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo, as_rgba, native_info}
 use crate::support::{
     CAROUSEL_SLIDES, ChatMessage, ChromeIcon, DIFF_DECORATED_LINE, DIFF_DECORATED_PATH,
     DIFF_SPAN_LINE, DIFF_SPAN_RANGE, GRID_LAYOUT_ITEMS, NativeStyled as _, STEPPER_STEPS,
-    SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held, demo_border_width,
-    drawn_fill, drawn_state_fill, geometry, ghost_variant, inactive, metric, refined,
-    requested_preferences, resolved, toolbar_variant, value, with_gap, with_padding,
+    SampleIcon, SampleListDelegate, SampleTableDelegate, contrast_held, drawn_fill,
+    drawn_state_fill, geometry, ghost_variant, inactive, metric, refined, requested_preferences,
+    resolved, toolbar_variant, value, with_gap, with_padding,
 };
 use crate::{
     CHROME_APP_MENU_BAR, CHROME_SIDE_PANEL, CHROME_SIDE_PANEL_CONTENT, CHROME_SIDE_PANEL_SCROLL,
@@ -268,6 +277,7 @@ impl SampleIcon {
     /// The glyph at the installed 0.8.0 theme's size for the role the
     /// builder names, as [`sized_glyph`] sizes it; `None` where the
     /// chosen icon theme has none.
+    #[cfg(not(feature = "widgets"))]
     fn glyph_sized(
         &self,
         cx: &App,
@@ -386,7 +396,9 @@ pub(crate) fn title_bar(
 /// `menu_bar.item(NONE)` nor `menu.item(NONE)` states the side's padding: upstream's for a title of its `AppMenuBar`, a Small
 /// compact Button (button/button.rs:754-757, `px_1p5`) given `py_0p5`
 /// (menu/app_menu_bar.rs:279).
+#[cfg(not(feature = "widgets"))]
 const MENU_TITLE_PADDING_X: Rems = rems(0.375);
+#[cfg(not(feature = "widgets"))]
 const MENU_TITLE_PADDING_Y: Rems = rems(0.125);
 
 /// A menu row's side padding where `menu.item(NONE)` states no side's padding,
@@ -397,6 +409,7 @@ const MENU_TITLE_PADDING_Y: Rems = rems(0.125);
 /// both follow the window's rem, the theme's font size. The height takes
 /// the connector's control-height rule (geometry.rs, `height_rule`): it
 /// is the row's height at a text scale of 1 or less and its minimum above.
+#[cfg(not(feature = "widgets"))]
 pub(crate) const MENU_ROW_PADDING_X: Rems = rems(0.5);
 pub(crate) const MENU_ROW_HEIGHT: Rems = rems(1.625);
 
@@ -404,14 +417,19 @@ pub(crate) const MENU_ROW_HEIGHT: Rems = rems(1.625);
 /// between a row's label and its shortcut (menu/popup_menu.rs:1789-1791,
 /// `p_1`, `gap_y_0p5`, `min_w(rems(8.))`; :1531, `gap_3`); the model states
 /// none of them.
+#[cfg(not(feature = "widgets"))]
 const MENU_POPUP_PADDING: Rems = rems(0.25);
+#[cfg(not(feature = "widgets"))]
 pub(crate) const MENU_POPUP_ROW_GAP: Rems = rems(0.125);
+#[cfg(not(feature = "widgets"))]
 const MENU_POPUP_MIN_WIDTH: Rems = rems(8.);
+#[cfg(not(feature = "widgets"))]
 const MENU_SHORTCUT_GAP: Rems = rems(0.75);
 
 /// A menu separator's thickness without a native theme: upstream's
 /// `PopupMenu` separator (menu/popup_menu.rs:1442, `border_b(px(2.))`).
 /// With one, it is `separator.thickness`.
+#[cfg(not(feature = "widgets"))]
 const MENU_SEPARATOR: Pixels = px(2.);
 
 /// The two blurred layers of the popup's drop shadow where `popover.panel`
@@ -421,6 +439,7 @@ const MENU_SEPARATOR: Pixels = px(2.);
 /// are gpui-component's popup surface shadow's (gpui-component 0.10.0
 /// src/styled.rs:59, `popover_shadow`, its layers at :68-73), without its
 /// ring (:65-67), whose place the frame takes.
+#[cfg(not(feature = "widgets"))]
 const MENU_POPUP_SHADOW: [(Pixels, Pixels, Pixels); 2] =
     [(px(4.), px(3.), px(-1.)), (px(2.), px(2.), px(-2.))];
 
@@ -430,6 +449,7 @@ const MENU_POPUP_SHADOW: [(Pixels, Pixels, Pixels); 2] =
 /// `popover.panel.shadows` where it states layers, a geometry the
 /// connector's builders have no form for (native-theme-gpui
 /// mapping/builders.rs, `tooltip`).
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn menu_popup_shadow(
     panel: &native_theme::PartStyle,
     ink: Hsla,
@@ -453,6 +473,7 @@ pub(crate) fn menu_popup_shadow(
 
 /// `over`'s stated sides, each in place of `under`'s, as
 /// `native_theme_gpui::padding_of` gives a part's sides (top, right, bottom, left).
+#[cfg(not(feature = "widgets"))]
 fn padding_over(over: [Option<f32>; 4], under: [Option<f32>; 4]) -> [Option<f32>; 4] {
     let [top, right, bottom, left] = over;
     let [under_top, under_right, under_bottom, under_left] = under;
@@ -472,6 +493,7 @@ fn padding_over(over: [Option<f32>; 4], under: [Option<f32>; 4]) -> [Option<f32>
 /// treatment of a pressed item, which gpui-component draws as a hovered one
 /// (menu/menu_item.rs, `MenuItemElement::render`: a hover style and no
 /// pressed one).
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn menu_pressed_edge(pressed: &native_theme::PartStyle) -> Option<(Hsla, Pixels)> {
     native_theme_gpui::state_stroke_color_of(pressed)
         .zip(native_theme_gpui::stroke_width_of(pressed))
@@ -498,6 +520,7 @@ pub(crate) fn state_stroke_unmapped(part: &native_theme::PartStyle) -> bool {
 /// rest, `label` (0.8.0 spec §10, rule 0a: a label is chosen for the fill it lies
 /// on), else `t`'s `accent_foreground` (0.8.0 spec §10, rule 0). The value at rest
 /// is never taken for a hover no rule states.
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn menu_hover_of(
     hovered: &native_theme::PartStyle,
     hovered_label: &native_theme::TextStyle,
@@ -516,6 +539,7 @@ pub(crate) fn menu_hover_of(
 /// The pressed outline a row's edge box draws: `pressed` where the row
 /// has a hover outline it replaces, or is itself a line; `None` where
 /// there is neither, so a pressed outline of no width adds no box.
+#[cfg(not(feature = "widgets"))]
 fn pressed_edge_drawn(
     hover: Option<(Hsla, Pixels)>,
     pressed: Option<(Hsla, Pixels)>,
@@ -532,6 +556,7 @@ fn pressed_edge_drawn(
 /// (platform-facts §2.6: the items are rectangular), and the popup's
 /// separator, row inset and shadow; each property the theme leaves without
 /// a value gpui can take is upstream's own for that property alone.
+#[cfg(not(feature = "widgets"))]
 #[derive(Clone)]
 pub(crate) struct MenuLook {
     /// `native_theme_gpui::geometry::menu_item`: a row's font, stated padding sides and
@@ -587,6 +612,7 @@ pub(crate) struct MenuLook {
     popup_shadow: Option<Vec<gpui::BoxShadow>>,
 }
 
+#[cfg(not(feature = "widgets"))]
 impl MenuLook {
     /// The menu's look under `r`, property by property over `t`, the
     /// installed gpui theme: the rows' as [`MenuRowsLook::of`] gives it, the
@@ -757,6 +783,7 @@ fn padded<E: Styled, L: Into<DefiniteLength> + Copy>(
 
 /// A menu's title in the showcase's menu bar: the Popover's trigger,
 /// selected while its menu is open.
+#[cfg(not(feature = "widgets"))]
 #[derive(IntoElement)]
 struct MenuTitle {
     ix: usize,
@@ -769,6 +796,7 @@ struct MenuTitle {
     ui: Entity<InfoRegistry>,
 }
 
+#[cfg(not(feature = "widgets"))]
 impl Selectable for MenuTitle {
     fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
@@ -779,6 +807,7 @@ impl Selectable for MenuTitle {
     }
 }
 
+#[cfg(not(feature = "widgets"))]
 impl RenderOnce for MenuTitle {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let title = div()
@@ -807,12 +836,14 @@ impl RenderOnce for MenuTitle {
 }
 
 /// One row of a menu the showcase draws.
+#[cfg(not(feature = "widgets"))]
 enum MenuRow {
     Separator,
     Action(SharedString, Box<dyn Action>),
 }
 
 /// The application's menus (`chrome::menus`), each as its title and rows.
+#[cfg(not(feature = "widgets"))]
 fn app_menu_rows() -> Vec<(SharedString, Vec<MenuRow>)> {
     crate::chrome::menus()
         .into_iter()
@@ -836,6 +867,7 @@ fn app_menu_rows() -> Vec<(SharedString, Vec<MenuRow>)> {
 /// The next of `menu`'s rows a key moves the highlight to from `from`:
 /// forward (`down`) or back, over the separators, wrapping at the ends, and
 /// the first (or last) where nothing is highlighted yet.
+#[cfg(not(feature = "widgets"))]
 fn next_row(menu: &[MenuRow], from: Option<usize>, forward: bool) -> Option<usize> {
     let actions: Vec<usize> = menu
         .iter()
@@ -870,7 +902,9 @@ fn next_row(menu: &[MenuRow], from: Option<usize>, forward: bool) -> Option<usiz
 /// `AppMenu::render`; menu/popup_menu.rs, `PopupMenu::render_item`), so the
 /// model's `menu.item_label`, its rectangular items and `menu.panel(NONE).fill`
 /// would not reach them. The row that holds it reports it
-/// ([`app_menus`]).
+/// ([`app_menus`]). Built without `widgets`, which draws
+/// `native_theme_gpui::widgets::MenuBar` in its place.
+#[cfg(not(feature = "widgets"))]
 pub(crate) struct MenuBar {
     /// Where the titles and the Theme menu's rows report their layout.
     ui: Entity<InfoRegistry>,
@@ -880,6 +914,102 @@ pub(crate) struct MenuBar {
     restore: Option<gpui::FocusHandle>,
 }
 
+/// The application's menus (`chrome::menus`) as
+/// `native_theme_gpui::widgets::MenuBar` draws them, its titles and the
+/// Theme menu's panel, rows and shortcut recorded as the elements of
+/// docs/showcase-elements.toml they are. The row that holds it reports it
+/// ([`app_menus`]).
+#[cfg(feature = "widgets")]
+pub(crate) struct MenuBar {
+    bar: Entity<widgets::MenuBar>,
+}
+
+#[cfg(feature = "widgets")]
+impl MenuBar {
+    pub(crate) fn new(ui: Entity<InfoRegistry>, cx: &mut Context<Self>) -> Self {
+        let bar = cx.new(|cx| {
+            // The row draws the bar's fill, its own padding included
+            // (`menu_bar`); in the title bar the title bar's shows through.
+            let mut bar = widgets::MenuBar::of(crate::chrome::menus(), cx).unfilled();
+            bar.part_bounds(Rc::new(move |part, bounds, window, cx| {
+                if let Some(id) = menu_part_element(part) {
+                    #[cfg(test)]
+                    let colour = window.text_style().color;
+                    let presence = crate::info::begin_record(&ui, id.into(), window, cx);
+                    ui.update(cx, |r, _| {
+                        r.record_layout(id, bounds, presence);
+                        #[cfg(test)]
+                        r.text_colours.insert(id, colour);
+                    });
+                }
+            }));
+            bar
+        });
+        Self { bar }
+    }
+
+    /// The bar the showcase draws.
+    #[cfg(test)]
+    pub(crate) fn bar(&self) -> &Entity<widgets::MenuBar> {
+        &self.bar
+    }
+
+    /// The open menu, by its index in `chrome::menus`.
+    #[cfg(test)]
+    pub(crate) fn open_menu(&self, cx: &App) -> Option<usize> {
+        self.bar.read(cx).open_menu().map(|(ix, _)| ix)
+    }
+
+    /// Opens the menu titled `name`, compared without case (`--open-menu`);
+    /// an error naming the menus where none is titled so, and for every name
+    /// where `menus_are_the_systems`: the macOS system menu bar holds the
+    /// menus there, and the window draws none
+    /// (`native_theme_showcase_support::cli::open_menu`).
+    pub(crate) fn open_named(
+        &mut self,
+        name: &str,
+        menus_are_the_systems: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let bar = self.bar.read(cx);
+        let titles: Vec<SharedString> = (0..bar.len())
+            .filter_map(|ix| bar.title_of(ix).cloned())
+            .collect();
+        let names: Vec<&str> = titles.iter().map(|title| title.as_ref()).collect();
+        let name =
+            native_theme_showcase_support::cli::open_menu(name, &names, menus_are_the_systems)?;
+        if let Some(ix) = names.iter().position(|title| title.to_lowercase() == name) {
+            self.bar
+                .update(cx, |bar, cx| bar.open(ix, false, window, cx));
+        }
+        Ok(())
+    }
+}
+
+/// The element of docs/showcase-elements.toml the menu bar's `part` is:
+/// a title, or the Theme menu's panel, a row or its shortcut.
+#[cfg(feature = "widgets")]
+fn menu_part_element(part: widgets::MenuPart) -> Option<&'static str> {
+    match part {
+        widgets::MenuPart::Title(ix) => MENU_TITLES.get(ix).copied(),
+        widgets::MenuPart::Panel(THEME_MENU) => Some(THEME_MENU_FRAME),
+        widgets::MenuPart::Row(THEME_MENU, ix) => THEME_MENU_ROWS.get(ix).copied(),
+        widgets::MenuPart::Shortcut(THEME_MENU, ix) => (THEME_MENU_ROWS.get(ix).copied()
+            == Some(THEME_MENU_PREFERENCES))
+        .then_some(THEME_MENU_PREFERENCES_SHORTCUT),
+        _ => None,
+    }
+}
+
+#[cfg(feature = "widgets")]
+impl Render for MenuBar {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        self.bar.clone()
+    }
+}
+
+#[cfg(not(feature = "widgets"))]
 impl MenuBar {
     pub(crate) fn new(ui: Entity<InfoRegistry>, cx: &mut Context<Self>) -> Self {
         Self {
@@ -1184,6 +1314,7 @@ const MENU_TITLES: [&str; 4] = [
     "chrome.menu_bar.help",
 ];
 
+#[cfg(not(feature = "widgets"))]
 impl Render for MenuBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = resolved(cx).map(|r| MenuLook::of(r, cx.theme()));
@@ -1252,6 +1383,7 @@ impl Render for MenuBar {
 /// while gpui-base's `popups_beyond_window` is on, its default
 /// (gpui-component/menu/app_menu_bar.rs, `AppMenu::render`;
 /// gpui-base/beyond_window.rs), and the showcase's stays in it.
+#[cfg(not(feature = "widgets"))]
 const MENU_POPUP_WINDOW_MARGIN: Pixels = px(8.);
 
 /// The application's menus, `menus`, reporting themselves as the menus of
@@ -6423,6 +6555,7 @@ const COMBO_HOVER_GROUP: &str = "showcase-combo-hover";
 
 /// The group a menu row names itself by, whose hover and press its outline
 /// ([`MenuRowsLook::edge`]) follows.
+#[cfg(not(feature = "widgets"))]
 const MENU_ROW_GROUP: &str = "showcase-menu-row";
 
 /// A `ColorPicker` over `state`, reading `label`.
@@ -6697,7 +6830,9 @@ pub(crate) fn data_table(
         .bordered(true);
     // The connector's scroll bars round the table, on the table's own
     // handles, in place of gpui-base's, which the table lays in a 16px box
-    // (table/state.rs, TableState): `widgets::ScrollBars`.
+    // (table/state.rs, TableState): `widgets::ScrollBars`. The table is in
+    // one `widgets::TableLayer`, its header's separators over
+    // gpui-component's resize lines.
     #[cfg(feature = "widgets")]
     {
         let (vertical, horizontal) = {
@@ -6720,9 +6855,12 @@ pub(crate) fn data_table(
             .h(height)
             .debug_selector(move || format!("{id}-bars"))
             .child(
-                native_theme_gpui::widgets::ScrollBars::new(format!("{id}-scroll-bars"), table)
-                    .vertical(&vertical)
-                    .horizontal(&horizontal),
+                native_theme_gpui::widgets::ScrollBars::new(
+                    format!("{id}-scroll-bars"),
+                    native_theme_gpui::widgets::TableLayer::new(table),
+                )
+                .vertical(&vertical)
+                .horizontal(&horizontal),
             )
     }
     #[cfg(not(feature = "widgets"))]
@@ -6755,6 +6893,9 @@ pub(crate) struct BodyRow {
     /// not its fill.
     pub selection_shown: bool,
     pub right_clicked: bool,
+    /// The table's view has not the focus, which draws a selected row of
+    /// `widgets::TableParts::row` as such a view's.
+    pub unfocused: bool,
 }
 
 /// The `DataTable`'s header row, reading `columns`, as `render_header` hands
@@ -7099,6 +7240,9 @@ pub(crate) struct ListRow {
     /// Whether the row is the List's first and its last: there its fill meets
     /// the frame (`at_edges`).
     edges: [bool; 2],
+    /// Whether the List has not the focus (`view_focused`).
+    #[cfg(feature = "widgets")]
+    unfocused: bool,
 }
 
 impl ListRow {
@@ -7116,7 +7260,18 @@ impl ListRow {
             selected: false,
             right_clicked: false,
             edges: [false; 2],
+            #[cfg(feature = "widgets")]
+            unfocused: false,
         }
+    }
+
+    /// Whether the List has the focus: without it a row the connector's
+    /// `widgets::ListRow` draws is drawn as such a view's
+    /// (`ListRow::view_focused` there).
+    #[cfg(feature = "widgets")]
+    pub(crate) fn view_focused(mut self, focused: bool) -> Self {
+        self.unfocused = !focused;
+        self
     }
 
     /// The row as the List's `first` and its `last`: its fill is rounded by
@@ -7411,26 +7566,20 @@ impl RowBox {
 impl ListRow {
     /// The row as `native_theme_gpui::widgets::ListRow` draws it under the
     /// installed 0.8.0 theme, an odd row marked alternate where the theme
-    /// alternates rows (`ListRowLook::alternates`); `Err` with the row where
-    /// no theme is installed or `ListRowLook::of` does not map it, which then
-    /// is a `ListItem`.
+    /// alternates rows (`widgets::TableParts::stripes`); `Err` with the row
+    /// where no theme is installed, which then is a `ListItem`.
     fn native(self, cx: &App) -> Result<Stateful<Div>, Self> {
-        use native_theme_gpui::widgets::ListRowLook;
-        let at = if self.selected {
-            WidgetState::SELECTED
-        } else {
-            WidgetState::NONE
-        };
-        let alternates = value(cx, |r| {
-            ListRowLook::of(r, native_theme::ListQuery::new(at)).map(|look| look.alternates)
-        });
-        let (Some(r), Some(Ok(alternates))) = (resolved(cx), alternates) else {
+        let Some(r) = resolved(cx) else {
             return Err(self);
         };
+        let alternates =
+            native_theme_gpui::widgets::TableParts::of(cx, gpui_component::Size::default())
+                .stripes();
         let alternate = alternates && !self.ix.is_multiple_of(2);
         let id = format!("{}-{}", self.prefix, self.ix);
         let state = ListRowState::of(self.selected, self.right_clicked);
-        let row_info = info::data::native_list_row(r, &self.label, state, alternate);
+        let row_info =
+            info::data::native_list_row(r, &self.label, state, alternate, self.unfocused);
         // The text in a box of its own extent, which the layout dump records
         // where the row is one of the list's (`elements::list_row_text`).
         let text = div().relative().child(self.label).children(
@@ -7442,6 +7591,7 @@ impl ListRow {
         let label = label.child(crate::elements::label_probe(&self.ui, id.clone()));
         let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
             .alternate(alternate)
+            .view_focused(!self.unfocused)
             .selected(self.selected)
             .secondary_selected(self.right_clicked)
             .child(label);
@@ -11051,9 +11201,35 @@ pub(crate) fn context_menu_area(
                 .text_color(t.muted_foreground)
                 .child("Right-click anywhere in this area"),
         )
-        .context_menu(|menu, _window, _cx| sample_menu(menu))
-        .info(ui, id, info::overlays::context_menu(t))
+        .map(|area| {
+            #[cfg(feature = "widgets")]
+            let area = area
+                .native_context_menu(sample_rows)
+                .id("overlays-context-menu-state");
+            #[cfg(not(feature = "widgets"))]
+            let area = area.context_menu(|menu, _window, _cx| sample_menu(menu));
+            area
+        })
+        .info(ui, id, info::overlays::context_menu(t, resolved(cx)))
         .debug_selector(move || id.into())
+}
+
+/// `SAMPLE_MENU`'s rows as `widgets::Menu` builds them, each running
+/// `gpui::NoAction`, the last a danger row.
+#[cfg(feature = "widgets")]
+fn sample_rows(b: widgets::MenuBuilder) -> widgets::MenuBuilder {
+    let (first, last, danger) = SAMPLE_MENU;
+    first
+        .iter()
+        .fold(b, |b, &label| b.action(label, Box::new(gpui::NoAction)))
+        .separator()
+        .action(last, Box::new(gpui::NoAction))
+        .separator()
+        .item(
+            widgets::MenuItem::new(danger)
+                .action(Box::new(gpui::NoAction))
+                .danger(true),
+        )
 }
 
 /// A Default Button refined by `geometry::button`, reading `label`, whose
@@ -11092,6 +11268,7 @@ const MENU_ROWS_WIDTH: Pixels = px(220.);
 pub(crate) const MENU_ROWS_FRAME: &str = "overlays-menu-rows";
 
 /// Which panel a value of the menu rows' popup frame is the theme's from.
+#[cfg(not(feature = "widgets"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameFrom {
     /// `menu.panel(NONE)`, the menu's own.
@@ -11105,6 +11282,7 @@ pub(crate) enum FrameFrom {
 /// The value `read` gives the menu's panel `menu` where it states one gpui
 /// can take, else the one it gives the popover's `popover`, with the panel
 /// it is from; `None` where neither states one.
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn menu_frame_value<T>(
     menu: &native_theme::PartStyle,
     popover: &native_theme::PartStyle,
@@ -11118,6 +11296,7 @@ pub(crate) fn menu_frame_value<T>(
 /// The parts of the installed 0.8.0 theme the Overlays page's menu rows
 /// ([`menu_rows`]) are painted from, each evaluated once; `Default` where
 /// no 0.8.0 theme is installed, every part stating nothing.
+#[cfg(not(feature = "widgets"))]
 #[derive(Clone, Debug, Default)]
 pub(crate) struct MenuRowsParts {
     /// `menu.panel(NONE)`.
@@ -11144,6 +11323,7 @@ pub(crate) struct MenuRowsParts {
     pub(crate) pressed_shortcut: native_theme::TextStyle,
 }
 
+#[cfg(not(feature = "widgets"))]
 impl MenuRowsParts {
     pub(crate) fn of(r: &native_theme::ResolvedTheme) -> Self {
         let m = &r.menu;
@@ -11167,6 +11347,7 @@ impl MenuRowsParts {
 /// the showcase's menus' look, property by property (0.8.0 spec §10, rule 0):
 /// what the parts state, and where they leave a property without a value
 /// gpui can take, the showcase's own for that property alone.
+#[cfg(not(feature = "widgets"))]
 #[derive(Clone)]
 pub(crate) struct MenuRowsLook {
     /// `menu.panel(NONE).fill`, else the popover's `popover` token.
@@ -11221,6 +11402,7 @@ pub(crate) struct MenuRowsLook {
     pub(crate) panel_padding: [Option<f32>; 4],
 }
 
+#[cfg(not(feature = "widgets"))]
 impl MenuRowsLook {
     /// The rows' look from `p`, over the showcase's own for each property
     /// `p` leaves unstated: the popover's tokens of `t` and the accent
@@ -11389,10 +11571,14 @@ impl MenuRowsLook {
 /// Each icon is the chosen icon theme's, and a row whose
 /// icon that theme lacks shows its label alone. Upstream's `MenuItemElement` is crate-private and
 /// `PopupMenu` builds its own rows, so `geometry::menu_item` has no widget
-/// to refine: these rows are the receiver it documents.
+/// to refine: these rows are the receiver it documents. Built without
+/// `widgets`, which draws a `native_theme_gpui::widgets::Menu` in their
+/// place.
+#[cfg(not(feature = "widgets"))]
 pub(crate) fn menu_rows(
     ui: &Entity<InfoRegistry>,
-    cx: &App,
+    _: &mut Window,
+    cx: &mut App,
     rows: &[(&'static str, SampleIcon, &'static str)],
 ) -> Div {
     let t = cx.theme();
@@ -11455,6 +11641,63 @@ pub(crate) fn menu_rows(
             .info(ui, id, row_info)
             .debug_selector(move || id.into())
         }))
+}
+
+/// The menu rows of `rows`, `(id, icon, label)`, as an application lays a
+/// menu's rows among its own elements: a `native_theme_gpui::widgets::Menu`
+/// that stays where it is laid (`Menu::inline`), [`MENU_ROWS_WIDTH`] wide,
+/// each icon the chosen icon theme's at the menu's icon size, and a row
+/// whose icon that theme lacks shows its label alone. The rows are built
+/// again when one of their icons changes, as a light or dark theme's
+/// colours change it too.
+#[cfg(feature = "widgets")]
+pub(crate) fn menu_rows(
+    ui: &Entity<InfoRegistry>,
+    window: &mut Window,
+    cx: &mut App,
+    rows: &[(&'static str, SampleIcon, &'static str)],
+) -> Stateful<Div> {
+    let icons: Vec<ChromeIcon> = rows.iter().map(|(_, icon, _)| icon.drawn.clone()).collect();
+    let held = window.use_keyed_state(MENU_ROWS_FRAME, cx, |_, _| None);
+    let menu = held
+        .read(cx)
+        .as_ref()
+        .filter(|(of, _)| *of == icons)
+        .map(|(_, menu): &(Vec<ChromeIcon>, Entity<widgets::Menu>)| menu.clone());
+    let menu = menu.unwrap_or_else(|| {
+        let built: Vec<(&'static str, Option<Glyph>)> = rows
+            .iter()
+            .map(|(_, icon, label)| (*label, icon.glyph()))
+            .collect();
+        let menu = widgets::Menu::inline(cx, move |b| {
+            built.into_iter().fold(b, |b, (label, glyph)| {
+                let item = widgets::MenuItem::new(label).action(Box::new(gpui::NoAction));
+                b.item(match glyph {
+                    Some(glyph) => item.icon_drawn(move |size, colour| {
+                        let glyph = glyph.clone().with_size(Size::Size(size));
+                        match colour {
+                            Some(colour) => glyph.text_color(colour),
+                            None => glyph,
+                        }
+                        .into_any_element()
+                    }),
+                    None => item,
+                })
+            })
+        });
+        held.update(cx, |held, _| *held = Some((icons, menu.clone())));
+        menu
+    });
+    let t = cx.theme();
+    div()
+        .w(MENU_ROWS_WIDTH)
+        .debug_selector(|| MENU_ROWS_FRAME.into())
+        .child(menu)
+        .info(
+            ui,
+            "overlays-menu-rows",
+            info::overlays::menu_rows(t, resolved(cx), rows),
+        )
 }
 
 // ---------------------------------------------------------------------------

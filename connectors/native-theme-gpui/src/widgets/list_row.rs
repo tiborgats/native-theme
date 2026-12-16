@@ -6,6 +6,7 @@ use gpui::{
     AnyElement, App, ElementId, Hsla, InteractiveElement as _, IntoElement, ParentElement,
     RenderOnce, StyleRefinement, Styled, Window, div, prelude::FluentBuilder as _, px,
 };
+use gpui_base::LogicalStyledExt as _;
 use gpui_component::list::ListItem;
 use gpui_component::{Selectable, StyledExt as _};
 use native_theme::{CornerRadius, ListQuery, PartStated, PartStyle, ResolvedTheme, WidgetState};
@@ -20,7 +21,7 @@ const ROW_GROUP: &str = "native-list-row";
 /// What a [`ListRow`] paints under a 0.8.0 theme, read from its homes at
 /// the row's state.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ListRowLook {
+pub(crate) struct ListRowLook {
     /// `list.highlight` at the row's state, hovered and pressed.
     highlight: FrameParts,
     /// The highlight's inset from the row's rectangle: its stated margin,
@@ -37,9 +38,10 @@ pub struct ListRowLook {
     row: StyleRefinement,
     /// Whether the theme alternates its rows' fills: `list.alternate_rows`
     /// stated `true`. Whether a view alternates is the application's, as in
-    /// Qt (`alternatingRowColors`); the theme's answer tells it which rows
-    /// to mark ([`ListRow::alternate`]).
-    pub alternates: bool,
+    /// Qt (`alternatingRowColors`); the theme's answer
+    /// ([`super::TableParts::stripes`]) tells it which rows to mark
+    /// ([`ListRow::alternate`]).
+    pub(crate) alternates: bool,
 }
 
 impl ListRowLook {
@@ -50,7 +52,7 @@ impl ListRowLook {
     ///
     /// [`crate::Unmapped`] at the home `r` states in a form gpui cannot
     /// draw, or leaves without a value `geometry::list_item` needs.
-    pub fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
+    pub(crate) fn of(r: &ResolvedTheme, query: ListQuery) -> Mapped<Self> {
         let highlight = FrameParts::of(query.state, |s| {
             let mut asked = query;
             asked.state = s;
@@ -114,12 +116,16 @@ pub(super) fn margin_of(part: &PartStyle) -> [f32; 4] {
 /// - the content, lettered `list.item_label` at the state, and at the state
 ///   with `HOVER` while the pointer is on the row.
 ///
+/// In a view without the focus ([`ListRow::view_focused`]) the row is drawn
+/// at its state with `UNFOCUSED_VIEW`, as Qt draws a view's rows from the
+/// Inactive group. Right to left, the content runs from the right.
+///
 /// Every size is the resting row's: a state's highlight and outline lie
 /// inside the rectangle and never move the content. A right-clicked row
 /// (`secondary_selected`) draws nothing of its own, as the model states no
 /// such state. Without an installed theme, or where it states a home the
-/// look needs in a form gpui cannot draw ([`ListRowLook::of`]), it is
-/// gpui-component's `ListItem`.
+/// look needs in a form gpui cannot draw, it is gpui-component's
+/// `ListItem`.
 pub struct ListRow {
     id: ElementId,
     children: Vec<AnyElement>,
@@ -127,6 +133,7 @@ pub struct ListRow {
     selected: bool,
     secondary: bool,
     alternate: bool,
+    unfocused: bool,
 }
 
 impl ListRow {
@@ -139,15 +146,24 @@ impl ListRow {
             selected: false,
             secondary: false,
             alternate: false,
+            unfocused: false,
         }
     }
 
     /// Marks the row an alternate one, which takes `list.row`'s alternate
     /// fill: for every other row, where the application alternates them
-    /// ([`ListRowLook::alternates`]).
+    /// (`list.alternate_rows` stated `true`, [`super::TableParts::stripes`]).
     #[must_use]
     pub fn alternate(mut self, alternate: bool) -> Self {
         self.alternate = alternate;
+        self
+    }
+
+    /// Whether the row's view has the focus: without it the row is drawn at
+    /// its state with `UNFOCUSED_VIEW`.
+    #[must_use]
+    pub fn view_focused(mut self, focused: bool) -> Self {
+        self.unfocused = !focused;
         self
     }
 
@@ -194,7 +210,11 @@ impl Styled for ListRow {
 /// each corner it reaches of a box whose corners `outer` rounds (top left,
 /// top right, bottom right, bottom left; `None` for a square one) rounded
 /// at least so.
-fn meeting(mut part: PartStyle, margin: [f32; 4], outer: [Option<f32>; 4]) -> Mapped<PartStyle> {
+pub(super) fn meeting(
+    mut part: PartStyle,
+    margin: [f32; 4],
+    outer: [Option<f32>; 4],
+) -> Mapped<PartStyle> {
     if outer.iter().all(Option::is_none) {
         return Ok(part);
     }
@@ -223,11 +243,14 @@ fn meeting(mut part: PartStyle, margin: [f32; 4], outer: [Option<f32>; 4]) -> Ma
 
 impl RenderOnce for ListRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = if self.selected {
+        let mut state = if self.selected {
             WidgetState::SELECTED
         } else {
             WidgetState::NONE
         };
+        if self.unfocused {
+            state |= WidgetState::UNFOCUSED_VIEW;
+        }
         let query = ListQuery::new(state).alternate(self.alternate);
         let Some(source) = ThemeSource::of(cx) else {
             return self.fallback();
@@ -263,7 +286,7 @@ impl RenderOnce for ListRow {
         let [top, right, bottom, left] = look.margin.map(px);
         let label = div()
             .id("label")
-            .flex()
+            .flex_row_dir(cx)
             .items_center()
             .flex_grow_1()
             .min_w_0()
@@ -276,7 +299,7 @@ impl RenderOnce for ListRow {
             .id(self.id)
             .group(ROW_GROUP)
             .relative()
-            .flex()
+            .flex_row_dir(cx)
             .items_center()
             .w_full()
             .when_some(look.stripe, |row, fill| row.bg(fill))

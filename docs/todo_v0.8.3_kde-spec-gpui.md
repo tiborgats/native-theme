@@ -160,8 +160,11 @@ front:
    empty box at scale 1 is `Unmapped`; one that passes it while painting is drawn without its outer shadows and named
    by `widgets::dropped_shadows() -> Vec<Unmapped>`. K11 to K13 are
    tested at the shared part's fitted blurs (S §4: 4.2, 5.1, 10.7).
-2. **The fill**, inside the line where the line is translucent and lies outside or across the edge (L26), as the
-   showcase's `faded_surface` does. So Windows' edge is right as well.
+2. **The fill**, a shape of its own on the box inset by 0, half or the whole line's width, as the line's `align` says
+   (L26; design run 13), its corners' radii less by the same; the line then lies over it as stated, in no computed
+   colour, inside the box at every alignment. A line narrower than a device pixel is one device pixel at its alpha
+   times its share. Where a toolkit's own widget draws the part, the contract's border colour, and the limit is
+   recorded.
 3. **The lines**. One colour on all sides: gpui's border. Otherwise one thin quad per stated side, which is what L28
    lacks; beside a round corner, sides of different colours are drawn as `Stroke::prevailing` where it reduces to
    one line (§10, rule 2: windows-11's `button.body`, as 0.8.2 drew it), and stay `Unmapped` where it does not; each
@@ -556,9 +559,10 @@ impl MenuBuilder {
     pub fn item(self, item: MenuItem) -> Self;       // icon, checked, radio, disabled, danger, on_click
     pub fn separator(self) -> Self;
     pub fn section(self, label: impl Into<SharedString>) -> Self;   // a heading
-    pub fn submenu(self, label: impl Into<SharedString>, f: impl FnOnce(MenuBuilder) -> MenuBuilder) -> Self;
+    pub fn submenu(self, label: impl Into<SharedString>, f: impl Fn(MenuBuilder) -> MenuBuilder + 'static) -> Self;
 }
-pub struct MenuBar;                                  // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>
+pub struct MenuBar;   // MenuBar::new(menus: Vec<gpui::Menu>, cx) -> Entity<Self>; of(menus, cx) -> Self; menu(title, f: impl Fn(MenuBuilder) -> MenuBuilder); unfilled() where the row it stands in draws the fill
+pub struct InputMenuLabels;   // Default (English), a method per label, set_global(cx, labels)
 pub trait ContextMenuExt { fn native_context_menu(self, f: …) -> …; }   // on any element
 impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
 ```
@@ -579,11 +583,28 @@ impl Button { pub fn menu(self, menu: …) -> Self; }  // opens under the button
 - **Checked items:** with `check_style` `Indicator` the whole check box or radio button of G14 (K40), empty where off,
   in every row of such a menu at `check_column`'s first number from the row's leading edge, whatever the row's padding
   is, with icon and text moved by its second (K41: 6 and 19); with `Mark` the bare `marks.check`.
+- **A danger item:** where the theme's menu is native, drawn as any row (Qt's menus have no such look); else in the
+  theme's danger role as component's `PopupMenu` draws it.
 - **Menu bar:** `menu_bar.bar`, `item`, `item_label`, `item_gap`; the open title keeps its look under the pointer.
+  A menu with checkable rows is given by `MenuBar::menu`, as `gpui::Menu` cannot say that a row is checkable and off
+  (K40). Escape closes one level; from a bar's menu it closes the menu, leaves no title current and hands the focus back
+  at once, and Alt alone does nothing, as QMenuBar does under Plasma (measured: Breeze 6.8.4, Qt 6.12.1). A title's
+  font is `menu_bar.item_label`'s over the menus'; where the theme states no fill for a title under the pointer or
+  open, gpui-component's own ghost Button's fill and text stay (0.8.0 spec, §10 rule 0).
+- **Keys and pointer, as qmenu.cpp has them:** the menu binds its keys in a key context of its own, so a list, a
+  table, a dialog or `Root` round it takes none of them; Page Up and Page Down move by a view where the menu scrolls;
+  Right on a row without a submenu asks the bar for its next menu from any depth. The highlight goes where the pointer
+  rests on no row or leaves; the pointer anywhere on a submenu keeps every menu above it open. A wheel outside an open
+  context menu scrolls nothing. `Menu::inline` lays a menu in place: its submenu closes when the pointer leaves both or
+  presses outside them, and hands the focus back.
 - The panel appears by its `transition` (`PartFrame::appearing`; K59), its rows change at once (K51). Roles, positions
   and states for a screen reader as component's `PopupMenu` gives them.
 - **The context menu of a text field:** base's `InputBaseState::on_context_menu` is public; G4's layer sets our
-  handler where component sets its own.
+  handler where component would draw a `PopupMenu` (not on macOS or Windows, where the menu is the system's): a
+  `widgets::Menu` with component's rows, enabled by `InputContextMenuCapabilities`, labelled from `InputMenuLabels`
+  (English unless the application sets them: component's translations are private). Component's `Input::context_menu`
+  builds a `PopupMenu` from private rows, so it cannot be read; `TextField::context_menu(f)` hands the application
+  these rows to add to, or to replace.
 
 **Decided.** A menu of our own and not component's `PopupMenu` with rows of ours (`menu_element`): the row's height,
 padding, hover and the panel are set after or outside such a row (`popup_menu.rs`, `render_item`, `popover_style`).
@@ -947,14 +968,17 @@ alpha is 0.0625 (quart) and the popover's 0.5 (quad), gone at the end, at once u
 
 ### G16. Window and font rendering
 
-Ends 31, 3077, L214, exceptions 174, 424, 869.
+Ends 31, 3077, L214. The exception groups at 174, 424 and 869 stay with a new reason: they are the preset run's, where
+no rendering is stated.
 
-- **31, 174, 424, 869:** `apply` calls `App::set_text_rendering_mode` from `typography.rendering`: LCD order stated:
-  `Subpixel`; antialiasing on and no LCD: `Grayscale`; unstated: `PlatformDefault`. Only what `apply` wrote is
-  replaced later, as with the caret's blink. **Hinting** cannot be obeyed: gpui's Linux text system rasterises every
-  glyph with hinting on and lays text out without it, both literals (`gpui_renderer_wgpu` `cosmic_text_system.rs`, gpui-pre-wgpu's at 0.13.0); no call
-  reaches them. Antialiasing switched off has no mode either. That is this row's `[toolkit]` part, with the trial of
-  *Open* 8.
+- **31, 174, 424, 869:** `apply` calls `App::set_text_rendering_mode` from `typography.rendering`: LCD order stated
+  and antialiasing not off: `Subpixel`; antialiasing on and no LCD, or antialiasing off: `Grayscale`; unstated: the
+  application's own, `PlatformDefault` where it set none. Only what `apply` wrote is replaced later, as with the
+  caret's blink. **Hinting** cannot be obeyed: gpui's Linux text system rasterises every glyph with hinting on and
+  lays text out without it, both literals (`cosmic_text_system.rs` of gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu
+  0.1.23, `rasterize_glyph`, `layout_line_no_separators`); no call reaches them. Antialiasing switched off has no mode
+  either: `Grayscale` obeys its half, no colour at the edges, and the edges stay smoothed. Both are this row's
+  `[toolkit]` part, with the trial of *Open* 8.
 - **3077, L214:** only where the application draws its own frame; by default KWin draws it, and the showcase asks for
   that. Component's frame has room for 20 px of shadow (`window_border.rs`, `SHADOW_SIZE`), KWin's needs about 80 (K6:
   48 blur, 12 down). *Open* 9 decides.
@@ -964,8 +988,8 @@ Ends 31, 3077, L214, exceptions 174, 424, 869.
   shadow with any edge (`window_border.rs`). Where *Open* 9 fails and component's frame stays, these tiled differences
   stay with it.
 
-**Tests.** The mode after `apply` for the four answers; an application's own mode kept; the frame's corners, line and
-shadow in each window state.
+**Tests.** The mode after `apply` for the five answers (LCD, grey, antialiasing off, unstated, an order alone); an
+application's own mode kept; the frame's corners, line and shadow in each window state.
 
 ### G17. Group box, message, tag, badge, breadcrumb, the sidebar's width
 

@@ -108,14 +108,14 @@ pub enum FrameLook {
 /// `div` is ([`Styled`], [`ParentElement`]), and lies over the box.
 ///
 /// From the back to the front it paints the part's outer shadows, cut out
-/// of its box; its fill; its line, by its alignment: inside the edge,
-/// across it, or outside it; and its inner shadows
-/// (`Window::paint_inset_shadows`). A fill under a line that lies across or
-/// outside the edge ends at the line's inner edge, so a translucent line
-/// shows what lies under the part, not the fill (the connector's README,
-/// Limits, L26). One colour on all four sides is gpui's border; any other
-/// line is one quad per side that draws one (L28), and beside a round
-/// corner the stroke's prevailing line is drawn, or the part is
+/// of its box; its fill; its line; and its inner shadows
+/// (`Window::paint_inset_shadows`). The line lies inside the box whatever
+/// its alignment, which says where the fill ends: under the whole line at
+/// `Inside`, at its centre line at `Center`, at its inner edge at
+/// `Outside`. One narrower than a device pixel is drawn one device pixel
+/// wide at its share of it. One colour on all four sides is gpui's border;
+/// any other line is one quad per side that draws one (L28), and beside a
+/// round corner the stroke's prevailing line is drawn, or the part is
 /// [`Unmapped`] where it has none. The part's `opacity` fades what the
 /// frame paints; the content's own parts state their own. What the part
 /// leaves unstated is not painted: no fill, no line, no shadow, square
@@ -300,7 +300,7 @@ impl PartFrame {
         self
     }
 
-    /// Fills under a line drawn inside the edge from the line's middle on,
+    /// Reads a line stated `Inside` its fill as centred on the fill's edge,
     /// as Breeze fills a scroll bar's handle on the rectangle its pen
     /// strokes, half a pen in (`strokedRect`): the line's outer half lies
     /// over what is under the part, its inner half over the fill, and at a
@@ -309,18 +309,21 @@ impl PartFrame {
     /// then #a9acac at 2, light).
     #[must_use]
     pub(crate) fn filled_from_line_middle(mut self) -> Self {
+        let centred = |look: &mut Look| {
+            if matches!(look.align, StrokeAlign::Inside) {
+                look.align = StrokeAlign::Center;
+            }
+        };
         match &mut self.looks {
-            Looks::One(look) => look.from_middle = true,
+            Looks::One(look) => centred(look),
             Looks::Three {
                 rest,
                 hovered,
                 pressed,
                 ..
-            } => {
-                for look in [rest, hovered, pressed] {
-                    look.from_middle = true;
-                }
-            }
+            } => [rest, hovered, pressed]
+                .into_iter()
+                .for_each(|look| centred(look)),
         }
         self
     }
@@ -336,6 +339,13 @@ impl PartFrame {
             shared: None,
             held_line: None,
         }
+    }
+
+    /// Paints the look at rest on `bounds`, which gpui's layout would first
+    /// put on device pixels.
+    #[cfg(test)]
+    pub(super) fn paint_at(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+        self.rest().paint(bounds, None, window);
     }
 
     /// The look at rest.
@@ -575,9 +585,6 @@ struct Look {
     /// The part's place in the theme model, which a shadow left out while
     /// painting is reported at ([`dropped_shadows`]).
     home: &'static str,
-    /// Whether the fill under a line inside the edge starts at the line's
-    /// middle ([`PartFrame::filled_from_line_middle`]).
-    from_middle: bool,
 }
 
 impl Look {
@@ -615,7 +622,6 @@ impl Look {
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::of(part.transition).ok_or(Unmapped(home))?,
             home,
-            from_middle: false,
         })
     }
 
@@ -669,40 +675,13 @@ impl Look {
             a: colour.a * fade,
             ..colour
         };
-        let widths = self.sides.map(|side| side.map(|(_, width)| width));
-        let half = widths.map(|width| width.map(|width| width / 2.0));
-        let (grow, inset) = match self.align {
-            StrokeAlign::Center => (half, half),
-            StrokeAlign::Outside => (widths, [None; 4]),
-            _ => ([None; 4], widths),
-        };
+        let scale = window.scale_factor();
         // The radii as the box takes them (CSS §4.5): a pill's stated radius
         // is far larger than any box, and gpui draws a quad whose radius
         // passes half its side as nothing.
         let radii = RoundBox::new(bounds, self.radii).radii;
-        let inward = inset.map(|width| width.map(|width| -width));
-        let inner = moved(bounds, inward);
-        let inner_radii = adjusted(radii, inward);
         let border = border_colour(&self.sides);
-        let combined = border.is_some() && matches!(self.align, StrokeAlign::Inside);
-        let edge_filled =
-            (combined && !self.from_middle) || matches!(self.align, StrokeAlign::Outside);
-        // Inside the line, the fill meets the line's inner edge as gpui
-        // draws them: the line's box and widths put on device pixels
-        // (`Window::paint_quad`, `snap_bounds`, `snap_border_widths`), so no
-        // row is left between them where the line's middle lies on a pixel's
-        // edge (the G5 G6 review's fixes, item 2).
-        let fill_box = if edge_filled {
-            bounds
-        } else {
-            let scale = window.scale_factor();
-            let line_box = snapped(moved(bounds, grow), scale);
-            moved(
-                line_box,
-                widths.map(|width| width.map(|width| -snapped_stroke(width, scale))),
-            )
-        };
-        let under = self.under(fade, window.scale_factor());
+        let under = self.under(fade, scale);
         paint_outer_shadows(
             RoundBox::new(bounds, radii),
             &self.shadows,
@@ -711,71 +690,35 @@ impl Look {
             self.home,
             window,
         );
-        match (border, combined) {
-            (Some((colour, width)), true) if self.from_middle => {
-                // The fill from the line's middle, `middle` device pixels
-                // in: the rows past it whole, the row it falls in by the
-                // share it covers, as a band one device pixel wide; the line
-                // over both.
-                let scale = window.scale_factor();
-                let middle = width.max(0.0) * scale / 2.0;
-                if let Some(fill) = self.fill {
-                    let whole = [Some(-middle.ceil() / scale); 4];
-                    window.paint_quad(
-                        gpui::fill(moved(bounds, whole), faded(fill))
-                            .corner_radii(corners(adjusted(radii, whole))),
-                    );
-                    let share = middle.ceil() - middle;
-                    if share > 0.0 {
-                        let row = [Some(-middle.floor() / scale); 4];
-                        window.paint_quad(
-                            gpui::fill(moved(bounds, row), gpui::transparent_black())
-                                .corner_radii(corners(adjusted(radii, row)))
-                                .border_widths(edges([1.0 / scale; 4]))
-                                .border_color(faded(Hsla {
-                                    a: fill.a * share,
-                                    ..fill
-                                })),
-                        );
-                    }
-                }
-                window.paint_quad(
-                    gpui::fill(bounds, gpui::transparent_black())
-                        .corner_radii(corners(radii))
-                        .border_widths(edges([width; 4]))
-                        .border_color(faded(colour)),
-                );
-            }
-            (Some((colour, width)), true) => {
-                let quad = gpui::fill(bounds, self.fill.map(faded).unwrap_or_default());
-                window.paint_quad(
-                    quad.corner_radii(corners(radii))
-                        .border_widths(edges([width; 4]))
-                        .border_color(faded(colour)),
-                );
-            }
-            (Some((colour, width)), false) => {
-                self.paint_fill(fill_box, inner_radii, &faded, window);
-                window.paint_quad(
-                    gpui::fill(moved(bounds, grow), gpui::transparent_black())
-                        .corner_radii(corners(adjusted(radii, grow)))
-                        .border_widths(edges([width; 4]))
-                        .border_color(faded(colour)),
-                );
-            }
-            (None, _) => {
-                self.paint_fill(fill_box, inner_radii, &faded, window);
-                let under = |colour: Hsla| match (self.align, self.fill) {
-                    (StrokeAlign::Inside, Some(fill)) => crate::colors::over(fill, colour),
-                    _ => colour,
-                };
-                for (band, side) in side_bands(moved(bounds, grow), widths)
-                    .into_iter()
-                    .zip(self.sides)
-                {
-                    if let (Some(band), Some((colour, _))) = (band, side) {
-                        window.paint_quad(gpui::fill(band, faded(under(colour))));
-                    }
+        if let Some((colour, width)) = border {
+            // gpui lays a quad's border over its background, which reaches
+            // the quad's edge: a line inside the fill is the fill's own
+            // quad's. A fill that ends under the line is a quad of its own.
+            let ends_at_the_edge =
+                !matches!(self.align, StrokeAlign::Center | StrokeAlign::Outside);
+            let background = if ends_at_the_edge {
+                self.fill.map(faded).unwrap_or_default()
+            } else {
+                self.paint_fill(bounds, radii, &faded, window);
+                gpui::transparent_black()
+            };
+            window.paint_quad(
+                gpui::fill(bounds, background)
+                    .corner_radii(corners(radii))
+                    .border_widths(edges([width; 4]))
+                    .border_color(faded(pixel_share(colour, width, scale))),
+            );
+        } else {
+            self.paint_fill(bounds, radii, &faded, window);
+            let widths = self
+                .sides
+                .map(|side| side.map(|(_, width)| snapped_stroke(width, scale)));
+            for (band, side) in side_bands(snapped(bounds, scale), widths)
+                .into_iter()
+                .zip(self.sides)
+            {
+                if let (Some(band), Some((colour, width))) = (band, side) {
+                    window.paint_quad(gpui::fill(band, faded(pixel_share(colour, width, scale))));
                 }
             }
         }
@@ -793,20 +736,28 @@ impl Look {
             })
             .collect();
         if !inner_layers.is_empty() {
-            window.paint_inset_shadows(inner, corners(inner_radii), &inner_layers);
+            // Within the line, as CSS's padding box.
+            let inward = self.sides.map(|side| side.map(|(_, width)| -width));
+            window.paint_inset_shadows(
+                moved(bounds, inward),
+                corners(adjusted(radii, inward)),
+                &inner_layers,
+            );
         }
     }
 
     /// The alpha of what the look, faded by `fade`, lays over the share of
     /// an edge pixel that the part's box covers, which its outer shadows'
     /// edge cells are cut by (the shared spec's §4: everything drawn there,
-    /// composited). Where a line of one colour and width lies at least one
-    /// device pixel of `scale` deep inside the edge it covers that share
-    /// whole: inside the edge, over the fill, `1 − (1 − f)(1 − σ)`; across
-    /// it, where the fill ends at the line's inner edge, the line's `σ`
-    /// alone. Else the fill's `f` where the fill reaches the edge: under a
-    /// line of one colour inside the edge, a line outside it, or no line.
-    /// `None` where nothing is laid over that share.
+    /// composited): the line's `σ` over the fill's `f` by the share `s` of
+    /// the pixel the fill reaches ([`Look::fill_ends`]),
+    /// `1 − (1 − f·s)(1 − σ)`, a line narrower than a device pixel of
+    /// `scale` by its share of it ([`pixel_share`]). Where the sides differ,
+    /// the least of the four: the mesh takes one number for the whole edge
+    /// and draws a cell the stronger, the more is to lie over it, so a side
+    /// with less over it than the number says would show shadow that nothing
+    /// covers; by the least, none does. `None` where nothing is laid over
+    /// that share.
     fn under(&self, fade: f32, scale: f32) -> Option<f32> {
         let fill = match self.fill {
             Some(fill) => fill.a * fade,
@@ -816,42 +767,111 @@ impl Look {
             // `a·(1 − c)/(1 − c·O)` (iced's I13 review, item 2).
             None => 0.0,
         };
-        let border = border_colour(&self.sides);
-        if let Some((colour, width)) = border {
-            let deep = match self.align {
-                StrokeAlign::Center => width / 2.0,
-                // A line outside the edge lies on none of the box's share.
-                StrokeAlign::Outside => 0.0,
-                _ => width,
-            };
-            if deep * scale >= 1.0 {
-                let line = colour.a * fade;
-                return Some(match self.align {
-                    StrokeAlign::Center => line,
-                    _ => 1.0 - (1.0 - fill) * (1.0 - line),
-                });
-            }
+        if self.fill.is_none() && self.sides.iter().all(Option::is_none) {
+            return None;
         }
-        let reaches = match self.align {
-            StrokeAlign::Outside => true,
-            StrokeAlign::Center => self.sides.iter().all(Option::is_none),
-            _ => border.is_some() || self.sides.iter().all(Option::is_none),
+        let over = |(side, end): (Option<(Hsla, f32)>, f32)| {
+            let fill = fill * (1.0 - end).max(0.0);
+            match side {
+                Some((colour, width)) => {
+                    let line = pixel_share(colour, width, scale).a * fade;
+                    1.0 - (1.0 - fill) * (1.0 - line)
+                }
+                None => fill,
+            }
         };
-        self.fill.filter(|_| reaches).map(|_| fill)
+        self.sides
+            .into_iter()
+            .zip(self.fill_ends(scale))
+            .map(over)
+            .reduce(f32::min)
     }
 
-    /// Paints the fill, where there is one, on `fill_box`, whose corners
-    /// are `inner_radii` where it lies inside the part's edge.
+    /// How far in from the part's edge its fill ends on each side, top,
+    /// right, bottom, left, in the device pixels of `scale`. The line lies
+    /// inside the edge at every alignment, which says how far the fill runs
+    /// under it (`docs/archive/v0.8.0-spec.md` §2, "Fill and stroke"): under
+    /// the whole line at `Inside`, to its centre line at `Center`, to its
+    /// inner edge at `Outside`, which gpui puts on a device pixel where the
+    /// line is at least one wide ([`device_stroke`]), so no row is left
+    /// between the two (the G5 G6 review's fixes, item 2). At the edge on a
+    /// side without a line.
+    fn fill_ends(&self, scale: f32) -> [f32; 4] {
+        self.sides.map(|side| match (side, self.align) {
+            (Some((_, width)), StrokeAlign::Center) => width.max(0.0) * scale / 2.0,
+            (Some((_, width)), StrokeAlign::Outside) => {
+                let device = width.max(0.0) * scale;
+                if device < 1.0 {
+                    device
+                } else {
+                    device_stroke(width, scale)
+                }
+            }
+            _ => 0.0,
+        })
+    }
+
+    /// Paints the fill, where there is one, of the part on `bounds` with
+    /// the corner radii `radii`, up to where it ends ([`Look::fill_ends`]),
+    /// its corners' radii less by the same: the device pixels past that
+    /// whole, the one it ends in by the share it covers, as a band one
+    /// device pixel wide.
     fn paint_fill(
         &self,
-        fill_box: Bounds<Pixels>,
-        inner_radii: [f32; 4],
+        bounds: Bounds<Pixels>,
+        radii: [f32; 4],
         faded: &impl Fn(Hsla) -> Hsla,
         window: &mut Window,
     ) {
-        if let Some(fill) = self.fill.filter(|fill| fill.a > 0.0) {
-            window.paint_quad(gpui::fill(fill_box, faded(fill)).corner_radii(corners(inner_radii)));
+        let Some(fill) = self.fill.filter(|fill| fill.a > 0.0) else {
+            return;
+        };
+        let scale = window.scale_factor();
+        let edge = snapped(bounds, scale);
+        let ends = self.fill_ends(scale);
+        let inward = |device: f32| (device > 0.0).then_some(-device / scale);
+        let whole = ends.map(|end| inward(end.ceil()));
+        let body = moved(edge, whole);
+        if body.size.width > Pixels::ZERO && body.size.height > Pixels::ZERO {
+            window.paint_quad(
+                gpui::fill(body, faded(fill)).corner_radii(corners(adjusted(radii, whole))),
+            );
         }
+        let partly = |end: f32| Hsla {
+            a: fill.a * (end.ceil() - end),
+            ..fill
+        };
+        let row = ends.map(|end| inward(end.floor()));
+        let row_box = moved(edge, row);
+        let [first, ..] = ends;
+        if ends.iter().all(|end| *end == first) {
+            if first.fract() > 0.0 {
+                window.paint_quad(
+                    gpui::fill(row_box, gpui::transparent_black())
+                        .corner_radii(corners(adjusted(radii, row)))
+                        .border_widths(edges([1.0 / scale; 4]))
+                        .border_color(faded(partly(first))),
+                );
+            }
+            return;
+        }
+        // Sides that differ meet in square corners ([`Look::sides_of`]).
+        let widths = ends.map(|end| (end.fract() > 0.0).then_some(1.0 / scale));
+        for (band, end) in side_bands(row_box, widths).into_iter().zip(ends) {
+            if let Some(band) = band {
+                window.paint_quad(gpui::fill(band, faded(partly(end))));
+            }
+        }
+    }
+}
+
+/// `colour` of a line `width` wide as it is drawn at `scale`: one narrower
+/// than a device pixel, which gpui draws one device pixel wide
+/// ([`device_stroke`]), by its share of that pixel.
+fn pixel_share(colour: Hsla, width: f32, scale: f32) -> Hsla {
+    Hsla {
+        a: colour.a * (width.max(0.0) * scale).min(1.0),
+        ..colour
     }
 }
 
@@ -1066,11 +1086,16 @@ fn snapped(bounds: Bounds<Pixels>, scale: f32) -> Bounds<Pixels> {
 /// least one device pixel where the width is not 0 (gpui
 /// `Window::snap_stroke`, `round_stroke_to_device_pixel`).
 fn snapped_stroke(width: f32, scale: f32) -> f32 {
+    device_stroke(width, scale) / scale
+}
+
+/// [`snapped_stroke`] in whole device pixels of `scale`.
+fn device_stroke(width: f32, scale: f32) -> f32 {
     if width == 0.0 {
         return 0.0;
     }
     let device = width.max(0.0) * scale;
-    (device - 0.5).ceil().max(1.0) / scale
+    (device - 0.5).ceil().max(1.0)
 }
 
 thread_local! {

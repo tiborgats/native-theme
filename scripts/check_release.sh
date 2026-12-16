@@ -808,6 +808,7 @@ declare -A CACHE_INPUTS=(
     ["clippy (native-theme-gpui, native, watch)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-gpui, gpui-fast, native, watch)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-gpui, official GPUI alone)"]="@rust:native-theme-gpui"
+    ["clippy (native-theme-gpui, default features but widgets)"]="@rust:native-theme-gpui"
     ["clippy (native-theme-iced, iced_aw, watch, native)"]="@rust:native-theme-iced"
     ["clippy (native-theme-iced, the showcase's required features)"]="@rust:native-theme-iced"
     ["clippy (native-theme-egui, all features)"]="@rust:native-theme-egui"
@@ -1173,6 +1174,12 @@ run_check "clippy (native-theme-gpui, gpui-fast, native, watch)" \
 # separator line drawn by the showcase), and only this run compiles that code.
 run_check "clippy (native-theme-gpui, official GPUI alone)" \
     cargo clippy -p native-theme-gpui --all-targets --no-default-features --features gpui-pre -- -D warnings
+# The gpui connector with its default features but `widgets`: the showcase's own
+# menus and the icon code beside gpui-component's widgets, which the runs above
+# leave out one or the other of.
+GPUI_FEATURES_BUT_WIDGETS="gpui-pre,material-icons,lucide-icons,system-icons,svg-rasterize,system-fonts"
+run_check "clippy (native-theme-gpui, default features but widgets)" \
+    cargo clippy -p native-theme-gpui --all-targets --no-default-features --features "$GPUI_FEATURES_BUT_WIDGETS" -- -D warnings
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: strict panic lints (library code and the three showcases)
@@ -1327,6 +1334,10 @@ fi
 # GPUI (the feature `gpui-pre`).
 run_tests "test (native-theme-gpui, official GPUI alone)" \
     cargo_tests -p native-theme-gpui --lib --no-default-features --features gpui-pre
+# With the default features but `widgets`, the showcase's tests of its own menus
+# included. `--all-targets` leaves the doctests out: the loop above runs them.
+run_tests "test (native-theme-gpui, default features but widgets)" \
+    cargo_tests -p native-theme-gpui --all-targets --no-default-features --features "$GPUI_FEATURES_BUT_WIDGETS"
 # The gpui connector on GPUI Fast, with `native` and `watch` as above: a
 # second GPUI core and platform layer to build, so the per-commit subset
 # leaves it to the full run and CI. `--all-targets` leaves the doctests out:
@@ -1334,9 +1345,15 @@ run_tests "test (native-theme-gpui, official GPUI alone)" \
 if [[ $COMMIT_MODE ]]; then
     printf "${DIM}test (native-theme-gpui, gpui-fast, native, watch)${NC}\n"
     print_skipped "test (native-theme-gpui, gpui-fast, native, watch)"
+    printf "${DIM}test (gpui showcase, gpui-fast, default features but widgets)${NC}\n"
+    print_skipped "test (gpui showcase, gpui-fast, default features but widgets)"
 else
     run_tests "test (native-theme-gpui, gpui-fast, native, watch)" \
         cargo_tests -p native-theme-gpui --features gpui-fast,native,watch --all-targets
+    # The showcase's tests that read painted glyphs, which GPUI Fast alone
+    # gives, of the menus and the table it draws without `widgets`.
+    run_tests "test (gpui showcase, gpui-fast, default features but widgets)" \
+        cargo_tests -p native-theme-gpui --example showcase-gpui --no-default-features --features "${GPUI_FEATURES_BUT_WIDGETS/gpui-pre/gpui-fast}"
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -242,7 +242,7 @@ fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
 /// scene), its fill, then its line where the centre lies within it; a
 /// straight edge, its corners not read.
 #[cfg(not(feature = "gpui-fast"))]
-fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsla) -> [u8; 3] {
+pub(super) fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsla) -> [u8; 3] {
     let over = |dst: Rgba, src: Hsla| {
         let s = src.to_rgb();
         let mix = |d: f32, c: f32| c * s.a + d * (1.0 - s.a);

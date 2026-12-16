@@ -1253,11 +1253,21 @@ pub(crate) struct SampleTableDelegate {
     pub(crate) right_clicked_row: Option<usize>,
     /// The column the rows are sorted by, by its key, and the way: the
     /// header cells' own sort (`widgets::TableParts`), which one click on a
-    /// cell steps through descending, ascending and unsorted, as
-    /// gpui-component's sort button does (table/state.rs,
-    /// `TableState::perform_sort`).
+    /// cell steps as a Qt header does (`SampleTableDelegate::step_sort`).
     #[cfg(feature = "widgets")]
     pub(crate) sort: Option<(SharedString, ColumnSort)>,
+    /// The table's focus, whose absence draws the selected row as a view
+    /// without the focus does (`widgets::TableParts::view_focused`).
+    #[cfg(feature = "widgets")]
+    pub(crate) focus: Option<gpui::FocusHandle>,
+    /// Whether the table had not the focus when its header was last drawn.
+    #[cfg(feature = "widgets")]
+    pub(crate) unfocused: bool,
+    /// The parts of the theme installed when the header was last drawn
+    /// (`SampleTableDelegate::render_header`), which its cells and rows
+    /// share in that frame.
+    #[cfg(feature = "widgets")]
+    pub(crate) parts: native_theme_gpui::widgets::TableParts,
 }
 
 /// The size the Data page's `DataTable` is drawn at: `geometry::data_table_size`
@@ -1311,22 +1321,39 @@ impl SampleTableDelegate {
         });
     }
 
-    /// The next step of column `col_ix`'s sort: descending from unsorted or
-    /// another column's sort, then ascending, then unsorted, the rows sorted
-    /// to match.
+    /// The next step of column `col_ix`'s sort, as a click on a Qt header
+    /// section steps it: ascending from unsorted or another column's sort,
+    /// then the other way at each click, never back to unsorted
+    /// (`qheaderview.cpp`, `QHeaderViewPrivate::flipSortIndicator`, with
+    /// `sortIndicatorClearable` off, its default, and no
+    /// `Qt::InitialSortOrderRole`, so `AscendingOrder` first), the rows
+    /// sorted to match.
     #[cfg(feature = "widgets")]
     pub(crate) fn step_sort(&mut self, col_ix: usize) {
         let Some(key) = self.columns.get(col_ix).map(|column| column.key.clone()) else {
             return;
         };
         let next = match &self.sort {
-            Some((sorted, ColumnSort::Descending)) if *sorted == key => ColumnSort::Ascending,
-            Some((sorted, ColumnSort::Ascending)) if *sorted == key => ColumnSort::Default,
-            _ => ColumnSort::Descending,
+            Some((sorted, ColumnSort::Ascending)) if *sorted == key => ColumnSort::Descending,
+            _ => ColumnSort::Ascending,
         };
-        self.sort = (next != ColumnSort::Default).then_some((key, next));
+        self.sort = Some((key, next));
         let keys: Vec<_> = self.sort.iter().cloned().collect();
         self.sort_rows(&keys);
+    }
+
+    /// Whether the table's view had not the focus when its header was last
+    /// drawn (`SampleTableDelegate::render_header`); always `false` without
+    /// the `widgets` feature, whose rows draw no such state.
+    fn unfocused(&self) -> bool {
+        #[cfg(feature = "widgets")]
+        {
+            self.unfocused
+        }
+        #[cfg(not(feature = "widgets"))]
+        {
+            false
+        }
     }
 
     /// Whether row `row_ix` is the selected row the table paints as one
@@ -1388,11 +1415,31 @@ impl TableDelegate for SampleTableDelegate {
         self.columns.get(col_ix).cloned().unwrap_or_default()
     }
 
+    /// The header row's element; with the `widgets` feature it first takes
+    /// the parts of the theme installed now, for the table's header row
+    /// height (`demo::data_table`) and its focus, which every cell and row
+    /// of this frame draws with: the header is drawn before them
+    /// (table/state.rs, `TableState::render`).
     fn render_header(
         &mut self,
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
+        #[cfg(feature = "widgets")]
+        {
+            let focused = _window.is_window_active()
+                && self
+                    .focus
+                    .as_ref()
+                    .is_some_and(|focus| focus.contains_focused(_window, cx));
+            let header = value(cx, native_theme_gpui::geometry::list_header_height)
+                .and_then(Result::ok)
+                .flatten();
+            self.unfocused = !focused;
+            self.parts = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+                .header_row_height(header)
+                .view_focused(focused);
+        }
         let names: Vec<&str> = self.columns.iter().map(|c| c.name.as_ref()).collect();
         demo::data_table_header(&self.ui, cx, &names.join(", "))
     }
@@ -1413,7 +1460,9 @@ impl TableDelegate for SampleTableDelegate {
 
     /// The header cell of column `col_ix`: `widgets::TableParts::head_cell`
     /// holding the column's name, sorted by the delegate's own sort, a click
-    /// stepping it (`SampleTableDelegate::step_sort`).
+    /// stepping it (`SampleTableDelegate::step_sort`); the last ends with no
+    /// separator, and with a row selected every section is a selected
+    /// column's, as a `QTableView` highlights its sections.
     #[cfg(feature = "widgets")]
     fn render_th(
         &mut self,
@@ -1426,9 +1475,11 @@ impl TableDelegate for SampleTableDelegate {
             .get(col_ix)
             .map(|column| column.name.clone())
             .unwrap_or_default();
-        native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+        self.parts
             .head_cell(col_ix, name)
             .sorted(self.sort_of(col_ix))
+            .last(col_ix.saturating_add(1) == self.columns.len())
+            .selected(self.selection_shown && self.selected_row.is_some())
             .on_sort(cx.listener(move |table, _: &gpui::ClickEvent, _, cx| {
                 table.delegate_mut().step_sort(col_ix);
                 cx.notify();
@@ -1461,7 +1512,11 @@ impl TableDelegate for SampleTableDelegate {
     ) -> Stateful<Div> {
         // Where `demo::data_table` stripes the table, it shades its odd rows
         // (table/state.rs, `TableState::render_table_row`).
-        let striped = data_table_stripes(cx) && !row_ix.is_multiple_of(2);
+        #[cfg(feature = "widgets")]
+        let stripes = self.parts.stripes();
+        #[cfg(not(feature = "widgets"))]
+        let stripes = data_table_stripes(cx);
+        let striped = stripes && !row_ix.is_multiple_of(2);
         let (row, cells) = match self.rows.get(row_ix) {
             Some(cells) => (
                 DataTableRow::Body(BodyRow {
@@ -1470,6 +1525,7 @@ impl TableDelegate for SampleTableDelegate {
                     selected: self.selected_row == Some(row_ix),
                     selection_shown: self.selection_shown,
                     right_clicked: self.right_clicked_row == Some(row_ix),
+                    unfocused: self.unfocused(),
                 }),
                 Some(cells.join(", ")),
             ),
@@ -1484,8 +1540,7 @@ impl TableDelegate for SampleTableDelegate {
         let tr = if filler {
             tr
         } else {
-            native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
-                .row(tr, self.row_shown_selected(row_ix))
+            self.parts.row(tr, self.row_shown_selected(row_ix))
         };
         #[cfg(not(feature = "widgets"))]
         let _ = filler;
@@ -1497,10 +1552,8 @@ impl TableDelegate for SampleTableDelegate {
         row_ix: usize,
         col_ix: usize,
         _window: &mut Window,
-        cx: &mut Context<TableState<Self>>,
+        _cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        #[cfg(not(feature = "widgets"))]
-        let _ = cx;
         let text = self
             .rows
             .get(row_ix)
@@ -1513,12 +1566,7 @@ impl TableDelegate for SampleTableDelegate {
         // `widgets::TableParts`: the selected row's text in
         // `list.item_label(SELECTED)`, and the grid's line down its right edge.
         #[cfg(feature = "widgets")]
-        let text = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx)).cell(
-            row_ix,
-            col_ix,
-            text,
-            self.row_shown_selected(row_ix),
-        );
+        let text = self.parts.cell(text, self.row_shown_selected(row_ix));
         text
     }
 }
@@ -1546,6 +1594,10 @@ pub(crate) struct SampleListDelegate {
     pub(crate) id_prefix: &'static str,
     pub(crate) items: Vec<SharedString>,
     pub(crate) selected: Option<usize>,
+    /// The List's focus, whose absence draws its rows as a view without
+    /// the focus does (`demo::ListRow::view_focused`).
+    #[cfg(feature = "widgets")]
+    pub(crate) focus: Option<gpui::FocusHandle>,
 }
 
 impl ListDelegate for SampleListDelegate {
@@ -1562,11 +1614,18 @@ impl ListDelegate for SampleListDelegate {
         _cx: &mut Context<ListState<Self>>,
     ) -> Option<Self::Item> {
         let label = self.items.get(ix.row)?.clone();
-        Some(
-            demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
-                .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
-                .selected(self.selected == Some(ix.row)),
-        )
+        let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
+            .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
+            .selected(self.selected == Some(ix.row));
+        #[cfg(feature = "widgets")]
+        let row = row.view_focused(
+            _window.is_window_active()
+                && self
+                    .focus
+                    .as_ref()
+                    .is_some_and(|focus| focus.contains_focused(_window, _cx)),
+        );
+        Some(row)
     }
 
     fn set_selected_index(

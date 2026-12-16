@@ -2,23 +2,25 @@
 
 use gpui_component::theme::Theme;
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
-use native_theme_gpui::{fill_of, state_fill_of, state_text_color_of, text_color_of};
+use native_theme_gpui::{fill_of, text_color_of};
+#[cfg(not(feature = "widgets"))]
+use native_theme_gpui::{state_fill_of, state_text_color_of};
 
+#[cfg(not(feature = "widgets"))]
+use super::chrome::{HoverText, hovered_menu_edge_unmapped, pressed_menu_edge};
+#[cfg(not(feature = "widgets"))]
+use super::state_stroke_color_of;
 use super::{
     WidgetInfo, buttons,
-    chrome::{
-        HoverText, ThemedEntrance, dialog_surface, hovered_menu_edge_unmapped, popup_menu,
-        pressed_menu_edge, sheet_surface,
-    },
-    claim, edge_claim, px_text, state_stroke_color_of, stated_claim, stroke_color_of,
-    stroke_width_of,
+    chrome::{ThemedEntrance, dialog_surface, popup_menu, sheet_surface},
+    claim, edge_claim, px_text, stated_claim, stroke_color_of, stroke_width_of,
 };
 #[cfg(not(feature = "widgets"))]
-use crate::demo::ButtonKind;
-use crate::demo::{
-    ButtonState, FrameFrom, MenuRowsLook, MenuRowsParts, Overlay, SAMPLE_MENU, SheetSide,
-};
-use crate::support::{SampleIcon, drawn_fill, drawn_state_fill};
+use crate::demo::{ButtonKind, FrameFrom, MenuRowsLook, MenuRowsParts};
+use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SheetSide};
+use crate::support::SampleIcon;
+#[cfg(not(feature = "widgets"))]
+use crate::support::{drawn_fill, drawn_state_fill};
 
 /// The page's Button that opens `overlay`, refined by `geometry::button`
 /// from `native` where given; its geometry line is recorded by
@@ -404,14 +406,18 @@ pub fn hover_card(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         )
 }
 
-/// What the page's two menus hold, as `SAMPLE_MENU` lists it.
-fn menu_items() -> String {
+/// What the page's two menus hold, as `SAMPLE_MENU` lists it, the danger
+/// item made by `danger_by`.
+fn menu_items(danger_by: &str) -> String {
     let (first, last, danger) = SAMPLE_MENU;
     format!(
-        "{}, a separator, then {last}, a second separator, then {danger}, a danger item (gpui-component/menu/popup_menu.rs, PopupMenuItem::danger); each runs gpui::NoAction, so choosing one only closes the menu",
+        "{}, a separator, then {last}, a second separator, then {danger}, a danger item ({danger_by}); each runs gpui::NoAction, so choosing one only closes the menu",
         first.join(", ")
     )
 }
+
+/// What makes a `PopupMenu`'s danger item.
+const POPUP_DANGER: &str = "gpui-component/menu/popup_menu.rs, PopupMenuItem::danger";
 
 /// What the page's two menus paint for their danger item, `SAMPLE_MENU`'s
 /// third part, over what every `PopupMenu` paints.
@@ -434,8 +440,53 @@ fn danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
 }
 
+/// The page's context menu, `native_theme_gpui::widgets::ContextMenuExt`'s,
+/// which its area reports.
+#[cfg(feature = "widgets")]
+pub fn context_menu(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let info = WidgetInfo::new("Context menu")
+        .variant("native_theme_gpui::widgets::ContextMenuExt")
+        .color(claim("area bg", "secondary", t.secondary, "showcase"))
+        .color(claim(
+            "area text",
+            "muted_foreground",
+            t.muted_foreground,
+            "showcase",
+        ))
+        .color(claim("area frame", "border", t.border, "showcase"));
+    super::chrome::widget_menu(info, t, native, true)
+        .instance(
+            "trigger",
+            "right-click, at the pointer; Shift+F10 (ShowContextMenu) opens it at the top start corner of a trigger that holds the focus, and the showcase's area takes no focus (widgets/menu.rs, NativeContextMenu)",
+        )
+        .instance(
+            "trait",
+            "ContextMenuExt::native_context_menu, on any element (widgets/menu.rs, ContextMenuExt)",
+        )
+        .instance(
+            "area",
+            "the showcase's own frame, not a widget of gpui-component's: secondary, edged with Theme::border at the platform's border line width and rounded with Theme::radius",
+        )
+        .not_themeable(
+            "area padding",
+            format!(
+                "{} inside the area, CONTEXT_AREA_PADDING, the showcase's own choice rather than a platform's, as the theme states no such area (unstated-sizes spec §3.1)",
+                super::rems_text(crate::demo::CONTEXT_AREA_PADDING, t)
+            ),
+        )
+        .instance(
+            "opens",
+            "with its top-left corner at the pointer, its top-right corner right to left, kept inside the window (widgets/menu.rs, popup_at)",
+        )
+        .instance(
+            "items",
+            menu_items("native-theme-gpui/widgets/menu.rs, MenuItem::danger"),
+        )
+}
+
 /// The page's ContextMenu, which its area reports.
-pub fn context_menu(t: &Theme) -> WidgetInfo {
+#[cfg(not(feature = "widgets"))]
+pub fn context_menu(t: &Theme, _: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("ContextMenu")
         .color(claim("area bg", "secondary", t.secondary, "showcase"))
         .color(claim(
@@ -473,7 +524,7 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
             "opens",
             "with its top-left corner at the pointer where the area was right-clicked (menu/context_menu.rs, ContextMenu)",
         )
-        .instance("items", menu_items())
+        .instance("items", menu_items(POPUP_DANGER))
         .instance(
             "unreported",
             "the menu shows no info of its own: PopupMenu builds its items itself (menu/popup_menu.rs, PopupMenu::render_item) on a layer above the page, where nothing of the showcase's can wrap them, so the area reports the menu",
@@ -484,6 +535,17 @@ pub fn context_menu(t: &Theme) -> WidgetInfo {
 /// reports. Its geometry line is recorded where `demo::dropdown_menu`
 /// applies `geometry::button` to the Button.
 pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
+    let info = dropdown_popup_menu(t);
+    #[cfg(feature = "widgets")]
+    let info = info.instance(
+        "sample",
+        "the showcase's one sample of gpui-component's PopupMenu, which an application still meets wherever another crate's API returns one (a TableDelegate's context menu, the dock's menus); the showcase's other menus are native_theme_gpui::widgets::Menu's",
+    );
+    info
+}
+
+/// [`dropdown_menu`]'s lines every build gives.
+fn dropdown_popup_menu(t: &Theme) -> WidgetInfo {
     danger_item(
         popup_menu(
             WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu"),
@@ -495,10 +557,56 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
         "trigger",
         "a Default Button reading Click for Menu, which reports the menu: a click opens it, anchored at its top-left corner (menu/dropdown_menu.rs, DropdownMenu::dropdown_menu), and the Button is drawn selected while it is open (gpui-component/popover.rs, Popover::trigger). Its own colours are a Default Button's, which the Buttons page's Default Button states",
     )
-    .instance("items", menu_items())
+    .instance("items", menu_items(POPUP_DANGER))
     .instance(
         "unreported",
         "the menu shows no info of its own: PopupMenu builds its items itself (menu/popup_menu.rs, PopupMenu::render_item) on a layer above the page, where nothing of the showcase's can wrap them, so the Button reports the menu",
+    )
+}
+
+/// The menu rows an application lays among its own elements, `rows` as
+/// `(id, icon, label)`: a `native_theme_gpui::widgets::Menu` laid in place
+/// (`demo::menu_rows`), in the installed 0.8.0 theme `native`'s menu.
+#[cfg(feature = "widgets")]
+pub fn menu_rows(
+    t: &Theme,
+    native: Option<&NtTheme>,
+    rows: &[(&'static str, SampleIcon, &'static str)],
+) -> WidgetInfo {
+    let icons: Vec<String> = rows
+        .iter()
+        .map(|(_, icon, label)| format!("{label}: {}", icon.note("its label alone")))
+        .collect();
+    super::chrome::widget_menu(
+        WidgetInfo::new("Menu rows").variant("native_theme_gpui::widgets::Menu::inline"),
+        t,
+        native,
+        false,
+    )
+    .instance(
+        "laid",
+        "in place among the page's elements (Menu::inline): it takes the focus only when a row is pressed, a press outside it does not close it, the pointer leaving a row takes its highlight away, and a row chosen runs its action with the menu left open",
+    )
+    .instance(
+        "width",
+        "220px, MENU_ROWS_WIDTH, the showcase's own choice, as the model states no menu width",
+    )
+    .instance(
+        "rows",
+        format!(
+            "{}; each runs gpui::NoAction",
+            rows.iter()
+                .map(|(_, _, label)| *label)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    )
+    .instance(
+        "icons",
+        format!(
+            "the chosen icon theme's, at menu.icon(state)'s size and colour where the theme states them (MenuItem::icon_drawn): {}",
+            icons.join("; ")
+        ),
     )
 }
 
@@ -509,6 +617,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
 /// at its home, each it leaves unstated at the showcase's own token for it
 /// alone (0.8.0 spec §10, rule 0). Its geometry lines are recorded where
 /// `demo::menu_rows` applies the builders.
+#[cfg(not(feature = "widgets"))]
 pub fn menu_row(
     t: &Theme,
     native: Option<&NtTheme>,
@@ -571,6 +680,7 @@ pub fn menu_row(
 
 /// Where the menu rows' hovered text is from, for `parts`
 /// (`demo::menu_hover_of`).
+#[cfg(not(feature = "widgets"))]
 fn hover_text_from(parts: &MenuRowsParts) -> HoverText {
     match (
         state_text_color_of(&parts.hovered_label).is_some(),
@@ -586,6 +696,7 @@ fn hover_text_from(parts: &MenuRowsParts) -> HoverText {
 /// `r` give (`demo::MenuRowsLook`), claims and says, property by property:
 /// a colour `r` states at its home, read there, else the showcase's own
 /// token's.
+#[cfg(not(feature = "widgets"))]
 fn menu_row_look(
     info: WidgetInfo,
     t: &Theme,

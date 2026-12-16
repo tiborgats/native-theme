@@ -29,11 +29,13 @@ pub(super) const POPUP: &str = "NativePopup";
 pub(super) const LIST: &str = "NativePopup NativePopupList";
 /// A drop-down's open list, which the keys that opened it close.
 pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
+/// A menu laid in place, which leaves Tab and Escape to what lies round it.
+pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 8] = [
+const CLAIMED: [(&str, &[&str]); 9] = [
     ("NativeOpens", &["space", "alt-down", "f4"]),
     ("NativeSteps", &["up", "down", "pageup", "pagedown"]),
     ("NativeJumps", &["alt-up", "home", "end"]),
@@ -50,6 +52,12 @@ const CLAIMED: [(&str, &[&str]); 8] = [
         ],
     ),
     ("NativePopupList", &["tab", "shift-tab"]),
+    (
+        "NativeInlineMenu",
+        &[
+            "enter", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+        ],
+    ),
     ("NativeSearchPanel", &["escape"]),
 ];
 
