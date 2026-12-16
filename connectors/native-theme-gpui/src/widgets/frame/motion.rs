@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use gpui::{App, Hsla, Rgba, Window};
 use gpui_base::{MotionStatus, TransitionState};
-use native_theme::{Timing, Transition};
+use native_theme::{PartStyle, Timing, Transition};
 
 /// As Breeze mixes the two colours of a fade, `KColorUtils::mix`
 /// ([kcolorutils.cpp:144-165](https://invent.kde.org/frameworks/kguiaddons/-/blob/7c766f6f99238c13acb8c50d8391600e964f3b8a/src/colors/kcolorutils.cpp#L144-L165)):
@@ -99,6 +99,17 @@ impl Motion {
             duration: Duration::from_millis(u64::from(transition.duration_ms)),
             timing: transition.timing,
         }))
+    }
+
+    /// The motion `part` changes by where no fades are drawn for it:
+    /// [`Self::of`] its transition, and at once where the theme states fades
+    /// for it, its transition then not read (native-theme's shared
+    /// specification §2.5, R13).
+    pub(crate) fn of_part(part: &PartStyle) -> Option<Option<Self>> {
+        match part.stated_fades() {
+            Some(_) => Some(None),
+            None => Self::of(part.transition),
+        }
     }
 
     /// The motion of `transition`, at once where [`Self::of`] refuses its

@@ -739,9 +739,9 @@ impl Button {
         } else {
             query.state
         };
-        let frame = frame.fading(Fading::of(r, shown, move |r, s| {
-            body_at(r, query.state(s), toolbar)
-        }));
+        let part = move |r: &ResolvedTheme, s| body_at(r, query.state(s), toolbar);
+        let fading = (!inert).then(|| Fading::of(r, shown, part)).flatten();
+        let frame = frame.fading(fading);
         let at = resting.state;
         let variant = self.variant;
         let ring = seen.and_then(|by_key| {

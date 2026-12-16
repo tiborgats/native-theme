@@ -387,7 +387,7 @@ fn value_motion(r: &native_theme::ResolvedTheme) -> Option<Option<super::frame::
     if !fill.stated.contains(PartStated::TRANSITION) {
         return None;
     }
-    Some(super::frame::Motion::of(fill.transition).flatten())
+    Some(super::frame::Motion::of_part(&fill).flatten())
 }
 
 /// An indeterminate bar's stripes (kde-more.md K56): upright bands

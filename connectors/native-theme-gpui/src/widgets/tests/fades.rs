@@ -65,10 +65,31 @@ fn fill(part: &PartStyle) -> Hsla {
 /// circle as the shape under the fill.
 pub(super) fn lined(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
     quads_within(cx, b).iter().any(|q| {
-        let bordered = q.border_widths.top.0 > 0.0;
-        same(q.border_color, colour)
-            && (bordered || q.background.as_solid().is_some_and(|c| same(c, colour)))
+        if q.border_widths.top.0 > 0.0 {
+            return same(q.border_color, colour);
+        }
+        // The shape under a circle's fill keeps the line's hue as its border,
+        // which a fill has none of.
+        let of_line = Hsla {
+            a: colour.a,
+            ..q.border_color
+        };
+        same(of_line, colour) && q.background.as_solid().is_some_and(|c| same(c, colour))
     })
+}
+
+/// The line's colour and width and the fill of each quad inside `b`.
+fn strokes(cx: &mut VisualTestContext, b: Bounds<Pixels>) -> Vec<(Hsla, f32, Option<Hsla>)> {
+    quads_within(cx, b)
+        .iter()
+        .map(|q| {
+            (
+                q.border_color,
+                q.border_widths.top.0,
+                q.background.as_solid(),
+            )
+        })
+        .collect()
 }
 
 /// Whether a fill in `colour` is drawn inside `b`.
@@ -93,7 +114,7 @@ fn onto(cx: &mut VisualTestContext, b: Bounds<Pixels>) {
     redraw(cx);
 }
 
-fn off(cx: &mut VisualTestContext) {
+pub(super) fn off(cx: &mut VisualTestContext) {
     cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
     redraw(cx);
 }
@@ -342,7 +363,12 @@ fn a_sliders_thumb_fades_by_each_flag(cx: &mut TestAppContext) {
     assert!(lined(cx, b, hovered), "hovered: {:?}", quads_within(cx, b));
     off(cx);
     pass(cx, 50);
-    assert!(lined(cx, b, mixed(focused, hovered, 0.5)), "to the focus");
+    let half = mixed(focused, hovered, 0.5);
+    assert!(
+        lined(cx, b, half),
+        "to the focus: {half:?} in {:?}",
+        strokes(cx, b)
+    );
     pass(cx, 50);
     assert!(lined(cx, b, focused), "focused");
     cx.update(|window, cx| window.blur(cx));
@@ -351,6 +377,90 @@ fn a_sliders_thumb_fades_by_each_flag(cx: &mut TestAppContext) {
     assert!(lined(cx, b, mixed(rest, focused, 0.5)), "half unfocused");
     pass(cx, 50);
     assert!(lined(cx, b, rest), "at rest");
+}
+
+/// Kde-breeze states no corners for a slider's thumb, which is then the
+/// circle gpui-component draws, at rest, in a fade, held and disabled: the
+/// fill and the line of both thumbs of a range. Its shade takes the radii
+/// of the same look (`Look::paint`).
+#[gpui::test]
+fn a_fading_thumb_is_round(cx: &mut TestAppContext) {
+    let r = told_apart();
+    let stated = r.slider.thumb(WidgetState::NONE).stated;
+    assert!(!stated.contains(native_theme::PartStated::CORNERS));
+    let state = cx.new(|_| SliderState::new().default_value(20.0..80.0));
+    let disabled = Rc::new(Cell::new(false));
+    let (shown, told) = (state.clone(), disabled.clone());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            Slider::new(&shown)
+                .disabled(told.get())
+                .w(px(140.))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    let thumbs = ["native-slider-start-thumb", "native-slider-thumb"].map(|name| bounds(cx, name));
+    let round = |cx: &mut VisualTestContext, what: &str| {
+        for b in thumbs {
+            let drawn: Vec<gpui::Quad> = cx.update(|window, _| {
+                let b = b.scale(window.scale_factor());
+                super::scene_read::scene_quads(window)
+                    .into_iter()
+                    .filter(|q| b.contains(&q.bounds.center()))
+                    .filter(|q| q.bounds.size.width.0 >= b.size.width.0 / 2.0)
+                    .filter(|q| q.bounds.size.width.0 <= b.size.width.0 + 2.0)
+                    .filter(|q| q.bounds.size.height.0 >= b.size.height.0 / 2.0)
+                    .collect()
+            });
+            assert!(!drawn.is_empty(), "{what}: a thumb is drawn");
+            for q in drawn {
+                let half = q.bounds.size.width.min(q.bounds.size.height).0 / 2.0;
+                let r = q.corner_radii;
+                for radius in [r.top_left, r.top_right, r.bottom_right, r.bottom_left] {
+                    assert!(
+                        radius.0 >= half - 0.51,
+                        "{what}: {radius:?} of {half}: {q:?}"
+                    );
+                }
+            }
+        }
+    };
+    round(cx, "at rest");
+    for b in thumbs {
+        // The shade, a layer towards the lower right drawn in rows of pixels:
+        // a square one would cover the box's corner there.
+        let (shaded, corner) = cx.update(|window, _| {
+            let b = b.scale(window.scale_factor());
+            let half = gpui::ScaledPixels(0.5);
+            let corner = point(b.right() - half, b.bottom() - half);
+            let pieces = super::scene_read::scene_quads(window)
+                .into_iter()
+                .filter(|q| {
+                    let black = |c: Hsla| c.l == 0.0 && c.a > 0.0 && c.a <= 0.126;
+                    q.background.as_solid().is_some_and(black) && q.bounds.intersects(&b)
+                })
+                .map(|q| q.bounds)
+                .collect::<Vec<_>>();
+            (pieces.len(), pieces.iter().any(|q| q.contains(&corner)))
+        });
+        assert!(shaded > 0 && !corner, "{shaded} pieces, corner: {corner}");
+        onto(cx, b);
+        pass(cx, 50);
+        round(cx, "in its fade");
+        pass(cx, 50);
+        press(cx, b);
+        round(cx, "held");
+        release(cx, b.center());
+    }
+    off(cx);
+    pass(cx, 200);
+    disabled.set(true);
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    round(cx, "disabled");
 }
 
 /// K206: a held thumb keeps its hovered line wherever the pointer is, and
@@ -473,7 +583,8 @@ fn the_handle_fades_by_each_flag(cx: &mut TestAppContext) {
 }
 
 /// K212: a press on a view's bar gives the view the focus; K206: the held
-/// handle keeps its hovered look off the bar until the release.
+/// handle keeps its hovered look off the bar until the release, which
+/// leaves it as a focused view's.
 #[gpui::test]
 fn a_pressed_bar_focuses_its_view_and_stays_hovered(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -485,16 +596,23 @@ fn a_pressed_bar_focuses_its_view_and_stays_hovered(cx: &mut TestAppContext) {
         cx.update(|window, _| focus.is_focused(window)),
         "the view has the focus"
     );
-    cx.simulate_mouse_move(
-        point(px(300.), b.center().y),
-        MouseButton::Left,
-        Modifiers::default(),
-    );
+    let beside = point(px(300.), b.center().y);
+    cx.simulate_mouse_move(beside, MouseButton::Left, Modifiers::default());
     redraw(cx);
     pass(cx, 200);
     let held = WidgetState::HOVER_WITHIN | WidgetState::HOVER | WidgetState::PRESSED;
     let look = fill(&r.scrollbar.thumb(held));
     assert!(filled(cx, b, look), "held off the bar");
+    release(cx, beside);
+    pass(cx, 200);
+    let [focused, unfocused] =
+        [WidgetState::NONE, WidgetState::UNFOCUSED_VIEW].map(|s| fill(&r.scrollbar.thumb(s)));
+    assert!(!same(focused, unfocused), "the two are told apart");
+    assert!(
+        filled(cx, b, focused),
+        "released: {:?}",
+        quads_within(cx, b)
+    );
 }
 
 /// K200: a header's section fades in and out, each pass from its end, and
@@ -815,6 +933,192 @@ fn a_new_theme_ends_a_running_fade(cx: &mut TestAppContext) {
     assert!(lined(cx, b, line(&rest)), "{:?}", quads_within(cx, b));
 }
 
+/// A new theme ends a check's change too, and the fade of the line under
+/// the label.
+#[gpui::test]
+fn a_new_theme_ends_a_running_check(cx: &mut TestAppContext) {
+    for round in [false, true] {
+        let on = Rc::new(Cell::new(false));
+        let told = on.clone();
+        let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let on = told.get();
+                let control = if round {
+                    Radio::new("c").label("L").checked(on).into_any_element()
+                } else {
+                    Checkbox::new("c").label("L").checked(on).into_any_element()
+                };
+                div().flex().child(control).into_any_element()
+            }),
+        );
+        off(cx);
+        focus_next(cx);
+        on.set(true);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        pass(cx, 30);
+        let drawn = |cx: &mut VisualTestContext| {
+            cx.update(|window, _| format!("{:#?}", super::scene_read::scene_quads(window)))
+        };
+        let light = drawn(cx);
+        let dark = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+        let applied = cx.update(|_, cx| crate::apply(&dark, cx));
+        assert_eq!(applied, Ok(()), "the theme maps");
+        redraw(cx);
+        let at_once = drawn(cx);
+        assert!(
+            at_once != light,
+            "round {round}: the new theme is not drawn"
+        );
+        pass(cx, 200);
+        let whole = drawn(cx);
+        assert!(
+            at_once == whole,
+            "round {round}: {at_once}\nin the end {whole}"
+        );
+    }
+}
+
+/// R13: a part that states it has no fades changes at once, and its
+/// transition is not read, where no widget draws fades for it either.
+#[gpui::test]
+fn a_part_that_states_no_fades_changes_at_once(cx: &mut TestAppContext) {
+    use crate::widgets::{DropDown, DropDownState};
+    use gpui_component::searchable_list::SearchableVec;
+    use native_theme::{ComboBoxRule, PartPatch, Timing, Transition};
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let part = PartPatch::new().fades(None).transition(Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    }));
+    r.apply_patch(&native_theme::ThemePatch::new().combo_box(ComboBoxRule::new().field(part)));
+    let at = |state| r.combo_box.field(state);
+    assert!(
+        at(WidgetState::HOVER)
+            .transition
+            .is_some_and(|t| t.duration_ms == 200)
+    );
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("state", cx, |window, cx| {
+                let rows = SearchableVec::new(vec!["One", "Two"]);
+                DropDownState::new(rows, Vec::new(), window, cx)
+            });
+            DropDown::new(&state).id("dd").into_any_element()
+        }),
+    );
+    off(cx);
+    pass(cx, 300);
+    let b = bounds(cx, "dd");
+    let (rest, hovered) = (line(&at(WidgetState::NONE)), line(&at(WidgetState::HOVER)));
+    assert!(!same(rest, hovered), "the line changes");
+    for (state, colour) in [("entered", hovered), ("left", rest)] {
+        match state {
+            "entered" => onto(cx, b),
+            _ => off(cx),
+        }
+        let drawn = strokes(cx, b);
+        assert!(lined(cx, b, colour), "{state}: {colour:?} in {drawn:?}");
+        pass(cx, 300);
+        assert!(lined(cx, b, colour), "{state}, 300 ms after");
+    }
+}
+
+/// K199: half-way onto the handle of a view without the focus its line is
+/// more than half the hovered one, as the idle line weighs
+/// `scrollbar.idle_line_weight` of its share.
+#[gpui::test]
+fn the_handles_line_leaves_its_idle_look_faster(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (cx, _) = bar(cx, &r);
+    let b = bounds(cx, THUMB);
+    let track = bounds(cx, TRACK);
+    let beside = point(track.center().x, track.bottom() - px(5.));
+    cx.simulate_mouse_move(beside, None, Modifiers::default());
+    redraw(cx);
+    pass(cx, 200);
+    let idle = WidgetState::UNFOCUSED_VIEW | WidgetState::HOVER_WITHIN;
+    let at = |state| line(&r.scrollbar.thumb(state));
+    let (idle, hovered) = (at(idle), at(idle | WidgetState::HOVER));
+    assert!(lined(cx, b, idle), "idle: {:?}", quads_within(cx, b));
+    onto(cx, b);
+    pass(cx, 50);
+    let weight = r.scrollbar.idle_line_weight.expect("the theme states it");
+    let share = 0.5 / (0.5 * weight + 0.5);
+    let (linear, weighed) = (mixed(idle, hovered, 0.5), mixed(idle, hovered, share));
+    assert!(!same(linear, weighed), "the two are told apart");
+    assert!(
+        lined(cx, b, weighed),
+        "{weighed:?}: {:?}",
+        quads_within(cx, b)
+    );
+}
+
+/// K193: a tool bar button's line leaves in its fade, as a push button's.
+#[gpui::test]
+fn a_tool_bar_buttons_line_fades_out(cx: &mut TestAppContext) {
+    let (cx, _) = button(cx, || Button::new("b").label("B").toolbar());
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let b = bounds(cx, "b");
+    let at = |state| line(&r.toolbar.button(state));
+    let (rest, hovered) = (at(WidgetState::NONE), at(WidgetState::HOVER));
+    onto(cx, b);
+    assert!(lined(cx, b, hovered), "the first frame under the pointer");
+    pass(cx, 200);
+    off(cx);
+    pass(cx, 50);
+    let half = mixed(rest, hovered, 0.5);
+    assert!(lined(cx, b, half), "half: {:?}", quads_within(cx, b));
+    pass(cx, 50);
+    assert!(!lined(cx, b, half) && !lined(cx, b, hovered), "gone");
+}
+
+/// K186, K196: a check box's hovered line leaves at once, and comes again
+/// from the progress its fade still holds when the pointer is back half-way.
+#[gpui::test]
+fn a_check_boxs_hover_line_comes_back_from_its_progress(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| Checkbox::new("c").into_any_element()),
+    );
+    off(cx);
+    let b = bounds(cx, "native-checkbox-row");
+    let at = |state| line(&r.checkbox.indicator(state));
+    let (rest, hovered) = (at(WidgetState::NONE), at(WidgetState::HOVER));
+    assert!(lined(cx, b, rest), "at rest");
+    onto(cx, b);
+    pass(cx, 200);
+    assert!(lined(cx, b, hovered), "hovered");
+    off(cx);
+    pass(cx, 50);
+    let near = |cx: &mut VisualTestContext, share: f32, what: &str| {
+        // The hovered line is laid over the resting one by its share.
+        let whole = |c: Hsla| Hsla { a: 1.0, ..c };
+        let drawn = strokes(cx, b);
+        let over = drawn
+            .iter()
+            .find(|(c, ..)| c.a > 0.0 && same(whole(*c), whole(hovered)))
+            .map_or(0.0, |(c, ..)| c.a);
+        assert!((over - share).abs() < 0.01, "{what}: {share} in {drawn:?}");
+        assert!(share >= 1.0 || lined(cx, b, rest), "{what}: {drawn:?}");
+    };
+    near(cx, 0.0, "gone at once");
+    onto(cx, b);
+    near(cx, 0.5, "back at the progress held");
+    pass(cx, 20);
+    near(cx, 0.7, "20 ms after");
+    pass(cx, 30);
+    near(cx, 1.0, "whole again");
+}
+
 /// K162, K194: the frame round a view is hovered with the pointer on the
 /// view and focused with the view, each line in its fade; disabled it
 /// follows neither.
@@ -912,6 +1216,40 @@ fn a_fade_that_is_not_drawn_is_named() {
             .slider(native_theme::SliderRule::new().thumb(steps)),
     );
     assert_eq!(homes(&r), ["slider.thumb.fades", "list.header.fades"]);
+
+    // A variant of the button alone, and the parts drawn without fades.
+    let drawable = || patch(fade(PartStated::FILL, Timing::Linear));
+    let steps = patch(fade(PartStated::FILL, Timing::Steps(0)));
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    r.apply_patch(
+        &native_theme::ThemePatch::new()
+            .button(
+                native_theme::ButtonRule::new()
+                    .variant(native_theme::ButtonVariant::Flat)
+                    .body(steps),
+            )
+            .combo_box(native_theme::ComboBoxRule::new().list(drawable()))
+            .menu(native_theme::MenuRule::new().panel(drawable()))
+            .sidebar(native_theme::SidebarRule::new().item(drawable()))
+            .tag(native_theme::TagRule::new().container(drawable()))
+            .breadcrumb(
+                native_theme::BreadcrumbRule::new()
+                    .container(drawable())
+                    .item(drawable()),
+            ),
+    );
+    assert_eq!(
+        homes(&r),
+        [
+            "button.body.fades",
+            "combo_box.list.fades",
+            "menu.panel.fades",
+            "breadcrumb.container.fades",
+            "breadcrumb.item.fades",
+            "sidebar.item.fades",
+            "tag.container.fades",
+        ]
+    );
 }
 
 /// Holds that a mark in `colour` is drawn inside `b`, read from the painted

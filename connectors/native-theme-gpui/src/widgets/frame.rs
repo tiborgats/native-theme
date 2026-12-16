@@ -418,6 +418,7 @@ impl PartFrame {
                 shadows: Vec::new(),
                 opacity: 1.0,
                 motion: None,
+                by_fades: false,
                 fine: false,
                 home: "",
             })
@@ -526,6 +527,13 @@ struct Memory {
     theme: Option<(u64, bool)>,
 }
 
+/// The theme shown ([`crate::NativeTheme::shown`]), which what a part keeps
+/// from frame to frame is dropped with: a new one is drawn at once.
+pub(crate) fn theme_shown(cx: &App) -> Option<(u64, bool)> {
+    use crate::ActiveNativeTheme as _;
+    cx.native_theme().map(|nt| nt.shown(cx))
+}
+
 /// A [`PartFrame`]'s content laid out, and the share of its appearing fade
 /// passed, where it appears.
 pub struct Laid {
@@ -587,14 +595,12 @@ impl Element for PartFrame {
     ) -> Self::PrepaintState {
         let colours = match (&self.looks, id) {
             (Looks::Three { .. }, Some(id)) => {
-                use crate::ActiveNativeTheme as _;
-                let theme = cx.native_theme().map(|nt| nt.shown(cx));
+                let theme = theme_shown(cx);
                 let memory = window.with_element_state(id, |memory: Option<Memory>, _| {
                     let mut memory = memory.unwrap_or_default();
                     // A new theme is drawn at once, its colours not faded to.
                     if memory.theme != theme {
                         memory.colours = TransitionState::default();
-                        memory.clocks = Clocks::default();
                         memory.theme = theme;
                     }
                     (memory.clone(), memory)
@@ -651,7 +657,7 @@ impl Element for PartFrame {
                         fading.look(target, pointer, clocks, window, cx)
                     }
                     (Some((colours, _)), None, None) => {
-                        let policy = Motion::policy(target.motion);
+                        let policy = Motion::policy(target.change());
                         colours.sample(target, policy, window, cx).value
                     }
                     _ => target,
@@ -759,7 +765,12 @@ struct Look {
     /// The model's list, the front one first.
     shadows: Vec<ShadowLayer>,
     opacity: f32,
+    /// The part's `transition`, which a panel appears by and, where it
+    /// states no fades, its looks change by ([`Look::change`]).
     motion: Option<Motion>,
+    /// Whether the theme states fades for the part, none of them too
+    /// (`PartStyle::stated_fades`).
+    by_fades: bool,
     /// Whether a fill that ends within a device pixel is drawn as a path
     /// that ends there, not as a whole pixel's share of it: on a ring 1 px
     /// wide that share shows outside the line.
@@ -804,9 +815,18 @@ impl Look {
             shadows,
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::drawn(part.transition),
+            by_fades: part.stated_fades().is_some(),
             fine: false,
             home,
         })
+    }
+
+    /// What a frame that draws no fades goes to this look by: the part's
+    /// transition, and at once where the theme states fades for it, which
+    /// its transition then stays out of (native-theme's shared
+    /// specification §2.5, R13).
+    fn change(&self) -> Option<Motion> {
+        self.motion.filter(|_| !self.by_fades)
     }
 
     /// The lines of `part`'s sides and the stroke they come from. Beside a

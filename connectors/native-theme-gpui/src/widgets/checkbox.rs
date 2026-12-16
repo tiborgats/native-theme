@@ -1024,11 +1024,13 @@ struct Drawn {
     /// `transition` at the state it goes to (K53); `None` where none is
     /// stated, and gpui-component's opacity spring stays.
     dot_motion: Option<Option<Motion>>,
-    /// An enabled check box's or radio's box unchecked, whose line is drawn
-    /// while the check changes ([`PartFrame::line_of`]; K179 for the radio's
-    /// circle), and how long it changes: the indicator's `transition`
-    /// checked, then unchecked; `None` where the frame is not mapped.
-    off_line: Option<(PartFrame, Option<Motion>, Option<Motion>)>,
+    /// How an enabled check box's or radio's check comes and goes: the
+    /// indicator's `transition` checked, then unchecked; at once disabled.
+    check_motion: [Option<Motion>; 2],
+    /// The box unchecked, whose line is drawn while the check changes
+    /// ([`PartFrame::line_of`]; K179 for the radio's circle), where no
+    /// `passes` draw it; `None` where the frame is not mapped.
+    off: Option<PartFrame>,
     /// The passes an enabled box is painted in, settled, where the theme
     /// states the indicator's fades; else the frame's looks are drawn.
     passes: Option<Passes>,
@@ -1103,38 +1105,31 @@ impl Drawn {
         } else {
             at
         };
-        let dot_motion = r
-            .radio
-            .dot(dot_state)
-            .transition
-            .map(|stated| Motion::of(Some(stated)).flatten());
-        let off_line = (!parts.disabled)
-            .then(|| {
-                PartFrame::answering(
-                    (parts.id.clone(), "indicator-off"),
-                    &FrameParts::of(at, indicator),
-                    home,
-                )
-                .ok()
-            })
-            .flatten()
-            .map(|off| {
-                let motion = |s: WidgetState| Motion::of(indicator(s).transition).flatten();
-                (off, motion(at | on_state), motion(at))
-            });
+        let dot = r.radio.dot(dot_state);
+        let dot_motion = dot.transition.map(|_| Motion::of_part(&dot).flatten());
+        let check_motion = [at | on_state, at]
+            .map(|s| Motion::drawn(indicator(s).transition).filter(|_| !parts.disabled));
         let pressed = if held {
             WidgetState::PRESSED
         } else {
             WidgetState::NONE
         };
+        let passes = Passes::of(r, round, state | pressed);
+        let off = (!parts.disabled && passes.is_none())
+            .then(|| {
+                let id = (parts.id.clone(), "indicator-off");
+                PartFrame::answering(id, &FrameParts::of(at, indicator), home).ok()
+            })
+            .flatten();
         Self {
-            passes: Passes::of(r, round, state | pressed),
+            passes,
             on_state,
             frame,
             mark,
             mark_motion,
             dot_motion,
-            off_line,
+            check_motion,
+            off,
         }
     }
 }
@@ -1361,7 +1356,7 @@ pub(super) fn indicator_alone(
 
 /// How far a check kept under `id` has come towards being `on` by `motion`
 /// in the frame `window` paints, and whether it is on its way ([`Crossing`]):
-/// at once where the application asks for less motion.
+/// at once where the application asks for less motion and under a new theme.
 fn crossed(
     id: impl Into<ElementId>,
     on: bool,
@@ -1371,8 +1366,14 @@ fn crossed(
 ) -> (f32, bool) {
     let now = cx.background_executor().now();
     let motion = motion.filter(|_| !cx.reduce_motion());
-    let kept = window.use_keyed_state(id, cx, |_, _| Crossing::default());
-    let (share, running) = kept.update(cx, |crossing, _| crossing.frame(on, motion, now));
+    let theme = super::frame::theme_shown(cx);
+    let kept = window.use_keyed_state(id, cx, |_, _| (theme, Crossing::default()));
+    let (share, running) = kept.update(cx, |(under, crossing), _| {
+        if *under != theme {
+            (*under, *crossing) = (theme, Crossing::default());
+        }
+        crossing.frame(on, motion, now)
+    });
     if running {
         window.request_animation_frame();
     }
@@ -1435,11 +1436,10 @@ fn indicator_and_label(
     // end on checking, as Breeze's does, while the fill fades
     // (`kde-measure/keys-and-marks`, 2026-12-15); where the theme states
     // the box's fades, its passes say both ([`Passes`]).
-    let changing = drawn.off_line.and_then(|(off, checking, unchecking)| {
-        let motion = if on { checking } else { unchecking };
-        let (now, running) = crossed((id.clone(), "check-line"), on, motion, window, cx);
-        running.then_some((off, now))
-    });
+    let [checking, unchecking] = drawn.check_motion;
+    let motion = if on { checking } else { unchecking };
+    let (now, running) = crossed((id.clone(), "check-line"), on, motion, window, cx);
+    let changing = running.then_some(now);
     // The state it changes to or from, kept for a box no longer on.
     let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| drawn.on_state);
     if on {
@@ -1520,11 +1520,9 @@ fn indicator_and_label(
     // their fades as the theme states them (K52, K111), the pointer the
     // whole row's ([`Drawn::frame`]).
     if let Some(frame) = drawn.frame {
-        let frame = match (drawn.passes, changing) {
-            (Some(passes), changing) => {
-                frame.in_passes(passes.changing(changing.map(|(_, c)| (flag, c))))
-            }
-            (None, Some((off, _))) => frame.line_of(off),
+        let frame = match (drawn.passes, drawn.off.filter(|_| running)) {
+            (Some(passes), _) => frame.in_passes(passes.changing(changing.map(|c| (flag, c)))),
+            (None, Some(off)) => frame.line_of(off),
             (None, None) => frame,
         };
         let indicator = frame

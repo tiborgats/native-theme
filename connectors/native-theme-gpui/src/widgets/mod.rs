@@ -1243,6 +1243,21 @@ pub use tag::Tag;
 
 into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
 
+/// Every variant a button is drawn in.
+const BUTTON_VARIANTS: [native_theme::ButtonVariant; 8] = {
+    use native_theme::ButtonVariant;
+    [
+        ButtonVariant::Standard,
+        ButtonVariant::Primary,
+        ButtonVariant::Secondary,
+        ButtonVariant::Destructive,
+        ButtonVariant::Outlined,
+        ButtonVariant::Flat,
+        ButtonVariant::Glass,
+        ButtonVariant::Link,
+    ]
+};
+
 /// The transitions of `r` whose parameters draw no curve (a Bézier that is
 /// no function of time, a spring without a stiffness, no steps), by their
 /// homes, of those the widgets play themselves: how a menu, a drop-down's
@@ -1253,7 +1268,7 @@ into_element!(Badge, Breadcrumb, Message, Sidebar, Tag);
 /// look and changes at once; empty where every one is played.
 #[must_use]
 pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
-    use native_theme::{ButtonQuery, ButtonVariant, PartStyle, ResolvedTheme, Transition};
+    use native_theme::{ButtonQuery, PartStyle, ResolvedTheme, Transition};
     type Part = fn(&ResolvedTheme, WidgetState) -> PartStyle;
     const STATES: [WidgetState; 7] = [
         WidgetState::NONE,
@@ -1263,16 +1278,6 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         WidgetState::INDETERMINATE,
         WidgetState::OPEN,
         WidgetState::DISABLED,
-    ];
-    const BUTTONS: [ButtonVariant; 8] = [
-        ButtonVariant::Standard,
-        ButtonVariant::Primary,
-        ButtonVariant::Secondary,
-        ButtonVariant::Destructive,
-        ButtonVariant::Outlined,
-        ButtonVariant::Flat,
-        ButtonVariant::Glass,
-        ButtonVariant::Link,
     ];
     const PARTS: [(&str, Part); 19] = [
         ("toolbar.button.transition", |r, s| r.toolbar.button(s)),
@@ -1321,7 +1326,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         ("dialog.entrance_transition", r.dialog.entrance_transition),
         ("dialog.exit_transition", r.dialog.exit_transition),
     ];
-    let button = BUTTONS
+    let button = BUTTON_VARIANTS
         .into_iter()
         .any(|variant| looks(&|state| r.button.body(ButtonQuery::from(variant).state(state))));
     own.into_iter()
@@ -1340,10 +1345,14 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
 
 /// The fades of `r` a widget does not draw as stated (`PartStyle::fades`,
 /// `IconStyle::fades`; native-theme's shared specification §2.5, R13), by
-/// their homes, of the parts the widgets draw: one whose transition's
-/// parameters draw no curve, and one that names a property its part does not
-/// mix, such as its corners. That property changes at once. Empty where
-/// every one is drawn, as the presets' are.
+/// their homes, of the parts the widgets draw (a button in every variant):
+/// one whose transition's parameters draw no curve, and one that names a
+/// property its part does not mix, such as its corners, or any property of a
+/// part drawn by its `transition` alone, such as a menu title. Where a theme
+/// states fades for a part its `transition` is not read, so what is named
+/// changes at once, and so does all of a part that states an empty list,
+/// which is drawn as stated and not named. Of the presets only `kde-breeze`
+/// states fades, and every one is drawn: empty under each of them.
 #[must_use]
 pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     use native_theme::{ButtonQuery, FlagFade, IconStated, PartStated};
@@ -1359,17 +1368,26 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         .into_iter()
         .fold(none, |all, property| all | property);
     let box_look = PartStated::FILL | PartStated::STROKE;
+    let button = BUTTON_VARIANTS.into_iter().any(|variant| {
+        let body = r.button.body(ButtonQuery::from(variant));
+        undrawn(body.stated_fades(), look)
+    });
     let parts = [
-        (
-            "button.body.fades",
-            r.button.body(ButtonQuery::default()),
-            look,
-        ),
         ("toolbar.button.fades", r.toolbar.button(REST), look),
         ("input.field.fades", r.input.field(REST), look),
         ("text_area.field.fades", r.text_area.field(REST), look),
         ("combo_box.field.fades", r.combo_box.field(REST), none),
+        ("combo_box.list.fades", r.combo_box.list(REST), none),
+        ("menu.panel.fades", r.menu.panel(REST), none),
         ("menu_bar.item.fades", r.menu_bar.item(REST), none),
+        (
+            "breadcrumb.container.fades",
+            r.breadcrumb.container(REST),
+            none,
+        ),
+        ("breadcrumb.item.fades", r.breadcrumb.item(REST), none),
+        ("sidebar.item.fades", r.sidebar.item(REST), none),
+        ("tag.container.fades", r.tag.container(REST), none),
         (
             "checkbox.indicator.fades",
             r.checkbox.indicator(REST),
@@ -1428,7 +1446,13 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         .into_iter()
         .filter(|(_, icon, drawn)| undrawn(icon.stated_fades(), *drawn))
         .map(|(home, ..)| home);
-    parts.chain(icons).map(Unmapped).collect()
+    button
+        .then_some("button.body.fades")
+        .into_iter()
+        .chain(parts)
+        .chain(icons)
+        .map(Unmapped)
+        .collect()
 }
 
 impl LabelFont {

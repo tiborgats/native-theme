@@ -130,8 +130,7 @@ impl Passes {
                 summed(fills?)
             }
             Some(IndicatorFill::LineColor { states, alpha }) => {
-                let [first, ..] = self.line(r, look, states)?;
-                first.map(|(colour, _)| Hsla {
+                one_colour(&self.line(r, look, states)?).map(|colour| Hsla {
                     a: colour.a * alpha,
                     ..colour
                 })
@@ -157,5 +156,66 @@ impl Passes {
             })
             .collect();
         Ok(summed_sides(&lines?))
+    }
+}
+
+/// The colour of a line whose drawn sides share one, whatever their widths.
+fn one_colour(sides: &StrokeSides) -> Option<Hsla> {
+    let mut colours = sides.iter().flatten().map(|(colour, _)| *colour);
+    let first = colours.next()?;
+    colours.all(|colour| colour == first).then_some(first)
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use native_theme::{
+        Color, Paint, PartStated, Preset, Stroke, StrokeAlign, StrokeSide, ThemeContext,
+    };
+
+    use super::*;
+
+    /// The fill laid in the line's colour while a check comes: in the one
+    /// colour of sides of two widths, and none under sides of two colours.
+    #[test]
+    fn a_line_of_two_colours_lays_no_fill() {
+        fn sided(bottom: Color) -> PartStyle {
+            let side = |width, color: Color| StrokeSide {
+                width,
+                paint: Paint::Solid(color),
+            };
+            let red = Color::new(1.0, 0.0, 0.0, 1.0);
+            let mut part = PartStyle::default();
+            part.stroke = Stroke::sides(
+                side(1.0, red),
+                side(1.0, red),
+                side(2.0, bottom),
+                side(1.0, red),
+                StrokeAlign::Inside,
+            );
+            part.stated |= PartStated::STROKE;
+            part
+        }
+        let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        let laid = |part: fn(&ResolvedTheme, WidgetState) -> PartStyle| {
+            let mut passes = Passes::of(&r, false, WidgetState::CHECKED).expect("stated fades");
+            passes.part = part;
+            let passes = passes.changing(Some((WidgetState::CHECKED, 0.5)));
+            let Ok(look) = Look::of(&part(&r, WidgetState::CHECKED), "checkbox.indicator") else {
+                return Vec::new();
+            };
+            passes
+                .list(WidgetState::CHECKED, &[None])
+                .iter()
+                .filter(|pass| matches!(pass.fill, Some(IndicatorFill::LineColor { .. })))
+                .filter_map(|pass| passes.pass(&r, &look, pass).ok())
+                .map(|(fill, _)| fill.map(|fill| fill.h))
+                .collect()
+        };
+        let one = laid(|_, _| sided(Color::new(1.0, 0.0, 0.0, 1.0)));
+        assert!(!one.is_empty(), "the passes of a changing check");
+        assert!(one.iter().all(|hue| *hue == Some(0.0)), "{one:?}");
+        let two = laid(|_, _| sided(Color::new(0.0, 0.0, 1.0, 1.0)));
+        assert_eq!(two, vec![None; one.len()]);
     }
 }

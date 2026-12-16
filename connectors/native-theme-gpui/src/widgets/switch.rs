@@ -850,11 +850,10 @@ impl Switch {
         // goes to (K54), at once where its curve cannot be drawn, as the
         // check box's mark; where none is stated, on gpui-component's spring.
         let at = super::checked_disabled(checked, disabled);
-        let motion = r
-            .switch
-            .thumb(at)
+        let thumb = r.switch.thumb(at);
+        let motion = thumb
             .transition
-            .map(|stated| super::frame::Motion::of(Some(stated)).flatten());
+            .map(|_| super::frame::Motion::of_part(&thumb).flatten());
         let thumb_left = match motion {
             Some(motion) => gpui_base::transition(
                 (self.id.clone(), "thumb-slide"),

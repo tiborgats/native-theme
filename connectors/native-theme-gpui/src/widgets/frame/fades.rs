@@ -5,7 +5,7 @@
 //! is applied inside it, so one sent back in mid-course is shortened by the
 //! eased value and a curve in steps does not turn round where it stands.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::{Rc, Weak};
 use std::time::Instant;
@@ -16,7 +16,7 @@ use native_theme::{
     WidgetState, fade_states, scrollbar_thumb_line_states,
 };
 
-use super::{Look, Motion};
+use super::{Look, Motion, theme_shown};
 use crate::StrokeSides;
 
 /// The fades a part or an icon states, in the theme's order, each with the
@@ -132,10 +132,13 @@ impl Crossing {
     }
 }
 
-/// The progress of each of a part's fades, kept from frame to frame; its
-/// clones share it.
+/// The progress of each of a part's fades, kept from frame to frame, and the
+/// theme they were last drawn under ([`theme_shown`]); its clones share both.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Clocks(Rc<RefCell<Vec<(Course, Progress)>>>);
+pub(crate) struct Clocks(
+    Rc<RefCell<Vec<(Course, Progress)>>>,
+    Rc<Cell<Option<(u64, bool)>>>,
+);
 
 /// For each restarting fade of the parts of one widget drawn from one part
 /// style (a header's sections, a bar's tabs) the clocks of the one it went
@@ -247,7 +250,8 @@ impl Clocks {
     }
 
     /// [`Clocks::frame`] of the frame `window` paints, which asks for the
-    /// next one while a fade is drawn.
+    /// next one while a fade is drawn. A new theme ends every fade, as it is
+    /// drawn at once.
     pub(crate) fn sample<P: Copy>(
         &self,
         runs: &Runs<P>,
@@ -257,6 +261,10 @@ impl Clocks {
         cx: &App,
     ) -> Vec<Option<f32>> {
         let now = cx.background_executor().now();
+        let theme = theme_shown(cx);
+        if self.1.replace(theme) != theme {
+            self.0.borrow_mut().clear();
+        }
         let drawn = self.frame(runs, state, group, cx.reduce_motion(), now);
         if drawn.iter().any(Option::is_some) {
             window.request_animation_frame();
@@ -575,4 +583,64 @@ pub(super) fn summed_sides(looks: &[(StrokeSides, f32)]) -> StrokeSides {
         });
     }
     out
+}
+
+#[cfg(test)]
+#[allow(clippy::expect_used)]
+mod tests {
+    use native_theme::{Stroke, StrokeAlign};
+
+    use super::*;
+
+    /// The look of a part with a line 2 wide placed by `align`, and of one
+    /// with none.
+    fn looks(align: StrokeAlign) -> (Look, Look) {
+        let mut part = PartStyle::default();
+        let bare = Look::of(&part, "bare").expect("a look");
+        part.stroke = Stroke::Uniform {
+            width: 2.0,
+            color: Color::new(1.0, 0.0, 0.0, 1.0),
+            align,
+        };
+        part.stated |= PartStated::STROKE;
+        (Look::of(&part, "lined").expect("a look"), bare)
+    }
+
+    /// A line that one end lacks keeps its width and fades by its alpha.
+    #[test]
+    fn a_line_one_end_lacks_fades_at_its_width() {
+        let (lined, bare) = looks(StrokeAlign::Inside);
+        for sides in [
+            [(lined.sides, 0.25), (bare.sides, 0.75)],
+            [(bare.sides, 0.75), (lined.sides, 0.25)],
+        ] {
+            for side in summed_sides(&sides) {
+                let (colour, width) = side.expect("a line");
+                assert_eq!(width, 2.0);
+                assert!((colour.a - 0.25).abs() < 0.001, "{colour:?}");
+                assert_eq!((colour.h, colour.s), (0.0, 1.0), "{colour:?}");
+            }
+        }
+        assert_eq!(
+            summed_sides(&[(bare.sides, 1.0)]),
+            [None; 4],
+            "no line at all"
+        );
+    }
+
+    /// A look with no line takes the place of the line that fades out of
+    /// it; one with a line keeps its own.
+    #[test]
+    fn a_look_without_a_line_takes_the_fading_ones_place() {
+        let (lined, bare) = looks(StrokeAlign::Outside);
+        let (inside, _) = looks(StrokeAlign::Inside);
+        assert_eq!(bare.align, StrokeAlign::Inside);
+        let weighed = [(bare.clone(), 0.5), (lined.clone(), 0.5)];
+        let mut drawn = bare;
+        drawn.take(PartStated::STROKE, &weighed);
+        assert_eq!(drawn.align, StrokeAlign::Outside);
+        let mut drawn = inside.clone();
+        drawn.take(PartStated::STROKE, &[(inside, 0.5), (lined, 0.5)]);
+        assert_eq!(drawn.align, StrokeAlign::Inside);
+    }
 }

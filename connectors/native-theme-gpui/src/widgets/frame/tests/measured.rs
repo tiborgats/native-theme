@@ -134,11 +134,11 @@ impl Engine {
             ("input.field / list.container", _) => Self::Part(runs(r.input.field(none))),
             ("slider.thumb", _) => Self::Part(runs(r.slider.thumb(none))),
             ("checkbox / radio", "i") => {
-                // `bar.txt`: "line: the passes at s 0.451 k 0.951" in dark,
-                // k 0.937 in light.
+                // `bar.txt`, q12's `rb_space`: "line: the passes (C10.2) at
+                // s 0.451 (measured) k 0.951" in dark, k 0.957 in light.
                 let share = match line.script.rsplit(' ').next() {
                     Some("[dark_x1]") => Some(0.951),
-                    Some("[light_x1]") => Some(0.937),
+                    Some("[light_x1]") => Some(0.957),
                     _ => None,
                 };
                 let window = r.colors.window.background.expect("a window");

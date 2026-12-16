@@ -680,9 +680,25 @@ impl TickMarks {
 /// The part of an enabled thumb at `state` by the fades the theme states for
 /// it, which hold each flag's own progress; `None` where it states none. A
 /// held thumb keeps its hovered look wherever the pointer is, as Breeze's
-/// does.
-fn fading_thumb(r: &native_theme::ResolvedTheme, state: WidgetState) -> Option<PartFrame> {
-    let part = |r: &native_theme::ResolvedTheme, state| r.slider.thumb(state);
+/// does; and it is gpui-component's circle, here `size` across, where the
+/// theme states no corners.
+fn fading_thumb(
+    r: &native_theme::ResolvedTheme,
+    state: WidgetState,
+    size: Pixels,
+) -> Option<PartFrame> {
+    let radius = f32::from(size) / 2.;
+    let part = move |r: &native_theme::ResolvedTheme, state| {
+        use native_theme::{Corners, PartStated};
+        let mut part = r.slider.thumb(state);
+        if !part.stated.contains(PartStated::CORNERS) {
+            // The radius itself: a pill's is one no shade is computed at
+            // (`shadows_fit`).
+            part.corners = Corners::uniform(radius);
+            part.stated |= PartStated::CORNERS;
+        }
+        part
+    };
     let fading = Fading::of(r, state, part)?;
     let parts = FrameParts::pointed(state, |state| part(r, state));
     let frame = PartFrame::answering("thumb", &parts, "slider.thumb").ok()?;
@@ -829,7 +845,9 @@ impl RenderOnce for Slider {
         });
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
-            (!disabled).then(|| fading_thumb(r, state)).flatten()
+            (!disabled)
+                .then(|| fading_thumb(r, state, look.thumb))
+                .flatten()
         };
         let end_frame = framed(seen.map_or(WidgetState::NONE, super::focus_state));
         let start_frame = framed(WidgetState::NONE);
