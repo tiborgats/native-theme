@@ -215,6 +215,16 @@ pub(crate) fn show(
         "ProgressBar (native-theme-egui-widgets, animated)",
         |ui| ui.add(ProgressBar::new(state.progress).animate(true)),
     );
+    // Its percentage beside the groove in the bar's own length, where the theme states its place
+    // (kde-breeze, K237); egui's own text over the bar elsewhere.
+    demo::widget(
+        reg,
+        ui,
+        Role::ProgressBar,
+        normal,
+        "ProgressBar (native-theme-egui-widgets, with its percentage)",
+        |ui| ui.add(ProgressBar::new(state.progress).show_percentage()),
+    );
     // The companion crate's busy bar (the 0.8.3 spec's E21): the theme's stripes over the whole
     // bar, moving in the reading direction, still under reduced motion; egui's own bar at 0
     // where the theme states no stripes.

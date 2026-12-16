@@ -4936,6 +4936,36 @@ note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; one band's w
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21): a texture of two bands repeated over the whole bar"
 
+["progress_bar.label(DISABLED).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; a disabled bar's (K237)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove"
+
+["progress_bar.label(NONE).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; the value beside the groove (K237)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove"
+
+["progress_bar.label(NONE).size_px"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; the value beside the groove, with its face, its line and its row of pixels (K237)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove"
+
+["progress_bar.label_end_inset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the text's box to the bar's end (K237: 2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove"
+
+["progress_bar.label_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the groove to the text's box (K237: 4); unstated, the text is egui's own over the bar"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove"
+
 ["scrollbar.min_thumb_length"]
 leaf    = "scrollbar.min_thumb_length"
 verdict = "direct"

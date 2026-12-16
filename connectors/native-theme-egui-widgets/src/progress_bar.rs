@@ -1,23 +1,26 @@
 //! [`ProgressBar`]: egui's progress bar, outlined as the theme states, and the busy bar the
 //! theme's stripes are drawn in.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, PartStyle, ResolvedTheme as NtResolvedTheme, WidgetState,
+    Direction, PartStyle, ResolvedTheme as NtResolvedTheme, TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
 use crate::indicator::{Outline, inset_box, under_line};
 use crate::parts::Parts;
-use crate::{reads, scope};
+use crate::{reads, scope, text};
 
 /// The home of the busy bar's first bands.
 const BUSY_FILL_HOME: &str = "progress_bar.fill(INDETERMINATE).fill";
 /// The home of the busy bar's period.
 const PERIOD_HOME: &str = "progress_bar.indeterminate_period_ms";
+/// The whole bar in percent.
+const WHOLE: f32 = 100.0;
 
 /// A progress bar: egui's own in the `Role::ProgressBar` scope,
 /// with the theme's corner radius, minimum width, and optional track outline
@@ -38,6 +41,18 @@ const PERIOD_HOME: &str = "progress_bar.indeterminate_period_ms";
 /// A radius or stroke left unstated is egui's own: half the bar's height, no
 /// outline. With no atlas installed it adds `egui::ProgressBar` with no change
 /// but the width.
+///
+/// **Its text** ([`Self::show_percentage`], [`Self::text`]; **tier P** where the theme states
+/// `progress_bar.label_gap`): at the bar's trailing end, as Breeze draws it
+/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K237), in `progress_bar.label`'s font and
+/// colour at `NONE` or `DISABLED`, centred in a box as wide as the wider of itself and "100%",
+/// `label_end_inset` before the bar's edge. The bar stays as wide as without it: its groove ends
+/// `label_gap` before the box, and the bar is as high as the text where that is higher than the
+/// groove, which lies in its middle. Where the theme states no gap, the text is egui's own, over
+/// the bar.
+///
+/// From right to left (`context.direction`) the bar fills from its right end and its text stands
+/// at the left one.
 ///
 /// **The busy bar** ([`Self::busy`], **tier P** where the theme states stripes): where
 /// `progress_bar.indeterminate_stripes` is stated and `progress_bar.fill(INDETERMINATE)` states
@@ -63,6 +78,24 @@ pub struct ProgressBar {
     progress: Option<f32>,
     desired_width: Option<f32>,
     animate: bool,
+    shown: Option<Shown>,
+}
+
+/// The text beside the groove that says the value.
+enum Shown {
+    Percentage,
+    Text(String),
+}
+
+impl Shown {
+    /// What stands beside a bar showing `progress`.
+    fn words(&self, progress: f32) -> String {
+        match self {
+            // cut, not rounded, as egui's and Qt's: 100% is said only once it is reached
+            Self::Percentage => format!("{}%", (progress.clamp(0.0, 1.0) * WHOLE).floor()),
+            Self::Text(words) => words.clone(),
+        }
+    }
 }
 
 impl ProgressBar {
@@ -72,7 +105,23 @@ impl ProgressBar {
             progress: Some(progress),
             desired_width: None,
             animate: false,
+            shown: None,
         }
+    }
+
+    /// Shows the progress in percent, "40%", as `egui::ProgressBar::show_percentage`: beside the
+    /// groove where the theme states the text's place (see the type's documentation). Off by
+    /// default; not read for a busy bar.
+    pub fn show_percentage(mut self) -> Self {
+        self.shown = Some(Shown::Percentage);
+        self
+    }
+
+    /// Shows `text` where [`Self::show_percentage`] shows the percentage, as
+    /// `egui::ProgressBar::text`.
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.shown = Some(Shown::Text(text.into()));
+        self
     }
 
     /// A busy bar: one whose end is unknown, so it shows no value and reports none (see the
@@ -82,6 +131,7 @@ impl ProgressBar {
             progress: None,
             desired_width: None,
             animate: false,
+            shown: None,
         }
     }
 
@@ -215,11 +265,13 @@ impl egui::Widget for ProgressBar {
             progress,
             desired_width,
             animate,
+            shown,
         } = self;
         let Some(progress) = progress else {
             return busy(ui, desired_width);
         };
-        determinate(ui, progress, desired_width, animate)
+        let shown = shown.as_ref();
+        determinate(ui, progress, shown, desired_width, animate)
     }
 }
 
@@ -230,7 +282,7 @@ fn busy(ui: &mut egui::Ui, desired_width: Option<f32>) -> egui::Response {
     let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
     let read = r.and_then(|r| Busy::of(r).map(|busy| (r, busy)));
     let Some((r, look)) = read else {
-        let response = determinate(ui, 0.0, desired_width, true);
+        let response = determinate(ui, 0.0, None, desired_width, true);
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.clear_numeric_value());
         return response;
@@ -377,44 +429,154 @@ fn next_step(time: f64, period: f64, n: usize) -> f64 {
     ((time / step).floor() + 1.0) * step - time
 }
 
-/// A bar showing `progress`: egui's own in the role's scope, with the theme's outline.
+/// The text beside a bar's groove, laid out where the theme states its place (K237).
+struct Label {
+    galley: Arc<egui::Galley>,
+    /// The style it is laid in.
+    style: TextStyle,
+    /// The width of its box: the wider of itself and "100%", in whole points.
+    width: f32,
+    /// From the groove to the box.
+    gap: f32,
+    /// From the box to the bar's edge.
+    inset: f32,
+}
+
+impl Label {
+    /// `words` as `r` states the text of a bar in `ui`; `None` where it states no
+    /// `progress_bar.label_gap`.
+    fn of(ui: &egui::Ui, atlas: &ThemeAtlas, r: &NtResolvedTheme, words: String) -> Option<Self> {
+        let gap = r.progress_bar.label_gap.and_then(scope::length)?;
+        let inset = r.progress_bar.label_end_inset.and_then(scope::length);
+        let style = r.progress_bar.label(if ui.is_enabled() {
+            WidgetState::NONE
+        } else {
+            WidgetState::DISABLED
+        });
+        let lay = |words| text::line(ui, text::rich(ui, atlas, &style, words), f32::INFINITY);
+        let galley = lay(words);
+        let full = lay(Shown::Percentage.words(1.0));
+        Some(Self {
+            width: galley.size().x.max(full.size().x).ceil(),
+            galley,
+            gap,
+            inset: inset.unwrap_or_default(),
+            style,
+        })
+    }
+
+    /// Paints it in a bar at `whole`, at its right end, the left one where `rtl`.
+    fn paint(&self, ui: &egui::Ui, whole: egui::Rect, rtl: bool) -> egui::Rect {
+        let place = at_end(whole, self.inset, self.width, rtl);
+        let top = text::centred(ui.ctx(), &self.galley, whole.center().y, Some(&self.style));
+        let left = place.center().x - 0.5 * self.galley.size().x;
+        ui.painter().galley(
+            egui::pos2(left, top),
+            self.galley.clone(),
+            ui.visuals().text_color(),
+        );
+        place
+    }
+}
+
+/// The part of `bar`, `width` wide and as high as it, that ends `inset` before its right edge;
+/// where `rtl`, that starts `inset` after its left one.
+fn at_end(bar: egui::Rect, inset: f32, width: f32, rtl: bool) -> egui::Rect {
+    let left = if rtl {
+        bar.left() + inset
+    } else {
+        bar.right() - inset - width
+    };
+    egui::Rect::from_x_y_ranges(left..=left + width, bar.y_range())
+}
+
+/// A bar showing `progress`, and what `shown` says beside it: egui's own in the role's scope,
+/// with the theme's outline.
 fn determinate(
     ui: &mut egui::Ui,
     progress: f32,
+    shown: Option<&Shown>,
     desired_width: Option<f32>,
     animate: bool,
 ) -> egui::Response {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let read = atlas
-        .as_ref()
-        .and_then(|a| a.resolved(ui.ctx()).map(Bar::of));
-    let min_width = read.and_then(|b| b.min_width);
     let still = atlas
         .as_ref()
         .is_some_and(|a| a.accessibility().reduce_motion);
     let bar = egui::ProgressBar::new(progress).animate(animate && !still);
-    let Some(Bar {
-        radius, outline, ..
-    }) = read
+    // egui's own text, over the bar.
+    let lettered = |bar: egui::ProgressBar| match shown {
+        Some(Shown::Percentage) => bar.show_percentage(),
+        Some(Shown::Text(words)) => bar.text(words.clone()),
+        None => bar,
+    };
+    let Some((atlas, r)) = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(ui.ctx()).map(|r| (a, r)))
     else {
-        let bar = sized(bar, ui, desired_width, min_width);
+        let bar = sized(lettered(bar), ui, desired_width, None);
         return ui.add(bar);
     };
+    let Bar {
+        min_width,
+        radius,
+        outline,
+    } = Bar::of(r);
+    let rtl = r.context.direction == Direction::Rtl;
     let stated = radius.map(|r| to_corner_radius(egui::CornerRadius::default(), r));
     // The track where its stroke is stated per side and not reduced to one outline.
-    let sided = atlas
-        .as_ref()
-        .and_then(|a| a.resolved(ui.ctx()))
-        .map(|r| r.progress_bar.track(WidgetState::NONE))
-        .filter(sided);
+    let sided = Some(r.progress_bar.track(WidgetState::NONE)).filter(sided);
     scope::open(ui, Role::ProgressBar, true, |ui| {
-        let bar = sized(bar, ui, desired_width, min_width);
+        let label = shown.and_then(|shown| Label::of(ui, atlas, r, shown.words(progress)));
+        let bar = match stated {
+            Some(radius) => bar.corner_radius(radius),
+            None => bar,
+        };
         let first = ui
             .ctx()
             .graphics_mut(|graphics| graphics.entry(ui.layer_id()).next_idx());
-        let response = match stated {
-            Some(radius) => ui.add(bar.corner_radius(radius)),
-            None => ui.add(bar),
+        // The whole bar, where the groove is a part of it.
+        let mut beside = None;
+        let response = match &label {
+            Some(label) => {
+                let width = desired_width.unwrap_or_else(|| {
+                    let available = ui.available_size_before_wrap().x;
+                    min_width.map_or(available, |min| available.max(min))
+                });
+                let high = ui.spacing().interact_size.y;
+                let height = high.max(label.galley.size().y);
+                let (_, whole) = ui.allocate_space(egui::vec2(width, height));
+                let taken = label.width + label.gap + label.inset;
+                // the groove ends where the bar does at the end the text is not at
+                let long = (whole.width() - taken).max(0.0);
+                let groove = egui::Rect::from_center_size(
+                    at_end(whole, 0.0, long, !rtl).center(),
+                    egui::vec2(long, high),
+                );
+                let mut inner = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(groove)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                let response = inner.add(bar.desired_width(long));
+                if let Some(Shown::Text(words)) = shown {
+                    response.widget_info(|| {
+                        let mut info = egui::WidgetInfo::labeled(
+                            egui::Role::ProgressIndicator,
+                            ui.is_enabled(),
+                            words,
+                        );
+                        info.value = Some(f64::from(progress * WHOLE).floor());
+                        info
+                    });
+                }
+                beside = Some((label, whole));
+                response
+            }
+            None => {
+                let bar = sized(lettered(bar), ui, desired_width, min_width);
+                ui.add(bar)
+            }
         };
         let outer = response.rect;
         // egui's own radius where the theme states none: half the bar's height
@@ -422,40 +584,58 @@ fn determinate(
         let radius = stated.unwrap_or_else(|| (0.5 * outer.height()).into());
         // egui's fill: from the bar's start, `progress` of its width, at least as wide as
         // its rounded ends (`egui/src/widgets/progress_bar.rs`); of those no more shows than
-        // `progress` of the bar.
+        // `progress` of the bar. From right to left both lie at its right end.
         let rounded = f32::from(radius.sw.max(radius.nw)).min(0.5 * outer.height());
         let reached = outer.width() * progress.clamp(0.0, 1.0);
-        let from_start =
-            |width: f32| egui::Rect::from_min_size(outer.min, egui::vec2(width, outer.height()));
+        let drawn = reached.max(rounded + rounded);
+        let from_start = |width: f32| at_end(outer, 0.0, width, !rtl);
         let filled = from_start(reached);
-        if reached < rounded + rounded {
-            let drawn = from_start(rounded + rounded);
+        if ui.is_rect_visible(outer) && (rtl || reached < drawn) {
+            let place = from_start(drawn);
+            let after_track = first.0.saturating_add(1);
+            // the turning arc in the fill's end, which egui draws where no radius is given
+            let arc = rtl && animate && !still && progress < 1.0 && stated.is_none();
             ui.ctx().graphics_mut(|graphics| {
                 let list = graphics.entry(ui.layer_id());
-                let after_track = egui::layers::ShapeIdx(first.0.saturating_add(1));
-                list.mutate_shape(after_track, |fill| {
-                    if matches!(&fill.shape, egui::Shape::Rect(rect) if rect.rect == drawn) {
+                list.mutate_shape(egui::layers::ShapeIdx(after_track), |fill| {
+                    if let egui::Shape::Rect(rect) = &mut fill.shape {
+                        rect.rect = place;
                         fill.clip_rect = fill.clip_rect.intersect(filled);
                     }
                 });
+                if arc {
+                    // from half the height before the fill's right end to as much after its left
+                    let across = place.left() - outer.left() + outer.height() - drawn;
+                    let arc = egui::layers::ShapeIdx(after_track.saturating_add(1));
+                    list.mutate_shape(arc, |arc| arc.shape.translate(egui::vec2(across, 0.0)));
+                }
             });
         }
         let mut parts = Parts::default();
         parts.push("fill", filled);
+        let response = match beside {
+            Some((label, whole)) => {
+                parts.push("groove", outer);
+                parts.push("label", label.paint(ui, whole, rtl));
+                // the whole bar answers, its text too
+                ui.interact(whole, response.id, egui::Sense::hover())
+            }
+            None => response,
+        };
         parts.store(ui.ctx(), response.id);
-        if !ui.is_rect_visible(response.rect) {
+        if !ui.is_rect_visible(outer) {
             return response;
         }
         if let Some((width, color)) = outline {
             ui.painter().rect_stroke(
-                response.rect,
+                outer,
                 radius,
                 egui::Stroke::new(width, color),
                 egui::StrokeKind::Inside,
             );
         } else if let Some(track) = sided {
             // A line on some sides only, which no one outline holds: each side as stated.
-            native_theme_egui::paint_edges(ui.painter(), response.rect, &track);
+            native_theme_egui::paint_edges(ui.painter(), outer, &track);
         }
         response
     })

@@ -48,6 +48,48 @@ pub(crate) fn line_height(text: &TextStyle) -> Option<f32> {
         .and_then(scope::length)
 }
 
+/// The top `galley` is painted at in a box whose middle is at `middle`: its own middle on it, and,
+/// where `text`, the style it is drawn in, states `centre_baseline`, moved by whole pixels from
+/// there onto the row Qt lays the text's baseline on (kde-more.md K188).
+pub(crate) fn centred(
+    ctx: &egui::Context,
+    galley: &egui::Galley,
+    middle: f32,
+    text: Option<&TextStyle>,
+) -> f32 {
+    let top = middle - 0.5 * galley.size().y;
+    match text.and_then(|text| baseline(galley, text)) {
+        Some(below) => on_row(ctx, galley, top, middle + below),
+        None => top,
+    }
+}
+
+/// `text`'s `centre_baseline` where stated and `galley` is one line drawn in `text`'s size, which
+/// the figure belongs to.
+fn baseline(galley: &egui::Galley, text: &TextStyle) -> Option<f32> {
+    let drawn = galley.job.sections.first()?.format.font_id.size;
+    text.centre_baseline
+        .filter(|below| below.is_finite() && drawn == text.size_px && galley.rows.len() == 1)
+}
+
+/// `top`, where `galley` would be painted, moved by whole pixels so that its first line's baseline
+/// is on the pixel row `baseline` falls on, the nearest, a half the lower one.
+fn on_row(ctx: &egui::Context, galley: &egui::Galley, top: f32, baseline: f32) -> f32 {
+    let Some((row, glyph)) = galley
+        .rows
+        .first()
+        .and_then(|row| Some((row, row.glyphs.first()?)))
+    else {
+        return top;
+    };
+    let ppp = ctx.pixels_per_point();
+    // epaint paints a galley from the whole pixel its top is nearest to
+    let from = (top * ppp).round();
+    let own = from + (row.pos.y + glyph.pos.y) * ppp;
+    let wanted = (baseline * ppp + 0.5).floor();
+    (from + (wanted - own).round()) / ppp
+}
+
 /// `rich` laid as one line, cut with an ellipsis at `width`.
 pub(crate) fn line(ui: &egui::Ui, rich: egui::RichText, width: f32) -> Arc<egui::Galley> {
     egui::WidgetText::from(rich).into_galley(
