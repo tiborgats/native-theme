@@ -34,6 +34,7 @@ mod dialog;
 mod drawn;
 mod edges;
 mod focus_line;
+mod group_box;
 mod indicator;
 mod keys;
 mod layers;

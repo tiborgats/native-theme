@@ -27,6 +27,7 @@ that no `Style` reaches, this crate draws it:
 | `check_box::CheckBox` | The theme's check and half-checked marks, in their size and pen (egui draws its own from fixed points), and the theme's way from one to the next: the mark drawn along, the fill and the hover line fading (egui changes at once) |
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
+| `group_box::group_box` | A frame round related controls with its title inside, where the theme lays it (egui's `Ui::group` is a frame with no title) |
 | `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
 | `menu::Item`, `menu::SubMenu`, `menu::BarTitle`, `menu::separator`, `menu::section` | A menu's rows in each state's look with the theme's two paddings, check column, icon swap, submenu arrow, delay and place, an open menu-bar title, the separator's line and a heading (egui pads an entry alike on both sides, opens a submenu at once, and draws a title from the pointer alone) |
 
@@ -94,6 +95,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `menu::BarTitle` | `menu_bar.item(OPEN)` and `menu_bar.item_label(OPEN)` while its menu shows | the scope's `widgets.open` |
 | `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & shadows, the header's outer shadows; above a text scale of 1, the title's line box; from right to left (`context.direction`) the header mirrored, as KCollapsibleGroupBox's, the body still indented from the left; the focus line `expander.header` states under its title | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
+| `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`), `group_box.title`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
 
 ### The theme's marks on egui's own widgets
 

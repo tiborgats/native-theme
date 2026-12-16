@@ -98,7 +98,7 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// [`Surface::WindowTitleBar`] (`egui/src/containers/window.rs:630-631`),
     /// `Frame::popup` for [`Surface::Dialog`], [`Surface::Popover`] and [`Surface::Tooltip`]
     /// (`egui/src/containers/modal.rs:100`, `egui/src/containers/popup.rs:603`),
-    /// `Frame::group` for [`Surface::Card`] (`egui/src/ui.rs:2147-2148`),
+    /// `Frame::group` for [`Surface::Card`] and [`Surface::GroupBox`] (`egui/src/ui.rs:2147-2148`),
     /// `Frame::side_top_panel` for [`Surface::Panel`] (`egui/src/containers/panel.rs:950`)
     /// and `Frame::central_panel` for [`Surface::CentralPanel`] (`:1243`).
     #[must_use = "this returns the frame recipe; hand it to a container's `.frame(..)`"]

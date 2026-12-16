@@ -906,6 +906,104 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no room round 
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal is as large as its content"
 
+["group_box.container(NONE).corners"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the corners of its frame"
+sinks   = [{ path = "corner_radius", surface = "group_box" }]
+
+["group_box.container(NONE).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the fill of its frame"
+sinks   = [
+  { path = "fill", surface = "group_box" },
+  { path = "stroke.color", surface = "group_box", when = "the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)" },
+]
+
+["group_box.container(NONE).padding.bottom"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the room below its contents"
+sinks   = [{ path = "inner_margin.bottom", surface = "group_box" }]
+
+["group_box.container(NONE).padding.left"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the room left of its contents"
+sinks   = [{ path = "inner_margin.left", surface = "group_box" }]
+
+["group_box.container(NONE).padding.right"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the room right of its contents"
+sinks   = [{ path = "inner_margin.right", surface = "group_box" }]
+
+["group_box.container(NONE).padding.top"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the room above the contents of a box without a title; native-theme-egui-widgets' group_box lays a title by group_box.title_padding in its place"
+sinks   = [{ path = "inner_margin.top", surface = "group_box" }]
+
+["group_box.container(NONE).shadows"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the shadows of its frame, none on kde-breeze"
+sinks   = [
+  { path = "shadow.offset", surface = "group_box" },
+  { path = "shadow.blur", surface = "group_box" },
+  { path = "shadow.spread", surface = "group_box", when = "the carrier's spread, as card.container(NONE).shadows" },
+  { path = "shadow.color", surface = "group_box" },
+]
+probe   = [{ offset_x = 2.0, offset_y = 4.0, blur = 18.0, spread = 3.0, color = "#00ff00" }]
+
+["group_box.container(NONE).stroke.color"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the colour of its frame's line"
+sinks   = [{ path = "stroke.color", surface = "group_box" }]
+probe   = "#ff000080"
+
+["group_box.container(NONE).stroke.width"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2 has no group box; the width of its frame's line"
+sinks   = [{ path = "stroke.width", surface = "group_box" }]
+probe   = 2.0
+
+["group_box.title(NONE).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title(NONE).family"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's family, drawn in the face the atlas draws the title's text style in (ThemeAtlas::font_family, the 0.8.3 spec's E2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title(NONE).size_px"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's size"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title(NONE).style"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's slant, drawn as its family"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title(NONE).weight"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's weight, drawn as its family"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title_align"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; where its title stands along the top edge"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title_padding"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's distances from the line's inner edge, and the contents' from it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
 ["menu.icon(NONE).size"]
 leaf    = "menu.icon_size"
 verdict   = "derived"
@@ -5929,6 +6027,10 @@ sinks   = [{ path = "spacing.item_spacing.x", scope = "toolbar" }]
 "card.outer_margin.right"  = "as window.outer_margin.left"
 "card.outer_margin.top"    = "as window.outer_margin.left"
 "card.outer_margin.bottom" = "as window.outer_margin.left"
+"group_box.outer_margin.left"   = "as window.outer_margin.left"
+"group_box.outer_margin.right"  = "as window.outer_margin.left"
+"group_box.outer_margin.top"    = "as window.outer_margin.left"
+"group_box.outer_margin.bottom" = "as window.outer_margin.left"
 "panel_left.stroke.width" = "Frame::side_top_panel has no stroke (frame.rs:185-189); the panel's separator line is painted from the parent Ui's noninteractive.bg_stroke (§4.4)"
 "panel_left.stroke.color" = "as panel_left.stroke.width"
 "panel_left.outer_margin.left"   = "as window.outer_margin.left"

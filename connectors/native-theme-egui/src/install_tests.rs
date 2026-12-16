@@ -164,7 +164,7 @@ fn the_atlas_is_send_and_sync() {
     assert_send_sync::<ThemeAtlas>();
 }
 
-/// `surface_frame` is total over the eleven surfaces and both themes, and every frame equals
+/// `surface_frame` is total over the twelve surfaces and both themes, and every frame equals
 /// itself (no `NaN`); `style::frames`'s tests and T10 pin the values.
 #[test]
 fn surface_frame_is_total_over_both_themes() -> TestResult {

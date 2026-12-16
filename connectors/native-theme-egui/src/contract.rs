@@ -1551,11 +1551,15 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         (
             None,
             _,
-            Some(owner @ ("card" | "panel_left" | "panel_right" | "panel_top" | "panel_bottom")),
+            Some(
+                owner @ ("card" | "group_box" | "panel_left" | "panel_right" | "panel_top"
+                | "panel_bottom"),
+            ),
             p,
         ) if p.starts_with("shadow.") => {
             let part = match owner {
                 "card" => r.card.container(S::NONE),
+                "group_box" => r.group_box.container(S::NONE),
                 "panel_left" | "panel_right" => r.sidebar.container(S::NONE),
                 "panel_top" => r.toolbar.bar(S::NONE),
                 _ => r.status_bar.bar.clone(),

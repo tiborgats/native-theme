@@ -69,14 +69,14 @@ pub(crate) fn finish(style: &mut egui::Style, input: &SchemeInput<'_>) {
 /// The frame egui itself builds for a surface's container over `base` (§3.4, §4.5):
 /// `Frame::window` for `Window` and `WindowTitleBar` (`egui/src/containers/window.rs:630-631`),
 /// `Frame::popup` for `Dialog`, `Popover` and `Tooltip` (`egui/src/containers/modal.rs:100`,
-/// `egui/src/containers/popup.rs:603`), `Frame::group` for `Card` (`egui/src/ui.rs:2147-2148`),
-/// `Frame::side_top_panel` for `Panel` (`egui/src/containers/panel.rs:950`) and
-/// `Frame::central_panel` for `CentralPanel` (`:1243`).
+/// `egui/src/containers/popup.rs:603`), `Frame::group` for `Card` and `GroupBox`
+/// (`egui/src/ui.rs:2147-2148`), `Frame::side_top_panel` for `Panel`
+/// (`egui/src/containers/panel.rs:950`) and `Frame::central_panel` for `CentralPanel` (`:1243`).
 pub(crate) fn egui_preset(surface: Surface, base: &egui::Style) -> egui::Frame {
     match surface {
         Surface::Window | Surface::WindowTitleBar => egui::Frame::window(base),
         Surface::Dialog | Surface::Popover | Surface::Tooltip => egui::Frame::popup(base),
-        Surface::Card => egui::Frame::group(base),
+        Surface::Card | Surface::GroupBox => egui::Frame::group(base),
         Surface::Panel(_) => egui::Frame::side_top_panel(base),
         Surface::CentralPanel => egui::Frame::central_panel(base),
     }
@@ -154,7 +154,7 @@ pub(crate) fn compile_from(
             selected_disabled.unwrap_or(disabled),
         ];
     }
-    let mut frames = [egui::Frame::NONE; 11];
+    let mut frames = [egui::Frame::NONE; 12];
     for (slot, surface) in frames.iter_mut().zip(Surface::all()) {
         let mut frame =
             frames::surface_frame_from(*surface, &base, &src.frames, input.scheme, notes);

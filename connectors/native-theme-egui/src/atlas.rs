@@ -136,7 +136,7 @@ pub(crate) struct SchemeStyles {
     /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`.
     pub(crate) cells: [[Arc<egui::Style>; 4]; 26],
     /// `frames[surface.index()]`.
-    pub(crate) frames: [egui::Frame; 11],
+    pub(crate) frames: [egui::Frame; 12],
     /// The ring the install plugin paints (spec §6.18); `None` for a zero or non-finite width or a
     /// non-finite offset, which paints no ring.
     pub(crate) focus_ring: Option<FocusRing>,
@@ -173,7 +173,7 @@ impl SchemeStyles {
             .unwrap_or_default()
     }
 
-    /// The frame of a surface; the index is below 11 by construction (`SURFACES`), and
+    /// The frame of a surface; the index is below 12 by construction (`SURFACES`), and
     /// egui's own preset over the base is the fallback the lint-free `get` needs.
     pub(crate) fn frame(&self, surface: Surface) -> egui::Frame {
         self.frames

@@ -185,6 +185,10 @@ pub enum Surface {
     /// `CentralPanel` is. Where `window_margin` is `None` (spec §2, *Unstated sizes*) the inner
     /// margin stays `Frame::central_panel`'s own `8` (`egui/src/containers/frame.rs:192`).
     CentralPanel,
+    /// `Frame::show`, as [`Surface::Card`], in `group_box.container(NONE)`: the frame of a box of
+    /// related controls. Its inner margin is the content's room on all four sides; the `group_box`
+    /// of `native-theme-egui-widgets` lays a title in it as the theme states.
+    GroupBox,
 }
 
 /// Which side a `Panel` is anchored to. Exhaustive on purpose: four sides is a closed fact of
@@ -342,7 +346,7 @@ impl RoleVariant {
 }
 
 /// Every `Surface`, panel sides expanded, in the order of `Surface::key`'s list (spec §4.4).
-pub(crate) const SURFACES: [Surface; 11] = [
+pub(crate) const SURFACES: [Surface; 12] = [
     Surface::Window,
     Surface::WindowTitleBar,
     Surface::Dialog,
@@ -354,10 +358,11 @@ pub(crate) const SURFACES: [Surface; 11] = [
     Surface::Panel(PanelSide::Top),
     Surface::Panel(PanelSide::Bottom),
     Surface::CentralPanel,
+    Surface::GroupBox,
 ];
 
 impl Surface {
-    /// Every surface known to this build, panel sides expanded — 11 entries.
+    /// Every surface known to this build, panel sides expanded — 12 entries.
     #[must_use]
     pub fn all() -> &'static [Self] {
         &SURFACES
@@ -366,7 +371,7 @@ impl Surface {
     /// The stable identifier a `mapping.toml` sink's `surface` names (spec §13.1), one per entry
     /// of [`Surface::all`]: `"window"`, `"window_title_bar"`, `"dialog"`, `"popover"`,
     /// `"tooltip"`, `"card"`, `"panel_left"`, `"panel_right"`, `"panel_top"`,
-    /// `"panel_bottom"`, `"central_panel"`.
+    /// `"panel_bottom"`, `"central_panel"`, `"group_box"`.
     #[must_use]
     pub fn key(self) -> &'static str {
         match self {
@@ -381,6 +386,7 @@ impl Surface {
             Self::Panel(PanelSide::Top) => "panel_top",
             Self::Panel(PanelSide::Bottom) => "panel_bottom",
             Self::CentralPanel => "central_panel",
+            Self::GroupBox => "group_box",
         }
     }
 
@@ -398,6 +404,7 @@ impl Surface {
             Self::Panel(PanelSide::Top) => 8,
             Self::Panel(PanelSide::Bottom) => 9,
             Self::CentralPanel => 10,
+            Self::GroupBox => 11,
         }
     }
 }
@@ -456,8 +463,9 @@ mod tests {
         ),
         (
             "group_box",
-            "egui's group box is `Ui::group`, a frame drawn in its scope's cell; it takes no \
-             style of its own",
+            "egui's group box is `Ui::group`, a frame and no style: the frame is \
+             `Surface::GroupBox`, its title `native-theme-egui-widgets`' `group_box`'s, and its \
+             content is drawn in the scope it stands in",
         ),
         (
             "message",
@@ -579,9 +587,9 @@ mod tests {
         }
     }
 
-    /// §4.4: eleven surfaces, panel sides expanded, with the eleven keys of `Surface::key`.
+    /// §4.4: twelve surfaces, panel sides expanded, with the twelve keys of `Surface::key`.
     #[test]
-    fn surfaces_are_eleven_with_distinct_keys_and_stable_indices() {
+    fn surfaces_are_twelve_with_distinct_keys_and_stable_indices() {
         let keys: Vec<&str> = Surface::all().iter().map(|s| s.key()).collect();
         assert_eq!(
             keys,
@@ -596,7 +604,8 @@ mod tests {
                 "panel_right",
                 "panel_top",
                 "panel_bottom",
-                "central_panel"
+                "central_panel",
+                "group_box"
             ]
         );
         for (i, s) in Surface::all().iter().enumerate() {

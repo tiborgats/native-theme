@@ -215,7 +215,10 @@ style's `panel_fill`, the theme's `colors.window.background`, from
   (`Button`, `Input`, `Menu`, `Checkbox`, `List`, `Toolbar`, `Sidebar`, …) and
   state (`Normal`, `Selected`, `Disabled`, `SelectedDisabled`).
 - **`Surface`** — precompiled `egui::Frame`s (`Window`, `Dialog`, `Card`,
-  `Popover`, `Tooltip`, `Panel(PanelSide)`, …) via `ui.native_frame(surface)`.
+  `GroupBox`, `Popover`, `Tooltip`, `Panel(PanelSide)`, …) via
+  `ui.native_frame(surface)`. A group box with its title where the theme lays
+  it is the `group_box` of
+  [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md).
 - **`Area`-based containers** (`Window`, `Modal`, `Popup`, menus, `ComboBox`)
   read from `Context`'s style rather than an outer `Ui` scope: pass
   `role_modifier(ui, role, variant)` / `menu_bar_modifier(ui)` to popups and
@@ -240,6 +243,12 @@ style's `panel_fill`, the theme's `colors.window.background`, from
   [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md):
   `Item`, `SubMenu`, `BarTitle`, `separator` and `section`. A drop-down's list
   with KDE's one current row is that crate's `ComboBox` and `combo_box::row`.
+- **What neither egui nor this crate draws** — an inline `message`, a `tag`, a
+  `badge` and a `breadcrumb`. The theme states them; an application's own reads
+  them with the public readers: a part's `fill_of`, `stroke_color_of`,
+  `stroke_width_of`, `radius_of` and `padding_of`, a text style's
+  `text_color_of`. The showcase's error banner is such a `message`, its icon
+  the role `IconRole::for_message` gives its status kind.
 - **`Mapped<T>` & `Note`** — a value the theme may leave unstated, or state in
   a form egui cannot take, is returned as `Mapped<T>`: `Ok(value)`, or
   `Err(Unmapped)` naming its theme path (`Unmapped::home`). Unstated
