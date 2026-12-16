@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use iced_core::widget;
-use iced_core::{Element, Length, Padding, Theme, svg, text};
+use iced_core::{Element, Length, Padding, Theme, image, svg, text};
 use iced_widget::button::DEFAULT_PADDING;
 use native_theme::{Direction, IconStated, PartStated, ResolvedTheme, WidgetState};
 
@@ -212,7 +212,7 @@ pub struct SideBar<'a, Message, Renderer> {
 impl<'a, Message, Renderer> SideBar<'a, Message, Renderer>
 where
     Message: 'a,
-    Renderer: svg::Renderer + text::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     /// The side bar of the theme `r` showing `rows`, the one at `selected`
     /// chosen; `on_select` makes the message that chooses a row.
@@ -292,7 +292,7 @@ impl<'a, Message, Renderer> From<SideBar<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
-    Renderer: svg::Renderer + text::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     fn from(bar: SideBar<'a, Message, Renderer>) -> Self {
         let (look, scroll, unfocused) = if bar.enabled {

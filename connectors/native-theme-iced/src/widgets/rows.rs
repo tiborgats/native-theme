@@ -13,7 +13,7 @@ use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
-    Vector, keyboard, mouse, renderer, svg, text, touch, window,
+    Vector, image, keyboard, mouse, renderer, svg, text, touch, window,
 };
 use native_theme::{ResolvedTheme, WidgetState};
 
@@ -307,7 +307,7 @@ impl<'a, Message, Renderer> From<RowsView<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: 'a,
-    Renderer: svg::Renderer + text::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer + 'a,
 {
     fn from(view: RowsView<'a, Message, Renderer>) -> Self {
         let RowsView {
@@ -531,7 +531,7 @@ pub(crate) fn span_of(content: Rectangle, row: Rectangle) -> (f32, f32) {
 
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Panel<'_, Message, Renderer>
 where
-    Renderer: svg::Renderer + text::Renderer,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + text::Renderer,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -839,7 +839,7 @@ impl<Message, Renderer> Rows<'_, Message, Renderer> {
 
 impl<Message, Renderer> iced_core::Widget<Message, Theme, Renderer> for Rows<'_, Message, Renderer>
 where
-    Renderer: svg::Renderer,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle>,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<RowsState>()
@@ -1153,8 +1153,9 @@ where
             }
             if let (Some(icon), Some(at)) = (&row.icon, parts.next()) {
                 let text = (!icon.own_colors).then_some(color);
-                let at = at.bounds();
-                paint.icon.draw_icon(renderer, &icon.handle, text, at, at);
+                paint
+                    .icon
+                    .draw_icon(renderer, &icon.handle, text, at.bounds(), clip);
             }
         }
         let header_style = renderer::Style {

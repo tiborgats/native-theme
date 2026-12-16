@@ -4,6 +4,68 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 use crate::widgets::window_scale;
 
+/// Four colours on 16 by 16: an opaque red, a yellow at a half and a blue at
+/// a quarter, each a quarter of the picture, and a green disc with its
+/// smoothed edge over all.
+pub(crate) const COLOURED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="8" height="8" fill="#e01b24"/><rect x="8" width="8" height="8" fill="#f5c211" fill-opacity="0.5"/><rect y="8" width="8" height="8" fill="#1c71d8" fill-opacity="0.25"/><circle cx="8" cy="8" r="4.3" fill="#2ec27e"/></svg>"##;
+
+/// An icon in its own colours under a stated scale is resvg's picture of it
+/// at its size in device pixels laid over what is under it, each pixel by
+/// its alpha and the stated opacity, on both renderers, its place rounded to
+/// a device pixel.
+#[test]
+fn an_icon_in_its_own_colours_is_laid_by_its_alpha() -> TestResult {
+    use iced::advanced::renderer::Headless as _;
+    use iced_core::Renderer as _;
+
+    use crate::widgets::text_field::tests::renderer;
+
+    let icon = svg::Handle::from_memory(COLOURED.as_bytes());
+    let mut renderer = renderer()?;
+    let at = Rectangle::new(Point::new(4.0, 4.4), Size::new(16.0, 16.0));
+    let window = Size::new(24.0, 24.0);
+    for scale in [1.0_f32, 1.25, 1.5, 2.0] {
+        let side = (16.0 * scale).round() as u32;
+        let picture = native_theme::rasterize::rasterize_svg(COLOURED.as_bytes(), side)?;
+        let icons::IconData::Rgba(picture) = &picture else {
+            return Err("no pixels".into());
+        };
+        let place = [at.x, at.y].map(|c| (c * scale).round() as u32);
+        let device = Size::new((24.0 * scale) as u32, (24.0 * scale) as u32);
+        for ground in [Color::WHITE, Color::BLACK] {
+            for opacity in [1.0_f32, 0.5] {
+                renderer.reset(Rectangle::with_size(window));
+                let paint = MarkPaint {
+                    opacity: Some(opacity),
+                    ..MarkPaint::default()
+                };
+                crate::scale::with_scale(Some(scale), || {
+                    paint.draw_icon(&mut renderer, &icon, None, at, at.expand(1.0));
+                });
+                let shot = renderer.screenshot(device, scale, ground);
+                let mut worst = 0_u8;
+                for (i, [r, g, b, a]) in picture.data().as_chunks::<4>().0.iter().enumerate() {
+                    let i = i as u32;
+                    let (x, y) = (place[0] + i % side, place[1] + i / side);
+                    let alpha = f32::from(*a) / 255.0 * opacity;
+                    let first = (y * device.width + x) as usize * 4;
+                    let got = shot.get(first..first + 3).ok_or("no pixel")?;
+                    for (c, got) in [r, g, b].into_iter().zip(got) {
+                        let under = ground.r * 255.0;
+                        let want = f32::from(*c) * alpha + under * (1.0 - alpha);
+                        worst = worst.max(got.abs_diff(want.round() as u8));
+                    }
+                }
+                assert!(
+                    worst <= 2,
+                    "at {scale} over {ground:?} at {opacity}: {worst} of 255 off"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The numbers of attribute `name` of each element of `svg` whose tag is
 /// `tag`, in order.
 fn attributes(svg: &str, tag: &str, name: &str) -> Vec<String> {

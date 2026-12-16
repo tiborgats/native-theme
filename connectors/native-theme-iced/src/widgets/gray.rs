@@ -1,22 +1,65 @@
-//! An icon in its own colours turned to its grey, which a disabled icon is
-//! drawn from where its style states `IconRenderingMode::Grayscale`.
+//! An icon in its own colours: its pixels at a size, and turned to its grey,
+//! which a disabled icon is drawn from where its style states
+//! `IconRenderingMode::Grayscale`.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
+use iced_core::image;
 use iced_core::svg::{self, Handle};
-use native_theme::icons::{IconData, gray_icon};
+use native_theme::icons::{IconData, MAX_ICON_SIZE, gray_icon};
 use native_theme::rasterize::rasterize_svg;
 
-/// How many icons' greys a thread keeps: more than a window shows disabled
-/// at once, each a few kilobytes of SVG.
+use crate::icons::to_image_handle;
+
+/// How many icons' greys a thread keeps, and how many icons' pixels: more
+/// than a window shows at once, each a few kilobytes.
 const KEPT: usize = 256;
 
 thread_local! {
     /// The greys drawn on this thread.
-    static GRAYS: RefCell<Grays> = RefCell::new(Grays::default());
+    static GRAYS: RefCell<Kept<Handle>> = const { RefCell::new(Kept::new()) };
+    /// The pixels drawn on this thread, and those in their greys. The
+    /// renderers know an image by its handle's id, each made anew, so a
+    /// handle not kept would be uploaded at each frame.
+    static PIXELS: [RefCell<Kept<image::Handle>>; 2] = const {
+        [RefCell::new(Kept::new()), RefCell::new(Kept::new())]
+    };
+}
+
+/// `icon`'s pixels in a square of `side` physical pixels, each in its grey
+/// where `gray`, the colours straight. `None` where `side` is no size of an
+/// icon, or the file cannot be read or is no SVG.
+pub(super) fn own_pixels(icon: &Handle, side: f32, gray: bool) -> Option<image::Handle> {
+    if !(1.0..=MAX_ICON_SIZE as f32).contains(&side) {
+        return None;
+    }
+    let side = side as u32;
+    let make = || {
+        let pixels = rasterize_svg(&bytes_of(icon)?, side).ok()?;
+        to_image_handle(&if gray {
+            gray_icon(&pixels).ok()?
+        } else {
+            pixels
+        })
+    };
+    PIXELS.with(|[own, grays]| {
+        let kept = if gray { grays } else { own };
+        match kept.try_borrow_mut() {
+            Ok(mut kept) => kept.get((icon.id(), side), make),
+            Err(_) => make(),
+        }
+    })
+}
+
+/// `icon`'s file; `None` where it cannot be read.
+fn bytes_of(icon: &Handle) -> Option<Cow<'_, [u8]>> {
+    match icon.data() {
+        svg::Data::Bytes(bytes) => Some(Cow::Borrowed(bytes.as_ref())),
+        svg::Data::Path(path) => std::fs::read(path).ok().map(Cow::Owned),
+    }
 }
 
 /// `icon` in its greys, its alpha kept, for a square `side` physical pixels
@@ -33,10 +76,7 @@ pub(super) fn gray_handle(icon: &Handle, side: u32) -> Option<Handle> {
 
 /// [`gray_handle`]'s grey, made anew.
 fn grayed(icon: &Handle, side: u32) -> Option<Handle> {
-    let bytes = match icon.data() {
-        svg::Data::Bytes(bytes) => Cow::Borrowed(bytes.as_ref()),
-        svg::Data::Path(path) => Cow::Owned(std::fs::read(path).ok()?),
-    };
+    let bytes = bytes_of(icon)?;
     let data = IconData::Svg(bytes.to_vec().into());
     let gray = match gray_icon(&data) {
         Ok(IconData::Svg(gray)) => gray.to_vec(),
@@ -48,8 +88,6 @@ fn grayed(icon: &Handle, side: u32) -> Option<Handle> {
 /// An SVG of `icon`'s grey pixels, one unit each: a path for each grey at
 /// each alpha, along each row one rectangle for the pixels alike. `None`
 /// where `icon` is no raster.
-///
-/// The crate's widgets ask of a renderer that it draws SVGs, not images.
 fn svg_of_pixels(icon: &IconData) -> Option<String> {
     let IconData::Rgba(pixels) = icon else {
         return None;
@@ -86,24 +124,32 @@ fn svg_of_pixels(icon: &IconData) -> Option<String> {
     Some(svg)
 }
 
-/// The greys made so far, by the icon's id and the side they are for, at
+/// The pictures made so far, by the icon's id and the side they are for, at
 /// most [`KEPT`]: the least recently used dropped first.
-#[derive(Default)]
-struct Grays {
-    entries: HashMap<(u64, u32), (Option<Handle>, u64)>,
+struct Kept<H> {
+    entries: BTreeMap<(u64, u32), (Option<H>, u64)>,
     clock: u64,
 }
 
-impl Grays {
-    /// The grey of `key`, made by `make` where none is kept.
-    fn get(&mut self, key: (u64, u32), make: impl FnOnce() -> Option<Handle>) -> Option<Handle> {
+impl<H> Kept<H> {
+    const fn new() -> Self {
+        Self {
+            entries: BTreeMap::new(),
+            clock: 0,
+        }
+    }
+}
+
+impl<H: Clone> Kept<H> {
+    /// The picture of `key`, made by `make` where none is kept.
+    fn get(&mut self, key: (u64, u32), make: impl FnOnce() -> Option<H>) -> Option<H> {
         self.clock = self.clock.wrapping_add(1);
         let now = self.clock;
-        if let Some((gray, used)) = self.entries.get_mut(&key) {
+        if let Some((made, used)) = self.entries.get_mut(&key) {
             *used = now;
-            return gray.clone();
+            return made.clone();
         }
-        let gray = make();
+        let made = make();
         if self.entries.len() >= KEPT
             && let Some(oldest) = self
                 .entries
@@ -113,8 +159,8 @@ impl Grays {
         {
             self.entries.remove(&oldest);
         }
-        self.entries.insert(key, (gray.clone(), now));
-        gray
+        self.entries.insert(key, (made.clone(), now));
+        made
     }
 }
 

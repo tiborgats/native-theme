@@ -89,7 +89,7 @@ use native_theme::{
 };
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
-use native_theme_iced::widgets::Checked;
+use native_theme_iced::widgets::{Checked, TextLine, own_colors_icon};
 use native_theme_iced::{AccessibilityPreferences, at_least};
 // The colour-mode picker's rows: its `Display` is the Mode drop-down's and
 // the Theme menu's name of a mode, its `label` the command palette's.
@@ -5340,7 +5340,7 @@ fn recoloured_icon<'a>(
     let side = size.map_or(Length::Shrink, Length::Fixed);
     match icon {
         IconData::Svg(_) => native_theme_iced::icons::to_svg_handle(icon, recolour)
-            .map(|handle| svg(handle).width(side).height(side).into()),
+            .map(|handle| own_colors_icon(handle, size)),
         IconData::Rgba { .. } => native_theme_iced::icons::to_image_handle(icon)
             .map(|handle| iced::widget::image(handle).width(side).height(side).into()),
         _ => None,
@@ -6286,8 +6286,7 @@ struct IconButton<'a> {
     size: Option<f32>,
     label: &'static str,
     key: Option<&'static str>,
-    /// The label's text style on the installed 0.8.0 theme
-    /// ([`Typeset::text`]).
+    /// The label's text style on the installed 0.8.0 theme ([`TextLine`]).
     font: TextStyle,
     padding: Padding,
     selected: bool,
@@ -6407,8 +6406,7 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
             }
         }
         None => {
-            let button =
-                button(text(spec.label).text(&spec.font, &r.typography)).padding(spec.padding);
+            let button = button(TextLine::new(r, &spec.font, spec.label)).padding(spec.padding);
             if spec.toolbar {
                 button.themed_style(
                     native_theme_iced::styles::toolbar_button(r, spec.selected),
@@ -6467,9 +6465,8 @@ fn menu_bar(state: &State) -> Element<'_, Message> {
         entry(label, key, action).id(iced::widget::Id::new(id))
     };
     let separator = |id: &'static str| menu::separator(r).id(iced::widget::Id::new(id));
-    let title = |label: &'static str| -> Element<'_, Message> {
-        text(label).text(&font, &r.typography).into()
-    };
+    let title =
+        |label: &'static str| -> Element<'_, Message> { TextLine::new(r, &font, label).into() };
 
     let mut pages: Vec<_> = Tab::ALL
         .iter()
@@ -7114,7 +7111,7 @@ fn side_panel(state: &State) -> Element<'_, Message> {
 
 /// A tab bar of the window, the page tabs' or the inspector's: the
 /// connector's `widgets::TabBar` of `labels` in `tab.label(NONE)`
-/// ([`Typeset::text`]), the one at `open` open (none past the last),
+/// ([`TextLine`]), the one at `open` open (none past the last),
 /// `on_select` choosing, `trailing` at its far end where given, on a strip
 /// of `tab.bar(NONE).fill` ([`Surface::TabStrip`]) whose sides are
 /// `margin`, as the gpui showcase's tab bars are inset: the page tabs'
@@ -7137,7 +7134,7 @@ fn chrome_tabs<'a>(
     let font = r.tab.label(WidgetState::NONE);
     let labels = labels
         .iter()
-        .map(|label| text(*label).text(&font, &r.typography).into())
+        .map(|label| TextLine::new(r, &font, *label).into())
         .collect();
     let bar: Element<'a, Message> =
         match native_theme_iced::widgets::TabBar::new(r, labels, open, on_select) {
@@ -7687,11 +7684,7 @@ fn page_menu(state: &State) -> Element<'_, Message> {
             )
         })
         .map(|icon| Element::from(tagged("chrome.page_tabs.menu.icon", icon)))
-        .unwrap_or_else(|| {
-            text("Pages")
-                .text(&r.tab.label(WidgetState::NONE), &r.typography)
-                .into()
-        });
+        .unwrap_or_else(|| TextLine::new(r, &r.tab.label(WidgetState::NONE), "Pages").into());
     let rows = Tab::ALL
         .iter()
         .map(|&tab| {
@@ -8282,7 +8275,7 @@ fn element_info_view<'a>(
     let label = r.sidebar.item_label(WidgetState::NONE);
     let regular = label.weight;
     let line = line_box(&r.typography, &label);
-    let copy = button(text("Copy").text(&label, &r.typography))
+    let copy = button(TextLine::new(r, &label, "Copy"))
         .padding(ghost_padding(r))
         .themed_style(
             native_theme_iced::styles::button_flat(r, false).map(|flat| copy_button(flat, r)),
@@ -10458,8 +10451,8 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
             "the svg or image's width and height"
         }
         "toolbar.button_label(NONE)" => {
-            "the button's text, where the icon set has no icon, in toolbar.button_label(NONE) \
-             (Typeset::text)"
+            "TextLine: the button's text, where the icon set has no icon, in \
+             toolbar.button_label(NONE)"
         }
         "toolbar.button_icon(NONE).size" => {
             "tool_icon_size: the svg or image's width and height, \
@@ -10471,11 +10464,12 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
              where unstated"
         }
         "sidebar.item_label(NONE)" if id == "chrome.info.copy" => {
-            "text: the label's size, line box and font, sidebar.item_label(NONE)"
+            "TextLine: the label's size, line box, font and baseline row, \
+             sidebar.item_label(NONE)"
         }
         "typography.line_height_multiplier" if id == "chrome.info.copy" => {
-            "text: the label's line box, sidebar.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box)"
+            "TextLine: the label's line box, sidebar.item_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height"
         }
         _ => return None,
     };
@@ -10648,14 +10642,18 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
     }
     Some(match home {
         "list.item_label(NONE)" => {
-            "text: a row's text in list.item_label(NONE)'s size, line box and font".to_owned()
+            "TextLine: a row's text in list.item_label(NONE)'s size, line box, font and baseline \
+             row"
+            .to_owned()
         }
         "list.header_label(NONE)" => {
-            "text: a header's title in list.header_label(NONE)'s size, line box and font".to_owned()
+            "TextLine: a header's title in list.header_label(NONE)'s size, line box, font and \
+             baseline row"
+                .to_owned()
         }
         "typography.line_height_multiplier" => format!(
-            "text: a text's line box, its size by typography.line_height_multiplier where its \
-             style states no line height (line_box); {widget} grows the row to hold it"
+            "TextLine: a text's line box, its size by typography.line_height_multiplier where \
+             its style states no line height; {widget} grows the row to hold it"
         ),
         "list.row(NONE).min_size[1]" if header => {
             "not drawn: widgets::Table makes a header at least list.header(NONE).min_size[1] \
@@ -10822,7 +10820,8 @@ fn menu_layout_route(r: &native_theme::ResolvedTheme, home: &str, title: bool) -
     }
     let route = match home {
         "menu.item_label(NONE)" if title => {
-            "the title's text in menu.item_label(NONE) (Typeset::text)".to_owned()
+            "TextLine: the title's size, line box, font and baseline row, menu.item_label(NONE)"
+                .to_owned()
         }
         "menu.item_label(NONE)" => {
             "widgets::menu: the row's label in menu.item_label(NONE)'s size, line and font, the \
@@ -10906,10 +10905,12 @@ fn tab_layout_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<Strin
             "widgets::TabBar: the open tab's flares, and the room for them at both ends of the \
              strip"
         }
-        "tab.label(NONE)" => "the label's Text in tab.label(NONE) (Typeset::text)",
+        "tab.label(NONE)" => {
+            "TextLine: the label's size, line box, font and baseline row, tab.label(NONE)"
+        }
         "typography.line_height_multiplier" => {
-            "the label's line box, tab.label(NONE).line_height, else its size times \
-             typography.line_height_multiplier (line_box)"
+            "TextLine: the label's line box, tab.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height"
         }
         "tab.tab(NONE).min_size[0]" if min_width.is_none() => {
             "not drawn: tab.tab(NONE).min_size[0] is unstated; the tab is its label's width \
@@ -11093,8 +11094,8 @@ fn menu_home_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opt
                 .to_owned()
         }
         "typography.line_height_multiplier" if title => {
-            "text: the title's line box, menu.item_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box)"
+            "TextLine: the title's line box, menu.item_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height"
                 .to_owned()
         }
         "typography.line_height_multiplier" => {
@@ -11424,7 +11425,8 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
     };
     let route = match home {
         "button.label(NONE)" => {
-            "text: the label's size, line box and font, button.label(NONE)".to_owned()
+            "TextLine: the label's size, line box, font and baseline row, button.label(NONE)"
+                .to_owned()
         }
         "typography.line_height_multiplier" if bubble => {
             "widgets::Tooltip: the text's line, tooltip.text's size by \
@@ -11432,8 +11434,8 @@ fn push_button_route(id: &str, home: &str) -> Option<String> {
                 .to_owned()
         }
         "typography.line_height_multiplier" => {
-            "text: the label's line box, button.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box)"
+            "TextLine: the label's line box, button.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height"
                 .to_owned()
         }
         "button.body(NONE).min_size[0]" | "button.body(NONE).min_size[1]" => {
@@ -11574,12 +11576,12 @@ fn check_box_widget_route(r: &native_theme::ResolvedTheme, home: &str) -> Option
     let written = drawn_check_side(r).is_some();
     let route = match home {
         "checkbox.label(NONE)" => {
-            "widgets::Checkbox's label: a text in checkbox.label(NONE)'s size, line box \
-             (line_box) and font"
+            "widgets::Checkbox's label: a TextLine in checkbox.label(NONE)'s size, line box, \
+             font and baseline row"
         }
         "typography.line_height_multiplier" => {
-            "text: the label's line box, checkbox.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box)"
+            "TextLine: the label's line box, checkbox.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height"
         }
         "checkbox.indicator(NONE).min_size[0]" => {
             "widgets::Checkbox: the box's side, checkbox.indicator(NONE).min_size[0], iced's \
@@ -11686,12 +11688,12 @@ fn check_box_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String
 fn radio_widget_route(home: &str) -> Option<String> {
     let route = match home {
         "radio.label(NONE)" => {
-            "widgets::Radio's label: a text in radio.label(NONE)'s size, line box (line_box) \
-             and font"
+            "widgets::Radio's label: a TextLine in radio.label(NONE)'s size, line box, font and \
+             baseline row"
         }
         "typography.line_height_multiplier" => {
-            "text: the label's line box, radio.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box)"
+            "TextLine: the label's line box, radio.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height"
         }
         "radio.indicator(NONE).min_size[0]" => {
             "widgets::Radio: the circle's diameter, radio.indicator(NONE).min_size[0], iced's \
@@ -12142,11 +12144,12 @@ fn spinner_route(state: &State, home: &str) -> Option<String> {
 fn segmented_route(home: &str) -> Option<String> {
     let route = match home {
         "segmented_control.label(NONE)" => {
-            "text: the label's size, line box and font, segmented_control.label(NONE)"
+            "TextLine: the label's size, line box, font and baseline row, \
+             segmented_control.label(NONE)"
         }
         "typography.line_height_multiplier" => {
-            "text: the label's line box, segmented_control.label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box)"
+            "TextLine: the label's line box, segmented_control.label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height"
         }
         "segmented_control.segment(NONE).min_size[1]" => {
             "at_least(label, ..): each segment's outer height, \
@@ -12212,7 +12215,8 @@ fn expander_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
     let framed = r.expander.frame_enabled == Some(true);
     let route = match home {
         "expander.header_label(NONE)" => {
-            "text: the title's size, line box and font, expander.header_label(NONE)"
+            "TextLine: the title's size, line box, font and baseline row, \
+             expander.header_label(NONE)"
         }
         "typography.body" => {
             "Typeset::body: the body text's size, line box and font, typography.body"
@@ -12222,14 +12226,14 @@ fn expander_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Opti
              typography.line_height_multiplier where it states no line height (line_box)"
         }
         "typography.line_height_multiplier" if id == "basic.expander.details" => {
-            "text: the title's and the body's line boxes, expander.header_label(NONE)'s \
+            "TextLine, text: the title's and the body's line boxes, expander.header_label(NONE)'s \
              and typography.body's size by typography.line_height_multiplier where they state \
              no line height (line_box); expander_header_height: the header grown to \
              hold the title's"
         }
         "typography.line_height_multiplier" => {
-            "text: the title's line box, expander.header_label(NONE)'s size by \
-             typography.line_height_multiplier where it states no line height (line_box); \
+            "TextLine: the title's line box, expander.header_label(NONE)'s size by \
+             typography.line_height_multiplier where it states no line height; \
              expander_header_height: the header grown to hold it"
         }
         "expander.header(NONE).min_size[1]" => {
@@ -13012,7 +13016,8 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
         .into();
     };
     let pad = ghost_padding(state.shown());
-    let copy = button(text("Copy").text(&native_theme_iced::text_scale(r).caption, &r.typography))
+    let caption = native_theme_iced::text_scale(r).caption;
+    let copy = button(TextLine::new(r, &caption, "Copy"))
         .padding(Padding::ZERO.left(pad.left).right(pad.right))
         .themed_style(native_theme_iced::styles::button_flat(r, false), |b, s| {
             b.style(s)
@@ -13352,7 +13357,7 @@ fn command_palette(state: &State) -> Element<'_, Message> {
             }
             groups = groups.push(caption_text(state, group, muted));
             groups = groups.push(column(entries.into_iter().map(|entry| {
-                button(text(entry.label).text(&item, &r.typography))
+                button(TextLine::new(r, &item, entry.label))
                     .padding(row_pad)
                     .width(Fill)
                     .style(list_row(r, state.window_active))
@@ -14747,7 +14752,7 @@ fn px_text(px: f32) -> String {
 }
 
 /// The Basic page's tab row: the connector's `widgets::TabBar` of
-/// [`BASIC_TABS`] in `tab.label(NONE)` ([`Typeset::text`]), `basic_tab`
+/// [`BASIC_TABS`] in `tab.label(NONE)` ([`TextLine`]), `basic_tab`
 /// open, as wide as its tabs ([`basic_tabs_width`]), which the page's
 /// column rule leaves room for; the bar draws its strip, the open tab's
 /// line and flares, and the room for them at both ends. Where the
@@ -14757,7 +14762,7 @@ fn basic_tab_row(state: &State) -> Element<'_, Message> {
     let font = r.tab.label(WidgetState::NONE);
     let labels = BASIC_TABS
         .iter()
-        .map(|label| text(*label).text(&font, &r.typography).into())
+        .map(|label| TextLine::new(r, &font, *label).into())
         .collect();
     match native_theme_iced::widgets::TabBar::new(
         r,
@@ -14813,18 +14818,12 @@ fn expander_header<'a>(
             None => arrow,
         }
     };
-    let tag_title = |title: text::Text<'a>| -> Element<'a, Message> {
+    let title_text = || -> Element<'a, Message> {
+        let title = TextLine::new(r, &label, title);
         match listed_part(id, "title") {
             Some(title_id) => tagged(title_id, title).into(),
             None => title.into(),
         }
-    };
-    let title_text = || {
-        tag_title(
-            text(title)
-                .text(&label, &r.typography)
-                .wrapping(text::Wrapping::None),
-        )
     };
     let content = || {
         row![]
@@ -14985,8 +14984,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
                 kind: Push,
                 on_press: Option<Message>| {
         use native_theme_iced::widgets::ButtonKind;
-        let typography = &next.typography;
-        let labelled = || tagged(label_id, text(label).text(&button_label, typography)).into();
+        let labelled = || tagged(label_id, TextLine::new(next, &button_label, label)).into();
         let pushed = match kind {
             Push::Plain => themed_button(next, ButtonKind::Plain, false, labelled, on_press),
             Push::Primary => themed_button(next, ButtonKind::Primary, false, labelled, on_press),
@@ -15733,7 +15731,7 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
         next,
         BASIC_SEGMENTS
             .iter()
-            .map(|label| text(*label).text(&seg_label, &next.typography).into())
+            .map(|label| TextLine::new(next, &seg_label, *label).into())
             .collect(),
         state.basic_segment,
         Message::BasicSegmentSelected,
@@ -15755,21 +15753,18 @@ fn view_basic<'a>(state: &'a State) -> Element<'a, Message> {
             );
         }
         segments.push(
-            button(at_least(
-                text(*label).text(&seg_label, &next.typography),
-                seg_min,
-            ))
-            .padding(seg_pad)
-            .themed_style(
-                native_theme_iced::styles::segment(
-                    next,
-                    i == state.basic_segment,
-                    styles::SegmentPosition::of(i, BASIC_SEGMENTS.len()),
-                ),
-                |segment, style| segment.style(style),
-            )
-            .on_press(Message::BasicSegmentSelected(i))
-            .into(),
+            button(at_least(TextLine::new(next, &seg_label, *label), seg_min))
+                .padding(seg_pad)
+                .themed_style(
+                    native_theme_iced::styles::segment(
+                        next,
+                        i == state.basic_segment,
+                        styles::SegmentPosition::of(i, BASIC_SEGMENTS.len()),
+                    ),
+                    |segment, style| segment.style(style),
+                )
+                .on_press(Message::BasicSegmentSelected(i))
+                .into(),
         );
     }
     // The connector's control lays each segment out as its own child; the
@@ -16178,7 +16173,8 @@ fn basic_list(state: &State) -> Element<'_, Message> {
     let r = state.shown();
     let label = r.list.item_label(WidgetState::NONE);
     let rows = (0..BASIC_LIST_ITEMS).map(|i| {
-        Element::from(text(format!("Item {}", i.saturating_add(1))).text(&label, &r.typography))
+        let item = format!("Item {}", i.saturating_add(1));
+        Element::from(TextLine::new(r, &label, item))
     });
     let list = match native_theme_iced::widgets::List::new(
         r,
@@ -16222,16 +16218,12 @@ fn basic_list(state: &State) -> Element<'_, Message> {
 fn basic_table(state: &State) -> Element<'_, Message> {
     use native_theme_iced::widgets::{Column, Sort, Table};
     let r = state.shown();
-    let typography = &r.typography;
     let (header_label, item_label) = (
         r.list.header_label(WidgetState::NONE),
         r.list.item_label(WidgetState::NONE),
     );
     let line = |content: &'static str, label: &TextStyle| -> Element<'_, Message> {
-        text(content)
-            .text(label, typography)
-            .wrapping(text::Wrapping::None)
-            .into()
+        TextLine::new(r, label, content).into()
     };
     // The rows stand in either column's ascending order as listed, so a
     // descending sort shows them from the last.
@@ -16526,7 +16518,7 @@ fn our_radio<'a>(
     selected: bool,
     on_press: Option<Message>,
 ) -> native_theme_iced::Mapped<native_theme_iced::widgets::Radio<'a, Message, iced::Renderer>> {
-    let words = text(label).text(&r.radio.label(WidgetState::NONE), &r.typography);
+    let words = TextLine::new(r, &r.radio.label(WidgetState::NONE), label);
     native_theme_iced::widgets::Radio::new(r, words, selected)
         .map(|ours| ours.on_press_maybe(on_press))
 }
@@ -16791,7 +16783,7 @@ fn themed_checkbox<'a>(
 ) -> (Element<'a, Message>, bool) {
     let style = r.checkbox.label(WidgetState::NONE);
     let line = iced::Pixels(line_box(&r.typography, &style));
-    let words = text(label).text(&style, &r.typography);
+    let words = TextLine::new(r, &style, label);
     if let Ok(ours) = native_theme_iced::widgets::Checkbox::new(r, words, checked) {
         return (ours.on_toggle_maybe(on_toggle).into(), true);
     }
@@ -17356,7 +17348,7 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
     // A button's label ([`themed_button`]).
     let label = |label: &'static str| {
         let button_label = &button_label;
-        move || text(label).text(button_label, typography).into()
+        move || TextLine::new(next, button_label, label).into()
     };
     use native_theme_iced::widgets::ButtonKind;
 
@@ -19944,13 +19936,13 @@ fn status_classes(state: &State) -> Element<'_, Message> {
     .spacing(gap.widget);
     let label = &next.link.label(WidgetState::NONE);
     let links = row![
-        button(text("A visited link").text(label, &next.typography))
+        button(TextLine::new(next, label, "A visited link"))
             .on_press(Message::ButtonPressed)
             .themed_style(
                 native_theme_iced::styles::link(next, true),
                 |link, style| { link.style(style) }
             ),
-        button(text("Background").body(next))
+        button(TextLine::new(next, &next.typography.body, "Background"))
             .on_press(Message::ButtonPressed)
             .themed_style(
                 native_theme_iced::styles::button_background(next),
@@ -20364,7 +20356,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
     let sides = [
         (
             button(at_least(
-                text("Hover: Top").text(&button_label, typography),
+                TextLine::new(next, &button_label, "Hover: Top"),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
@@ -20378,7 +20370,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
         ),
         (
             button(at_least(
-                text("Hover: Bottom").text(&button_label, typography),
+                TextLine::new(next, &button_label, "Hover: Bottom"),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
@@ -20390,7 +20382,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
         ),
         (
             button(at_least(
-                text("Hover: Left").text(&button_label, typography),
+                TextLine::new(next, &button_label, "Hover: Left"),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
@@ -20404,7 +20396,7 @@ fn view_display(state: &State) -> Element<'_, Message> {
         ),
         (
             button(at_least(
-                text("Hover: Right").text(&button_label, typography),
+                TextLine::new(next, &button_label, "Hover: Right"),
                 btn_min,
             ))
             .on_press(Message::ButtonPressed)
@@ -20981,7 +20973,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 probed_control(
                     split_vertical,
                     button(at_least(
-                        text("split |").text(&button_label, typography),
+                        TextLine::new(next, &button_label, "split |"),
                         btn_min
                     ))
                     .on_press(Message::PaneSplit(pane_grid::Axis::Vertical, pane))
@@ -20991,7 +20983,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 probed_control(
                     split_horizontal,
                     button(at_least(
-                        text("split —").text(&button_label, typography),
+                        TextLine::new(next, &button_label, "split —"),
                         btn_min
                     ))
                     .on_press(Message::PaneSplit(pane_grid::Axis::Horizontal, pane))
@@ -21001,7 +20993,7 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
                 probed_control(
                     close,
                     button(at_least(
-                        text("close").text(&button_label, typography),
+                        TextLine::new(next, &button_label, "close"),
                         btn_min
                     ))
                     .on_press(Message::PaneClosed(pane))
@@ -21144,30 +21136,22 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let head_ink = native_theme_iced::text_color_of(header_label);
     let head_fill = drawn_fill(&next.list.header(WidgetState::NONE));
     let header_cell = |title: &'static str, width: f32| -> Element<'_, Message> {
-        let title = text(title).text(header_label, typography);
-        container(match head_ink {
-            Some(ink) => title.color(ink),
-            None => title,
-        })
-        .padding(cell_pad)
-        .width(Length::Fixed(width))
-        .height(header_height.map_or(Length::Shrink, Length::Fixed))
-        .align_y(iced::Center)
-        .style(move |_: &Theme| container::Style {
-            background: head_fill.map(iced::Background::Color),
-            ..container::Style::default()
-        })
-        .into()
+        container(TextLine::new(next, header_label, title).color_maybe(head_ink))
+            .padding(cell_pad)
+            .width(Length::Fixed(width))
+            .height(header_height.map_or(Length::Shrink, Length::Fixed))
+            .align_y(iced::Center)
+            .style(move |_: &Theme| container::Style {
+                background: head_fill.map(iced::Background::Color),
+                ..container::Style::default()
+            })
+            .into()
     };
     let item_ink = native_theme_iced::text_color_of(item_label);
     let body_cell = move |content: String| -> Element<'_, Message> {
-        let content = text(content).text(item_label, typography);
-        container(match item_ink {
-            Some(ink) => content.color(ink),
-            None => content,
-        })
-        .padding(cell_pad)
-        .into()
+        container(TextLine::new(next, item_label, content).color_maybe(item_ink))
+            .padding(cell_pad)
+            .into()
     };
     // The four columns' widths, each its text's and its cells' padding.
     let [role_w, size_w, weight_w, line_w] =
@@ -23059,7 +23043,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
                 probes::AW_CARD_DISMISS,
                 Length::Shrink,
                 button(at_least(
-                    text("Dismiss").text(&button_label, typography),
+                    TextLine::new(next, &button_label, "Dismiss"),
                     btn_min
                 ))
                 .on_press(Message::AwCardToggled)
@@ -23084,7 +23068,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             probes::AW_CARD_SHOW,
             Length::Shrink,
             button(at_least(
-                text("Show the card again").text(&button_label, typography),
+                TextLine::new(next, &button_label, "Show the card again"),
                 btn_min,
             ))
             .on_press(Message::AwCardToggled)
@@ -23144,7 +23128,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
         let line = native_theme_iced::stroke_width_of(&part).unwrap_or_default();
         let sides = stated_sides(&part, Padding::ZERO);
         Badge::new(
-            container(text(label).stated(&next.badge.label(kind), typography)).padding(Padding {
+            container(TextLine::new(next, &next.badge.label(kind), label)).padding(Padding {
                 top: sides.top + line,
                 right: sides.right + line,
                 bottom: sides.bottom + line,
@@ -23175,15 +23159,12 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
 
     // Each picker's underlay is the button that shows it.
     let picker_button = |picker: AwPicker, label: String| {
-        button(at_least(
-            text(label).text(&button_label, typography),
-            btn_min,
-        ))
-        .on_press(Message::AwPickerOpened(picker))
-        .themed_style(native_theme_iced::styles::button(next), |b, style| {
-            b.style(style)
-        })
-        .padding(button_pad)
+        button(at_least(TextLine::new(next, &button_label, label), btn_min))
+            .on_press(Message::AwPickerOpened(picker))
+            .themed_style(native_theme_iced::styles::button(next), |b, style| {
+                b.style(style)
+            })
+            .padding(button_pad)
     };
     let dates = state.aw_dates.iter().enumerate().map(|(field, &date)| {
         let picker = AwPicker::Date(field);
@@ -23292,11 +23273,11 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
             None => Length::Shrink,
         };
         let entry = button(
-            row![
-                text(label)
-                    .text(&next.menu.item_label(WidgetState::NONE), typography)
-                    .wrapping(text::Wrapping::None)
-            ]
+            row![TextLine::new(
+                next,
+                &next.menu.item_label(WidgetState::NONE),
+                label
+            )]
             .align_y(iced::Center)
             .height(line),
         )
@@ -23319,10 +23300,14 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let menu_root = move |label: &'static str| {
         aw_menu_probe(
             label,
-            button(text(label).text(&next.menu.item_label(WidgetState::NONE), typography))
-                .on_press(Message::AwActionChosen(format!("Menu: {label}")))
-                .style(menu_title(next, false))
-                .padding(title_padding(next, item_pad)),
+            button(TextLine::new(
+                next,
+                &next.menu.item_label(WidgetState::NONE),
+                label,
+            ))
+            .on_press(Message::AwActionChosen(format!("Menu: {label}")))
+            .style(menu_title(next, false))
+            .padding(title_padding(next, item_pad)),
         )
     };
     let popup_pad = menu_popup_padding(next);
@@ -23607,7 +23592,7 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     // The connector's side bar of the same pages and more, with a section
     // header: as high as the card beside it, so its rows scroll.
     let item_label = next.sidebar.item_label(WidgetState::NONE);
-    let page = |label: &'static str| text(label).text(&item_label, &next.typography);
+    let page = |label: &'static str| TextLine::new(next, &item_label, label);
     let own_bar: Element<'_, Message> = match native_theme_iced::widgets::SideBar::new(
         next,
         SIDE_BAR_PAGES
@@ -23930,11 +23915,7 @@ fn build_icon_cell<'a>(
     let caption = &native_theme_iced::text_scale(r).caption;
 
     let icon_element: Element<'a, Message> = match (loaded.handle.clone(), icon_px) {
-        (Some(IconHandle::Svg(handle)), Some(px)) => svg(handle)
-            .width(Length::Fixed(px))
-            .height(Length::Fixed(px))
-            .into(),
-        (Some(IconHandle::Svg(handle)), None) => svg(handle).into(),
+        (Some(IconHandle::Svg(handle)), _) => own_colors_icon(handle, icon_px),
         (Some(IconHandle::Image(handle)), Some(px)) => iced::widget::image(handle)
             .width(Length::Fixed(px))
             .height(Length::Fixed(px))
@@ -47765,8 +47746,9 @@ mod tests {
 
     /// Every text-bearing widget is given its size from the theme, in the
     /// font at the weight that comes with it: a `text` its role, its body font
-    /// or its widget's font; a `button` a `text` of its own, never a bare
-    /// label; the labelled controls and the fields their widget's font. The
+    /// or its widget's font; a `button` a `TextLine` in a text style of the
+    /// theme, which stands on the platform's pixel row, never a bare label
+    /// nor a `text`; the labelled controls and the fields their widget's font. The
     /// one exception is the "?" that stands in for an icon, at the icon's size.
     #[test]
     fn text_bearing_widgets_are_sized_from_the_theme() {
@@ -47808,10 +47790,8 @@ mod tests {
                 Some(end) => source[site + "button(".len()..end].trim_start(),
                 None => "",
             };
-            // A label under the button's minimum size is still a text, and a
-            // link's underlined label is rich text, sized below. An expander
-            // header's label is a row of its arrow and its title, a text the
-            // loop above sizes.
+            // A label under the button's minimum size is still a line, and a
+            // link's underlined label is rich text, sized below.
             let label = label
                 .strip_prefix("at_least(")
                 .unwrap_or(label)
@@ -47822,19 +47802,18 @@ mod tests {
                 .strip_prefix("tagged(")
                 .and_then(|rest| rest.split_once(','))
                 .map_or(label, |(_, wrapped)| wrapped.trim_start());
-            let composite = label.starts_with("row![") && label.contains("text(");
+            let composite = label.starts_with("row![") && label.contains("TextLine::new(");
             // A chrome icon button's content is its icon (`chrome_icon`), and
             // the page tabs' menu button's is its caret icon, or where the
-            // icon theme has none a text the loop above sizes.
+            // icon theme has none a line.
             let icon = label == "icon)" || label == "caret)";
-            // [`themed_button`]'s label is its caller's `text`, which the
-            // loop above sizes.
+            // [`themed_button`]'s label is its caller's line.
             let handed = label.starts_with("label(),");
             // An expander header's content where the connector maps none
             // (`expander_header`'s `content`) is the row of its arrow and its
-            // title, the text the loop above sizes.
+            // title, a line.
             let expander_row = label.starts_with("content()");
-            if !label.starts_with("text(")
+            if !label.starts_with("TextLine::new(")
                 && !expander_row
                 && !label.starts_with("rich_text(")
                 && !composite

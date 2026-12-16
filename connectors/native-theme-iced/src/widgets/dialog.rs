@@ -9,7 +9,7 @@ use iced_core::renderer::{self, Quad};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
-    Vector, Widget, input_method, keyboard, mouse, overlay, svg, text, touch,
+    Vector, Widget, image, input_method, keyboard, mouse, overlay, svg, text, touch,
 };
 use iced_widget::Space;
 use native_theme::icons::IconSet;
@@ -18,13 +18,13 @@ use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke,
 use super::appear::{Appear, Comings};
 use super::boxes::close_icon_button;
 use super::button::{Button, ButtonKind, Icon};
-use super::one_line::OneLine;
 use super::scroll::{Scroll, scroll};
 use super::text_field::state_of;
+use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::opacity::{ink, with_opacity};
 use crate::paint::{Look, paint_part};
-use crate::{Mapped, Unmapped, to_color};
+use crate::{Mapped, Unmapped, text_color_of, to_color};
 
 mod focus;
 mod footer;
@@ -32,7 +32,7 @@ mod inside;
 #[cfg(test)]
 mod tests;
 
-use focus::{Covered, Owed};
+use focus::{Covered, Ends, Owed};
 use footer::Footer;
 use inside::{Measured, Within};
 
@@ -199,7 +199,9 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// While the dialog is there, `base` gets no pointer, touch or key and no
 /// keyboard focus; the control that had the focus gets it back when the
 /// dialog is gone. Tab stays in the dialog: the content, the buttons, the
-/// close button. Enter that no control takes presses the button of
+/// close button, and from the last control to the first, Shift+Tab the other
+/// way round, as the application sends iced's `focus_next` and
+/// `focus_previous`. Enter that no control takes presses the button of
 /// [`super::ButtonKind::Default`]; Escape and a press and release outside the
 /// panel send [`Self::on_dismiss`]'s message.
 ///
@@ -216,7 +218,7 @@ pub struct Dialog<'a, Message, Renderer> {
     /// The width the content takes where nothing bounds it.
     natural: Rc<Cell<f32>>,
     /// The title still without its text.
-    heading: OneLine<'a, iced_core::Font>,
+    heading: TextLine<'a>,
     /// The theme of the close button still to be made, where it states one.
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
@@ -230,7 +232,10 @@ pub struct Dialog<'a, Message, Renderer> {
 impl<'a, Message, Renderer> Dialog<'a, Message, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     /// `content` in the dialog of `r` over `base`, open.
     ///
@@ -269,7 +274,8 @@ where
                 Space::new().into(),
             ],
             natural,
-            heading: OneLine::new(r, &r.dialog.title, ""),
+            heading: TextLine::new(r, &r.dialog.title, "")
+                .color_maybe(text_color_of(&r.dialog.title)),
             close,
             has_title: false,
             has_close: false,
@@ -423,7 +429,10 @@ fn scrolls(body: Layout<'_>) -> bool {
 impl<'a, Message, Renderer> Dialog<'a, Message, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     /// Whether the dialog is there: open, or on its way out.
     fn is_shown(&self, state: &State) -> bool {
@@ -619,7 +628,10 @@ where
 impl<'a, Message, Renderer> Widget<Message, Theme, Renderer> for Dialog<'a, Message, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     fn tag(&self) -> tree::Tag {
         tree::Tag::of::<State>()
@@ -762,7 +774,16 @@ where
         if self.open {
             Covered::run(operation, |op| base.operate(base_tree, at, renderer, op));
             operation.container(self.id.as_ref(), panel.bounds());
-            operation.traverse(&mut |op| visit(parts, trees, panel, renderer, op));
+            let stops = focus::stops(|op| visit(parts, trees, panel, renderer, op));
+            let mut ends = Ends::of(&stops);
+            operation.traverse(&mut |op| {
+                ends.run(op, panel.bounds(), |op| {
+                    visit(parts, trees, panel, renderer, op);
+                });
+            });
+            if let Some(to) = ends.given() {
+                focus::focus(Some(to), |op| visit(parts, trees, panel, renderer, op));
+            }
         } else {
             Covered::run_owed(operation, &mut state.owed, |op| {
                 base.operate(base_tree, at, renderer, op);
@@ -1028,7 +1049,10 @@ impl<'a, Message, Renderer> From<Dialog<'a, Message, Renderer>>
     for Element<'a, Message, Theme, Renderer>
 where
     Message: Clone + 'a,
-    Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
+    Renderer: text::Renderer<Font = iced_core::Font>
+        + svg::Renderer
+        + image::Renderer<Handle = image::Handle>
+        + 'a,
 {
     fn from(dialog: Dialog<'a, Message, Renderer>) -> Self {
         Element::new(dialog)

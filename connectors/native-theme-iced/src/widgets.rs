@@ -31,7 +31,6 @@ mod mark;
 mod measured;
 #[cfg(feature = "iced_aw")]
 pub mod menu;
-mod one_line;
 mod popover;
 mod progress_bar;
 mod row;
@@ -46,6 +45,7 @@ mod tab_bar;
 mod table;
 mod text_area;
 mod text_field;
+mod text_line;
 mod tooltip;
 
 pub use crate::paint::part_box;
@@ -56,7 +56,9 @@ pub use boxes::{card, close_button, dialog, status_bar, tool_bar};
 pub(crate) use button::KINDS as BUTTON_KINDS;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use button::button_look;
-pub use button::{Button, ButtonKind, Icon, text_icon};
+#[cfg(feature = "spinner")]
+pub(crate) use button::own_colors_at;
+pub use button::{Button, ButtonKind, Icon, own_colors_icon, text_icon};
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
 #[cfg(test)]
@@ -112,6 +114,7 @@ pub(crate) use text_field::tests::{El, Timed, Window};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};
+pub use text_line::TextLine;
 pub use tooltip::Tooltip;
 
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest:

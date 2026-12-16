@@ -4,8 +4,10 @@ use iced_widget::{Space, button, row};
 use native_theme::{MotionPreference, Preset, Theme as Model, ThemeContext, Timing, Transition};
 
 use super::*;
-use crate::widgets::drop_down::tests::{drawn, key_event};
+use crate::widgets::baseline::tests::{Metrics, SCALES, baseline_row, theme};
+use crate::widgets::drop_down::tests::{drawn, drawn_at, key_event};
 use crate::widgets::text_field::tests::{El, TestResult, Window, assert_between};
+use crate::widgets::window_scale;
 
 const SIZE: Size = Size::new(500.0, 200.0);
 /// The controls' size, the first one's corner and the room between two.
@@ -170,6 +172,42 @@ fn tooltip_after_its_delay() -> TestResult {
     let under = clock.pixel(half, blank(*panel));
     let got = clock.pixel(half, brightest);
     assert_between(got, under, ink, 0.5, "the text half-way");
+    Ok(())
+}
+
+/// A tip's one line, and each of two, stands on the row Qt puts it on in its
+/// own box (K188), 4 below the panel's top.
+#[test]
+fn a_tip_s_lines_stand_on_qt_s_rows() -> TestResult {
+    for size in [12.0_f32, 13.0, 18.0] {
+        let mut r = theme(size);
+        r.tooltip.text.family = "Fira Sans".to_owned().into();
+        let face = Metrics::of(size);
+        for (scale, tip) in SCALES
+            .into_iter()
+            .flat_map(|scale| ["H", "H\nH"].map(|tip| (scale, tip)))
+        {
+            let mut clock = Clock::new(window_scale(Some(scale), controls(&r, &[tip])?))?;
+            clock.at(0, on(0));
+            clock.at(700, on(0));
+            clock.at(2_000, on(0));
+            let shot = drawn_at(&mut clock.window, on(0), scale);
+            let panel = clock.panels().first().copied().ok_or("no tooltip")?;
+            for i in 0..tip.lines().count() {
+                let line = Rectangle {
+                    x: panel.x + 3.0,
+                    y: panel.y + 4.0 + face.line * i as f32,
+                    width: panel.width - 6.0,
+                    height: face.line,
+                };
+                assert_eq!(
+                    baseline_row(&clock.window, &shot, scale, line),
+                    Some((scale * (line.center_y() + face.centre) + 0.5).floor() as u32),
+                    "line {i} of {tip:?}, {size} px at {scale}"
+                );
+            }
+        }
+    }
     Ok(())
 }
 

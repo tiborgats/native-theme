@@ -277,8 +277,8 @@ let controls: Column<'_, Message> = column![
   stop, and waits `timings.menu_hover_open_ms` before it opens a submenu
   under the pointer and `timings.menu_hover_close_ms` before it closes one
   the pointer left, wherever it is by then. A menu has one highlighted row:
-  the one under the pointer, else the one whose submenu is open, but none
-  while that submenu waits to close. `bar_disabled`
+  the one under the pointer, drawn pressed while the button is down, else
+  the one whose submenu is open, but none while that submenu waits to close. `bar_disabled`
   draws a disabled bar: its titles in the disabled look, no menus. `panel` alone lies under its title's foot; pair it
   with `style`, as `styles::aw::menu` keeps `iced_aw`'s shadow under the
   theme's. `Entry::id` names an entry to an operation.
@@ -402,6 +402,12 @@ let controls: Column<'_, Message> = column![
   the background, and the focus ring of the field's own part. Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
+- `widgets::TextLine` — one line of text in a text style of the theme: the
+  label of a button, a tab, a segment, a row or a table's header, in the
+  text colour round it unless `color` sets one, ending in "…" where it lacks
+  room. Under `widgets::window_scale` its baseline stands on the pixel row
+  the platform rounds it to (the style's `centre_baseline`), where iced's
+  `text` stands one row higher at some sizes.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function that takes the keyboard focus
   (Tab and a press; Space holds it pressed and clicks at the key's release,
@@ -412,12 +418,14 @@ let controls: Column<'_, Message> = column![
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
   theme's icon size in the icon colour the theme states for each state, or
   in the label's (`Icon::in_text_color`), or in its own colours
-  (`Icon::in_own_colors`). It needs a renderer with SVG support (iced's
-  `svg` feature). `Button::expander_header` is an expander's header in
+  (`Icon::in_own_colors`). It needs a renderer that draws SVGs and images,
+  which the `widgets` feature makes iced's own do. `Button::expander_header` is an expander's header in
   `styles::expander`: a Tab stop that Space and Enter toggle at the key's
   press and a pointer's press toggles at once without giving it the focus,
   as KDE's `KCollapsibleGroupBox`, ringed by `expander.header(FOCUSED)`'s focus where
   the theme states one, else the theme's `focus_ring`.
+- `widgets::own_colors_icon` / `text_icon` — an SVG icon alone, in its own
+  colours or in the text colour round it.
 - `widgets::Slider` (`TickSide`) — a horizontal or vertical slider whose
   groove, filled part, handle and tick marks are drawn as `slider.*` states
   them at rest, hovered (the handle while the pointer is over the handle),
@@ -483,7 +491,8 @@ let controls: Column<'_, Message> = column![
   own padding, and `dialog.area_line` parts them while the content scrolls.
   It comes in by `dialog.entrance` and leaves the same way back over
   `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
-  window behind takes no input and Tab stays in the dialog; the control that
+  window behind takes no input and Tab stays in the dialog, going from its
+  last control to the first and Shift+Tab back; the control that
   had the focus gets it back, a `TextField` with its caret or selection.
   Buttons that do not fit beside the others go to a further row. Enter that no control takes presses the button
   of `ButtonKind::Default`; Escape, a press and release outside the panel and
@@ -733,7 +742,7 @@ leaking each distinct family once and reusing it.
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which turns an icon in its own colours to its grey |
+| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey |
 | `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `material-icons`, `lucide-icons` | yes | Bundled Material Symbols and Lucide icon sets |
@@ -860,11 +869,12 @@ last argument is the size the system set's loader takes (at most
 
 ```rust,no_run
 use iced::Element;
-use iced::widget::{image, svg};
+use iced::widget::image;
 use native_theme_iced::icon_sizes;
 use native_theme_iced::icons::{custom_icon_to_image_handle, custom_icon_to_svg_handle};
 use native_theme_iced::native_theme::ResolvedTheme;
 use native_theme_iced::native_theme::icons::IconRole;
+use native_theme_iced::widgets::own_colors_icon;
 
 # #[derive(Debug, Clone)]
 # enum Message {}
@@ -878,7 +888,7 @@ let colour = Some(iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a));
 let role = IconRole::ActionCopy;
 let _icon: Option<Element<'_, Message>> =
     match custom_icon_to_svg_handle(&role, set, icon_theme, colour, None) {
-        Some(h) => Some(svg(h).width(size).height(size).into()),
+        Some(h) => Some(own_colors_icon(h, Some(size))),
         None => custom_icon_to_image_handle(&role, set, icon_theme, colour, None)
             .map(|h| image(h).width(size).height(size).into()),
     };
@@ -959,9 +969,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade, as no theme
-  states the size it starts from. After the last control in a dialog Tab
-  leaves none focused, as iced's `focus_next` does at the end of a window,
-  and the next Tab starts anew inside the dialog.
+  states the size it starts from.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
   text's end, and no operation of iced's reads where it was. So iced's own
   `text_input` that gets the focus back has its caret there; a
@@ -1107,9 +1115,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
-  colour); on `wgpu` the translucent pixels of an icon in its own colours are
-  darker than they are, as `iced_wgpu` lays an SVG's premultiplied pixels as
-  straight ones; and minimum widths have no receiver on iced's own `PickList` or
+  colour); on `wgpu` the translucent pixels of an SVG in its own colours are
+  darker than they are in iced's own `Svg`, as `iced_wgpu` lays its
+  premultiplied pixels as straight ones, and in the connector's widgets where
+  no `widgets::window_scale` states the scale, under which they draw such an
+  icon as an image of its pixels (`widgets::own_colors_icon` alone); and
+  minimum widths have no receiver on iced's own `PickList` or
   `ProgressBar` (`widgets::ProgressBar` keeps the stated one).
   iced's `PickList` and `ComboBox` lay their menu's rows out at an infinite
   width, so a long label runs under the arrow and out of the menu uncut, and
@@ -1161,15 +1172,16 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the same at rest, under the pointer and held.
 - **Where a text's baseline falls, hinting:** iced cuts a glyph's place down
   to a whole device pixel where KDE rounds it, so a centred text of iced's
-  own widgets (`text`, so a button's, a tab's, a list row's and a tooltip's
-  label, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel higher
-  than Breeze's at some sizes (kde-breeze at scale 1: at 9 and 13.5 pt, not
-  at 7 and 10). The texts the connector's widgets lay themselves stand on
-  Breeze's row under `window_scale`: `TextField`'s and `ComboBox`'s text and
-  placeholder by `input.text_box_height`, `DropDown`'s label and the rows of
-  both lists, a menu's rows and headings, a dialog's and a group box's
-  title and a progress bar's text by their style's `centre_baseline`; in
-  `widgets::scroll` too at every place they are scrolled to, in iced's own
+  own (`text`, `text_editor`, `iced_aw`'s `NumberInput`) stands one pixel
+  higher than Breeze's at some sizes (kde-breeze at scale 1: at 9 and
+  13.5 pt, not at 7 and 10). The connector's stand on Breeze's row under
+  `window_scale`: `TextLine`, the label an application gives a button, a
+  tab, a segment, a row or a header, and each line of a `Tooltip`;
+  `TextField`'s and `ComboBox`'s text and placeholder by
+  `input.text_box_height`; `DropDown`'s label and the rows of both lists, a
+  menu's rows and headings, a dialog's and a group box's title and a
+  progress bar's text by their style's `centre_baseline`. They do so in
+  `widgets::scroll` too at every place they are scrolled to; in iced's own
   `Scrollable`, which tells them of no offset, up to a device pixel off at a
   scale of 1.25 or 1.5. iced's texts are always hinted,
   whatever `typography.rendering.hinting` states.

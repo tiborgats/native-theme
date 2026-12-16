@@ -11,11 +11,11 @@ use iced_core::{
 };
 use native_theme::{Direction, ResolvedTheme, WidgetState};
 
-use super::one_line::OneLine;
+use super::text_line::TextLine;
 use super::{state_mut, state_of};
 use crate::fade::{Fade, Motion};
 use crate::paint::{Look, paint_part};
-use crate::{Mapped, padding_of};
+use crate::{Mapped, padding_of, text_color_of};
 
 /// The text Breeze measures the room of the value's text by
 /// (`progress_bar.label`): the box is as wide as the wider of the two.
@@ -32,7 +32,7 @@ pub(crate) struct ProgressBarLook {
     /// The whole bar while the value is unknown.
     pub(crate) busy: Look,
     /// The value's text, with no content.
-    pub(crate) label: OneLine<'static, iced_core::Font>,
+    pub(crate) label: TextLine<'static>,
     /// From the groove to the text's box and from the box to the bar's own
     /// edge; none where unstated, as iced's own `row` sets its children.
     label_room: [f32; 2],
@@ -63,13 +63,14 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
     let track = bar.track(state);
     let fill = bar.fill(state);
     let busy = bar.fill(state | WidgetState::INDETERMINATE);
+    let label = bar.label(state);
     let [min_width, height] = track.min_size;
     let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
     Ok(ProgressBarLook {
         motion: Motion::of_part(r, &fill, "progress_bar.fill(NONE).transition"),
         fill: Look::of(&fill, "progress_bar.fill", None)?,
         busy: Look::of(&busy, "progress_bar.fill", None)?,
-        label: OneLine::new(r, &bar.label(state), ""),
+        label: TextLine::new(r, &label, "").color_maybe(text_color_of(&label)),
         label_room: [bar.label_gap, bar.label_end_inset]
             .map(|length| stated(length).unwrap_or_default()),
         min_width,
@@ -188,7 +189,7 @@ impl ProgressBar {
     }
 
     /// The text drawn: none while the value is unknown.
-    fn line(&self) -> Option<OneLine<'_, iced_core::Font>> {
+    fn line(&self) -> Option<TextLine<'_>> {
         self.value?;
         let label = self.label.as_deref()?;
         Some(self.look().label.with_content(label))

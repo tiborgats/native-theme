@@ -4,7 +4,7 @@
 //! padded inside its stroke and in its text colour; and [`close_button`],
 //! a flat button with the theme's close icon.
 
-use iced_core::{Element, Padding, Theme, svg};
+use iced_core::{Element, Padding, Theme, image, svg};
 use iced_widget::container;
 use native_theme::{
     Corners, Paint, PartStyle, ResolvedTheme, Stroke, StrokeSide, TextStyle, WidgetState,
@@ -212,7 +212,7 @@ pub fn close_button<'a, Message, Renderer>(
 ) -> Mapped<Option<Element<'a, Message, Theme, Renderer>>>
 where
     Message: Clone + 'a,
-    Renderer: svg::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     let button = close_icon_button(r, ButtonKind::Flat)?;
     Ok(button.map(|button| button.on_press_maybe(Some(on_press)).into()))
@@ -226,7 +226,7 @@ pub(super) fn close_icon_button<'a, Message, Renderer>(
 ) -> Mapped<Option<Button<'a, Message, Renderer>>>
 where
     Message: Clone + 'a,
-    Renderer: svg::Renderer + 'a,
+    Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     let size = kind.icon_size(r);
     let named = |name| crate::icons::named_icon_to_svg_handle(r, name, size);

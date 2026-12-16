@@ -717,8 +717,9 @@ fn the_area_lines_are_as_sharp_as_a_separator() -> TestResult {
 }
 
 /// While the dialog is open the window behind takes no press and no focus,
-/// and shows no pointer; Tab goes through the dialog, then, as iced's
-/// `focus_next` does after the last control, to none, and starts anew.
+/// and shows no pointer; Tab goes through the dialog and from its last
+/// control to the first, Shift+Tab the other way round, as in a `QDialog`.
+/// An operation that takes the focus away takes it from the last control too.
 #[test]
 fn dialog_keeps_pointer_and_tab_inside() -> TestResult {
     let mut stage = Stage::settled(App::new(kde(), Content::Form))?;
@@ -742,9 +743,43 @@ fn dialog_keeps_pointer_and_tab_inside() -> TestResult {
     want.push(close);
     assert_eq!(round, want);
     stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["field"]));
+    let mut back = Vec::new();
+    for _ in 0..5 {
+        stage.operate(focusable::focus_previous::<()>())?;
+        back.extend(stage.focused()?);
+    }
+    want.reverse();
+    assert_eq!(back, want);
+
+    // From the first control, and from the last.
+    stage.operate(focusable::unfocus::<()>())?;
+    assert_eq!(stage.focused()?, []);
+    stage.operate(focusable::focus_previous::<()>())?;
+    assert_eq!(stage.focused()?, ids(["unnamed"]));
+    stage.operate(focusable::unfocus::<()>())?;
     assert_eq!(stage.focused()?, []);
     stage.operate(focusable::focus_next::<()>())?;
     assert_eq!(stage.focused()?, ids(["field"]));
+    Ok(())
+}
+
+/// Tab in a dialog of one control leaves the focus on it, a field's caret at
+/// its end, as iced's focus puts it.
+#[test]
+fn tab_stays_on_the_only_control() -> TestResult {
+    fn lone(app: &App) -> Mapped<View<'_>> {
+        let field = TextField::new(&app.r, "", "text")?
+            .on_input(|_| Msg::Away)
+            .id("alone");
+        Ok(Dialog::new(&app.r, iced_widget::Space::new(), field)?.into())
+    }
+    let mut stage = Stage::of(App::new(kde(), Content::Form), lone)?;
+    stage.focus("alone")?;
+    stage.operate(focusable::focus_next::<()>())?;
+    assert_eq!(stage.focused()?, ids(["alone"]));
+    stage.operate(focusable::focus_previous::<()>())?;
+    assert_eq!(stage.focused()?, ids(["alone"]));
     Ok(())
 }
 

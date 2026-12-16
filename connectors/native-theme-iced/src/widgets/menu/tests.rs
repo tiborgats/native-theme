@@ -854,6 +854,88 @@ fn a_row_acts_while_another_submenu_stays() -> TestResult {
     Ok(())
 }
 
+/// The row under the pointer is drawn pressed while the button is down
+/// (`QMenu::initStyleOption`, qtbase v6.12.1: the current row, whichever the
+/// press went down on), from the press on and no longer than to the release:
+/// a row pressed while another's submenu waits to close, a row the pointer
+/// was dragged to and a row that opens a submenu, whose arrow kde-breeze
+/// states a colour for (K43).
+#[test]
+fn the_row_under_a_held_button_is_drawn_pressed() -> TestResult {
+    let r = kde();
+    let panel = rgb(crate::fill_of(&r.menu.panel(WidgetState::NONE), "fill")?.ok_or("no panel")?);
+    let ink = |window: &mut Window<'_>, row: Rectangle, point: Point, state: WidgetState| {
+        let fill = crate::state_fill_of(&r.menu.item(state), "fill")?.ok_or("no fill")?;
+        let fill = shown(fill, panel);
+        let shot = shot(window, at(point));
+        let label = Rectangle {
+            x: row.x + 20.0,
+            y: row.center_y() - 6.0,
+            width: 24.0,
+            height: 12.0,
+        };
+        let got = farthest(window, &shot, label, fill).ok_or("no label")?;
+        let want = text_color_of(&r.menu.item_label(state)).ok_or("no colour")?;
+        Ok::<_, Box<dyn std::error::Error>>(inked(got, fill, shown(want, fill)))
+    };
+    let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+
+    let mut menu = Branch::new(&r)?;
+    let (recent, quit, old) = (menu.recent, menu.quit, menu.old);
+    menu.go(quit.center());
+    assert_eq!(menu.frame(&r, 0, quit.center())?.0, vec![3, 6]);
+    assert!(
+        ink(&mut menu.window, quit, quit.center(), WidgetState::HOVER)?,
+        "hovered"
+    );
+    assert_eq!(
+        wakes(&mut menu.window, &down, at(quit.center())),
+        window::RedrawRequest::NextFrame,
+        "drawn anew at the press"
+    );
+    assert_eq!(open(&mut menu.window).len(), 2, "the submenu still waits");
+    assert!(
+        ink(&mut menu.window, quit, quit.center(), WidgetState::PRESSED)?,
+        "pressed while the submenu waits"
+    );
+
+    for (from, to, what) in [
+        (quit, quit, "the row itself"),
+        (quit, old, "dragged to a submenu's row"),
+        (recent, recent, "an open submenu's row"),
+        (recent, quit, "dragged off an open submenu's row"),
+    ] {
+        let mut menu = Branch::new(&r)?;
+        menu.go(from.center());
+        let _ = menu.frame(&r, 0, from.center())?;
+        let _ = send(&mut menu.window, down.clone(), at(from.center()));
+        menu.go(to.center());
+        assert!(
+            ink(&mut menu.window, to, to.center(), WidgetState::PRESSED)?,
+            "{what}"
+        );
+    }
+
+    let mut menu = Branch::new(&r)?;
+    let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+    let _ = send(&mut menu.window, down, at(recent.center()));
+    assert_eq!(
+        wakes(&mut menu.window, &up, at(recent.center())),
+        window::RedrawRequest::NextFrame,
+        "drawn anew at the release"
+    );
+    assert!(
+        ink(
+            &mut menu.window,
+            recent,
+            recent.center(),
+            WidgetState::HOVER
+        )?,
+        "hovered after the release"
+    );
+    Ok(())
+}
+
 /// Each title of a disabled bar is the theme's answer with `DISABLED`
 /// (kde-breeze, K222), under the pointer too, its bar `menu_bar.bar`'s; a
 /// click opens nothing, and its menus lie where the enabled bar's do.
