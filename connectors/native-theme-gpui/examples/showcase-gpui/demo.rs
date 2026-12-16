@@ -8670,7 +8670,11 @@ pub(crate) fn gallery_label(
         LabelKind::Masked => label.masked(true),
     };
     label
-        .info(ui, id, info::text::gallery_label(cx.theme(), kind, text))
+        .info(
+            ui,
+            id,
+            info::text::gallery_label(cx.theme(), resolved(cx), kind, text),
+        )
         .self_start()
         .debug_selector(move || id.into())
 }
@@ -8686,7 +8690,8 @@ pub(crate) fn body_label(
     text: &'static str,
 ) -> Stateful<Div> {
     let line_height = value(cx, |r| r.typography.line_height_multiplier);
-    let mut label_info = info::text::gallery_label(cx.theme(), LabelKind::Plain, text);
+    let mut label_info =
+        info::text::gallery_label(cx.theme(), resolved(cx), LabelKind::Plain, text);
     let label = match line_height {
         Some(ratio) => {
             label_info = label_info.config(
@@ -8754,7 +8759,11 @@ pub(crate) fn sized_label(
         TextSize::Xl => label.text_xl(),
     };
     label
-        .info(ui, id, info::text::sized_label(cx.theme(), size))
+        .info(
+            ui,
+            id,
+            info::text::sized_label(cx.theme(), resolved(cx), size),
+        )
         .self_start()
         .debug_selector(move || id.into())
 }

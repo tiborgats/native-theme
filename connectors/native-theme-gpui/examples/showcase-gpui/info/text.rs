@@ -3,6 +3,7 @@
 //! Typography page shows, which are the same widget asked for more.
 
 use gpui_component::theme::Theme;
+use native_theme::{ResolvedTheme as NtTheme, TextStated};
 
 use super::{WidgetInfo, claim, px_text};
 use crate::demo::{HeadingRole, LabelKind, TextSize};
@@ -129,16 +130,35 @@ pub fn label(t: &Theme) -> WidgetInfo {
 }
 
 /// What a Label the showcase leaves at its default size says about its
-/// font: the family and the size it inherits from the window.
-fn inherited_font(info: WidgetInfo, t: &Theme) -> WidgetInfo {
-    info.config("font", format!("font_family: {}", t.font_family))
-        .not_themeable("highlights", "blue, on the ranges Label::highlights marks, which this demo does not set (gpui-component/label.rs, Label::highlights)")
-        .not_themeable("font weight", "ambient, and the ambient weight is not the platform's: label.rs states no weight, no family and no size, gpui-component's Theme has no font-weight field, and gpui-component's WindowState root plugin sets the rem size, the family and the foreground but no weight (gpui-component/root.rs, WindowState::prepare and WindowState::style). The geometry:: builders that carry a font spec carry font.weight with it -- input, list_item, tooltip, status_bar, checkbox and the rest through with_text, and button -- so a Label outside one, like these, renders at gpui's default weight")
+/// font: the family and the size it inherits from the window, and the
+/// weight and slant the connector's root plugin sets on the window's root
+/// under the installed 0.8.0 theme `r` (4130).
+fn inherited_font(info: WidgetInfo, t: &Theme, r: Option<&NtTheme>) -> WidgetInfo {
+    let info = info
+        .config("font", format!("font_family: {}", t.font_family))
+        .not_themeable("highlights", "blue, on the ranges Label::highlights marks, which this demo does not set (gpui-component/label.rs, Label::highlights)");
+    let Some(r) = r else {
+        return info.not_themeable("font weight", "ambient: label.rs states no weight, no family and no size, gpui-component's Theme has no font-weight field, and gpui-component's WindowState root plugin sets the rem size, the family and the foreground but no weight (gpui-component/root.rs, WindowState::prepare and WindowState::style); with no native theme installed the connector's root plugin sets none either, so a Label that sets none, like these, renders at gpui's default weight");
+    };
+    let body = &r.typography.body;
+    let weight = if body.stated.contains(TextStated::WEIGHT) {
+        format!("typography.body.weight, {}", body.weight)
+    } else {
+        "unstated at typography.body.weight, so gpui's default".to_owned()
+    };
+    let slant = match native_theme_gpui::root_text(r) {
+        Ok(_) if body.stated.contains(TextStated::STYLE) => {
+            format!("typography.body.style, {:?}", body.style)
+        }
+        Ok(_) => "unstated at typography.body.style, so gpui's default".to_owned(),
+        Err(unmapped) => format!("gpui's default: {unmapped}"),
+    };
+    info.config("font weight", format!("ambient: the connector's root plugin sets the body's weight, {weight}, and its slant, {slant}, on the surface of every gpui-base Root at each render (native-theme-gpui/lib.rs, FocusBand::style; native-theme-gpui/mapping.rs, root_text), since label.rs states no weight and gpui-component's own root plugin sets none, so a Label that sets none, like these, renders at the platform's body weight"))
 }
 
 /// A Label of the Typography page's Label gallery, of `kind`, reading
-/// `text`.
-pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
+/// `text`, under the installed 0.8.0 theme `r`.
+pub fn gallery_label(t: &Theme, r: Option<&NtTheme>, kind: LabelKind, text: &str) -> WidgetInfo {
     let info = label_of(kind.name()).color(claim(
         "text",
         "foreground",
@@ -170,7 +190,7 @@ pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
             ),
         ),
     };
-    inherited_font(info, t).config(
+    inherited_font(info, t, r).config(
         "size",
         format!(
             "{}px: font_size, the window's rem, which a Label with no size of its own inherits",
@@ -179,8 +199,9 @@ pub fn gallery_label(t: &Theme, kind: LabelKind, text: &str) -> WidgetInfo {
     )
 }
 
-/// A Label of the Typography page's Font Sizes gallery, at `size`.
-pub fn sized_label(t: &Theme, size: TextSize) -> WidgetInfo {
+/// A Label of the Typography page's Font Sizes gallery, at `size`, under
+/// the installed 0.8.0 theme `r`.
+pub fn sized_label(t: &Theme, r: Option<&NtTheme>, size: TextSize) -> WidgetInfo {
     let info = label_of(size.name()).color(claim(
         "text",
         "foreground",
@@ -198,7 +219,7 @@ pub fn sized_label(t: &Theme, size: TextSize) -> WidgetInfo {
         TextSize::Xl => info.instance("size", "text_xl: rems(1.25) (gpui/styled.rs, text_xl)"),
     };
     let rem = t.font_size.as_f32();
-    inherited_font(info, t)
+    inherited_font(info, t, r)
         .config(
             "size",
             format!(

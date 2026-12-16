@@ -29589,17 +29589,50 @@ fn the_shortcut_tooltip_names_its_keystroke(cx: &mut TestAppContext) {
 
 /// A Typography Label that inherits its font says what sets its weight
 /// and stops there: the note holds no history of the panel or the crate.
+/// Under a native theme the connector's root plugin sets the body's weight
+/// (4130), which the note names with its value; without one, gpui's default.
 #[test]
 fn a_labels_weight_note_says_what_sets_the_weight() {
     let t = Theme::default();
-    for info in [
-        crate::info::text::gallery_label(&t, crate::demo::LabelKind::Plain, "Regular label"),
-        crate::info::text::sized_label(&t, crate::demo::TextSize::Base),
+    let r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+        .resolve(&native_theme::ThemeContext::light());
+    let weight = format!("typography.body.weight, {}", r.typography.body.weight);
+    for (info, end) in [
+        (
+            crate::info::text::gallery_label(
+                &t,
+                None,
+                crate::demo::LabelKind::Plain,
+                "Regular label",
+            ),
+            "renders at gpui's default weight",
+        ),
+        (
+            crate::info::text::sized_label(&t, None, crate::demo::TextSize::Base),
+            "renders at gpui's default weight",
+        ),
+        (
+            crate::info::text::gallery_label(
+                &t,
+                Some(&r),
+                crate::demo::LabelKind::Plain,
+                "Regular label",
+            ),
+            "renders at the platform's body weight",
+        ),
+        (
+            crate::info::text::sized_label(&t, Some(&r), crate::demo::TextSize::Base),
+            "renders at the platform's body weight",
+        ),
     ] {
         let note = shown_note(Some(&info), "font weight").expect("a font weight note");
         assert!(
-            note.ends_with("renders at gpui's default weight"),
+            note.ends_with(end),
             "the note does not end at what sets the weight: {note:?}"
+        );
+        assert!(
+            end.contains("gpui's default") || note.contains(&weight),
+            "the note does not name the body's weight: {note:?}"
         );
         for history in ["used to", "since v", "the panel"] {
             assert!(
