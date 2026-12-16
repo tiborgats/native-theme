@@ -599,12 +599,16 @@ fn text_rendering(ini: &Ini) -> Option<TextRendering> {
 /// The colours, contrast scalars and colour effects `ini` states.
 fn os_colors(ini: &Ini) -> OsColors {
     let view = |key: &str| color(ini, "Colors:View", key);
+    // Of the Window set, where Kirigami's message and badge stand, as they set no `colorSet` of
+    // their own (platformtheme.cpp `PlatformThemeData`, controls/InlineMessage.qml,
+    // controls/Badge.qml at kirigami v6.33.0).
     let status = [
-        view("ForegroundNegative"),
-        view("ForegroundNeutral"),
-        view("ForegroundPositive"),
-        view("ForegroundActive"),
-    ];
+        "ForegroundNegative",
+        "ForegroundNeutral",
+        "ForegroundPositive",
+        "ForegroundActive",
+    ]
+    .map(|key| color(ini, "Colors:Window", key));
     let (title_bar, title_bar_inactive) = title_bars(ini);
     let surfaces = OsSurfaceOverrides {
         window: set(ini, "Colors:Window", true),

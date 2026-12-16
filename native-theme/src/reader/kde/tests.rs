@@ -501,16 +501,16 @@ const COLOUR_KEYS: &[(&str, &str, Slot)] = &[
     ("Colors:View", "DecorationHover", |c| c.kde_decoration_hover),
     ("Colors:View", "ForegroundLink", |c| c.link),
     ("Colors:View", "ForegroundVisited", |c| c.link_visited),
-    ("Colors:View", "ForegroundNegative", |c| {
+    ("Colors:Window", "ForegroundNegative", |c| {
         c.status.and_then(|[s, ..]| s)
     }),
-    ("Colors:View", "ForegroundNeutral", |c| {
+    ("Colors:Window", "ForegroundNeutral", |c| {
         c.status.and_then(|[_, s, ..]| s)
     }),
-    ("Colors:View", "ForegroundPositive", |c| {
+    ("Colors:Window", "ForegroundPositive", |c| {
         c.status.and_then(|[_, _, s, _]| s)
     }),
-    ("Colors:View", "ForegroundActive", |c| {
+    ("Colors:Window", "ForegroundActive", |c| {
         c.status.and_then(|[.., s]| s)
     }),
     ("Colors:View", "BackgroundAlternate", |c| {
@@ -600,6 +600,26 @@ fn every_fixture_carries_every_colour_it_states() -> TestResult {
     // minimal, missing-groups.
     assert_eq!(files, 11, "the fixtures of tests/fixtures/kde/");
     Ok(())
+}
+
+/// The status colours are the Window set's, on which Kirigami's message and badge stand, where the
+/// View set states others; a scheme that states only the View set's states none.
+#[test]
+fn the_status_colours_are_the_window_set_s() {
+    let view = "[Colors:View]\nBackgroundNormal=255,255,255\nForegroundNegative=1,2,3\n\
+        ForegroundNeutral=4,5,6\nForegroundPositive=7,8,9\nForegroundActive=10,11,12\n";
+    let window = "[Colors:Window]\nBackgroundNormal=239,240,241\n";
+    let own = "ForegroundNegative=200,10,20\nForegroundNeutral=210,120,30\n\
+        ForegroundPositive=40,150,60\nForegroundActive=50,70,220\n";
+    let status = |text: &str| os_colors(&parsed(text)).status;
+    assert_eq!(
+        status(&format!("{view}{window}{own}")),
+        Some(
+            [(200, 10, 20), (210, 120, 30), (40, 150, 60), (50, 70, 220)]
+                .map(|(r, g, b)| Some(Color::from_srgb8(r, g, b, u8::MAX)))
+        )
+    );
+    assert_eq!(status(&format!("{view}{window}")), None);
 }
 
 /// The fonts of `QFont` strings as the clean-room parser reads them and

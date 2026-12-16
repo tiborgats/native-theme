@@ -304,16 +304,6 @@ use crate::window::{EdgeFlags, TiledFrame, WindowChrome};
 // The constants
 // ---------------------------------------------------------------------------
 
-/// A status kind's colours in a disabled message and badge, from the Disabled
-/// group: the line, the status colour on the window; the fill, its fifth over
-/// the Disabled Window; the badge's text ([`badge_text_on`]).
-#[derive(Clone, Copy)]
-struct DisabledStatus {
-    line: Color,
-    fill: Color,
-    text: Color,
-}
-
 /// The colours of one scheme the builder works from, and its icon theme: the
 /// constants `kde-breeze.toml` states, each colour from its 8-bit sRGB
 /// channels ([`srgb8`]); where the system's colours apply, each replaced by
@@ -430,9 +420,12 @@ struct SchemeColors {
     combo_arrow_disabled: Color,
     /// The Window set's BackgroundAlternate.
     window_alternate: Color,
-    /// A disabled segment's fill, line and text, unselected and selected:
-    /// the Window set's from the Disabled group.
-    segment_disabled: Color,
+    /// The Disabled group's Highlight, which is its Window: the fill of a
+    /// disabled view's selected row, of a disabled segment and tag, the line
+    /// of a disabled checked box and switch.
+    disabled_highlight: Color,
+    /// A disabled segment's line and text, and its fill and line where it is
+    /// selected: the Window set's from the Disabled group.
     segment_disabled_selected: Color,
     segment_disabled_frame: Color,
     segment_disabled_selected_frame: Color,
@@ -470,7 +463,6 @@ struct SchemeColors {
     switch_disabled_off: Color,
     switch_disabled_on: Color,
     switch_disabled_frame: Color,
-    switch_disabled_on_frame: Color,
     card_border: Color,
     /// The card's second shadow: the card's own fill at 0.6, darker by 1.1.
     card_shade: Color,
@@ -518,11 +510,6 @@ struct SchemeColors {
     /// A disabled progress bar's filled part: `progress_fill`'s overlay from
     /// the Disabled group.
     progress_fill_disabled: Color,
-    /// A disabled message's and badge's colours per status kind.
-    error_disabled: DisabledStatus,
-    warning_disabled: DisabledStatus,
-    success_disabled: DisabledStatus,
-    info_disabled: DisabledStatus,
     /// A disabled card's line and second shadow: `card_border`'s and
     /// `card_shade`'s from the Disabled group.
     card_border_disabled: Color,
@@ -667,17 +654,17 @@ const LIGHT: SchemeColors = SchemeColors {
     // alpha of the menu's two layers, 0.22 (`[MENU_SHADOW]`), the same in both schemes
     // (breeze.kcfg `[Common]`, breezeshadowhelper.cpp `shadowTiles` at breeze v6.8.4)
     shadow: srgb8(0x0000_0038),
-    // `defaults.danger_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundNegative
-    // 218,68,83 (BreezeLight.colors:121, breeze v6.7.5)
+    // `defaults.danger_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundNegative
+    // 218,68,83 (BreezeLight.colors at breeze v6.8.4)
     error: srgb8(0xda44_53ff),
-    // `defaults.warning_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundNeutral
-    // 246,116,0 (BreezeLight.colors:122, breeze v6.7.5)
+    // `defaults.warning_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundNeutral
+    // 246,116,0 (BreezeLight.colors at breeze v6.8.4)
     warning: srgb8(0xf674_00ff),
-    // `defaults.success_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundPositive
-    // 39,174,96 (BreezeLight.colors:124, breeze v6.7.5)
+    // `defaults.success_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundPositive
+    // 39,174,96 (BreezeLight.colors at breeze v6.8.4)
     success: srgb8(0x27ae_60ff),
-    // `defaults.info_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundActive
-    // 61,174,233 (BreezeLight.colors:118, breeze v6.7.5)
+    // `defaults.info_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundActive
+    // 61,174,233 (BreezeLight.colors at breeze v6.8.4)
     info: srgb8(0x3dae_e9ff),
     // `light.defaults.icon_theme`: [Icons] Theme's default, breeze (khintssettings.cpp:92,
     // plasma-integration v6.8.2; kicontheme.cpp:686, kiconthemes v6.31.0)
@@ -997,7 +984,6 @@ const LIGHT: SchemeColors = SchemeColors {
     // Disabled group, the text its ForegroundInactive; computed in Qt's 16 bits (`kde_effects`),
     // the line by `kirigami_lerp` on the 16-bit results (DefaultContentItem.qml at
     // kirigami-addons v1.16.2; plasmadesktoptheme.cpp `syncColors` at kirigami v6.33.0)
-    segment_disabled: srgb8(0xe3e5_e7ff),
     segment_disabled_selected: srgb8(0xd8da_ddff),
     segment_disabled_frame: srgb8(0xd6d7_d9ff),
     segment_disabled_selected_frame: srgb8(0x9cd1_ebff),
@@ -1125,7 +1111,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // the Disabled group, Disabled Selection
     // the disabled checked or partial box's and the disabled checked radio's frame:
     // platform-facts.md (§2.5) `disabled_background`, the Disabled Highlight
-    switch_disabled_on_frame: srgb8(0xe3e5_e7ff),
+    // `segmented_control.segment` DISABLED: kde-more.md K32: the Disabled Window, the same colour
+    // `list.highlight`, `sidebar.item`, `tag.container`, `progress_bar.fill` DISABLED: kde-more.md
+    // K222, K223 (measured): the Disabled Highlight
+    disabled_highlight: srgb8(0xe3e5_e7ff),
     // `card.border.color`: platform-facts.md §2.26 border.color: linearInterpolation(backgroundColor,
     // textColor, frameContrast 0.2) of the View set (DefaultCardBackground.qml:70, :86-89;
     // colorutils.cpp:61-80), #ced1d4
@@ -1196,32 +1185,6 @@ const LIGHT: SchemeColors = SchemeColors {
     // `progress_bar.fill` DISABLED: kde-more.md K223 (measured): the Disabled Highlight at 0.7 over
     // the Disabled Window (breezehelper.cpp `Helper::renderProgressBarContents` at breeze v6.8.4)
     progress_fill_disabled: srgb8(0xe3e4_e6ff),
-    // `message.container`, `badge.container` and `badge.label` DISABLED: kde-more.md K223
-    // (measured): the line the status role of [Colors:Window] under `[ColorEffects:Disabled]`, the
-    // fill that colour at 0.2 over the Disabled Window, the badge's text black moved 0.17 towards
-    // the fill, in Qt's 16 bits: 8-bit arithmetic gives #d6e1dd for success's fill
-    // (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at
-    // breeze v6.8.4)
-    error_disabled: DisabledStatus {
-        line: srgb8(0xe5a8_afff),
-        fill: srgb8(0xe3d9_dcff),
-        text: srgb8(0x2726_26ff),
-    },
-    warning_disabled: DisabledStatus {
-        line: srgb8(0xefb9_84ff),
-        fill: srgb8(0xe6dc_d3ff),
-        text: srgb8(0x2727_26ff),
-    },
-    success_disabled: DisabledStatus {
-        line: srgb8(0xa1cf_b5ff),
-        fill: srgb8(0xd6e0_ddff),
-        text: srgb8(0x2626_26ff),
-    },
-    info_disabled: DisabledStatus {
-        line: srgb8(0x9cd1_ebff),
-        fill: srgb8(0xd5e1_e8ff),
-        text: srgb8(0x2727_27ff),
-    },
     // `card.container` DISABLED: kde-more.md K223: the line (measured) Kirigami's interpolation of
     // the Disabled Base and Text at 0.2, the second shadow K14's `Qt.darker` of the Disabled Base
     // at 0.6, computed (DefaultCardBackground.qml at kirigami v6.33.0)
@@ -1343,17 +1306,17 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.shadow_color`: kde-more.md K5: as in the light scheme, Breeze does not darken
     // the shadow in the dark one
     shadow: srgb8(0x0000_0038),
-    // `defaults.danger_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundNegative
-    // 218,68,83 (BreezeDark.colors:122, breeze v6.7.5)
+    // `defaults.danger_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundNegative
+    // 218,68,83 (BreezeDark.colors at breeze v6.8.4)
     error: srgb8(0xda44_53ff),
-    // `defaults.warning_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundNeutral
-    // 246,116,0 (BreezeDark.colors:123, breeze v6.7.5)
+    // `defaults.warning_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundNeutral
+    // 246,116,0 (BreezeDark.colors at breeze v6.8.4)
     warning: srgb8(0xf674_00ff),
-    // `defaults.success_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundPositive
-    // 39,174,96 (BreezeDark.colors:125, breeze v6.7.5)
+    // `defaults.success_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundPositive
+    // 39,174,96 (BreezeDark.colors at breeze v6.8.4)
     success: srgb8(0x27ae_60ff),
-    // `defaults.info_color`: platform-facts.md (§2.1.4): [Colors:View] ForegroundActive
-    // 61,174,233 (BreezeDark.colors:119, breeze v6.7.5)
+    // `defaults.info_color`: platform-facts.md (§2.1.4): [Colors:Window] ForegroundActive
+    // 61,174,233 (BreezeDark.colors at breeze v6.8.4)
     info: srgb8(0x3dae_e9ff),
     // `dark.defaults.icon_theme`: kde.md D28, U24: what the Breeze Dark global theme writes,
     // `[kdeglobals][Icons] Theme=breeze-dark` (lookandfeel/org.kde.breezedark/contents/defaults:5-8,
@@ -1661,7 +1624,6 @@ const DARK: SchemeColors = SchemeColors {
     window_alternate: srgb8(0x292c_30ff),
     // `segmented_control.segment`, `label` DISABLED: kde-more.md K32, computed in Qt's 16 bits as
     // in the light scheme: the row's values, the line too
-    segment_disabled: srgb8(0x1f21_24ff),
     segment_disabled_selected: srgb8(0x272a_2eff),
     segment_disabled_frame: srgb8(0x2c2f_33ff),
     segment_disabled_selected_frame: srgb8(0x2850_65ff),
@@ -1779,7 +1741,10 @@ const DARK: SchemeColors = SchemeColors {
     // the Disabled group, Disabled Selection
     // the disabled checked or partial box's and the disabled checked radio's frame:
     // platform-facts.md (§2.5) `disabled_background`, the Disabled Highlight
-    switch_disabled_on_frame: srgb8(0x1f21_24ff),
+    // `segmented_control.segment` DISABLED: kde-more.md K32: the Disabled Window, the same colour
+    // `list.highlight`, `sidebar.item`, `tag.container`, `progress_bar.fill` DISABLED: kde-more.md
+    // K222, K223 (measured): the Disabled Highlight
+    disabled_highlight: srgb8(0x1f21_24ff),
     // `card.border.color`: platform-facts.md §2.26 border.color: linearInterpolation(backgroundColor,
     // textColor, frameContrast 0.2) of the View set (DefaultCardBackground.qml:70, :86-89;
     // colorutils.cpp:61-80), #3c4146
@@ -1830,28 +1795,6 @@ const DARK: SchemeColors = SchemeColors {
     placeholder_disabled: srgb8(0x4246_4aff),
     // `progress_bar.fill` DISABLED: kde-more.md K223 (measured), as in the light scheme
     progress_fill_disabled: srgb8(0x1e21_24ff),
-    // `message.container`, `badge.container` and `badge.label` DISABLED: kde-more.md K223
-    // (measured), as in the light scheme, the badge's text from white
-    error_disabled: DisabledStatus {
-        line: srgb8(0x5d2c_33ff),
-        fill: srgb8(0x2b24_27ff),
-        text: srgb8(0xdbd5_d8ff),
-    },
-    warning_disabled: DisabledStatus {
-        line: srgb8(0x663c_18ff),
-        fill: srgb8(0x2d27_22ff),
-        text: srgb8(0xdbd6_d2ff),
-    },
-    success_disabled: DisabledStatus {
-        line: srgb8(0x2150_38ff),
-        fill: srgb8(0x1f2b_28ff),
-        text: srgb8(0xd1db_d9ff),
-    },
-    info_disabled: DisabledStatus {
-        line: srgb8(0x2850_65ff),
-        fill: srgb8(0x202b_31ff),
-        text: srgb8(0xcfd7_dcff),
-    },
     // `card.container` DISABLED: kde-more.md K223: as in the light scheme, the line measured, the
     // second shadow computed
     card_border_disabled: srgb8(0x2123_26ff),
@@ -4098,10 +4041,6 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
             window_hover: Laid::stated(os.kde_window_decoration_hover),
             button_hover: Laid::stated(os.kde_button_decoration_hover),
             placeholder: Laid::stated(view.foreground_muted),
-            error: Laid::stated(error),
-            warning: Laid::stated(warning),
-            success: Laid::stated(success),
-            info: Laid::stated(info),
         },
         Recompute::WhereEveryInputIsLaid,
     );
@@ -4166,10 +4105,6 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
             window_hover: laid(c.window_decoration_hover, true),
             button_hover: laid(c.button_decoration_hover, true),
             placeholder: laid(c.placeholder, by_palette),
-            error: laid(c.error, by_palette),
-            warning: laid(c.warning, by_palette),
-            success: laid(c.success, by_palette),
-            info: laid(c.info, true),
         },
         Recompute::WhereAnInputIsLaid,
     );
@@ -4187,8 +4122,8 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
 /// *Palette*): the Window, View, Tooltip and Header sets' backgrounds, their
 /// one text colour, the Window and the View set's muted text (so the
 /// placeholder too), the selection's pair, DecorationFocus and
-/// DecorationHover from `accent`, the link and the four status colours of
-/// the View set; `[WM]` from the Header set and the text, as Plasma writes it
+/// DecorationHover from `accent`, the link of the View set and the four status
+/// colours of the Window set; `[WM]` from the Header set and the text, as Plasma writes it
 /// for a scheme that states none; the border, every line drawn in
 /// `defaults.border.color`; the caret its own slot. The Button set is
 /// `surface_bg` with the text, and the View and the Window set's alternate
@@ -4232,8 +4167,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
 /// The explicit accent `accent` laid over the settings in `c` (spec §8, "The
 /// KDE part", *Explicit accent*): the six settings Plasma's `applyScheme()`
 /// writes from it ([`kde_accent`], the Active group, no tint, no
-/// accent-coloured title bar, over the View set's background in force), each
-/// held in 8 bits as kdeglobals holds it; with them the decorations it
+/// accent-coloured title bar, over each set's background in force), the
+/// information colour among them the Window set's as the status colours are,
+/// each held in 8 bits as kdeglobals holds it; with them the decorations it
 /// writes into the Window and the Button set, which the segment's, the
 /// tag's and the switch's lines read.
 fn lay_accent_over(c: &mut SchemeColors, accent: Color) {
@@ -4259,7 +4195,7 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color) {
     let written = |set, key| eight_bit(kde_accent(&input, set, key, AccentGroup::Active));
     c.accent = written(AccentSet::View, AccentKey::DecorationFocus);
     c.decoration_hover = written(AccentSet::View, AccentKey::DecorationHover);
-    c.info = written(AccentSet::View, AccentKey::ForegroundActive);
+    c.info = written(AccentSet::Window, AccentKey::ForegroundActive);
     c.link = written(AccentSet::View, AccentKey::ForegroundLink);
     c.selection_background = written(AccentSet::Selection, AccentKey::BackgroundNormal);
     c.selection_foreground = written(AccentSet::Selection, AccentKey::ForegroundNormal);
@@ -4307,10 +4243,10 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
         (S::View, K::BackgroundAlternate, c.alternate_row_background),
         (S::View, K::ForegroundLink, c.link),
         (S::View, K::ForegroundVisited, c.link_visited),
-        (S::View, K::ForegroundNegative, negative),
-        (S::View, K::ForegroundNeutral, neutral),
-        (S::View, K::ForegroundPositive, positive),
-        (S::View, K::ForegroundActive, active_text),
+        (S::Window, K::ForegroundNegative, negative),
+        (S::Window, K::ForegroundNeutral, neutral),
+        (S::Window, K::ForegroundPositive, positive),
+        (S::Window, K::ForegroundActive, active_text),
         (S::View, K::DecorationFocus, c.kde_decoration_focus),
         (S::View, K::DecorationHover, c.kde_decoration_hover),
         (S::Button, K::BackgroundNormal, bg(surfaces.button)),
@@ -4416,10 +4352,10 @@ pub(crate) fn kde_scheme_under_accent(file: &KdeSchemeFile, accent: Color) -> Os
     };
     let view = |key, file| active(S::View, key, file);
     let status = [
-        view(K::ForegroundNegative, negative),
-        view(K::ForegroundNeutral, neutral),
-        view(K::ForegroundPositive, positive),
-        view(K::ForegroundActive, active_text),
+        active(S::Window, K::ForegroundNegative, negative),
+        active(S::Window, K::ForegroundNeutral, neutral),
+        active(S::Window, K::ForegroundPositive, positive),
+        active(S::Window, K::ForegroundActive, active_text),
     ];
     let surfaces = OsSurfaceOverrides {
         window: surface(S::Window, surfaces.window),
@@ -4551,10 +4487,10 @@ fn lay_inactive_effects_over(
         (&mut c.view_foreground, view, foreground),
         (&mut c.placeholder, view, foreground),
         (&mut c.link, view, foreground),
-        (&mut c.error, view, foreground),
-        (&mut c.warning, view, foreground),
-        (&mut c.success, view, foreground),
-        (&mut c.info, view, foreground),
+        (&mut c.error, window, foreground),
+        (&mut c.warning, window, foreground),
+        (&mut c.success, window, foreground),
+        (&mut c.info, window, foreground),
         (&mut c.accent, view, decoration),
         (&mut c.decoration_hover, view, decoration),
         (&mut c.button_background, button, background),
@@ -4691,10 +4627,6 @@ struct Settings {
     button_hover: Laid,
     /// The View set's ForegroundInactive.
     placeholder: Laid,
-    error: Laid,
-    warning: Laid,
-    success: Laid,
-    info: Laid,
 }
 
 impl Settings {
@@ -4736,10 +4668,6 @@ impl Settings {
             window_hover: laid(c.window_decoration_hover),
             button_hover: laid(c.button_decoration_hover),
             placeholder: laid(c.placeholder),
-            error: laid(c.error),
-            warning: laid(c.warning),
-            success: laid(c.success),
-            info: laid(c.info),
         }
     }
 }
@@ -5170,28 +5098,23 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     // The Disabled Highlight: the Disabled Selection set reads the Window set
     // (kcolorscheme.cpp:317-320 at kcolorscheme 27066d4), so Disabled Window's background, in
     // 16 bits.
-    let disabled_window = s
-        .window_bg
-        .value
-        .map(|bg| disabled_q(bg, bg, background, &fx));
-    let disabled_highlight = rule.given([s.window_bg]).and(disabled_window);
+    let highlight_q = |window: Color| disabled_q(window, window, background, &fx);
     replace(
-        &mut c.switch_disabled_on_frame,
-        disabled_highlight.map(eight_bit),
+        &mut c.disabled_highlight,
+        rule.given([s.window_bg])
+            .map(|[window]| eight_bit(highlight_q(window))),
     );
-    replace(&mut c.segment_disabled, disabled_highlight.map(eight_bit));
     // kde.md R5: `checked_background` on the Disabled Button under the Disabled Highlight;
     // kde-more.md K37 (measured #eceded / #24272b): both in Qt's 16 bits, painted through its 8-bit
     // premultiplied raster.
     replace(
         &mut c.checkbox_disabled_checked,
-        rule.given([s.window_bg, s.button_bg]).and_then(|[_, bg]| {
-            disabled_window.map(|[r, g, b, _]| {
-                eight_bit(kcu_overlay(
-                    disabled_q(bg, bg, background, &fx),
-                    [r, g, b, BLEND_VALUE],
-                ))
-            })
+        rule.given([s.window_bg, s.button_bg]).map(|[window, bg]| {
+            let [r, g, b, _] = highlight_q(window);
+            eight_bit(kcu_overlay(
+                disabled_q(bg, bg, background, &fx),
+                [r, g, b, BLEND_VALUE],
+            ))
         }),
     );
     // kde.md R5, D6: the switch's tracks on the Disabled Button set, `Qt.tint` of the
@@ -5215,8 +5138,8 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     replace(
         &mut c.switch_disabled_on,
         rule.given([s.button_bg, s.button_fg, s.window_bg])
-            .and_then(|[bg, fg, _]| {
-                disabled_window.map(|window| switch_on_track(disabled_off(bg, fg), held(window)))
+            .map(|[bg, fg, window]| {
+                switch_on_track(disabled_off(bg, fg), held(highlight_q(window)))
             }),
     );
     // kde.md R5: the tools area's Disabled WindowText, the Header set's.
@@ -5249,8 +5172,9 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     );
     replace(
         &mut c.list_selected_disabled_hover,
-        disabled_highlight.map(|highlight| {
-            let [r, g, b, a] = qt_lighter_stored(held(highlight), LIST_SELECTED_HOVER_LIGHTER);
+        rule.given([s.window_bg]).map(|[window]| {
+            let highlight = held(highlight_q(window));
+            let [r, g, b, a] = qt_lighter_stored(highlight, LIST_SELECTED_HOVER_LIGHTER);
             Color::from_srgb8(r, g, b, a)
         }),
     );
@@ -5273,8 +5197,9 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     );
     replace(
         &mut c.tab_disabled,
-        disabled_highlight.map(|window| {
-            let [r, g, b, a] = qt_darker_stored(held(window), TAB_DARKER);
+        rule.given([s.window_bg]).map(|[window]| {
+            let window = held(disabled_q(window, window, background, &fx));
+            let [r, g, b, a] = qt_darker_stored(window, TAB_DARKER);
             Color::from_srgb8(r, g, b, a)
         }),
     );
@@ -5292,29 +5217,25 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
     // the Disabled group.
     replace(
         &mut c.button_disabled_default,
-        rule.given([s.button_bg, s.window_bg]).and_then(|[bg, _]| {
-            disabled_window.map(|highlight| {
-                eight_bit(kcu_mix_qreal(
-                    disabled_q(bg, bg, background, &fx),
-                    highlight,
-                    DEFAULT_BUTTON_MIX,
-                ))
-            })
+        rule.given([s.button_bg, s.window_bg]).map(|[bg, window]| {
+            eight_bit(kcu_mix_qreal(
+                disabled_q(bg, bg, background, &fx),
+                highlight_q(window),
+                DEFAULT_BUTTON_MIX,
+            ))
         }),
     );
     replace(
         &mut c.button_disabled_default_frame,
         rule.given([s.button_bg, s.button_fg, s.window_bg])
-            .and_then(|[bg, fg, _]| {
-                disabled_window.map(|highlight| {
-                    eight_bit(kcu_mix_of_mix(
-                        highlight,
-                        disabled_q(bg, bg, background, &fx),
-                        disabled_q(fg, bg, foreground, &fx),
-                        frame_contrast,
-                        DEFAULT_BUTTON_FRAME_MIX,
-                    ))
-                })
+            .map(|[bg, fg, window]| {
+                eight_bit(kcu_mix_of_mix(
+                    highlight_q(window),
+                    disabled_q(bg, bg, background, &fx),
+                    disabled_q(fg, bg, foreground, &fx),
+                    frame_contrast,
+                    DEFAULT_BUTTON_FRAME_MIX,
+                ))
             }),
     );
     replace(
@@ -5360,48 +5281,14 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
                 .map(|[bg, own]| disabled(own, bg, kind, &fx)),
         );
     }
-    // kde-more.md K223: the status colours under the effects on the Window set, whose colours
-    // Kirigami's message and badge take, and the fifth of each over the Disabled Window, blended in
-    // 16 bits and drawn rounded to 8: the badge's measured pixels, and the message's, which lays
-    // the fifth over the window as a layer of its own, within a step.
-    for (slot, status) in [
-        (&mut c.error_disabled, s.error),
-        (&mut c.warning_disabled, s.warning),
-        (&mut c.success_disabled, s.success),
-        (&mut c.info_disabled, s.info),
-    ] {
-        let fifth = |bg: Color, status: Color| {
-            tint_stored_wide(
-                held(disabled_q(bg, bg, background, &fx)),
-                held(disabled_q(status, bg, foreground, &fx)),
-                f64::from(STATUS_FILL_ALPHA),
-            )
-        };
-        let given = rule.given([s.window_bg, status]);
-        replace(
-            &mut slot.line,
-            given.map(|[bg, status]| disabled(status, bg, foreground, &fx)),
-        );
-        replace(
-            &mut slot.fill,
-            given.map(|[bg, status]| {
-                let stored = fifth(bg, status);
-                eight_bit(stored.map(|channel| f32::from(channel) / f32::from(u16::MAX)))
-            }),
-        );
-        replace(
-            &mut slot.text,
-            rule.given([s.window_bg, s.window_fg, status])
-                .and_then(|[bg, fg, status]| {
-                    badge_text_on(disabled(fg, bg, foreground, &fx), fifth(bg, status))
-                }),
-        );
-    }
     replace(
         &mut c.progress_fill_disabled,
-        disabled_highlight.map(|window| {
-            let [r, g, b, _] = window;
-            eight_bit(kcu_overlay(window, [r, g, b, PROGRESS_FILL_ALPHA]))
+        rule.given([s.window_bg]).map(|[window]| {
+            let [r, g, b, _] = highlight_q(window);
+            eight_bit(kcu_overlay(
+                disabled_q(window, window, background, &fx),
+                [r, g, b, PROGRESS_FILL_ALPHA],
+            ))
         }),
     );
     replace(
@@ -5644,6 +5531,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         palette,
         accent.filter(|_| under_accent.is_none() || palette.is_some()),
     );
+    let as_read = scheme_colors;
     if let Some(os) = os {
         let inactive = os
             .kde_effects
@@ -5923,9 +5811,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         card: card(c, &colors),
         expander: expander(c, &colors, &typography, &layout),
         group_box: group_box(c, &typography, &layout),
-        message: message(c, &typography, &layout),
+        message: message(c, &as_read, &typography, &layout),
         tag: tag(c, &typography, &layout),
-        badge: badge(c, &typography, &layout, ui_bold_face),
+        badge: badge(c, &as_read, &typography, &layout, ui_bold_face),
         breadcrumb: breadcrumb(c, &colors, &typography, &layout, ui_bold_face, motion),
         // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
         // contrast preference `Qt::ContrastPreference::HighContrast`, the crate's
@@ -6877,7 +6765,7 @@ fn button(
             // default button's disabled line (breezehelper.cpp `Helper::renderButtonFrame` at
             // breeze v6.8.4)
             [
-                fill(translucent(c.segment_disabled, FLAT_DEFAULT_ALPHA)),
+                fill(translucent(c.disabled_highlight, FLAT_DEFAULT_ALPHA)),
                 outline(layout, c.button_disabled_default_frame),
             ],
         )
@@ -7068,7 +6956,7 @@ fn indicator(
             // `renderCheckBox`, `renderRadioButton` at breeze v6.8.4)
             [
                 fill(c.checkbox_disabled_checked),
-                line(c.switch_disabled_on_frame),
+                line(c.disabled_highlight),
             ],
         )
 }
@@ -7332,7 +7220,7 @@ fn row_highlight<M: Default>(
     // Highlight at 0.3 in 16 bits where the builder holds both in 8 bits
     // (docs/evidence/breeze-offscreen/2026-12-01/).
     let inactive_highlight = c.selection_unfocused_background;
-    let disabled_highlight = c.switch_disabled_on_frame;
+    let disabled_highlight = c.disabled_highlight;
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
     let disabled_selected = WidgetState::SELECTED.union(WidgetState::DISABLED);
     let corners = PartProp::Corners(Corners::uniform(LIST_ROW_RADIUS));
@@ -7542,8 +7430,10 @@ fn list(
             LIST_ROW_MARGIN_HORIZONTAL + LIST_ITEM_PADDING_WIDTH + LIST_TEXT_MARGIN,
         ))])
         .rule(alternate, [fill(c.list_alternate_row)])
-        // `list.row` alternate in a disabled view: kde-more.md K222 (measured): the Disabled group's
-        // AlternateBase; the group is the view's, not the row's (qcommonstyle.cpp `drawPrimitive`,
+        // `list.row` alternate, DISABLED: kde-more.md K222 (measured in a disabled view): the
+        // Disabled group's AlternateBase; a disabled row of an enabled view the same, as Breeze
+        // fills it in the row's own group (breezestyle.cpp `drawPanelItemViewItemPrimitive` at
+        // breeze v6.8.4), over the view's (qcommonstyle.cpp `drawPrimitive`,
         // `PE_PanelItemViewRow` at qtbase v6.12.1)
         .rule(
             RuleSelector::on(WidgetState::DISABLED).matcher(alternate.matcher),
@@ -7611,7 +7501,7 @@ fn list(
         .rules(
             hovered_cell(WidgetState::DISABLED),
             [cell_line(translucent(
-                c.switch_disabled_on_frame,
+                c.disabled_highlight,
                 LIST_HOVER_OUTLINE_ALPHA,
             ))],
         )
@@ -8650,12 +8540,12 @@ fn progress_bar(c: &SchemeColors) -> ProgressBarWidget {
             RuleSelector::on(WidgetState::DISABLED),
             [
                 fill(c.progress_fill_disabled),
-                groove_line(translucent(c.segment_disabled, c.frame_contrast as f32)),
+                groove_line(translucent(c.disabled_highlight, c.frame_contrast as f32)),
             ],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::INDETERMINATE),
-            [fill(c.segment_disabled), PartProp::Stroke(Stroke::None)],
+            [fill(c.disabled_highlight), PartProp::Stroke(Stroke::None)],
         )
         .build();
     let mut bar = ProgressBarWidget::new(
@@ -9158,7 +9048,7 @@ fn tab(
         .rule(
             RuleSelector::on(WidgetState::DISABLED.union(WidgetState::SELECTED)),
             [
-                fill(c.segment_disabled),
+                fill(c.disabled_highlight),
                 PartProp::Stroke(Stroke::uniform_aligned(
                     TAB_BORDER_WIDTH,
                     c.disabled_frame,
@@ -9211,7 +9101,7 @@ fn tab(
         // `tab.indicator` DISABLED: kde-more.md K222 (measured): the Disabled group's Highlight
         .rule(
             RuleSelector::on(WidgetState::DISABLED.union(WidgetState::SELECTED)),
-            [fill(c.switch_disabled_on_frame)],
+            [fill(c.disabled_highlight)],
         )
         .build();
     TabWidget::new(
@@ -9781,7 +9671,7 @@ fn switch(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
             [
                 fill(c.switch_disabled_on),
-                track_outline(c.switch_disabled_on_frame),
+                track_outline(c.disabled_highlight),
             ],
         )
         .build();
@@ -10322,7 +10212,7 @@ fn segmented_control(
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [
-                fill(c.segment_disabled),
+                fill(c.disabled_highlight),
                 line(c.segment_disabled_frame),
                 PartProp::Shadows(None),
             ],
@@ -10633,29 +10523,38 @@ fn status_fill(c: &SchemeColors, kind: StatusKind) -> Color {
     )
 }
 
-/// The colours of a disabled message or badge of `kind` (kde-more.md K223, measured).
-fn status_disabled(c: &SchemeColors, kind: StatusKind) -> DisabledStatus {
-    match kind {
-        StatusKind::Error => c.error_disabled,
-        StatusKind::Warning => c.warning_disabled,
-        StatusKind::Success => c.success_disabled,
-        StatusKind::Information => c.info_disabled,
-    }
+/// The status colour of `kind` in the Disabled group and a disabled message's and badge's fill, its
+/// fifth over the Disabled Window ([`status_fill`]), both in Qt's 16 bits: from the colours
+/// `as_read`, before a background window's effects, which the Disabled group does not take.
+fn status_disabled(as_read: &SchemeColors, kind: StatusKind) -> [[u16; 4]; 2] {
+    let (window, fx) = (as_read.window_background, &as_read.disabled_effects);
+    let status = status_color(as_read, kind);
+    let line = held(disabled_q(status, window, KdeRoleKind::Foreground, fx));
+    let ground = held(disabled_q(window, window, KdeRoleKind::Background, fx));
+    [
+        line,
+        tint_stored_wide(ground, line, f64::from(STATUS_FILL_ALPHA)),
+    ]
 }
 
-/// [`status_disabled`]'s fill and line as a part's.
+/// The fill and the line of a disabled message or badge of `kind` ([`status_disabled`]).
 fn status_disabled_look(
-    c: &SchemeColors,
+    as_read: &SchemeColors,
     layout: &LayoutMetrics,
     kind: StatusKind,
 ) -> [PartProp; 2] {
-    let status = status_disabled(c, kind);
+    let drawn = |stored: [u16; 4]| {
+        eight_bit(stored.map(|channel| f32::from(channel) / f32::from(u16::MAX)))
+    };
+    let [line, ground] = status_disabled(as_read, kind).map(drawn);
     // `message.container` and `badge.container` DISABLED: kde-more.md K223 (measured): the 1 px
-    // line of the enabled part (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0)
-    [
-        fill(status.fill),
-        quick_line(layout.border_width, status.line),
-    ]
+    // line of the enabled part in the status role of [Colors:Window] under
+    // `[ColorEffects:Disabled]`, round that colour at 0.2 over the Disabled Window, in Qt's 16 bits:
+    // 8-bit arithmetic gives #d6e1dd for success's fill in light; the badge's measured pixels, and
+    // within a step the message's, which lays the fifth over the window as a layer of its own
+    // (controls/InlineMessage.qml, controls/Badge.qml at kirigami v6.33.0; BreezeLight.colors at
+    // breeze v6.8.4)
+    [fill(ground), quick_line(layout.border_width, line)]
 }
 
 /// The four status kinds, in the order the rules state them.
@@ -10673,7 +10572,12 @@ const STATUS_KINDS: [StatusKind; 4] = [
 /// yet: the inner rectangle's corners, 3 where a line inside corners 5 leaves 4 (K220,
 /// `fill_corners`). Not in the model: the look as a page's header or footer (no corners, one line);
 /// the 200 ms opening.
-fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> MessageWidget {
+fn message(
+    c: &SchemeColors,
+    as_read: &SchemeColors,
+    typography: &Typography,
+    layout: &LayoutMetrics,
+) -> MessageWidget {
     let container = STATUS_KINDS
         .into_iter()
         .fold(
@@ -10695,7 +10599,7 @@ fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
                     )
                     .rule(
                         RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
-                        status_disabled_look(c, layout, kind),
+                        status_disabled_look(as_read, layout, kind),
                     )
             },
         )
@@ -10778,7 +10682,7 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
         // WindowText, DecorationHover and Highlight
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [fill(c.segment_disabled), line(c.segment_disabled_frame)],
+            [fill(c.disabled_highlight), line(c.segment_disabled_frame)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::HOVER),
@@ -10786,7 +10690,7 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
-            highlight(c.segment_disabled, TAG_CHECKED_ALPHA),
+            highlight(c.disabled_highlight, TAG_CHECKED_ALPHA),
         )
         .build();
     let text = label(&typography.body, Some(c.window_foreground));
@@ -10818,6 +10722,7 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
 /// Not in the model: corners 5 for a badge of more lines, and a badge never narrower than high.
 fn badge(
     c: &SchemeColors,
+    as_read: &SchemeColors,
     typography: &Typography,
     layout: &LayoutMetrics,
     bold_face: FaceLineMetrics,
@@ -10842,7 +10747,7 @@ fn badge(
                     )
                     .rule(
                         RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
-                        status_disabled_look(c, layout, kind),
+                        status_disabled_look(as_read, layout, kind),
                     )
             },
         )
@@ -10862,6 +10767,12 @@ fn badge(
         text.line_height = text_line_px(bold_face, text.size_px);
     }
     text.stated |= TextStated::WEIGHT;
+    let disabled_text = disabled(
+        as_read.window_foreground,
+        as_read.window_background,
+        KdeRoleKind::Foreground,
+        &as_read.disabled_effects,
+    );
     let label = STATUS_KINDS
         .into_iter()
         .fold(RuleBuilder::new(text), |builder, kind| {
@@ -10876,11 +10787,16 @@ fn badge(
                 ),
                 None => builder,
             };
-            // `badge.label` DISABLED: kde-more.md K223 (measured): the same from the Disabled group
-            builder.rule(
-                RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
-                [TextProp::Color(status_disabled(c, kind).text)],
-            )
+            let [_, ground] = status_disabled(as_read, kind);
+            match badge_text_on(disabled_text, ground) {
+                // `badge.label` DISABLED: kde-more.md K223 (measured): the same from the Disabled
+                // group, black moved towards the fill in light, white in dark
+                Some(color) => builder.rule(
+                    RuleSelector::on(WidgetState::DISABLED).matcher(Some(kind)),
+                    [TextProp::Color(color)],
+                ),
+                None => builder,
+            }
         })
         .build();
     BadgeWidget::new(WidgetOrigin::Native, container, label)

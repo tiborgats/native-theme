@@ -1545,7 +1545,7 @@ fn asked_about_disabled_the_disabled_checked_indicators_state_their_frame() {
         let track = theme.switch.track(asking);
         assert_eq!(
             outline_color(&track.stroke),
-            Some(c.switch_disabled_on_frame),
+            Some(c.disabled_highlight),
             "{scheme:?}"
         );
         assert!(track.from_state.contains(PartStated::STROKE), "{scheme:?}");
@@ -1603,7 +1603,7 @@ fn asked_about_disabled_the_disabled_checked_indicators_state_their_frame() {
             );
             assert_eq!(
                 outline_color(&indicator.stroke),
-                Some(c.switch_disabled_on_frame),
+                Some(c.disabled_highlight),
                 "{scheme:?} {part} {at:?}"
             );
             assert_eq!(indicator.stroke, unasked.stroke, "{scheme:?} {part} {at:?}");
@@ -3577,8 +3577,9 @@ fn layered(scheme: SchemeColors, palette: Option<&Palette>, accent: Option<Color
 /// A colour of [`SchemeColors`] with its name.
 type Field = (&'static str, fn(&SchemeColors) -> Color);
 
-/// The colours no accent setting replaces; a palette replaces the Button set's and the alternate
-/// rows' among them, and keeps `shadow`, `find_highlight` and `scrollbar_track`.
+/// The colours no accent setting replaces; a palette replaces the Button set's, the alternate rows'
+/// and the Disabled group's among them, and keeps `shadow`, `find_highlight` and
+/// `scrollbar_track`.
 const KEPT: &[Field] = &[
     ("button_background", |c| c.button_background),
     ("button_foreground", |c| c.button_foreground),
@@ -3604,6 +3605,20 @@ const KEPT: &[Field] = &[
         c.button_disabled_default_frame
     }),
     ("button_disabled_checked", |c| c.button_disabled_checked),
+    ("disabled_highlight", |c| c.disabled_highlight),
+    ("list_selected_disabled_hover", |c| {
+        c.list_selected_disabled_hover
+    }),
+    ("scrollbar_thumb_disabled", |c| c.scrollbar_thumb_disabled),
+    ("scrollbar_thumb_disabled_bar_hover", |c| {
+        c.scrollbar_thumb_disabled_bar_hover
+    }),
+    ("tab_disabled", |c| c.tab_disabled),
+    ("group_box_disabled", |c| c.group_box_disabled),
+    ("placeholder_disabled", |c| c.placeholder_disabled),
+    ("progress_fill_disabled", |c| c.progress_fill_disabled),
+    ("card_border_disabled", |c| c.card_border_disabled),
+    ("card_shade_disabled", |c| c.card_shade_disabled),
     ("checkbox_pressed", |c| c.checkbox_pressed),
     ("combo_arrow", |c| c.combo_arrow),
     ("combo_arrow_disabled", |c| c.combo_arrow_disabled),
@@ -3647,8 +3662,7 @@ fn s_3_2_under_the_palette(p: &Palette) -> Vec<(&'static str, Color)> {
             "arrow_disabled",
             eight_bit(kde_disabled_mix(rgba(text), rgba(window), &fx, ARROW_SHADE)),
         ),
-        ("segment_disabled", disabled_window),
-        ("switch_disabled_on_frame", disabled_window),
+        ("disabled_highlight", disabled_window),
         (
             "group_box_disabled",
             eight_bit(kcu_mix_qreal(
@@ -3838,6 +3852,53 @@ fn an_explicit_accent_moves_only_what_reads_its_settings() {
     assert_eq!(moved(&c, &LIGHT), Vec::<&str>::new());
 }
 
+/// Of the Disabled group, the hovered line of each set and the information colour follow an
+/// explicit accent, each through the effects on its own set's background: the lines of a hovered
+/// disabled switch, tag and breadcrumb, a disabled information message and badge.
+#[test]
+fn an_explicit_accent_moves_the_disabled_colours_that_read_it() {
+    let accent = hex(MEASURED_ACCENT_RUN[0].1);
+    let fx = &BREEZE_DISABLED_EFFECTS;
+    let hover = WidgetState::DISABLED | WidgetState::HOVER;
+    let information = StatusQuery::from(StatusKind::Information).state(WidgetState::DISABLED);
+    for (scheme, c) in [(Scheme::Light, LIGHT), (Scheme::Dark, DARK)] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_accent(accent)
+            .resolve(&context(scheme));
+        let line = |set_bg: Color| Some(disabled(accent, set_bg, KdeRoleKind::Decoration, fx));
+        for (name, part, set_bg) in [
+            ("switch", theme.switch.thumb(hover), c.button_background),
+            ("tag", theme.tag.container(hover), c.window_background),
+            (
+                "breadcrumb",
+                theme.breadcrumb.container(hover),
+                c.view_background,
+            ),
+        ] {
+            assert_eq!(
+                outline_color(&part.stroke),
+                line(set_bg),
+                "{scheme:?} {name}"
+            );
+        }
+        let window = c.window_background;
+        let status = disabled_q(accent, window, KdeRoleKind::Foreground, fx);
+        let ground = tint_stored_wide(
+            held(disabled_q(window, window, KdeRoleKind::Background, fx)),
+            held(status),
+            f64::from(STATUS_FILL_ALPHA),
+        );
+        for part in [
+            theme.message.container(information),
+            theme.badge.container(information),
+        ] {
+            assert_eq!(outline_color(&part.stroke), Some(eight_bit(status)));
+            let [r, g, b, a] = ground.map(to_8bit);
+            assert_eq!(solid(&part.fill), Some(Color::from_srgb8(r, g, b, a)));
+        }
+    }
+}
+
 /// `#00000000` is Plasma's "accent from the colour scheme": no accent.
 #[test]
 fn a_fully_transparent_accent_is_no_accent() {
@@ -3931,8 +3992,7 @@ fn a_palette_replaces_the_settings_its_slots_name() {
         ("link_pressed", |c| c.link_pressed),
         ("arrow", |c| c.arrow),
         ("arrow_disabled", |c| c.arrow_disabled),
-        ("segment_disabled", |c| c.segment_disabled),
-        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("disabled_highlight", |c| c.disabled_highlight),
         ("group_box_disabled", |c| c.group_box_disabled),
         ("segment_disabled_selected_frame", |c| {
             c.segment_disabled_selected_frame
@@ -4058,16 +4118,26 @@ fn a_palette_recolours_the_button_set_and_the_alternate_rows() {
             "button_disabled_frame",
             "button_foreground",
             "button_frame",
+            "card_border_disabled",
+            "card_shade_disabled",
             "checkbox_pressed",
             "combo_arrow",
             "combo_arrow_disabled",
+            "disabled_highlight",
+            "group_box_disabled",
             "list_alternate_row",
             "list_alternate_row_disabled",
+            "list_selected_disabled_hover",
+            "placeholder_disabled",
+            "progress_fill_disabled",
+            "scrollbar_thumb_disabled",
+            "scrollbar_thumb_disabled_bar_hover",
             "segment_disabled_selected",
             "switch_disabled_frame",
             "switch_disabled_off",
             "switch_frame",
             "switch_off",
+            "tab_disabled",
             "toolbar_button_checked",
             "window_alternate",
         ]
@@ -4253,7 +4323,7 @@ fn derivations_on_breeze_s_own_settings() {
         ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
         ("switch_disabled_off", |c| c.switch_disabled_off),
         ("switch_disabled_on", |c| c.switch_disabled_on),
-        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("disabled_highlight", |c| c.disabled_highlight),
         ("toolbar_button_disabled_foreground", |c| {
             c.toolbar_button_disabled_foreground
         }),
@@ -4293,21 +4363,8 @@ fn derivations_on_breeze_s_own_settings() {
         ("decoration_hover_disabled", |c| c.decoration_hover_disabled),
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
-        ("error_disabled.line", |c| c.error_disabled.line),
-        ("error_disabled.fill", |c| c.error_disabled.fill),
-        ("error_disabled.text", |c| c.error_disabled.text),
-        ("warning_disabled.line", |c| c.warning_disabled.line),
-        ("warning_disabled.fill", |c| c.warning_disabled.fill),
-        ("warning_disabled.text", |c| c.warning_disabled.text),
-        ("success_disabled.line", |c| c.success_disabled.line),
-        ("success_disabled.fill", |c| c.success_disabled.fill),
-        ("success_disabled.text", |c| c.success_disabled.text),
-        ("info_disabled.line", |c| c.info_disabled.line),
-        ("info_disabled.fill", |c| c.info_disabled.fill),
-        ("info_disabled.text", |c| c.info_disabled.text),
         ("card_border_disabled", |c| c.card_border_disabled),
         ("card_shade_disabled", |c| c.card_shade_disabled),
-        ("segment_disabled", |c| c.segment_disabled),
         ("segment_disabled_selected", |c| c.segment_disabled_selected),
         ("segment_disabled_frame", |c| c.segment_disabled_frame),
         ("segment_disabled_selected_frame", |c| {
@@ -4534,9 +4591,9 @@ fn sixteen_bit_colours(c: &SchemeColors) -> Vec<(&'static str, Color, Color)> {
             c.combo_arrow_disabled,
         ),
         (
-            "segment_disabled",
+            "disabled_highlight",
             window_disabled(c, c.window_background, background),
-            c.segment_disabled,
+            c.disabled_highlight,
         ),
         (
             "segment_disabled_selected",
@@ -6291,6 +6348,58 @@ fn a_disabled_part_follows_the_scheme() {
     }
 }
 
+/// Under a scheme that states its window but no status colours, a disabled message and badge stand
+/// on that scheme's Disabled Window as the enabled ones stand on its window, in the preset's status
+/// colours; in a background window under the Inactive effects they stay as they are, as the
+/// Disabled group is built from the scheme as read (kde-more.md K223).
+#[test]
+fn a_disabled_message_follows_a_scheme_without_status_colours() {
+    let mut os = unlike_breeze();
+    os.status = None;
+    os.kde_effects = os.kde_effects.map(|e| {
+        KdeColorEffects::new(Some(INACTIVE_EFFECTS), e.disabled, e.change_selection_color)
+    });
+    let resolve = |window_active: bool| {
+        Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                color_schemes: vec![((Scheme::Light, Contrast::Normal), os.clone())],
+                scheme: Some(Scheme::Light),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light().with_window_active(window_active))
+    };
+    let mut c = LIGHT;
+    lay_system_over(&mut c, &os);
+    let (window, fx) = (hex(0xf0e0d0), c.disabled_effects);
+    let [active, inactive] = [true, false].map(resolve);
+    for (kind, own) in kinds(&LIGHT) {
+        let enabled = active.message.container(StatusQuery::from(kind));
+        let on_window = over(translucent(own, STATUS_FILL_ALPHA), window);
+        assert_eq!(solid(&enabled.fill), Some(on_window), "{kind:?}");
+
+        let query = StatusQuery::from(kind).state(WidgetState::DISABLED);
+        let line = disabled_q(own, window, KdeRoleKind::Foreground, &fx);
+        let ground = tint_stored_wide(
+            held(disabled_q(window, window, KdeRoleKind::Background, &fx)),
+            held(line),
+            f64::from(STATUS_FILL_ALPHA),
+        );
+        let text = disabled(hex(0x204060), window, KdeRoleKind::Foreground, &fx);
+        for theme in [&active, &inactive] {
+            for part in [theme.message.container(query), theme.badge.container(query)] {
+                let [r, g, b, a] = ground.map(to_8bit);
+                assert_eq!(solid(&part.fill), Some(Color::from_srgb8(r, g, b, a)));
+                assert_eq!(outline_color(&part.stroke), Some(eight_bit(line)));
+            }
+            assert_eq!(
+                Some(theme.badge.label(query).color),
+                badge_text_on(text, ground),
+                "{kind:?}"
+            );
+        }
+    }
+}
+
 /// A menu's rows touch: QMenu lays each item right below the one before, and Breeze's room round
 /// the text is the item's own padding, so the item states a margin of none in every state.
 #[test]
@@ -7566,7 +7675,7 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("checkbox_disabled_checked", |c| c.checkbox_disabled_checked),
         ("switch_disabled_off", |c| c.switch_disabled_off),
         ("switch_disabled_on", |c| c.switch_disabled_on),
-        ("switch_disabled_on_frame", |c| c.switch_disabled_on_frame),
+        ("disabled_highlight", |c| c.disabled_highlight),
         ("toolbar_button_disabled_foreground", |c| {
             c.toolbar_button_disabled_foreground
         }),
@@ -7606,21 +7715,8 @@ fn a_scheme_unlike_breeze_moves_every_derived_colour() {
         ("decoration_hover_disabled", |c| c.decoration_hover_disabled),
         ("placeholder_disabled", |c| c.placeholder_disabled),
         ("progress_fill_disabled", |c| c.progress_fill_disabled),
-        ("error_disabled.line", |c| c.error_disabled.line),
-        ("error_disabled.fill", |c| c.error_disabled.fill),
-        ("error_disabled.text", |c| c.error_disabled.text),
-        ("warning_disabled.line", |c| c.warning_disabled.line),
-        ("warning_disabled.fill", |c| c.warning_disabled.fill),
-        ("warning_disabled.text", |c| c.warning_disabled.text),
-        ("success_disabled.line", |c| c.success_disabled.line),
-        ("success_disabled.fill", |c| c.success_disabled.fill),
-        ("success_disabled.text", |c| c.success_disabled.text),
-        ("info_disabled.line", |c| c.info_disabled.line),
-        ("info_disabled.fill", |c| c.info_disabled.fill),
-        ("info_disabled.text", |c| c.info_disabled.text),
         ("card_border_disabled", |c| c.card_border_disabled),
         ("card_shade_disabled", |c| c.card_shade_disabled),
-        ("segment_disabled", |c| c.segment_disabled),
         ("segment_disabled_selected", |c| c.segment_disabled_selected),
         ("segment_disabled_frame", |c| c.segment_disabled_frame),
         ("segment_disabled_selected_frame", |c| {
@@ -8201,7 +8297,7 @@ fn a_background_window_takes_the_inactive_effects() {
         )))
     );
     // Every other set too, each against its own background: View, Button, Selection,
-    // Tooltip, Header, and the View set's decoration and status text.
+    // Tooltip, Header, the View set's decoration and the Window set's status text.
     let set_effected = |own: Color, set_bg: Color, kind| {
         eight_bit(kde_effects(
             rgba(own),
@@ -8234,7 +8330,7 @@ fn a_background_window_takes_the_inactive_effects() {
             fg,
         ),
         ("link", laid.link, c.link, c.view_background, fg),
-        ("error", laid.error, c.error, c.view_background, fg),
+        ("error", laid.error, c.error, window, fg),
         ("focus", laid.accent, c.accent, c.view_background, deco),
         (
             "button",
