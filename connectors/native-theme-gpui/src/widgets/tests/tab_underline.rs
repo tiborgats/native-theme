@@ -166,3 +166,78 @@ fn an_underline_or_a_fill_the_tab_cannot_draw_is_unmapped() {
         [Unmapped("tab.tab(FOCUSED).focus.kind")]
     );
 }
+
+/// The selected tab of the bar [`arrow_tab_window`] draws, and which tab
+/// holds the focus line.
+fn selected_and_lined(cx: &mut VisualTestContext, selected: &Rc<RefCell<usize>>) -> (usize, usize) {
+    redraw(cx);
+    let line = bounds(cx, TAB_FOCUS_UNDERLINE_SELECTOR);
+    let lined = TAB_NAMES
+        .iter()
+        .position(|name| bounds(cx, name).contains(&line.center()))
+        .unwrap_or(usize::MAX);
+    (*selected.borrow(), lined)
+}
+
+/// Item 3 of the gpui leftovers of G2 G3: QTabBar's Left and Right make the
+/// next tab current, stopping at the ends (qtbase v6.12.1 `qtabbar.cpp`,
+/// `QTabBar::keyPressEvent`), so under kde-breeze an arrow selects the tab
+/// beside the focused one and the focus line stands on it, the current tab;
+/// at the last tab Right and at the first Left change nothing.
+#[gpui::test]
+fn the_arrows_select_the_tab_beside_and_stop_at_the_ends(cx: &mut TestAppContext) {
+    let selected: Rc<RefCell<usize>> = Rc::default();
+    let s = selected.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        |_| {},
+        Box::new(move |_, _| {
+            let s = s.clone();
+            let at = *s.borrow();
+            TabBar::new("t")
+                .w_full()
+                .children(TAB_NAMES.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(at)
+                .on_click(move |ix, _, _| *s.borrow_mut() = *ix)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    // The harness binds no Tab: the key is pressed, and the focus moved as
+    // the key would move it.
+    cx.simulate_keystrokes("tab");
+    focus_next(cx);
+    cx.simulate_keystrokes("left");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (0, 0),
+        "Left at the first tab"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (1, 1),
+        "Right selects the next"
+    );
+    cx.simulate_keystrokes("right");
+    assert_eq!(selected_and_lined(cx, &selected), (2, 2));
+    cx.simulate_keystrokes("left");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (1, 1),
+        "Left selects the previous"
+    );
+    let last = TAB_NAMES.len() - 1;
+    for _ in 1..last {
+        cx.simulate_keystrokes("right");
+    }
+    assert_eq!(selected_and_lined(cx, &selected), (last, last));
+    cx.simulate_keystrokes("right");
+    assert_eq!(
+        selected_and_lined(cx, &selected),
+        (last, last),
+        "Right at the last tab, no wrap"
+    );
+}

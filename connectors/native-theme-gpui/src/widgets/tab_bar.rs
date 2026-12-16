@@ -500,9 +500,11 @@ type TabClick = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// The focus is gpui-base's `Tabs` list's, one tab stop that Tab enters on
 /// the selected tab. A left click on an enabled tab activates and focuses
 /// it, as gpui-base's `Tab` does (gpui-base 0.12.0 `src/tabs.rs:196-207`); a
-/// right or a middle press moves no focus. The arrow keys, Home and End move
-/// the focus from the focused tab to the next, previous, first and last
-/// enabled tab. The tab that has it shows the theme's focus ring
+/// right or a middle press moves no focus. Left and Right select the tab
+/// beside the focused one, through [`on_click`](Self::on_click), and move
+/// the focus onto it, stopping at the ends, as QTabBar makes the next tab
+/// current; Home and End move the focus to the first and last enabled tab,
+/// as gpui-base's `Tabs` does. The tab that has it shows the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width) as an inset shadow
 /// inside its edge, as wide as the ring, and a 0.8.0 theme's second ring
 /// (`focus_ring.inner_stroke`) as a band inward from it; its offset and its
@@ -956,9 +958,13 @@ impl RenderOnce for TabBar {
             .track_scroll(&scroll)
             .children(tabs)
             .children(outward.map(|_| flares(selected_bounds, look)));
+        let arrows = self
+            .on_click
+            .map(|on_click| arrows_select(probes, rtl, on_click, scroll, view));
         div()
             .id(self.id)
             .flex_row_dir(cx)
+            .when_some(arrows, |bar, arrows| bar.capture_key_down(arrows))
             .items_end()
             .bg(look.bar)
             .refine_style(&self.style)
@@ -1057,5 +1063,55 @@ impl FocusUnderline {
             .size_full()
             .debug_selector(|| TAB_FOCUS_UNDERLINE_SELECTOR.into())
             .child(paint)
+    }
+}
+
+/// What Left and Right do while a tab of the bar has the focus, before
+/// gpui-base's `Tabs` takes them: they make the tab beside the focused one,
+/// the next to the right (to the left, right to left), the selected one, by
+/// the application's `on_click`, and gpui-base then moves the focus onto it;
+/// at either end they do nothing, and the focus does not wrap round. So
+/// QTabBar does: its `keyPressEvent` takes Left and Right alone, mirrored
+/// right to left, and makes the next enabled tab current, stopping at the
+/// ends (qtbase v6.12.1 `qtabbar.cpp`, `QTabBar::keyPressEvent`,
+/// `QTabBarPrivate::setCurrentNextEnabledIndex`). `probes` are the tabs'
+/// focus probes, in order.
+fn arrows_select(
+    probes: Vec<gpui::FocusHandle>,
+    rtl: bool,
+    on_click: TabClick,
+    scroll: ScrollHandle,
+    view: gpui::EntityId,
+) -> impl Fn(&gpui::KeyDownEvent, &mut Window, &mut App) + 'static {
+    move |event, window, cx| {
+        if event.keystroke.modifiers.modified() {
+            return;
+        }
+        let next = match event.keystroke.key.as_str() {
+            "left" => rtl,
+            "right" => !rtl,
+            _ => return,
+        };
+        // The focused tab is the one whose probe alone is within the focus.
+        let mut within = (0..probes.len()).filter(|&ix| {
+            probes
+                .get(ix)
+                .is_some_and(|probe| probe.within_focused(window, cx))
+        });
+        let (Some(focused), None) = (within.next(), within.next()) else {
+            return;
+        };
+        let target = if next {
+            focused.checked_add(1).filter(|&ix| ix < probes.len())
+        } else {
+            focused.checked_sub(1)
+        };
+        let Some(target) = target else {
+            cx.stop_propagation();
+            return;
+        };
+        scroll.scroll_to_item(target);
+        cx.notify(view);
+        on_click(&target, window, cx);
     }
 }
