@@ -17,7 +17,7 @@ use native_theme::{DialogEntranceStyle, Direction, Edges, ResolvedTheme, Stroke,
 
 use super::appear::{Appear, Comings};
 use super::boxes::close_icon_button;
-use super::button::{Button, ButtonKind};
+use super::button::{Button, ButtonKind, Icon};
 use super::one_line::OneLine;
 use super::scroll::{Scroll, scroll};
 use super::text_field::state_of;
@@ -215,10 +215,10 @@ pub struct Dialog<'a, Message, Renderer> {
     parts: [Element<'a, Message, Theme, Renderer>; 5],
     /// The width the content takes where nothing bounds it.
     natural: Rc<Cell<f32>>,
-    /// The title still without its text, and the close button without its
-    /// message.
+    /// The title still without its text.
     heading: OneLine<'a, iced_core::Font>,
-    close: Option<Button<'a, Message, Renderer>>,
+    /// The theme of the close button still to be made, where it states one.
+    close: Option<Box<ResolvedTheme>>,
     has_title: bool,
     has_close: bool,
     has_footer: bool,
@@ -250,6 +250,15 @@ where
             width: Rc::clone(&natural),
         });
         let body = scroll(r, WidgetState::UNFOCUSED_VIEW, Scroll::Vertical, content)?;
+        let close = if r.dialog.close_button == Some(true) {
+            // The look alone, for what cannot be drawn: the icons are loaded
+            // once the dialog is there.
+            let none = Icon::in_text_color(svg::Handle::from_memory(Vec::new()));
+            Button::<Message, Renderer>::icon_only(r, ButtonKind::Toolbar, none)?;
+            Some(Box::new(r.clone()))
+        } else {
+            None
+        };
         Ok(Self {
             look: dialog_look(r)?,
             parts: [
@@ -261,11 +270,7 @@ where
             ],
             natural,
             heading: OneLine::new(r, &r.dialog.title, ""),
-            close: if r.dialog.close_button == Some(true) {
-                close_icon_button(r, ButtonKind::Toolbar)?.map(Button::tab_stop)
-            } else {
-                None
-            },
+            close,
             has_title: false,
             has_close: false,
             has_footer: false,
@@ -432,6 +437,23 @@ where
     /// How far below its place the panel stands in this frame.
     fn shift(&self, state: &State) -> f32 {
         (1.0 - self.opacity(state)) * self.look.rise
+    }
+
+    /// The close button of a dialog that is there, made at its first layout
+    /// after the view: its icons are read from files in each view. `tree` is
+    /// its own.
+    fn make_close(&mut self, tree: &mut Tree) {
+        let [_, _, _, _, slot] = &mut self.parts;
+        if let (Some(message), Some(r)) = (&self.on_dismiss, self.close.take())
+            // What the theme states that cannot be drawn is `new`'s error.
+            && let Ok(Some(close)) = close_icon_button(&r, ButtonKind::Toolbar)
+        {
+            *slot = (close.tab_stop())
+                .on_press_maybe(Some(message.clone()))
+                .into();
+            self.has_close = true;
+        }
+        tree.diff(&*slot);
     }
 
     /// The panel in the middle of `room`: as large as its parts need within
@@ -626,7 +648,11 @@ where
                 }
             }
         }
-        tree.diff_children(&self.parts);
+        // The close button's keeps what it holds until `make_close`.
+        let [parts @ .., _] = &self.parts;
+        for (tree, part) in tree.children.iter_mut().zip(parts) {
+            tree.diff(part);
+        }
     }
 
     fn size(&self) -> Size<Length> {
@@ -695,6 +721,9 @@ where
                 *tree = Tree::new(part);
             }
             return layout::Node::with_children(size, vec![base_node]);
+        }
+        if let Some(tree) = trees.last_mut() {
+            self.make_close(tree);
         }
         let panel = self.panel(trees, renderer, size);
         if was_open && !self.open {
@@ -1001,12 +1030,7 @@ where
     Message: Clone + 'a,
     Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer + 'a,
 {
-    fn from(mut dialog: Dialog<'a, Message, Renderer>) -> Self {
-        if let (Some(message), Some(close)) = (&dialog.on_dismiss, dialog.close.take()) {
-            let [_, _, _, _, slot] = &mut dialog.parts;
-            *slot = close.on_press_maybe(Some(message.clone())).into();
-            dialog.has_close = true;
-        }
+    fn from(dialog: Dialog<'a, Message, Renderer>) -> Self {
         Element::new(dialog)
     }
 }
