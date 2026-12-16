@@ -1027,7 +1027,7 @@ impl ColorPatch {
 // ---------------------------------------------------------------------------
 
 sparse! {
-    /// A sparse [`LayoutMetrics`](super::LayoutMetrics): the scrolling
+    /// A sparse [`LayoutMetrics`]: the scrolling
     /// behaviour it states.
     pub struct LayoutPatch {
         /// `scroll_edge_fade`.
@@ -1049,8 +1049,7 @@ impl LayoutPatch {
 }
 
 sparse! {
-    /// A sparse [`UiTimings`](super::UiTimings): the tooltip timings it
-    /// states.
+    /// A sparse [`UiTimings`]: the tooltip timings it states.
     pub struct TimingsPatch {
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,

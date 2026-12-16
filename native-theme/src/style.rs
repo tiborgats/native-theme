@@ -1309,6 +1309,17 @@ pub enum IconRenderingMode {
     Palette,
     /// The symbol's own colours.
     Multicolor,
+    /// Every colour the icon would be drawn in becomes its grey,
+    /// `(11 r + 16 g + 5 b) / 32` of the 8-bit sRGB values rounded down, the
+    /// alpha kept (Qt's `qGray`; KDE's disabled icon). An icon painted in one
+    /// colour is painted in the grey of that colour
+    /// ([`icons::gray`](crate::icons::gray); the grey of a
+    /// [`color`](IconStyle::color) that is stated as a grey already is
+    /// itself); an icon in its own colours is drawn from
+    /// [`icons::gray_icon`](crate::icons::gray_icon) of its data. Either is
+    /// drawn at the style's [`opacity`](IconStyle::opacity) where that is
+    /// stated.
+    Grayscale,
 }
 
 #[cfg(test)]
