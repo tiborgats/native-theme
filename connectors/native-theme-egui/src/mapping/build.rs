@@ -255,12 +255,21 @@ pub(crate) fn drop_shadow(part: &PartStyle, home: &'static str) -> Option<DropSh
     })
 }
 
+/// `text` in its bold face (CSS Fonts 4, `font-weight: bold`), which a calendar draws its days'
+/// names and today in.
+fn bold(mut text: TextStyle) -> TextStyle {
+    text.weight = 700;
+    text.stated = text.stated.union(TextStated::WEIGHT);
+    text
+}
+
 /// Every text style of `r` this crate or the widgets crate draws text in (the 0.8.3 spec, E2),
 /// each with the home of its size where the base style or a cell reads that size, and the chain
 /// its family replaces: the base's five slots, every size the cells read, and the texts of
 /// [`crate::ThemeAtlas::window_title_bar_font`], [`crate::ThemeAtlas::list_header_font`],
 /// [`crate::ThemeAtlas::text_role_font`], the menu's shortcut and heading, the switch's
-/// label and the group box's title. Only `typography.monospace` replaces the `Monospace` chain.
+/// label, the group box's title, and the calendar's title and bold days. Only
+/// `typography.monospace` replaces the `Monospace` chain.
 pub(crate) fn font_texts(r: &ResolvedTheme) -> Vec<(&'static str, TextStyle, crate::fonts::Chain)> {
     use crate::fonts::Chain::{Monospace, Proportional};
     let t = &r.typography;
@@ -378,6 +387,17 @@ pub(crate) fn font_texts(r: &ResolvedTheme) -> Vec<(&'static str, TextStyle, cra
         (
             "group_box.title(NONE).size_px",
             r.group_box.title(none),
+            Proportional,
+        ),
+        (
+            "calendar.title.size_px",
+            r.calendar.title.clone(),
+            Proportional,
+        ),
+        (
+            // a home of its own, so that the row's own text keeps its family
+            "list.item_label(NONE).size_px, bold",
+            bold(r.list.item_label(none)),
             Proportional,
         ),
     ]

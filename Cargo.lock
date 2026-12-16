@@ -6120,6 +6120,7 @@ version = "0.8.2"
 dependencies = [
  "egui",
  "egui_extras",
+ "jiff 1.1.1",
  "native-theme-egui",
  "native-theme-test-fixtures",
  "serde_json",

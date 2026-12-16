@@ -54,6 +54,9 @@
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
+//! * `date_picker::DatePickerButton` (feature `datepicker`): a date on a button that opens the
+//!   theme's calendar; egui_extras' date picker writes its sizes, its names and the mark on
+//!   today in itself.
 //!
 //! Add it beside the connector and install the connector's atlas as its crate
 //! documentation shows ([`to_theme`](native_theme_egui::to_theme), then
@@ -160,6 +163,8 @@
 pub mod button;
 pub mod check_box;
 pub mod combo_box;
+#[cfg(feature = "datepicker")]
+pub mod date_picker;
 pub mod dialog; // Tier C: `Dialog`, `buttons`
 pub mod expander;
 pub mod fade;
@@ -177,6 +182,8 @@ pub mod switch;
 #[cfg(feature = "tables")]
 pub mod table;
 
+#[cfg(feature = "datepicker")]
+mod field;
 mod focus_line;
 mod indicator;
 mod keys;
@@ -187,6 +194,8 @@ mod reads;
 mod scope;
 mod text;
 
+#[cfg(feature = "datepicker")]
+pub use jiff;
 pub use native_theme_egui as connector;
 
 /// The fills the crate's widgets read of the theme `r` that egui cannot paint, each a
@@ -229,6 +238,8 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     progress_bar::noted(r, &mut unmapped);
     motion::noted(r, &mut unmapped);
     group_box::noted(r, &mut unmapped);
+    #[cfg(feature = "datepicker")]
+    date_picker::noted(r, &mut unmapped);
     for (checked, disabled) in [(false, false), (true, false), (false, true), (true, true)] {
         radio_button::Over::noted(r, checked, disabled, &mut unmapped);
     }

@@ -30,6 +30,8 @@ use crate::switch::Switch;
 mod busy;
 mod button;
 mod combo_list;
+#[cfg(feature = "datepicker")]
+mod date_picker;
 mod dialog;
 mod drawn;
 mod edges;
@@ -2617,8 +2619,8 @@ fn literals(code: &str) -> Vec<String> {
 /// texture one row high, the busy bar's bands), egui's spinner constants `240` `8` `128`,
 /// egui's slider key step `1.0`, egui's combo-box arrow proportions `0.7` `0.45`, egui's radio
 /// dot divisor `3.0`, egui's collapsing-header arrow share `0.75` and egui's slider knob divisor
-/// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), Qt's
-/// mitre limit `2.0` and egui's separator room `6.0`.
+/// `2.5`; and, each only as the value of its one named constant ([`NAMED_LITERALS`]), the
+/// calendar's, Qt's mitre limit `2.0` and egui's separator room `6.0`.
 #[test]
 fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     let allowed = [
@@ -2629,7 +2631,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
     for (file, code) in painting_sources()? {
         for line in code.lines() {
             let own = NAMED_LITERALS.iter().find(|(f, name, value)| {
-                file == *f && line.trim() == format!("const {name}: f32 = {value};")
+                let declared = line.trim().trim_start_matches("pub(super) ");
+                file == *f && declared == format!("const {name} = {value};")
             });
             if let Some(entry) = own {
                 named.push(*entry);
@@ -2650,11 +2653,17 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 }
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
-/// order: Qt's mitre limit (`marks::MITRE_LIMIT`) and egui's separator room
+/// order: the calendar's gap, twelve months, bold weight, seven days and six weeks
+/// (`date_picker`), Qt's mitre limit (`marks::MITRE_LIMIT`) and egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`).
-const NAMED_LITERALS: [(&str, &str, &str); 2] = [
-    ("marks.rs", "MITRE_LIMIT", "2.0"),
-    ("menu.rs", "EGUI_SEPARATOR_SPACING", "6.0"),
+const NAMED_LITERALS: [(&str, &str, &str); 7] = [
+    ("date_picker.rs", "GROUP_GAP: f32", "6.0"),
+    ("date_picker.rs", "MONTHS: usize", "12"),
+    ("date_picker/grid.rs", "BOLD: u16", "700"),
+    ("date_picker/grid.rs", "COLUMNS: usize", "7"),
+    ("date_picker/grid.rs", "WEEKS: usize", "6"),
+    ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
+    ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
 ];
 
 // ---- T7: the Tier P promotions are still justified --------------------------------------------

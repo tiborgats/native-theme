@@ -633,7 +633,7 @@ fn close_button(ui: &mut egui::Ui, hot: bool, name: &str) -> egui::Response {
 /// An icon by its freedesktop name alone: in another icon set it is none, as no other stands for
 /// it.
 #[derive(Debug)]
-struct Named(&'static str);
+pub(crate) struct Named(pub(crate) &'static str);
 
 impl IconProvider for Named {
     fn icon_name(&self, set: IconSet) -> Option<&str> {
@@ -647,7 +647,7 @@ impl IconProvider for Named {
 
 /// `icon` of the atlas's icon set and theme, `size` points a side, in `color` where it is of one
 /// colour.
-fn load(
+pub(crate) fn load(
     ui: &egui::Ui,
     atlas: &ThemeAtlas,
     icon: &dyn IconProvider,
@@ -662,7 +662,7 @@ fn load(
     Some(image.fit_to_exact_size(egui::Vec2::splat(size)))
 }
 
-fn stated_size(icon: &IconStyle) -> Option<f32> {
+pub(crate) fn stated_size(icon: &IconStyle) -> Option<f32> {
     let stated = icon.stated.contains(IconStated::SIZE);
     stated.then_some(icon.size).and_then(scope::length)
 }

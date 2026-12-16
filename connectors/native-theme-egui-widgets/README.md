@@ -28,6 +28,7 @@ that no `Style` reaches, this crate draws it:
 | `progress_bar::ProgressBar` | Theme corner radius, minimum width, and optional track outline, or a line on each side stated alone (egui draws no outline); `ProgressBar::busy`, a bar whose end is unknown, in the theme's moving stripes (egui pulses its fill and turns an arc) and reporting no value |
 | `expander::Expander` | Theme arrow side, arrow gap, body indent, outer frame, and the theme's arrow, else a stroked chevron (egui's `CollapsingHeader` shares one indent, frames only the header and draws a filled triangle) |
 | `group_box::group_box` | A frame round related controls with its title inside, where the theme lays it (egui's `Ui::group` is a frame with no title) |
+| `date_picker::DatePickerButton` | A date on a button that opens the theme's calendar, with KDE's keys, a button to today, a field for a typed date and the year's weeks, every name of it the application's to translate (egui has no date picker; egui_extras' writes its sizes, its names and the mark on today in itself) |
 | `marks::shape` | The theme's marks and arrows as egui shapes, for egui's own `ComboBox` and `CollapsingHeader` through their `icon` |
 | `menu::Item`, `menu::SubMenu`, `menu::BarTitle`, `menu::separator`, `menu::section` | A menu's rows in each state's look with the theme's two paddings, check column, icon swap, submenu arrow, delay and place, an open menu-bar title, the separator's line and a heading (egui pads an entry alike on both sides, opens a submenu at once, and draws a title from the pointer alone) |
 
@@ -96,6 +97,7 @@ is transparent; a stroke stated as `Stroke::None` is no outline.
 | `menu::separator`, `menu::section` | `menu.separator(NONE)` fill, height and margin; `menu.section_label` colour and size | `Ui::separator`; `Ui::weak` text |
 | `expander::Expander` | `expander.arrow_side`, `arrow_gap`, `content_indent`, `frame_enabled`, header padding, `marks.arrow` in the arrow's size, pen and colour, container fill, stroke colour & shadows, the header's outer shadows; above a text scale of 1, the title's line box; from right to left (`context.direction`) the header mirrored, as KCollapsibleGroupBox's, the body still indented from the left; the focus line `expander.header` states under its title | none of the four layout fields stated: `egui::CollapsingHeader` in `Role::Expander`, its icon the theme's arrow; no `marks.arrow`: a chevron |
 | `group_box::group_box` | `Surface::GroupBox`'s frame (`group_box.container`), `group_box.title`, `group_box.title_align`, `group_box.title_padding`, `context.direction` | nothing stated: `Ui::group` with the title as a label; no `title_align`: the leading side; no `title_padding`: the first line inside the container's padding, egui's item spacing under it |
+| `date_picker::DatePickerButton` | `menu.panel` through `Role::Menu`; `calendar.title`, `calendar.cell_min_height`, `calendar.cell_extra_width`, `calendar.highlight_margin`, `calendar.holiday`; `list.item_label` at rest, `SELECTED` and `DISABLED`, `list.highlight` at `HOVER` and `SELECTED`; `link.label(VISITED)` for today; `colors.window` under the days' names, `colors.view` under the days; `button.icon(NONE)`'s size and colour, else `marks.arrow`; `context.direction` | egui's body text, selection and hover fills, hyperlink and weak text colours; no `highlight_margin`: `list.highlight`'s margin; no `cell_min_height`: the list row's height |
 
 ### The theme's marks on egui's own widgets
 
@@ -163,9 +165,11 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
 
 Forwards all `native-theme-egui` features one to one, with the same defaults
 (`material-icons`, `lucide-icons`, `system-icons`, `system-fonts` on;
-`svg-rasterize`, `native`, `watch`, `serde`, `toml` off), and one of its own,
+`svg-rasterize`, `native`, `watch`, `serde`, `toml` off), and two of its own,
 off by default: `tables`, which adds `table::Table` and re-exports
-`egui_extras` 0.38.0 (without its default features) as `table::egui_extras`.
+`egui_extras` 0.38.0 (without its default features) as `table::egui_extras`,
+and `datepicker`, which adds `date_picker::DatePickerButton` and re-exports
+`jiff` 1 (without its default features).
 
 ## Tables
 
@@ -230,6 +234,10 @@ egui_extras' own `TableBuilder::striped`.
   model carries no fin geometry).
 - `table::Table` is left to right only: egui_extras 0.38's `StripLayout` lays
   its cells out left to right whatever the `Ui`'s layout.
+- `DatePickerButton` knows no locale: its week starts on Monday, Saturday and
+  Sunday are free, its names are English and its dates ISO 8601 unless the
+  application says otherwise. KDE's calendar was not measured at scales other
+  than 1.
 - `SegmentedControl` dividers use `segmented_control.separator(NONE).fill`,
   else the control's border colour.
 - The busy `ProgressBar`'s bands are a texture repeated by egui's `TextureOptions::NEAREST_REPEAT`,

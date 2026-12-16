@@ -736,8 +736,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
       frame's bottom corners. An application with a rounded frame does the same:
       the frame's `inner_margin.bottom`, and square bottom corners in
       `visuals.table.corner_radius`, while the rows do not fit.
-  - The date picker's calendar keeps egui's look: the list's style does not
-    reach it.
+  - egui_extras' date picker keeps egui's look: the list's style does not
+    reach it. `date_picker::DatePickerButton` of
+    [`native-theme-egui-widgets`](../native-theme-egui-widgets/README.md)
+    (feature `datepicker`) draws the theme's calendar.
 - **Embedded views:** around an `EmbeddedView` native-theme themes egui and the
   view's focus ring, not the view.
 - **Buttons:** egui fills and letters a selected `Button` from

@@ -1,8 +1,9 @@
 //! Inputs (spec §10.4's palette table): `Role::Input` for every `TextEdit` and `DragValue`,
-//! each `TextEdit` the page builds given `input_frame`; the completion popup and the date picker
-//! in the base style.
+//! each `TextEdit` the page builds given `input_frame`; the completion popup and egui_extras' date
+//! picker in the base style, and the widgets crate's date picker beside it.
 
 use native_theme_egui::{Role, RoleVariant};
+use native_theme_egui_widgets::date_picker::DatePickerButton;
 
 use super::{
     DemoState, Field, Framed, caption, field_frame, input_min_size, paint_field_edges,
@@ -234,6 +235,21 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
         "an egui_extras table in the base style (egui_extras-0.38.0 \
          src/datepicker/popup.rs:286-290), so egui's own table style, with the cell margins of \
          egui 0.38; the list scope's table style does not reach it",
+    );
+
+    caption(
+        reg,
+        ui,
+        "DatePickerButton of native-theme-egui-widgets (Role::Button, its calendar Role::Menu)",
+    );
+    demo::widget(reg, ui, Role::Button, normal, "themed date picker", |ui| {
+        ui.add(DatePickerButton::new(&mut state.date))
+    });
+    reg.note_last(
+        "the calendar",
+        "drawn by native_theme_egui_widgets::date_picker from calendar, list.highlight, \
+         list.item_label, link.label(VISITED) and the window's and the view's colours, in the \
+         menu's panel",
     );
 }
 

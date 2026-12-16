@@ -31,18 +31,21 @@ pub(crate) fn rich(
     text: &TextStyle,
     words: impl Into<String>,
 ) -> egui::RichText {
-    let line = text
-        .stated
-        .contains(TextStated::LINE_HEIGHT)
-        .then_some(text.line_height)
-        .and_then(scope::length);
     let rich = egui::RichText::new(words)
         .font(font(ui, atlas, text))
-        .line_height(line);
+        .line_height(line_height(text));
     match text_color_of(text) {
         Some(color) => rich.color(color),
         None => rich,
     }
+}
+
+/// `text`'s line box where stated.
+pub(crate) fn line_height(text: &TextStyle) -> Option<f32> {
+    text.stated
+        .contains(TextStated::LINE_HEIGHT)
+        .then_some(text.line_height)
+        .and_then(scope::length)
 }
 
 /// `rich` laid as one line, cut with an ellipsis at `width`.
