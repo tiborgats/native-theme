@@ -531,6 +531,24 @@ impl RingHomes {
         corners: "radio.indicator(FOCUSED).focus.corners",
         offset: "radio.indicator(FOCUSED).focus.offset",
     };
+    /// The theme-drawn check box's own, `checkbox.container`: a line under
+    /// its label.
+    pub const CHECKBOX_CONTAINER: Self = Self {
+        kind: "checkbox.container(FOCUSED).focus.kind",
+        stroke: "checkbox.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "checkbox.container(FOCUSED).focus.inner_stroke.color",
+        corners: "checkbox.container(FOCUSED).focus.corners",
+        offset: "checkbox.container(FOCUSED).focus.offset",
+    };
+    /// The theme-drawn radio's own, `radio.container`: a line under its
+    /// label.
+    pub const RADIO_CONTAINER: Self = Self {
+        kind: "radio.container(FOCUSED).focus.kind",
+        stroke: "radio.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "radio.container(FOCUSED).focus.inner_stroke.color",
+        corners: "radio.container(FOCUSED).focus.corners",
+        offset: "radio.container(FOCUSED).focus.offset",
+    };
     /// The theme-drawn switch's track's own, `switch.track`.
     pub const SWITCH: Self = Self {
         kind: "switch.track(FOCUSED).focus.kind",
@@ -570,6 +588,14 @@ impl RingHomes {
         inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke.color",
         corners: "text_area.field(FOCUSED).focus.corners",
         offset: "text_area.field(FOCUSED).focus.offset",
+    };
+    /// A view's frame's own, `list.container` ([`ViewFrame`]).
+    pub const VIEW: Self = Self {
+        kind: "list.container(FOCUSED).focus.kind",
+        stroke: "list.container(FOCUSED).focus.stroke.color",
+        inner_stroke: "list.container(FOCUSED).focus.inner_stroke.color",
+        corners: "list.container(FOCUSED).focus.corners",
+        offset: "list.container(FOCUSED).focus.offset",
     };
     /// The theme-drawn expander's title row's own, `expander.header`.
     pub const EXPANDER: Self = Self {
@@ -1142,14 +1168,16 @@ into_element!(TextField);
 mod list_row;
 mod table;
 mod table_parts;
+mod view_frame;
 
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
 pub use table::TableLayer;
 pub use table_parts::{HeadCell, TableCell, TableParts};
+pub use view_frame::ViewFrame;
 
-into_element!(ListRow, HeadCell, TableCell);
+into_element!(ListRow, HeadCell, TableCell, ViewFrame);
 
 // Menus, the menu bar and the context menu (0.8.3 spec, the gpui part, G9).
 mod menu;
@@ -1301,6 +1329,94 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         )
         .map(Unmapped)
         .collect()
+}
+
+/// The fades of `r` a widget does not draw as stated (`PartStyle::fades`,
+/// `IconStyle::fades`; native-theme's shared specification §2.5, R13), by
+/// their homes, of the parts the widgets draw: one whose transition's
+/// parameters draw no curve, and one that names a property its part does not
+/// mix, such as its corners. That property changes at once. Empty where
+/// every one is drawn, as the presets' are.
+#[must_use]
+pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    use native_theme::{ButtonQuery, FlagFade, IconStated, PartStated};
+    const REST: WidgetState = WidgetState::NONE;
+    fn undrawn<P: Copy + Into<u32>>(fades: Option<&[FlagFade<P>]>, drawn: P) -> bool {
+        fades.unwrap_or_default().iter().any(|fade| {
+            let named: u32 = fade.properties.into();
+            named & !drawn.into() != 0 || frame::Motion::of(Some(fade.transition)).is_none()
+        })
+    }
+    let (none, focus) = (PartStated::default(), PartStated::FOCUS);
+    let look = frame::MIXED
+        .into_iter()
+        .fold(none, |all, property| all | property);
+    let box_look = PartStated::FILL | PartStated::STROKE;
+    let parts = [
+        (
+            "button.body.fades",
+            r.button.body(ButtonQuery::default()),
+            look,
+        ),
+        ("toolbar.button.fades", r.toolbar.button(REST), look),
+        ("input.field.fades", r.input.field(REST), look),
+        ("text_area.field.fades", r.text_area.field(REST), look),
+        ("combo_box.field.fades", r.combo_box.field(REST), none),
+        ("menu_bar.item.fades", r.menu_bar.item(REST), none),
+        (
+            "checkbox.indicator.fades",
+            r.checkbox.indicator(REST),
+            box_look,
+        ),
+        ("radio.indicator.fades", r.radio.indicator(REST), box_look),
+        (
+            "checkbox.container.fades",
+            r.checkbox.container(REST),
+            focus,
+        ),
+        ("radio.container.fades", r.radio.container(REST), focus),
+        ("radio.dot.fades", r.radio.dot(REST), none),
+        ("slider.thumb.fades", r.slider.thumb(REST), look),
+        ("switch.thumb.fades", r.switch.thumb(REST), none),
+        (
+            "segmented_control.segment.fades",
+            r.segmented_control.segment(REST),
+            none,
+        ),
+        (
+            "tab.tab.fades",
+            r.tab.tab(REST),
+            PartStated::FILL | PartStated::FOCUS,
+        ),
+        ("expander.header.fades", r.expander.header(REST), none),
+        ("list.container.fades", r.list.container(REST), look),
+        ("list.header.fades", r.list.header(REST), look),
+        ("list.highlight.fades", r.list.highlight(REST), none),
+        ("splitter.handle.fades", r.splitter.handle(REST), none),
+        ("scrollbar.thumb.fades", r.scrollbar.thumb(REST), look),
+        ("progress_bar.fill.fades", r.progress_bar.fill(REST), none),
+    ];
+    let icons = [
+        (
+            "input.step_arrow.fades",
+            r.input.step_arrow(REST),
+            IconStated::COLOR,
+        ),
+        (
+            "combo_box.edit_chevron.fades",
+            r.combo_box.edit_chevron(REST),
+            IconStated::default(),
+        ),
+    ];
+    let parts = parts
+        .into_iter()
+        .filter(|(_, part, drawn)| undrawn(part.stated_fades(), *drawn))
+        .map(|(home, ..)| home);
+    let icons = icons
+        .into_iter()
+        .filter(|(_, icon, drawn)| undrawn(icon.stated_fades(), *drawn))
+        .map(|(home, ..)| home);
+    parts.chain(icons).map(Unmapped).collect()
 }
 
 impl LabelFont {

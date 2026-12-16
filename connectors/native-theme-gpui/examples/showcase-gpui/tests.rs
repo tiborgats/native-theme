@@ -407,6 +407,22 @@ fn scrollbar_of(
     })
 }
 
+/// How far the installed theme's view lies inside its frame, top, right,
+/// bottom, left: `list.container`'s line, and with the `widgets` feature,
+/// whose `ViewFrame` keeps it, its padding.
+fn view_insets(cx: &mut VisualTestContext, showcase: &Entity<Showcase>) -> [Pixels; 4] {
+    let part = theme(cx, showcase).map(|r| r.list.container(native_theme::WidgetState::NONE));
+    let line = part
+        .as_ref()
+        .and_then(native_theme_gpui::stroke_width_of)
+        .unwrap_or_default();
+    let padding = part
+        .filter(|_| cfg!(feature = "widgets"))
+        .map(|part| native_theme_gpui::padding_of(&part))
+        .unwrap_or_default();
+    padding.map(|side| px(line + side.unwrap_or_default()))
+}
+
 /// A scrollbar that is not an overlay keeps off the content.
 ///
 /// gpui-component overlays its scrollbar on the scroll area whatever the
@@ -625,7 +641,7 @@ fn the_scroll_areas_handle_shows_at_rest(cx: &mut TestAppContext) {
 /// The Data page's table scrolls under the connector's bars (G6, Q3): where
 /// the theme's bar is no overlay (kde-breeze, its text at scale 2 so that
 /// the five rows overflow), the table is laid out its groove's width
-/// narrower than the box round it, from the box's top, so the bar's strip
+/// narrower than the inside of its frame, from its top, so the bar's strip
 /// stands beside the header and the rows (Qt: `layoutChildren_helper`);
 /// where the bar floats (windows-11, whose 40px rows overflow), the table
 /// takes the whole box and the bar lies over its rows.
@@ -663,8 +679,13 @@ fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
         let frame = bounds_of(&mut cx, "data-table-bars");
         let table = bounds_of(&mut cx, "data-table");
         let room = if overlay { px(0.) } else { groove };
+        let [top, right, _, left] = view_insets(&mut cx, &showcase);
         assert_eq!(
-            (table.left(), table.top(), frame.right() - table.right()),
+            (
+                table.left() - left,
+                table.top() - top,
+                frame.right() - right - table.right()
+            ),
             (frame.left(), frame.top(), room),
             "{preset}: the table {table:?} in its box {frame:?} leaves {room:?} for a \
                  {groove:?} bar (overlay: {overlay})"
@@ -672,11 +693,11 @@ fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
     }
 }
 
-/// The Data page's `DataTable` is in a `widgets::TableLayer`: official GPUI
-/// draws its header's separator over gpui-component's resize line at the
-/// first column's right edge, GPUI Fast under it, as the header's info says
-/// of each engine. Boxes are drawn by their order and, within one, as they
-/// stand in the scene.
+/// The Data page's `DataTable` is in a `widgets::TableLayer` and without
+/// gpui-component's border: its header's separator is drawn over
+/// gpui-component's resize line at the first column's right edge, as the
+/// header's info says. Boxes are drawn by their order and, within one, as
+/// they stand in the scene.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn the_data_tables_separators_lie_where_its_info_says(cx: &mut TestAppContext) {
@@ -720,9 +741,8 @@ fn the_data_tables_separators_lie_where_its_info_says(cx: &mut TestAppContext) {
         separator.is_some() && ours.is_some() && theirs.is_some(),
         "no separator {ours:?} and resize line {theirs:?} at the first column's edge"
     );
-    assert_eq!(
+    assert!(
         ours > theirs,
-        cfg!(not(feature = "gpui-fast")),
         "the separator at {ours:?} and gpui-component's line at {theirs:?}"
     );
 }
@@ -10023,18 +10043,14 @@ fn a_tree_row_keeps_clear_of_a_scrollbar_that_is_no_overlay(cx: &mut TestAppCont
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Data);
         let measured = scrollbar_of(&mut cx, &showcase);
-        let edge = theme(&mut cx, &showcase).and_then(|r| {
-            native_theme_gpui::stroke_width_of(&r.list.container(native_theme::WidgetState::NONE))
-        });
         assert!(
-            measured.is_some_and(|(groove, _)| groove.is_some_and(|g| g > px(0.)))
-                && edge.is_some(),
-            "{preset}: no native theme is installed, or it states no groove width or list edge, so nothing was measured"
+            measured.is_some_and(|(groove, _)| groove.is_some_and(|g| g > px(0.))),
+            "{preset}: no native theme is installed, or it states no groove width, so nothing was measured"
         );
-        let (Some((Some(groove), overlay)), Some(edge)) = (measured, edge) else {
+        let Some((Some(groove), overlay)) = measured else {
             return;
         };
-        let edge = px(edge);
+        let [_, edge, ..] = view_insets(&mut cx, &showcase);
         let gutter = if overlay { px(0.) } else { groove };
         let tree = bounds_of(&mut cx, TREE_DEMO);
         let row = bounds_of(&mut cx, "data-tree-row-1");
@@ -26013,22 +26029,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:722",
+                "native-theme-gpui/widgets/checkbox.rs:826",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:724",
+                "native-theme-gpui/widgets/checkbox.rs:828",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:721",
+                "native-theme-gpui/widgets/checkbox.rs:825",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:723",
+                "native-theme-gpui/widgets/checkbox.rs:827",
             ),
         )
     } else {
@@ -26139,7 +26155,7 @@ fn checkbox_homes(
     } else {
         (
             "colors.window.foreground_muted",
-            "native-theme-gpui/widgets/checkbox.rs:701",
+            "native-theme-gpui/widgets/checkbox.rs:805",
         )
     };
     let mark_ruled = two_queries(
@@ -26161,7 +26177,7 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:664",
+                "native-theme-gpui/widgets/checkbox.rs:768",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
@@ -26533,17 +26549,17 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
     let edge = |part: &PartStyle| {
         stroke_color_of(part).filter(|_| stroke_width_of(part).is_some_and(|w| w > 0.0))
     };
-    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:246");
-    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:255");
-    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:264");
-    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:244");
+    const BODY: Leaf = ("button.body", "native-theme-gpui/widgets/button.rs:247");
+    const LABEL: Leaf = ("button.label", "native-theme-gpui/widgets/button.rs:256");
+    const ICON: Leaf = ("button.icon", "native-theme-gpui/widgets/button.rs:265");
+    const TOOL_BODY: Leaf = ("toolbar.button", "native-theme-gpui/widgets/button.rs:245");
     const TOOL_LABEL: Leaf = (
         "toolbar.button_label",
-        "native-theme-gpui/widgets/button.rs:253",
+        "native-theme-gpui/widgets/button.rs:254",
     );
     const TOOL_ICON: Leaf = (
         "toolbar.button_icon",
-        "native-theme-gpui/widgets/button.rs:262",
+        "native-theme-gpui/widgets/button.rs:263",
     );
     let mut wrong = Vec::new();
     let mut checked = 0usize;
@@ -27236,12 +27252,12 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
         let hover = if drawn_state_fill(&r.slider.thumb(WidgetState::HOVER)).is_some() {
             (
                 "slider.thumb(HOVER).fill",
-                "native-theme-gpui/widgets/slider.rs:258",
+                "native-theme-gpui/widgets/slider.rs:263",
             )
         } else {
             (
                 "slider.thumb(NONE).fill",
-                "native-theme-gpui/widgets/slider.rs:257",
+                "native-theme-gpui/widgets/slider.rs:262",
             )
         };
         let outline = ThumbOutline::of(&r, false)
@@ -27259,7 +27275,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     Some(look.track),
                     (
                         "slider.track(NONE).fill",
-                        "native-theme-gpui/widgets/slider.rs:244",
+                        "native-theme-gpui/widgets/slider.rs:249",
                     ),
                 ),
                 (
@@ -27267,7 +27283,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     Some(look.fill),
                     (
                         "slider.active_track(NONE).fill",
-                        "native-theme-gpui/widgets/slider.rs:249",
+                        "native-theme-gpui/widgets/slider.rs:254",
                     ),
                 ),
                 (
@@ -27275,7 +27291,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     Some(look.thumb_color),
                     (
                         "slider.thumb(NONE).fill",
-                        "native-theme-gpui/widgets/slider.rs:255",
+                        "native-theme-gpui/widgets/slider.rs:260",
                     ),
                 ),
                 ("hover", look.hover_thumb, hover),
@@ -27284,7 +27300,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     outline.and_then(|o| o.rest),
                     (
                         "slider.thumb(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:151",
+                        "native-theme-gpui/widgets/slider.rs:157",
                     ),
                 ),
                 (
@@ -27294,7 +27310,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                         .filter(|_| ruled(WidgetState::HOVER)),
                     (
                         "slider.thumb(HOVER).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:161",
+                        "native-theme-gpui/widgets/slider.rs:167",
                     ),
                 ),
                 (
@@ -27304,7 +27320,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                         .filter(|_| ruled(WidgetState::FOCUSED)),
                     (
                         "slider.thumb(FOCUSED).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:165",
+                        "native-theme-gpui/widgets/slider.rs:171",
                     ),
                 ),
             ],

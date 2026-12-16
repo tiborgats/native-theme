@@ -29,6 +29,7 @@ mod code_editor;
 mod diff_rem;
 mod drop_down;
 mod expander;
+mod fades;
 mod input_token;
 mod keys;
 mod line_height;
@@ -4744,12 +4745,20 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
             use native_theme::{PartPatch, SliderRule, Stroke, ThemePatch};
             // kde-breeze's 1 px outline (asserted below), in the focus colour.
             let focused = PartPatch::new().stroke(Stroke::uniform(1., focus));
+            // The preset's hover line, stated after it, which then wins.
+            let hovered = r.slider.thumb(WidgetState::HOVER).stroke.clone();
             r.apply_patch(
-                &ThemePatch::new().slider(
-                    SliderRule::new()
-                        .states(WidgetState::FOCUSED)
-                        .thumb(focused),
-                ),
+                &ThemePatch::new()
+                    .slider(
+                        SliderRule::new()
+                            .states(WidgetState::FOCUSED)
+                            .thumb(focused),
+                    )
+                    .slider(
+                        SliderRule::new()
+                            .states(WidgetState::HOVER)
+                            .thumb(PartPatch::new().stroke(hovered)),
+                    ),
             );
         },
         Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
@@ -4775,18 +4784,23 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     );
     let away = point(px(390.), px(390.));
     let thumb = bounds(cx, "native-slider-thumb");
-    let band = |cx: &mut VisualTestContext| painted_fill(cx, thumb).map(hex_of);
+    let (rest, hover) = (outline.and_then(|o| o.rest), outline.and_then(|o| o.hover));
+    // Whether the band is `colour`, once the thumb's fades have ended.
+    let band = |cx: &mut VisualTestContext, colour: Option<gpui::Hsla>| {
+        fades::pass(cx, 200);
+        colour.is_some_and(|colour| fades::lined(cx, thumb, colour))
+    };
     cx.simulate_mouse_move(away, None, Modifiers::default());
     redraw(cx);
-    assert_eq!(band(cx).as_deref(), Some("#d1d1d2ff"), "at rest");
-    assert_eq!(
-        painted_fill(cx, thumb.dilate(px(-1.))),
-        SliderLook::of(&r, false).ok().map(|l| l.thumb_color),
+    assert!(band(cx, rest), "at rest");
+    let disc = SliderLook::of(&r, false).ok().map(|l| l.thumb_color);
+    assert!(
+        disc.is_some_and(|disc| fades::filled(cx, thumb.dilate(px(-1.)), disc)),
         "the disc inside a 1 px band"
     );
     cx.simulate_mouse_move(centre(thumb), None, Modifiers::default());
     redraw(cx);
-    assert_eq!(band(cx).as_deref(), Some("#3daee9ff"), "hovered");
+    assert!(band(cx, hover), "hovered");
     cx.simulate_mouse_down(centre(thumb), gpui::MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(centre(thumb), gpui::MouseButton::Left, Modifiers::default());
     redraw(cx);
@@ -4817,14 +4831,10 @@ fn the_thumb_outline_is_the_themes(cx: &mut TestAppContext) {
     );
     focus_next(cx);
     redraw(cx);
-    assert_eq!(band(cx).as_deref(), Some("#f0a014ff"), "focused");
+    assert!(band(cx, Some(crate::hsla(focus))), "focused");
     cx.simulate_mouse_move(centre(thumb), None, Modifiers::default());
     redraw(cx);
-    assert_eq!(
-        band(cx).as_deref(),
-        Some("#3daee9ff"),
-        "focused and hovered: hover wins"
-    );
+    assert!(band(cx, hover), "focused and hovered: hover wins");
     drop(state);
 }
 
@@ -4893,9 +4903,9 @@ fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
     assert_eq!(
         painted_fill(cx, thumb),
         hovered,
-        "hovered: the band takes the disc's hover colour"
+        "hovered: the disc's hover colour"
     );
-    // No band: the disc fills the thumb's box, each quad there hovered.
+    // No band: every quad of the thumb's box is hovered.
     let fills = cx.update(|window, _| {
         let b = thumb.scale(window.scale_factor());
         scene_quads(window)
@@ -4905,8 +4915,8 @@ fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
             .collect::<Vec<_>>()
     });
     assert!(
-        fills.len() == 2 && fills.iter().all(|f| *f == hovered),
-        "hovered: the box and the disc in the hover colour, {fills:?}"
+        !fills.is_empty() && fills.iter().all(|f| *f == hovered),
+        "hovered: the thumb whole in the hover colour, {fills:?}"
     );
     drop(state);
 }

@@ -1653,25 +1653,25 @@ fn native_indicator(
             "hover, checkbox.indicator(HOVER|CHECKED).fill in place of the fill",
             "checkbox.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:722",
+            "native-theme-gpui/widgets/checkbox.rs:826",
         ),
         (true, true) if checked => stated_claim(
             "hover, radio.indicator(HOVER|CHECKED).fill in place of the fill",
             "radio.indicator(HOVER|CHECKED).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:724",
+            "native-theme-gpui/widgets/checkbox.rs:828",
         ),
         (false, true) => stated_claim(
             "hover, checkbox.indicator(HOVER).fill over the fill",
             "checkbox.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:721",
+            "native-theme-gpui/widgets/checkbox.rs:825",
         ),
         (true, true) => stated_claim(
             "hover, radio.indicator(HOVER).fill over the fill",
             "radio.indicator(HOVER).fill",
             look.hover_fill,
-            "native-theme-gpui/widgets/checkbox.rs:723",
+            "native-theme-gpui/widgets/checkbox.rs:827",
         ),
         (false, false) => stated_claim(
             "hover, none stated: the fill at rest",
@@ -1831,7 +1831,7 @@ fn native_indicator(
             "mark",
             "checkbox.checkmark(DISABLED|CHECKED).color",
             checked.then_some(look.mark),
-            "native-theme-gpui/widgets/checkbox.rs:664",
+            "native-theme-gpui/widgets/checkbox.rs:768",
         ),
         (true, true, true) => stated_claim(
             "mark",
@@ -1882,7 +1882,7 @@ fn native_indicator(
             "label, disabled, none stated: gpui-component's own muted_foreground",
             "colors.window.foreground_muted",
             look.label,
-            "native-theme-gpui/widgets/checkbox.rs:701",
+            "native-theme-gpui/widgets/checkbox.rs:805",
         ),
         (false, true, true, false) => claim(
             "label",
@@ -1986,7 +1986,7 @@ pub fn native_radio_column(
                 "unselected hover, radio.indicator(HOVER).fill over an unselected fill",
                 "radio.indicator(HOVER).fill",
                 unselected.hover_fill,
-                "native-theme-gpui/widgets/checkbox.rs:723",
+                "native-theme-gpui/widgets/checkbox.rs:827",
             )
         } else {
             stated_claim(
@@ -2417,19 +2417,19 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
             "rail",
             "slider.track(NONE).fill",
             look.track,
-            "native-theme-gpui/widgets/slider.rs:244",
+            "native-theme-gpui/widgets/slider.rs:249",
         ))
         .color(claim(
             "filled part",
             "slider.active_track(NONE).fill",
             look.fill,
-            "native-theme-gpui/widgets/slider.rs:249",
+            "native-theme-gpui/widgets/slider.rs:254",
         ))
         .color(claim(
             "thumb",
             "slider.thumb(NONE).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/slider.rs:255",
+            "native-theme-gpui/widgets/slider.rs:260",
         ));
     let info = info.colors(
         if drawn_state_fill(&r.slider.thumb(WidgetState::HOVER)).is_some() {
@@ -2437,14 +2437,14 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
                 "hover, slider.thumb(HOVER).fill over the thumb",
                 "slider.thumb(HOVER).fill",
                 look.hover_thumb,
-                "native-theme-gpui/widgets/slider.rs:258",
+                "native-theme-gpui/widgets/slider.rs:263",
             )
         } else {
             stated_claim(
                 "hover, none stated: the thumb at rest",
                 "slider.thumb(NONE).fill",
                 look.hover_thumb,
-                "native-theme-gpui/widgets/slider.rs:257",
+                "native-theme-gpui/widgets/slider.rs:262",
             )
         },
     );
@@ -2507,10 +2507,10 @@ fn native_thumb_outline(
     }
     let width = Some(f32::from(outline.width));
     let ruled = |state| state_stroke_color_of(&r.slider.thumb(state)).is_some();
-    info.colors(edge_claim("thumb outline", "slider.thumb(NONE).stroke.color", outline.rest, width, "native-theme-gpui/widgets/slider.rs:151"))
-        .colors(edge_claim("thumb outline, hovered", "slider.thumb(HOVER).stroke.color", outline.hover.filter(|_| ruled(WidgetState::HOVER)), width, "native-theme-gpui/widgets/slider.rs:161"))
-        .colors(edge_claim("thumb outline, focused", "slider.thumb(FOCUSED).stroke.color", outline.focus.filter(|_| ruled(WidgetState::FOCUSED)), width, "native-theme-gpui/widgets/slider.rs:165"))
-        .config("thumb outline", format!("slider.thumb(NONE).stroke.width, {}, a band inside the thumb (widgets::ThumbOutline): slider.thumb(NONE).stroke.color at rest; slider.thumb(HOVER).stroke.color with the pointer on the thumb, though not while it is dragged, gpui applying no hover style during a drag (gpui/elements/div.rs, Interactivity::compute_style_internal); slider.thumb(FOCUSED).stroke.color on the end thumb while the slider has the focus, from a key or a press on the rail (a press on a thumb gives none: gpui-base/slider.rs, SliderThumb), the pointer's winning; each a rule does not state the rest colour (widgets/slider.rs, thumb)", length_text(outline.width)))
+    info.colors(edge_claim("thumb outline", "slider.thumb(NONE).stroke.color", outline.rest, width, "native-theme-gpui/widgets/slider.rs:157"))
+        .colors(edge_claim("thumb outline, hovered", "slider.thumb(HOVER).stroke.color", outline.hover.filter(|_| ruled(WidgetState::HOVER)), width, "native-theme-gpui/widgets/slider.rs:167"))
+        .colors(edge_claim("thumb outline, focused", "slider.thumb(FOCUSED).stroke.color", outline.focus.filter(|_| ruled(WidgetState::FOCUSED)), width, "native-theme-gpui/widgets/slider.rs:171"))
+        .config("thumb outline", format!("slider.thumb(NONE).stroke.width, {}, a band inside the thumb (widgets::ThumbOutline): slider.thumb(NONE).stroke.color at rest; slider.thumb(HOVER).stroke.color with the pointer on the thumb, and while it is dragged where the theme states fades for slider.thumb, by which the look then changes, else not while it is dragged, gpui applying no hover style during a drag (gpui/elements/div.rs, Interactivity::compute_style_internal); slider.thumb(FOCUSED).stroke.color on the end thumb while the slider has the focus, from a key or a press on the rail (a press on a thumb gives none: gpui-base/slider.rs, SliderThumb), the pointer's winning; each a rule does not state the rest colour (widgets/slider.rs, thumb)", length_text(outline.width)))
 }
 
 /// A theme-drawn slider's thumb outline in `info` where it is

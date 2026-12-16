@@ -17,6 +17,7 @@ use gpui_component::input::{Input, InputState, Textarea, TextareaState};
 use gpui_component::{ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, Size};
 use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
 
+use super::frame::{Fading, Tint};
 use super::{
     FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
     focus_seen, focus_state,
@@ -420,6 +421,9 @@ struct Steps {
     /// The side component's chevron is drawn at where no mark is:
     /// [`chevron_side`].
     chevron: Option<f32>,
+    /// The fades the theme states for the arrow's colour, drawn where it is
+    /// a mark.
+    fades: Option<Tint>,
 }
 
 /// The side component's chevron is drawn at in a step button under `r`:
@@ -491,6 +495,7 @@ impl Steps {
             (Some(mark), Some(size), Some(stroke)) => Some((mark, size, stroke)),
             _ => None,
         };
+        let marked = mark.is_some();
         Self {
             mark,
             rest: colour(&rest),
@@ -499,6 +504,9 @@ impl Steps {
             bound: colour(&arrow(WidgetState::DISABLED)),
             column: r.input.step_column,
             chevron: chevron_side(r),
+            fades: Tint::of(r, state, |r, s| r.input.step_arrow(s))
+                .filter(|_| marked && rest.stated.contains(IconStated::COLOR))
+                .map(Tint::disabled_by_text),
         }
     }
 
@@ -532,7 +540,14 @@ impl Steps {
                 self.chevron,
             ),
         };
-        let (rest, hovered, pressed, bound) = (self.rest, self.hovered, self.pressed, self.bound);
+        // By its fades the arrow takes its own colour as it is painted, and
+        // the button's tells it only whether it stands at its bound
+        // ([`Tint::disabled_by_text`]).
+        let (rest, hovered, pressed) = match self.fades {
+            Some(_) => (Some(gpui::transparent_black()), None, None),
+            None => (self.rest, self.hovered, self.pressed),
+        };
+        let bound = self.bound;
         let (selector, glyph_selector) = match to {
             Placement::Top => ("native-step-up", "native-step-up-glyph"),
             _ => ("native-step-down", "native-step-down-glyph"),
@@ -541,6 +556,17 @@ impl Steps {
             .flex()
             .debug_selector(move || glyph_selector.into())
             .child(glyph);
+        let glyph = match &self.fades {
+            Some(tint) => PartFrame::clear("ink")
+                .tinting(tint.clone())
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(glyph)
+                .into_any_element(),
+            None => glyph.into_any_element(),
+        };
         button
             .debug_selector(move || selector.into())
             .flex()
@@ -992,6 +1018,7 @@ fn layered<S: FieldState>(
     ) else {
         return build(None);
     };
+    let frame = frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s)));
     let ring: Option<FocusRing> = seen.and_then(|by_key| {
         theme.ring(
             by_key,
@@ -1070,7 +1097,9 @@ fn time_field(
         seen.map_or(WidgetState::NONE, focus_state)
     };
     let parts = FrameParts::of(at, |s| kind.part(r, s));
-    let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home()).ok();
+    let frame = PartFrame::answering((id.clone(), "field"), &parts, kind.home())
+        .ok()
+        .map(|frame| frame.fading(Fading::of(r, at, move |r, s| kind.part(r, s))));
     let (Some(frame), Ok(refinement)) =
         (frame.filter(|_| kind.frames(r)), crate::geometry::input(r))
     else {

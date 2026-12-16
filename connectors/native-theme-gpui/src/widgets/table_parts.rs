@@ -18,7 +18,7 @@ use native_theme::{
     WidgetState,
 };
 
-use super::frame::pixel_share;
+use super::frame::{Fading, Group, pixel_share};
 use super::table::Layered;
 use super::{FrameParts, Mark, PartFrame, ThemeSource};
 use crate::Mapped;
@@ -570,18 +570,32 @@ impl RenderOnce for HeadCell {
         let arrow = self.arrow(cx);
         let col_ix = self.col_ix;
         let look = self.look;
+        let state = if self.selected {
+            WidgetState::SELECTED
+        } else {
+            WidgetState::NONE
+        };
+        let sections = Group::of_view(("native-head-cell-group", col_ix), window, cx);
+        let fading = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| {
+                Fading::of(r, state, |r, state| r.list.header(table(state)))
+            })
+            .map(|fading| fading.among(&sections));
         let frame = look.as_ref().and_then(|look| {
             let parts = if self.selected {
                 &look.header_selected
             } else {
                 &look.header
             };
-            if self.on_sort.is_some() {
-                PartFrame::answering(("native-head-cell-frame", col_ix), parts, "list.header")
-            } else {
-                PartFrame::new(&parts.rest, "list.header")
-            }
-            .ok()
+            let frame = match &self.on_sort {
+                Some(_) => {
+                    PartFrame::answering(("native-head-cell-frame", col_ix), parts, "list.header")
+                        .ok()?
+                        .fading(fading)
+                }
+                None => PartFrame::new(&parts.rest, "list.header").ok()?,
+            };
+            Some(frame)
         });
         let device_pixel = px(1.0 / window.scale_factor());
         let separator = look

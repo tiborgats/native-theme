@@ -834,6 +834,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
+- **Fades by state:** where a theme states a part's `fades`, each following
+  some of the part's states with a progress of its own, the widgets mix its
+  fill, line, opacity and shadows, a tab's and a check label's focus line and
+  a step arrow's colour. A fade of any other property, or of a part that is
+  drawn by its `transition` alone, is a change at once;
+  `widgets::fades_unmapped` names each.
 - **A dock's small buttons** (zoom, the panel's menu, a tab's close button,
   the buttons that fold a dock) are gpui-component's ghost buttons, hovered in
   `accent`. Its tab groups build them with no hook, and a panel hands in

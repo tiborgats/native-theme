@@ -1,0 +1,959 @@
+//! The fades kde-breeze states (the shared specification's §2.5, R13), each
+//! widget driven by events in a test window and read at given times; the
+//! progress itself is held to Breeze's frames in `frame/tests/measured.rs`.
+//! Every fade here takes 100 ms in ten steps.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{FocusHandle, Modifiers, MouseButton, ScrollHandle, StatefulInteractiveElement as _};
+use gpui_component::input::InputState;
+use native_theme::{
+    ButtonQuery, Color, Contrast, OsColors, OsSelectionColors, PartStyle, ResolvedTheme, Scheme,
+    SystemOverrides, Theme,
+};
+
+use super::button::{away, quads_within, same};
+use super::*;
+use crate::widgets::{Button, ScrollBar, Slider, TextField};
+
+/// kde-breeze under a scheme whose decoration colours differ from its
+/// selection's (kde-more.md K172): focus red, hover green, selection blue.
+fn told_apart() -> ResolvedTheme {
+    let mut colours = OsColors::default();
+    colours.selection = Some(OsSelectionColors::new(
+        Some(Color::new(0.0, 0.0, 1.0, 1.0)),
+        Some(Color::new(1.0, 1.0, 1.0, 1.0)),
+        None,
+        None,
+    ));
+    colours.kde_decoration_focus = Some(Color::new(1.0, 0.0, 0.0, 1.0));
+    colours.kde_decoration_hover = Some(Color::new(0.0, 1.0, 0.0, 1.0));
+    let mut system = SystemOverrides::default();
+    system.color_schemes = vec![((Scheme::Light, Contrast::Normal), colours)];
+    system.scheme = Some(Scheme::Light);
+    Theme::preset(Preset::KdeBreeze)
+        .with_system_overrides(system)
+        .resolve(&ThemeContext::light())
+}
+
+/// `share` of the way from `a` to `b`, in sRGB, each by its alpha.
+fn mixed(a: Hsla, b: Hsla, share: f32) -> Hsla {
+    let [a, b] = [a, b].map(|c| {
+        let c = c.to_rgb();
+        Color::new(c.r, c.g, c.b, c.a)
+    });
+    crate::hsla(Color::mix_weighted_srgb(&[(a, 1.0 - share), (b, share)]))
+}
+
+/// The colour of the line `part` states.
+fn line(part: &PartStyle) -> Hsla {
+    crate::line_of(part, "line").expect("a line").1
+}
+
+/// The fill `part` states.
+fn fill(part: &PartStyle) -> Hsla {
+    crate::fill_of(part, "fill")
+        .expect("a fill")
+        .expect("a fill")
+}
+
+/// Whether a line in `colour` is drawn inside `b`: as a border, or round a
+/// circle as the shape under the fill.
+pub(super) fn lined(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
+    quads_within(cx, b).iter().any(|q| {
+        let bordered = q.border_widths.top.0 > 0.0;
+        same(q.border_color, colour)
+            && (bordered || q.background.as_solid().is_some_and(|c| same(c, colour)))
+    })
+}
+
+/// Whether a fill in `colour` is drawn inside `b`.
+pub(super) fn filled(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
+    quads_within(cx, b)
+        .iter()
+        .any(|q| q.background.as_solid().is_some_and(|c| same(c, colour)))
+}
+
+/// `ms` pass, and the frame the window asked for is drawn; how many
+/// callbacks waited for it.
+pub(super) fn pass(cx: &mut VisualTestContext, ms: u64) -> usize {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    cx.run_until_parked();
+    redraw(cx);
+    asked
+}
+
+fn onto(cx: &mut VisualTestContext, b: Bounds<Pixels>) {
+    cx.simulate_mouse_move(b.center(), None, Modifiers::default());
+    redraw(cx);
+}
+
+fn off(cx: &mut VisualTestContext) {
+    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    redraw(cx);
+}
+
+fn press(cx: &mut VisualTestContext, b: Bounds<Pixels>) {
+    cx.simulate_mouse_down(b.center(), MouseButton::Left, Modifiers::default());
+    redraw(cx);
+}
+
+fn release(cx: &mut VisualTestContext, at: gpui::Point<Pixels>) {
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    redraw(cx);
+}
+
+/// A push button "b" under kde-breeze's light scheme, `state` its own.
+fn button(cx: &mut TestAppContext, build: fn() -> Button) -> (&mut VisualTestContext, Looks) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(cx, &r, Box::new(move |_, _| build().into_any_element()));
+    away(cx);
+    let at = |state| r.button.body(ButtonQuery::default().state(state));
+    let looks = Looks {
+        rest: at(WidgetState::NONE),
+        hovered: at(WidgetState::HOVER),
+        pressed: at(WidgetState::HOVER | WidgetState::PRESSED),
+    };
+    (cx, looks)
+}
+
+struct Looks {
+    rest: PartStyle,
+    hovered: PartStyle,
+    pressed: PartStyle,
+}
+
+/// K193: a button's hover line comes in the first frame and leaves in its
+/// fade, which asks for its own frames and for none once it has ended.
+#[gpui::test]
+fn a_buttons_hover_line_comes_at_once_and_fades_out(cx: &mut TestAppContext) {
+    let (cx, looks) = button(cx, || Button::new("b").label("B"));
+    let b = bounds(cx, "b");
+    let (rest, hovered) = (line(&looks.rest), line(&looks.hovered));
+    assert!(lined(cx, b, rest), "at rest");
+    onto(cx, b);
+    assert!(lined(cx, b, hovered), "the first frame under the pointer");
+    pass(cx, 200);
+    // What else waits for a frame: the shadows' cache, where they are drawn.
+    let idle = pass(cx, 1);
+    off(cx);
+    assert!(lined(cx, b, hovered), "the first frame after it has left");
+    let asked = pass(cx, 50);
+    assert!(asked > idle, "a running fade asks for the next frame");
+    let half = mixed(rest, hovered, 0.5);
+    assert!(lined(cx, b, half), "50 ms after: {:?}", quads_within(cx, b));
+    assert!(pass(cx, 50) > idle);
+    assert!(lined(cx, b, rest), "100 ms after");
+    pass(cx, 1);
+    assert_eq!(pass(cx, 50), idle, "an ended fade asks for no frame");
+}
+
+/// K193: the pressed fill comes in the first frame and leaves from the
+/// progress it had reached.
+#[gpui::test]
+fn a_buttons_pressed_fill_leaves_from_where_it_stood(cx: &mut TestAppContext) {
+    let (cx, looks) = button(cx, || Button::new("b").label("B"));
+    let b = bounds(cx, "b");
+    let (hovered, pressed) = (fill(&looks.hovered), fill(&looks.pressed));
+    let half = mixed(hovered, pressed, 0.5);
+    onto(cx, b);
+    pass(cx, 200);
+    press(cx, b);
+    assert!(filled(cx, b, pressed), "the first frame pressed");
+    pass(cx, 200);
+    release(cx, b.center());
+    pass(cx, 50);
+    assert!(filled(cx, b, half), "50 ms after a whole press");
+    pass(cx, 200);
+    press(cx, b);
+    pass(cx, 50);
+    assert!(filled(cx, b, pressed), "held for 50 ms");
+    release(cx, b.center());
+    assert!(filled(cx, b, half), "released after 50 ms: {half:?}");
+    pass(cx, 50);
+    assert!(filled(cx, b, hovered), "50 ms after it");
+}
+
+/// K193: the fill and the line go each by its own progress.
+#[gpui::test]
+fn a_buttons_fill_and_line_fade_apart(cx: &mut TestAppContext) {
+    let (cx, looks) = button(cx, || Button::new("b").label("B"));
+    let b = bounds(cx, "b");
+    onto(cx, b);
+    pass(cx, 200);
+    press(cx, b);
+    pass(cx, 200);
+    release(cx, b.center());
+    pass(cx, 50);
+    off(cx);
+    pass(cx, 50);
+    let half = mixed(line(&looks.rest), line(&looks.hovered), 0.5);
+    assert!(filled(cx, b, fill(&looks.rest)), "the fill has ended");
+    assert!(lined(cx, b, half), "the line is half way");
+    pass(cx, 50);
+    assert!(lined(cx, b, line(&looks.rest)), "and ends after it");
+}
+
+/// Under less motion every change is at once, and one that starts to ask
+/// for it ends a fade in mid-course.
+#[gpui::test]
+fn less_motion_ends_a_running_fade(cx: &mut TestAppContext) {
+    let (cx, looks) = button(cx, || Button::new("b").label("B"));
+    let b = bounds(cx, "b");
+    onto(cx, b);
+    pass(cx, 200);
+    off(cx);
+    pass(cx, 30);
+    cx.update(|_, cx| cx.set_reduce_motion(true));
+    redraw(cx);
+    assert!(lined(cx, b, line(&looks.rest)), "ended at once");
+    onto(cx, b);
+    off(cx);
+    assert!(lined(cx, b, line(&looks.rest)), "none begins");
+}
+
+/// K202: a button disabled and enabled under the pointer changes at once.
+#[gpui::test]
+fn disabling_is_at_once(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let disabled = Rc::new(Cell::new(false));
+    let told = disabled.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            Button::new("b")
+                .label("B")
+                .disabled(told.get())
+                .into_any_element()
+        }),
+    );
+    away(cx);
+    let b = bounds(cx, "b");
+    let at = |state| r.button.body(ButtonQuery::default().state(state));
+    onto(cx, b);
+    pass(cx, 200);
+    for (to, state) in [(true, WidgetState::DISABLED), (false, WidgetState::HOVER)] {
+        disabled.set(to);
+        cx.update(|window, _| window.refresh());
+        redraw(cx);
+        let look = at(state);
+        assert!(lined(cx, b, line(&look)), "the line, disabled {to}");
+        assert!(filled(cx, b, fill(&look)), "the fill, disabled {to}");
+    }
+}
+
+/// A field "f" over a number from 0 to 10, 5, under `r`, and its state.
+fn field<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    build: fn(&gpui::Entity<InputState>) -> TextField,
+) -> (&'a mut VisualTestContext, gpui::Entity<InputState>) {
+    let held: Rc<RefCell<Option<gpui::Entity<InputState>>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(move |window, cx| {
+            let state = window.use_keyed_state("state", cx, |window, cx| {
+                InputState::new(window, cx)
+                    .min(0.)
+                    .max(10.)
+                    .default_value("5")
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            div()
+                .debug_selector(|| "f".into())
+                .child(build(&state))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    pass(cx, 200);
+    let state = held.borrow().clone();
+    (cx, state.expect("the field was built"))
+}
+
+/// K194: a field's hover and focus lines each both ways, the hover under
+/// the focus hidden from the frame that brings it.
+#[gpui::test]
+fn a_fields_line_fades_by_the_hover_and_the_focus(cx: &mut TestAppContext) {
+    let r = told_apart();
+    let (cx, state) = field(cx, &r, |state| {
+        TextField::input(state, gpui_component::input::Input::new(state))
+    });
+    let b = bounds(cx, "f");
+    let at = |state| line(&r.input.field(state));
+    let (rest, hovered, focused) = (
+        at(WidgetState::NONE),
+        at(WidgetState::HOVER),
+        at(WidgetState::FOCUSED),
+    );
+    onto(cx, b);
+    assert!(lined(cx, b, rest), "the fade in starts at rest");
+    pass(cx, 50);
+    assert!(lined(cx, b, mixed(rest, hovered, 0.5)), "half hovered");
+    pass(cx, 50);
+    assert!(lined(cx, b, hovered), "hovered");
+    cx.update(|window, cx| state.update(cx, |s, cx| s.focus(window, cx)));
+    redraw(cx);
+    assert!(lined(cx, b, hovered), "the focus starts from the hover");
+    pass(cx, 50);
+    assert!(lined(cx, b, mixed(hovered, focused, 0.5)), "half focused");
+    pass(cx, 50);
+    assert!(lined(cx, b, focused), "focused");
+}
+
+/// K195: a slider's thumb, the focus lost 50 ms after the pointer: each
+/// fade takes over as the one before it ends.
+#[gpui::test]
+fn a_sliders_thumb_fades_by_each_flag(cx: &mut TestAppContext) {
+    let r = told_apart();
+    let state = cx.new(|_| SliderState::new().default_value(50.));
+    let shown = state.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| Slider::new(&shown).w(px(140.)).into_any_element()),
+    );
+    off(cx);
+    focus_next(cx);
+    redraw(cx);
+    let b = bounds(cx, "native-slider-thumb");
+    onto(cx, b);
+    pass(cx, 200);
+    let at = |state| line(&r.slider.thumb(state));
+    let (rest, hovered, focused) = (
+        at(WidgetState::NONE),
+        at(WidgetState::HOVER),
+        at(WidgetState::FOCUSED),
+    );
+    assert!(lined(cx, b, hovered), "hovered: {:?}", quads_within(cx, b));
+    off(cx);
+    pass(cx, 50);
+    assert!(lined(cx, b, mixed(focused, hovered, 0.5)), "to the focus");
+    pass(cx, 50);
+    assert!(lined(cx, b, focused), "focused");
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    pass(cx, 50);
+    assert!(lined(cx, b, mixed(rest, focused, 0.5)), "half unfocused");
+    pass(cx, 50);
+    assert!(lined(cx, b, rest), "at rest");
+}
+
+/// K206: a held thumb keeps its hovered line wherever the pointer is, and
+/// loses it in its fade from the release.
+#[gpui::test]
+fn a_held_thumb_stays_hovered(cx: &mut TestAppContext) {
+    let r = told_apart();
+    let state = cx.new(|_| SliderState::new().default_value(50.));
+    let shown = state.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            div()
+                .pt(px(40.))
+                .child(Slider::new(&shown).w(px(140.)))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    let b = bounds(cx, "native-slider-thumb");
+    onto(cx, b);
+    press(cx, b);
+    let away = point(b.center().x, px(300.));
+    cx.simulate_mouse_move(away, MouseButton::Left, Modifiers::default());
+    pass(cx, 200);
+    let held = WidgetState::HOVER | WidgetState::PRESSED;
+    let look = r.slider.thumb(held);
+    assert!(lined(cx, b, line(&look)), "held off it");
+    assert!(filled(cx, b, fill(&look)), "its pressed fill");
+    release(cx, away);
+    let rest = line(&r.slider.thumb(WidgetState::NONE));
+    pass(cx, 50);
+    let half = mixed(rest, line(&look), 0.5);
+    assert!(lined(cx, b, half), "half way: {:?}", quads_within(cx, b));
+}
+
+/// A bar 100 high over a view that takes the focus by a handle, and the
+/// handle.
+fn bar<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+) -> (&'a mut VisualTestContext, FocusHandle) {
+    let focus = cx.update(|cx| cx.focus_handle());
+    let (scroll, view) = (ScrollHandle::new(), focus.clone());
+    let cx = window_with_preset_resolved(
+        cx,
+        r,
+        Box::new(move |_, _| {
+            div()
+                .size(px(100.))
+                .relative()
+                .track_focus(&view)
+                .child(
+                    div()
+                        .id("view")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&scroll)
+                        .child(div().h(px(400.))),
+                )
+                .child(
+                    ScrollBar::vertical(&scroll)
+                        .of_view(&view)
+                        .mode(gpui_base::ScrollbarMode::Always),
+                )
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    redraw(cx);
+    pass(cx, 200);
+    (cx, focus)
+}
+
+const THUMB: &str = "native-scroll-bar-vertical-thumb";
+const TRACK: &str = "native-scroll-bar-vertical-track";
+
+/// K199: the handle fades by the pointer on it, by the pointer on the bar
+/// and by the view's focus, each both ways.
+#[gpui::test]
+fn the_handle_fades_by_each_flag(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (cx, focus) = bar(cx, &r);
+    let thumb = |state| r.scrollbar.thumb(state);
+    let unfocused = WidgetState::UNFOCUSED_VIEW;
+    let within = WidgetState::HOVER_WITHIN;
+    let b = bounds(cx, THUMB);
+    let near = |cx: &mut VisualTestContext, colour: Hsla, what: &str| {
+        let quads = quads_within(cx, b);
+        assert!(filled(cx, b, colour), "{what}: {colour:?} in {quads:?}");
+    };
+    let rest = fill(&thumb(unfocused));
+    near(cx, rest, "at rest");
+    let track = bounds(cx, TRACK);
+    let beside = point(track.center().x, track.bottom() - px(5.));
+    cx.simulate_mouse_move(beside, None, Modifiers::default());
+    redraw(cx);
+    let on_bar = fill(&thumb(unfocused | within));
+    pass(cx, 50);
+    near(cx, mixed(rest, on_bar, 0.5), "half on the bar");
+    pass(cx, 50);
+    near(cx, on_bar, "on the bar");
+    onto(cx, b);
+    let on_thumb = fill(&thumb(unfocused | within | WidgetState::HOVER));
+    pass(cx, 50);
+    near(cx, mixed(on_bar, on_thumb, 0.5), "half on the handle");
+    pass(cx, 50);
+    near(cx, on_thumb, "on the handle");
+    off(cx);
+    pass(cx, 200);
+    near(cx, rest, "at rest again");
+    cx.update(|window, cx| window.focus(&focus, cx));
+    redraw(cx);
+    let focused = fill(&thumb(WidgetState::NONE));
+    pass(cx, 50);
+    near(cx, mixed(rest, focused, 0.5), "half focused");
+    pass(cx, 50);
+    near(cx, focused, "focused");
+}
+
+/// K212: a press on a view's bar gives the view the focus; K206: the held
+/// handle keeps its hovered look off the bar until the release.
+#[gpui::test]
+fn a_pressed_bar_focuses_its_view_and_stays_hovered(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let (cx, focus) = bar(cx, &r);
+    let b = bounds(cx, THUMB);
+    onto(cx, b);
+    press(cx, b);
+    assert!(
+        cx.update(|window, _| focus.is_focused(window)),
+        "the view has the focus"
+    );
+    cx.simulate_mouse_move(
+        point(px(300.), b.center().y),
+        MouseButton::Left,
+        Modifiers::default(),
+    );
+    redraw(cx);
+    pass(cx, 200);
+    let held = WidgetState::HOVER_WITHIN | WidgetState::HOVER | WidgetState::PRESSED;
+    let look = fill(&r.scrollbar.thumb(held));
+    assert!(filled(cx, b, look), "held off the bar");
+}
+
+/// K200: a header's section fades in and out, each pass from its end, and
+/// of the sections that go off the last alone is drawn fading.
+#[gpui::test]
+fn a_headers_sections_fade(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, cx| {
+            let parts = crate::widgets::TableParts::of(cx, gpui_component::Size::default());
+            let cell = |ix, name: &'static str| {
+                div()
+                    .w(px(60.))
+                    .h(px(20.))
+                    .debug_selector(move || name.into())
+                    .child(
+                        parts
+                            .head_cell(ix, "")
+                            .paddings(gpui::Edges::all(px(0.)))
+                            .on_sort(|_, _, _| {}),
+                    )
+            };
+            div()
+                .flex()
+                .child(cell(0, "h0"))
+                .child(cell(1, "h1"))
+                .child(cell(2, "h2"))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    pass(cx, 200);
+    let cells = ["h0", "h1", "h2"].map(|name| bounds(cx, name));
+    let at = |state| fill(&r.list.header(state));
+    let (rest, hovered) = (at(WidgetState::NONE), at(WidgetState::HOVER));
+    let near = |cx: &mut VisualTestContext, ix: usize, share: f32, what: &str| {
+        let want = mixed(rest, hovered, share);
+        paints(cx, cells[ix], want, what);
+    };
+    onto(cx, cells[0]);
+    near(cx, 0, 0.0, "the first frame on it");
+    pass(cx, 35);
+    near(cx, 0, 0.3, "30 ms on it");
+    onto(cx, cells[1]);
+    near(cx, 0, 1.0, "left, from its end");
+    near(cx, 1, 0.0, "the next from its own");
+    pass(cx, 55);
+    near(cx, 0, 0.4, "going off");
+    near(cx, 1, 0.5, "coming on");
+    onto(cx, cells[2]);
+    pass(cx, 0);
+    near(cx, 0, 0.0, "another has left after it");
+    near(cx, 1, 1.0, "which fades in its place");
+    pass(cx, 100);
+    near(cx, 1, 0.0, "off");
+    near(cx, 2, 1.0, "on");
+}
+
+/// `colour` fills a quad whose middle lies in `b`.
+fn paints(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla, what: &str) {
+    let fills: Vec<_> = cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        super::scene_read::scene_quads(window)
+            .iter()
+            .filter(|q| b.contains(&q.bounds.center()))
+            .filter_map(|q| q.background.as_solid())
+            .collect()
+    });
+    assert!(
+        fills.iter().any(|c| same(*c, colour)),
+        "{what}: {colour:?} in {fills:?}"
+    );
+}
+
+/// A kde-breeze bar of three tabs, the third past the window's edge, the
+/// last one activated selected, `first` at first.
+fn tabs(cx: &mut TestAppContext, first: usize) -> (&mut VisualTestContext, ResolvedTheme) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let selected = Rc::new(Cell::new(first));
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let chosen = selected.clone();
+            let tabs = ["tab0", "tab1", "tab2"];
+            TabBar::new("t")
+                .children(tabs.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                .selected_index(selected.get())
+                .on_click(move |ix, _, _| chosen.set(*ix))
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    pass(cx, 200);
+    (cx, r)
+}
+
+/// K198: an unselected tab's hover fill fades both ways, not in steps, each
+/// pass from its end, and of the tabs left the last alone is drawn fading;
+/// one that is no longer the selected one fades in under the pointer.
+#[gpui::test]
+fn a_tabs_hover_fill_fades(cx: &mut TestAppContext) {
+    let (cx, r) = tabs(cx, 2);
+    let at = |state| fill(&r.tab.tab(state));
+    let (rest, hovered) = (at(WidgetState::NONE), at(WidgetState::HOVER));
+    let [one, two] = ["tab0", "tab1"].map(|name| bounds(cx, name));
+    let near = |cx: &mut VisualTestContext, b, share, what: &str| {
+        paints(cx, b, mixed(rest, hovered, share), what);
+    };
+    onto(cx, one);
+    near(cx, one, 0.0, "the first frame on it");
+    pass(cx, 35);
+    near(cx, one, 0.35, "35 ms on it");
+    onto(cx, two);
+    near(cx, one, 1.0, "left, from its end");
+    near(cx, two, 0.0, "the next from its own");
+    pass(cx, 50);
+    near(cx, one, 0.5, "going off");
+    near(cx, two, 0.5, "coming on");
+    off(cx);
+    pass(cx, 0);
+    near(cx, one, 0.0, "another has left after it");
+    near(cx, two, 1.0, "which fades in its place");
+    pass(cx, 100);
+    near(cx, two, 0.0, "off");
+
+    onto(cx, one);
+    press(cx, one);
+    release(cx, one.center());
+    pass(cx, 200);
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    // gpui hovers nothing from a key until the pointer moves again
+    // (`Hitbox::is_hovered`).
+    onto(cx, one);
+    near(cx, one, 0.0, "no longer selected, the pointer on it");
+    pass(cx, 60);
+    near(cx, one, 0.6, "60 ms after");
+}
+
+/// K203: the line under the focused tab's label fades both ways, not in
+/// steps, each pass from its end; it goes at once with the selection, and
+/// comes under the tab selected in its place.
+#[gpui::test]
+fn a_tabs_focus_line_fades(cx: &mut TestAppContext) {
+    let (cx, r) = tabs(cx, 0);
+    let held = r
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+    let colour = match held.focus.as_deref().map(|f| f.stroke.clone()) {
+        Some(native_theme::Stroke::Uniform { color, .. }) => crate::hsla(color),
+        other => panic!("kde-breeze states the tab's line: {other:?}"),
+    };
+    let line = |cx: &mut VisualTestContext| {
+        let label = cx.debug_bounds(crate::widgets::tab_bar::TAB_FOCUS_UNDERLINE_SELECTOR)?;
+        let quads = cx.update(|window, _| {
+            let label = label.scale(window.scale_factor());
+            let mut quads = super::scene_read::scene_quads(window);
+            quads
+                .retain(|q| q.bounds.top() >= label.bottom() && q.bounds.left() < label.center().x);
+            quads.retain(|q| q.bounds.right() > label.center().x);
+            quads
+        });
+        let drawn: Vec<_> = quads
+            .iter()
+            .filter_map(|q| q.background.as_solid())
+            .filter(|c| c.a > 0.0 && same(Hsla { a: 1.0, ..*c }, colour))
+            .map(|c| c.a)
+            .collect();
+        Some((label, drawn))
+    };
+    let near = |cx: &mut VisualTestContext, share: f32, what: &str| {
+        let (label, drawn) = line(cx).expect("the line is drawn");
+        let close = |a: &f32| (a - share).abs() < 0.01;
+        assert!(
+            (share == 0.0 && drawn.is_empty()) || drawn.iter().any(close),
+            "{what}: {share} in {drawn:?}"
+        );
+        label
+    };
+    focus_next(cx);
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    let one = near(cx, 0.0, "the first frame of the focus");
+    pass(cx, 35);
+    near(cx, 0.35, "35 ms after");
+    cx.simulate_keystrokes("right");
+    redraw(cx);
+    let two = near(cx, 0.0, "under the next tab, from its own start");
+    assert!(two.left() > one.right(), "the line has moved on");
+    pass(cx, 40);
+    near(cx, 0.4, "40 ms after");
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    near(cx, 1.0, "the focus lost, from its end");
+    pass(cx, 70);
+    near(cx, 0.3, "70 ms after");
+    pass(cx, 30);
+    assert_eq!(line(cx), None, "gone");
+}
+
+/// K205: the line under a check box's and a radio's label comes with any
+/// focus and goes with it in its fade, turned round from where it stands,
+/// on the last half pixel of the control at scale 2.
+#[gpui::test]
+fn the_line_under_a_focused_check_label_fades(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for round in [false, true] {
+        let cx = window_with_preset_resolved(
+            cx,
+            &r,
+            Box::new(move |_, _| {
+                let control = if round {
+                    Radio::new("c").label("Label").into_any_element()
+                } else {
+                    Checkbox::new("c").label("Label").into_any_element()
+                };
+                div().flex().child(control).into_any_element()
+            }),
+        );
+        off(cx);
+        pass(cx, 200);
+        let part = if round {
+            r.radio.container(WidgetState::FOCUSED)
+        } else {
+            r.checkbox.container(WidgetState::FOCUSED)
+        };
+        let colour = match part.focus.as_deref().map(|f| f.stroke.clone()) {
+            Some(native_theme::Stroke::Uniform { color, .. }) => crate::hsla(color),
+            other => panic!("kde-breeze states the label's line: {other:?}"),
+        };
+        let row = bounds(cx, "native-checkbox-row");
+        let drawn = |cx: &mut VisualTestContext| -> Vec<(f32, f32, f32)> {
+            cx.update(|window, _| {
+                let scale = window.scale_factor();
+                assert_eq!(scale, 2.0, "the test window's scale");
+                let bottom = row.scale(scale).bottom().0;
+                super::scene_read::scene_quads(window)
+                    .iter()
+                    .filter(|q| q.bounds.bottom().0 == bottom && q.bounds.size.height.0 == 1.0)
+                    .filter_map(|q| {
+                        let c = q.background.as_solid()?;
+                        let size = (q.bounds.size.width.0, q.bounds.size.height.0);
+                        same(Hsla { a: 1.0, ..c }, colour).then_some((c.a, size.0, size.1))
+                    })
+                    .collect()
+            })
+        };
+        let near = |cx: &mut VisualTestContext, share: f32, what: &str| {
+            let drawn = drawn(cx);
+            assert!(
+                drawn.iter().any(|(a, ..)| (a - share).abs() < 0.01),
+                "round {round}, {what}: {share} in {drawn:?}"
+            );
+        };
+        assert_eq!(drawn(cx), [], "no line at rest");
+        focus_next(cx);
+        redraw(cx);
+        pass(cx, 50);
+        near(cx, 0.5, "50 ms after the focus");
+        pass(cx, 50);
+        near(cx, 1.0, "whole");
+        cx.update(|window, cx| window.blur(cx));
+        redraw(cx);
+        near(cx, 1.0, "the focus lost");
+        pass(cx, 30);
+        near(cx, 0.7, "30 ms after");
+        focus_next(cx);
+        redraw(cx);
+        near(cx, 0.7, "turned round where it stands");
+        pass(cx, 30);
+        near(cx, 1.0, "30 ms after it");
+    }
+}
+
+/// K183: a check box's container keeps its padding round the box and the
+/// label, and its least size without a label.
+#[gpui::test]
+fn a_check_box_is_as_large_as_its_container(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| {
+            div()
+                .flex()
+                .items_start()
+                .child(Checkbox::new("c"))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let row = bounds(cx, "native-checkbox-row");
+    let box_ = bounds(cx, "native-checkbox-indicator");
+    assert_eq!(row.size, gpui::size(px(20.), px(20.)));
+    assert_eq!(box_.origin, point(px(2.), px(2.)), "K183: columns 2 to 17");
+}
+
+/// A theme installed in mid-course is drawn at once, its fades at their
+/// ends.
+#[gpui::test]
+fn a_new_theme_ends_a_running_fade(cx: &mut TestAppContext) {
+    let (cx, _) = button(cx, || Button::new("b").label("B"));
+    let b = bounds(cx, "b");
+    onto(cx, b);
+    pass(cx, 200);
+    off(cx);
+    pass(cx, 30);
+    let dark = preset_resolved(Preset::KdeBreeze, &ThemeContext::dark());
+    let applied = cx.update(|_, cx| crate::apply(&dark, cx));
+    assert_eq!(applied, Ok(()), "the theme maps");
+    redraw(cx);
+    let rest = dark
+        .button
+        .body(ButtonQuery::default().state(WidgetState::NONE));
+    assert!(lined(cx, b, line(&rest)), "{:?}", quads_within(cx, b));
+}
+
+/// K162, K194: the frame round a view is hovered with the pointer on the
+/// view and focused with the view, each line in its fade; disabled it
+/// follows neither.
+#[gpui::test]
+fn a_views_frame_fades_by_the_hover_and_the_focus(cx: &mut TestAppContext) {
+    use crate::widgets::ViewFrame;
+    let r = told_apart();
+    let focus = cx.update(|cx| cx.focus_handle());
+    let disabled = Rc::new(Cell::new(false));
+    let (view, told) = (focus.clone(), disabled.clone());
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| {
+            let rows = div()
+                .flex_1()
+                .track_focus(&view)
+                .debug_selector(|| "rows".into());
+            ViewFrame::new("v")
+                .of_view(&view)
+                .disabled(told.get())
+                .size(px(100.))
+                .child(rows)
+                .into_any_element()
+        }),
+    );
+    off(cx);
+    pass(cx, 200);
+    let (b, rows) = (bounds(cx, "v-frame"), bounds(cx, "rows"));
+    let part = r.list.container(WidgetState::NONE);
+    let inside = crate::stroke_width_of(&part).unwrap_or_default() + part.padding.left;
+    assert_eq!(rows.left() - b.left(), px(inside), "the line, the padding");
+    let at = |state| line(&r.list.container(state));
+    let (rest, hovered, focused) = (
+        at(WidgetState::NONE),
+        at(WidgetState::HOVER),
+        at(WidgetState::FOCUSED),
+    );
+    assert!(lined(cx, b, rest), "at rest");
+    onto(cx, b);
+    pass(cx, 50);
+    assert!(lined(cx, b, mixed(rest, hovered, 0.5)), "half hovered");
+    pass(cx, 50);
+    cx.update(|window, cx| window.focus(&focus, cx));
+    redraw(cx);
+    pass(cx, 50);
+    assert!(lined(cx, b, mixed(hovered, focused, 0.5)), "half focused");
+    pass(cx, 50);
+    assert!(lined(cx, b, focused), "focused");
+    disabled.set(true);
+    cx.update(|window, _| window.refresh());
+    redraw(cx);
+    assert!(lined(cx, b, at(WidgetState::DISABLED)), "disabled, at once");
+}
+
+/// Every fade the presets state is drawn but the combo box's arrow; one
+/// that nothing can draw, or that names what its part does not mix, is
+/// named.
+#[test]
+fn a_fade_that_is_not_drawn_is_named() {
+    use native_theme::{FadeDrawn, FlagFade, PartPatch, PartStated, Timing, Transition};
+    let homes = |r: &ResolvedTheme| -> Vec<_> {
+        crate::widgets::fades_unmapped(r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .collect()
+    };
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let drawn = homes(&r);
+    assert_eq!(drawn, ["combo_box.edit_chevron.fades"]);
+    let fade = |properties, timing| {
+        let transition = Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing,
+        };
+        let none = WidgetState::NONE;
+        FlagFade::new(
+            WidgetState::HOVER,
+            none,
+            properties,
+            FadeDrawn::Both,
+            transition,
+        )
+    };
+    let patch = |fade: FlagFade| PartPatch::new().fades(Some([fade].into()));
+    let corners = patch(fade(PartStated::CORNERS, Timing::Linear));
+    let steps = patch(fade(PartStated::FILL, Timing::Steps(0)));
+    r.apply_patch(
+        &native_theme::ThemePatch::new()
+            .list(native_theme::ListRule::new().header(corners))
+            .slider(native_theme::SliderRule::new().thumb(steps)),
+    );
+    assert_eq!(
+        homes(&r),
+        [
+            "slider.thumb.fades",
+            "list.header.fades",
+            "combo_box.edit_chevron.fades"
+        ]
+    );
+}
+
+/// K203: a number field's arrow fades to its hovered colour and back, and
+/// takes the disabled one at its bound at once.
+/// Read from the painted paths, GPUI Fast only.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_step_arrow_fades(cx: &mut TestAppContext) {
+    let r = told_apart();
+    let (cx, state) = field(cx, &r, TextField::number);
+    let up = bounds(cx, "native-step-up");
+    let at = |state| crate::icon_color(&r.input.step_arrow(state));
+    let (rest, hovered, bound) = (
+        at(WidgetState::NONE),
+        at(WidgetState::HOVER),
+        at(WidgetState::DISABLED),
+    );
+    let inked = |cx: &mut VisualTestContext, colour: Hsla, what: &str| {
+        let drawn: Vec<Hsla> = cx.update(|window, _| {
+            let up = up.scale(window.scale_factor());
+            super::scene_read::scene_paths(window)
+                .into_iter()
+                .filter(|(b, _)| up.contains(&b.center()))
+                .filter_map(|(_, colour)| colour)
+                .collect()
+        });
+        assert!(
+            drawn.iter().any(|c| same(*c, colour)),
+            "{what}: {colour:?} in {drawn:?}"
+        );
+    };
+    inked(cx, rest, "at rest");
+    onto(cx, up);
+    pass(cx, 50);
+    inked(cx, mixed(rest, hovered, 0.5), "half hovered");
+    pass(cx, 50);
+    inked(cx, hovered, "hovered");
+    cx.update(|window, cx| state.update(cx, |s, cx| s.set_value("10", window, cx)));
+    redraw(cx);
+    inked(cx, bound, "at its bound");
+    pass(cx, 200);
+    cx.update(|window, cx| state.update(cx, |s, cx| s.set_value("5", window, cx)));
+    redraw(cx);
+    inked(cx, rest, "off its bound under the pointer");
+    pass(cx, 50);
+    inked(cx, mixed(rest, hovered, 0.5), "half hovered again");
+}

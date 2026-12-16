@@ -760,6 +760,29 @@ fn a_click_in_a_header_cells_padding_sorts_and_selects_no_column(cx: &mut TestAp
     );
 }
 
+/// K212: a press on a sorting header cell focuses the table. (The right
+/// button's opens component's menu, which takes the focus.)
+#[gpui::test]
+fn a_press_on_the_header_focuses_the_table(cx: &mut TestAppContext) {
+    use gpui::{Focusable as _, MouseButton};
+    let options = sorting(None, true);
+    let held = options.held.clone();
+    let (_, cx) = parted_window(cx, |_| {}, options);
+    let head = bounds(cx, PARTED_HEADS[0]).center();
+    let state = held.borrow().clone().expect("the table was built");
+    let focus = cx.update(|_, cx| state.focus_handle(cx));
+    for button in [MouseButton::Left, MouseButton::Middle] {
+        cx.update(|window, cx| window.blur(cx));
+        cx.simulate_mouse_down(head, button, Modifiers::default());
+        cx.simulate_mouse_up(head, button, Modifiers::default());
+        redraw(cx);
+        assert!(
+            cx.update(|window, _| focus.is_focused(window)),
+            "{button:?}: the table has not the focus"
+        );
+    }
+}
+
 /// G7 review, must 2: Breeze ends the last section with no separator
 /// (`drawHeaderSectionControl`): the first cell's line at its right edge,
 /// none at the last one's.

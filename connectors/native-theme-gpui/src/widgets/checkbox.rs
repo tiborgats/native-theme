@@ -599,9 +599,44 @@ impl Parts {
         let ring =
             seen.and_then(|key| theme?.ring(key, super::OwnTrigger::KeyboardOnly, part, homes));
         let (indicator_ring, row_ring) = if own { (ring, None) } else { (None, ring) };
+        let around = match theme {
+            Some(ThemeSource::Next(r)) => Around::of(r, round, at),
+            None => Around::default(),
+        };
+        let clocks = window
+            .use_keyed_state((self.id.clone(), "focus-line"), cx, |_, _| {
+                super::frame::Clocks::default()
+            })
+            .read(cx)
+            .clone();
+        let line = match ThemeSource::of(cx) {
+            Some(ThemeSource::Next(r)) if around.lined => super::underline::Underline::fading(
+                r,
+                (seen.filter(|_| !disabled), at),
+                if round {
+                    super::RingHomes::RADIO_CONTAINER
+                } else {
+                    super::RingHomes::CHECKBOX_CONTAINER
+                },
+                |r, state| container(r, round, state),
+                &clocks,
+                window,
+                cx,
+            ),
+            _ => None,
+        };
+        let label_box = super::underline::TextBox::default();
+        let text = text.when(line.is_some(), |text| {
+            text.child(super::underline::text_box(
+                label_box.clone(),
+                CHECKBOX_FOCUS_UNDERLINE_SELECTOR,
+            ))
+        });
+        let line = line.filter(|_| self.label.is_some());
         let (indicator, label) =
             indicator_and_label(&self, &look, round, text, indicator_ring, window, cx);
         let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
+        let [top, right, bottom, left] = around.padding.map(px);
         Ok(space_pressed(id, base(self, &focus_handle), window, cx)
             .debug_selector(|| "native-checkbox-row".into())
             .group(HOVER_GROUP)
@@ -613,13 +648,82 @@ impl Parts {
             .rounded(px(f32::from(cx.theme().radius) / 2.))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .opacity(look.opacity)
+            .relative()
+            .pt(top)
+            .pr(right)
+            .pb(bottom)
+            .pl(left)
+            .when_some(around.min_size[0], |row, least| row.min_w(px(least)))
+            .when_some(around.min_size[1], |row, least| row.min_h(px(least)))
+            .children(
+                around
+                    .frame
+                    .map(|frame| frame.absolute().top_0().left_0().size_full()),
+            )
             .children(indicator)
             .children(label)
+            .children(line.map(|line| line.painter(label_box, [px(0.); 4])))
             .refine_style(&style)
             // The ring follows the row, for a radio as for a checkbox, as
             // gpui-component's and the egui connector's do: last, over the indicator
             // and the label, and after the caller's refinement.
             .when_some(row_ring, |row, ring| ring.draw(row, window)))
+    }
+}
+
+/// The debug selector of the box laid over a check box's or radio's label
+/// while the line of its focus is drawn under it, the label's own
+/// ([`Underline`](super::underline::Underline), native-theme
+/// `FocusKind::Underline`: kde-breeze's, kde-more.md K205).
+pub(crate) const CHECKBOX_FOCUS_UNDERLINE_SELECTOR: &str = "native-checkbox-focus-underline";
+
+/// The part a whole check box is, or a radio where `round`.
+fn container(
+    r: &native_theme::ResolvedTheme,
+    round: bool,
+    state: native_theme::WidgetState,
+) -> native_theme::PartStyle {
+    if round {
+        r.radio.container(state)
+    } else {
+        r.checkbox.container(state)
+    }
+}
+
+/// What a check box's or radio's container gives its row.
+#[derive(Default)]
+struct Around {
+    /// The room round the indicator and the label, top, right, bottom,
+    /// left: the stated padding inside the container's line, none unstated.
+    padding: [f32; 4],
+    /// The row's least width and height, finite.
+    min_size: [Option<f32>; 2],
+    /// Its own fill, line and shadow, where the theme states one.
+    frame: Option<PartFrame>,
+    /// Whether the theme states a focus of its own for it.
+    lined: bool,
+}
+
+impl Around {
+    fn of(r: &native_theme::ResolvedTheme, round: bool, state: native_theme::WidgetState) -> Self {
+        use native_theme::PartStated;
+        let home = if round {
+            "radio.container"
+        } else {
+            "checkbox.container"
+        };
+        let part = container(r, round, state);
+        let drawn = PartStated::FILL | PartStated::STROKE | PartStated::SHADOWS;
+        Self {
+            padding: super::frame::padding_inside(&part, [0.; 4], home),
+            min_size: part.min_size.map(|least| least.filter(|v| v.is_finite())),
+            frame: part
+                .stated
+                .intersects(drawn)
+                .then(|| PartFrame::new(&part, home).ok())
+                .flatten(),
+            lined: part.stated.contains(PartStated::FOCUS),
+        }
     }
 }
 
@@ -893,7 +997,7 @@ fn space_pressed<E: InteractiveElement>(
     super::button::space_held_row(space_only(row), &hold, &focus)
 }
 
-use super::frame::{FramePointer, Motion, Passes, pointer_area};
+use super::frame::{Crossing, FramePointer, Motion, Passes, pointer_area};
 use super::{FrameParts, Mark, PartFrame};
 use native_theme::MarkShape;
 
@@ -1255,6 +1359,26 @@ pub(super) fn indicator_alone(
     Some(indicator)
 }
 
+/// How far a check kept under `id` has come towards being `on` by `motion`
+/// in the frame `window` paints, and whether it is on its way ([`Crossing`]):
+/// at once where the application asks for less motion.
+fn crossed(
+    id: impl Into<ElementId>,
+    on: bool,
+    motion: Option<Motion>,
+    window: &mut Window,
+    cx: &mut App,
+) -> (f32, bool) {
+    let now = cx.background_executor().now();
+    let motion = motion.filter(|_| !cx.reduce_motion());
+    let kept = window.use_keyed_state(id, cx, |_, _| Crossing::default());
+    let (share, running) = kept.update(cx, |crossing, _| crossing.frame(on, motion, now));
+    if running {
+        window.request_animation_frame();
+    }
+    (share, running)
+}
+
 /// The indicator box, its mark and the label of a checkbox or radio in
 /// `look`, round when `round`, the label in `text`. An enabled control's box
 /// is its theme's frame ([`Drawn::frame`]), laid after the region of the row
@@ -1292,13 +1416,7 @@ fn indicator_and_label(
     // (checkbox.rs:229-235). gpui holds both still under reduced motion.
     let (opacity, share) = match drawn.mark_motion {
         Some(motion) => {
-            let share = gpui_base::transition(
-                (id.clone(), "mark-drawn"),
-                if on { 1.0_f32 } else { 0.0 },
-                Motion::policy(motion),
-                window,
-                cx,
-            );
+            let (share, _) = crossed((id.clone(), "mark-drawn"), on, motion, window, cx);
             (share.clamp(0.0, 1.0), share)
         }
         None => (
@@ -1318,15 +1436,9 @@ fn indicator_and_label(
     // (`kde-measure/keys-and-marks`, 2026-12-15); where the theme states
     // the box's fades, its passes say both ([`Passes`]).
     let changing = drawn.off_line.and_then(|(off, checking, unchecking)| {
-        let goal = if on { 1.0_f32 } else { 0.0 };
-        let now = gpui_base::transition(
-            (id.clone(), "check-line"),
-            goal,
-            Motion::policy(if on { checking } else { unchecking }),
-            window,
-            cx,
-        );
-        (now != goal).then_some((off, now))
+        let motion = if on { checking } else { unchecking };
+        let (now, running) = crossed((id.clone(), "check-line"), on, motion, window, cx);
+        running.then_some((off, now))
     });
     // The state it changes to or from, kept for a box no longer on.
     let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| drawn.on_state);
@@ -1354,19 +1466,9 @@ fn indicator_and_label(
         .filter(|_| round)
         .map(|dot| match drawn.dot_motion {
             Some(motion) => {
-                let size = gpui_base::transition(
-                    (id.clone(), "dot-size"),
-                    if parts.checked { dot } else { px(0.) },
-                    Motion::policy(motion),
-                    window,
-                    cx,
-                );
-                let share = if dot > px(0.) {
-                    (f32::from(size) / f32::from(dot)).clamp(0., 1.)
-                } else {
-                    1.
-                };
-                (size, share)
+                let (share, _) =
+                    crossed((id.clone(), "dot-size"), parts.checked, motion, window, cx);
+                (dot * share, share.clamp(0., 1.))
             }
             None => (dot, opacity),
         });

@@ -6,11 +6,15 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{
-    Bounds, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Styled, Window,
-    canvas, div, point, px, size,
+    App, Bounds, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Styled,
+    Window, canvas, div, point, px, size,
 };
-use native_theme::{FocusIndicator, FocusKind, FocusTrigger, ResolvedTheme, Stroke, WidgetState};
+use native_theme::{
+    FocusIndicator, FocusKind, FocusTrigger, PartStated, PartStyle, ResolvedTheme, Stroke,
+    WidgetState, fade_states,
+};
 
+use super::frame::{Clocks, Runs};
 use super::{RingHomes, focus_state, part_focus};
 
 /// Where an underline's text box is kept between its layout and its paint.
@@ -60,10 +64,54 @@ impl Underline {
         let part = part(r, focus_state(by_key) | at);
         let (f, _) = part_focus(r, &part, homes)?;
         let line = Self::of(f)?;
-        let keyboard_only = f
-            .trigger
-            .is_none_or(|trigger| trigger == FocusTrigger::KeyboardOnly);
-        (by_key || !keyboard_only).then_some(line)
+        (by_key || !keyboard_only(f)).then_some(line)
+    }
+
+    /// The line [`Self::shown`] gives, its colour by how far it has come or
+    /// gone where the part states a fade for its focus (native-theme's
+    /// shared specification §2.5, R13): `focus` is whether the part has the
+    /// focus now and by a key, `at` the rest of its state, and `clocks` the
+    /// fades' progress, kept from frame to frame and to be read in each one.
+    /// `None` where there is nothing to draw.
+    pub(super) fn fading(
+        r: &ResolvedTheme,
+        (focus, at): (Option<bool>, WidgetState),
+        homes: RingHomes,
+        part: impl Fn(&ResolvedTheme, WidgetState) -> PartStyle,
+        clocks: &Clocks,
+        window: &mut Window,
+        cx: &App,
+    ) -> Option<Self> {
+        let state = focus.map_or(WidgetState::NONE, focus_state) | at;
+        let now = part(r, state);
+        let states = now.stated_fades().and_then(|fades| {
+            let runs = Runs::of(fades);
+            let drawn = clocks.sample(&runs, state, None, window, cx);
+            fade_states(runs.fades(), state, PartStated::FOCUS, &drawn)
+        });
+        // Leaving, the line is the one it was drawn as: the focused part's.
+        let held = part(r, focus_state(focus != Some(false)) | at);
+        let (f, _) = part_focus(r, &held, homes)?;
+        let line = Self::of(f)?;
+        let shows = if keyboard_only(f) {
+            WidgetState::FOCUS_VISIBLE
+        } else {
+            WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE
+        };
+        let states = states.unwrap_or_else(|| vec![(state, 1.0)]);
+        let lined = |state: WidgetState| state.intersects(shows);
+        if !states.iter().any(|(state, _)| lined(*state)) {
+            return None;
+        }
+        let share: f32 = states
+            .into_iter()
+            .filter(|(state, _)| lined(*state))
+            .map(|(_, weight)| weight)
+            .sum();
+        Some(Self {
+            color: line.color.opacity(share),
+            ..line
+        })
     }
 
     /// The rectangle the line fills, in logical pixels of the window, under
@@ -125,6 +173,13 @@ impl Underline {
         .bottom(px(-f32::from(border[2])))
         .left(px(-f32::from(border[3])))
     }
+}
+
+/// Whether `f` is drawn for a focus that followed a key press alone: an
+/// unstated trigger is the control's own, keyboard only.
+fn keyboard_only(f: &FocusIndicator) -> bool {
+    f.trigger
+        .is_none_or(|trigger| trigger == FocusTrigger::KeyboardOnly)
 }
 
 /// An absolute box over a text, as large as it, which keeps the text's box
