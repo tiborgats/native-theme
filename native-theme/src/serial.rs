@@ -1411,7 +1411,7 @@ ruled_widget! {
     SplitterWidget { origin, divider_width; handle }
     LinkWidget { origin; container, label }
     GroupBoxWidget { origin, title_align, title_padding; container, title }
-    MessageWidget { origin, icon_text_gap; container, label, icon }
+    MessageWidget { origin, icon_text_gap, fill_corners; container, label, icon }
     TagWidget { origin; container, label }
     BadgeWidget { origin; container, label }
     BreadcrumbWidget { origin, arrow_room; container, item, item_label }

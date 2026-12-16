@@ -2552,6 +2552,7 @@
   "message": {
     "origin": "native",
     "icon_text_gap": null,
+    "fill_corners": null,
     "container": {
       "base": {}
     },

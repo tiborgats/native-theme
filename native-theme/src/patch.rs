@@ -1406,7 +1406,7 @@ widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
         parts { container: PartPatch, label: TextPatch, icon: IconPatch }
         set {}
-        opt { icon_text_gap: f32 => size }
+        opt { icon_text_gap: f32 => size, fill_corners: Corners => corners }
     }
 }
 
@@ -2300,6 +2300,9 @@ impl Rescale {
         self.gap(&mut theme.dialog.button_gap);
         self.optional_gap(&mut theme.separator.margin);
         self.optional_gap(&mut theme.message.icon_text_gap);
+        if let Some(corners) = &mut theme.message.fill_corners {
+            self.corners(corners);
+        }
         self.optional_gap(&mut theme.list.icon_inset);
         self.optional_gap(&mut theme.list.icon_text_gap);
         self.optional_gap(&mut theme.list.icon_room);

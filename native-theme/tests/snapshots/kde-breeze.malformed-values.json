@@ -5737,6 +5737,7 @@
   "message": {
     "origin": "native",
     "icon_text_gap": 8.0,
+    "fill_corners": null,
     "container": {
       "base": {
         "corners": 5.0,

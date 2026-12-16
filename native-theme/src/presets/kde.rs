@@ -9840,9 +9840,10 @@ const STATUS_KINDS: [StatusKind; 4] = [
 /// Kirigami's `InlineMessage`: per kind a 1 px line in the status colour round its fifth over the
 /// window, the default corners, padding 4 above and below and 8 at the sides (kde-more.md K117,
 /// K118: controls/InlineMessage.qml, templates/InlineMessage.qml at kirigami v6.33.0); the text
-/// WindowText in every kind, the icon 22 px in its own colours, 8 from the text (K118). Not in the
-/// model: the inner rectangle's corners, 3 where a line inside corners 5 leaves 4; the look as a
-/// page's header or footer (no corners, one line); the 200 ms opening.
+/// WindowText in every kind, the icon 22 px in its own colours, 8 from the text (K118). Not stated
+/// yet: the inner rectangle's corners, 3 where a line inside corners 5 leaves 4 (K220,
+/// `fill_corners`). Not in the model: the look as a page's header or footer (no corners, one line);
+/// the 200 ms opening.
 fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> MessageWidget {
     let container = STATUS_KINDS
         .into_iter()

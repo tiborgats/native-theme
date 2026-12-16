@@ -1262,6 +1262,7 @@ container.fill = "#00ff00"
 
 [widgets.message]
 icon_text_gap = 6.0
+fill_corners = 2
 
 [[widgets.message.rules]]
 variant = "warning"
@@ -1467,6 +1468,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
         Paint::Solid(GREEN)
     );
     assert_eq!(resolved.message.icon_text_gap, Some(6.0));
+    assert_eq!(resolved.message.fill_corners, Some(Corners::uniform(2.0)));
     let warning = StatusQuery::from(StatusKind::Warning);
     assert_eq!(resolved.message.container(warning).fill, Paint::Solid(RED));
     assert_ne!(
@@ -1598,6 +1600,7 @@ fn every_new_key_reads_and_applies() -> TestResult {
     differs_from_base!(group_box.title_align);
     differs_from_base!(group_box.title_padding);
     differs_from_base!(message.icon_text_gap);
+    differs_from_base!(message.fill_corners);
     differs_from_base!(breadcrumb.arrow_room);
     assert_ne!(
         resolved.checkbox.indicator(WidgetState::NONE).fades,

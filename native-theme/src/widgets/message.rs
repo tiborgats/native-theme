@@ -3,6 +3,7 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::geometry::Corners;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -21,6 +22,10 @@ pub struct MessageWidget {
     /// The space between the icon and the text, in logical pixels; `None`
     /// where no source states it.
     pub icon_text_gap: Option<f32>,
+    /// The corners of the container's fill where they are not the
+    /// container's less the line's share; `None`: the rule of
+    /// [`StrokeAlign`](crate::geometry::StrokeAlign).
+    pub fill_corners: Option<Corners>,
     pub(crate) container: PartRules<Option<StatusKind>>,
     pub(crate) label: TextRules<Option<StatusKind>>,
     pub(crate) icon: IconRules<Option<StatusKind>>,
@@ -39,7 +44,8 @@ pub struct MessageParts {
 }
 
 impl MessageWidget {
-    /// A message of these rule sets and metrics.
+    /// A message of these rule sets and this gap, its fill's corners
+    /// unstated.
     pub(crate) fn new(
         origin: WidgetOrigin,
         container: PartRules<Option<StatusKind>>,
@@ -50,6 +56,7 @@ impl MessageWidget {
         Self {
             origin,
             icon_text_gap,
+            fill_corners: None,
             container,
             label,
             icon,
