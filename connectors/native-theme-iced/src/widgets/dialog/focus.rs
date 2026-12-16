@@ -20,13 +20,55 @@ pub(super) struct Stop {
     focused: bool,
     /// A field's caret or selection.
     caret: Option<cursor::State>,
+    /// Whether it accepts, where it is a push button.
+    button: Option<bool>,
 }
 
 /// The controls `run` takes an operation to.
 pub(super) fn stops(run: impl FnOnce(&mut dyn Operation)) -> Vec<Stop> {
-    let mut find = Stops(Vec::new());
+    let mut find = Stops::default();
     run(&mut find);
-    find.0
+    find.met
+}
+
+/// Where a dialog of `stops` opens: on the first, or, where that one is a
+/// push button, on the one that accepts if there is one. None where it has
+/// no control.
+pub(super) fn first(stops: &[Stop]) -> Option<Place> {
+    let mut all = stops.iter().enumerate();
+    let (at, _) = (stops.first()?.button)
+        .and_then(|_| all.clone().find(|(_, stop)| stop.button == Some(true)))
+        .or_else(|| all.next())?;
+    Some(Place { at, caret: None })
+}
+
+/// The control of an open dialog that had the focus at its last layout.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Held {
+    id: Option<Id>,
+    /// How many controls the dialog had then.
+    of: usize,
+}
+
+impl Held {
+    /// The one of `stops` that holds the focus.
+    pub(super) fn of(stops: &[Stop]) -> Option<Self> {
+        let held = stops.iter().find(|stop| stop.focused)?;
+        Some(Self {
+            id: held.id.clone(),
+            of: stops.len(),
+        })
+    }
+
+    /// Whether it is none of `stops`, the dialog's now, where none of them
+    /// holds the focus: no control has its id or, where it had none, there
+    /// are fewer than there were.
+    pub(super) fn is_gone(&self, stops: &[Stop]) -> bool {
+        match &self.id {
+            Some(id) => stops.iter().all(|stop| stop.id.as_ref() != Some(id)),
+            None => stops.len() < self.of,
+        }
+    }
 }
 
 /// Whether one of `stops` holds the focus.
@@ -174,7 +216,12 @@ impl Ends {
 }
 
 /// Collects the [`Stop`]s.
-struct Stops(Vec<Stop>);
+#[derive(Default)]
+struct Stops {
+    met: Vec<Stop>,
+    /// What the push button said that comes next ([`PushButton`]).
+    button: Option<bool>,
+}
 
 impl Operation for Stops {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
@@ -182,16 +229,20 @@ impl Operation for Stops {
     }
 
     fn focusable(&mut self, id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Focusable) {
-        self.0.push(Stop {
+        self.met.push(Stop {
             id: id.cloned(),
             focused: state.is_focused(),
             caret: None,
+            button: self.button.take(),
         });
     }
 
     fn custom(&mut self, _id: Option<&Id>, _bounds: Rectangle, state: &mut dyn Any) {
+        if let Some(button) = state.downcast_ref::<PushButton>() {
+            self.button = Some(button.accepts);
+        }
         if let Some(place) = state.downcast_ref::<CaretPlace>()
-            && let Some(stop) = self.0.last_mut()
+            && let Some(stop) = self.met.last_mut()
         {
             stop.caret = Some(place.now);
         }

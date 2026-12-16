@@ -13,7 +13,7 @@ use iced_core::time::Instant;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
-    Rectangle, Shell, Size, Theme, Vector, Widget, input_method, mouse, window,
+    Rectangle, Shell, Size, Theme, Vector, Widget, input_method, keyboard, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{ResolvedTheme, WidgetState};
@@ -730,6 +730,14 @@ where
                 window::Event::RedrawRequested(now) => state.now = *now,
                 _ => {}
             }
+        }
+        // iced's field gives up the focus at Escape and keeps the key; Qt's
+        // passes it on, to a dialog that it closes (`QWidgetLineControl::
+        // processKeyEvent`, `QDialog::keyPressEvent`, Qt 6.12.1).
+        if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event
+            && *key == keyboard::Key::Named(keyboard::key::Named::Escape)
+        {
+            return;
         }
         let Some(child) = tree.children.first_mut() else {
             return;

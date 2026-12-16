@@ -902,8 +902,9 @@ fn the_hover_fade_shows_before_the_focus_fade() -> TestResult {
     Ok(())
 }
 
-/// K206: a held handle keeps the pointer's look, dragged off it too, until
-/// the release.
+/// K206: a held handle keeps the pointer's line, dragged off it too, until
+/// the release. The line's outer pixels show a step of the shadow, which a
+/// pressed handle has none of.
 #[test]
 fn a_held_handle_keeps_its_hovered_line() -> TestResult {
     let (mut s, over, line) = followed(MotionPreference::Full)?;
@@ -915,15 +916,18 @@ fn a_held_handle_keeps_its_hovered_line() -> TestResult {
     let _ = s
         .window
         .event(button(mouse::Event::ButtonPressed(left)), over);
-    assert_eq!(s.at(200, over).px(line), hovered, "held");
+    assert_between(s.at(200, over).px(line), hovered, hovered, 1.0, "held");
     let _ = s.at(300, none);
-    assert_eq!(s.at(400, none).px(line), hovered, "dragged off it");
+    let off = s.at(400, none).px(line);
+    assert_between(off, hovered, hovered, 1.0, "dragged off it");
     let _ = s
         .window
         .event(button(mouse::Event::ButtonReleased(left)), none);
-    assert_eq!(s.at(500, none).px(line), hovered, "the fade's start");
+    let start = s.at(500, none).px(line);
+    assert_between(start, hovered, hovered, 1.0, "the fade's start");
     let focused = s.at(700, none).px(line);
-    assert_ne!(focused, hovered);
+    let off = |(a, b): (u8, u8)| a.abs_diff(b) > 2;
+    assert!(focused.into_iter().zip(hovered).any(off), "{focused:?}");
     Ok(())
 }
 
