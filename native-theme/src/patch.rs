@@ -1271,6 +1271,7 @@ widget_patch! {
             header_label: TextPatch,
             header_separator: PartPatch,
             sort_arrow: IconPatch,
+            item_icon: IconPatch,
         }
         set { grid_color: Color => color }
         opt {

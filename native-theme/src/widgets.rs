@@ -591,6 +591,7 @@ pub struct ListWidget {
     pub(crate) header_label: TextRules<ListMatcher>,
     pub(crate) header_separator: PartRules<ListMatcher>,
     pub(crate) sort_arrow: IconRules<ListMatcher>,
+    pub(crate) item_icon: IconRules<ListMatcher>,
 }
 
 /// The parts of a list for one query.
@@ -613,6 +614,8 @@ pub struct ListParts {
     pub header_separator: PartStyle,
     /// A sorted column header's arrow.
     pub sort_arrow: IconStyle,
+    /// A row's leading icon.
+    pub item_icon: IconStyle,
 }
 
 impl ListWidget {
@@ -652,6 +655,7 @@ impl ListWidget {
             header_label,
             header_separator,
             sort_arrow: unstated_icon(),
+            item_icon: unstated_icon(),
         }
     }
 
@@ -721,6 +725,15 @@ impl ListWidget {
         self.sort_arrow.eval(&query.into())
     }
 
+    /// The style for `query` of a row's leading icon, asked with the flags of
+    /// the row's text. Its size is [`icon_size`](Self::icon_size), which this
+    /// part does not state. Where it states no colour, an icon painted in one
+    /// colour takes the row's text colour.
+    #[must_use]
+    pub fn item_icon(&self, query: impl Into<ListQuery>) -> IconStyle {
+        self.item_icon.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<ListQuery>) -> ListParts {
@@ -734,6 +747,7 @@ impl ListWidget {
             header_label: self.header_label.eval(&query),
             header_separator: self.header_separator.eval(&query),
             sort_arrow: self.sort_arrow.eval(&query),
+            item_icon: self.item_icon.eval(&query),
         }
     }
 }
@@ -943,6 +957,7 @@ impl ResolvedTheme {
                 self.list.header_separator.dead_rules(),
             ),
             ("list.sort_arrow", self.list.sort_arrow.dead_rules()),
+            ("list.item_icon", self.list.item_icon.dead_rules()),
             (
                 "window.caption_button",
                 self.window.caption_button.dead_rules(),

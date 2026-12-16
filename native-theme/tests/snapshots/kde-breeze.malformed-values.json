@@ -912,7 +912,19 @@
     "icon": {
       "base": {
         "size": 16.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     }
   },
   "input": {
@@ -3390,7 +3402,19 @@
     "icon": {
       "base": {
         "size": 16.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     },
     "submenu_arrow": {
       "base": {
@@ -4301,6 +4325,21 @@
           }
         }
       ]
+    },
+    "item_icon": {
+      "base": {},
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     }
   },
   "sidebar": {
@@ -4719,7 +4758,19 @@
     "item_icon": {
       "base": {
         "size": 16.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_icon": {
+            "color": "#fcfcfc",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     },
     "section_header": {
       "base": {}
@@ -4949,7 +5000,19 @@
     "button_icon": {
       "base": {
         "size": 22.0
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "button_icon": {
+            "color": "#6e6e6e",
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     },
     "separator": {
       "base": {}
@@ -6500,7 +6563,18 @@
       "base": {
         "size": 22.0,
         "rendering_mode": "multicolor"
-      }
+      },
+      "rules": [
+        {
+          "states": [
+            "disabled"
+          ],
+          "icon": {
+            "opacity": 0.5,
+            "rendering_mode": "grayscale"
+          }
+        }
+      ]
     }
   },
   "tag": {

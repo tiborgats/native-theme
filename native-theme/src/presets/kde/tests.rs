@@ -5761,6 +5761,67 @@ fn a_disabled_view_follows_the_scheme() {
     );
 }
 
+/// Every icon of a disabled control is its picture in Qt's grey at half alpha: a one-colour one in
+/// the grey of the enabled window text, a tool bar's of the bar's Disabled WindowText, a message's
+/// in its kind's own greys, whatever else the state says (kde-more.md K224, measured).
+#[test]
+fn a_disabled_control_s_icon_is_its_grey_at_half_alpha() {
+    let pointer = [WidgetState::NONE, WidgetState::HOVER];
+    let gray8 = |level: u8| Color::from_srgb8(level, level, level, 255);
+    for (theme, [text, bar]) in both_schemes()
+        .iter()
+        .zip([[gray8(37), gray8(150)], [gray8(252), gray8(110)]])
+    {
+        let scheme = theme.context.scheme;
+        let look = |icon: &IconStyle| (icon.opacity, icon.rendering_mode, icon.color);
+        for state in pointer.map(|state| state | WidgetState::DISABLED) {
+            let selected = state | WidgetState::SELECTED;
+            for variant in [
+                ButtonVariant::Standard,
+                ButtonVariant::Primary,
+                ButtonVariant::Flat,
+            ] {
+                let query = ButtonQuery::new(state).variant(ButtonKind {
+                    variant,
+                    ..ButtonKind::default()
+                });
+                assert_eq!(
+                    look(&theme.button.icon(query)),
+                    (0.5, IconRenderingMode::Grayscale, text),
+                    "{scheme:?} {variant:?}"
+                );
+            }
+            for (name, icon, color) in [
+                ("menu", theme.menu.icon(state), text),
+                ("list", theme.list.item_icon(state), text),
+                ("selected row", theme.list.item_icon(selected), text),
+                ("sidebar", theme.sidebar.item_icon(state), text),
+                ("selected item", theme.sidebar.item_icon(selected), text),
+                ("toolbar", theme.toolbar.button_icon(state), bar),
+            ] {
+                assert_eq!(
+                    look(&icon),
+                    (0.5, IconRenderingMode::Grayscale, color),
+                    "{scheme:?} {name}"
+                );
+            }
+            for (kind, _) in kinds(&LIGHT) {
+                let icon = theme.message.icon(StatusQuery::from(kind).state(state));
+                assert_eq!(icon.opacity, 0.5, "{scheme:?} {kind:?}");
+                assert_eq!(icon.rendering_mode, IconRenderingMode::Grayscale);
+                assert!(!icon.stated.contains(IconStated::COLOR), "{kind:?}");
+            }
+        }
+        for icon in [
+            theme.list.item_icon(WidgetState::SELECTED),
+            theme.menu.icon(WidgetState::HOVER),
+        ] {
+            let unstated = IconStated::COLOR | IconStated::OPACITY | IconStated::RENDERING_MODE;
+            assert!(!icon.stated.intersects(unstated), "{scheme:?}");
+        }
+    }
+}
+
 /// The flat button's query in `state`.
 fn flat(state: WidgetState) -> ButtonQuery {
     ButtonQuery::new(state).variant(ButtonKind {

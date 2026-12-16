@@ -15,8 +15,8 @@ use crate::query::{
 };
 use crate::roles::StatusKind;
 use crate::style::{
-    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconStated,
-    PartStated, TextDecoration,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconRenderingMode,
+    IconStated, PartStated, TextDecoration,
 };
 use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
@@ -1213,6 +1213,10 @@ header_align = "start"
 states = ["hover"]
 sort_arrow.color = "#0000ff"
 
+[[widgets.list.rules]]
+states = ["disabled"]
+item_icon = { opacity = 0.25, rendering_mode = "grayscale" }
+
 [widgets.sidebar]
 width = 200.0
 icon_inset = 3.0
@@ -1407,6 +1411,9 @@ fn every_new_key_reads_and_applies() -> TestResult {
     assert_eq!(resolved.list.icon_size, Some(20.0));
     assert_eq!(resolved.list.icon_room, Some(4.0));
     assert_eq!(resolved.list.sort_arrow(WidgetState::HOVER).color, BLUE);
+    let item_icon = resolved.list.item_icon(WidgetState::DISABLED);
+    assert_eq!(item_icon.opacity, 0.25);
+    assert_eq!(item_icon.rendering_mode, IconRenderingMode::Grayscale);
     assert_eq!(resolved.list.sort_arrow_gap, Some(6.0));
     assert_eq!(resolved.sidebar.width, Some(200.0));
     assert_eq!(resolved.sidebar.icon_inset, Some(3.0));

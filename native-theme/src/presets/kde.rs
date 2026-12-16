@@ -227,7 +227,7 @@ use std::sync::Arc;
 use crate::IconSet;
 use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
-use crate::icons::{IconSizes, IconThemeSpec};
+use crate::icons::{IconSizes, IconThemeSpec, gray};
 use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     TabIndicatorSide, TitleAlign,
@@ -6542,6 +6542,21 @@ fn icon_fades(motion: Motion, list: &[FlagFade<IconStated>]) -> IconProp {
     IconProp::Fades(under_motion(motion, list))
 }
 
+/// The opacity of a disabled control's icon.
+// `button.icon`, `menu.icon`, `toolbar.button_icon`, `list.item_icon`, `sidebar.item_icon`,
+// `message.icon` DISABLED: kde-more.md K224 (measured): the greyed picture's alpha halved
+const DISABLED_ICON_OPACITY: f32 = 0.5;
+
+/// A disabled control's icon, which an enabled one shows in `base`: every
+/// colour in its grey ([`gray`]), a one-colour icon's stated.
+fn disabled_icon(base: Color) -> [IconProp; 3] {
+    [
+        IconProp::Opacity(DISABLED_ICON_OPACITY),
+        IconProp::RenderingMode(IconRenderingMode::Grayscale),
+        IconProp::Color(gray(base)),
+    ]
+}
+
 /// The fades of a push button's and a tool button's frame: the pressed fill
 /// and the highlighted line each come at once and leave in 100 ms, from the
 /// progress they had reached.
@@ -6939,6 +6954,13 @@ fn button(
     // `Style::pixelMetric`, `ParentStyleClass` KStyle in breezestyle.h at breeze v6.8.4)
     let icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(icon_size)])
+        // `button.icon` DISABLED: kde-more.md K224 (measured): the grey of the enabled window text,
+        // which a push button, a menu, a view's row and a stand-alone tool button colour it in
+        // (breezehelper.cpp `Helper::coloredIcon` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            disabled_icon(c.window_foreground),
+        )
         .build();
     ButtonWidget::new(
         WidgetOrigin::Native,
@@ -7709,6 +7731,14 @@ fn list(
             [IconProp::Color(c.combo_arrow_disabled)],
         )
         .build();
+    let item_icon = RuleBuilder::new(IconStyle::default())
+        // `list.item_icon` in a disabled view: kde-more.md K224 (measured): as `button.icon`,
+        // selected or not
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            disabled_icon(c.window_foreground),
+        )
+        .build();
     let header_separator = RuleBuilder::new(PartStyle::default())
         .base([fill(c.list_header_separator)])
         // `list.header_separator` in a disabled view: kde-more.md K222 (measured): the header's line
@@ -7749,6 +7779,7 @@ fn list(
     list.icon_room = Some(LIST_ICON_ROOM);
     list.sort_arrow = sort_arrow;
     list.sort_arrow_gap = Some(LIST_SORT_ARROW_GAP);
+    list.item_icon = item_icon;
     // `list.header_align`: kde-more.md K170 (measured 2026-12-15): a `QTableView`'s header centres
     // its title, `defaultAlignment` 132 (AlignHCenter with AlignVCenter), "Head 0" 29 from each
     // side of its 100 (qtableview.cpp, qheaderview.cpp at qtbase v6.12.1)
@@ -8857,6 +8888,11 @@ fn menu(
         .build();
     let icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(icon_size)])
+        // `menu.icon` DISABLED: kde-more.md K224 (measured): as `button.icon`
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            disabled_icon(c.window_foreground),
+        )
         .build();
     let separator = RuleBuilder::new(PartStyle::default())
         .base([
@@ -9325,6 +9361,13 @@ fn toolbar(
         .build();
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(icon_size)])
+        // `toolbar.button_icon` DISABLED: kde-more.md K224 (measured): the grey of the tool bar's
+        // Disabled WindowText, the palette Breeze hands the icon engine where the widget's is not
+        // the application's (breezehelper.cpp `Helper::coloredIcon` at breeze v6.8.4)
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            disabled_icon(c.toolbar_button_disabled_foreground),
+        )
         .build();
     // Hovered and pressed, the label as at rest: drawToolButtonLabelControl letters an
     // auto-raised (toolbar) button in WindowText whatever the state (breezestyle.cpp:5666-5674 at
@@ -9562,6 +9605,12 @@ fn sidebar(
     // (kde-more.md K153)
     let item_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(icon_size)])
+        // `sidebar.item_icon` DISABLED: kde-more.md K224 (measured): a view's row, as
+        // `list.item_icon`
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            disabled_icon(c.window_foreground),
+        )
         .build();
     let mut sidebar = SidebarWidget::new(
         WidgetOrigin::Native,
@@ -10663,6 +10712,14 @@ fn message(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) ->
             IconProp::Size(MESSAGE_ICON_SIZE),
             IconProp::RenderingMode(IconRenderingMode::Multicolor),
         ])
+        // `message.icon` DISABLED: kde-more.md K224 (measured): the kind's own picture in its greys
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [
+                IconProp::Opacity(DISABLED_ICON_OPACITY),
+                IconProp::RenderingMode(IconRenderingMode::Grayscale),
+            ],
+        )
         .build();
     MessageWidget::new(
         WidgetOrigin::Native,

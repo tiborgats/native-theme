@@ -339,6 +339,7 @@ The connectors take the stated durations where their toolkit lets them (each lan
 | `ListWidget::icon_room` | `Option<f32>`: what a leading icon adds to its row: the content is the larger of the text's line and the icon, plus this | 2 (K154: "Prevent icons from overlapping"; computed, not measured): rows of 26 with a 16 px icon, 24 without | unstated: the larger of the two alone |
 | `ListWidget::sort_arrow` | an icon part with its query: a sorted column header's arrow, turned by `ascending_arrow_up` | the colour #444649 / #dcdddd, K44's at rest, the same with the pointer on the section (K163, measured; K47's button mix); size and stroke unstated | unstated: the header's text colour; size and stroke `combo_box.chevron`'s (§2.4) |
 | `ListWidget::sort_arrow_gap` | `Option<f32>`: between a sorted header's title room and its arrow, which stands flush with the trailing padding | 4, `Header_ItemSpacing`: the title moves 7 left beside the 10 px arrow (K163, measured) | unstated: the toolkit's own |
+| `ListWidget::item_icon` | an icon part with its query: a row's leading icon, asked with the flags of the row's text; its size stays `icon_size` | nothing at rest; `DISABLED`, with `SELECTED` or `HOVER` too: opacity 0.5, `Grayscale`, the colour the grey of the window's text, #252525 / #fcfcfc (K224, measured) | unstated: a one-colour icon takes the row's text colour |
 | `ListWidget::container` | its padding, the room between the line and the rows and headers; `Focus(None)`; a `FOCUSED` and a `HOVER` line | padding 1 on every side, the frame's blank pixel (D42, measured 2026-12-15); no ring (K162); focused the line in DecorationFocus, hovered without the focus in DecorationHover, #3daee9 both, in 100 ms as `input.field`'s (K162; `kde-measure/design-run-2/` m2, measured; K50; `frameOutlineColor`) | the rows count from inside the padding |
 | `ListWidget::row`, `highlight` | the rows counted from the viewport | row padding 3 / 6, highlight margin 1 / 1, a framed view's (K150, D42), the row's height `list.item_label`'s stated line 18 plus the padding: row 1 of a view 200 wide x 2 to 197, y 26 to 49, its highlight x 3 to 196, y 27 to 48 (K162, measured); a table's as before (K152), its hovered cell's line 0.5 (K217); a disabled row under the pointer the hovered row's fill and line in the Disabled group's Highlight, with or without the view's focus (K219); a disabled row of an enabled view is never asked with `SELECTED`; in a view disabled as a whole `row`, whose alternate fill is then the Disabled one, `highlight` and `item_label` are asked with `DISABLED`, the selected row with `SELECTED` too (K222) | |
 | `ListWidget::header`, `SELECTED` | a section whose column holds a selected cell | the pressed fill, #d6ecf8 / #2d4655 (measured 2026-12-15, `views_*.txt` section 3: `highlightSections`, `State_On` drawn sunken) | |
@@ -404,7 +405,9 @@ The Qt Quick `Button`'s changes at once and qqc2-breeze-style's colour animation
 §3.1); the phase of Qt's animation timer (K207). Of a colour combo box (design run 12): which row is current after an application sets a
 custom colour without the list (KDE keeps the old one; ours the custom row, the state its dialog leaves); a colour dropped
 on the field and its context menu, behaviour and no look (not read); a text over a listed colour's box, which KDE's
-listed rows have none of.
+listed rows have none of. Of a disabled control's icon (K224): the opaque grey that QCommonStyle gives a picture the
+application made itself, an icon in its own colours being treated as one of the icon theme's; the paler base colour of Qt
+Quick's controls that §3.1 takes from Qt Widgets; a tab's icon, which no part holds and no connector draws.
 K16, K77 to K79 and K126's fade go to the backlog as wishes.
 
 ### 2.7 Controls the model does not have yet
@@ -640,6 +643,13 @@ Breeze's SVGs carry a style sheet `current-color-scheme` with classes such as `C
 theme's roles by `IconColors::from_theme(&ResolvedTheme)`; the loader writes them into that style
 sheet and changes nothing else in the file. An SVG without the sheet stays as it is. The connectors
 pass the theme's colours and key their icon caches by them.
+
+**An icon's look** is stated on its part (`button.icon`, `menu.icon`, `toolbar.button_icon`, `list.item_icon`,
+`sidebar.item_icon`, `message.icon`), which a connector asks with the control's flags, `DISABLED` too. An icon painted
+in one colour is painted in the part's `color` at the part's `opacity`, in that colour's grey (`icons::gray`) where
+`rendering_mode` is `Grayscale`. An icon in its own colours is drawn from `icons::gray_icon` of its data under
+`Grayscale`, from its data as it is otherwise, at the same `opacity`. What the part does not state is the toolkit's own.
+kde-breeze states it for `DISABLED` on these six parts (K224).
 
 ## 4. Shadows (C11)
 

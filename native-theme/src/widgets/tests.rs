@@ -275,6 +275,7 @@ fn list_getters_evaluate_their_rule_sets() {
             assert_eq!(list.header_label(query), header_label.eval(&query));
             assert_eq!(list.header_separator(query), header_separator.eval(&query));
             assert_eq!(list.sort_arrow(query), IconStyle::default());
+            assert_eq!(list.item_icon(query), IconStyle::default());
             assert_eq!(
                 list.parts(query),
                 ListParts {
@@ -286,6 +287,7 @@ fn list_getters_evaluate_their_rule_sets() {
                     header_label: list.header_label(query),
                     header_separator: list.header_separator(query),
                     sort_arrow: list.sort_arrow(query),
+                    item_icon: list.item_icon(query),
                 }
             );
         }

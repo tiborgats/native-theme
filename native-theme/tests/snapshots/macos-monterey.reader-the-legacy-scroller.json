@@ -1771,6 +1771,9 @@
     },
     "sort_arrow": {
       "base": {}
+    },
+    "item_icon": {
+      "base": {}
     }
   },
   "sidebar": {
