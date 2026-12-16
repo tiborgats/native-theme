@@ -23,8 +23,10 @@ pub struct MessageWidget {
     /// where no source states it.
     pub icon_text_gap: Option<f32>,
     /// The corners of the container's fill where they are not the
-    /// container's less the line's share; `None`: the rule of
-    /// [`StrokeAlign`](crate::geometry::StrokeAlign).
+    /// container's less the line's share: the radii of the fill's own
+    /// outline, used as stated; its box is still inset as the stroke's
+    /// [`StrokeAlign`](crate::geometry::StrokeAlign) says. `None`: the
+    /// radii by that rule too.
     pub fill_corners: Option<Corners>,
     pub(crate) container: PartRules<Option<StatusKind>>,
     pub(crate) label: TextRules<Option<StatusKind>>,

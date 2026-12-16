@@ -35,8 +35,9 @@ pub struct ColorSwatch {
     /// [`ListWidget::item_label`](crate::ListWidget::item_label), queried as
     /// a list's row in a view with the focus (`SELECTED` the current row,
     /// `HOVER` the pointer's, `PRESSED` with it while a button is held
-    /// there), the highlight this far inside the row in place of the list
-    /// highlight's margin, under the box.
+    /// there, `DISABLED` a disabled row, never with `SELECTED`), the
+    /// highlight this far inside the row in place of the list highlight's
+    /// margin, under the box.
     pub highlight_margin: Edges,
     /// A row's text, alone or over its box, starts this far inside the box's
     /// room from the row's left, in both directions (a `KColorCombo`'s own

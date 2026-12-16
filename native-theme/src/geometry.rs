@@ -315,16 +315,18 @@ pub struct StrokeSide {
 )]
 pub enum StrokeAlign {
     /// The stroke lies inside the fill: the fill covers the whole outline,
-    /// under the whole stroke (CSS `background-clip: border-box`).
+    /// under the whole stroke, its corners' radii the outline's (CSS
+    /// `background-clip: border-box`).
     #[default]
     Inside,
     /// The stroke is centred on the fill's edge: the fill ends at the
     /// stroke's centre line, half the width inside the outline, its corners'
-    /// radii less by that half (one path painted with a brush and a pen, as
-    /// Qt's painter does).
+    /// radii less by that half, not below 0 (one path painted with a brush
+    /// and a pen, as Qt's painter does).
     Center,
     /// The stroke lies round the fill: the fill ends at the stroke's inner
-    /// edge (CSS `background-clip: padding-box`).
+    /// edge, the whole width inside the outline, its corners' radii less by
+    /// the width, not below 0 (CSS `background-clip: padding-box`).
     Outside,
 }
 

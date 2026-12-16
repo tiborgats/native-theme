@@ -5028,11 +5028,12 @@ fn a_combo_box_s_hovered_row_has_an_opaque_highlight_line() {
 }
 
 /// The pixels of a disabled row in a combo box's open list (kde-more.md K219, `out_m4_*`): the
-/// panel, the text, and under the pointer a colour row's highlight, its fill, its line at scale 1
-/// and the line's outer and inner device pixel at scale 2.
+/// panel, the text, the Disabled group's Highlight, and under the pointer a colour row's highlight
+/// in it, its fill, its line at scale 1 and the line's outer and inner device pixel at scale 2.
 struct DisabledRow {
     panel: u32,
     text: u32,
+    highlight: u32,
     fill: u32,
     line: u32,
     outer: u32,
@@ -5051,6 +5052,7 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
         DisabledRow {
             panel: 0xf4f5f5,
             text: 0xaaabac,
+            highlight: 0xe3e5e7,
             fill: 0xeef0f0,
             line: 0xe6e8ea,
             outer: 0xe7e8ea,
@@ -5059,6 +5061,7 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
         DisabledRow {
             panel: 0x1c1f22,
             text: 0x606263,
+            highlight: 0x1f2124,
             fill: 0x1d2023,
             line: 0x1e2124,
             outer: 0x1e2124,
@@ -5077,6 +5080,7 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
             let text = hex(want.text);
             assert_eq!(combo_box.item_label(state).color, text, "{state:?}");
             assert_eq!(theme.list.item_label(state).color, text, "{state:?}");
+            assert_eq!(theme.sidebar.item_label(state).color, text, "{state:?}");
             let row = combo_box.item(state);
             assert_eq!(row.fill, Paint::None, "{scheme:?} {state:?}");
             assert_eq!(row.stroke, Stroke::None, "{scheme:?} {state:?}");
@@ -5101,10 +5105,17 @@ fn a_disabled_row_s_look_is_breeze_s() -> TestResult {
         assert_eq!(solid(&panel), Some(hex(want.panel)), "{scheme:?}");
         let fill = solid(&row.fill).ok_or("no solid fill")?;
         let line = outline_color(&row.stroke).ok_or("no uniform line")?;
+        let align = uniform_align(&row.stroke).ok_or("no uniform line")?;
+        assert_eq!(fill, translucent(hex(want.highlight), 0.3), "{scheme:?}");
+        assert_eq!(line, translucent(hex(want.highlight), 0.8), "{scheme:?}");
         let panel = hex(want.panel);
         for (name, got, want) in [
             ("fill", fill.composite_over(panel), want.fill),
-            ("line", edge(panel, fill, line, 0.5), want.line),
+            (
+                "line",
+                edge(panel, fill, line, fill_share(align)),
+                want.line,
+            ),
             ("outer", edge(panel, fill, line, 0.0), want.outer),
             ("inner", edge(panel, fill, line, 1.0), want.inner),
         ] {

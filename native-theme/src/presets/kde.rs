@@ -8875,6 +8875,12 @@ fn sidebar(
             RuleSelector::on(WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW)),
             [TextProp::Color(c.selection_unfocused_foreground)],
         )
+        // `sidebar.item_label` on a disabled row: kde-more.md K219 (measured 2026-12-16): the
+        // Disabled Text, as `list.item_label`'s
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [TextProp::Color(c.view_disabled_foreground)],
+        )
         .build();
     // `sidebar.item_icon` size: kde-more.md K167 (measured 2026-12-15): 16 x 16, the view's
     // `iconSize`, else `PM_SmallIconSize`, the icon theme's small size (kde.md R8), as the list's

@@ -4233,6 +4233,14 @@
           "item_label": {
             "color": "#fcfcfc"
           }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#606263"
+          }
         }
       ]
     },
