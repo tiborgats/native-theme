@@ -7126,7 +7126,7 @@ fn the_view_frame_s_fades_give_the_measured_lines() -> TestResult {
         let container = theme.list.container(ListQuery::default());
         let fades = container.stated_fades().ok_or("no fades")?;
         let states = |state, focus: Option<f32>, hover: Option<f32>| {
-            fade_states(fades, state, PartStated::STROKE, &[focus, hover]).unwrap_or_default()
+            drawn_states(fades, state, PartStated::STROKE, &[focus, hover])
         };
         // `vf_enter_tab50`: the hover fade has ended when Tab comes; the focus fade mixes the
         // hovered look, whole at first, with the focused one.
@@ -7210,7 +7210,7 @@ fn the_handle_s_fill_is_the_bilinear_product_of_its_corners() -> TestResult {
             for g in [0.0, 0.3, 0.5, 1.0] {
                 let drawn = [Some(h), None, Some(g)];
                 let mut sum = [0.0_f32; 3];
-                let states = fade_states(fades, state, PartStated::FILL, &drawn).ok_or("bits")?;
+                let states = drawn_states(fades, state, PartStated::FILL, &drawn);
                 for (x, w) in states {
                     let look = fill(x)?;
                     for (s, l) in sum.iter_mut().zip(look) {
@@ -7226,7 +7226,7 @@ fn the_handle_s_fill_is_the_bilinear_product_of_its_corners() -> TestResult {
                     let got = sum.get(channel).copied().unwrap_or(f32::NAN);
                     assert!((got - product).abs() < 1e-3, "{h} {g}: {got} {product}");
                 }
-                let stroke = fade_states(fades, state, PartStated::STROKE, &drawn).ok_or("bits")?;
+                let stroke = drawn_states(fades, state, PartStated::STROKE, &drawn);
                 assert_eq!(stroke.len(), 2, "{h} {g}: {stroke:?}");
                 if (h, g) == (0.3, 0.3) && corners[0] == 0xcbcdcd {
                     let measured = rgb(hex(0xbecdd5));
@@ -7253,13 +7253,6 @@ fn the_handle_s_fill_is_the_bilinear_product_of_its_corners() -> TestResult {
 fn the_handle_s_line_fades_as_measured() -> TestResult {
     const U: WidgetState = WidgetState::UNFOCUSED_VIEW;
     let onto_handle = WidgetState::HOVER | WidgetState::HOVER_WITHIN | U;
-    let within = |got: Color, measured: u32| {
-        let [_, r, g, b] = measured.to_be_bytes();
-        let [got_r, got_g, got_b, _] = got.to_srgb8();
-        [(r, got_r), (g, got_g), (b, got_b)]
-            .iter()
-            .all(|(m, g)| m.abs_diff(*g) <= 2)
-    };
     // (the window outside the handle; per line, (o, the edge pixel)).
     let measured = [
         (
@@ -7319,10 +7312,16 @@ fn the_handle_s_line_fades_as_measured() -> TestResult {
             );
         for (state, drawn, o, pixel) in lines {
             let weighed = scrollbar_thumb_line_states(fades, state, &drawn, weight);
-            assert!(within(pen(&weighed)?, pixel), "{state:?} {o}: {pixel:06x}");
-            let linear = fade_states(fades, state, PartStated::STROKE, &drawn).ok_or("bits")?;
+            assert!(
+                within_two_steps(pen(&weighed)?, pixel),
+                "{state:?} {o}: {pixel:06x}"
+            );
+            let linear = drawn_states(fades, state, PartStated::STROKE, &drawn);
             if o > 0.2 && o < 0.8 {
-                assert!(!within(pen(&linear)?, pixel), "{state:?} {o}: {pixel:06x}");
+                assert!(
+                    !within_two_steps(pen(&linear)?, pixel),
+                    "{state:?} {o}: {pixel:06x}"
+                );
             }
         }
     }
@@ -7363,13 +7362,6 @@ fn a_tab_s_hover_fill_mixes_premultiplied_as_measured() -> TestResult {
     let hover = fades.first().copied().ok_or("no hover fade")?;
     let window = hex(0xeff0f1);
     let fill = |state| solid(&theme.tab.tab(state).fill).ok_or("no solid fill");
-    let within = |got: Color, measured: u32| {
-        let [_, r, g, b] = measured.to_be_bytes();
-        let [got_r, got_g, got_b, _] = got.to_srgb8();
-        [(r, got_r), (g, got_g), (b, got_b)]
-            .iter()
-            .all(|(m, g)| m.abs_diff(*g) <= 2)
-    };
     // (state now, whether the fade is on, the window of t ms after the event, the reading); the
     // fade restarts from its end at the event, whatever progress it stood at.
     let frames = [
@@ -7383,13 +7375,13 @@ fn a_tab_s_hover_fill_mixes_premultiplied_as_measured() -> TestResult {
         for t in from..=to {
             let step = t as f32 / 100.0;
             let o = if on { start + step } else { start - step };
-            let states = fade_states(&fades, state, PartStated::FILL, &[Some(o)]).ok_or("bits")?;
+            let states = drawn_states(&fades, state, PartStated::FILL, &[Some(o)]);
             let mut looks = Vec::new();
             for (x, w) in states {
                 looks.push((fill(x)?, w));
             }
             let mixed = Color::mix_weighted_srgb(&looks).composite_over(window);
-            explained |= within(mixed, measured);
+            explained |= within_two_steps(mixed, measured);
             let (rest, hovered) = (fill(WidgetState::NONE)?, fill(WidgetState::HOVER)?);
             let lerp = |a: f32, b: f32| a + (b - a) * o;
             let straight = Color::new(
@@ -7398,7 +7390,7 @@ fn a_tab_s_hover_fill_mixes_premultiplied_as_measured() -> TestResult {
                 lerp(rest.b, hovered.b),
                 lerp(rest.a, hovered.a),
             );
-            unpremultiplied |= within(straight.composite_over(window), measured);
+            unpremultiplied |= within_two_steps(straight.composite_over(window), measured);
         }
         assert!(explained, "{measured:06x}");
         if on {
@@ -7453,12 +7445,14 @@ fn a_key_press_draws_no_hover_line_on_an_indicator() -> TestResult {
 }
 
 /// Core C8c S1 (S §2.5, R13; breezetabbarengine.h keeps `_hoverData` and `_focusData` apart, each
-/// with one outgoing tab): one part goes off per restarting fade, not per part. Tab 1, chosen,
-/// has lost the focus 50 ms ago, its focus line fading out; the pointer leaves tab 2 now: tab 2's
-/// hover fill restarts from 1 and takes the hover fade's one outgoing place, and tab 1's focus
-/// line, another entry of the list, keeps fading.
+/// with one outgoing tab): a tab's hover fill and its focus line are two separate restarting
+/// entries of its fade list, so one outgoing part per restarting fade leaves each its own. With
+/// the progresses that rule sets by hand (tab 1's focus line going off 50 ms ago, tab 2's hover
+/// fill going off now), `fade_states` draws tab 1's focus line half-way and tab 2's fill from the
+/// hovered end. The bookkeeping itself, which part each restarting fade drops, is each
+/// connector's fade engine's, and its tests are the lanes'.
 #[test]
-fn a_tab_s_focus_line_keeps_fading_while_the_pointer_leaves_another_tab() -> TestResult {
+fn a_tab_s_hover_and_focus_fades_are_separate_restarting_entries() -> TestResult {
     let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
     for theme in both_schemes() {
         let fades = theme
@@ -7501,16 +7495,16 @@ fn a_tab_s_focus_line_keeps_fading_while_the_pointer_leaves_another_tab() -> Tes
                 .collect()
         };
         assert_eq!(
-            fade_states(&fades, tab1, PartStated::FOCUS, &drawn(tab1, &progress[0])),
-            Some(vec![(tab1, 0.5), (tab1 | tabbed, 0.5)])
+            drawn_states(&fades, tab1, PartStated::FOCUS, &drawn(tab1, &progress[0])),
+            vec![(tab1, 0.5), (tab1 | tabbed, 0.5)]
         );
         assert_ne!(
             shown_focus(&theme.tab.tab(tab1 | tabbed), tab1 | tabbed),
             None
         );
         assert_eq!(
-            fade_states(&fades, tab2, PartStated::FILL, &drawn(tab2, &progress[1])),
-            Some(vec![(tab2, 0.0), (WidgetState::HOVER, 1.0)])
+            drawn_states(&fades, tab2, PartStated::FILL, &drawn(tab2, &progress[1])),
+            vec![(tab2, 0.0), (WidgetState::HOVER, 1.0)]
         );
     }
     Ok(())
@@ -7748,6 +7742,17 @@ fn within_two_steps(got: Color, measured: u32) -> bool {
         .all(|(m, g)| m.abs_diff(*g) <= 2)
 }
 
+/// The states `fade_states` weighs to draw `property` of a part with `fades` at `state`; on `None`
+/// the part's look at `state` at weight 1, as a connector draws it (`fade_states`' doc).
+fn drawn_states(
+    fades: &[FlagFade],
+    state: WidgetState,
+    property: PartStated,
+    drawn: &[Option<f32>],
+) -> Vec<(WidgetState, f32)> {
+    fade_states(fades, state, property, drawn).unwrap_or_else(|| vec![(state, 1.0)])
+}
+
 /// A part's style at a state.
 type PartAt<'a> = &'a dyn Fn(WidgetState) -> PartStyle;
 
@@ -7935,7 +7940,8 @@ fn the_focused_handle_s_alpha_is_set_in_breeze_s_two_steps() {
 
 /// Core C9.4 (design run 10, G7; kde-measure/run10-pre G7, `g7_m2.py`, `out_m2_g7_{light,dark}_x1_r{1,2,3}`):
 /// a checkable push button checked under the pointer is filled #e1e1e2 / #43464a in the
-/// Highlight line, no shadow; checked and pressed, #c3e5f6 / #2f5368.
+/// Highlight line #3daee9, no shadow; checked and pressed, #c3e5f6 / #2f5368 in the same line
+/// (kde-more.md K210).
 #[test]
 fn a_checked_button_under_the_pointer_and_pressed_is_breeze_s() -> TestResult {
     let (checked, hover, pressed) = (
@@ -7951,9 +7957,11 @@ fn a_checked_button_under_the_pointer_and_pressed_is_breeze_s() -> TestResult {
         let body = theme.button.body(ButtonQuery::new(checked | hover));
         assert_eq!(solid(&body.fill), Some(hex(hovered)));
         assert_eq!(outline_color(&body.stroke), Some(c.selection_background));
+        assert_eq!(c.selection_background, hex(0x3daee9));
         assert!(body.shadows.as_deref().is_none_or(<[_]>::is_empty));
         let body = theme.button.body(ButtonQuery::new(checked | pressed));
         assert_eq!(solid(&body.fill).ok_or("no solid fill")?, hex(held));
+        assert_eq!(outline_color(&body.stroke), Some(hex(0x3daee9)));
     }
     Ok(())
 }
