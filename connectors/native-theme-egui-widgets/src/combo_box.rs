@@ -9,7 +9,7 @@ use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_wi
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{keys, layers, look as pass, motion, reads, scope, text};
+use crate::{button, keys, layers, look as pass, motion, reads, scope, text};
 
 mod bars;
 mod color;
@@ -540,7 +540,13 @@ fn list_row<'a>(
     if r.is_none() && !keyed {
         return ui.add(egui::Button::selectable(selected, atoms));
     }
-    ui.scope(|ui| {
+    let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+    let mut scope = egui::UiBuilder::new();
+    if rtl && ui.layout().is_vertical() {
+        // egui's `Button` puts its content where the `Ui`'s layout does
+        scope = scope.layout(ui.layout().with_cross_align(egui::Align::Max));
+    }
+    ui.scope_builder(scope, |ui| {
         // The id egui's `Button::atom_ui` gives the row: the scope's next.
         let id = ui.next_auto_id();
         let (is_current, shown) = current_row(ui, id, selected);
@@ -579,6 +585,9 @@ fn list_row<'a>(
         let icon = r.list.item_icon(state);
         let mut atoms = atoms.into_atoms();
         atoms.map_images(|image| reads::picture(image, None, &icon));
+        if rtl {
+            button::from_right(&mut atoms);
+        }
         let button = egui::Button::selectable(selected, atoms).frame_when_inactive(is_current);
         let words = r.list.item_label(state);
         reveal(text::settled(ui, Some(&words), |ui| ui.add(button)))

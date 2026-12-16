@@ -103,7 +103,7 @@ pub(crate) fn several(
     let galley = words
         .clone()
         .into_galley(ui, mode, ui.available_width(), font);
-    if galley.rows.len() < 2 {
+    if galley.rows.len() <= 1 {
         return words;
     }
     gapped(galley, text).into()

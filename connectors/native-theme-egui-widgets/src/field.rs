@@ -34,7 +34,9 @@ pub(crate) struct Bare {
 
 impl Field {
     /// The field of `text`, as high as `input.field(NONE).min_size[1]`, the text centred in the
-    /// height at the leading side; a line the theme states on some sides only is painted over
+    /// height at the left, from right to left too: a field's text goes by its own direction, not
+    /// the window's (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K246), which egui does
+    /// not tell; a line the theme states on some sides only is painted over
     /// the frame (`connector::paint_edges`), and `over` then draws on the field in its scope,
     /// given its response and its text's place. With the response, the width at which the longest
     /// of `also` fits, or the text it shows where there is none.
@@ -98,16 +100,11 @@ impl Field {
                 .fold(0.0, f32::max);
             let fits = words + frame.total_margin().sum().x;
             let width = self.width.unwrap_or(fits);
-            let align = if rtl {
-                egui::Align2::RIGHT_CENTER
-            } else {
-                egui::Align2::LEFT_CENTER
-            };
             let edit = egui::TextEdit::singleline(text)
                 .id(self.id)
                 .desired_width(width)
                 .min_size(egui::vec2(width, least))
-                .align(align)
+                .align(egui::Align2::LEFT_CENTER)
                 .frame(frame);
             let first = next_shape(ui);
             let out = edit.show(ui);

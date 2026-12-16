@@ -3,8 +3,8 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    ButtonQuery, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery,
-    TextStated, TextStyle, WidgetState,
+    ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
+    StyleQuery, TextStated, TextStyle, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -194,6 +194,21 @@ fn shows_text(atoms: &egui::Atoms<'_>) -> bool {
     atoms.iter_texts().any(|text| !text.is_empty())
 }
 
+/// Puts `atoms` in the order a widget shows them in from right to left, the first at the right;
+/// the text egui cuts or wraps to the room, the first where none is marked
+/// (`egui-0.38.0/src/atomics/container_atom.rs`, `ContainerAtom::measure`), stays that one.
+pub(crate) fn from_right(atoms: &mut egui::Atoms<'_>) {
+    if !atoms.any_shrink() {
+        let first = atoms
+            .iter_mut()
+            .find(|atom| matches!(atom.kind, egui::AtomKind::Text(_)));
+        if let Some(text) = first {
+            text.shrink = true;
+        }
+    }
+    atoms.reverse();
+}
+
 /// Lays each text of `atoms`, a label in the style `label`, with the style's gap between its
 /// lines ([`text::gapped`]) and, where `even`, in a box of even width and height round all of
 /// them (`button.even_label_box`, kde-more.md K180), in a button at least `min_width` wide; a
@@ -370,6 +385,9 @@ impl egui::Widget for Button<'_> {
                         _ => reads::picture(image, grey.take(), &icon),
                     }
                 });
+                if r.context.direction == Direction::Rtl {
+                    from_right(&mut atoms);
+                }
                 let framed = filled_at_rest || changing;
                 let min_size = match rest.min_size[0].and_then(scope::length) {
                     Some(width) if kind != ButtonKind::Tool && shows_text(&atoms) => {

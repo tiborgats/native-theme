@@ -56,6 +56,7 @@ mod menu;
 mod motion;
 mod pixels;
 mod progress_text;
+mod right_to_left;
 mod rows;
 mod segments;
 mod spin_box;

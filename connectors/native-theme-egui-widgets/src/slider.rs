@@ -7,7 +7,7 @@ use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::emath::Numeric as _;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
-    Orientation, PartStated, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
+    Direction, Orientation, PartStated, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, register_focus_shape,
@@ -50,8 +50,8 @@ impl TickSide {
     }
 }
 
-/// The way a slider's rail runs: across, its lowest value at the left, or upright, its lowest
-/// value at the bottom (as Qt's and egui's vertical sliders).
+/// The way a slider's rail runs: across, its lowest value at the left or, from right to left, at
+/// the right, or upright, its lowest value at the bottom (as Qt's and egui's vertical sliders).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Axis {
     #[default]
@@ -207,6 +207,10 @@ impl Ticks {
 /// focused, the arrow keys along the rail move the knob one point per press and do not move
 /// focus; AccessKit's `Increment`, `Decrement` and `SetValue` act as in egui. The value is
 /// kept inside the range.
+///
+/// Where the theme's `context.direction` is `Rtl` a horizontal slider is mirrored: the lowest
+/// value and the trailing fill begin at the right, the label is at the left, and the left arrow
+/// raises the value.
 ///
 /// With no atlas installed, or a slider size that is not finite, it adds `egui::Slider`
 /// without its value field and without tick marks. Each fill and size the theme leaves
@@ -677,34 +681,38 @@ impl Sizes {
 }
 
 /// Where a value lies along a slider's rail: the knob's centre travels `travel`, from the
-/// lowest value's end; a vertical slider's lowest value is at the bottom.
+/// lowest value's end; a vertical slider's lowest value is at the bottom, a horizontal one's
+/// from right to left at the right.
 #[derive(Clone)]
 struct Track {
     travel: egui::Rangef,
     range: RangeInclusive<f64>,
     axis: Axis,
+    /// The lowest value is at the end of the larger coordinate, the bottom or the right.
+    turned: bool,
 }
 
 impl Track {
     /// The track of a slider of `range` in `rect`: its length less one knob radius and the
     /// knob's room at each end.
-    fn new(rect: egui::Rect, sizes: &Sizes, range: &RangeInclusive<f64>) -> Self {
+    fn new(rect: egui::Rect, sizes: &Sizes, range: &RangeInclusive<f64>, rtl: bool) -> Self {
         let along = sizes.axis.along(rect);
-        let (start, end) = sizes.ends;
+        let (start, end) = match sizes.axis {
+            Axis::Horizontal if rtl => (sizes.ends.1, sizes.ends.0),
+            _ => sizes.ends,
+        };
         let radius = 0.5 * sizes.thumb;
         Self {
             travel: egui::Rangef::new(along.min + radius + start, along.max - radius - end),
             range: range.clone(),
             axis: sizes.axis,
+            turned: rtl || sizes.axis == Axis::Vertical,
         }
     }
 
-    /// `t` from the lowest value's end, or from the other: the same on a vertical slider.
+    /// `t` from the lowest value's end, or from the other: the same where the rail is turned.
     fn turned(&self, t: f32) -> f32 {
-        match self.axis {
-            Axis::Horizontal => t,
-            Axis::Vertical => 1.0 - t,
-        }
+        if self.turned { 1.0 - t } else { t }
     }
 
     /// The coordinate along the rail of `v`'s knob centre.
@@ -728,26 +736,18 @@ impl Track {
     /// The value `value` moved by the arrow keys pressed while `response` has the focus and by
     /// the AccessKit increments and decrements asked of it, one point along the rail each;
     /// `None` where none was. The arrows along the rail act (left and right, on a vertical
-    /// slider down and up), and while focused they do not move the focus.
+    /// slider down and up), each the way it points, and while focused they do not move the focus.
     fn stepped(&self, ui: &egui::Ui, response: &egui::Response, value: f64) -> Option<f64> {
         let (mut decrement, mut increment): (usize, usize) = (0, 0);
-        let (lower, higher, filter) = match self.axis {
-            Axis::Horizontal => (
-                egui::Key::ArrowLeft,
-                egui::Key::ArrowRight,
-                egui::EventFilter {
-                    horizontal_arrows: true,
-                    ..Default::default()
-                },
-            ),
-            Axis::Vertical => (
-                egui::Key::ArrowDown,
-                egui::Key::ArrowUp,
-                egui::EventFilter {
-                    vertical_arrows: true,
-                    ..Default::default()
-                },
-            ),
+        let (lower, higher) = match (self.axis, self.turned) {
+            (Axis::Horizontal, false) => (egui::Key::ArrowLeft, egui::Key::ArrowRight),
+            (Axis::Horizontal, true) => (egui::Key::ArrowRight, egui::Key::ArrowLeft),
+            (Axis::Vertical, _) => (egui::Key::ArrowDown, egui::Key::ArrowUp),
+        };
+        let filter = egui::EventFilter {
+            horizontal_arrows: self.axis == Axis::Horizontal,
+            vertical_arrows: self.axis == Axis::Vertical,
+            ..Default::default()
         };
         if response.has_focus() {
             ui.memory_mut(|m| m.set_focus_lock_filter(response.id, filter));
@@ -765,11 +765,8 @@ impl Track {
             );
         });
         (increment != decrement).then(|| {
-            // a higher value lies up the rail of a vertical slider
-            let step = match self.axis {
-                Axis::Horizontal => KEY_STEP,
-                Axis::Vertical => -KEY_STEP,
-            };
+            // a higher value lies up the rail of a vertical slider, left on a turned one
+            let step = if self.turned { -KEY_STEP } else { KEY_STEP };
             let mut x = self.position_of(value);
             for _ in 0..increment {
                 x += step;
@@ -837,8 +834,15 @@ fn show_scoped(
     }
 }
 
+/// Whether the installed theme's window reads from right to left.
+fn rtl(ui: &egui::Ui) -> bool {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    r.is_some_and(|r| r.context.direction == Direction::Rtl)
+}
+
 /// A slider's body followed by its label, a body text on its row, the row's response unioned with
-/// the body's.
+/// the body's; from right to left the label is at its left.
 fn labelled(
     ui: &mut egui::Ui,
     label: Option<egui::WidgetText>,
@@ -848,12 +852,27 @@ fn labelled(
         Some(label) => {
             let row = ui.horizontal(|ui| {
                 let name = label.text().to_owned();
+                let text = |ui: &mut egui::Ui| {
+                    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+                    let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+                    let body = r.map(|r| &r.typography.body);
+                    // egui's `Label` lays a plain text in its face's row, not in the theme's line
+                    let label = match (label, body.and_then(text::line_height)) {
+                        (egui::WidgetText::Text(words), Some(line)) => {
+                            egui::RichText::new(words).line_height(Some(line)).into()
+                        }
+                        (label, _) => label,
+                    };
+                    let label = text::several(ui, label, body, None, egui::FontSelection::Default);
+                    text::settled(ui, body, |ui| ui.label(label));
+                };
+                // an application's own layout from the right lays the row so already
+                if rtl(ui) && !ui.layout().prefer_right_to_left() {
+                    text(ui);
+                    return body(ui, Some(&name));
+                }
                 let slider = body(ui, Some(&name));
-                let atlas = ThemeAtlas::from_ctx(ui.ctx());
-                let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
-                let body = r.map(|r| &r.typography.body);
-                let label = text::several(ui, label, body, None, egui::FontSelection::Default);
-                text::settled(ui, body, |ui| ui.label(label));
+                text(ui);
                 slider
             });
             row.inner.union(row.response)
@@ -983,7 +1002,7 @@ fn slider_ui(
     let mut response = ui.allocate_response(sizes.size(p.g.width), egui::Sense::drag());
     let rect = response.rect;
     let knob_radius = 0.5 * sizes.thumb;
-    let track = Track::new(rect, &sizes, range);
+    let track = Track::new(rect, &sizes, range, rtl(ui));
 
     if let Some(pointer) = response.interact_pointer_pos()
         && p.axis.along_of(pointer).is_finite()
@@ -1097,13 +1116,14 @@ fn paint_rail(
     }
 }
 
-/// The stretch along `rail` from its lowest value's end (the left, a vertical slider's
-/// bottom) to `at`.
+/// The stretch along `rail` from its lowest value's end (the left or, from right to left, the
+/// right, a vertical slider's bottom) to `at`.
 fn from_lowest(track: &Track, rail: egui::Rect, at: f32) -> egui::Rangef {
     let along = track.axis.along(rail);
-    match track.axis {
-        Axis::Horizontal => egui::Rangef::new(along.min, at),
-        Axis::Vertical => egui::Rangef::new(at, along.max),
+    if track.turned {
+        egui::Rangef::new(at, along.max)
+    } else {
+        egui::Rangef::new(along.min, at)
     }
 }
 
@@ -1513,7 +1533,7 @@ fn range_ui(
     let mut response = ui.allocate_response(sizes.size(p.g.width), egui::Sense::DRAG);
     let rect = response.rect;
     let knob_radius = 0.5 * sizes.thumb;
-    let track = Track::new(rect, &sizes, range);
+    let track = Track::new(rect, &sizes, range, rtl(ui));
     let rail = sizes.rail(rect);
     let row = p.axis.across(rail).center();
 
