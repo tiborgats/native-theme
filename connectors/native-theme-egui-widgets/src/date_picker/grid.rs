@@ -4,16 +4,13 @@
 use jiff::Span;
 use jiff::civil::{Date, Weekday};
 
-use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
     Direction, ListWidget, PartStyle, ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
-use native_theme_egui::{
-    Note, ThemeAtlas, padding_of, stroke_color_over, stroke_width_of, to_color32,
-};
+use native_theme_egui::{Note, ThemeAtlas, padding_of, to_color32};
 
-use crate::indicator::{Outline, under_line};
+use crate::highlight::Highlight;
 use crate::{reads, scope, text};
 
 /// The grid's columns, the days of a week.
@@ -118,40 +115,6 @@ impl Letters {
         let centre = rect.center();
         let at = egui::pos2(centre.x - 0.5 * size.x, centre.y - 0.5 * size.y);
         ui.painter().galley(at, galley, color);
-    }
-}
-
-/// The highlight under a day.
-#[derive(Clone, Copy, Debug)]
-struct Highlight {
-    fill: Option<egui::Color32>,
-    line: egui::Stroke,
-    corners: egui::CornerRadius,
-    under_line: f32,
-}
-
-impl Highlight {
-    /// `part`, `own`'s fill, line and corners where the theme states none of them.
-    fn of(part: Option<&PartStyle>, own: Self, unmapped: &mut Vec<Note>) -> Self {
-        let Some(part) = part.filter(|part| !part.stated.is_empty()) else {
-            return own;
-        };
-        let fill = reads::fill(part, "list.highlight.fill", unmapped);
-        let line = stroke_width_of(part)
-            .zip(reads::stroke_color_of(part))
-            .map(|(width, color)| egui::Stroke::new(width, stroke_color_over(part, color, fill)));
-        let square = egui::CornerRadius::ZERO;
-        Self {
-            fill: fill.or(own.fill),
-            line: line.unwrap_or(egui::Stroke::NONE),
-            corners: reads::radius_of(part)
-                .map_or(own.corners, |radius| to_corner_radius(square, radius)),
-            under_line: under_line(part),
-        }
-    }
-
-    fn paint(&self, ui: &egui::Ui, rect: egui::Rect) {
-        Outline::Box(rect, self.corners).paint(ui.painter(), self.fill, self.line, self.under_line);
     }
 }
 

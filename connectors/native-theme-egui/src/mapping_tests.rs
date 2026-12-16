@@ -101,8 +101,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 229, "the homes of the 0.8.0 model alone");
-    assert_eq!(homes.len(), 881, "HOMES and MODEL_ONLY name each home once");
+    assert_eq!(MODEL_ONLY.len(), 236, "the homes of the 0.8.0 model alone");
+    assert_eq!(homes.len(), 888, "HOMES and MODEL_ONLY name each home once");
 
     let mut problems: Vec<String> = Vec::new();
     // A TOML table holds a key once, so presence is "exactly once".
@@ -381,14 +381,14 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 
 /// §5.7: the verdicts per group of homes (`mapping_doc::GROUPS`, by the home's first segment),
 /// as the rows held them when they were re-keyed from the 0.7.2 leaves to the 0.8.0 homes, with
-/// the 229 rows of [`MODEL_ONLY`] (Foundation 3 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
+/// the 236 rows of [`MODEL_ONLY`] (Foundation 3 DERIVED and 8 UNMAPPABLE, Surfaces 12 SCOPED,
 /// 1 DERIVED and 50 UNMAPPABLE, Buttons 3 DIRECT, 53 SCOPED and 5 UNMAPPABLE, Inputs 32 SCOPED, 6
-/// DERIVED and 3 UNMAPPABLE, Indicators 3 SCOPED
+/// DERIVED and 10 UNMAPPABLE, Indicators 3 SCOPED
 /// and 21 UNMAPPABLE, Chrome 26 SCOPED and 3 UNMAPPABLE), the homes the 0.8.0 build reads not
 /// UNMAPPABLE (the radio's, drawn in the check box's cell, widgets-crate; the text area's, the
 /// size bounds, the other coincidence rows, the menu bar's fill, the open combo box's outline
 /// width and the hovered open combo box's fill and outline colour, egui-limited), and the
-/// sub-tags (148 widgets-crate, 88 egui-limited, 2 source-void, no source-side gap; the
+/// sub-tags (155 widgets-crate, 88 egui-limited, 2 source-void, no source-side gap; the
 /// nineteen widget text families DERIVED since the atlas draws each in a face of its own, E2,
 /// the radio label's widgets-crate and the text area's egui-limited as their sizes are; the
 /// expander's shadows widgets-crate since the widget casts them, M5 B8; the ten widget parts'
@@ -424,7 +424,7 @@ fn verdict_totals_match_the_specification() {
         [19, 3, 46, 18],
         [8, 73, 47, 60],
         [17, 101, 42, 75],
-        [3, 78, 45, 25],
+        [3, 78, 45, 32],
         [5, 19, 15, 45],
         [0, 84, 38, 15],
     ];
@@ -438,7 +438,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(148));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(155));
     assert_eq!(tags.get("egui-limited").copied(), Some(88));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -1431,7 +1431,8 @@ const HOMES: &[&str] = &[
 /// cells, `combo_height`, the grace time): the menu panel's line, colour and width, the list's
 /// fill, line, corners, shadows and padding on each side, the current row's fill, line and
 /// corners hovered and pressed, the rows' padding on each side, the rows the list shows, and
-/// the reshow window. Each row has no `leaf` and notes why.
+/// the reshow window; and the seven of a drop-down of colours, its box and its rows, unmappable
+/// widgets-crate, egui having none. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1584,6 +1585,14 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.row_padding.left",
     "combo_box.row_padding.right",
     "combo_box.row_padding.top",
+    // the drop-down of colours, drawn by the widgets crate's `ComboBox`
+    "combo_box.swatch.dark_text_above",
+    "combo_box.swatch.field_inset",
+    "combo_box.swatch.highlight_margin",
+    "combo_box.swatch.max_rows",
+    "combo_box.swatch.radius",
+    "combo_box.swatch.row_inset",
+    "combo_box.swatch.text_inset",
     "timings.tooltip_reshow_ms",
     // E3: what the menu's rows, the submenu and the tooltip read, drawn by the widgets crate's
     // `menu` and the connector's `native_tooltip`

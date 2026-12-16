@@ -3824,6 +3824,48 @@ sinks   = [
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated" },
 ]
 
+["combo_box.swatch.dark_text_above"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; the level of a colour's greatest channel above which a text over its box is black (kde-more.md K214)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::color_text_row asks ColorSwatch::text_on; egui has no drop-down of colours"
+
+["combo_box.swatch.field_inset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; the colour's box in the field, from the edges of the label's room (kde-more.md K133)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ComboBox::selected_color paints the box over egui's button; egui has no drop-down of colours"
+
+["combo_box.swatch.highlight_margin"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; a row's highlight from the row's edges, under the colour's box (kde-more.md K213)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::color_row paints list.highlight there; egui has no drop-down of colours"
+
+["combo_box.swatch.max_rows"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; how many rows a list of colours shows before it scrolls (kde-more.md K213)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ComboBox::selected_color gives egui's ComboBox::height that many rows; egui has no drop-down of colours"
+
+["combo_box.swatch.radius"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; the corners of the colour's box (kde-more.md K133)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ComboBox::selected_color and combo_box::color_row; egui has no drop-down of colours"
+
+["combo_box.swatch.row_inset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; the colour's box from a row's edges, the row the text's line and twice this high (kde-more.md K133, K213)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::color_row; egui has no drop-down of colours"
+
+["combo_box.swatch.text_inset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; a row's text from the top left of the box's room, in both directions (kde-more.md K214)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::color_text_row; egui has no drop-down of colours"
+
 ["input.disabled_opacity"]
 leaf    = "input.disabled_opacity"
 verdict = "scoped"

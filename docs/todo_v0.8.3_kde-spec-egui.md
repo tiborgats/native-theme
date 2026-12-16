@@ -914,6 +914,12 @@ period of 0 is a still bar and a note. *Waits for:* no unit. **S**
   `stroke_color_of`, `stroke_width_of`, `radius_of`, `padding_of` and `text_color_of`. The showcase's two banners are such messages and are
   drawn so, in place of a card with coloured text. The README names the four and the readers.
 - **A key's label** (`Kbd`): egui has none, and KDE has none (K124). A menu's shortcut is plain text (E3).
+- **The drop-down of colours** (K133, K213, K214; `KColorCombo`). egui has a colour button and no list of colours. *Built* in the widgets crate:
+  `ComboBox::selected_color` shows a colour in the label's room in place of the text, one in no row too; `color_row` and `color_text_row` are
+  the list's rows, and an `Item` with a colour makes `show_index` such a drop-down, with its keys. A row is the text's line and twice
+  `swatch.row_inset` high, its highlight `list.highlight` at `SELECTED` (the current row), `HOVER` and `PRESSED`; the text stands at the left in
+  both directions, and what the text row's choice does, a colour dialog for one, is the application's. A disabled row is never the current
+  one. Unstated, the box fills the label's room and the row's content, square, in the drop-down's own rows.
 
 *Tests:* the group box's frame and the title's place for the three alignments, from left to right and from right to left; unstated, egui's own
 group. *Waits for:* E10. **S**
@@ -932,6 +938,7 @@ group. *Waits for:* E10. **S**
 | `menu.section_label`; the separator's margins | E3 | `menu::section`, `menu::separator` |
 | `combo_box.list`, `row_padding`, `max_rows` | E3 | `Role::ComboBoxList`; `spacing.combo_height` |
 | `combo_box.item` | E3 | `combo_box::row` |
+| `combo_box.swatch` | E22 | `combo_box::ComboBox::selected_color`, `color_row`, `color_text_row`, `Item::color` |
 | `timings.tooltip_hide_per_char` | E3 | `on_native_hover_text` |
 | `tooltip.glides` | E3 | nothing to build: egui's jumps |
 | `list.ascending_arrow_up`, `grid_shown`, `alternate_rows` | E7 | `table::Look::title`; `visuals.table`, `table::Rows` |

@@ -188,6 +188,7 @@ pub mod table;
 
 mod field;
 mod focus_line;
+mod highlight;
 mod indicator;
 mod keys;
 mod layers;

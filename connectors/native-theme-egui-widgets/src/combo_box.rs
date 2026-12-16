@@ -11,9 +11,11 @@ use crate::marks::{self, Arrow};
 use crate::parts::Parts;
 use crate::{keys, layers, look as pass, motion, reads, scope};
 
+mod color;
 mod edit;
 mod items;
 
+pub use color::{color_row, color_text_row};
 pub use edit::Edited;
 pub use items::Item;
 
@@ -63,10 +65,19 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 pub struct ComboBox {
     id_salt: egui::IdSalt,
     selected_text: egui::WidgetText,
+    selected_color: Option<egui::Color32>,
+    /// The list is one of colours.
+    colors: bool,
     width: Option<f32>,
     popup_style: Option<egui::style::StyleModifier>,
     enabled: bool,
     truncate: bool,
+}
+
+/// What a closed drop-down shows: the colour where there is one, else the text.
+struct Shown {
+    text: egui::WidgetText,
+    color: Option<egui::Color32>,
 }
 
 impl ComboBox {
@@ -75,6 +86,8 @@ impl ComboBox {
         Self {
             id_salt: egui::IdSalt::new(id_salt),
             selected_text: egui::WidgetText::default(),
+            selected_color: None,
+            colors: false,
             width: None,
             popup_style: None,
             enabled: true,
@@ -85,6 +98,17 @@ impl ComboBox {
     /// The text shown in the drop-down, the selected row's.
     pub fn selected_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
         self.selected_text = text.into();
+        self
+    }
+
+    /// A drop-down of colours, as `KColorCombo`: the colour shown in place of the text, one in no
+    /// row of the list too; with `None` the text is shown. The colour is a box in the label's room
+    /// at `combo_box.swatch`'s insets and corners, all of it and square where the theme states no
+    /// swatch. Its rows are [`color_row`] and [`color_text_row`], and the list is as high as the
+    /// swatch's `max_rows` of them.
+    pub fn selected_color(mut self, color: impl Into<Option<egui::Color32>>) -> Self {
+        self.selected_color = color.into();
+        self.colors = true;
         self
     }
 
@@ -135,19 +159,24 @@ impl ComboBox {
     fn drop_down<R>(
         self,
         ui: &mut egui::Ui,
-        keys: impl FnOnce(&egui::Context, egui::Id) -> Option<egui::WidgetText>,
+        keys: impl FnOnce(&egui::Context, egui::Id) -> Option<Shown>,
         contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
         let ComboBox {
             id_salt,
             selected_text,
+            selected_color,
+            colors,
             width,
             popup_style,
             enabled,
             truncate,
         } = self;
         let Some(atlas) = ThemeAtlas::from_ctx(ui.ctx()) else {
-            let mut combo = egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text);
+            let mut combo = egui::ComboBox::from_id_salt(id_salt);
+            if selected_color.is_none() {
+                combo = combo.selected_text(selected_text);
+            }
             if let Some(width) = width {
                 combo = combo.width(width);
             }
@@ -157,11 +186,21 @@ impl ComboBox {
             if let Some(style) = popup_style {
                 combo = combo.popup_style(style);
             }
+            let shown = |ui: &mut egui::Ui| {
+                let out = combo.show_ui(ui, contents);
+                if let Some(color) = selected_color {
+                    let spacing = ui.spacing();
+                    let mut room = out.response.rect.shrink2(spacing.button_padding);
+                    room.max.x -= spacing.icon_spacing + spacing.icon_width;
+                    color::paint(ui, room, None, color);
+                    color::speak(ui, out.response.id, color);
+                }
+                out
+            };
             return if enabled {
-                combo.show_ui(ui, contents)
+                shown(ui)
             } else {
-                ui.add_enabled_ui(false, |ui| combo.show_ui(ui, contents))
-                    .inner
+                ui.add_enabled_ui(false, shown).inner
             };
         };
         let variant = if enabled && ui.is_enabled() {
@@ -183,7 +222,17 @@ impl ComboBox {
             // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
             let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
             let keyed = ui.is_enabled().then(|| keys(ui.ctx(), button_id));
-            let selected_text = keyed.flatten().unwrap_or(selected_text);
+            let shown = keyed.flatten().unwrap_or(Shown {
+                text: selected_text,
+                color: selected_color,
+            });
+            let color = shown.color;
+            let selected_text = if color.is_some() {
+                egui::WidgetText::default()
+            } else {
+                shown.text
+            };
+            let swatch = atlas.resolved(ui.ctx()).and_then(|r| r.combo_box.swatch);
             // The border's width: the stated one, else the scope's resting outline's, the one
             // egui draws.
             let border = sides
@@ -245,6 +294,7 @@ impl ComboBox {
             }
             .total_margin();
             let arrow = ui.spacing().icon_width;
+            let arrow_gap = ui.spacing().icon_spacing;
             let mut combo =
                 egui::ComboBox::from_id_salt(id_salt).selected_text(selected_text.clone());
             // the style the open list is laid out in: the context's, which `Popup::show` gives
@@ -261,12 +311,13 @@ impl ComboBox {
             if let Some(width) = width {
                 combo = combo.width(width);
             }
-            if let Some(height) = atlas
-                .resolved(ui.ctx())
-                .and_then(|r| r.combo_box.max_rows)
-                .zip(list_style.as_ref())
-                .and_then(|(rows, list)| shown_height(ui, list, rows))
-            {
+            let height = list_style.as_ref().and_then(|list| match swatch {
+                Some(swatch) if colors => {
+                    rows_height(swatch.max_rows, color::row_height(ui, list, &swatch))
+                }
+                _ => shown_height(ui, list, atlas.resolved(ui.ctx())?.combo_box.max_rows?),
+            });
+            if let Some(height) = height {
                 combo = combo.height(height);
             }
             let grow = if line.is_finite() && line < arrow {
@@ -404,8 +455,32 @@ impl ComboBox {
                     text_size,
                 ),
             );
-            if let Some(arrow) = arrow_box.get() {
+            let arrow = arrow_box.get();
+            if let Some(arrow) = arrow {
                 parts.push("arrow", arrow);
+            }
+            if let Some(color) = color {
+                // the label's room: inside the field's padding, before the arrow's column
+                let rest = resolved.map(|r| r.combo_box.field(WidgetState::NONE));
+                let [top, _, bottom, _] = rest.as_ref().map(padding_of).unwrap_or_default();
+                let inside = |side: Option<f32>, own: f32| {
+                    let side = side.and_then(scope::length);
+                    side.map_or(own, |side| side + border)
+                };
+                let column = sides.and_then(|s| Some(s.right? + border + s.column?));
+                let right = match (column, arrow) {
+                    (Some(column), _) => button.right() - column,
+                    (None, Some(arrow)) => arrow.left() - arrow_gap,
+                    (None, None) => inner.right(),
+                };
+                let room = egui::Rect::from_min_max(
+                    egui::pos2(inner.left(), button.top() + inside(top, margin.top)),
+                    egui::pos2(right, button.bottom() - inside(bottom, margin.bottom)),
+                );
+                let place = color::in_field(room, swatch.as_ref());
+                color::paint(ui, place, swatch.as_ref(), color);
+                parts.push("color", place);
+                color::speak(ui, out.response.id, color);
             }
             parts.store(ui.ctx(), out.response.id);
             out
@@ -434,66 +509,29 @@ pub fn row<'a>(
     selected: bool,
     atoms: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
-    let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let Some(r) = atlas
-        .as_ref()
-        .and_then(|atlas| atlas.resolved(ui.ctx()))
-        .filter(|r| one_current_row(r))
-    else {
-        return ui.add(egui::Button::selectable(selected, atoms));
-    };
-    tracked(ui, Some(r), selected, atoms)
+    list_row(ui, false, selected, atoms)
 }
 
-/// [`row`] in a list with one current row, drawn as `r` states it; without `r` the current row
-/// is in egui's look of a chosen one.
-fn tracked<'a>(
+/// [`row`], which keeps a current row too where the theme states none but the list's keys move
+/// it (`keyed`): that row is then in egui's look of a chosen one.
+fn list_row<'a>(
     ui: &mut egui::Ui,
-    r: Option<&NtResolvedTheme>,
+    keyed: bool,
     selected: bool,
     atoms: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
-    let key = current_key(ui.layer_id().id);
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let r = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .filter(|r| one_current_row(r));
+    if r.is_none() && !keyed {
+        return ui.add(egui::Button::selectable(selected, atoms));
+    }
     ui.scope(|ui| {
         // The id egui's `Button::atom_ui` gives the row: the scope's next.
         let id = ui.next_auto_id();
-        let pass = ui.ctx().cumulative_pass_nr();
-        let mut current: Current = ui
-            .ctx()
-            .data(|d| d.get_temp(key))
-            .unwrap_or_else(Current::opened);
-        // a list not drawn in the last pass was closed: opened again, in a stock
-        // `egui::ComboBox` too, it starts at the chosen row
-        if current.pass.saturating_add(1) < pass {
-            current = Current::opened();
-        }
-        if current.pass != pass {
-            current.rows = std::mem::take(&mut current.seen);
-            current.pass = pass;
-            let pointer = ui.input(|i| i.pointer.latest_pos());
-            if current.led.is_some_and(|at| at != pointer) {
-                current.led = None;
-            }
-            // egui hit-tests this pass's pointer against the last pass's rectangles before any
-            // widget is added (`Context::read_response`), so the row under it is known here,
-            // before the rows above it are drawn
-            let hovered = current
-                .rows
-                .iter()
-                .position(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()));
-            if current.led.is_none() && hovered.is_some() {
-                current.row = hovered;
-            }
-        }
-        let is_current = current
-            .row
-            .map_or(selected, |row| row == current.seen.len());
-        current.seen.push(id);
-        let shown = is_current && current.reveal && !ui.is_sizing_pass();
-        if shown {
-            current.reveal = false;
-        }
-        ui.ctx().data_mut(|d| d.insert_temp(key, current));
+        let (is_current, shown) = current_row(ui, id, selected);
         let reveal = |response: egui::Response| {
             if shown {
                 response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
@@ -531,6 +569,49 @@ fn tracked<'a>(
     .inner
 }
 
+/// Whether the row `id`, the next of the open list `ui` is in, is the list's current one, the
+/// chosen one (`selected`) until the pointer or a key has moved it; and whether it is to be
+/// scrolled into view now. Asked once for each row, in their order.
+fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
+    let key = current_key(ui.layer_id().id);
+    let pass = ui.ctx().cumulative_pass_nr();
+    let mut current: Current = ui
+        .ctx()
+        .data(|d| d.get_temp(key))
+        .unwrap_or_else(Current::opened);
+    // a list not drawn in the last pass was closed: opened again, in a stock
+    // `egui::ComboBox` too, it starts at the chosen row
+    if current.pass.saturating_add(1) < pass {
+        current = Current::opened();
+    }
+    if current.pass != pass {
+        current.rows = std::mem::take(&mut current.seen);
+        current.pass = pass;
+        let pointer = ui.input(|i| i.pointer.latest_pos());
+        if current.led.is_some_and(|at| at != pointer) {
+            current.led = None;
+        }
+        // egui hit-tests this pass's pointer against the last pass's rectangles before any
+        // widget is added (`Context::read_response`), so the row under it is known here,
+        // before the rows above it are drawn
+        let hovered = current
+            .rows
+            .iter()
+            .position(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()));
+        if current.led.is_none() && hovered.is_some() {
+            current.row = hovered;
+        }
+    }
+    current.seen.push(id);
+    let is_current = current.is_last(selected);
+    let reveal = is_current && current.reveal && !ui.is_sizing_pass();
+    if reveal {
+        current.reveal = false;
+    }
+    ui.ctx().data_mut(|d| d.insert_temp(key, current));
+    (is_current, reveal)
+}
+
 /// Whether the theme states the drop-down's list or its row (`combo_box.list(NONE)`,
 /// `combo_box.item(HOVER)`), so that the list has one current row ([`row`]).
 fn one_current_row(r: &NtResolvedTheme) -> bool {
@@ -556,17 +637,26 @@ fn popup_id(button_id: egui::Id) -> egui::Id {
 /// of its first pass (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`), so the
 /// rows are counted here, at the pass's pixel density. `None` where it is not finite.
 fn shown_height(ui: &egui::Ui, list: &egui::Style, max_rows: u32) -> Option<f32> {
+    let padding = list.spacing.button_padding.y;
+    let row = (padding + line(ui, list) + padding).max(list.spacing.interact_size.y);
+    rows_height(max_rows, row)
+}
+
+/// `rows` rows of `row`, where that is finite.
+fn rows_height(rows: u32, row: f32) -> Option<f32> {
+    let height = f64::from(rows) * f64::from(row);
+    (height.is_finite() && height > 0.0).then_some(height as f32)
+}
+
+/// A line of text in `list`'s style, as [`shown_height`] says.
+fn line(ui: &egui::Ui, list: &egui::Style) -> f32 {
     let font = list
         .override_font_id
         .clone()
         .unwrap_or_else(|| egui::TextStyle::Body.resolve(list));
     let ppp = ui.ctx().pixels_per_point();
     let line = ui.fonts_mut(|f| f.row_height(&font)) + list.spacing.extra_text_line_spacing;
-    let line = (line * ppp).round() / ppp;
-    let padding = list.spacing.button_padding.y;
-    let row = (padding + line + padding).max(list.spacing.interact_size.y);
-    let height = f64::from(max_rows) * f64::from(row);
-    (height.is_finite() && height > 0.0).then_some(height as f32)
+    (line * ppp).round() / ppp
 }
 
 /// Where [`row`] keeps the open list `popup`'s [`Current`].
@@ -596,6 +686,12 @@ impl Current {
             reveal: true,
             ..Self::default()
         }
+    }
+
+    /// Whether the row drawn last is the current one, `selected` whether it is the chosen one.
+    fn is_last(&self, selected: bool) -> bool {
+        self.row
+            .map_or(selected, |row| row.checked_add(1) == Some(self.seen.len()))
     }
 
     /// A key moves the row to `row` before the rows of pass `pass` are drawn, the pointer at
@@ -728,6 +824,7 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
             let _ = RowLook::of(r, state, unmapped);
         }
     }
+    color::noted(r, unmapped);
     edit::noted(r, unmapped);
 }
 

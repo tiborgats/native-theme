@@ -1,0 +1,258 @@
+//! The colours of a drop-down: the box in the field and the rows of its list
+//! (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K133, K213, K214).
+
+use native_theme_egui::convert::to_corner_radius;
+use native_theme_egui::egui;
+use native_theme_egui::native_theme::{
+    Color, ColorSwatch, PartStated, ResolvedTheme as NtResolvedTheme, WidgetState,
+};
+use native_theme_egui::{Note, ThemeAtlas, to_color32};
+
+use super::{Current, current_key, current_row, list_row};
+use crate::highlight::Highlight;
+use crate::{reads, text};
+
+/// A row of a colour's drop-down, `color` its colour and `selected` whether it is the chosen one
+/// ([`ComboBox::selected_color`](super::ComboBox::selected_color)).
+///
+/// Where the theme states `combo_box.swatch`, the row is an item view's, as `KColorCombo`'s: the
+/// text's line and twice the swatch's `row_inset` high, the colour a box that far inside it over
+/// `list.highlight` at the swatch's `highlight_margin`: `SELECTED` the current row, the one of
+/// [`row`](super::row), `HOVER` the row the pointer is on, `PRESSED` with it. Elsewhere it is
+/// [`row`](super::row) with the box in its content's room.
+pub fn color_row(ui: &mut egui::Ui, selected: bool, color: egui::Color32) -> egui::Response {
+    draw(ui, false, selected, "", Some(color))
+}
+
+/// A row of a colour's drop-down with a text, for a colour of the application's own choosing:
+/// `color` that colour where there is one yet, its box then under the text. What a click on the
+/// row does is the application's, a colour dialog for one.
+///
+/// The text stands at the row's left in both directions, as KDE draws it; it is `list.item_label`'s,
+/// and over a box black or white by the swatch's rule.
+pub fn color_text_row(
+    ui: &mut egui::Ui,
+    selected: bool,
+    text: &str,
+    color: Option<egui::Color32>,
+) -> egui::Response {
+    draw(ui, false, selected, text, color)
+}
+
+/// [`color_text_row`], the list's keys moving its current row where it is `keyed`.
+pub(super) fn draw(
+    ui: &mut egui::Ui,
+    keyed: bool,
+    selected: bool,
+    words: &str,
+    color: Option<egui::Color32>,
+) -> egui::Response {
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    let response = match r.and_then(|r| Some((r, r.combo_box.swatch?))) {
+        Some((r, swatch)) => swatch_row(ui, r, &swatch, selected, words, color),
+        None => plain_row(ui, r, keyed, selected, words, color),
+    };
+    response.widget_info(|| {
+        let name = match color {
+            Some(color) if words.is_empty() => color.to_hex(),
+            _ => words.to_owned(),
+        };
+        egui::WidgetInfo::selected(
+            egui::accesskit::Role::Button,
+            ui.is_enabled(),
+            selected,
+            name,
+        )
+    });
+    response
+}
+
+/// The height of a row of the swatch's list: the text's line and twice its inset.
+pub(super) fn row_height(ui: &egui::Ui, list: &egui::Style, swatch: &ColorSwatch) -> f32 {
+    super::line(ui, list) + swatch.row_inset + swatch.row_inset
+}
+
+fn swatch_row(
+    ui: &mut egui::Ui,
+    r: &NtResolvedTheme,
+    swatch: &ColorSwatch,
+    selected: bool,
+    words: &str,
+    color: Option<egui::Color32>,
+) -> egui::Response {
+    let id = ui.next_auto_id();
+    let (current, reveal) = current_row(ui, id, selected);
+    let size = egui::vec2(ui.available_width(), row_height(ui, ui.style(), swatch));
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::CLICK);
+    if reveal {
+        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+    }
+    let mut state = WidgetState::NONE;
+    if !ui.is_enabled() {
+        state |= WidgetState::DISABLED;
+        if response.contains_pointer() {
+            state |= WidgetState::HOVER;
+        }
+    } else {
+        if current {
+            state |= WidgetState::SELECTED;
+        }
+        if response.hovered() {
+            state |= WidgetState::HOVER;
+        }
+        if response.is_pointer_button_down_on() {
+            state |= WidgetState::HOVER | WidgetState::PRESSED;
+        }
+    }
+    if state != WidgetState::NONE {
+        let margin = swatch.highlight_margin;
+        let under = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + margin.left, rect.top() + margin.top),
+            egui::pos2(rect.right() - margin.right, rect.bottom() - margin.bottom),
+        );
+        let part = r.list.highlight(state);
+        Highlight::of(Some(&part), own(ui, state), &mut Vec::new()).paint(ui, under);
+    }
+    let room = rect.shrink(swatch.row_inset);
+    if let Some(color) = color {
+        paint(ui, room, Some(swatch), color);
+    }
+    if !words.is_empty() {
+        let ink = color
+            .map(|color| to_color32(swatch.text_on(stated(color))))
+            .or_else(|| reads::text_color_of(&r.list.item_label(state)))
+            .unwrap_or(ui.visuals().text_color());
+        let at = egui::pos2(
+            room.left() + swatch.text_inset,
+            room.top() + swatch.text_inset,
+        );
+        let galley = text::line(
+            ui,
+            egui::RichText::new(words).color(ink),
+            room.right() - at.x,
+        );
+        ui.painter_at(rect).galley(at, galley, ink);
+    }
+    response
+}
+
+/// The list's own row, a box in its content's room, square, and the text over it in the row's
+/// colour.
+fn plain_row(
+    ui: &mut egui::Ui,
+    r: Option<&NtResolvedTheme>,
+    keyed: bool,
+    selected: bool,
+    words: &str,
+    color: Option<egui::Color32>,
+) -> egui::Response {
+    let Some(color) = color else {
+        return list_row(ui, keyed, selected, words);
+    };
+    let response = list_row(ui, keyed, selected, "");
+    let padding = ui.spacing().button_padding;
+    let room = response.rect.shrink2(padding);
+    paint(ui, room, None, color);
+    if !words.is_empty() {
+        let key = current_key(ui.layer_id().id);
+        let current = ui
+            .ctx()
+            .data(|d| d.get_temp::<Current>(key))
+            .map_or(selected, |current| current.is_last(selected));
+        let state = if !ui.is_enabled() {
+            WidgetState::DISABLED
+        } else if current {
+            WidgetState::HOVER
+        } else {
+            WidgetState::NONE
+        };
+        let ink = r
+            .and_then(|r| reads::text_color_of(&r.list.item_label(state)))
+            .unwrap_or(
+                ui.style()
+                    .interact_selectable(&response, selected)
+                    .text_color(),
+            );
+        let galley = text::line(ui, egui::RichText::new(words).color(ink), room.width());
+        let at = egui::pos2(room.left(), room.center().y - 0.5 * galley.size().y);
+        ui.painter_at(response.rect).galley(at, galley, ink);
+    }
+    response
+}
+
+/// egui's look of a row at `state`, where the theme states no highlight.
+fn own(ui: &egui::Ui, state: WidgetState) -> Highlight {
+    let v = ui.visuals();
+    let fill = if state.contains(WidgetState::DISABLED) {
+        None
+    } else if state.contains(WidgetState::SELECTED) {
+        Some(v.selection.bg_fill)
+    } else {
+        Some(v.widgets.hovered.weak_bg_fill)
+    };
+    Highlight {
+        fill,
+        line: egui::Stroke::NONE,
+        corners: v.widgets.inactive.corner_radius,
+        under_line: 0.0,
+    }
+}
+
+/// The box of `color` in `room`, at the swatch's corners.
+pub(super) fn paint(
+    ui: &egui::Ui,
+    room: egui::Rect,
+    swatch: Option<&ColorSwatch>,
+    color: egui::Color32,
+) {
+    let corners = swatch.map_or(egui::CornerRadius::ZERO, |swatch| {
+        to_corner_radius(egui::CornerRadius::ZERO, swatch.radius)
+    });
+    ui.painter().rect_filled(room, corners, color);
+}
+
+/// `room`, the label's, with the swatch's edges for the box in the field.
+pub(super) fn in_field(room: egui::Rect, swatch: Option<&ColorSwatch>) -> egui::Rect {
+    let Some(inset) = swatch.map(|swatch| swatch.field_inset) else {
+        return room;
+    };
+    egui::Rect::from_min_max(
+        egui::pos2(room.left() + inset.left, room.top() + inset.top),
+        egui::pos2(room.right() - inset.right, room.bottom() - inset.bottom),
+    )
+}
+
+/// Tells a screen reader the colour the drop-down `id` shows.
+pub(super) fn speak(ui: &egui::Ui, id: egui::Id, color: egui::Color32) {
+    let _ = ui
+        .ctx()
+        .accesskit_node_builder(id, |node| node.set_value(color.to_hex()));
+}
+
+/// `color` as the theme's colours are.
+fn stated(color: egui::Color32) -> Color {
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    Color::from_srgb8(r, g, b, a)
+}
+
+/// The fills of the colour rows' highlight egui cannot paint, in every state a row has, where
+/// the theme states a swatch.
+pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
+    if r.combo_box.swatch.is_none() {
+        return;
+    }
+    let (selected, hover) = (WidgetState::SELECTED, WidgetState::HOVER);
+    for state in [
+        selected,
+        hover,
+        selected | hover,
+        selected | hover | WidgetState::PRESSED,
+        WidgetState::DISABLED | hover,
+    ] {
+        let part = r.list.highlight(state);
+        if part.stated.contains(PartStated::FILL) {
+            let _ = reads::fill(&part, "list.highlight.fill", unmapped);
+        }
+    }
+}

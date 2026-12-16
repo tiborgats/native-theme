@@ -1,10 +1,31 @@
 //! Colour (spec §10.4's palette table): the eight colour-edit buttons, in the base style —
-//! native-theme models no colour picker.
+//! native-theme models no colour picker; and the companion crate's drop-down of colours
+//! (`combo_box.swatch`).
 
-use native_theme_egui::ThemeAtlas;
+use native_theme_egui::{Role, RoleVariant, ThemeAtlas};
+use native_theme_egui_widgets::combo_box::{ComboBox, Item};
 
 use super::{DemoState, caption};
 use crate::demo::{self, Registry};
+
+/// The colours of the drop-down, after the row of the colour edited above: data of the page.
+const COLOURS: [egui::Color32; 15] = [
+    egui::Color32::BLACK,
+    egui::Color32::DARK_GRAY,
+    egui::Color32::GRAY,
+    egui::Color32::LIGHT_GRAY,
+    egui::Color32::WHITE,
+    egui::Color32::DARK_RED,
+    egui::Color32::RED,
+    egui::Color32::ORANGE,
+    egui::Color32::YELLOW,
+    egui::Color32::DARK_GREEN,
+    egui::Color32::GREEN,
+    egui::Color32::CYAN,
+    egui::Color32::DARK_BLUE,
+    egui::Color32::BLUE,
+    egui::Color32::PURPLE,
+];
 
 pub(crate) fn show(
     reg: &mut Registry,
@@ -54,5 +75,35 @@ pub(crate) fn show(
             ui.color_edit_button_rgba_unmultiplied(&mut state.rgba_unmultiplied)
         });
         ui.end_row();
+    });
+
+    caption(
+        reg,
+        ui,
+        "ComboBox of native-theme-egui-widgets with colours (Role::ComboBox), which egui does not \
+         have; its first row is the srgba colour above",
+    );
+    ui.horizontal_wrapped(|ui| {
+        let custom = state.colour;
+        let item = |row: usize| match row.checked_sub(1).and_then(|row| COLOURS.get(row)) {
+            Some(colour) => Item::from(*colour),
+            None => Item::new("Custom").color(custom),
+        };
+        let rows = COLOURS.len() + 1;
+        for (enabled, variant, name) in [
+            (true, RoleVariant::Normal, "themed ComboBox (colours)"),
+            (
+                false,
+                RoleVariant::Disabled,
+                "themed ComboBox (colours, disabled)",
+            ),
+        ] {
+            demo::widget(reg, ui, Role::ComboBox, variant, name, |ui| {
+                ComboBox::from_id_salt(("colour/combo", enabled))
+                    .enabled(enabled)
+                    .show_index(ui, &mut state.listed_colour, rows, item)
+                    .accessible_name(name)
+            });
+        }
     });
 }

@@ -6,7 +6,7 @@ use std::cell::Cell;
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui;
 
-use super::{ComboBox, Current, current_key, one_current_row, popup_id, tracked};
+use super::{ComboBox, Current, Shown, color, current_key, list_row, popup_id};
 
 /// A row of a drop-down that knows its rows ([`ComboBox::show_index`],
 /// [`ComboBox::show_editable`]).
@@ -14,6 +14,7 @@ use super::{ComboBox, Current, current_key, one_current_row, popup_id, tracked};
 pub struct Item {
     pub(super) text: String,
     pub(super) enabled: bool,
+    pub(super) color: Option<egui::Color32>,
 }
 
 impl Item {
@@ -22,7 +23,15 @@ impl Item {
         Self {
             text: text.into(),
             enabled: true,
+            color: None,
         }
+    }
+
+    /// The row shows `color`, under its text where it has one: a row of a drop-down of colours.
+    #[must_use]
+    pub fn color(mut self, color: egui::Color32) -> Self {
+        self.color = Some(color);
+        self
     }
 
     /// `false` shows the row disabled; the keys pass over it.
@@ -45,6 +54,12 @@ impl From<String> for Item {
     }
 }
 
+impl From<egui::Color32> for Item {
+    fn from(color: egui::Color32) -> Self {
+        Self::new("").color(color)
+    }
+}
+
 /// The `len` rows of `get`.
 pub(super) fn items<T: Into<Item>>(len: usize, get: impl Fn(usize) -> T) -> Vec<Item> {
     (0..len).map(|row| get(row).into()).collect()
@@ -60,6 +75,11 @@ impl ComboBox {
     /// Alt+Down and F4 open the list. Open, Up, Down, Home, End and a letter move the highlight,
     /// Enter, Alt+Down and F4 choose its row, Escape closes the list as it was; Space and Tab do
     /// nothing, and the focus stays on the drop-down. The keys pass over a disabled row.
+    ///
+    /// Where a row has a colour ([`Item::color`]) it is a drop-down of colours
+    /// ([`Self::selected_color`]): each row is a [`color_row`](super::color_row) or a
+    /// [`color_text_row`](super::color_text_row), and the chosen row's colour is shown, or the
+    /// one given to [`Self::selected_color`] where `selected` is no row's number.
     pub fn show_index<T: Into<Item>>(
         self,
         ui: &mut egui::Ui,
@@ -94,11 +114,19 @@ impl ComboBox {
             };
             picked.map(|row| {
                 chosen.set(row);
-                text(row).into()
+                Shown {
+                    text: text(row).into(),
+                    color: items.get(row).and_then(|item| item.color),
+                }
             })
         };
         let keyed = ThemeAtlas::from_ctx(ui.ctx()).is_some();
-        let combo = self.selected_text(text(*selected));
+        let mut combo = self.selected_text(text(*selected));
+        if of_colors(&items) {
+            let own = combo.selected_color;
+            let color = items.get(*selected).map_or(own, |item| item.color);
+            combo = combo.selected_color(color);
+        }
         let mut response = combo
             .drop_down(ui, keys, |ui| {
                 if let Some(row) = rows(ui, &items, Some(chosen.get()), keyed) {
@@ -354,29 +382,30 @@ pub(super) fn close(ctx: &egui::Context, id: egui::Id) {
     });
 }
 
-/// The rows of an open list, and the one clicked in this pass. Where they are not `keyed`, each
-/// is egui's own.
+/// Whether the rows are a colour drop-down's: one of them has a colour.
+fn of_colors(items: &[Item]) -> bool {
+    items.iter().any(|item| item.color.is_some())
+}
+
+/// The rows of an open list, and the one clicked in this pass; `keyed` where the list's keys
+/// move its current row.
 pub(super) fn rows(
     ui: &mut egui::Ui,
     items: &[Item],
     chosen: Option<usize>,
     keyed: bool,
 ) -> Option<usize> {
-    let atlas = ThemeAtlas::from_ctx(ui.ctx());
-    let r = atlas
-        .as_ref()
-        .and_then(|atlas| atlas.resolved(ui.ctx()))
-        .filter(|r| one_current_row(r));
+    let colors = of_colors(items);
     let mut clicked = None;
     for (row, item) in items.iter().enumerate() {
         let is_chosen = chosen == Some(row);
         let text = item.text.as_str();
         let response = ui
             .add_enabled_ui(item.enabled, |ui| {
-                if keyed {
-                    tracked(ui, r, is_chosen, text)
+                if colors {
+                    color::draw(ui, keyed, is_chosen, text, item.color)
                 } else {
-                    ui.selectable_label(is_chosen, text)
+                    list_row(ui, keyed, is_chosen, text)
                 }
             })
             .inner;

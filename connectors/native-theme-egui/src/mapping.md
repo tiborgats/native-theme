@@ -11,12 +11,12 @@ One row per 0.8.0 home (spec §5, §13.1), grouped by the home's first segment; 
 | Foundation (`colors`, `typography`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 86 | 19 | 3 | 46 | 18 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 188 | 8 | 73 | 47 | 60 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 235 | 17 | 101 | 42 | 75 |
-| Inputs (input, text area, combo box, list) | 151 | 3 | 78 | 45 | 25 |
+| Inputs (input, text area, combo box, list) | 158 | 3 | 78 | 45 | 32 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 84 | 5 | 19 | 15 | 45 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 137 | 0 | 84 | 38 | 15 |
-| **TOTAL** | **881** | **52** | **358** | **233** | **238** |
+| **TOTAL** | **888** | **52** | **358** | **233** | **245** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 88, `source-void` 2, `widgets-crate` 148.
+UNMAPPABLE sub-tags (§2): `egui-limited` 88, `source-void` 2, `widgets-crate` 155.
 
 ## Rows
 
@@ -607,6 +607,13 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 88, `source-void` 2, `widgets-crate` 1
 | `combo_box.row_padding.left` | — (a home of the 0.8.0 model alone) | DERIVED | «combo_box.list» `spacing.button_padding.x` | a home of the 0.8.0 model alone: as combo_box.row_padding.bottom, its left side |
 | `combo_box.row_padding.right` | — (a home of the 0.8.0 model alone) | DERIVED | «combo_box.list» `spacing.button_padding.x` | a home of the 0.8.0 model alone: as combo_box.row_padding.bottom, its right side |
 | `combo_box.row_padding.top` | — (a home of the 0.8.0 model alone) | DERIVED | «combo_box.list» `spacing.button_padding.y`; «combo_box.list» `spacing.interact_size.y`; «combo_box» `spacing.combo_height` (when: combo_box.max_rows is stated) | a home of the 0.8.0 model alone: as combo_box.row_padding.bottom, its top side |
+| `combo_box.swatch.dark_text_above` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::color_text_row asks ColorSwatch::text_on; egui has no drop-down of colours; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no colour; the level of a colour's greatest channel above which a text over its box is black (kde-more.md K214) |
+| `combo_box.swatch.field_inset` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ComboBox::selected_color paints the box over egui's button; egui has no drop-down of colours; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no colour; the colour's box in the field, from the edges of the label's room (kde-more.md K133) |
+| `combo_box.swatch.highlight_margin` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::color_row paints list.highlight there; egui has no drop-down of colours; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no colour; a row's highlight from the row's edges, under the colour's box (kde-more.md K213) |
+| `combo_box.swatch.max_rows` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ComboBox::selected_color gives egui's ComboBox::height that many rows; egui has no drop-down of colours; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no colour; how many rows a list of colours shows before it scrolls (kde-more.md K213) |
+| `combo_box.swatch.radius` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ComboBox::selected_color and combo_box::color_row; egui has no drop-down of colours; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no colour; the corners of the colour's box (kde-more.md K133) |
+| `combo_box.swatch.row_inset` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::color_row; egui has no drop-down of colours; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no colour; the colour's box from a row's edges, the row the text's line and twice this high (kde-more.md K133, K213) |
+| `combo_box.swatch.text_inset` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::color_text_row; egui has no drop-down of colours; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no colour; a row's text from the top left of the box's room, in both directions (kde-more.md K214) |
 | `input.disabled_opacity` | `input.disabled_opacity` | SCOPED | «input» `visuals.disabled_alpha`; «input:disabled» `visuals.disabled_alpha` |  |
 | `input.field(DISABLED).fill` | `input.disabled_background` | SCOPED | «input:disabled» `visuals.text_edit_bg_color` (when: stated; else the resting field fill stays) |  |
 | `input.field(DISABLED).stroke.color` | — (a home of the 0.8.0 model alone) | SCOPED | «input:disabled» `visuals.widgets.inactive.bg_stroke.color` (when: a rule states the stroke for DISABLED; else input.field(NONE).stroke.color) | a home of the 0.8.0 model alone: 0.7.2's \[input\] has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), over no fill, as the resting field's cell writes its own (style::variants::stated_outline); with none, the resting outline stays, and egui dims it by disabled_alpha (0.8.0 spec §10, rule 0); probe `"#ff000080"` |
