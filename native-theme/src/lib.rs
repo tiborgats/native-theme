@@ -305,8 +305,8 @@ pub use patch::{
     StatusPatch, SurfacePatch, TextPatch, ThemePatch, TimingsPatch, WidgetPatchMap,
 };
 pub use patch::{
-    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, GroupBoxPatch, GroupBoxRule,
-    MessagePatch, MessageRule, TagPatch, TagRule,
+    BadgePatch, BadgeRule, BreadcrumbPatch, BreadcrumbRule, CalendarPatch, GroupBoxPatch,
+    GroupBoxRule, MessagePatch, MessageRule, TagPatch, TagRule,
 };
 pub use patch::{
     ButtonPatch, ButtonRule, CardPatch, CardRule, CheckboxPatch, CheckboxRule, ComboBoxPatch,
@@ -346,8 +346,8 @@ pub use style::{
 };
 pub use typography::{Antialiasing, FontHinting, SubpixelOrder, TextRendering, Typography};
 pub use widgets::{
-    BadgeParts, BadgeWidget, BreadcrumbParts, BreadcrumbWidget, GroupBoxParts, GroupBoxWidget,
-    MessageParts, MessageWidget, TagParts, TagWidget,
+    BadgeParts, BadgeWidget, BreadcrumbParts, BreadcrumbWidget, CalendarWidget, GroupBoxParts,
+    GroupBoxWidget, MessageParts, MessageWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonParts, ButtonWidget, CheckboxParts, CheckboxWidget, ListParts, ListWidget, RadioParts,

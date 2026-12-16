@@ -54,6 +54,8 @@ pub enum Timing {
     /// Quadratic ease-in-out: a constant acceleration up to the half, then
     /// the same deceleration (Qt's `QEasingCurve::InOutQuad`).
     QuadInOut,
+    /// Quartic ease-out: `1 - (1 - t)^4` (Qt's `QEasingCurve::OutQuart`).
+    QuartOut,
 }
 
 /// The text caret; its colour is [`ColorRoles::caret`].

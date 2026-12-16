@@ -2,7 +2,8 @@ use super::*;
 
 use crate::preset::Theme;
 use crate::query::{
-    ButtonKind, ButtonQuery, Contrast, ListQuery, MotionPreference, StatusQuery, StyleQuery,
+    ButtonKind, ButtonQuery, Contrast, InputVariant, ListQuery, MotionPreference, StatusQuery,
+    StyleQuery,
 };
 use crate::reader::KdeColorEffects;
 use crate::reader::{OsSelectionColors, OsSurfaceOverrides, SystemOverrides};
@@ -479,13 +480,486 @@ fn a_system_font_s_line_follows_its_face_s_metrics() -> TestResult {
     assert_eq!(headline.line_height, text_line_px(roboto, headline.size_px));
     // The menu font names a family and gives no metrics: the preset's face's line.
     assert_eq!(theme.menu.item_label(rest).line_height, 18.0);
-    // A face of 0 units per em gives no line: the preset's face's.
-    let theme = light_with(SystemOverrides {
-        ui_font: Some(font(Some(FaceLineMetrics::new(0, 1946, 512)))),
-        ..SystemOverrides::default()
-    });
-    assert_eq!(theme.typography.body.line_height, 18.0);
+    // A face of 0 units per em, or whose ascent and descent sum to 0 or less, gives no line:
+    // the preset's face's.
+    for metrics in [
+        FaceLineMetrics::new(0, 1946, 512),
+        FaceLineMetrics::new(2048, 0, 0),
+        FaceLineMetrics::new(2048, 512, -1946),
+    ] {
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(font(Some(metrics))),
+            ..SystemOverrides::default()
+        });
+        assert_eq!(theme.typography.body.line_height, 18.0, "{metrics:?}");
+    }
     Ok(())
+}
+
+/// The eight UI fonts of design run 5 (`kde-measure/design-run-5/`), in its
+/// table's order: Noto Sans at 12, 13, 14, 15, 16, 18 and 19 px (9, 10, 10.5,
+/// 11, 12, 13.5 and 14 pt), then Hack at 13 px (10 pt) with its face's
+/// metrics; each the light theme with that UI font.
+fn run_5_themes() -> Vec<ResolvedTheme> {
+    let font = |family: &str, px: f32| {
+        OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Px(px)),
+            None,
+            None,
+            None,
+        )
+    };
+    [12.0, 13.0, 14.0, 15.0, 16.0, 18.0, 19.0]
+        .map(|px| font(FONT_FAMILY, px))
+        .into_iter()
+        .chain([font(MONO_FAMILY, 13.0).with_line_metrics(MONO_FACE)])
+        .map(|ui_font| {
+            light_with(SystemOverrides {
+                ui_font: Some(ui_font),
+                ..SystemOverrides::default()
+            })
+        })
+        .collect()
+}
+
+/// The width of a uniform stroke.
+fn uniform_width(stroke: &Stroke) -> Option<f32> {
+    match stroke {
+        Stroke::Uniform { width, .. } => Some(*width),
+        _ => None,
+    }
+}
+
+/// kde-more.md K180: a push button's label states the text line rounded up
+/// to an even number, so its visible frame, the line, the padding and the
+/// stroke, is Qt's 34, 34, 36, 38, 38, 42, 42 and 32 less the row above and
+/// below the frame (measured, design run 5).
+#[test]
+fn a_push_button_is_qt_s_height_at_every_measured_font() -> TestResult {
+    let rest = ButtonQuery::new(WidgetState::NONE);
+    let mut lines = Vec::new();
+    let mut heights = Vec::new();
+    for theme in run_5_themes() {
+        let body = theme.button.body(rest);
+        let line = theme.button.label(rest).line_height;
+        let stroke = uniform_width(&body.stroke).ok_or("the button's stroke is not uniform")?;
+        lines.push(line);
+        heights.push(line + body.padding.top + body.padding.bottom + 2.0 * stroke);
+    }
+    assert_eq!(lines, [18.0, 18.0, 20.0, 22.0, 22.0, 26.0, 26.0, 16.0]);
+    assert_eq!(heights, [32.0, 32.0, 34.0, 36.0, 36.0, 40.0, 40.0, 30.0]);
+    Ok(())
+}
+
+/// kde-more.md K181: a menu item is its text line + 9, at least 29, padded 4
+/// above and 5 below; its line centred between the paddings with an odd
+/// pixel above it stands where Qt draws it (measured, design run 5: 6, 5,
+/// then 4 from a line of 20 on; Hack 10 pt 6).
+#[test]
+fn a_menu_item_is_qt_s_height_and_its_odd_pixel_is_below() -> TestResult {
+    let rest = WidgetState::NONE;
+    let mut heights = Vec::new();
+    let mut tops = Vec::new();
+    for theme in run_5_themes() {
+        let item = theme.menu.item(rest);
+        assert_eq!((item.padding.top, item.padding.bottom), (4.0, 5.0));
+        let line = theme.menu.item_label(rest).line_height;
+        let least = item.min_size[1].ok_or("a menu item states no least height")?;
+        let height = (line + item.padding.top + item.padding.bottom).max(least);
+        let room = height - item.padding.top - item.padding.bottom - line;
+        heights.push(height);
+        tops.push(item.padding.top + (room / 2.0).ceil());
+    }
+    assert_eq!(heights, [29.0, 29.0, 29.0, 30.0, 31.0, 34.0, 35.0, 29.0]);
+    assert_eq!(tops, [6.0, 5.0, 4.0, 4.0, 4.0, 4.0, 4.0, 6.0]);
+    Ok(())
+}
+
+/// kde-more.md K182: a tab's label states the font height, so a tab is Qt's
+/// max(font height + 8, 30) (measured, design run 5: 32 at 13.5 pt, where
+/// the text line + 8 is 33).
+#[test]
+fn a_tab_follows_the_font_height() -> TestResult {
+    let rest = WidgetState::NONE;
+    let mut lines = Vec::new();
+    let mut heights = Vec::new();
+    for theme in run_5_themes() {
+        let tab = theme.tab.tab(rest);
+        let line = theme.tab.label(rest).line_height;
+        let least = tab.min_size[1].ok_or("a tab states no least height")?;
+        lines.push(line);
+        heights.push((line + tab.padding.top + tab.padding.bottom).max(least));
+    }
+    assert_eq!(lines, [17.0, 18.0, 19.0, 20.0, 22.0, 24.0, 26.0, 15.0]);
+    assert_eq!(heights, [30.0, 30.0, 30.0, 30.0, 30.0, 32.0, 34.0, 30.0]);
+    Ok(())
+}
+
+/// kde-more.md K183: a check box and a radio button stand in `container`'s
+/// padding, 2 above, below and at the leading side, at least 20 x 20: as
+/// high as the taller of the 16 px box and the label's line + 4, the box
+/// centred with an odd pixel below it, the label after the gap, 24 from the
+/// leading edge (measured, design run 5); mirrored right to left.
+#[test]
+fn a_check_box_and_a_radio_button_are_qt_s_height() -> TestResult {
+    let rest = WidgetState::NONE;
+    let mut heights = Vec::new();
+    let mut box_tops = Vec::new();
+    for theme in run_5_themes() {
+        let controls = [
+            (
+                theme.checkbox.container(rest),
+                theme.checkbox.indicator(rest),
+                theme.checkbox.label(rest),
+                theme.checkbox.label_gap,
+            ),
+            (
+                theme.radio.container(rest),
+                theme.radio.indicator(rest),
+                theme.radio.label(rest),
+                theme.radio.label_gap,
+            ),
+        ];
+        let mut both = Vec::new();
+        for (container, indicator, label, gap) in controls {
+            assert_eq!(container.padding, Edges::new(2.0, 0.0, 2.0, 2.0));
+            assert_eq!(container.min_size, [Some(20.0); 2]);
+            let pad = container.padding;
+            let side = indicator.min_size[1].ok_or("an indicator states no height")?;
+            let width = indicator.min_size[0].ok_or("an indicator states no width")?;
+            let least = container.min_size[1].ok_or("a container states no least height")?;
+            let height = (side.max(label.line_height) + pad.top + pad.bottom).max(least);
+            let room = height - pad.top - pad.bottom - side;
+            // The width round a label of width 9, Qt's width less the text's (`QCheckBox`).
+            assert_eq!(pad.left + width + gap + 9.0 + pad.right, 9.0 + 24.0);
+            // Without a label: the box and the padding, at least 20 x 20.
+            let least_width = container.min_size[0].ok_or("a container states no least width")?;
+            assert_eq!(
+                (
+                    (pad.left + width + pad.right).max(least_width),
+                    (side + pad.top + pad.bottom).max(least)
+                ),
+                (20.0, 20.0)
+            );
+            both.push((height, pad.top + (room / 2.0).floor()));
+        }
+        assert_eq!(both.first(), both.last());
+        let (height, top) = both.first().copied().ok_or("no control")?;
+        heights.push(height);
+        box_tops.push(top);
+    }
+    assert_eq!(heights, [21.0, 22.0, 24.0, 25.0, 26.0, 29.0, 30.0, 20.0]);
+    assert_eq!(box_tops, [2.0, 3.0, 4.0, 4.0, 5.0, 6.0, 7.0, 2.0]);
+    let rtl = Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(Direction::Rtl));
+    assert_eq!(
+        rtl.checkbox.container(rest).padding,
+        Edges::new(2.0, 2.0, 2.0, 0.0)
+    );
+    assert_eq!(
+        rtl.radio.container(rest).padding,
+        Edges::new(2.0, 2.0, 2.0, 0.0)
+    );
+    Ok(())
+}
+
+/// kde-more.md K184: a menu section's label states the font height of the
+/// bold menu font, so a section is Breeze's max(font height, 20) + 8: 28,
+/// then 30, 32 and 34 at 12, 13.5 and 14 pt (measured, design run 5).
+#[test]
+fn a_menu_section_follows_the_font_height() -> TestResult {
+    let mut heights = Vec::new();
+    for theme in run_5_themes() {
+        let section = theme.menu.section.ok_or("no menu section")?;
+        let line = theme.menu.section_label.line_height;
+        heights.push((line + section.padding.top + section.padding.bottom).max(section.min_height));
+    }
+    assert_eq!(heights, [28.0, 28.0, 28.0, 28.0, 30.0, 32.0, 34.0, 28.0]);
+    Ok(())
+}
+
+/// kde-more.md K188 (design run 6, `kde-measure/design-run-6/out_baseline_check.txt`, 50 of
+/// 50): every text style states its face's baseline offset, half the ascent less half the descent
+/// in Qt's 1/64 px, the readings' `m` to their four decimals, and `floor(H / 2 + centre_baseline +
+/// 0.5)` is the row Qt drew the baseline on in a box H high: a label, a push button, a check box,
+/// a radio button and a tab's text, at the ten fonts of design run 5. Noto Sans 13 px is exactly
+/// 5.046875 and Hack 13 px 4.5 (C5).
+#[test]
+fn a_centred_text_s_baseline_is_qt_s_at_every_measured_font() -> TestResult {
+    type Font = (&'static str, f32, f32, [(f32, f32); 5]);
+    const MEASURED: [Font; 10] = [
+        (
+            FONT_FAMILY,
+            12.0,
+            4.6484,
+            [
+                (17.0, 13.0),
+                (34.0, 22.0),
+                (21.0, 15.0),
+                (21.0, 15.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            5.0469,
+            [
+                (18.0, 14.0),
+                (34.0, 22.0),
+                (22.0, 16.0),
+                (22.0, 16.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            5.4297,
+            [
+                (20.0, 15.0),
+                (36.0, 23.0),
+                (24.0, 17.0),
+                (24.0, 17.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            5.8203,
+            [
+                (21.0, 16.0),
+                (38.0, 25.0),
+                (25.0, 18.0),
+                (25.0, 18.0),
+                (30.0, 21.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            6.2031,
+            [
+                (22.0, 17.0),
+                (38.0, 25.0),
+                (26.0, 19.0),
+                (26.0, 19.0),
+                (30.0, 21.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            6.9844,
+            [
+                (25.0, 19.0),
+                (42.0, 28.0),
+                (29.0, 21.0),
+                (29.0, 21.0),
+                (32.0, 23.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            7.3672,
+            [
+                (26.0, 20.0),
+                (42.0, 28.0),
+                (30.0, 22.0),
+                (30.0, 22.0),
+                (34.0, 24.0),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            4.5,
+            [
+                (16.0, 13.0),
+                (32.0, 21.0),
+                (20.0, 15.0),
+                (20.0, 15.0),
+                (30.0, 20.0),
+            ],
+        ),
+        (
+            FONT_FAMILY,
+            9.0,
+            3.4922,
+            [
+                (13.0, 10.0),
+                (30.0, 18.0),
+                (20.0, 13.0),
+                (20.0, 13.0),
+                (30.0, 18.0),
+            ],
+        ),
+        (
+            MONO_FAMILY,
+            12.0,
+            4.1484,
+            [
+                (14.0, 11.0),
+                (30.0, 19.0),
+                (20.0, 14.0),
+                (20.0, 14.0),
+                (30.0, 19.0),
+            ],
+        ),
+    ];
+    let rest = WidgetState::NONE;
+    for (family, px, measured, boxes) in MEASURED {
+        let font = OsFont::new(
+            Some(Arc::from(family)),
+            Some(FontSize::Px(px)),
+            None,
+            None,
+            None,
+        );
+        let font = if family == MONO_FAMILY {
+            font.with_line_metrics(MONO_FACE)
+        } else {
+            font
+        };
+        let theme = light_with(SystemOverrides {
+            ui_font: Some(font),
+            ..SystemOverrides::default()
+        });
+        let offset = theme
+            .typography
+            .body
+            .centre_baseline
+            .ok_or("the body states no baseline offset")?;
+        assert!(
+            (offset - measured).abs() < 0.00005,
+            "{family} {px}: {offset}"
+        );
+        for text in [
+            theme.button.label(ButtonQuery::new(rest)),
+            theme.checkbox.label(rest),
+            theme.radio.label(rest),
+            theme.tab.label(rest),
+            theme.list.item_label(ListQuery::default()),
+            theme.input.text(rest),
+        ] {
+            assert_eq!(text.centre_baseline, Some(offset), "{family} {px}");
+        }
+        for (height, baseline) in boxes {
+            assert_eq!(
+                (height / 2.0 + offset + 0.5).floor(),
+                baseline,
+                "{family} {px} in {height}"
+            );
+        }
+    }
+    let theme = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    assert_eq!(theme.typography.body.centre_baseline, Some(5.046875));
+    assert_eq!(theme.typography.monospace.centre_baseline, Some(4.5));
+    Ok(())
+}
+
+/// kde-more.md K184, the bold metrics (`kde-measure/bold-metrics/out_x1.txt`): the bold face's
+/// ascent and descent in 1/64 px are the regular's at every font measured, so the menu's bold
+/// section label and the badge's bold label keep their regular font's baseline offset, the bold
+/// reading's `(a - d) / 2` at the fonts of design run 5.
+#[test]
+fn a_bold_label_keeps_the_regular_face_s_baseline_offset() -> TestResult {
+    const BOLD: [f32; 8] = [
+        4.6484375, 5.046875, 5.4296875, 5.8203125, 6.203125, 6.984375, 7.3671875, 4.5,
+    ];
+    let rest = WidgetState::NONE;
+    for (theme, bold) in run_5_themes().iter().zip(BOLD) {
+        let section = &theme.menu.section_label;
+        assert_eq!(section.weight, 700);
+        assert_eq!(section.centre_baseline, Some(bold));
+        assert_eq!(
+            section.centre_baseline,
+            theme.menu.item_label(rest).centre_baseline
+        );
+        let badge = theme.badge.label(StatusQuery::default());
+        let caption = theme.typography.caption.as_ref().ok_or("no caption")?;
+        assert_eq!(badge.weight, 700);
+        assert!(badge.centre_baseline.is_some());
+        assert_eq!(badge.centre_baseline, caption.centre_baseline);
+    }
+    Ok(())
+}
+
+/// kde-more.md K188: every text style of the typography and every widget text part that states a
+/// line states the baseline offset of its face, in both schemes and at text scale 2; a prop of the
+/// face or the size clears it, a colour keeps it.
+#[cfg(feature = "serde")]
+#[test]
+fn every_text_part_with_a_line_states_its_baseline_offset() -> TestResult {
+    fn walk(value: &serde_json::Value, path: &str, found: &mut usize) -> Result<(), String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.contains_key("line_height") && map.contains_key("size_px") {
+                    map.get("centre_baseline")
+                        .and_then(serde_json::Value::as_f64)
+                        .filter(|offset| *offset > 0.0)
+                        .ok_or_else(|| format!("{path}: no baseline offset"))?;
+                    *found += 1;
+                }
+                map.iter()
+                    .try_for_each(|(key, v)| walk(v, &format!("{path}.{key}"), found))
+            }
+            serde_json::Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .try_for_each(|(i, v)| walk(v, &format!("{path}[{i}]"), found)),
+            _ => Ok(()),
+        }
+    }
+    let scaled =
+        Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light().with_text_scale(2.0));
+    for theme in both_schemes().iter().chain([&scaled]) {
+        let mut found = 0;
+        walk(&serde_json::to_value(theme)?, "", &mut found)?;
+        assert!(found > 20, "only {found} text styles");
+    }
+    let label = both_schemes()[0]
+        .button
+        .label(ButtonQuery::new(WidgetState::NONE));
+    let offset = label.centre_baseline;
+    assert!(offset.is_some());
+    for (prop, kept) in [
+        (TextProp::Color(Color::new(0.0, 1.0, 0.0, 1.0)), true),
+        (TextProp::LineHeight(30.0), true),
+        (TextProp::Family(Arc::from("Inter")), false),
+        (TextProp::SizePx(20.0), false),
+        (TextProp::Weight(700), false),
+        (TextProp::Style(FontStyle::Italic), false),
+        (TextProp::Width(crate::style::FontWidth::new(3)), false),
+    ] {
+        let mut text = label.clone();
+        text.apply(&prop);
+        assert_eq!(text.centre_baseline, offset.filter(|_| kept), "{prop:?}");
+    }
+    Ok(())
+}
+
+/// S §2: a part's box is computed with its resting, framed stroke; a state's
+/// own outline or a flat look never changes its size. Qt's sizes take no
+/// state: a flat `QPushButton` is 34 as a framed one (design run 5).
+#[test]
+fn a_state_s_outline_or_a_flat_look_never_changes_a_box_s_size() {
+    let size = |part: &PartStyle| (part.padding, part.margin, part.min_size, part.max_size);
+    for theme in both_schemes() {
+        let rest = WidgetState::NONE;
+        let item = theme.menu.item(rest);
+        assert_eq!(size(&theme.menu.item(WidgetState::HOVER)), size(&item));
+        let tab = theme.tab.tab(rest);
+        assert_eq!(size(&theme.tab.tab(WidgetState::SELECTED)), size(&tab));
+        let framed = theme.button.body(ButtonQuery::new(rest));
+        for state in [rest, WidgetState::HOVER] {
+            let flat = theme.button.body(ButtonQuery::flat().state(state));
+            assert_eq!(size(&flat), size(&framed), "{state:?}");
+        }
+    }
 }
 
 /// kde-more.md K173, K174: every text part of every widget that states a
@@ -2445,8 +2919,9 @@ fn mirrored_stroke(stroke: Stroke) -> Stroke {
 }
 
 /// Right to left: the theme from left to right with every per-side value
-/// mirrored, the menu item's, the status bar's and the combo box's padding
-/// (stated for a left-to-right layout), the vertical scroll bar's line
+/// mirrored, the menu item's, the status bar's, the combo box's and the
+/// check box's and radio button's container's padding (stated for a
+/// left-to-right layout), the vertical scroll bar's line
 /// (`S1`), the sidebar's line (kde-more.md K167), the colour combo box's
 /// swatch (K133) and the segments' outer
 /// corners (K26), in every state; nothing else differs.
@@ -2544,12 +3019,29 @@ fn right_to_left_is_left_to_right_mirrored() {
                 "{scheme:?} {position:?}"
             );
         }
+        // kde-more.md K183: the check box's and the radio button's room on the leading side.
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::CHECKED] {
+            assert_eq!(
+                rtl.checkbox.container(state),
+                padded(ltr.checkbox.container(state)),
+                "{scheme:?} {state:?}"
+            );
+            assert_eq!(
+                rtl.radio.container(state),
+                padded(ltr.radio.container(state)),
+                "{scheme:?} {state:?}"
+            );
+        }
         assert_ne!(rtl.menu, ltr.menu, "{scheme:?}");
         assert_ne!(rtl.combo_box, ltr.combo_box, "{scheme:?}");
         assert_ne!(rtl.status_bar, ltr.status_bar, "{scheme:?}");
         assert_ne!(rtl.scrollbar, ltr.scrollbar, "{scheme:?}");
+        assert_ne!(rtl.checkbox, ltr.checkbox, "{scheme:?}");
+        assert_ne!(rtl.radio, ltr.radio, "{scheme:?}");
         let mut rest = ltr.clone();
         rest.context = rtl.context.clone();
+        rest.checkbox = rtl.checkbox.clone();
+        rest.radio = rtl.radio.clone();
         rest.menu = rtl.menu.clone();
         rest.combo_box = rtl.combo_box.clone();
         rest.status_bar = rtl.status_bar.clone();
@@ -2567,7 +3059,8 @@ const TEXT_SCALE_TWO: f32 = 2.0;
 /// font size is the size converted at the font DPI times 2, then rounded as
 /// Qt rounds it, so the 10 pt body is 27 px (26.67 rounded), not twice the
 /// rounded 13 px; every line height is Qt's text line at that whole-pixel
-/// size (kde-more.md K173), Hack's for the monospace font; each `defined_size`
+/// size (kde-more.md K173), Hack's for the monospace font, the push button's
+/// rounded up to even (K180: 38 where the line is 37); each `defined_size`
 /// stays the unscaled size; nothing but the text changes.
 #[test]
 fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResult {
@@ -2579,22 +3072,22 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
         let double = Theme::preset(Preset::KdeBreeze).resolve(&ctx.with_text_scale(TEXT_SCALE_TWO));
         assert_eq!(base.typography.body.size_px, 13.0, "{scheme:?}");
         assert_eq!(double.typography.body.size_px, 27.0, "{scheme:?}");
-        let slots = |t: &ResolvedTheme| -> Result<Vec<TextStyle>, String> {
+        let slots = |t: &ResolvedTheme| -> Result<Vec<(TextStyle, bool)>, String> {
             let entry = |slot: &Option<TextStyle>, name: &str| {
                 slot.clone().ok_or_else(|| format!("no {name}"))
             };
             Ok(vec![
-                t.typography.body.clone(),
-                t.typography.monospace.clone(),
-                entry(&t.typography.title1, "title1")?,
-                entry(&t.typography.headline, "headline")?,
-                entry(&t.typography.caption, "caption")?,
-                t.button.label(ButtonQuery::new(WidgetState::NONE)),
-                t.menu.item_label(WidgetState::NONE),
-                t.window.title(WindowState::default()),
+                (t.typography.body.clone(), false),
+                (t.typography.monospace.clone(), false),
+                (entry(&t.typography.title1, "title1")?, false),
+                (entry(&t.typography.headline, "headline")?, false),
+                (entry(&t.typography.caption, "caption")?, false),
+                (t.button.label(ButtonQuery::new(WidgetState::NONE)), true),
+                (t.menu.item_label(WidgetState::NONE), false),
+                (t.window.title(WindowState::default()), false),
             ])
         };
-        for (one, two) in slots(&base)?.into_iter().zip(slots(&double)?) {
+        for ((one, _), (two, even)) in slots(&base)?.into_iter().zip(slots(&double)?) {
             let size = one.defined_size.ok_or("no defined size")?;
             assert_eq!(two.defined_size, Some(size), "{scheme:?}");
             assert_eq!(
@@ -2608,13 +3101,15 @@ fn at_text_scale_2_every_font_size_is_doubled_before_qt_s_rounding() -> TestResu
             } else {
                 FONT_FACE
             };
+            let line = text_line_px(face, two.size_px);
             assert_eq!(
                 two.line_height,
-                text_line_px(face, two.size_px),
+                if even { even_up(line) } else { line },
                 "{scheme:?} {size:?}"
             );
         }
         let rest = ButtonQuery::new(WidgetState::NONE);
+        assert_eq!(double.button.label(rest).line_height, 38.0, "{scheme:?}");
         assert_eq!(
             double.button.body(rest),
             base.button.body(rest),
@@ -6136,6 +6631,142 @@ fn a_background_window_takes_the_inactive_effects() {
         inactive.colors.tooltip.background,
         Some(laid.tooltip_background)
     );
+}
+
+/// kde-more.md K59, K60, K62, K189: a menu, a tool tip and a combo box's list leave in KWin's 600
+/// ms ease-out quart, the popover in Qt Quick's 200 ms ease-in-out quad and the dialog its
+/// entrance backwards in Kirigami's; K68: the spinner fades in 100 ms ease-out cubic. Each scaled
+/// by the animation speed and 0 without motion, as the entrances.
+#[test]
+fn panels_leave_and_the_spinner_fades_in_kde_s_times() {
+    let curve = |duration_ms: u32, timing| {
+        Some(Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing,
+        })
+    };
+    let out_cubic = Timing::CubicBezier(1.0 / 3.0, 1.0, 2.0 / 3.0, 1.0);
+    for (motion, scale, factor) in [
+        (MotionPreference::Full, None, 1.0),
+        (MotionPreference::Full, Some(0.5), 0.5),
+        (MotionPreference::None, None, 0.0),
+    ] {
+        let theme = under_motion(motion, scale);
+        let ms = |base: f32| (base * factor) as u32;
+        let quart = curve(ms(600.0), Timing::QuartOut);
+        assert_eq!(theme.menu.exit_transition, quart, "{motion:?}");
+        assert_eq!(theme.tooltip.exit_transition, quart, "{motion:?}");
+        assert_eq!(theme.combo_box.list_exit_transition, quart, "{motion:?}");
+        let quad = curve(ms(200.0), Timing::QuadInOut);
+        assert_eq!(theme.popover.exit_transition, quad, "{motion:?}");
+        assert_eq!(theme.dialog.exit_transition, quad, "{motion:?}");
+        assert_eq!(
+            theme.dialog.exit_transition,
+            theme.dialog.entrance_transition
+        );
+        assert_eq!(
+            theme.spinner.fade,
+            curve(ms(100.0), out_cubic),
+            "{motion:?}"
+        );
+        // The turn does not follow the speed (K68).
+        assert_eq!(theme.spinner.period_ms, Some(SPINNER_PERIOD_MS));
+    }
+}
+
+/// kde-more.md K136, K189: Kirigami's dialog is as wide as its widest area and stays 8 from the
+/// window's edges (`absoluteMaximumWidth`, `absoluteMaximumHeight`).
+#[test]
+fn the_dialog_follows_its_content_and_keeps_8_from_the_window_s_edge() {
+    for theme in both_schemes() {
+        assert_eq!(theme.dialog.window_margin, Some(8.0));
+        assert_eq!(theme.dialog.width_from_content, Some(true));
+    }
+}
+
+/// kde-more.md K133, K187 (measured, `kde-measure/design-run-6/` m2): `KDatePicker`'s month view:
+/// the days of rest #800000 in both schemes, none under high contrast; the month and the year 11
+/// pt at the default 10 pt, 15 px, laid at their text line 21 in the window's text; rows of 24,
+/// cells 2 wider than the widest weekday name, the chosen day's fill 1 inside the cell's top and
+/// bottom and 2 inside its sides. A UI font of 13.5 pt gives a title of 15 pt (the whole points
+/// + 1) and rows of round(ascent + descent + 6).
+#[test]
+fn the_calendar_is_kdatepicker_s() -> TestResult {
+    let dark_red = Color::new(128.0 / 255.0, 0.0, 0.0, 1.0);
+    for theme in both_schemes() {
+        let calendar = &theme.calendar;
+        assert!(calendar.is_native());
+        assert_eq!(calendar.holiday, Some(dark_red));
+        assert_eq!(calendar.title.size_px, 15.0);
+        assert_eq!(calendar.title.defined_size, Some(FontSize::Pt(11.0)));
+        assert_eq!(calendar.title.line_height, 21.0);
+        assert_eq!(calendar.title.weight, theme.typography.body.weight);
+        assert_eq!(
+            Some(calendar.title.color),
+            theme.colors.window.foreground,
+            "the window's text"
+        );
+        assert_eq!(
+            calendar.title.centre_baseline,
+            Some(centre_baseline_px(FONT_FACE, 15.0))
+        );
+        assert_eq!(calendar.cell_min_height, Some(24.0));
+        assert_eq!(calendar.cell_extra_width, Some(2.0));
+        assert_eq!(
+            calendar.highlight_margin,
+            Some(Edges::new(1.0, 2.0, 1.0, 2.0))
+        );
+    }
+    for contrast in [Contrast::Increased, Contrast::High] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .resolve(&ThemeContext::light().with_contrast(contrast));
+        assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
+    }
+    let theme = light_with(SystemOverrides {
+        ui_font: Some(OsFont::new(
+            Some(Arc::from(FONT_FAMILY)),
+            Some(FontSize::Pt(13.5)),
+            None,
+            None,
+            None,
+        )),
+        ..SystemOverrides::default()
+    });
+    let calendar = &theme.calendar;
+    assert_eq!(calendar.title.defined_size, Some(FontSize::Pt(15.0)));
+    assert_eq!(calendar.title.size_px, 20.0);
+    // 18 px: ascent 19.234375, descent 5.265625 (K173's rule), + 6 = 30.5, rounded half up.
+    assert_eq!(calendar.cell_min_height, Some(31.0));
+    Ok(())
+}
+
+/// The review of the heights batch (kde-more.md K162): a focused single-line field, a text area
+/// and a spin box's field draw no ring; their focus is their line in DecorationFocus.
+#[test]
+fn a_focused_field_draws_no_ring_only_its_line() {
+    for theme in both_schemes() {
+        for (name, field) in [("input", &theme.input), ("text_area", &theme.text_area)] {
+            for state in [WidgetState::NONE, WidgetState::FOCUSED] {
+                let part = field.field(state);
+                assert!(part.stated.contains(PartStated::FOCUS), "{name} {state:?}");
+                assert_eq!(part.focus, None, "{name} {state:?}");
+            }
+            assert_ne!(
+                field.field(WidgetState::FOCUSED).stroke,
+                field.field(WidgetState::NONE).stroke,
+                "{name}"
+            );
+        }
+        // The spin box's field is `input`'s standard field: focused, it states its own focus, none.
+        for state in [WidgetState::NONE, WidgetState::FOCUSED] {
+            let spin_box = theme
+                .input
+                .field(StyleQuery::new(state).variant(InputVariant::Standard));
+            assert!(spin_box.stated.contains(PartStated::FOCUS), "{state:?}");
+            assert_eq!(spin_box.focus, None, "{state:?}");
+        }
+    }
 }
 
 /// A 1 px line in `color` on a part's bottom edge alone, inside it.

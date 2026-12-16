@@ -52,13 +52,13 @@ unchanged, but for G3, G6, G12, G13 and G18, whose text below was corrected on 2
 | G9 | menu, menu bar, context menu | L | G1, G3, G4, G6, G14; `menu.submenu_arrow`, `submenu_offset`, `section_label`, `check_style`, `check_column`, the separator's margins, `marks` |
 | G10 | expander | S | G1; `marks.arrow`; KDE D9, D24 |
 | G11 | icons | L | nothing; `IconColors` (shared §3.4) for 493 alone |
-| G12 | dialog, sheet, toast, flat buttons inside component's widgets | L | G1, G3, G4, G6, G8; `dialog.placement`, `entrance_*`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button` |
+| G12 | dialog, sheet, toast, flat buttons inside component's widgets | L | G1, G3, G4, G6, G8; `dialog.placement`, `entrance_*`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `window_margin`, `width_from_content`, `exit_transition`, `calendar` |
 | G13 | segmented control | M | G1; KDE's values K18 to K35, `segment_gap` |
-| G14 | check box, radio, switch, slider, progress bar, spinner | M | G1; `marks`, `SpinnerKind`, `spinner.room`, `indeterminate_stripes` |
-| G15 | durations and the tooltip's timing | M | G3, G9, G12, G13, G14; shared §2.5, `tooltip.glides` |
+| G14 | check box, radio, switch, slider, progress bar, spinner | M | G1; `marks`, `SpinnerKind`, `spinner.room`, `indeterminate_stripes`; `spinner.fade` for the spinner's fade alone |
+| G15 | durations and the tooltip's timing | M | G3, G9, G12, G13, G14; shared §2.5, `tooltip.glides`, the panels' `exit_transition`, `Timing::QuartOut`, `tooltip_hide_per_char` |
 | G16 | window and font rendering | M | nothing; the reader's `typography.rendering`; the window's states (K105 to K107) and a trial for 3077 |
 | G17 | group box, message, tag, badge, breadcrumb, the sidebar's width | M | G1, G3, G11; the five widgets of shared §2.7 (the plan's N10), `sidebar.width` |
-| G18 | differences laid to the toolkit | M | G1, G14 |
+| G18 | differences laid to the toolkit | M | G1, G14; `TextStyle::centre_baseline` for its item 4 alone |
 
 **The order** is the plan's (§2, batches).
 
@@ -622,16 +622,23 @@ Built, `widgets/overlay.rs`:
 ```rust
 pub fn open_dialog(window: &mut Window, cx: &mut App, f: impl Fn(Dialog, &mut Window, &mut App) -> Dialog + 'static);
 pub fn close_dialog(window: &mut Window, cx: &mut App);
-pub fn open_sheet(side: Side, …);  pub fn show_toast(toast: Toast, …);
+pub fn open_sheet(placement: Placement, …);  pub fn show_toast(toast: Toast, …);   // base's Placement
+pub fn has_overlay_host(window: &Window, cx: &App) -> bool;
 ```
 
+- **`widgets::Dialog` and `widgets::Toast`** are builders of ours. `Dialog` (title, body element, `buttons(accept,
+  reject)` with their labels and handlers, `on_close`, `width(..)`) is what `open_dialog`'s closure gets and returns;
+  `Toast` (title, body, `StatusKind`) is what `show_toast` takes. With a host and an installed theme ours draws them;
+  else they are converted to component's `Dialog` and `Notification` (component's `Dialog` has no getters, so it
+  cannot be the argument).
 - **The host** is a `gpui_base::RootPlugin`, registered by `apply` as `FocusBand` is; G15's tooltip lives in it too.
   The surfaces are base's `Dialog`, `Sheet`, `ToastStack` and `Toast`, which bring the focus trap, Escape, the press
   outside and the roles.
 - **A window without a host:** a `Root` takes its plugins when it is made (`root.rs`, `RootPlugin`), so a window opened
   before the first `apply` has none. There, and where no theme is installed, the functions hand the same title, body
   and buttons to component's `open_dialog`, `open_sheet_at` and `push_notification` (`WindowExt`), and `close_dialog`
-  closes component's. So a confirmation always appears. `Root::plugin::<OverlayHost>()` tells which it is. component's
+  closes component's. So a confirmation always appears. `widgets::has_overlay_host(window, cx)` tells which it is
+  (`false` in a window opened before `apply` or without a `Root`); the host itself is crate-private. component's
   functions need `gpui_component::init` before the window is opened, as everywhere; our doc says so.
 - **Dialog:** `dialog.panel` in a `PartFrame` (K12, K135), `placement` (K65: centred), title, body, buttons of G3 in
   `button_order`, with icons where `button_icons` (K67: `dialog-ok`, `dialog-cancel` through the icon loader), our
@@ -640,20 +647,70 @@ pub fn open_sheet(side: Side, …);  pub fn show_toast(toast: Toast, …);
   body's alone, without its lower side above the buttons. Else one `panel.padding` goes round the whole dialog, as
   today. `dialog.area_line` is drawn under the title's row and above the buttons', the panel's whole
   width, only while the body is higher than its room (the scroll handle's `max_offset` is not 0).
+- **Size** (K136, K189): where `dialog.width_from_content` is `Some(true)` the panel is as wide as the widest of the
+  title's row, the body and the buttons' row with their paddings (the builder's `width(..)` wins) and as high as they
+  need, within `panel.min_size` and `max_size` where stated; where `dialog.window_margin` is stated it never comes
+  nearer the window's edge than that (8), and the body scrolls. Both unstated: component's width (448 px), its margin,
+  and its place a tenth down where the placement is not `Centered`. The buttons' row is right-aligned and mirrors
+  right to left (not measured).
 - **Entrance** (K62): opacity and place, `FadeRise` over `entrance_distance` by `entrance_transition`, through base's
   `Presence`. Where they are not stated, component's distance and time. component's own dialog has a fixed distance
   and one time for all.
-- **Scrim token:** component's `overlay` changes too. It is made from `colors.shadow` today, which becomes KDE's menu
-  shadow; it reads `colors.scrim`, and `colors.shadow` only where no scrim is stated.
+- **Leaving** (K62, K189): `close_dialog`, Escape, the close button and a button's handler run
+  `dialog.exit_transition` on the same `Presence`: opacity `1 - curve(t)`, the panel
+  `(1 - opacity) * entrance_distance` low for `FadeRise`, opacity alone for `Fade` and `ScaleFade`; the entrance is the same formula
+  with `opacity = curve(t)`. The dialog gives up its focus when it starts to leave; the window under it gets the
+  pointer and the focus back only when it is gone (base `Dialog`'s trap and backdrop stay mounted while `Presence` is
+  exiting). Unstated, 0 ms or `App::reduce_motion`: gone at once. `ScaleFade` with a stated transition is drawn as
+  `Fade`, as the model states no scale to start from (README *Limits*).
+- **Dismissing** (K189): Escape and a pointer release outside the panel close a dialog that can be closed
+  (`closePolicy: CloseOnEscape | CloseOnReleaseOutside`). If base's `Dialog` closes on the press and offers no other
+  way, README *Limits* names it, `[toolkit]`.
+- **Scrim token:** component's `overlay` changes too. It is made today from `colors.shadow`, which becomes KDE's menu
+  shadow, at an alpha of the connector's own (0.5 dark, 0.4 light); a shadow colour is no scrim. A stated scrim is
+  read (`colors.scrim`), else GPUI Kit's own `overlay` (`upstream_colors(r).overlay`, the default theme's
+  `#0000000d` / `#00000033`; gpui-component `theme/schema.rs` `apply_background_color!(overlay)`, no fallback). The
+  `reduce_transparency` branch stays. Our dialog's scrim fades with it: its alpha times the dialog's opacity,
+  entering and leaving (K63, K189).
 - **Sheet** takes the card's shadows, **toast** the popover's (shared §2.6); component's toast writes its shadow into
-  its animation (`notification.rs`), so a setting cannot.
+  its animation (`notification.rs`), so a setting cannot. `open_sheet` takes base's `Placement` (four sides), not
+  component's (the fallback converts). base's `Sheet` takes the surface as an element, so ours places the
+  `card.container` frame along the whole edge itself; its extent across is the application's (`size(px)`), by
+  default the extent component's own sheet has at that side (no field of the model states one).
 - **2990, the other flat buttons:** pagination is `widgets::Pagination` on base's `PaginationState` with buttons of
-  G3. The date picker is `widgets::DateField`: G8's trigger and base's `Calendar`, whose navigation and days we draw
-  from parts the model has, put together as K133 says: G3's flat buttons above the grid, the weekdays' names bold over
-  a line in the text's colour, today bold in `link.label(VISITED)`, the chosen day as a selected list row, the days of
-  other months in the disabled text. KDE's fixed red for Sundays is in no scheme and is not drawn. A time is base's
-  time field (`time_field.rs`) in G4's frame. The tab bar is ours already. The editor's search panel and the dock's
-  small buttons: *Open* 5.
+  G3. The date picker is `widgets::DateField`: G8's trigger and a calendar of ours over base's `CalendarState` (the
+  days, today, the first weekday), put together from `calendar` (shared §2.7) and the parts the model has, as K133
+  and K187 say:
+  - *Popup:* `menu.panel`'s frame, appearing and leaving as the menu does (KDE's date field opens
+    `KDatePickerPopup`, a `QMenu`).
+  - *Navigation row:* year back, month back, [6] month button, year button, [6] month forward, year forward, centred.
+    The four arrows are G3's flat tool buttons with a 16 px icon by name, `arrow-left-double`, `arrow-left`,
+    `arrow-right`, `arrow-right-double`, swapped right to left; where the theme lacks them or the set is not a
+    freedesktop one, the month buttons draw `marks.arrow` and the year buttons are not shown. The month and the year
+    are flat buttons in `calendar.title`'s text: the month opens G9's menu of the twelve names over the button, the
+    current one active; the year is checkable and, checked, opens a G4 number field below it in `menu.panel`'s frame,
+    Enter takes it, Escape leaves.
+  - *Grid,* 7 x 7: the weekday names bold in `colors.window.foreground` on `colors.window.background`, over a 1 px
+    line in `colors.view.foreground` in the row's last pixel row; the days on `colors.view.background`, centred, in
+    `list.item_label(NONE)`; other months' days in `list.item_label(DISABLED)`'s colour; today bold in
+    `link.label(VISITED)`'s colour; the chosen and the hovered day `list.highlight(SELECTED)` and `(HOVER)` with
+    `list.item_label(SELECTED)`, asked without `UNFOCUSED_VIEW` whether the grid has the focus or not. Sundays and the
+    names of free days take `calendar.holiday` (the shown month's Sundays only, the chosen one too); the text's
+    colour goes today, chosen, Sunday, the later winning. The highlight lies `calendar.highlight_margin` inside the
+    cell; rows are `calendar.cell_min_height` high; a column is at least the widest bold name plus
+    `cell_extra_width` and at least the advance of "88", then the grid is stretched to the picker's width, the columns
+    equal.
+  - *Bottom row,* no gaps: a framed G3 tool button with `go-jump-today` by name (not shown where the set has none; the
+    N key stays), G4's field with the date, G8's box of the year's ISO weeks (one entry per seventh day from 1
+    January, `*` where the week belongs to another ISO year).
+  - *Keys,* the grid focused: Up, Down a week; Left, Right, Minus, Plus a day; N today; Return, Enter accept.
+  - *Locale:* the application's (first weekday, day and month names, free days, the date's format and reading, the
+    week's label); defaults Monday, English, Saturday and Sunday, ISO 8601, "Week {n}".
+  - Unstated `calendar` fields: no holiday colour, the body text for month and year, the list row's height,
+    `list.highlight`'s margin. Not measured: right to left, scale 2.
+
+  A time is base's time field (`time_field.rs`) in G4's frame. The tab bar is ours already. The editor's search panel
+  and the dock's small buttons: *Open* 5.
 - For an application that keeps component's dialog: `geometry::dialog_placement(r) -> Option<bool>` for
   `Dialog::centered`. Since 1.0.0 component sets its dialog's shadow before the caller's style (#4768), so
   `geometry::dialog` also sets `dialog.panel`'s stated shadows, and the README's sentence that the shadow stays
@@ -671,7 +728,16 @@ ours over one of component's; the shadow read back; body longer than the window,
 one without them; the space between body and buttons, 8 under kde-breeze and under adwaita what it is today; the entrance with a test clock:
 distance and opacity after half the time, and the end state in the first frame with a time of 0. **A window opened
 before the first `apply`, and one without a theme: dialog, sheet and toast appear as component's, and `close_dialog`
-closes the dialog.**
+closes the dialog.** Under kde-breeze a panel as wide as a fixed 300 px body with its paddings and lines, centred,
+and in a 200 px wide window 184 wide, 8 from each edge; under adwaita 448 and a tenth down. Leaving: 100 ms after
+`close_dialog` opacity 0.5, 18 px low, the scrim at half its alpha, a click on a button under it not delivered; at
+200 ms gone and the earlier focus back. Escape and a release outside close it. `overlay` is K63's colour under
+kde-breeze and the default theme's `overlay` of its scheme under a preset whose scrim is `None`. The calendar: the
+names' row the window's and bold over its line; Sundays and the free days' names in `calendar.holiday`, none where it
+is unstated; the chosen and the hovered day the focused looks without the focus; the highlight 2 and 1 inside the
+cell; the cell from the calendar's fields; the month menu and the year field set the date; the bottom row sets today,
+a typed date and a week; the arrows by name, and without them; text weight and colour on GPUI Fast, fills as quads on
+both engines.
 
 ### G13. Segmented control
 
@@ -728,11 +794,30 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
   known value jumps where the fill's `transition` is 0 (K55).
 - **L49:** the Markdown task box is drawn by base from two pictures in its own file (`text/node.rs`); no setting
   reaches it. *Open* 6.
+- **Fixes after the core batch (design run 6).** What G14 built is checked against these and fixed where it differs:
+  - *Check box and radio:* a stated indicator `transition` is drawn as shared §2.5's "How a stated indicator transition
+    is drawn" says: from unchecked the mark over the fraction `min(1, c * w)` of its length at opacity `c`, `w`
+    `marks.check`'s stroke in logical pixels (2.002 under KDE), whole from `c` = 0.4995; partial to checked and back at
+    once; on unchecking the mark gone at once while the fill fades out; the radio's dot radius `3 * c` at opacity `c`
+    both ways (K178, K179). The hover line fades in over the transition and is the resting line in the first frame
+    the pointer is off; on a click it is drawn at the check's progress over the unchecked line (K186).
+  - *Switch* (K190): `switch.thumb`'s transition moves the thumb and nothing else. The track's checked fill reaches
+    from its leading end to the thumb's far edge, so while the thumb slides the unchecked fill lies beyond it; the
+    track's and the thumb's lines are the target's in the first frame; the thumb's fill does not change. Right to left
+    mirrored (not measured).
+  - *Spinner* (K68, `spinner.fade`): it fades in from 0 over the fade when it first appears, and `running(false)`
+    while it is still shown takes it back to 0 over the same fade, keeping its room; where the application just stops
+    adding it, it is gone at once. Unstated, 0 ms or `App::reduce_motion`: at once.
 
 **Tests.** The mark's place in the box; the slider's keys and `SetValue` against base's own for the same state; ticks
 at the ends of the rail and on both sides of the value; the icon's size, its square and its turn; the stripes' width;
 a checked box under the pointer; with a test clock the mark, the dot and the handle after half the time; spinner and
-stripes still under reduced motion.
+stripes still under reduced motion. After the fixes: at `c` 0.1 the mark ends 2.4 px along K36's 12 px path, at 0.25
+half of it, from 0.5 all of it, its alpha `c`; the hover line at +50 ms of the pointer's entering `mix(rest, hovered,
+0.5)` and the resting line in the first frame after it leaves; a click on an unchecked box under the pointer: at
++30 ms the line `mix(#c6c8c9, #3daee9, 0.3)`, at the end #3daee9 (kde-breeze, light); half-way through the switch's
+slide the checked fill ends at the thumb's far edge, and its lines are the target's in the first frame; the spinner at
++50 ms of its fade at the curve's value of 0.5, and stopped, fading out with its room kept.
 
 ### G15. Durations and the tooltip's timing
 
@@ -768,6 +853,21 @@ G14 in, what 3815 and 5858 name is complete.
   rule holds.
 - **component's own tooltips** linger as long: `apply` gives `tooltip_linger_ms` to
   `TooltipDefaults::with_grace_period`, and brings the application's back where a theme states none.
+- **`widgets::hosted_tooltip<E>(element: E, text: impl Into<SharedString>) -> E`**, public, for an element that has
+  an id and can be hovered: with a host it asks the host as above, without one it is gpui's `.tooltip()` with
+  `tooltip_show_delay`. Every widget of ours with a tooltip calls it, and an application's own elements may (README;
+  a parity line against iced's `widgets::Tooltip`). The tip is text, so its length is known.
+- **How long a long tip stays** (K82): the host hides it `tooltip_hide_ms` plus `tooltip_hide_per_char`'s `ms` for
+  every UTF-16 unit of its text beyond `after_chars` after it was shown. Unstated per-character time: the plain time.
+- **The tooltip's fade** (K59, shared §2.5): the host draws our tooltip in `PartFrame::appearing` over
+  `tooltip.panel`'s `transition` (150 ms linear) when it shows, and over `tooltip.exit_transition` (600 ms ease-out
+  quart) when it is hidden by leaving, by its time, by a press, a key or the wheel; a vanishing tip takes no input. A
+  tip that moves to a neighbour inside the reshow window does not fade either way (`hide`, then `request_show`: K97,
+  it jumps). Unstated, 0 ms or `App::reduce_motion`: at once.
+- **Vanishing panels** (shared §2.5): the panels built before (G9's menu, G8's list, the popover) leave over their
+  `exit_transition` (the list over `combo_box.list_exit_transition`): each `PartFrame::appearing` panel on base's
+  `Presence` gets the exit, opacity `1 - eased(t)`, and takes no input while it vanishes. `Motion::policy` gains
+  `Timing::QuartOut`. component's own menus, which component removes at once, are README *Limits* `[toolkit]`.
 - **No host:** gpui's `.tooltip()` as G3 built it, with the one delay.
 - **2540:** ours jumps from one control to the next. For component's own tooltips `apply` gives `tooltip.glides` to
   `TooltipDefaults::with_move_transition`, `Some(false)` on KDE (K97), and brings the application's choice back where a
@@ -779,7 +879,10 @@ Where the connector draws a theme's `Timing::Spring` itself, it is read at the l
 states none, and the application's own motion is back. With a test clock: the second tooltip 20 ms after the second
 control is reached and 700 ms after it when 2000 ms have passed, on a control that was not painted in between; a click
 ends the short delay; a tooltip still there just before 300 ms after the pointer has left, and gone after them; a
-window without a host shows its tooltip after 700 ms.
+window without a host shows its tooltip after 700 ms. A tip of 150 UTF-16 units under kde-breeze still there at
+11,999 ms and leaving at 12,000, one of 100 at 10,000; the host's tooltip at opacity 0.5 75 ms after it shows, and
+0.0625 300 ms into its exit; a tip moved to a neighbour does not fade. At half the exit time a menu's and a list's
+alpha is 0.0625 (quart) and the popover's 0.5 (quad), gone at the end, at once under 0 ms and reduced motion.
 
 ### G16. Window and font rendering
 
@@ -813,8 +916,14 @@ what is drawn today.
   and `content_style` (`group_box.rs`). `group_box.container`'s fill, line, corners and shadows go on the
   root, which holds the title too, so the title stands inside the frame; the container's padding goes on the content, not
   on the root; `group_box.title` with `title_align` goes on the title, and `title_padding` places it from the line's inner
-  edge. With a title the content's top is `title_padding.bottom` below the title, in place of `padding.top`; without one
-  the padding goes on all four sides (shared §2.7). The content gets no surface. The showcase's card keeps `card.container`.
+  edge. `GroupBoxStyles { root, title, content, content_untitled }`, from one call: with a title the content's top is
+  `title_padding.bottom` below the title, in place of `padding.top` (`content`); without one the padding goes on all
+  four sides (`content_untitled`; shared §2.7). Unstated (`container(NONE)` and `title(NONE)` state nothing and
+  `title_align` and `title_padding` are `None`; never `origin` or `is_native`): four empty refinements, component's
+  own box. `title_align` `None`: no alignment set, the start; a variant this crate does not know:
+  `Unmapped("group_box.title_align")`; `Start` and `End` follow the window's direction. `title_padding` `None` with a
+  stated container: no title margin, and `content` equals `content_untitled`. The content gets no surface. The
+  showcase's card keeps `card.container`.
 - **Message** (4148; K117, K118): `widgets::Message::new(id, kind, text)`, with `title` and `on_close`:
   `message.container` in a `PartFrame`, `message.label`, and `message.icon`, the icon of `IconRole::for_message(kind)` at its size
   through `WidgetIcons::icon`, which keeps its own colours; G17 maps the four roles in gpui's `icon_name` to what `Alert` draws
@@ -838,12 +947,28 @@ what is drawn today.
 - **Key cap** (4148): component's `Kbd` stays as it is. KDE has none (K124), and the model no part.
 - **Sidebar** (4220; K116): `geometry::sidebar(r)` sets `sidebar.width` in pixels, which `Sidebar` reads from its
   caller's style, its opening and closing included (`sidebar/mod.rs`, `sidebar_expanded_width`). Where none is stated
-  component's 255 stays.
+  component's 255 stays. It stays for component's `Sidebar`; fill, text and the one line come through the theme's
+  tokens already.
+- **`widgets::Sidebar`** (K167): component's `Sidebar` cannot take K167's rows, as its inner container and items fix
+  their paddings, gaps and height after the caller's style, and its keyboard state is private (`SidebarKeyboard`,
+  `pub(super)`). So `widgets::Sidebar::new(id)` with `.item(SidebarItem::new(label).icon(..).selected(bool)
+  .on_click(..))`, `.section(label)` and `.side(..)`: the panel a `PartFrame` of `sidebar.container` (its one line on
+  the edge towards the content, `Focus(None)`), `sidebar.width` wide where stated and the application sets none; each
+  item a `PartFrame` of `sidebar.item` by state (rest, hovered, pressed, `SELECTED`, key focus), its label
+  `sidebar.item_label`, its icon `sidebar.item_icon` at `icon_inset` from the item's side with `icon_text_gap` to the
+  text and `icon_room` added to the row's height, `item_gap` between items; a section's header in
+  `sidebar.section_header`. The rows are painted and walked as G7's list rows are: Up, Down, Home, End; Enter and Space
+  choose; one Tab stop; the roles as component names them. Where `sidebar.item(NONE)` and `sidebar.container(NONE)`
+  state nothing, it is component's `Sidebar` with `SidebarMenuItem`s of the same labels, icons and handlers. The
+  showcase shows ours on the Layout page beside component's, with Widget Info; the README's widget table names it.
 
 **Tests.** Each part's fill, line, corners and text colour in the scene under kde-breeze, light and dark, for every
 kind and state; the group box's title inside its frame and in the middle; a message's icon in its own colours; a
 breadcrumb by Tab and Enter; the sidebar 300 wide, and folded as before; under adwaita all of them as component draws
-them.
+them. The untitled content padded on four sides. `widgets::Sidebar` under kde-breeze: the fill 1 inside the row, the
+icon 16 at 5 from the row's edge, the text at 28, corners 5; its line ignores hover and focus (1 px towards the
+content, #c6c8c9 / #4c4e51); walked by the arrows, one Tab stop; a hovered row keeps its box; under adwaita
+component's.
 
 ### G18. Differences laid to the toolkit
 
@@ -859,6 +984,16 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
 3. **2878:** `resolve_font` panics where no font resolves and has no other form (gpui `text_system.rs`). Trial: an
    empty font directory in a container. The guard in the showcase (`GPUI_FALLBACK_STACK`) stays, one list per engine
    since GPUI Fast 0.1.23 has its own (the move's U1); `[toolkit]`.
+4. **Where a centred text's baseline falls** (K188, shared §3.1; part of item 1's question where gpui snaps the
+   glyphs): Qt puts it `floor(H / 2 + centre_baseline + 0.5)` below the top of a box H high. The trial, on GPUI Fast
+   where glyphs are read and on the hidden display for the default engine, kde-breeze, scale 1: G3's `Button` label
+   and a tab's label at 7, 9, 10 and 13.5 pt in boxes 30, 32 and 34 high, the glyph run's baseline row against the
+   rule (10 pt in 32: row 21; 9 pt in 34: 22; 7 pt in 30: 18; 13.5 pt in a tab of 32: 23). Where it differs and a
+   widget of ours lays the text (G3's `Button`, the tab, the segment, list and menu rows), the label's box is moved by
+   whole pixels (a top padding of the difference, taken from the bottom) so the baseline falls on that row, button
+   and tab labels first, one test per widget; where component lays the text, the difference per size goes into the
+   report and README *Limits*, `[toolkit]`. Unstated `centre_baseline`: nothing moves. Scale 1.25 is recorded, not
+   asserted (K188 was measured at scale 1).
 
 ## How KDE's new properties are drawn here
 
@@ -870,19 +1005,23 @@ Ends 2878, exceptions 267, 493, 548, 615, 662, 698, 723. What the layout dump se
 | `slider.tick` at rest and at `CHECKED` | `Slider::ticks` | G14 |
 | `segment_gap` | layout with overlap, highlighted segments painted last | G13 |
 | `progress_bar.indeterminate_stripes` | `widgets::ProgressBar` | G14 |
-| `dialog.placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `entrance_distance`, `entrance_transition` | `widgets::Dialog` | G12 |
+| `dialog.placement`, `button_icons`, `header_padding`, `footer_padding`, `area_line`, `close_button`, `entrance_distance`, `entrance_transition`, `window_margin`, `width_from_content`, `exit_transition` | `widgets::Dialog` | G12 |
+| `calendar` | `widgets::DateField`'s calendar | G12 |
 | `layout.overscroll` | `ScrollBounce::enabled` of our areas | G6 |
 | `layout.scroll_chaining` | `WheelChain` | G6 |
 | `layout.scroll_edge_fade` | nothing draws one unless an application asks for it | G6 |
 | `transition` of a part that answers the pointer, of a panel | `PartFrame`: mixed colours; opacity of panel and shadow together | G1 |
 | `transition` of the mark, the dot, the switch's handle, the progress bar's fill | the widget itself | G14 |
+| `exit_transition` of `menu`, `tooltip`, `popover`; `combo_box.list_exit_transition`; `Timing::QuartOut` | the panel's `PartFrame` on base's `Presence`; the host's tooltip | G15 |
+| `spinner.fade` | `widgets::Spinner` | G14 |
 | `motion_tokens.fast`, `standard` | two durations of component's `Theme::motion` | G15 |
-| `timings.tooltip_reshow_ms`, `tooltip_reshow_delay_ms`, `tooltip_linger_ms`; `tooltip.glides` | the host's tooltip; `TooltipDefaults` for component's | G15 |
+| `timings.tooltip_reshow_ms`, `tooltip_reshow_delay_ms`, `tooltip_linger_ms`, `tooltip_hide_per_char`; `tooltip.glides` | the host's tooltip; `TooltipDefaults` for component's | G15 |
 | `list.grid_shown`, `alternate_rows`, `ascending_arrow_up` | `TableParts` | G7 |
 | `toolbar.button_takes_focus` | `Button::toolbar` | G3 |
 | spinner `Icon`, 32 px, 2000 ms, `spinner.room` | `widgets::Spinner` | G14 |
 | `colors.spelling_error` | the field's editor style | G4 |
-| `group_box`, `message`, `tag`, `badge`, `breadcrumb`, `sidebar.width` | builders for component's `GroupBox`, `Tag` and `Sidebar`; widgets of ours for the rest | G17 |
+| `group_box`, `message`, `tag`, `badge`, `breadcrumb`, `sidebar` | builders for component's `GroupBox`, `Tag` and `Sidebar`; widgets of ours for the rest, `widgets::Sidebar` among them | G17 |
+| `TextStyle::centre_baseline` | the labels our widgets lay | G18 |
 | `states(…)` (shared §2.1) | the arc's stroke and least size; the text on a status colour | G14, G2 |
 
 ## All rows and the unit that ends each

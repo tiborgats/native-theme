@@ -1096,10 +1096,23 @@ fn system_line_metrics(
     })?;
     let raw = ttf_parser::RawFace::parse(&face.data, face.index).ok()?;
     let table = |tag: &[u8; 4]| raw.table(ttf_parser::Tag::from_bytes(tag));
-    let bitmaps = [b"EBLC", b"CBLC", b"bdat"]
+    qt_line_metrics(
+        table(b"head"),
+        table(b"hhea"),
+        table(b"OS/2"),
+        has_embedded_bitmaps(table),
+    )
+}
+
+/// Whether a face whose tables `table` gives has embedded bitmaps as Qt
+/// tells them: an `EBLC`, `CBLC` or `bdat` table that is not empty
+/// (`QFontEngine::initializeHeightMetrics` at qtbase v6.12.1 tests
+/// `!getSfntTable(…).isEmpty()`), so a table of no bytes counts as absent.
+#[cfg(any(test, feature = "system-fonts"))]
+fn has_embedded_bitmaps<'a>(table: impl Fn(&[u8; 4]) -> Option<&'a [u8]>) -> bool {
+    [b"EBLC", b"CBLC", b"bdat"]
         .into_iter()
-        .any(|tag| table(tag).is_some());
-    qt_line_metrics(table(b"head"), table(b"hhea"), table(b"OS/2"), bitmaps)
+        .any(|tag| table(tag).is_some_and(|bytes| !bytes.is_empty()))
 }
 
 /// A face's line metrics from its `head`, `hhea` and OS/2 tables, as Qt

@@ -4,7 +4,7 @@
 
 Cross-platform theme model for Rust GUI toolkits: semantic colour roles,
 typography, icons, layout metrics, timings, focus ring, caret, window chrome,
-and 32 widgets queried by state, variant, size, surface, position, or
+and 33 widgets queried by state, variant, size, surface, position, or
 orientation.
 
 [How it fits](#how-it-fits) · [Quick start](#quick-start) · [Core concepts](#core-concepts) · [Platform readers](#platform-readers) · [Common recipes](#common-recipes) · [Icon sets](#icon-sets) · [Feature flags](#feature-flags)
@@ -65,7 +65,7 @@ No feature flags are required to build bundled presets or palettes; enable
 
 ## Core concepts
 
-![Theme resolution pipeline: a Theme's layers (Preset, OS settings, palette and accent, patches and transforms) resolve with a ThemeContext into a ResolvedTheme of global tokens and 32 widgets](docs/assets/theme-pipeline.svg)
+![Theme resolution pipeline: a Theme's layers (Preset, OS settings, palette and accent, patches and transforms) resolve with a ThemeContext into a ResolvedTheme of global tokens and 33 widgets](docs/assets/theme-pipeline.svg)
 
 - **`Theme`** — a layered recipe evaluated only when resolved. Layers stack from
   lowest to highest priority: a `Preset`, optional OS settings
@@ -83,7 +83,7 @@ No feature flags are required to build bundled presets or palettes; enable
 - **`ResolvedTheme`** — returned by `theme.resolve(&ctx)` (or
   `theme.resolve_current()`). Holds `colors`, `typography` (already scaled by
   `ctx.text_scale`), `icons`, `layout`, `timings`, `motion_tokens`,
-  `focus_ring`, `caret`, `elevations`, `window`, and the 32 widgets.
+  `focus_ring`, `caret`, `elevations`, `window`, and the 33 widgets.
 - **Widget part queries** — stateful widgets are queried by state, variant,
   size, surface, position, or orientation:
   `resolved.button.body(WidgetState::HOVER)`,
