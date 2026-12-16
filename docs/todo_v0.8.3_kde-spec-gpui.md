@@ -122,6 +122,7 @@ pub fn stroke_sides_of(part: &PartStyle, home: &'static str) -> Mapped<[Option<(
 pub struct Mark { /* … */ }
 impl Mark {
     pub fn new(shape: &MarkShape, size: Pixels, stroke: Pixels, colour: Hsla) -> Self;
+    pub fn in_text_colour(shape: &MarkShape, size: Pixels, stroke: Pixels) -> Self;   // painted in the text colour of where it stands
     pub fn pointing(self, to: Placement) -> Self;           // an arrow; as stated it points down (base's Placement)
 }
 /// `tooltip.panel` in a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()`; it has no timing.
@@ -296,6 +297,10 @@ impl TextField {
     pub fn input(state: &Entity<InputState>, input: Input) -> Self;
     pub fn area(state: &Entity<TextareaState>, area: Textarea) -> Self;
     pub fn number(state: &Entity<InputState>) -> Self;      // with `.min`, `.max` of the state
+    pub fn decorations(self, decorations: Vec<TextDecoration>) -> Self;
+    pub fn disabled(self, disabled: bool) -> Self;      // also read from the field's own state
+    pub fn accessibility_label(self, label: impl Into<SharedString>) -> Self;   // the number field's name
+    pub fn frames(r: &ResolvedTheme, area: bool) -> bool;   // whether the theme's part frames the field
 }
 ```
 
@@ -309,15 +314,23 @@ impl TextField {
   `input.placeholder` (3089), the caret `colors.caret`.
 - **Selected text:** `InputBaseState::set_decorations` (base `input/editor/decorations.rs`) takes a colour for a range
   of text. The layer observes the state and keeps one decoration over `selected_range()`, in
-  `colors.selection.foreground`. An application's own decorations go through `TextField::decorations`, since the state
+  `colors.text_selection.foreground`. An application's own decorations go through `TextField::decorations`, since the state
   holds one list.
-- **Disabled text:** base halves the text's alpha (`element.rs`, `TextElement::prepaint`). The layer hands it twice
-  the stated alpha; `Hsla::opacity` multiplies without a limit, so exactly the stated one is left. No colour has to be
-  solved for the ground, and none can fall out of range.
+- **Disabled text:** base halves the text's alpha (`element.rs`, `TextElement::prepaint`), and component fades a
+  prefix and a suffix by half in their own boxes. The layer hands them twice the stated alpha; `Hsla::opacity`
+  multiplies without a limit, so exactly the stated one is left. No colour has to be solved for the ground, and none
+  can fall out of range. A stated `disabled_opacity` fades the whole field once, an element opacity on the box round
+  it, which reaches every quad, glyph and path inside, component's buttons too.
 - **Text area:** `with_size(Size::XSmall)` pads the editor by 4 and 0 (component `sizing.rs`); `text_area_from` counts
   from these and adds the rest outside: KDE's 5 is exact. GNOME's 0 would need less than 4 and is 0.8.4's.
-- **Number field:** base's `NumberInput` with `decrement_button` and `increment_button`, whose buttons we letter: G1's
-  `Mark` with `marks.arrow` (K46), at a bound in `button.icon(DISABLED)`.
+- **Number field:** base's `NumberInput` with `decrement_button` and `increment_button`, with `controls_right()`, the
+  two buttons in a column at the trailing end, up above down, as Breeze lays them (`spinBoxSubControlRect`) and as the
+  showcase does today; `TextField` places the two buttons itself, out of base's flow at the trailing end, as base
+  lays its column in a row it does not mirror, so right to left the column stands at the left. We letter them: G1's `Mark` with `marks.arrow` (K46), in `input.step_arrow`'s colour at the
+  button's state (hovered, pressed, and `DISABLED` at a bound; the field's text colour where it states none), at its
+  size and stroke (`combo_box.chevron`'s where unstated), through `Mark::in_text_colour`: base sets a button's
+  `disabled` after the decorator, and the button's own disabled style picks the colour. The column stands where
+  `input.step_column` places it; where it is unstated, component's `min_w_8` for each button.
 - **Misspelled word** (2502): base's 1 px wave has Qt's shape (K95). Its colour is
   `InputEditorStyle::diagnostics.error`, which the `canvas` sets to `colors.spelling_error` (K96), and to the error
   role's where the theme states none. In a code editor the same value marks a program's errors; there it stays the
@@ -327,8 +340,11 @@ impl TextField {
 component's field brings its tokens, overlays, lists, menus and paste with it.
 
 **Tests.** Read back the colours of the glyphs: placeholder, selected, disabled, light and dark, under kde-breeze,
-windows-11 and macos-tahoe; the text area's text at 5 / 5; the ring at a click and a key; the step button at a bound;
-each of them on both engines.
+windows-11 and macos-tahoe; the text area's text 6 in from the frame's outer edge across and down (the 1 px line and
+the stated 5), through `TextField::area` and through a `Textarea` sized `Size::XSmall`; a disabled field's prefix; the
+step arrows at a bound: these on GPUI Fast alone, whose scene hands glyphs and paths to a test (official GPUI hands
+quads and underlines only). On both engines: the ring at a click and a key; the step column's place; a misspelled
+word's wave in the spelling colour; the selection's decoration kept beside the application's.
 
 ### G5. Splitter, dock, settings
 
@@ -410,20 +426,23 @@ nothing scrolls; a press on the track, then a move, drags the handle.
 Ends 2530, L24 (rows and header), and the cell's half of 3499 and L25.
 
 - `widgets::ListRow` from the showcase's: `list.row` and `list.highlight` at the state, through `PartFrame::answering`,
-  with the outline, inset and corners, the label's colour, the alternate fill. It is `Selectable`, so it serves as a
-  `ListDelegate`'s item.
-- `widgets::TableParts`: `head_cell(…)`, `row(…)`, `cell(…)` for a `TableDelegate`'s `render_th`, `render_tr`,
-  `render_td`: the header's fills hovered and pressed, `list.header_separator`, the sort arrow (K47: `marks.arrow` at
+  with the outline, inset and corners, the label's colour, the alternate fill for a row marked `.alternate(true)`. It is
+  `Selectable`, so it serves as a `ListDelegate`'s item.
+- `widgets::TableParts`: `head_cell(col_ix, content)` (with `sorted`, `on_sort`, `paddings`), `row(…)`, `cell(…)`,
+  `stripes()` for a `TableDelegate`'s `render_th`, `render_tr`, `render_td`: the header's fills hovered and pressed
+  where the cell has an `on_sort`, as Qt shows them only on clickable sections; component's own sort control is not
+  used, the columns are unsortable for it; `list.header_separator`, the sort arrow (K47: `marks.arrow` at
   `combo_box.chevron`'s size and stroke, `ascending_arrow_up`), a hovered row's outline. Grid lines where
   `list.grid_shown` is `Some(true)`, the right and lower edge of a cell in `list.grid_color`; stripes by
-  `DataTable::stripe(alternate_rows)`, off unless stated true. KDE's answers are K75 and K76.
+  `DataTable::stripe(parts.stripes())`, off unless stated true. KDE's answers are K75 and K76.
 - **The selected cell's text:** component lays `table_active` over the cell (`table/state.rs`). `TableParts::cell`
   puts the content of the selected cell into a small element of our own, which paints it above that, in
   `list.item_label(SELECTED)`. It lays its child out in place, as gpui's `deferred` does, and in prepaint hands it to
   `Window::defer_draw` with `Some(window.content_mask())`: `deferred` itself passes no mask (`elements/deferred.rs`),
   and the text would run over the header and the fixed columns. A deferred element is drawn above everything in normal
   flow: above a bar that floats over the table, and above component's sheet and its scrim (`root.rs`, `sheet_layer`).
-  So nothing is deferred while a sheet is open, component's (`WindowExt::has_active_sheet`) or ours (G12); see
+  *Open* 13's trial comes first; the deferred element is built only if it fails. So nothing is deferred while a sheet
+  is open, component's (`WindowExt::has_active_sheet`) or ours (G12); see
   *Open* 13. The selected row keeps the platform's opaque colour.
 
 **Tests.** The showcase's table and list under kde-breeze, all states; the glyphs of a selected cell are painted after
@@ -743,24 +762,34 @@ both engines.
 
 Ends 3139, exceptions 843, 862 (and what 177 and 3737 of the core lane need on the screen).
 
-`widgets::SegmentedControl::new(id).segments(…).selected(ix).on_change(…)`, from the showcase's `SegmentedLook` and
-`segmented`, the segments on base's `RadioGroup` and `Radio`, as our own radio group is. base's group is one Tab stop
-and moves and chooses by the arrow keys, mirrored from right to left, past disabled segments (`radio_group.rs`); its
-`ToggleGroup` has no arrow keys and every `Toggle` is a Tab stop. (component's `Toggle` changed in 1.0.0, in
+`widgets::SegmentedControl::new(id).segments(…).selected(ix).on_change(…).disabled(bool)`; a segment is
+`widgets::Segment::new(label).disabled(bool)`, and a label converts into one. From the showcase's `SegmentedLook`
+(now the crate's, beside the mapping, so a build without `widgets` reads it too) and `segmented`, the segments on
+base's `ToggleGroup` and `Toggle`, Kirigami's focus model (design ruling, 2026-12-15): every enabled segment is a
+Tab stop of its own, in index order (the group a `tab_group`, each toggle its `tab_index`); Space and Enter choose
+the focused segment, and choosing the chosen one runs nothing; the arrow keys are not consumed; a disabled segment,
+or a disabled control, is no Tab stop. base's `RadioGroup` is one Tab stop that moves and chooses by the arrow keys
+(`radio_group.rs`), which Kirigami's segments do not do. (component's `Toggle` changed in 1.0.0, in
 `button/toggle.rs`: Enter and Space reach its `on_click`, and the focused toggle's ring is painted above its
 neighbours; base's `toggle_group.rs` is unchanged.) It reads `track`, `segment(state)` (with its position in
-the group for the outer corners), `label`, `separator`, `separator_width`, `segment_gap`.
+the group for the outer corners), `label`, `separator`, `separator_width`, `segment_gap`. Under a right-to-left
+theme (`ThemeContext::direction`) the first segment stands right-most, as the preset rounds `First`'s corners on
+that side. Kirigami's least width of a segment, its height (K28), is not drawn: the model gains
+`segment_at_least_square` in the core lane after this unit's base.
 
 - With a negative `segment_gap` the neighbours overlap by that much, and a hovered, pressed, focused or selected
-  segment is painted after the others, the later one last (K25): the row lays its segments out once, asks each frame
-  which look it shows (`PartFrame::look`) and paints the highlighted ones in a second pass.
-- KDE has no track (K18), so nothing is drawn round them; a track is drawn only where one is stated, and the padding
-  of 4 px only where the theme states neither a track nor a padding.
+  segment is painted after the others, the later one last (K25): the row lays its segments out once, asks each
+  frame's shared pointer slot which look it shows (one look logic, `FramePointer::look`) and paints the highlighted
+  ones in a second pass. A click in the shared column chooses the later segment only.
+- KDE has no track (K18), so nothing is drawn round them; a track is drawn only where one is stated, and its padding
+  is the theme's on each side it states; an unstated left or right is component's rems(0.25), an unstated top or
+  bottom none, as today. Without a `segment_gap` the segments adjoin, as today.
 - Each segment is a `PartFrame::answering`: K31's shadow, K24's line, K34's fade. With `segment(FOCUS_VISIBLE)`
   stating its own line and no ring, none is drawn (K33).
 
 **Tests.** The order of painting for each state; the corners of first, middle and last, both directions; the width
-equal to the sum K27 and K28 give; one Tab stop, the arrow keys in both directions, a disabled segment.
+equal to the sum K27 gives; a Tab stop per enabled segment in order, the arrow keys choosing nothing, a disabled
+segment; KDE's missing track and ring; a click on the shared column.
 
 ### G14. Check box, radio, switch, slider, progress bar, spinner
 
@@ -770,30 +799,38 @@ Ends 191, 385, 558, 2478, 5309, L42, L49, L74, exception 670.
   `marks.mixed` (K37's three squares) at `checkbox.checkmark`'s size, colour and stroke; a shape that is not stated:
   as today. No one snaps a mark of 16 px to whole pixels; the comparison with Breeze shows whether the half pixels
   agree.
-- **Under the pointer** the box and the ring are a `PartFrame::answering`: on KDE the line changes, also of a checked
+- **Under the pointer** the box and the ring are a `PartFrame::answering` that answers the whole row's hitbox, box
+  and label, as Qt's click rectangle does: on KDE the line changes, also of a checked
   box, and the fill does not (K111).
-- **Motion:** the mark is drawn along its line and the dot grows over the part's `transition` (K52, K53), the switch's
+- **Motion:** the mark is drawn along its line and the dot grows over the part's `transition` (K52, K53); the mixed mark's squares appear when the time has passed, as
+  Breeze draws them (K52); the switch's
   handle slides by `switch.thumb`'s (K54), instead of component's springs; an unselected tab's hover fill fades by its
   own (K57). Where a theme states none, component's springs stay.
 - **558:** nothing to build: the check box, radio and slider already draw a ring stated at the indicator or handle
   round that part (`widgets/mod.rs`, `part_focus`, `states_own_focus`). The preset states it.
 - **5309, L42:** Page Up and Page Down in `stepped` (ten steps, as base's), `SliderEvent::Release` after a key's
-  `Change`, and `AccessibleAction::SetValue` by `on_a11y_action` on the thumb, with the same rounding and range rule
+  `Change`, and `AccessibleAction::SetValue` by `on_a11y_action` on the slider's root, where base registers it, with the same rounding and range rule
   as base's private handler.
-- **L74:** `Slider::ticks(every: f32)`: lines `slider.tick_length` long in `slider.tick`'s fill, the part's margin
-  away from the rail (K130: 1 on the side facing the groove, 0 on the far side; written for marks below or right of it and mirrored for the other side), off unless asked for; the first and the last stand under the handle's centre at the
-  rail's ends. Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, none is drawn.
+- **L74:** `Slider::ticks(values, side: TickSide)` (`TickSide { Above, Below, Both }`, non-exhaustive; left, right,
+  both for a vertical slider): one line at each value's handle centre, `slider.tick_length` long in `slider.tick`'s
+  fill, the part's margin away from the rail (K130: 1 on the side facing the groove, 0 on the far side; written for
+  marks below or right of it and mirrored for the other side), 8 rows above or left and 9 below or right as Breeze
+  shows them (`tick_length_above_only`), off unless asked for; a value outside the range is left out; each side with
+  marks makes the slider larger by what they reach beyond the handle (K130: 3). Those up to and with the value are asked with `CHECKED` (K129). Where no colour is stated, none is drawn.
 - **385:** `widgets::Spinner` reads `kind`. `Icon`: the icon of the role `StatusBusy`, which on KDE is the cog
-  (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134), turned once
+  (`process-working-symbolic`), at the stated size in the middle of a square of `spinner.room` (K69, K134) at
+  `Size::Medium`; the icon comes from the `Spinner`'s own icon set and theme; turned once
   per `period_ms` by gpui's `svg` transformation and still under reduced motion (K68); the arc where the icon theme has
   none. Its frames and its icon are loaded with `IconColors::from_theme` through `load_icon_indicator_with_scheme`
   (493). `Arc` and `None`: as today. Where `states(SpinnerStrokeWidth)` or
-  `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are component's own.
-- **Progress bar:** `indeterminate_stripes` `Some`: slanted or upright bands as the fact file's row says, two colours,
+  `states(SpinnerMinDiameter)` says `false`, the arc's stroke and least size are the crate's defaults (shared §2.1):
+  component has no arc.
+- **Progress bar:** `indeterminate_stripes` `Some`: upright bands (Breeze's tile is one pixel high,
+  `renderProgressBarBusyContents`), two colours,
   moved by one pair per period, clipped to the bar's corners (K56), and still under reduced motion (shared §2.5). A
   known value jumps where the fill's `transition` is 0 (K55).
 - **L49:** the Markdown task box is drawn by base from two pictures in its own file (`text/node.rs`); no setting
-  reaches it. *Open* 6.
+  reaches it. `[toolkit]`: an extension can replace the list item but not keep its click (*Open* 6, read).
 - **Fixes after the core batch (design run 6).** What G14 built is checked against these and fixed where it differs:
   - *Check box and radio:* a stated indicator `transition` is drawn as shared §2.5's "How a stated indicator transition
     is drawn" says: from unchecked the mark over the fraction `min(1, c * w)` of its length at opacity `c`, `w`
@@ -1094,7 +1131,9 @@ already.
    be taken first, the panel is `[toolkit]`. A panel of ours carries every option component's 1.0.0 panel has, the
    whole-word toggle (`input/search.rs`, `WholeWord`) among them, so taking it over loses nothing.
 6. **L49, the Markdown task box.** *Trial:* a list item rendered by a `MarkdownExtensions` entry of ours (base
-   `text/markdown_ext.rs`). If extensions cannot replace a list item, `[toolkit]`.
+   `text/markdown_ext.rs`). If extensions cannot replace a list item, `[toolkit]`. *Result (read, G14):*
+   `[toolkit]`: an extension can replace the list item but not keep its click; the handler that toggles a task is
+   private to base's node rendering (`text/node.rs`, `task_toggle_handler`).
 7. **L175, component's own tooltips.** Those of component's widgets that have no widget of ours know one delay,
    `TooltipDefaults`, which base reads at each request (`tooltip.rs`, `request_show`). *Trial:* the host sets it to
    `tooltip_reshow_delay_ms` while its own time runs, and back; does component's next tooltip come after 20 ms, and
@@ -1117,7 +1156,9 @@ already.
     in its own `request_layout`.
 12. **G4, a password's selected letters.** base draws no decoration in a masked field, so the bullets keep the text's
     colour. *Trial:* the whole field's text colour switched while all of it is selected; a part of it selected stays
-    wrong, and is `[toolkit]` if nothing else is found.
+    wrong, and is `[toolkit]` if nothing else is found. *Answered by G4:* the switch holds on GPUI Fast's painted glyphs
+    under kde-breeze light (`a_password_all_selected_takes_the_selected_colour`); a part selected keeps the text's
+    colour, `[toolkit]`.
 13. **G7's selected cell while a sheet is open, and under a bar that floats.** With a sheet its text is not deferred
     and lies under component's opaque fill, so it cannot be read beside the sheet, nor in a table inside one. Over a
     floating bar it is drawn although the bar should cover it. *Trial:* the whole table painted in one
@@ -1125,6 +1166,13 @@ already.
     outer one (`scene.rs`, `pop_layer`), so the text would be above the fill without being deferred. Does the table's
     own order survive (fills, lines, icons, a bar that floats), on GPUI Fast too, whose `paint_layer` also takes
     bounds? If it does, it takes the place of the deferred element; if not, these two cases stay, as `[toolkit]`.
+    *Answered by G7:* it does, on both engines (`widgets::TableLayer`; `tables.rs`,
+    `a_selected_cells_text_lies_above_its_fill_in_one_layer` and
+    `a_layered_tables_text_ends_at_its_header_and_fixed_column`): a layer's own shapes share one order and are drawn
+    by kind, the text lines are layers inside it, so the selected cell's text is drawn after `table_active`, every
+    text shown stays inside the rows' and the scrolled columns' viewports, and a box painted after the table is drawn
+    after its text. A bar inside the table that is a layer of its own (gpui-base's scroll bar) stays above the text.
+    No deferred element and no `sheet_open` are built.
 14. **G6, stopping base's chain.** base claims the wheel for the area under the pointer in the capture phase through a
     global (`scroll_bounce.rs`, `claim_scroll`, `ScrollOwner`). *Trial:* does `WheelChain`'s capture listener, on the
     element around the area, run before base's claim and stop the event so the page does not move, on both engines?

@@ -36,8 +36,8 @@ switches:
   and fonts, plus native flat/bordered/default/toolbar button variants.
 - **Theme-drawn widgets** (`widgets::*`, feature `widgets`, default): native
   `Checkbox`, `Radio`, `RadioGroup`, `Switch`, `Slider`, `ProgressBar`,
-  `Spinner`, `TabBar`, `Tab`, and `Separator` built on `gpui-base`'s headless
-  primitives.
+  `Spinner`, `TabBar`, `Tab`, `SegmentedControl` and `Separator` built on
+  `gpui-base`'s headless primitives.
 - **Widget icons** (`icons::WidgetIcons`, feature `svg-rasterize`, default):
   serves the icons `gpui-component`'s widgets draw by its 107 `IconName`s from
   the theme's icon set (Lucide, Material, or a freedesktop icon theme) in place
@@ -292,10 +292,15 @@ row is its label's 18 and its padding, 24), else at
 box edge on whole device pixels, where Qt keeps whole logical pixels: under
 kde-breeze, measured, a body line of 18 is 17.6 at a display scale of 1.25,
 a first title's 25 is 24.8 at 1.25 and 24.67 at 1.5, and a list row of 24 is
-23.33 at 1.5; at 1 and 2 each is exact. For a multi-line `Input` or a
-`Textarea` use `text_area`, which sets no height; to fix one's height, call
-`Styled::h(input, height)` after the builder, fully qualified (`input.h(..)` is
-`Input::h`, which upstream applies before the refinement).
+23.33 at 1.5; at 1 and 2 each is exact. For a `Textarea`, gpui-component's
+multi-line field (its `Input::new` takes a single-line state alone), use
+`text_area`, which sets no height. It pads the root by what is left of each
+stated side once the editor's own padding at `Size::XSmall` (4 across, 0
+down) is taken off, so size the `Textarea` `with_size(Size::XSmall)`, as
+`widgets::TextField::area` does; at another size the editor's padding of that
+size stays under the root's (`Size::Medium`: 10 and 8). To fix its height, call
+`Styled::h(area, height)` after the builder, fully qualified (`area.h(..)` is
+`Textarea::h`, which upstream applies before the refinement).
 
 Text sizes are the resolved theme's, already scaled by its text scale; widths,
 paddings, radii and icon sizes are not scaled, as in the platform toolkits. A
@@ -366,15 +371,17 @@ switches, RTL `LayoutDirection`, and theme focus rings, and falling back to
 
 | Widget | Replaces `gpui-component` hardcoded look with |
 |---|---|
-| `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, checkmark stroke width / indeterminate dash, and exact radio dot diameter |
-| `Switch` | Theme track & thumb dimensions, corners, state fills, label side, and gap stretching |
-| `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis |
-| `ProgressBar` | Theme track/fill height, minimum width, corners, border, and indeterminate sweep |
-| `Spinner` | Icon set's animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
-| `TabBar`, `Tab` | Theme bar/tab fills, hover states, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking; the focused tab's ring inside its edge, or the line under its label where the theme states an underline (KDE's) |
-| `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `Button`, `ButtonIcon` | `button.body`, `button.label` and `button.icon` (or `toolbar.button*`) at each state of its variant: the body drawn by a `PartFrame`, a primary, flat or link button with its own line or none; a toggled button drawn checked that still answers the pointer; the icon at `button.icon`'s size, `icon_text_gap` before the label; a disabled one faded by `button.disabled_opacity`; a loading one with the theme's `Spinner` in the icon's place, inert and faded to 0.8 as gpui-component's; the theme's focus ring, kept until the focus moves; the tooltip as its description, or its name with no label; a toolbar button that takes no focus where `toolbar.button_takes_focus` says so |
 | `Link` | `link.label` at rest, hovered, pressed and disabled: colour, underline (or none) and font, at its stated line; a Tab stop that Enter and a click activate, opening its `href`, ringed by the theme's focus ring after a key |
+| `Checkbox`, `Radio`, `RadioGroup` | Theme indicator size, state fills/strokes, the theme's check and half-checked marks (`Marks`) drawn along their line over the indicator's `transition`, the line under the pointer over the whole row, and exact radio dot diameter growing over the dot's `transition` |
+| `Switch` | Theme track & thumb dimensions, corners, state fills, label side, gap stretching, and the thumb sliding over its `transition` |
+| `Slider` | Theme rail/active/thumb sizes, fills, rest/hover/focus thumb outlines, horizontal or vertical axis, tick marks at the values the application names (`Slider::ticks`), Page Up / Page Down, `SetValue` from assistive technology, and `Release` after a key's `Change` |
+| `ProgressBar` | Theme track/fill height, minimum width, corners, border, indeterminate sweep or the theme's moving stripes, and a known value that jumps where its `transition` is 0 |
+| `Spinner` | The theme's kind: the icon set's busy icon turned once per period in the theme's square, or the animated loading indicator (or themed 240° arc when absent), sized per `Size` with `min_diameter` floor |
+| `TabBar`, `Tab` | Theme bar/tab fills, hover states fading over their `transition`, selected outline, outward WinUI 3 folder-tab corners, and scroll tracking; the focused tab's ring inside its edge, or the line under its label where the theme states an underline (KDE's) |
+| `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
+| `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; a disabled field faded by `disabled_opacity`; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
+| `Separator` | Theme `separator.thickness` (≥ 1 device px) and `separator.color`; a vertical one as tall as its row |
 | `PartFrame`, `FrameParts` | A part's box as stated: its shadow layers (cut out of the box, CSS's exact blur), fill, line by its alignment and per side, inner shadows, opacity; rest, hovered and pressed looks mixed over the stated `transition`; a panel fading in |
 | `Mark` | A theme's check mark, half-checked mark or arrow (`Marks`), turned to each side and mirrored right to left |
 | `Tooltip` | `tooltip.panel` drawn by a `PartFrame` with `tooltip.text` in it, for gpui's `.tooltip()` |
@@ -417,8 +424,14 @@ enabled tab and reveals it, the strip scrolling a tab the bar clips into view, w
 without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
-selection to the next or previous enabled radio in it. The `Slider` takes an
-`accessibility_label`, the name a screen reader announces.
+selection to the next or previous enabled radio in it. A `SegmentedControl`
+makes every enabled segment a Tab stop of its own, in order, as Kirigami's
+segments are; Space chooses the focused one, at its release, and the arrow
+keys move nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
+Space, at its release, as Qt's buttons do. On all four Enter, its press and
+its release, goes on to the window. The `Slider` and the number field
+(`TextField::number`, which draws no text of its own to be named by) take
+an `accessibility_label`, the name a screen reader announces.
 
 ## Widget icons
 
@@ -541,7 +554,7 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` show their focus look
   only while the last input was the keyboard, under every theme (see
   *Limits*). The theme-drawn `Checkbox`,
-  `Radio`, `Switch` and `TabBar` draw the theme's own ring by the theme's
+  `Radio`, `Switch`, `TabBar` and `SegmentedControl` draw the theme's own ring by the theme's
   trigger (the tab bar inside the tab), and for a focus that followed a key
   press where the theme states none; the theme-drawn `Slider` draws it by the
   theme's trigger, and on any focus where the theme states none. A click on a
@@ -724,12 +737,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `muted_foreground` token in every state, so an application that wants
   Breeze's draws its shortcut text itself in `menu.shortcut(state)`, as the
   showcase's menu bar does), `AppMenuBar`'s bar and titles, a
-  hovered `ListItem` or `DataTable` row's outline and the header's separators,
+  hovered `ListItem`'s outline, a `DataTable`'s own header and sort button,
   an open `Select`'s fill and frame, and the focus of an open `ColorPicker`'s
   swatches, each a Tab stop drawn with no focus look (gpui-component 1.0.0's
   `ColorPicker` builds gpui-base's `ColorSwatch` with no focus style). The `widgets` module replaces the
   checkbox, radio, switch, slider, progress bar, spinner, tab bar and
-  separator, and draws a splitter's line in the groups `widgets::h_resizable`
+  separator, a `List`'s rows (`widgets::ListRow`, a `ListDelegate`'s item)
+  and a `DataTable`'s header cells, rows and cells (`widgets::TableParts`,
+  for a `TableDelegate`), and draws a splitter's line in the groups `widgets::h_resizable`
   and `v_resizable` build and in a dock's splits (`widgets::DockSkin`), and
   the scroll bars round content whose handle the application holds
   (`widgets::ScrollBars`, `widgets::scroll_area`; an editor's through
@@ -746,9 +761,24 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `horizontal_scroll_handle`, which draws them at the theme's width. With cell
   selection on (`cell_selectable`) it paints `table_active` *over* a selected
   cell, which hides the text where the theme's row selection is opaque (every
-  bundled preset but `windows-11`): write a translucent `table_active` with
-  `Theme::update`, at an alpha other than 0.2, after every call that replaces
-  it ([Apply user overrides](#apply-user-overrides)).
+  bundled preset but `windows-11`): wrap the table in `widgets::TableLayer`,
+  which paints it in one of gpui's layers, so every text, path and icon of
+  the table is drawn above all of its fills while what is painted after the
+  table (a bar laid over it, a sheet) stays above the whole of it.
+- **Lists and tables:** `widgets::ListRow` draws `list.highlight` at the
+  row's state inset by its margin, with its outline, and letters the row in
+  `list.item_label`; it draws nothing of its own for a right-clicked row (the
+  model states no such state). `widgets::TableParts` draws a `DataTable`'s
+  header cells (`list.header` hovered and pressed where the cell sorts,
+  `list.header_separator`, the sort arrow), a hovered row's outline, the grid
+  (`list.grid_shown`) and a selected row's or cell's text; the application
+  sorts in `HeadCell::on_sort`, one column at a time, and leaves its columns
+  unsortable for gpui-component, whose own sort buttons, and its sort by
+  several keys, an application that needs them keeps instead. Where a column
+  is resizable gpui-component paints its own 1 px line in `table_row_border`
+  (`list.grid_color`) at the column's trailing edge over the header's
+  separator; and a row's hover fill is gpui-component's, in the
+  `table_hover` token (`list.highlight(HOVER)`'s fill).
 - **Strokes, corners, fills:** GPUI paints a border over the fill inside its
   bounds, so a translucent `Center` or `Outside` stroke shows the whole fill
   under it, and gives a quad one border colour: a per-side stroke of one width
@@ -802,6 +832,19 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (`geometry::toolbar_button_icon_color`, `ghost_button_icon_color`), and
   keeps it under the pointer and pressed; an untinted one takes the button's
   text colour, so under the pointer it follows the hovered label.
+- **Text fields:** `widgets::TextField` fades a disabled field once, by
+  `disabled_opacity` on the box round it, which gpui multiplies into every
+  quad, glyph and path inside; gpui has no group opacity, so the text is
+  faded over the faded fill, not the field as one. gpui-base halves the alpha
+  of a disabled field's text and placeholder, and gpui-component fades a
+  prefix and a suffix by half in their own boxes, so they are handed the
+  colours at twice their alpha and are drawn in exactly the stated ones. A
+  masked (password) field draws no decoration: its whole text takes the
+  selected text's colour while all of it is selected, and so do a prefix and
+  a suffix that take the field's text colour; with a part of it selected it
+  keeps the text's colour. The number field's step column is placed by
+  `TextField` itself, at the trailing end, so it is mirrored right to left
+  (gpui-base lays its own column in a row it does not mirror).
 - **Focus look:** gpui-component styles a focused control after the caller's
   style, with no hook: its border turns `ring`, or a borderless one gets a
   1 px line inside it (on a borderless button that is neither a ghost nor
@@ -830,9 +873,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   which `apply` fills with the resting text colour, since the model states no
   match colour; `SearchableListItem::render_highlighted` draws a match that
   keeps the row's own text colour.
-- **`widgets::Slider`** lacks what gpui-component's `Slider` has since 0.10.0:
-  Page Up and Page Down steps, a numeric `SetValue` from assistive technology,
-  and a `Release` event after a key's `Change`.
+- **Select key:** Qt's buttons also toggle on the Select key; gpui names no
+  such key, so the theme-drawn `Checkbox`, `Radio` and `Switch` answer Space
+  alone.
+- **Markdown task box:** gpui-base draws its box and mark from two pictures in
+  its own file (`text/node.rs`); a Markdown extension can replace the list item
+  but not keep its click, whose handler is private to gpui-base's node
+  rendering, so the theme's mark does not reach it.
+- **`widgets::SegmentedControl`** does not make a segment at least as wide as
+  it is tall (Kirigami's `Layout.minimumWidth: height`).
 - **Scroll bounce and the wheel's chain** follow `layout.overscroll` and
   `layout.scroll_chaining` where the theme states them in `widgets::scroll_area`
   and `widgets::WheelChain` only. Elsewhere gpui-base bounces by build target

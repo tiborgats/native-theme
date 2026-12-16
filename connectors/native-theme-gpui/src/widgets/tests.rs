@@ -30,11 +30,18 @@ mod expander;
 mod input_token;
 mod line_height;
 mod link;
+mod lists;
 mod part_frame;
+mod progress;
 mod root_text;
 mod scroll_bars;
+mod segmented;
+mod sliders;
 mod splitter;
 mod tab_underline;
+mod tables;
+mod text_fields;
+mod toggles;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.
@@ -1543,17 +1550,32 @@ fn the_tab_bar_outlines_only_the_selected_tab(cx: &mut TestAppContext) {
         (Some(look.active), Some(look.border)),
         "the selected tab: its fill outlined in its stroke"
     );
+    // An unselected tab's fill is a frame over the bar that fades in and
+    // out (K57): read after its fade, laid over the bar. The fade's next
+    // frame is delivered as `fill_after` delivers it.
+    let settled = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(200));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        redraw(cx);
+    };
+    let bits = |c: gpui::Hsla| {
+        let c = c.to_rgb();
+        [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+    };
+    let on_bar = |fill: Option<gpui::Hsla>| bits(fill.map_or(look.bar, |f| over(look.bar, f)));
     cx.simulate_mouse_move(centre(one), None, Modifiers::default());
-    redraw(cx);
+    settled(cx);
     assert_eq!(
-        painted(cx, one).0,
-        Some(look.hover),
+        on_bar(painted(cx, one).0),
+        bits(look.hover),
         "hovered: tab.tab(HOVER).fill"
     );
     cx.simulate_mouse_move(point(px(500.), px(400.)), None, Modifiers::default());
-    redraw(cx);
+    settled(cx);
     let (fill, edge) = painted(cx, one);
-    assert_eq!(fill, Some(look.idle));
+    assert_eq!(on_bar(fill), bits(look.idle));
     assert!(
         edge.is_none_or(|e| e.is_transparent()),
         "the unselected tab has no outline"
@@ -2264,8 +2286,8 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_vertical_separator_takes_its_rows_height(cx: &mut TestAppContext) {
     use native_theme::{Preset, ThemeContext};
-    type Row = (&'static str, fn() -> gpui::Div);
-    let rows: [Row; 3] = [
+    type Row = fn() -> gpui::Div;
+    let rows: [(&str, Row); 3] = [
         ("centred", gpui_component::h_flex),
         ("start", || div().flex().flex_row().items_start()),
         ("plain", || div().flex()),
@@ -2952,7 +2974,12 @@ fn the_slider_rail_and_thumb_are_the_stated_sizes(cx: &mut TestAppContext) {
     };
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.width, px(140.));
-    assert_eq!(root.size.height, diameter.max(track_height));
+    // The thumb's margin round it, with marks or without (K130: 20).
+    let margin = r.slider.thumb(WidgetState::NONE).margin;
+    assert_eq!(
+        root.size.height,
+        diameter.max(track_height) + px(margin.top + margin.bottom)
+    );
     let rail = bounds(cx, "native-slider-rail");
     assert_eq!(rail.size.height, track_height);
     assert_eq!(
@@ -2992,25 +3019,30 @@ fn the_progress_bar_and_spinner_are_the_stated_sizes(cx: &mut TestAppContext) {
         "kde-breeze states progress_bar.track(NONE).min_size[1]"
     );
     assert_eq!(Some(bar.size.height), height.map(px));
+    let room = r.spinner.room.map(px);
+    assert!(room.is_some(), "kde-breeze states spinner.room");
     let spinner = bounds(cx, "native-spinner");
-    assert_eq!(spinner.size.width, px(r.spinner.diameter));
-    assert_eq!(spinner.size.height, px(r.spinner.diameter));
+    assert_eq!(Some(spinner.size.width), room);
+    assert_eq!(Some(spinner.size.height), room);
 }
 
-/// A loading bar in a 200 px column, under kde-breeze, and its look.
+/// A loading bar in a 200 px column, under adwaita, which states no stripes
+/// (kde-breeze's are `tests::progress`'s), and its look.
 fn loading_window(
     cx: &mut TestAppContext,
 ) -> (&mut VisualTestContext, crate::Mapped<ProgressBarLook>) {
     let cx = window_with(
         cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Some((Preset::Adwaita, ThemeContext::light())),
         Box::new(|_, _| ProgressBar::new("p").loading(true).into_any_element()),
     );
-    let look = ProgressBarLook::of(&preset_resolved(Preset::KdeBreeze, &ThemeContext::light()));
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
     assert!(
-        look.is_ok(),
-        "kde-breeze draws the connector's bar: {look:?}"
+        r.progress_bar.indeterminate_stripes.is_none(),
+        "adwaita states no stripes"
     );
+    let look = ProgressBarLook::of(&r);
+    assert!(look.is_ok(), "adwaita draws the connector's bar: {look:?}");
     (cx, look)
 }
 
@@ -3187,7 +3219,7 @@ fn toggler(
 }
 
 #[gpui::test]
-fn a_checkbox_toggles_on_click_enter_and_space(cx: &mut TestAppContext) {
+fn a_checkbox_toggles_on_click_and_space(cx: &mut TestAppContext) {
     let (cx, value, calls) = toggler(cx, false, false);
     let at = centre(bounds(cx, "native-checkbox-indicator"));
     cx.simulate_click(at, Modifiers::default());
@@ -3196,10 +3228,10 @@ fn a_checkbox_toggles_on_click_enter_and_space(cx: &mut TestAppContext) {
     redraw(cx);
     focus_next(cx);
     activate_key(cx, "enter");
-    assert_eq!((value.get(), calls.get()), (false, 2));
+    assert_eq!((value.get(), calls.get()), (true, 1), "Enter goes on");
     redraw(cx);
     activate_key(cx, "space");
-    assert_eq!((value.get(), calls.get()), (true, 3));
+    assert_eq!((value.get(), calls.get()), (false, 2));
 }
 
 #[gpui::test]
@@ -4443,7 +4475,11 @@ fn a_vertical_slider_lays_its_rail_out_vertically(cx: &mut TestAppContext) {
     let radius = sl.thumb / 2.;
     let root = bounds(cx, "native-slider");
     assert_eq!(root.size.height, px(140.));
-    assert_eq!(root.size.width, sl.thumb.max(sl.track_height));
+    let margin = r.slider.thumb(WidgetState::NONE).margin;
+    assert_eq!(
+        root.size.width,
+        sl.thumb.max(sl.track_height) + px(margin.left + margin.right)
+    );
     let rail = bounds(cx, "native-slider-rail");
     assert_eq!(rail.size.width, sl.track_height, "the rail's thickness");
     assert_eq!(
@@ -4917,6 +4953,27 @@ fn edited_tab_window(
     cx
 }
 
+/// [`edited_tab_window`] with the tab's own focus the global ring once
+/// `edit` is applied: kde-breeze's tab states a line under its label
+/// (kde-more.md K164), which the tab bar does not draw, and the ring's tests
+/// need a ring.
+#[cfg(feature = "gpui-fast")]
+fn ringed_tab_window(
+    cx: &mut TestAppContext,
+    selected: usize,
+    activated: Rc<RefCell<Vec<usize>>>,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> &mut VisualTestContext {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    edited_tab_window(cx, selected, activated, |r| {
+        edit(r);
+        let ring = std::sync::Arc::new(r.focus_ring.clone());
+        r.apply_patch(
+            &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().focus(Some(ring)))),
+        );
+    })
+}
+
 /// The tab Enter activates, which is the focused one, or none.
 fn focused_tab(cx: &mut VisualTestContext, activated: &Rc<RefCell<Vec<usize>>>) -> Option<usize> {
     activated.borrow_mut().clear();
@@ -5001,7 +5058,7 @@ fn shadows_over(cx: &mut VisualTestContext, bar: Bounds<Pixels>) -> Vec<gpui::Sh
 fn the_keyboard_focused_tab_draws_the_ring_inside(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let cx = keyboard_tab_window(cx, 0, activated.clone());
+    let cx = ringed_tab_window(cx, 0, activated.clone(), |_| {});
     let bar = bounds(cx, "native-tab-bar");
     let painted = shadows_over(cx, bar);
     assert!(painted.is_empty(), "no ring at rest: {painted:?}");
@@ -5080,7 +5137,7 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
         painted.len() == 1 && painted.iter().all(|s| s.bounds.contains(&tab.center()))
     };
     let activated: Rc<RefCell<Vec<usize>>> = Rc::default();
-    let cx = keyboard_tab_window(cx, 0, activated.clone());
+    let cx = ringed_tab_window(cx, 0, activated.clone(), |_| {});
     let bar = bounds(cx, "native-tab-bar");
     focus_next(cx);
     redraw(cx);
@@ -5099,7 +5156,7 @@ fn a_tab_focused_without_a_key_draws_no_ring_where_the_theme_says_keyboard_only(
         "the ring on tab 1 after a mouse move"
     );
 
-    let cx = edited_tab_window(cx, 0, activated, |r| {
+    let cx = ringed_tab_window(cx, 0, activated, |r| {
         r.focus_ring.trigger = Some(FocusTrigger::Always);
     });
     let bar = bounds(cx, "native-tab-bar");
@@ -5461,11 +5518,22 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
                 .collect();
             (fill, edge, ends)
         });
+        let bits = |c: Option<gpui::Hsla>| {
+            c.map(|c| {
+                let c = c.to_rgb();
+                [c.r, c.g, c.b, c.a].map(|v| (v * 255.0).round() as u8)
+            })
+        };
         assert_eq!(
-            (fill, edge),
-            (Some(look.fill), Some(look.border)),
+            (bits(fill), bits(edge)),
+            (bits(Some(look.fill)), bits(Some(look.border))),
             "{at}: the checked box"
         );
+        // A theme's own mixed mark is drawn as it states it
+        // (`toggles::the_kde_mark_lies_where_breeze_draws_it`).
+        if r.marks.mixed.is_some() {
+            continue;
+        }
         let [(left, a), (right, b)] = ends.as_slice() else {
             panic!("{at}: the dash's two round ends: {ends:?}");
         };

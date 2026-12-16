@@ -381,6 +381,10 @@ pub struct NativeTheme {
     /// Mode `apply` last installed; the fallback when the styled theme global
     /// is absent (D29).
     last_is_dark: bool,
+    /// How many times a theme was installed: a theme-drawn part takes a new
+    /// theme's colours at once, not over its `transition`
+    /// ([`NativeTheme::shown`]).
+    installs: u64,
 }
 
 impl Global for NativeTheme {}
@@ -411,6 +415,14 @@ impl NativeTheme {
 
     fn source(&self, is_dark: bool) -> Option<&Installed> {
         self.stored(is_dark).map(|stored| &*stored.installed)
+    }
+
+    /// Which theme is shown: the install and the colour mode. A part frame
+    /// that finds another than it last drew snaps to the new theme's look,
+    /// as Breeze repaints a colour scheme change at once and animates only a
+    /// widget's own change of state (hover, focus, check).
+    pub(crate) fn shown(&self, cx: &App) -> (u64, bool) {
+        (self.installs, self.is_dark(cx))
     }
 
     /// The [`ResolvedTheme`](native_theme::ResolvedTheme) stored by [`apply`]
@@ -599,6 +611,7 @@ pub(crate) fn apply_inner(
         }
         nt.accessibility = prefs.clone();
         nt.last_is_dark = is_dark;
+        nt.installs = nt.installs.wrapping_add(1);
     }
 
     // D29: the styled accessors panic on a missing global; init creates it.

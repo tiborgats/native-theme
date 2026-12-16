@@ -6,7 +6,7 @@ use gpui::{
 use gpui_component::{IconName, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, InputField, InputGroupStates, StepIcons, WaveformKind};
+use crate::demo::{self, InputField, InputGroupStates, WaveformKind};
 use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
@@ -139,15 +139,11 @@ impl Showcase {
                 demo::number_input(
                     ui,
                     cx,
-                    window,
                     "inputs-number-input",
                     "Sample number",
                     &self.number_input_state,
                     px(200.0),
-                    &StepIcons {
-                        up: self.sample_icon(IconName::ChevronUp),
-                        down: self.sample_icon(IconName::ChevronDown),
-                    },
+                    true,
                 )
                 .self_start(),
             )

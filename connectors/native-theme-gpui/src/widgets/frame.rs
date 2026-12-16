@@ -21,13 +21,14 @@ use gpui::{
     AnyElement, App, Bounds, BoxShadow, Corners, DispatchPhase, Div, Edges, Element, ElementId,
     GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
-    StyleRefinement, Styled, Window, div, point, px,
+    StyleRefinement, Styled, Window, canvas, div, point, px,
 };
 use gpui_base::{Interpolate, Presence, TransitionState};
 use native_theme::{PartStated, PartStyle, ShadowLayer, Stroke, StrokeAlign, WidgetState};
 
 use mesh::{DeviceBox, MeshLayer};
-use motion::{Motion, mix};
+pub(crate) use motion::Motion;
+use motion::mix;
 
 use crate::{Mapped, StrokeSides, Unmapped, fill_of};
 
@@ -112,6 +113,65 @@ pub struct PartFrame {
     content: Div,
     hitbox: Option<Hitbox>,
     pressed: Option<Rc<Cell<bool>>>,
+    shared: Option<FramePointer>,
+    /// The looks whose line is drawn in place of the frame's own
+    /// ([`PartFrame::line_of`]).
+    held_line: Option<Looks>,
+}
+
+/// The pointer an answering [`PartFrame`] follows, shared with an element
+/// round it: the hitbox the frame answers and its press. The frame lays the
+/// hitbox where the slot holds none ([`PartFrame::sharing`]); an element
+/// that lays one before the frame ([`pointer_area`]) makes the frame answer
+/// that region. An element round the frame asks [`FramePointer::look`] in
+/// its own paint, which runs after every prepaint, and gets the look the
+/// frame shows a moment later.
+#[derive(Clone, Default)]
+pub(crate) struct FramePointer {
+    hitbox: Rc<RefCell<Option<Hitbox>>>,
+    pressed: Rc<RefCell<Option<Rc<Cell<bool>>>>>,
+}
+
+impl FramePointer {
+    /// Which of the three looks the frame that shares this slot shows:
+    /// pressed from a press on its hitbox until the button is up, else
+    /// hovered (`Hitbox::is_hovered`), else at rest.
+    pub(crate) fn look(&self, window: &Window) -> FrameLook {
+        let pressed = self.pressed.borrow().as_ref().is_some_and(|p| p.get());
+        if pressed {
+            FrameLook::Pressed
+        } else if self
+            .hitbox
+            .borrow()
+            .as_ref()
+            .is_some_and(|hitbox| hitbox.is_hovered(window))
+        {
+            FrameLook::Hovered
+        } else {
+            FrameLook::Rest
+        }
+    }
+}
+
+/// An absolute box over the whole of its parent that lays the hitbox of
+/// `pointer` in its prepaint, so a frame sharing `pointer` and laid out
+/// after it answers the parent's whole region: a check box's indicator
+/// hovered and pressed with the pointer on the box or its label, as Qt's
+/// click rectangle is the indicator united with the text's
+/// (`SE_CheckBoxClickRect`, `QCheckBox::hitButton`).
+pub(crate) fn pointer_area(pointer: &FramePointer) -> impl IntoElement + use<> {
+    let pointer = pointer.clone();
+    canvas(
+        move |bounds, window, _| {
+            let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
+            *pointer.hitbox.borrow_mut() = Some(hitbox);
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// The looks a frame picks from.
@@ -196,18 +256,59 @@ impl PartFrame {
     /// painting; a frame of one look is always at [`FrameLook::Rest`].
     pub fn look(&self, window: &Window) -> FrameLook {
         if let Some(told) = self.told {
-            told
-        } else if self.pressed.as_ref().is_some_and(|pressed| pressed.get()) {
-            FrameLook::Pressed
-        } else if self
-            .hitbox
-            .as_ref()
-            .is_some_and(|hitbox| hitbox.is_hovered(window))
-        {
-            FrameLook::Hovered
-        } else {
-            FrameLook::Rest
+            return told;
         }
+        let pointer = FramePointer {
+            hitbox: Rc::new(RefCell::new(self.hitbox.clone())),
+            pressed: Rc::new(RefCell::new(self.pressed.clone())),
+        };
+        pointer.look(window)
+    }
+
+    /// Follows the pointer through `pointer`, shared with an element round
+    /// it: the frame answers the hitbox the slot holds when it is laid out,
+    /// else lays its own there, and puts its press there
+    /// ([`FramePointer`]).
+    #[must_use]
+    pub(crate) fn sharing(mut self, pointer: &FramePointer) -> Self {
+        self.shared = Some(pointer.clone());
+        self
+    }
+
+    /// Draws the line of `other` at the look this frame shows (at rest,
+    /// hovered or pressed), its colours and widths unfaded, in place of
+    /// this frame's own, while the fill and the rest fade as before: a
+    /// check box's line stays the unchecked one while its check changes, as
+    /// Breeze's does (`kde-measure/keys-and-marks`, 2026-12-15).
+    #[must_use]
+    pub(crate) fn line_of(mut self, other: Self) -> Self {
+        self.held_line = Some(other.looks);
+        self
+    }
+
+    /// Fills under a line drawn inside the edge from the line's middle on,
+    /// as Breeze fills a scroll bar's handle on the rectangle its pen
+    /// strokes, half a pen in (`strokedRect`): the line's outer half lies
+    /// over what is under the part, its inner half over the fill, and at a
+    /// scale where the middle falls inside a device pixel that pixel holds
+    /// the fill by its share (kde-more.md K172: #b8baba at scale 1, #c6c8c9
+    /// then #a9acac at 2, light).
+    #[must_use]
+    pub(crate) fn filled_from_line_middle(mut self) -> Self {
+        match &mut self.looks {
+            Looks::One(look) => look.from_middle = true,
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => {
+                for look in [rest, hovered, pressed] {
+                    look.from_middle = true;
+                }
+            }
+        }
+        self
     }
 
     fn with(looks: Looks) -> Self {
@@ -218,6 +319,8 @@ impl PartFrame {
             content: div(),
             hitbox: None,
             pressed: None,
+            shared: None,
+            held_line: None,
         }
     }
 
@@ -248,6 +351,9 @@ impl ParentElement for PartFrame {
 struct Memory {
     pressed: Rc<Cell<bool>>,
     colours: TransitionState<Look>,
+    /// The theme the colours were last drawn under
+    /// ([`crate::NativeTheme::shown`]).
+    theme: Option<(u64, bool)>,
 }
 
 /// A [`PartFrame`]'s content laid out, and the share of its appearing fade
@@ -308,12 +414,29 @@ impl Element for PartFrame {
     ) -> Self::PrepaintState {
         let colours = match (&self.looks, id) {
             (Looks::Three { .. }, Some(id)) => {
+                use crate::ActiveNativeTheme as _;
+                let theme = cx.native_theme().map(|nt| nt.shown(cx));
                 let memory = window.with_element_state(id, |memory: Option<Memory>, _| {
-                    let memory = memory.unwrap_or_default();
+                    let mut memory = memory.unwrap_or_default();
+                    // A new theme is drawn at once, its colours not faded to.
+                    if memory.theme != theme {
+                        memory.colours = TransitionState::default();
+                        memory.theme = theme;
+                    }
                     (memory.clone(), memory)
                 });
                 if self.told.is_none() {
-                    self.hitbox = Some(window.insert_hitbox(bounds, HitboxBehavior::Normal));
+                    let laid = self
+                        .shared
+                        .as_ref()
+                        .and_then(|shared| shared.hitbox.borrow().clone());
+                    let hitbox = laid
+                        .unwrap_or_else(|| window.insert_hitbox(bounds, HitboxBehavior::Normal));
+                    if let Some(shared) = &self.shared {
+                        *shared.hitbox.borrow_mut() = Some(hitbox.clone());
+                        *shared.pressed.borrow_mut() = Some(memory.pressed.clone());
+                    }
+                    self.hitbox = Some(hitbox);
                     self.pressed = Some(memory.pressed);
                 }
                 Some(memory.colours)
@@ -335,7 +458,7 @@ impl Element for PartFrame {
         cx: &mut App,
     ) {
         let picked = self.look(window);
-        let look = match &self.looks {
+        let mut look = match &self.looks {
             Looks::One(look) => Look::clone(look),
             Looks::Three {
                 rest,
@@ -357,6 +480,23 @@ impl Element for PartFrame {
                 }
             }
         };
+        if let Some(held) = &self.held_line {
+            let line = match held {
+                Looks::One(look) => look,
+                Looks::Three {
+                    rest,
+                    hovered,
+                    pressed,
+                    ..
+                } => match picked {
+                    FrameLook::Rest => rest,
+                    FrameLook::Hovered => hovered,
+                    FrameLook::Pressed => pressed,
+                },
+            };
+            look.sides = line.sides;
+            look.align = line.align;
+        }
         look.paint(bounds, laid.shown, window);
         if let (Some(hitbox), Some(pressed)) = (self.hitbox.clone(), self.pressed.clone()) {
             listen(hitbox, pressed, picked, window);
@@ -421,6 +561,9 @@ struct Look {
     /// The part's place in the theme model, which a shadow left out while
     /// painting is reported at ([`dropped_shadows`]).
     home: &'static str,
+    /// Whether the fill under a line inside the edge starts at the line's
+    /// middle ([`PartFrame::filled_from_line_middle`]).
+    from_middle: bool,
 }
 
 impl Look {
@@ -458,6 +601,7 @@ impl Look {
             opacity: part.opacity.clamp(0.0, 1.0),
             motion: Motion::of(part.transition).ok_or(Unmapped(home))?,
             home,
+            from_middle: false,
         })
     }
 
@@ -527,7 +671,8 @@ impl Look {
         let inner_radii = adjusted(radii, inward);
         let border = border_colour(&self.sides);
         let combined = border.is_some() && matches!(self.align, StrokeAlign::Inside);
-        let edge_filled = combined || matches!(self.align, StrokeAlign::Outside);
+        let edge_filled =
+            (combined && !self.from_middle) || matches!(self.align, StrokeAlign::Outside);
         // Inside the line, the fill meets the line's inner edge as gpui
         // draws them: the line's box and widths put on device pixels
         // (`Window::paint_quad`, `snap_bounds`, `snap_border_widths`), so no
@@ -553,6 +698,40 @@ impl Look {
             window,
         );
         match (border, combined) {
+            (Some((colour, width)), true) if self.from_middle => {
+                // The fill from the line's middle, `middle` device pixels
+                // in: the rows past it whole, the row it falls in by the
+                // share it covers, as a band one device pixel wide; the line
+                // over both.
+                let scale = window.scale_factor();
+                let middle = width.max(0.0) * scale / 2.0;
+                if let Some(fill) = self.fill {
+                    let whole = [Some(-middle.ceil() / scale); 4];
+                    window.paint_quad(
+                        gpui::fill(moved(bounds, whole), faded(fill))
+                            .corner_radii(corners(adjusted(radii, whole))),
+                    );
+                    let share = middle.ceil() - middle;
+                    if share > 0.0 {
+                        let row = [Some(-middle.floor() / scale); 4];
+                        window.paint_quad(
+                            gpui::fill(moved(bounds, row), gpui::transparent_black())
+                                .corner_radii(corners(adjusted(radii, row)))
+                                .border_widths(edges([1.0 / scale; 4]))
+                                .border_color(faded(Hsla {
+                                    a: fill.a * share,
+                                    ..fill
+                                })),
+                        );
+                    }
+                }
+                window.paint_quad(
+                    gpui::fill(bounds, gpui::transparent_black())
+                        .corner_radii(corners(radii))
+                        .border_widths(edges([width; 4]))
+                        .border_color(faded(colour)),
+                );
+            }
             (Some((colour, width)), true) => {
                 let quad = gpui::fill(bounds, self.fill.map(faded).unwrap_or_default());
                 window.paint_quad(
@@ -913,10 +1092,11 @@ fn drop_shadows(home: &'static str) {
 /// grown by its spread, with its corners grown as CSS's, moved by its
 /// offset and blurred by a Gaussian of half its `blur`. A pixel the part's
 /// edge crosses holds the shadow by the share the box leaves of it, once
-/// the fill of alpha `under` over the part's edge, if any, is laid over it
-/// ([`mesh::mesh`]). Only the pixels within the window's content mask are
-/// computed, and a mesh past [`mesh::BOUND`] is not drawn but reported at
-/// `home` ([`dropped_shadows`]). Inner layers are left to
+/// what the part lays over its edge, if anything, is laid over it: `under`,
+/// the alpha of its fill and its line there composited ([`mesh::mesh`]).
+/// Only the pixels within the window's content mask are computed, and a
+/// mesh past [`mesh::BOUND`] is not drawn but reported at `home`
+/// ([`dropped_shadows`]). Inner layers are left to
 /// `Window::paint_inset_shadows`. The window is asked to tell the end of
 /// the frame (`Window::on_next_frame`), which the mesh cache keeps its
 /// meshes by ([`mesh::frame_watch`]).

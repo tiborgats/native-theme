@@ -181,19 +181,9 @@ builders! {
     /// and `input.text(NONE)`'s font, its colour included.
     ///
     /// Height by the control-height rule (module doc), through `h`, from
-    /// `input.field(NONE).min_size[1]`. The rule is for a single-line field:
-    /// a multi-line `Input` sets its own height before this refinement
-    /// (`input/input.rs:942-945`), which the rule's `h` would replace, so a
-    /// caller that wants a multi-line height sets it after this builder,
-    /// fully qualified as `Styled::h(input, height)`. Method syntax reaches
-    /// `Input::h` instead (`input/input.rs:439-443`, "Multi-line only"),
-    /// which shadows `Styled::h` and only records the height that upstream
-    /// applies at `:944`, before the caller's refinement at `:958`, so the
-    /// rule's `h` would still replace it. The padding is a single-line
-    /// field's too: upstream pads only a single-line root
-    /// (`input/input.rs:936-938`), so a caller that refines a multi-line
-    /// `Input` or a `Textarea` uses [`text_area`] instead, or clears this
-    /// refinement's padding as well.
+    /// `input.field(NONE).min_size[1]`. The rule and the padding are a
+    /// single-line field's: gpui-component 1.0.0's `Input` is single-line,
+    /// its several lines are a `Textarea`, which takes [`text_area`].
     ///
     /// The stated padding sides reach the root: upstream pads a single-line
     /// field (`input_px`/`input_py`, `input/input.rs:937`) before the
@@ -219,8 +209,10 @@ builders! {
     /// [`input_fill`] for a disabled field gives it `input.text(DISABLED).color`
     /// to halve.
     input -> StyleRefinement;
-    /// A multi-line `Input` or a `Textarea` root (`src/input/input.rs:940-950`
-    /// → `:958`).
+    /// A `Textarea` root (`src/input/input.rs:940-950` → `:958`), sized
+    /// `Size::XSmall` (**Padding**). gpui-component 1.0.0's multi-line field
+    /// is the `Textarea`: `Input::new` takes a single-line state alone
+    /// (`input/input.rs`, `Input::new`; `Input::from_state` is the crate's).
     ///
     /// [`input`]'s refinement for the multi-line field:
     /// `text_area.field(NONE)`'s stated padding sides, corners and stroke
@@ -233,11 +225,13 @@ builders! {
     /// by its `Size`'s `input_px` and `input_py`, from render, where no caller
     /// reaches it (`input/input.rs:741-761`), and pads no multi-line root
     /// (`:936-938`). A `Textarea` renders its `Input` at its own `Size`
-    /// (`input/textarea.rs:172-177, 205`), `Size::Medium` unless the caller
-    /// sizes it (`:74`), whose editor padding is 10 across and 8 down
-    /// (`sizing.rs:147-166`); this refinement assumes that default, so a
-    /// textarea sized otherwise keeps its own size's editor padding under the
-    /// root's. This refinement pads the root by the rest of each stated side,
+    /// (`input/textarea.rs:172-177, 205`). The caller sizes the `Textarea`
+    /// `Size::XSmall`, whose editor padding is 4 across and 0 down
+    /// (`sizing.rs`, `Size::input_px`, `input_py`), as
+    /// [`crate::widgets::TextField::area`] does; a textarea sized otherwise
+    /// keeps its own size's editor padding under the root's (`Size::Medium`,
+    /// upstream's default: 10 across and 8 down). This refinement pads the
+    /// root by the rest of each stated side,
     /// so a side at least the editor's sits the stated distance inside the
     /// border; a stated side below it stays the editor's, the one part of the
     /// platform's padding no seam reaches; an unstated side is upstream's own.

@@ -3401,18 +3401,7 @@ fn every_colour_claim_is_read_at_the_line_it_cites() {
 /// The claims of an edge's colour that are no edge, by the panel function
 /// and the role, each with its reason: a colour the theme gives a line,
 /// painted where no line is drawn, so no line width can hide it.
-const EDGE_COLOURS_NOT_EDGES: &[(&str, &str, &str)] = &[
-    (
-        "native_number_input",
-        "step button hovered, the edge colour at 40%",
-        "a fill: the showcase tints a hovered step button with the field's edge colour, input.field(NONE).stroke.color, where upstream tints it with its input token (input/number_input.rs, NumberInput::render)",
-    ),
-    (
-        "native_number_input",
-        "step button pressed, the edge colour at 60%",
-        "a fill: the showcase tints a pressed step button with the field's edge colour, input.field(NONE).stroke.color, where upstream tints it with its input token (input/number_input.rs, NumberInput::render)",
-    ),
-];
+const EDGE_COLOURS_NOT_EDGES: &[(&str, &str, &str)] = &[];
 
 /// Whether a claim's `value` reads a colour the resolved theme gives a
 /// line: a `<widget>.border.color`, or a `<widget>.<part>_border_color`,

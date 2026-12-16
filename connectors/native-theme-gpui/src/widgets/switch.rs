@@ -499,7 +499,7 @@ impl SwitchLook {
 /// the window's stand, and is `input_text_size(Size::Medium)`, `text_sm`
 /// (gpui-component 0.10.0 switch.rs, `Switch::render`). One line tall, as
 /// the theme-drawn checkbox's label: the line `switch.label(NONE)` states,
-/// else `typography.line_height_multiplier` times the size.
+/// else `typography.line_height_multiplier` times its size.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SwitchLabelFont {
@@ -512,9 +512,9 @@ pub struct SwitchLabelFont {
     /// `switch.label(NONE).style`, where stated.
     pub style: Option<gpui::FontStyle>,
     /// `typography.line_height_multiplier`, a multiple of the size, where
-    /// [`line`](Self::line) is `None`.
+    /// the label states no line of its own.
     pub line_height: f32,
-    /// `switch.label(NONE).line_height`, in logical pixels, where stated.
+    /// `switch.label(NONE).line_height` in logical pixels, where stated.
     pub line: Option<Pixels>,
 }
 
@@ -561,7 +561,7 @@ impl SwitchLabelFont {
             weight: has(TextStated::WEIGHT).then(|| gpui::FontWeight(f32::from(text.weight))),
             style,
             line_height,
-            line: crate::mapping::stated_line(text).map(px),
+            line: crate::stated_line(text).map(px),
         })
     }
 
@@ -650,9 +650,12 @@ fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<
 
 /// A switch whose track, thumb and states are `SwitchWidget`'s
 /// (`docs/archive/todo_gpui-widgets-spec.md` §2.3),
-/// on gpui-base's headless `Switch`: click, Enter and Space toggle it, a
-/// disabled one is inert, and it reports itself as a switch with its toggled
-/// state. The thumb travels on gpui-component's spring (switch.rs:228-241).
+/// on gpui-base's headless `Switch`: a click and Space, on its release,
+/// toggle it, Enter goes on to the dialog as on the platform, a disabled one
+/// is inert, and it reports itself as a switch with its toggled state. The
+/// thumb slides over `switch.thumb`'s `transition` at the state it goes to
+/// (kde-more.md K54), at once where its curve cannot be drawn, and where the
+/// theme states none on gpui-component's spring (switch.rs:228-241).
 /// While focused, the track draws the theme's focus ring
 /// (`focus_ring.stroke`'s colour and width and `focus_ring.offset`,
 /// as the other theme-drawn controls draw it): for a focus that followed a
@@ -843,13 +846,31 @@ impl Switch {
         };
         let look = look.faded_over(ground);
         let observer = self.observer.as_ref();
-        let thumb_left = spring(
-            (self.id.clone(), "thumb"),
-            look.thumb_left(checked),
-            cx.theme().motion_tokens().spring_move,
-            window,
-            cx,
-        );
+        // The thumb slides over `switch.thumb`'s transition at the state it
+        // goes to (K54), at once where its curve cannot be drawn, as the
+        // check box's mark; where none is stated, on gpui-component's spring.
+        let at = super::checked_disabled(checked, disabled);
+        let motion = r
+            .switch
+            .thumb(at)
+            .transition
+            .map(|stated| super::frame::Motion::of(Some(stated)).flatten());
+        let thumb_left = match motion {
+            Some(motion) => gpui_base::transition(
+                (self.id.clone(), "thumb-slide"),
+                look.thumb_left(checked),
+                super::frame::Motion::policy(motion),
+                window,
+                cx,
+            ),
+            None => spring(
+                (self.id.clone(), "thumb"),
+                look.thumb_left(checked),
+                cx.theme().motion_tokens().spring_move,
+                window,
+                cx,
+            ),
+        };
         // The switch's own focus handle, handed to the base switch as its one
         // tab stop (gpui-base switch.rs, `Switch::track_focus`), so the track
         // knows when to draw the ring -- the `Checkbox` pattern.
@@ -884,6 +905,7 @@ impl Switch {
             .track_focus(&focus_handle)
             .tab_stop(self.tab_stop)
             .tab_index(self.tab_index)
+            .map(super::checkbox::space_only)
             .when_some(
                 self.accessibility_label.or_else(|| self.label.clone()),
                 |switch, label| switch.accessibility_label(label),

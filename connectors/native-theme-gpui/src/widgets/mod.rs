@@ -128,6 +128,10 @@ pub enum Part {
     StartThumb,
     /// The tab at this index of a [`TabBar`].
     Tab(usize),
+    /// The segment at this index of a [`SegmentedControl`].
+    Segment(usize),
+    /// The line before the segment at this index: its start edge, no width, where none is drawn.
+    SegmentLine(usize),
     /// The item at this index of an [`Expander`], its title row and its
     /// open content.
     ExpanderItem(usize),
@@ -550,6 +554,22 @@ impl RingHomes {
         inner_stroke: "tab.tab(FOCUSED).focus.inner_stroke.color",
         corners: "tab.tab(FOCUSED).focus.corners",
         offset: "tab.tab(FOCUSED).focus.offset",
+    };
+    /// The text field's own, `input.field`.
+    pub const INPUT: Self = Self {
+        kind: "input.field(FOCUSED).focus.kind",
+        stroke: "input.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "input.field(FOCUSED).focus.inner_stroke.color",
+        corners: "input.field(FOCUSED).focus.corners",
+        offset: "input.field(FOCUSED).focus.offset",
+    };
+    /// The text area's own, `text_area.field`.
+    pub const TEXT_AREA: Self = Self {
+        kind: "text_area.field(FOCUSED).focus.kind",
+        stroke: "text_area.field(FOCUSED).focus.stroke.color",
+        inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke.color",
+        corners: "text_area.field(FOCUSED).focus.corners",
+        offset: "text_area.field(FOCUSED).focus.offset",
     };
     /// The theme-drawn expander's title row's own, `expander.header`.
     pub const EXPANDER: Self = Self {
@@ -1040,6 +1060,16 @@ mod wheel;
 pub use scroll_bar::{ScrollArea, ScrollBar, ScrollBars, scroll_area};
 pub use wheel::WheelChain;
 
+// The slider's tick marks (0.8.3 spec, the gpui part, G14).
+pub use slider::TickSide;
+
+// The segmented control (0.8.3 spec, the gpui part, G13).
+mod segmented;
+
+pub use segmented::{Segment, SegmentedControl};
+
+into_element!(SegmentedControl);
+
 // The expander (0.8.3 spec, the gpui part, G10).
 mod expander;
 
@@ -1091,3 +1121,21 @@ fn shown_focus(
         WidgetState::NONE
     }
 }
+
+// The text fields (0.8.3 spec, the gpui part, G4).
+mod text_field;
+
+pub use text_field::TextField;
+
+into_element!(TextField);
+
+// List rows and tables (0.8.3 spec, the gpui part, G7).
+mod list_row;
+mod table;
+mod table_parts;
+
+pub use list_row::{ListRow, ListRowLook};
+pub use table::TableLayer;
+pub use table_parts::{HeadCell, TableParts};
+
+into_element!(ListRow, HeadCell);

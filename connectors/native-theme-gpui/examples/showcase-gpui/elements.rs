@@ -246,6 +246,16 @@ const PARTS: &[ControlParts] = &[
         ],
     ),
     (
+        "basic-segmented",
+        &[
+            (Part::Segment(0), "basic.segmented.day"),
+            (Part::SegmentLine(1), "basic.segmented.divider_1"),
+            (Part::Segment(1), "basic.segmented.week"),
+            (Part::SegmentLine(2), "basic.segmented.divider_2"),
+            (Part::Segment(2), "basic.segmented.month"),
+        ],
+    ),
+    (
         "basic-expander",
         &[
             (Part::ExpanderItem(0), "basic.expander.details"),
@@ -363,10 +373,6 @@ pub fn named_ids() -> Vec<&'static str> {
             .iter()
             .flat_map(|(_, parts)| parts.iter().map(|(_, id)| *id)),
     );
-    for (segment, divider) in SEGMENTS {
-        ids.push(segment);
-        ids.extend(divider);
-    }
     ids
 }
 
@@ -422,22 +428,6 @@ pub fn label_probe(ui: &Entity<InfoRegistry>, id: String) -> impl IntoElement {
         |_, _, _, _| {},
     )
     .absolute()
-}
-
-/// The segments of the Basic page's segmented control, by index, and the
-/// dividing line before each after the first, as elements of the list.
-const SEGMENTS: [(&str, Option<&str>); 3] = [
-    ("basic.segmented.day", None),
-    ("basic.segmented.week", Some("basic.segmented.divider_1")),
-    ("basic.segmented.month", Some("basic.segmented.divider_2")),
-];
-
-/// The elements of the list the segment `ix` of the segmented control `id`
-/// is, and the line before it, where they are ones.
-pub fn segment_of(id: &str, ix: usize) -> Option<(&'static str, Option<&'static str>)> {
-    (id == "basic-segmented")
-        .then(|| SEGMENTS.get(ix).copied())
-        .flatten()
 }
 
 /// The labels of the Basic page's list rows, by row, as elements of the

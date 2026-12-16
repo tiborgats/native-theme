@@ -82,14 +82,14 @@ fn settle(cx: &mut VisualTestContext) {
 }
 
 /// The colour of the last opaque quad painted over the element tagged
-/// `selector`'s box, its centre the box's: a fill under a line across the
-/// edge ends at the line's inner edge.
+/// `selector`'s box, its centre the box's: a fill under a line inside the
+/// edge starts at the line's middle, its whole rows a device pixel in.
 fn fill_over(cx: &mut VisualTestContext, selector: &'static str) -> Option<Rgba> {
     let b = bounds(cx, selector);
     cx.update(|window, _| {
         let d = b.scale(window.scale_factor());
         let s = window.scale_factor();
-        let near = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| (a.0 - b.0).abs() <= 1.5 * s;
+        let near = |a: gpui::ScaledPixels, b: gpui::ScaledPixels| (a.0 - b.0).abs() <= 2.0 * s;
         scene_quads(window)
             .into_iter()
             .rev()
@@ -237,11 +237,106 @@ fn a_pill_handle_takes_the_radius_its_box_can(cx: &mut TestAppContext) {
     }
 }
 
+/// The device pixel at `(x, y)` as the scene composites it over `ground`:
+/// every quad over the pixel's centre in paint order (official GPUI's
+/// scene), its fill, then its line where the centre lies within it; a
+/// straight edge, its corners not read.
+#[cfg(not(feature = "gpui-fast"))]
+fn composited(cx: &mut VisualTestContext, x: f32, y: f32, ground: Hsla) -> [u8; 3] {
+    let over = |dst: Rgba, src: Hsla| {
+        let s = src.to_rgb();
+        let mix = |d: f32, c: f32| c * s.a + d * (1.0 - s.a);
+        Rgba {
+            r: mix(dst.r, s.r),
+            g: mix(dst.g, s.g),
+            b: mix(dst.b, s.b),
+            a: 1.0,
+        }
+    };
+    let out = cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .fold(ground.to_rgb(), |dst, q| {
+                let b = q.bounds;
+                let (left, top) = (b.origin.x.0, b.origin.y.0);
+                let (right, bottom) = (left + b.size.width.0, top + b.size.height.0);
+                if !(left <= x && x < right && top <= y && y < bottom) {
+                    return dst;
+                }
+                let w = q.border_widths;
+                let in_line = x < left + w.left.0
+                    || x >= right - w.right.0
+                    || y < top + w.top.0
+                    || y >= bottom - w.bottom.0;
+                let dst = match q.background.as_solid() {
+                    Some(fill) => over(dst, fill),
+                    None => dst,
+                };
+                if in_line {
+                    over(dst, q.border_color)
+                } else {
+                    dst
+                }
+            })
+    });
+    [out.r, out.g, out.b].map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+/// kde-more.md K172 (measured): at rest, the view unfocused and the
+/// pointer away, the handle's line pixels at scale 1 are #b8baba in light
+/// and #5b5d60 in dark, and at scale 2 its two device pixels, outside in,
+/// #c6c8c9 then #a9acac in light and #4c4e50 then #6a6c6e in dark: the
+/// line's outer half over the groove, its inner half over the fill. Each
+/// within two steps of 255 a channel (the preset's colours are the
+/// measurement's, rounded). Official GPUI only, whose scene is in paint
+/// order.
+#[cfg(not(feature = "gpui-fast"))]
+#[gpui::test]
+fn the_handles_line_pixels_are_breezes(cx: &mut TestAppContext) {
+    let near = |got: [u8; 3], want: u32| {
+        let want = [(want >> 16) as u8, (want >> 8) as u8, want as u8];
+        got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2)
+    };
+    for (ctx, one, two) in [
+        (ThemeContext::light(), 0xb8baba, [0xc6c8c9, 0xa9acac]),
+        (ThemeContext::dark(), 0x5b5d60, [0x4c4e50, 0x6a6c6e]),
+    ] {
+        let r = preset_resolved(Preset::KdeBreeze, &ctx);
+        let ground = r.colors.window.background.map(crate::hsla);
+        assert!(ground.is_some(), "kde-breeze states the window's colour");
+        let Some(ground) = ground else { return };
+        let scheme = ctx.scheme;
+        let (cx, _) = area_window(cx, Preset::KdeBreeze, ctx, |_| {}, CONTENT, false);
+        cx.simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::default());
+        for scale in [1.0_f32, 2.0] {
+            cx.simulate_scale_factor_change(scale);
+            settle(cx);
+            let thumb = bounds(cx, "native-scroll-bar-vertical-thumb").scale(scale);
+            let y = thumb.origin.y.0 + thumb.size.height.0 / 2.0;
+            let x = thumb.origin.x.0 + 0.5;
+            if scale == 1.0 {
+                let got = composited(cx, x, y, ground);
+                assert!(near(got, one), "{scheme:?} at scale 1: {got:02x?}");
+            } else {
+                for (column, want) in two.into_iter().enumerate() {
+                    let got = composited(cx, x + column as f32, y, ground);
+                    assert!(
+                        near(got, want),
+                        "{scheme:?} at scale 2, device pixel {column}: {got:02x?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// kde-breeze's handle at scale 1, at the scroll's start, at its share of
 /// the track and at its least length: the line lies on the handle's own
-/// rectangle, nothing outside it (kde-more.md K172), and the fill reaches
-/// the line's inner edge on every side, so no row between them shows the
-/// track (the G5 G6 review's fixes, item 2).
+/// rectangle, nothing outside it, and the fill starts at the line's middle
+/// (kde-more.md K172), so its whole rows meet the line's inner edge on every
+/// side, no row between them showing the track (the G5 G6 review's fixes,
+/// item 2), and the line's own row holds the fill by half, a band one
+/// device pixel wide at half the fill's alpha.
 #[gpui::test]
 fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
@@ -283,11 +378,24 @@ fn the_handles_fill_meets_its_line(cx: &mut TestAppContext) {
             .map(|q| q.bounds);
         let line = quads
             .iter()
-            .find(|q| q.border_widths.top.0 > 0.0)
+            .filter(|q| q.border_widths.top.0 > 0.0)
+            .max_by(|a, b| a.bounds.size.width.0.total_cmp(&b.bounds.size.width.0))
             .map(|q| (q.bounds, q.border_widths));
+        let band = quads.iter().find(|q| {
+            let c = q.border_color;
+            q.background.is_transparent()
+                && (c.h, c.s, c.l) == (want.h, want.s, want.l)
+                && (c.a - want.a * 0.5).abs() <= 1.0 / 255.0
+        });
         assert!(
             fill.is_some() && line.is_some(),
             "{content}: the handle's fill and line: {quads:?}"
+        );
+        assert!(
+            band.is_some_and(
+                |band| Some(band.bounds) == line.map(|(b, _)| b) && band.border_widths.top.0 == 1.0
+            ),
+            "{content}: the line's row holds half the fill: {quads:?}"
         );
         let (Some(fill), Some((line, widths))) = (fill, line) else {
             return;

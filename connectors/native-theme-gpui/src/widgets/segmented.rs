@@ -1,0 +1,642 @@
+//! `SegmentedControl` (0.8.3 spec, the gpui part, G13): a row of segments,
+//! one of them chosen, on gpui-base's headless `ToggleGroup` and `Toggle`,
+//! each segment a [`PartFrame`] that answers the pointer, drawn as
+//! `segmented_control` states it.
+
+use std::rc::Rc;
+
+use gpui::{
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, Hsla, InspectorElementId,
+    InteractiveElement as _, IntoElement, LayoutId, ParentElement, Pixels, RenderOnce,
+    SharedString, Style, Styled, Window, div, prelude::FluentBuilder as _, px,
+};
+use gpui_base::{Toggle, ToggleGroup};
+use gpui_component::ActiveTheme as _;
+use native_theme::{
+    CornerRadius, Corners, Direction, PartStated, PartStyle, StyleQuery, WidgetState,
+};
+
+use super::frame::FramePointer;
+use super::{
+    FrameLook, FrameParts, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
+    focus_seen,
+};
+use crate::{
+    Mapped, SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SegmentedLook,
+    segment_position as position,
+};
+
+/// One segment of a [`SegmentedControl`]: its label, and whether it can be
+/// chosen.
+pub struct Segment {
+    label: SharedString,
+    disabled: bool,
+    selector: Option<String>,
+}
+
+impl Segment {
+    /// A segment labelled `label`.
+    #[must_use]
+    pub fn new(label: impl Into<SharedString>) -> Self {
+        Self {
+            label: label.into(),
+            disabled: false,
+            selector: None,
+        }
+    }
+
+    /// Whether the segment cannot be chosen: drawn at `DISABLED`, no Tab
+    /// stop, and a click on it does nothing.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// The selector a test finds the segment by.
+    #[must_use]
+    pub fn debug_selector(mut self, f: impl FnOnce() -> String) -> Self {
+        self.selector = Some(f());
+        self
+    }
+}
+
+impl From<&'static str> for Segment {
+    fn from(label: &'static str) -> Self {
+        Self::new(label)
+    }
+}
+
+impl From<SharedString> for Segment {
+    fn from(label: SharedString) -> Self {
+        Self::new(label)
+    }
+}
+
+impl From<String> for Segment {
+    fn from(label: String) -> Self {
+        Self::new(label)
+    }
+}
+
+/// What choosing the segment at an index runs.
+type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
+
+/// A segmented control: a row of segments, one of them chosen, drawn as the
+/// theme's `segmented_control` states it, on gpui-base's headless
+/// `ToggleGroup`, one `Toggle` per segment.
+///
+/// **Keys.** Every enabled segment is a Tab stop of its own, in index order,
+/// as Kirigami Addons' `SegmentedButton` is one button per action; Space
+/// chooses the focused segment on its release, as a QQC2 `AbstractButton`
+/// acts on the platform's press keys (Space and Select; gpui names no
+/// Select), and Enter and Return go on to the dialog
+/// ([`super::checkbox::space_only`]); the arrow keys are not taken. A
+/// disabled segment, or every segment of a disabled control, is no Tab stop.
+///
+/// **Look.** Each segment is a [`PartFrame`] of
+/// `segmented_control.segment` at its state (`SELECTED` for the chosen one,
+/// `DISABLED`, `FOCUS_VISIBLE` for a focus that followed a key press, and
+/// the pointer's `HOVER` and `PRESSED`) and its position in the row
+/// (`First`, `Middle`, `Last`, `Single`): its fill, line, corners, shadows and
+/// fade. Where the theme states no corners there, an end segment's outer
+/// corners are concentric with the track ([`SegmentedLook::segment_corners`]).
+/// The label is `segmented_control.label` at the segment's state, in its
+/// font where gpui can letter it, else gpui-component's `text_sm`
+/// ([`SEGMENT_LABEL_SIZE`]); the segment is padded by its stated padding
+/// inside its line ([`SEGMENT_PADDING`] on a left or right side left
+/// unstated) and at least `segment(NONE).min_size[1]` tall
+/// ([`SEGMENT_HEIGHT`] where unstated).
+///
+/// **Row.** Neighbours lie `segment_gap` apart, a negative gap their overlap
+/// (KDE: their lines share a column, kde-more.md K19); where it is unstated
+/// they adjoin, with the `separator_width` line in `separator(NONE).fill`
+/// between where the theme states one. A hovered, pressed, focused or
+/// selected segment is painted after the others, so its line lies on top
+/// (K25); in a shared column a click chooses the later segment only. Where
+/// the theme's direction is right to left the first segment stands
+/// right-most, as the preset rounds `First`'s corners on that side.
+///
+/// **Track.** The track is drawn only where `track(NONE)` states it: its
+/// fill, its line and its corners (gpui-component's `radius_lg` where
+/// unstated); its padding is each side it states, an unstated left or right
+/// [`SEGMENTED_TRACK_PADDING`] and an unstated top or bottom none.
+///
+/// **Focus.** A theme whose `segment(FOCUS_VISIBLE)` states its own line and
+/// no ring (KDE, K33) draws none; one that states a ring gets the
+/// connector's ring round the focused segment.
+///
+/// **Least width.** Where `segment_at_least_square` is `Some(true)`, a
+/// segment is at least as wide as it is high, as Kirigami's
+/// (`Layout.minimumWidth: height`, kde-more.md K28)
+/// ([`SegmentedLook::least_width`]).
+///
+/// Without a native theme, or with one the control cannot read, it is
+/// gpui-component's segmented `TabBar`.
+pub struct SegmentedControl {
+    id: ElementId,
+    segments: Vec<Segment>,
+    selected: usize,
+    disabled: bool,
+    on_change: Option<OnChange>,
+    observer: Option<PartBounds>,
+}
+
+impl SegmentedControl {
+    /// A segmented control with no segments, the first chosen.
+    #[must_use]
+    pub fn new(id: impl Into<ElementId>) -> Self {
+        Self {
+            id: id.into(),
+            segments: Vec::new(),
+            selected: 0,
+            disabled: false,
+            on_change: None,
+            observer: None,
+        }
+    }
+
+    /// The segments, in order.
+    #[must_use]
+    pub fn segments(mut self, segments: impl IntoIterator<Item = impl Into<Segment>>) -> Self {
+        self.segments.extend(segments.into_iter().map(Into::into));
+        self
+    }
+
+    /// The index of the chosen segment.
+    #[must_use]
+    pub fn selected(mut self, ix: usize) -> Self {
+        self.selected = ix;
+        self
+    }
+
+    /// Whether the whole control is disabled (kde-more.md K32).
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// What choosing a segment runs, with its index: a click on it, or Space
+    /// while it has the focus. Choosing the chosen segment runs
+    /// nothing.
+    #[must_use]
+    pub fn on_change(mut self, f: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
+        self.on_change = Some(Rc::new(f));
+        self
+    }
+
+    /// Where the control reports the bounds each segment
+    /// ([`Part::Segment`]) and each line between segments
+    /// ([`Part::SegmentLine`]) was laid out at ([`PartBounds`]).
+    #[must_use]
+    pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
+        self.observer = Some(observer);
+        self
+    }
+
+    /// gpui-component's segmented `TabBar`, for no native theme.
+    fn fallback(self) -> AnyElement {
+        let on_change = self.on_change;
+        gpui_component::tab::TabBar::new(self.id)
+            .segmented()
+            .children(self.segments.into_iter().map(|segment| {
+                let tab = gpui_component::tab::Tab::new()
+                    .label(segment.label)
+                    .disabled(segment.disabled || self.disabled);
+                match segment.selector {
+                    Some(selector) => tab.debug_selector(|| selector),
+                    None => tab,
+                }
+            }))
+            .selected_index(self.selected)
+            .when_some(on_change, |bar, on_change| {
+                bar.on_click(move |ix, window, cx| on_change(ix, window, cx))
+            })
+            .into_any_element()
+    }
+}
+
+/// `part` with `corners` where it states none.
+fn with_corners(mut part: PartStyle, corners: [f32; 4]) -> PartStyle {
+    if !part.stated.contains(PartStated::CORNERS) {
+        let [top_left, top_right, bottom_right, bottom_left] = corners;
+        part.corners = Corners {
+            radius: CornerRadius::PerCorner {
+                top_left,
+                top_right,
+                bottom_right,
+                bottom_left,
+            },
+            ..Corners::NONE
+        };
+        part.stated |= PartStated::CORNERS;
+    }
+    part
+}
+
+/// What one segment is drawn from, read from the theme before the keyed
+/// state takes the app mutably.
+struct Drawn {
+    parts: FrameParts,
+    /// The line's width at rest: the segment's padding lies inside it.
+    line: f32,
+    text: Hsla,
+    hover_text: Hsla,
+}
+
+impl RenderOnce for SegmentedControl {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        if ThemeSource::of(cx).is_none() {
+            return self.fallback();
+        }
+        let count = self.segments.len();
+        let handles: Vec<gpui::FocusHandle> = (0..count)
+            .map(|ix| {
+                window
+                    .use_keyed_state(format!("{}-segment-{ix}", self.id), cx, |_, cx| {
+                        cx.focus_handle()
+                    })
+                    .read(cx)
+                    .clone()
+            })
+            .collect();
+        let seen: Vec<Option<bool>> = handles
+            .iter()
+            .enumerate()
+            .map(|(ix, handle)| {
+                let focused = handle.is_focused(window);
+                focus_seen(
+                    format!("{}-segment-{ix}-focus-visible", self.id),
+                    focused,
+                    window,
+                    cx,
+                )
+            })
+            .collect();
+        let states: Vec<WidgetState> = self
+            .segments
+            .iter()
+            .enumerate()
+            .map(|(ix, segment)| {
+                let mut state = WidgetState::NONE;
+                if ix == self.selected {
+                    state |= WidgetState::SELECTED;
+                }
+                if segment.disabled || self.disabled {
+                    state |= WidgetState::DISABLED;
+                }
+                if seen.get(ix).copied().flatten() == Some(true) {
+                    state |= WidgetState::FOCUS_VISIBLE;
+                }
+                state
+            })
+            .collect();
+        // Read again: the keyed handles took `cx` mutably.
+        let Some(theme) = ThemeSource::of(cx) else {
+            return self.fallback();
+        };
+        let ThemeSource::Next(r) = theme;
+        let t = cx.theme();
+        let look = SegmentedLook::of(r);
+        let font = theme.label_font(
+            |r| r.segmented_control.label(WidgetState::NONE),
+            "segmented_control.label(NONE)",
+        );
+        let rtl = r.context.direction == Direction::Rtl;
+        let rem = t.font_size;
+        let radius = look
+            .radius
+            .map_or(t.radius_lg, |radius| px(radius.max(0.0)));
+        let drawn: Vec<Drawn> = states
+            .iter()
+            .enumerate()
+            .map(|(ix, &state)| {
+                let corners = look.segment_corners(f32::from(radius), ix, count, rem);
+                let at = position(ix, count);
+                let part = |s: WidgetState| {
+                    with_corners(
+                        r.segmented_control.segment(StyleQuery::new(s).position(at)),
+                        corners,
+                    )
+                };
+                let label = |s: WidgetState| r.segmented_control.label(s);
+                let parts = FrameParts::of(state, part);
+                let line = crate::stroke_width_of(&parts.rest).unwrap_or_default();
+                let selected_or = |own: Option<Hsla>, upstream: Hsla| own.unwrap_or(upstream);
+                let text = crate::text_color_of(&label(state)).unwrap_or(
+                    if state.contains(WidgetState::SELECTED) {
+                        selected_or(look.selected_text, t.tab_active_foreground)
+                    } else {
+                        selected_or(look.text, t.tab_foreground)
+                    },
+                );
+                let hover_text = crate::state_text_color_of(&label(state | WidgetState::HOVER))
+                    .unwrap_or(selected_or(look.hover_text, t.tab_active_foreground));
+                Drawn {
+                    parts,
+                    line,
+                    text,
+                    hover_text,
+                }
+            })
+            .collect();
+        let rings: Vec<Option<super::FocusRing>> = states
+            .iter()
+            .enumerate()
+            .map(|(ix, &state)| {
+                let by_key = seen.get(ix).copied().flatten()?;
+                let at = position(ix, count);
+                let kept = state & (WidgetState::SELECTED | WidgetState::DISABLED);
+                theme.ring(
+                    by_key,
+                    OwnTrigger::KeyboardOnly,
+                    move |r, focus| {
+                        r.segmented_control
+                            .segment(StyleQuery::new(focus | kept).position(at))
+                    },
+                    SEGMENT_RING,
+                )
+            })
+            .collect();
+        let frames: Vec<Mapped<PartFrame>> = drawn
+            .iter()
+            .enumerate()
+            .map(|(ix, d)| {
+                PartFrame::answering(
+                    ("native-segment-frame", ix),
+                    &d.parts,
+                    "segmented_control.segment",
+                )
+            })
+            .collect();
+        if frames.iter().any(Result::is_err) {
+            return self.fallback();
+        }
+        let separator = look.separator_line();
+        let segment_height = look
+            .segment_height
+            .map_or(SEGMENT_HEIGHT.to_pixels(rem), px);
+        let [pad_top, pad_right, pad_bottom, pad_left] = look.padding;
+        let side = SEGMENT_PADDING.to_pixels(rem);
+        let line_box = look.label_line_box(r.typography.line_height_multiplier, window);
+        let observer = self.observer.clone();
+        let on_change = self.on_change.clone();
+        let mut row = SegmentRow::new(rtl);
+        for (ix, ((((segment, frame), d), handle), ring)) in self
+            .segments
+            .into_iter()
+            .zip(frames)
+            .zip(drawn)
+            .zip(handles)
+            .zip(rings)
+            .enumerate()
+        {
+            let Ok(frame) = frame else {
+                continue;
+            };
+            let state = states.get(ix).copied().unwrap_or(WidgetState::NONE);
+            let disabled = state.contains(WidgetState::DISABLED);
+            let line = separator.filter(|_| ix > 0).map(|(colour, width)| {
+                div()
+                    .relative()
+                    .flex_none()
+                    .self_stretch()
+                    .w(px(width))
+                    .bg(colour)
+                    .when_some(observer.as_ref(), |line, observer| {
+                        line.child(super::part_bounds(Part::SegmentLine(ix), observer, px(0.)))
+                    })
+                    .into_any_element()
+            });
+            if let Some(line) = line {
+                row.push(line, None, false);
+            }
+            let pointer = FramePointer::default();
+            let inset = |stated: Option<f32>, unstated: Pixels| {
+                px(stated.unwrap_or(f32::from(unstated)) + d.line)
+            };
+            let label = match &font {
+                Some(font) => font.text(),
+                None => div().text_size(SEGMENT_LABEL_SIZE.to_pixels(window.rem_size())),
+            }
+            .debug_selector(move || format!("native-segment-label-{ix}"))
+            .child(segment.label.clone());
+            let frame = frame
+                .sharing(&pointer)
+                .relative()
+                .flex()
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .min_h(segment_height)
+                .when_some(look.least_width(line_box, d.line, rem), |frame, least| {
+                    frame.min_w(px(least))
+                })
+                .pt(inset(pad_top, px(0.)))
+                .pb(inset(pad_bottom, px(0.)))
+                .pl(inset(pad_left, side))
+                .pr(inset(pad_right, side))
+                .child(label)
+                .when_some(observer.as_ref(), |frame, observer| {
+                    let edge = if rtl {
+                        div().absolute().top_0().bottom_0().right_0().w_0()
+                    } else {
+                        div().absolute().top_0().bottom_0().left_0().w_0()
+                    };
+                    frame
+                        .child(super::part_bounds(Part::Segment(ix), observer, px(0.)))
+                        .when(separator.is_none() && ix > 0, |frame| {
+                            frame.child(edge.child(super::part_bounds(
+                                Part::SegmentLine(ix),
+                                observer,
+                                px(0.),
+                            )))
+                        })
+                });
+            let on_change = on_change.clone();
+            let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)))
+                .track_focus(&handle)
+                .map(|toggle| match isize::try_from(ix) {
+                    Ok(order) => toggle.tab_index(order),
+                    Err(_) => toggle,
+                })
+                .pressed(ix == self.selected)
+                .disabled(disabled)
+                .accessibility_label(segment.label)
+                .flex_none()
+                .text_color(d.text)
+                .when(!disabled, |toggle| {
+                    let hover = d.hover_text;
+                    toggle.hover(move |style| style.text_color(hover))
+                })
+                .block_mouse_except_scroll()
+                .when_some(look.gap.filter(|_| ix > 0), |toggle, gap| {
+                    if rtl {
+                        toggle.mr(px(gap))
+                    } else {
+                        toggle.ml(px(gap))
+                    }
+                })
+                .when_some(segment.selector, |toggle, selector| {
+                    toggle.debug_selector(|| selector)
+                })
+                .when_some(on_change, |toggle, on_change| {
+                    toggle.on_change(move |chosen, _, window, cx| {
+                        if chosen {
+                            on_change(&ix, window, cx);
+                        }
+                    })
+                })
+                .child(frame);
+            let toggle = match ring {
+                Some(ring) => ring.draw(toggle, window),
+                None => toggle,
+            };
+            let lifted = state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
+            row.push(toggle.into_any_element(), Some(pointer), lifted);
+        }
+        let [track_top, track_right, track_bottom, track_left] = look.drawn_track_padding(rem);
+        // A tab group of its own: the segments' Tab order is their index
+        // order, not the order the row paints them in.
+        ToggleGroup::new(self.id)
+            .tab_group()
+            .flex()
+            .flex_none()
+            .pt(px(track_top))
+            .pr(px(track_right))
+            .pb(px(track_bottom))
+            .pl(px(track_left))
+            .rounded(radius)
+            .when_some(look.track, |track, fill| track.bg(fill))
+            .when_some(look.frame, |track, (line, width)| {
+                track.border(px(width.max(0.0))).border_color(line)
+            })
+            .when(self.disabled, |track| {
+                match r.segmented_control.disabled_opacity {
+                    Some(opacity) if opacity < 1.0 => track.opacity(opacity),
+                    _ => track,
+                }
+            })
+            .debug_selector(|| "native-segmented".into())
+            .child(row)
+            .into_any_element()
+    }
+}
+
+/// The homes of a segment's own ring, `segmented_control.segment`.
+const SEGMENT_RING: RingHomes = RingHomes {
+    kind: "segmented_control.segment(FOCUSED).focus.kind",
+    stroke: "segmented_control.segment(FOCUSED).focus.stroke.color",
+    inner_stroke: "segmented_control.segment(FOCUSED).focus.inner_stroke.color",
+    corners: "segmented_control.segment(FOCUSED).focus.corners",
+    offset: "segmented_control.segment(FOCUSED).focus.offset",
+};
+
+/// The row of a [`SegmentedControl`]: its segments and lines laid out once
+/// as a flex row (reversed right to left), each laid out and given its
+/// hitboxes in index order, so in a shared column the later segment takes
+/// the pointer; painted in two passes, the segments that show no highlight
+/// first, then those hovered, pressed, focused or selected, in index order
+/// (kde-more.md K25).
+struct SegmentRow {
+    rtl: bool,
+    items: Vec<(AnyElement, Option<FramePointer>, bool)>,
+}
+
+impl SegmentRow {
+    fn new(rtl: bool) -> Self {
+        Self {
+            rtl,
+            items: Vec::new(),
+        }
+    }
+
+    /// `element`, a segment where `pointer` is its frame's slot, `lifted`
+    /// where it shows a highlight whatever the pointer does.
+    fn push(&mut self, element: AnyElement, pointer: Option<FramePointer>, lifted: bool) {
+        self.items.push((element, pointer, lifted));
+    }
+}
+
+impl Element for SegmentRow {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        let children: Vec<LayoutId> = self
+            .items
+            .iter_mut()
+            .map(|(element, ..)| element.request_layout(window, cx))
+            .collect();
+        let mut style = Style {
+            display: gpui::Display::Flex,
+            flex_direction: if self.rtl {
+                gpui::FlexDirection::RowReverse
+            } else {
+                gpui::FlexDirection::Row
+            },
+            align_items: Some(gpui::AlignItems::Stretch),
+            ..Style::default()
+        };
+        style.flex_shrink = 0.;
+        (window.request_layout(style, children, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        for (element, ..) in &mut self.items {
+            element.prepaint(window, cx);
+        }
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let lifted: Vec<bool> = self
+            .items
+            .iter()
+            .map(|(_, pointer, lifted)| {
+                *lifted
+                    || pointer
+                        .as_ref()
+                        .is_some_and(|p| p.look(window) != FrameLook::Rest)
+            })
+            .collect();
+        for pass in [false, true] {
+            for ((element, ..), &up) in self.items.iter_mut().zip(&lifted) {
+                if up == pass {
+                    element.paint(window, cx);
+                }
+            }
+        }
+    }
+}

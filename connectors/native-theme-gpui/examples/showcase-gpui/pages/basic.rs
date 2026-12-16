@@ -16,14 +16,14 @@ use gpui::{
     AnyElement, AvailableSpace, Axis, Context, IntoElement, ParentElement, Pixels, Styled, Window,
     div, prelude::*, px, size,
 };
-use gpui_component::{ActiveTheme as _, IconName, h_flex, v_flex};
+use gpui_component::{ActiveTheme as _, h_flex, v_flex};
 
 use native_theme::icons::IconRole;
 
 use crate::app::Showcase;
 use crate::demo::{
     self, ButtonKind, ButtonState, DemoButton, ExpanderSpec, InputField, SeparatorKind,
-    SpinnerKind, StepIcons, TypeRole,
+    SpinnerKind, TypeRole,
 };
 use crate::elements;
 use crate::support::{metric, value, with_gap, with_padding};
@@ -656,15 +656,11 @@ impl Showcase {
                 demo::number_input(
                     ui,
                     cx,
-                    window,
                     "basic-number",
                     "Sample number",
                     &self.basic_number_state,
                     width,
-                    &StepIcons {
-                        up: self.sample_icon(IconName::ChevronUp),
-                        down: self.sample_icon(IconName::ChevronDown),
-                    },
+                    false,
                 )
                 .into_any_element(),
             ],

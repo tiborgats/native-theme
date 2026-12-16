@@ -714,6 +714,11 @@ pub(crate) fn widget_icons_report(cx: &App) -> Option<WidgetIconsReport> {
 /// page's `BASIC_PROGRESS` is.
 const BASIC_SLIDER: f32 = 40.0;
 
+/// The Inputs page's number field's minimum, the value it opens at: its
+/// decrement opens disabled at the bound (gpui-base's `NumberInput`,
+/// `is_number_step_at_bound`).
+const NUMBER_INPUT_MIN: f64 = 0.0;
+
 /// The Basic page's number field: the value it opens at and its step, the
 /// iced and egui showcases' too.
 const BASIC_NUMBER: i64 = 42;
@@ -728,6 +733,24 @@ const BASIC_TEXTAREA_TEXT: &str = "Line one\nLine two\nLine three";
 /// selected, `Item 2`.
 const BASIC_LIST_ROWS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
+
+/// The Data page's `DataTable` columns. With the `widgets` feature none is
+/// sortable for gpui-component: the header cells sort the rows themselves
+/// (`widgets::TableParts::head_cell`, `SampleTableDelegate::step_sort`), as
+/// a click on a Qt header section does. Without it the Role and Status
+/// columns show gpui-component's sort buttons and its sort by several keys.
+fn sample_table_columns() -> Vec<Column> {
+    let (name, role, status) = (
+        Column::new("name", "Name"),
+        Column::new("role", "Role"),
+        Column::new("status", "Status"),
+    );
+    if cfg!(feature = "widgets") {
+        vec![name, role, status]
+    } else {
+        vec![name, role.sortable(), status.sortable()]
+    }
+}
 
 /// The colour the system icon sets' loaders recolour a symbolic icon in
 /// (`load_all_icons`, `load_gpui_icons`): the installed native theme's
@@ -1591,7 +1614,9 @@ impl Showcase {
         });
 
         let number_input_state = cx.new(|cx| {
-            let mut state = InputState::new(window, cx);
+            let mut state = InputState::new(window, cx)
+                .min(NUMBER_INPUT_MIN)
+                .default_value(NUMBER_INPUT_MIN.to_string());
             state.set_placeholder("0", window, cx);
             state
         });
@@ -1609,7 +1634,7 @@ impl Showcase {
                     let new_value = if *action == StepAction::Increment {
                         num + 1.0
                     } else {
-                        num - 1.0
+                        (num - 1.0).max(NUMBER_INPUT_MIN)
                     };
                     input.set_value(SharedString::from(new_value.to_string()), window, cx);
                 });
@@ -1790,18 +1815,14 @@ impl Showcase {
             ];
             let delegate = SampleTableDelegate {
                 ui: info_ui.clone(),
-                columns: vec![
-                    Column::new("name", "Name"),
-                    // Two sortable columns show the table's sort controls
-                    // and its sort by several keys.
-                    Column::new("role", "Role").sortable(),
-                    Column::new("status", "Status").sortable(),
-                ],
+                columns: sample_table_columns(),
                 unsorted: rows.clone(),
                 rows,
                 selected_row: None,
                 selection_shown: true,
                 right_clicked_row: None,
+                #[cfg(feature = "widgets")]
+                sort: None,
             };
             TableState::new(delegate, window, cx).multi_sort(true)
         });

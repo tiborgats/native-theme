@@ -1,0 +1,92 @@
+//! List rows and tables (0.8.3 spec, the gpui part, G7): [`TableLayer`]
+//! paints a table in one layer, so a selected cell's text lies above the
+//! fill component lays over the cell.
+
+use gpui::{
+    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
+    LayoutId, Pixels, Window,
+};
+
+/// `child`, a table, painted in one of gpui's layers (*Open* 13).
+///
+/// gpui draws a layer's own shapes at one place in the drawing order, by
+/// their kind, and every layer painted inside it above them (gpui
+/// `scene.rs`, `Scene::push_layer` and `insert_layer`; the same in GPUI
+/// Fast). A line of text is a layer of its own (`text_system/line.rs`,
+/// `paint_line`), so inside this one every text of the table lies above
+/// every fill of it: the text of a selected cell above `table_active`, which
+/// component lays over the cell after its content (`table/state.rs`,
+/// `TableState::render_cell`), while what is painted after the table, a bar
+/// floating over it or a sheet, lies above the whole of it. Within the
+/// table the fills and lines keep the order they are painted in, and every
+/// path and icon of the table (a mark, a sort arrow, an SVG or a picture)
+/// lies above every fill of it too, as each kind is drawn after the quads;
+/// a text is clipped where its cell is, at the header and at a fixed
+/// column.
+pub struct TableLayer {
+    child: AnyElement,
+}
+
+impl TableLayer {
+    /// `child`, painted in one layer.
+    pub fn new(child: impl IntoElement) -> Self {
+        Self {
+            child: child.into_any_element(),
+        }
+    }
+}
+
+impl Element for TableLayer {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, Self::RequestLayoutState) {
+        (self.child.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        self.child.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        _: &mut Self::RequestLayoutState,
+        _: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let child = &mut self.child;
+        #[cfg(feature = "gpui-fast")]
+        window.paint_layer(bounds, |window| child.paint(window, cx));
+        #[cfg(not(feature = "gpui-fast"))]
+        {
+            let _ = bounds;
+            window.paint_layer(|window| child.paint(window, cx));
+        }
+    }
+}

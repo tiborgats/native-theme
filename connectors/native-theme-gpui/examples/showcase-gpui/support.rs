@@ -1251,9 +1251,100 @@ pub(crate) struct SampleTableDelegate {
     /// selected row as one.
     pub(crate) selection_shown: bool,
     pub(crate) right_clicked_row: Option<usize>,
+    /// The column the rows are sorted by, by its key, and the way: the
+    /// header cells' own sort (`widgets::TableParts`), which one click on a
+    /// cell steps through descending, ascending and unsorted, as
+    /// gpui-component's sort button does (table/state.rs,
+    /// `TableState::perform_sort`).
+    #[cfg(feature = "widgets")]
+    pub(crate) sort: Option<(SharedString, ColumnSort)>,
+}
+
+/// The size the Data page's `DataTable` is drawn at: `geometry::data_table_size`
+/// where the installed theme gives one, else gpui-component's own
+/// (`demo::data_table`).
+#[cfg(feature = "widgets")]
+pub(crate) fn data_table_size(cx: &App) -> gpui_component::Size {
+    value(cx, native_theme_gpui::geometry::data_table_size)
+        .and_then(Result::ok)
+        .unwrap_or_default()
+}
+
+/// Whether the Data page's `DataTable` stripes its rows: with the `widgets`
+/// feature where the installed theme states `list.alternate_rows` true
+/// (`widgets::TableParts::stripes`), else always, as it did before.
+pub(crate) fn data_table_stripes(cx: &App) -> bool {
+    #[cfg(feature = "widgets")]
+    {
+        native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx)).stripes()
+    }
+    #[cfg(not(feature = "widgets"))]
+    {
+        let _ = cx;
+        true
+    }
 }
 
 impl SampleTableDelegate {
+    /// Sort the rows by `keys`, first key first; no key restores the rows as
+    /// given, and a key no column holds is skipped.
+    fn sort_rows(&mut self, keys: &[(SharedString, ColumnSort)]) {
+        let keys: Vec<(usize, ColumnSort)> = keys
+            .iter()
+            .filter_map(|(key, sort)| {
+                self.columns
+                    .iter()
+                    .position(|column| &column.key == key)
+                    .map(|ix| (ix, *sort))
+            })
+            .collect();
+        self.rows.clone_from(&self.unsorted);
+        self.rows.sort_by(|a, b| {
+            keys.iter()
+                .map(|&(ix, sort)| match sort {
+                    ColumnSort::Ascending => a.get(ix).cmp(&b.get(ix)),
+                    ColumnSort::Descending => b.get(ix).cmp(&a.get(ix)),
+                    ColumnSort::Default => std::cmp::Ordering::Equal,
+                })
+                .find(|order| order.is_ne())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+    }
+
+    /// The next step of column `col_ix`'s sort: descending from unsorted or
+    /// another column's sort, then ascending, then unsorted, the rows sorted
+    /// to match.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn step_sort(&mut self, col_ix: usize) {
+        let Some(key) = self.columns.get(col_ix).map(|column| column.key.clone()) else {
+            return;
+        };
+        let next = match &self.sort {
+            Some((sorted, ColumnSort::Descending)) if *sorted == key => ColumnSort::Ascending,
+            Some((sorted, ColumnSort::Ascending)) if *sorted == key => ColumnSort::Default,
+            _ => ColumnSort::Descending,
+        };
+        self.sort = (next != ColumnSort::Default).then_some((key, next));
+        let keys: Vec<_> = self.sort.iter().cloned().collect();
+        self.sort_rows(&keys);
+    }
+
+    /// Whether row `row_ix` is the selected row the table paints as one
+    /// (`BodyRow::selection_shown`).
+    #[cfg(feature = "widgets")]
+    fn row_shown_selected(&self, row_ix: usize) -> bool {
+        self.selection_shown && self.selected_row == Some(row_ix)
+    }
+
+    /// Column `col_ix`'s sort, where the rows are sorted by it.
+    #[cfg(feature = "widgets")]
+    fn sort_of(&self, col_ix: usize) -> Option<ColumnSort> {
+        let column = self.columns.get(col_ix)?;
+        self.sort
+            .as_ref()
+            .filter(|(key, _)| *key == column.key)
+            .map(|(_, sort)| *sort)
+    }
     /// Keep the delegate's copy of the table's selection in step with
     /// `event`: every change to it is emitted (table/state.rs,
     /// `TableState::set_selected_row`, `set_selected_col`,
@@ -1317,26 +1408,31 @@ impl TableDelegate for SampleTableDelegate {
         _window: &mut Window,
         _cx: &mut Context<TableState<Self>>,
     ) {
-        let keys: Vec<(usize, ColumnSort)> = keys
-            .iter()
-            .filter_map(|(key, sort)| {
-                self.columns
-                    .iter()
-                    .position(|column| &column.key == key)
-                    .map(|ix| (ix, *sort))
-            })
-            .collect();
-        self.rows.clone_from(&self.unsorted);
-        self.rows.sort_by(|a, b| {
-            keys.iter()
-                .map(|&(ix, sort)| match sort {
-                    ColumnSort::Ascending => a.get(ix).cmp(&b.get(ix)),
-                    ColumnSort::Descending => b.get(ix).cmp(&a.get(ix)),
-                    ColumnSort::Default => std::cmp::Ordering::Equal,
-                })
-                .find(|order| order.is_ne())
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+        self.sort_rows(keys);
+    }
+
+    /// The header cell of column `col_ix`: `widgets::TableParts::head_cell`
+    /// holding the column's name, sorted by the delegate's own sort, a click
+    /// stepping it (`SampleTableDelegate::step_sort`).
+    #[cfg(feature = "widgets")]
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _window: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let name = self
+            .columns
+            .get(col_ix)
+            .map(|column| column.name.clone())
+            .unwrap_or_default();
+        native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+            .head_cell(col_ix, name)
+            .sorted(self.sort_of(col_ix))
+            .on_sort(cx.listener(move |table, _: &gpui::ClickEvent, _, cx| {
+                table.delegate_mut().step_sort(col_ix);
+                cx.notify();
+            }))
     }
 
     /// Move column `col_ix` to `to_ix` with its cells, in `rows` and in
@@ -1363,9 +1459,9 @@ impl TableDelegate for SampleTableDelegate {
         _window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
-        // `demo::data_table` stripes the table, which shades its odd rows
-        // (table/state.rs:3059).
-        let striped = !row_ix.is_multiple_of(2);
+        // Where `demo::data_table` stripes the table, it shades its odd rows
+        // (table/state.rs, `TableState::render_table_row`).
+        let striped = data_table_stripes(cx) && !row_ix.is_multiple_of(2);
         let (row, cells) = match self.rows.get(row_ix) {
             Some(cells) => (
                 DataTableRow::Body(BodyRow {
@@ -1379,7 +1475,21 @@ impl TableDelegate for SampleTableDelegate {
             ),
             None => (DataTableRow::Filler { striped }, None),
         };
-        demo::data_table_row(&self.ui, cx, row_ix, row, cells)
+        let filler = cells.is_none();
+        let tr = demo::data_table_row(&self.ui, cx, row_ix, row, cells);
+        // A row of data outlined under the pointer and its grid as the theme
+        // states them (`widgets::TableParts::row`); the rows filling the
+        // table's height below the data are no rows a pointer marks.
+        #[cfg(feature = "widgets")]
+        let tr = if filler {
+            tr
+        } else {
+            native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx))
+                .row(tr, self.row_shown_selected(row_ix))
+        };
+        #[cfg(not(feature = "widgets"))]
+        let _ = filler;
+        tr
     }
 
     fn render_td(
@@ -1387,8 +1497,10 @@ impl TableDelegate for SampleTableDelegate {
         row_ix: usize,
         col_ix: usize,
         _window: &mut Window,
-        _cx: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
+        #[cfg(not(feature = "widgets"))]
+        let _ = cx;
         let text = self
             .rows
             .get(row_ix)
@@ -1397,7 +1509,16 @@ impl TableDelegate for SampleTableDelegate {
             .unwrap_or_default();
         // Plain text, not a Label: `Label::render` paints foreground and
         // this showcase's text_sm on its own element (label.rs:244), over what
-        // the table gives the row.
+        // the table gives the row. With the `widgets` feature, in a cell of
+        // `widgets::TableParts`: the selected row's text in
+        // `list.item_label(SELECTED)`, and the grid's line down its right edge.
+        #[cfg(feature = "widgets")]
+        let text = native_theme_gpui::widgets::TableParts::of(cx, data_table_size(cx)).cell(
+            row_ix,
+            col_ix,
+            text,
+            self.row_shown_selected(row_ix),
+        );
         text
     }
 }

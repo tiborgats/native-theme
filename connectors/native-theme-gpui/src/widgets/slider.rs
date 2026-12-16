@@ -7,7 +7,7 @@ use gpui::{
     Role, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, div,
     prelude::FluentBuilder as _, px, relative,
 };
-use gpui_base::slider::{SliderEvent, SliderState, SliderValue};
+use gpui_base::slider::{SliderState, SliderValue};
 use gpui_base::{
     LogicalStyledExt as _, SliderIndicator, SliderThumb, SliderTrack, TestSupportExt as _,
 };
@@ -314,13 +314,16 @@ struct SliderReads {
 /// a slider with its value, range and step, its
 /// [`accessibility_label`](Slider::accessibility_label) and, while disabled,
 /// its disabled state, as gpui-component's does, and answers AccessKit's
-/// Increment and Decrement while enabled. With gpui-base's `test-support`,
-/// gpui-kit's test API finds it as it finds gpui-component's, by the id
-/// `("slider", state.entity_id())`, its label or its role. It takes keyboard
-/// focus: Left and Down step it down, Right and Up up, Home and End to the
-/// ends, each emitting `SliderEvent::Change`; a horizontal slider in a
-/// right-to-left layout (`LayoutDirection::global`) swaps Left and Right, as
-/// gpui-base's slider does (gpui-base 0.10.0 slider.rs, `key_delta`). The
+/// Increment, Decrement and SetValue while enabled. With gpui-base's
+/// `test-support`, gpui-kit's test API finds it as it finds
+/// gpui-component's, by the id `("slider", state.entity_id())`, its label or
+/// its role. It takes keyboard focus: Left and Down step it down, Right and
+/// Up up, Page Down and Page Up ten steps, Home and End to the ends, a key
+/// held with a modifier not at all; the value lands on the step grid from
+/// the minimum, and a change emits `SliderEvent::Change` then `Release`; a
+/// horizontal slider in a right-to-left layout (`LayoutDirection::global`)
+/// swaps Left and Right. These are gpui-base's slider's rules (gpui-base
+/// 1.0.0 slider.rs, `key_delta`, `step_thumb`), ported in `slider/steps.rs`. The
 /// thumb's centre travels the widget's length less one thumb radius at each
 /// end, so the thumb stays inside the widget.
 ///
@@ -357,6 +360,21 @@ pub struct Slider {
     observer: Option<PartBounds>,
     backdrop: Option<Hsla>,
     accessibility_label: Option<SharedString>,
+    ticks: Option<(Vec<f32>, TickSide)>,
+}
+
+/// The side of the rail a [`Slider`]'s tick marks stand on: above a
+/// horizontal rail, or left of a vertical one; below it, or right of it; or
+/// both.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum TickSide {
+    /// Above a horizontal rail, left of a vertical one.
+    Above,
+    /// Below a horizontal rail, right of a vertical one.
+    Below,
+    /// On both sides.
+    Both,
 }
 
 impl Slider {
@@ -371,7 +389,34 @@ impl Slider {
             observer: None,
             backdrop: None,
             accessibility_label: None,
+            ticks: None,
         }
+    }
+
+    /// Tick marks at `values` on `side` of the rail, none by default, as
+    /// Qt's `QSlider::setTickPosition` asks for them (kde-more.md K130): each
+    /// a line 1 px wide, `slider.tick_length` long (above or left alone,
+    /// `slider.tick_length_above_only` where stated), `slider.tick`'s margin
+    /// from the rail (written for marks below or right of it, mirrored for
+    /// the other side), whose first edge is under the handle's centre at its
+    /// value, in `slider.tick`'s fill, asked with `CHECKED` for the marks up
+    /// to and with the value (a range's, those from its start to its end)
+    /// (K129). A value outside the slider's range or not finite has no mark;
+    /// where the theme states no fill, none is drawn, and a slider with no
+    /// mark drawn is as large as without marks. With marks, the slider is
+    /// counted from the thumb and its stated margin (`slider.thumb(NONE)`),
+    /// and each side with marks makes it larger by what they reach beyond
+    /// that (KDE: 20, 23, 26, K130). The marks
+    /// stand where a linear mapping puts their values: gpui-base 1.0.0 gives
+    /// no reading of a state's other mappings.
+    ///
+    /// Breeze draws a mark every `tickInterval` from the minimum while it is
+    /// not past the maximum, so one at the maximum only where the range is a
+    /// multiple of it: `(0..=n).map(|i| min + i as f32 * interval)`.
+    #[must_use]
+    pub fn ticks(mut self, values: impl IntoIterator<Item = f32>, side: TickSide) -> Self {
+        self.ticks = Some((values.into_iter().collect(), side));
+        self
     }
 
     /// The axis it lies along: `Axis::Horizontal`, its minimum at the start
@@ -434,47 +479,197 @@ impl Styled for Slider {
     }
 }
 
-/// The value a key moves `state` to, if the key is one the slider answers: a
-/// range's end, with its start as it was, the end kept from passing the
-/// start, as a pointer keeps it (gpui-base slider.rs:481-485). Left and Right
-/// swap where `mirrored`, a horizontal slider in a right-to-left layout.
-fn stepped(state: &SliderState, key: &str, mirrored: bool) -> Option<SliderValue> {
-    let (min, max) = (state.min_value(), state.max_value());
-    let value = state.value();
-    let step = state.step_value();
-    let target = match (key, mirrored) {
-        ("left", false) | ("right", true) | ("down", _) => value.end() - step,
-        ("right", false) | ("left", true) | ("up", _) => value.end() + step,
-        ("home", _) => min,
-        ("end", _) => max,
-        _ => return None,
-    };
-    // `max` then `min`, never `clamp`: a state built with `min > max` must
-    // not panic here.
-    Some(match value {
-        SliderValue::Range(start, _) => {
-            SliderValue::from((start, target.max(min).max(start).min(max)))
-        }
-        SliderValue::Single(_) => SliderValue::from(target.max(min).min(max)),
+pub(super) mod steps;
+
+/// `slider.thumb(NONE)`'s margin across the rail of a slider `vertical` or
+/// not, both sides together: the room round the thumb, with marks or
+/// without (Breeze's 20 round its 18 px handle, kde-more.md K130); `None`
+/// where it is not a finite length.
+fn thumb_room(r: &native_theme::ResolvedTheme, vertical: bool) -> Option<Pixels> {
+    let thumb = r.slider.thumb(native_theme::WidgetState::NONE).margin;
+    super::length(if vertical {
+        thumb.left + thumb.right
+    } else {
+        thumb.top + thumb.bottom
     })
 }
 
-/// Sets `state` to the value `step` gives it and emits the change, as a
-/// pointer does. Returns whether it answered.
-fn step_by(
-    state: &Entity<SliderState>,
-    step: impl FnOnce(&SliderState) -> Option<SliderValue>,
-    window: &mut Window,
-    cx: &mut App,
-) -> bool {
-    state.update(cx, |state, cx| {
-        let Some(value) = step(state) else {
-            return false;
+/// The tick marks a [`Slider`] draws ([`Slider::ticks`]), read from the
+/// theme.
+struct TickMarks {
+    /// Each mark's place along the travel, 0 at the minimum and 1 at the
+    /// maximum, and its colour.
+    marks: Vec<(f32, Hsla)>,
+    /// The marks above or left of the rail, and their length.
+    above: Option<Pixels>,
+    /// The marks below or right of the rail, and their length.
+    below: Option<Pixels>,
+    /// `slider.tick_length`, from which a marked side's growth is counted.
+    length: Pixels,
+    /// The margin between a mark and the rail.
+    toward: Pixels,
+    /// The margin beyond a mark, away from the rail.
+    away: Pixels,
+    /// `slider.thumb(NONE)`'s margin across the rail, both sides together:
+    /// the room round the thumb a slider with marks counts them from
+    /// (Breeze's 20 round its 18 px handle, kde-more.md K130).
+    room: Pixels,
+}
+
+impl TickMarks {
+    /// The marks at `values` on `side` of a slider at `value` in
+    /// `min..=max`, `vertical` or not, `disabled` or not; `None` where the
+    /// range is empty, a length is not finite or no mark is drawn (no value
+    /// in the range, or no colour stated), and the slider is then as large
+    /// as without marks.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each is one of the slider's own inputs"
+    )]
+    fn of(
+        r: &native_theme::ResolvedTheme,
+        values: &[f32],
+        side: TickSide,
+        value: SliderValue,
+        min: f32,
+        max: f32,
+        vertical: bool,
+        disabled: bool,
+    ) -> Option<Self> {
+        use native_theme::{Orientation, StyleQuery, WidgetState};
+        let range = max - min;
+        if !(range.is_finite() && range > 0.0) {
+            return None;
+        }
+        let orientation = if vertical {
+            Orientation::Vertical
+        } else {
+            Orientation::Horizontal
         };
-        state.set_value(value, window, cx);
-        cx.emit(SliderEvent::Change(state.value()));
-        true
-    })
+        let at = if disabled {
+            WidgetState::DISABLED
+        } else {
+            WidgetState::NONE
+        };
+        let tick = |state| {
+            r.slider
+                .tick(StyleQuery::new(state).orientation(orientation))
+        };
+        let passed = |v: f32| v <= value.end() && (!value.is_range() || v >= value.start());
+        let marks = values
+            .iter()
+            .filter(|v| v.is_finite() && (min..=max).contains(*v))
+            .filter_map(|&v| {
+                let state = if passed(v) {
+                    at | WidgetState::CHECKED
+                } else {
+                    at
+                };
+                let colour = fill(&tick(state), "slider.tick.fill").ok()?;
+                Some(((v - min) / range, colour))
+            })
+            .collect::<Vec<_>>();
+        if marks.is_empty() {
+            return None;
+        }
+        let margin = tick(at).margin;
+        let (toward, away) = if vertical {
+            (margin.left, margin.right)
+        } else {
+            (margin.top, margin.bottom)
+        };
+        let length = length(r.slider.tick_length)?;
+        let above_only = match r.slider.tick_length_above_only {
+            Some(only) => super::length(only)?,
+            None => length,
+        };
+        let (above, below) = match side {
+            TickSide::Above => (Some(above_only), None),
+            TickSide::Below => (None, Some(length)),
+            _ => (Some(length), Some(length)),
+        };
+        Some(Self {
+            marks,
+            above,
+            below,
+            length,
+            toward: super::length(toward)?,
+            away: super::length(away)?,
+            room: thumb_room(r, vertical)?,
+        })
+    }
+
+    /// How much a side with marks makes a slider `size` across, its rail
+    /// `rail` thick, larger: what the marks, `slider.tick_length` long, and
+    /// their margins reach beyond half its size from the rail's middle.
+    fn growth(&self, size: Pixels, rail: Pixels) -> Pixels {
+        let reach = f32::from(rail) / 2.
+            + f32::from(self.toward)
+            + f32::from(self.length)
+            + f32::from(self.away);
+        px((reach - f32::from(size) / 2.).max(0.))
+    }
+
+    /// The space before and after a slider `size` across, its rail `rail`
+    /// thick, with these marks: counted from the thumb's room, `size` and
+    /// the thumb's margin ([`room`](Self::room)), the rail's middle at half
+    /// the room, or past the marks above it and their margins where they
+    /// reach further, and the room [`growth`](Self::growth) larger on each
+    /// marked side (KDE: 20, 23 with marks on one side, 26 on both, K130).
+    /// Above alone, the marks may be shorter (`tick_length_above_only`) and
+    /// the slider as large as with them below: Breeze lays its groove
+    /// nearer them (K130).
+    fn padding(&self, size: Pixels, rail: Pixels) -> (Pixels, Pixels) {
+        let room = f32::from(size) + f32::from(self.room);
+        let grow = self.growth(px(room), rail);
+        let total = room
+            + f32::from(grow)
+                * (f32::from(u8::from(self.above.is_some()))
+                    + f32::from(u8::from(self.below.is_some())));
+        let middle = match self.above {
+            Some(above) => (f32::from(self.away)
+                + f32::from(above)
+                + f32::from(self.toward)
+                + f32::from(rail) / 2.)
+                .max(room / 2.),
+            None => room / 2.,
+        };
+        let half = f32::from(size) / 2.;
+        let before = (middle - half).max(0.);
+        let after = (total - middle - half).max(0.);
+        (px(before), px(after))
+    }
+
+    /// The marks, each placed by `place` along the travel at its share,
+    /// beside a rail `rail` thick: across, a mark below (right) starts its
+    /// margin past the rail, one above (left) ends its margin before it.
+    fn draw(
+        &self,
+        rail: Pixels,
+        vertical: bool,
+        place: impl Fn(gpui::Div, f32) -> gpui::Div,
+    ) -> Vec<gpui::Div> {
+        let below = self
+            .below
+            .map(|length| (f32::from(rail) + f32::from(self.toward), length));
+        let above = self
+            .above
+            .map(|length| (-(f32::from(self.toward) + f32::from(length)), length));
+        let one = px(1.);
+        let mut drawn = Vec::new();
+        for &(share, colour) in &self.marks {
+            for (from, length) in [above, below].into_iter().flatten() {
+                let mark = div().absolute().bg(colour);
+                let mark = if vertical {
+                    mark.left(px(from)).w(length).h(one)
+                } else {
+                    mark.top(px(from)).h(length).w(one)
+                };
+                drawn.push(place(mark, share));
+            }
+        }
+        drawn
+    }
 }
 
 /// A thumb of `state` at `position` of the travel along `axis`, from its
@@ -568,10 +763,25 @@ impl RenderOnce for Slider {
                 s.value().is_range(),
                 s.min_value(),
                 s.max_value(),
-                s.step_value(),
+                s.accessibility_step(),
                 percentage.start.clamp(0., 1.),
                 percentage.end.clamp(0., 1.),
             )
+        };
+        let ticks = self.ticks.take().and_then(|(values, side)| {
+            let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+            let full = state.read(cx).value();
+            TickMarks::of(r, &values, side, full, min, max, vertical, disabled)
+        });
+        // Without marks, the thumb's room alone, its margin on each side.
+        let (before, after) = match &ticks {
+            Some(t) => t.padding(look.height, look.track_height),
+            None => {
+                let room = ThemeSource::of(cx)
+                    .and_then(|ThemeSource::Next(r)| thumb_room(r, vertical))
+                    .map_or(px(0.), |room| px(room.as_f32() / 2.));
+                (room, room)
+            }
         };
         // gpui-base's slider's id (slider.rs:786), under which gpui-kit's
         // test API finds gpui-component's slider, so one query finds either.
@@ -684,6 +894,28 @@ impl RenderOnce for Slider {
                     .debug_selector(|| "native-slider-fill".into())
                     .children(observer.map(|o| part_bounds(Part::Fill, o, px(0.)))),
             )
+            // The marks under the thumbs, as Breeze paints its handle over
+            // them (K130).
+            .children(
+                ticks
+                    .as_ref()
+                    .map(|t| {
+                        t.draw(look.track_height, vertical, |mark, share| {
+                            if vertical {
+                                mark.bottom(relative(share)).mb(px(-1.))
+                            } else {
+                                mark.inset_s(relative(share), cx)
+                            }
+                        })
+                        .into_iter()
+                        .enumerate()
+                        .map(|(ix, mark)| {
+                            mark.debug_selector(move || format!("native-slider-tick-{ix}"))
+                        })
+                    })
+                    .into_iter()
+                    .flatten(),
+            )
             .children(start_thumb)
             .child(end_thumb);
         let track = SliderTrack::new(&state)
@@ -693,9 +925,9 @@ impl RenderOnce for Slider {
             .size_full()
             .map(|track| {
                 if vertical {
-                    track.justify_center().py(radius)
+                    track.justify_center().py(radius).pl(before).pr(after)
                 } else {
-                    track.items_center().px(radius)
+                    track.items_center().px(radius).pt(before).pb(after)
                 }
             })
             .child(travel);
@@ -715,10 +947,11 @@ impl RenderOnce for Slider {
             })
             .flex()
             .map(|root| {
+                let across = px(f32::from(look.height) + f32::from(before) + f32::from(after));
                 if vertical {
-                    root.justify_center().w(look.height).h(VERTICAL_LENGTH)
+                    root.justify_center().w(across).h(VERTICAL_LENGTH)
                 } else {
-                    root.items_center().h(look.height)
+                    root.items_center().h(across)
                 }
             })
             .opacity(look.opacity)
@@ -728,18 +961,33 @@ impl RenderOnce for Slider {
                 let keys = state.clone();
                 let increment = state.clone();
                 let decrement = state.clone();
+                let set = state.clone();
                 root.on_key_down(move |event: &KeyDownEvent, window, cx| {
-                    let key = event.keystroke.key.clone();
-                    let mirrored = !vertical && gpui_base::LayoutDirection::global(cx).is_rtl();
-                    if step_by(&keys, |s| stepped(s, &key, mirrored), window, cx) {
-                        cx.stop_propagation();
-                    }
+                    let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+                    let s = keys.read(cx);
+                    let range = s.max_value() - s.min_value();
+                    let step = s.accessibility_step();
+                    let Some(delta) =
+                        steps::key_delta(&event.keystroke, vertical, rtl, step, range)
+                    else {
+                        return;
+                    };
+                    steps::commit(&keys, |s| steps::stepped(s, delta), window, cx);
+                    cx.stop_propagation();
                 })
                 .on_a11y_action(AccessibleAction::Increment, move |_, window, cx| {
-                    step_by(&increment, |s| stepped(s, "up", false), window, cx);
+                    let step = |s: &SliderState| steps::stepped(s, s.accessibility_step());
+                    steps::commit(&increment, step, window, cx);
                 })
                 .on_a11y_action(AccessibleAction::Decrement, move |_, window, cx| {
-                    step_by(&decrement, |s| stepped(s, "down", false), window, cx);
+                    let step = |s: &SliderState| steps::stepped(s, -s.accessibility_step());
+                    steps::commit(&decrement, step, window, cx);
+                })
+                .on_a11y_action(AccessibleAction::SetValue, move |data, window, cx| {
+                    if let Some(gpui::accesskit::ActionData::NumericValue(target)) = data {
+                        let target = *target;
+                        steps::commit(&set, |s| steps::set_to(s, target), window, cx);
+                    }
                 })
                 .on_mouse_up(
                     MouseButton::Left,

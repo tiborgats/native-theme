@@ -2976,11 +2976,11 @@ pub(crate) fn folder_tab_row(
         .debug_selector(move || id.into())
 }
 
-/// A segment's side padding where `segmented_control.segment(NONE)` states
-/// none: upstream's own for a segment at the default Size, 0.75 rem at the
-/// theme's font size (tab/tab.rs:118-124, `TabVariant::inner_paddings`),
-/// which a `TabBar::segmented` would give it.
-pub(crate) const SEGMENT_PADDING: Rems = rems(0.75);
+/// The segmented control's look and gpui-component's values where the
+/// theme states none, the connector's own widget's.
+pub(crate) use native_theme_gpui::{
+    SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SEGMENTED_TRACK_PADDING, SegmentedLook,
+};
 
 /// A tab's side padding in upstream's Tab-variant `TabBar`, the padding
 /// `widgets::TabBar` gives a side `tab.tab(NONE).padding` leaves unstated:
@@ -2988,217 +2988,18 @@ pub(crate) const SEGMENT_PADDING: Rems = rems(0.75);
 /// (tab/tab.rs:118-124, `TabVariant::inner_paddings`).
 pub(crate) const TAB_PADDING: Rems = rems(0.75);
 
-/// The track's padding left and right of its segments where
-/// `segmented_control.track(NONE)` states none: upstream's segmented
-/// `TabBar`'s at the default Size, 0.25 rem at the theme's font size, none
-/// above and below (gpui-component 1.0.0 tab/tab_bar.rs, `TabBar::render`).
-pub(crate) const SEGMENTED_TRACK_PADDING: Rems = rems(0.25);
-
-/// A segment's height where `segmented_control.segment(NONE)` states no
-/// `min_size[1]`: upstream's own for a segmented tab at the default Size,
-/// 2 rem at the theme's font size (tab/tab.rs, `TabVariant::height`).
-pub(crate) const SEGMENT_HEIGHT: Rems = rems(2.);
-
-/// A segment's label size where `segmented_control.label(NONE)` gives no
-/// font gpui can letter it in: upstream's `text_sm`, which a Tab at the
-/// default Size sets on itself (tab/tab.rs, `RenderOnce for Tab`; gpui
-/// styled.rs, `text_sm`).
-pub(crate) const SEGMENT_LABEL_SIZE: Rems = rems(0.875);
-
-/// What [`segmented`] draws under an installed 0.8.0 theme, each value read
-/// at its home, `None` where the theme states none; the control then takes
-/// upstream's segmented `TabBar`'s own for that property alone (0.8.0 spec §10,
-/// rule 0), as each field says.
-#[derive(Clone, Debug)]
-pub(crate) struct SegmentedLook {
-    /// `segmented_control.track(NONE).fill`; else upstream's
-    /// `tab_bar_segmented` (tab/tab_bar.rs, `TabBar::render`).
-    pub track: Option<Hsla>,
-    /// `segmented_control.track(NONE)`'s stroke, its colour and width, where
-    /// the theme states both; else no frame, as upstream's segmented
-    /// `TabBar` draws none (tab/tab_bar.rs, `TabBar::render`: only the Tab
-    /// and Underline bars get a line).
-    pub frame: Option<(Hsla, f32)>,
-    /// `segmented_control.track(NONE).corners`; else upstream's `radius_lg`
-    /// (tab/tab.rs, `TabVariant::tab_bar_radius`).
-    pub radius: Option<f32>,
-    /// `segmented_control.track(NONE)`'s padding round the segments, inside
-    /// the frame, top, right, bottom, left (`native_theme_gpui::padding_of`); a side it
-    /// leaves unstated is upstream's ([`Self::drawn_track_padding`]).
-    pub track_padding: [Option<f32>; 4],
-    /// `segmented_control.segment(NONE).corners`, every corner of every
-    /// segment; else an end segment's outer corners concentric with the
-    /// track and the others square ([`Self::segment_corners`]).
-    pub segment_radius: Option<f32>,
-    /// Whether the theme states `segmented_control.segment(NONE).corners` in
-    /// a form gpui cannot draw as one radius (radii that differ corner by
-    /// corner, a concentric radius): the segments are then rounded as where
-    /// the theme states none, and the Widget Info says the value is not
-    /// drawn (0.8.0 spec §10, rule 4).
-    pub segment_corners_unmapped: bool,
-    /// `segmented_control.segment(NONE).min_size[1]`; else
-    /// [`SEGMENT_HEIGHT`].
-    pub segment_height: Option<f32>,
-    /// `segmented_control.segment(NONE)`'s padding, top, right, bottom,
-    /// left (`native_theme_gpui::padding_of`); else [`SEGMENT_PADDING`] on the left and
-    /// right and none above and below, as upstream's `inner_paddings`.
-    pub padding: [Option<f32>; 4],
-    /// `segmented_control.segment(SELECTED).fill`; else upstream's
-    /// `background`, its selected segment's indicator (tab/tab_bar.rs,
-    /// `TabBar::render_indicator`).
-    pub selected: Option<Hsla>,
-    /// `segmented_control.segment(HOVER).fill` where a rule states it for
-    /// `HOVER`; else none, as upstream's unselected segment keeps a
-    /// transparent fill under the pointer (tab/tab.rs, `TabVariant::hovered`).
-    pub hover: Option<Hsla>,
-    /// `segmented_control.label(NONE)`, the labels' font where it gives one
-    /// gpui can letter them in (`text_in`); else upstream's `text_sm`
-    /// ([`SEGMENT_LABEL_SIZE`]) in the window's font.
-    pub font: native_theme::TextStyle,
-    /// `segmented_control.label(NONE).color`; else upstream's
-    /// `tab_foreground` (tab/tab.rs, `TabVariant::normal`).
-    pub text: Option<Hsla>,
-    /// `segmented_control.label(SELECTED).color`; else upstream's
-    /// `tab_active_foreground` (tab/tab.rs, `TabVariant::selected`).
-    pub selected_text: Option<Hsla>,
-    /// `segmented_control.label(HOVER).color` where a rule states it for
-    /// `HOVER`, an unselected segment's label under the pointer; else
-    /// upstream's `tab_active_foreground` (tab/tab.rs, `TabVariant::hovered`).
-    pub hover_text: Option<Hsla>,
-    /// `segmented_control.separator(NONE).fill` as `native_theme_gpui::fill_of` reads
-    /// it, the line before each segment after the first; where it is
-    /// unstated or `Unmapped` (0.8.0 spec §10, rule 4), no line, as upstream's
-    /// segmented `TabBar` draws none between its segments (tab/tab_bar.rs,
-    /// `TabBar::render`).
-    pub separator: native_theme_gpui::Mapped<Option<Hsla>>,
-    /// `segmented_control.separator_width`, the line's width where a line
-    /// is drawn.
-    pub separator_width: f32,
-}
-
-impl SegmentedLook {
-    /// The segmented control's look under `r`.
-    pub(crate) fn of(r: &native_theme::ResolvedTheme) -> Self {
-        let s = &r.segmented_control;
-        let track = s.track(WidgetState::NONE);
-        let segment = s.segment(WidgetState::NONE);
-        let segment_radius = native_theme_gpui::radius_of(&segment);
-        Self {
-            track: drawn_fill(&track),
-            frame: native_theme_gpui::stroke_color_of(&track)
-                .zip(native_theme_gpui::stroke_width_of(&track)),
-            radius: native_theme_gpui::radius_of(&track),
-            track_padding: native_theme_gpui::padding_of(&track),
-            segment_radius,
-            segment_corners_unmapped: segment_radius.is_none()
-                && segment.stated.contains(native_theme::PartStated::CORNERS),
-            segment_height: segment.min_size[1],
-            padding: native_theme_gpui::padding_of(&segment),
-            selected: drawn_fill(&s.segment(WidgetState::SELECTED)),
-            hover: drawn_state_fill(&s.segment(WidgetState::HOVER)),
-            font: s.label(WidgetState::NONE),
-            text: native_theme_gpui::text_color_of(&s.label(WidgetState::NONE)),
-            selected_text: native_theme_gpui::text_color_of(&s.label(WidgetState::SELECTED)),
-            hover_text: native_theme_gpui::state_text_color_of(&s.label(WidgetState::HOVER)),
-            separator: native_theme_gpui::fill_of(
-                &s.separator(WidgetState::NONE),
-                "segmented_control.separator(NONE).fill",
-            ),
-            separator_width: s.separator_width,
-        }
-    }
-
-    /// The frame's line width; none where no frame is drawn.
-    pub(crate) fn frame_width(&self) -> Option<f32> {
-        self.frame.map(|(_, width)| width.max(0.0))
-    }
-
-    /// The track's padding round the segments as drawn at the rem `rem`,
-    /// top, right, bottom, left: each side [`Self::track_padding`] states,
-    /// an unstated left or right [`SEGMENTED_TRACK_PADDING`] and an unstated
-    /// top or bottom none, as upstream's segmented `TabBar` pads its tabs.
-    pub(crate) fn drawn_track_padding(&self, rem: Pixels) -> [f32; 4] {
-        let [top, right, bottom, left] = self.track_padding;
-        let unstated = f32::from(SEGMENTED_TRACK_PADDING.to_pixels(rem));
-        [
-            top.unwrap_or_default(),
-            right.unwrap_or(unstated),
-            bottom.unwrap_or_default(),
-            left.unwrap_or(unstated),
-        ]
-    }
-
-    /// The corners of the segment at `ix` of `count`, top left, top right,
-    /// bottom right, bottom left, on a track of corner `radius` at the rem
-    /// `rem`: every corner [`Self::segment_radius`] where the theme states
-    /// it (adwaita's 6, every toggle's `calc($button_radius - var(---group-padding))`,
-    /// `_toggle-group.scss:29` at libadwaita 1.10.0); else, where an end
-    /// segment meets the frame, concentric with it -- `radius` less the
-    /// frame's width and the larger of the track's two paddings that meet
-    /// there ([`Self::drawn_track_padding`]), never below zero -- and square
-    /// elsewhere, so a segment's fill stays inside the rounded track.
-    pub(crate) fn segment_corners(
-        &self,
-        radius: f32,
-        ix: usize,
-        count: usize,
-        rem: Pixels,
-    ) -> [f32; 4] {
-        if let Some(stated) = self.segment_radius {
-            return [stated.max(0.0); 4];
-        }
-        let [top, right, bottom, left] = self.drawn_track_padding(rem);
-        let line = self.frame_width().unwrap_or_default();
-        let inner = |a: f32, b: f32| (radius - line - a.max(b)).max(0.0);
-        let square = f32::default();
-        let first = ix == 0;
-        let last = ix.saturating_add(1) >= count;
-        [
-            if first { inner(top, left) } else { square },
-            if last { inner(top, right) } else { square },
-            if last { inner(bottom, right) } else { square },
-            if first { inner(bottom, left) } else { square },
-        ]
-    }
-
-    /// The line between segments, its colour and width; none where the
-    /// theme states no `separator(NONE).fill` gpui can paint, as upstream
-    /// draws none.
-    pub(crate) fn separator_line(&self) -> Option<(Hsla, f32)> {
-        self.separator
-            .ok()
-            .flatten()
-            .map(|colour| (colour, self.separator_width.max(0.0)))
-    }
-}
-
-/// `label` as a segment of the theme-drawn segmented control letters it:
-/// in `segmented_control.label(NONE)` where it gives a font gpui can letter
-/// it in ([`text_in`]), else in upstream's `text_sm`.
-fn segment_label(
-    typography: &native_theme::Typography,
-    look: &SegmentedLook,
-    label: &'static str,
-) -> Div {
-    text_in(
-        typography,
-        &look.font,
-        "segmented_control.label(NONE)",
-        label,
-    )
-    .unwrap_or_else(|| div().text_size(SEGMENT_LABEL_SIZE).child(label))
-}
-
 /// The width [`segmented`] lays its control over `labels` out at under `r`,
 /// on `t`, the gpui-component theme whose own values stand where `r` states
-/// none: each label as gpui's text system shapes it in the font
-/// [`segment_label`] sets (`segmented_control.label(NONE)`'s family, weight,
+/// none: each label as gpui's text system shapes it in the font the
+/// control letters it in (`segmented_control.label(NONE)`'s family, weight,
 /// slant and size, else upstream's `text_sm` in `t`'s font), its width
 /// rounded up, as gpui's text element rounds a line's width up (gpui-pre
 /// 0.3.12 `src/elements/text.rs:772`), inside the segment's stated side
-/// padding ([`SEGMENT_PADDING`] on a side left unstated), the
-/// `separator_width` line before each segment after the first where one is
-/// drawn, and the frame's line width and the track's padding at both ends
+/// padding ([`SEGMENT_PADDING`] on a side left unstated) and its own line at
+/// rest, at least as wide as high where the theme says so
+/// ([`SegmentedLook::least_width`]), the `separator_width` line before each segment after the first
+/// where one is drawn, `segment_gap` between neighbours, and the frame's
+/// line width and the track's padding at both ends
 /// ([`SegmentedLook::drawn_track_padding`]), each padding snapped to the
 /// window's device pixel as gpui lays it out. The Basic page's column count
 /// holds it
@@ -3272,41 +3073,47 @@ pub(crate) fn segmented_width(
                 .ceil(),
         )
     };
-    let segments: f32 = labels.iter().map(|label| shaped(label) + padding).sum();
+    let count = labels.len();
+    // Each segment's own line at rest, at its position, lies outside its
+    // padding, on both sides.
+    let own_line = |ix: usize| {
+        let at = native_theme_gpui::segment_position(ix, count);
+        let part = r
+            .segmented_control
+            .segment(native_theme::StyleQuery::new(WidgetState::NONE).position(at));
+        native_theme_gpui::stroke_width_of(&part).unwrap_or_default()
+    };
+    let line_box = look.label_line_box(r.typography.line_height_multiplier, window);
+    // At least as wide as high where the theme says so (K28).
+    let segments: f32 = labels
+        .iter()
+        .enumerate()
+        .map(|(ix, label)| {
+            let line = own_line(ix);
+            let content = shaped(label) + padding + snapped(line) + snapped(line);
+            look.least_width(line_box, line, t.font_size)
+                .map_or(content, |least| content.max(snapped(least)))
+        })
+        .sum();
     // No line between segments and no frame, as upstream's, take no room.
     let line: f32 = look.separator_line().iter().map(|(_, width)| width).sum();
-    let lines = labels.len().saturating_sub(1) as f32 * line;
+    let neighbours = count.saturating_sub(1) as f32;
+    let lines = neighbours * line;
+    // `segment_gap` between neighbours, a negative one their overlap.
+    let gaps = neighbours * look.gap.map(snapped).unwrap_or_default();
     let edges: f32 = look.frame_width().iter().map(|width| width + width).sum();
     let [_, track_right, _, track_left] = look.drawn_track_padding(t.font_size);
-    segments + lines + edges + snapped(track_left) + snapped(track_right)
+    segments + lines + gaps + edges + snapped(track_left) + snapped(track_right)
 }
 
 /// A segmented control over `labels`, `selected` the one shown; a click
 /// hands `on_click` the index of the segment clicked.
 ///
-/// Drawn by the showcase where a 0.8.0 theme is installed: upstream's
-/// segmented `TabBar` paints its selected segment with the window's
-/// background through a sliding indicator and its hovered one inside
-/// render (tab/tab_bar.rs, `TabBar::render_indicator`; tab/tab.rs,
-/// `TabVariant::hovered`), and labels its segments from the tab tokens, so
-/// `segmented_control.segment(SELECTED).fill`, `segment(HOVER).fill` and the
-/// labels' colours have no receiver there. Here, as [`SegmentedLook`] reads
-/// it, every segment is `segmented_control.segment(NONE).min_size[1]` tall
-/// at least, padded by the sides `segment(NONE)` states ([`SEGMENT_PADDING`]
-/// on a left or right side left unstated), in `label(NONE)`; the selected
-/// one filled with `segment(SELECTED).fill` and labelled in
-/// `label(SELECTED).color`; the others filled with `segment(HOVER).fill`
-/// and labelled in `label(HOVER).color` under the pointer; neighbours
-/// parted by a `separator_width` line in `separator(NONE).fill` where the
-/// theme states it, a box of its own between them over the track, so no
-/// segment's fill lies under a translucent line, by none where it does
-/// not; each segment rounded by
-/// `segment(NONE).corners`, else an end segment's outer corners concentric
-/// with the track's ([`SegmentedLook::segment_corners`]); the whole padded
-/// by `track(NONE)`'s padding ([`SegmentedLook::drawn_track_padding`]) and
-/// framed by its stroke on its fill. A value the theme leaves unstated is
-/// upstream's own (0.8.0 spec §10, rule 0). Without a 0.8.0 theme it is
-/// upstream's segmented `TabBar`.
+/// The connector's `widgets::SegmentedControl`, which draws it from the
+/// installed theme ([`SegmentedLook`]) and is upstream's segmented `TabBar`
+/// without one; its segments and the lines between them are elements of the
+/// list ([`elements::part_observer`]).
+#[cfg(feature = "widgets")]
 pub(crate) fn segmented(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -3315,123 +3122,43 @@ pub(crate) fn segmented(
     selected: usize,
     on_click: impl Fn(&usize, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let native = resolved(cx);
-    let t = cx.theme();
-    let control_info = info::layout::segmented(t, labels, selected, native);
-    let Some(r) = native else {
-        return TabBar::new(id)
-            .segmented()
-            .children(labels.iter().map(|&label| Tab::new().label(label)))
-            .selected_index(selected)
-            .on_click(on_click)
-            .info(ui, id, control_info)
-            .debug_selector(move || id.into());
-    };
-    let look = SegmentedLook::of(r);
-    let separator = look.separator_line();
-    let selected_fill = look.selected.unwrap_or(t.background);
-    let text = look.text.unwrap_or(t.tab_foreground);
-    let selected_text = look.selected_text.unwrap_or(t.tab_active_foreground);
-    let hover_text = look.hover_text.unwrap_or(t.tab_active_foreground);
-    let segment_height = look
-        .segment_height
-        .map_or(SEGMENT_HEIGHT.to_pixels(t.font_size), px);
-    let radius = look
-        .radius
-        .map_or(t.radius_lg, |radius| px(radius.max(0.0)));
-    let count = labels.len();
-    let on_click = Rc::new(on_click);
-    let segments = labels.iter().enumerate().flat_map(|(ix, &label)| {
-        let on_click = on_click.clone();
-        let active = ix == selected;
-        let listed = elements::segment_of(id, ix);
-        // The line before a segment after the first, `separator_width` wide,
-        // a box of its own as tall as the row: a segment's fill painted under
-        // its own border would lie under a translucent line, where the line
-        // lies on the track between the two.
-        let line = separator.filter(|_| ix > 0).map(|(line, width)| {
-            div()
-                .relative()
-                .flex_none()
-                .self_stretch()
-                .w(px(width))
-                .bg(line)
-                .children(
-                    listed
-                        .and_then(|(_, divider)| divider)
-                        .map(|divider| elements::record(ui, divider)),
-                )
-                .into_any_element()
-        });
-        let [top_left, top_right, bottom_right, bottom_left] = look
-            .segment_corners(f32::from(radius), ix, count, t.font_size)
-            .map(px);
-        let segment = padded(
-            div().id((id, ix)),
-            look.padding,
-            Some(SEGMENT_PADDING.to_pixels(t.font_size)),
-            None,
-        )
-        .rounded_tl(top_left)
-        .rounded_tr(top_right)
-        .rounded_br(bottom_right)
-        .rounded_bl(bottom_left)
+    let control_info = info::layout::segmented(cx.theme(), labels, selected, resolved(cx));
+    div()
+        .id(id)
         .flex()
-        .flex_none()
-        .items_center()
-        .min_h(segment_height)
-        .map(|segment| match (active, look.hover) {
-            (true, _) => segment.bg(selected_fill).text_color(selected_text),
-            (false, Some(hover)) => segment
-                .text_color(text)
-                .hover(move |style| style.bg(hover).text_color(hover_text)),
-            (false, None) => segment
-                .text_color(text)
-                .hover(move |style| style.text_color(hover_text)),
-        })
-        .child(segment_label(&r.typography, &look, label))
-        // The segment; where no line is drawn, the divider is the segment's
-        // left edge, no width.
-        .children(listed.map(|(segment, divider)| {
-            div()
-                .absolute()
-                .inset_0()
-                .child(elements::record(ui, segment))
-                .children(divider.filter(|_| separator.is_none()).map(|divider| {
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .left_0()
-                        .w_0()
-                        .child(elements::record(ui, divider))
-                }))
-        }))
-        .on_click(move |_, window, cx| on_click(&ix, window, cx))
-        .into_any_element();
-        line.into_iter().chain(std::iter::once(segment))
-    });
-    // The segments stay on one row at their own widths, as the platforms'
-    // segmented controls do; the Basic page's column count gives the control
-    // a column it overruns by at most the section gap less
-    // `layout.widget_gap` (`pages::basic::basic_column_count`, M9-166).
-    // The track pads them inside its frame, a side it leaves unstated by
-    // upstream's padding.
-    padded(
-        h_flex(),
-        look.track_padding,
-        Some(SEGMENTED_TRACK_PADDING.to_pixels(t.font_size)),
-        Some(px(0.)),
-    )
-    .bg(look.track.unwrap_or(t.tab_bar_segmented))
-    .when_some(look.frame, |track, (line, width)| {
-        track.border(px(width.max(0.0))).border_color(line)
-    })
-    .rounded(radius)
-    .overflow_hidden()
-    .children(segments)
-    .info(ui, id, control_info)
-    .debug_selector(move || id.into())
+        .child(
+            native_theme_gpui::widgets::SegmentedControl::new(id)
+                .segments(labels.iter().copied())
+                .selected(selected)
+                .on_change(on_click)
+                .when_some(elements::part_observer(ui, id), |control, observer| {
+                    control.on_part_bounds(observer)
+                }),
+        )
+        .info(ui, id, control_info)
+        .debug_selector(move || id.into())
+}
+
+/// A segmented control over `labels`, `selected` the one shown; a click
+/// hands `on_click` the index of the segment clicked: upstream's segmented
+/// `TabBar`, as the connector's widgets are off.
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn segmented(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    labels: &[&'static str],
+    selected: usize,
+    on_click: impl Fn(&usize, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let control_info = info::layout::segmented(cx.theme(), labels, selected, resolved(cx));
+    TabBar::new(id)
+        .segmented()
+        .children(labels.iter().map(|&label| Tab::new().label(label)))
+        .selected_index(selected)
+        .on_click(on_click)
+        .info(ui, id, control_info)
+        .debug_selector(move || id.into())
 }
 
 /// gpui-base's `HANDLE_PADDING` (resizable/resize_handle.rs:12): the padding
@@ -5337,20 +5064,24 @@ fn text_field(
     sample: FieldSample<'_>,
 ) -> Stateful<Div> {
     let theme = resolved(cx);
-    let built = match field {
-        InputField::Refined => theme.map(|r| RefinedField::of(r, disabled)),
-        InputField::HeightOnly => None,
+    let applied = theme.is_some_and(|r| native_theme_gpui::geometry::input(r).is_ok());
+    let framed = field == InputField::Refined && field_framed(cx);
+    let fill = match field {
+        InputField::Refined if !framed => {
+            theme.map(|r| native_theme_gpui::geometry::input_fill(r, disabled))
+        }
+        _ => None,
     };
-    let taken = match (field, &built) {
-        (InputField::Refined, built) => info::inputs::FieldTaken {
-            builder: built.as_ref().is_some_and(|built| built.applied),
-            fill: built.as_ref().is_some_and(|built| built.fill.is_ok()),
-            surface: built.as_ref().is_some_and(|built| built.ground.is_some()),
+    let taken = match field {
+        InputField::Refined => info::inputs::FieldTaken {
+            builder: applied,
+            fill: framed || fill.as_ref().is_some_and(Result::is_ok),
+            framed,
         },
-        (InputField::HeightOnly, _) => info::inputs::FieldTaken {
+        InputField::HeightOnly => info::inputs::FieldTaken {
             builder: theme.is_some_and(|r| native_theme_gpui::geometry::input_height(r).is_ok()),
             fill: false,
-            surface: false,
+            framed: false,
         },
     };
     let mut input_info = info::inputs::input(cx.theme(), field, taken);
@@ -5415,49 +5146,30 @@ fn text_field(
                 "input",
                 &mut input_info,
             );
-            let (fill, ground) = match built {
-                Some(RefinedField { fill, ground, .. }) => (Some(fill), ground),
-                None => (None, None),
-            };
+            #[cfg(feature = "widgets")]
+            if let (true, Some(r)) = (framed, theme) {
+                input_info = info::inputs::framed_field(input_info, r, disabled);
+                return div()
+                    .w(width)
+                    .child(widgets::TextField::input(state, input).disabled(disabled))
+                    .info(ui, id, input_info)
+                    .debug_selector(move || id.into());
+            }
             match &fill {
                 Some(Err(unstated)) => {
                     input_info = input_info.unmapped("input_fill", *unstated);
                 }
                 Some(Ok(_)) => {
-                    input_info = input_info.geometry("input_fill");
-                    if ground.is_none() {
-                        input_info = input_info.config("surface", NO_INPUT_SURFACE);
-                    }
+                    input_info = input_info
+                        .geometry("input_fill")
+                        .config("surface", NO_INPUT_SURFACE);
                 }
                 None => {}
             }
-            let none = cx.theme().transparent;
-            match (ground, theme) {
-                (Some(FieldGround::Faded(fill, line)), Some(r)) => {
-                    input_info = info::inputs::disabled_input_surface(input_info, r, fill.opacity);
-                    // The fill goes under the field; the disabled text
-                    // colour stays on it, where the editor reads it.
-                    let input = match fill.text.color {
-                        Some(ink) => input.text_color(ink),
-                        None => input,
-                    };
-                    return faded_surface(&line, &fill, input.bg(none).border_color(none))
-                        .w(width)
-                        .info(ui, id, input_info)
-                        .debug_selector(move || id.into());
-                }
-                (Some(FieldGround::Surface(surface)), Some(r)) => {
-                    input_info = info::inputs::input_surface(input_info, r, surface.line.width);
-                    return input_surface(&surface, input.bg(none).border_color(none))
-                        .w(width)
-                        .info(ui, id, input_info)
-                        .debug_selector(move || id.into());
-                }
-                // The platform's fill for the state the field is built in,
-                // after upstream's (input/input.rs:800, then :808), on the
-                // field itself where no surface is drawn under it.
-                _ => refined(input, fill.and_then(Result::ok).as_ref()),
-            }
+            // The platform's fill for the state the field is built in,
+            // after upstream's (input/input.rs:800, then :808), on the
+            // field itself where the connector's field does not frame it.
+            refined(input, fill.and_then(Result::ok).as_ref())
         }
         // Through the caller's style, which Input applies after its own
         // height and line height (input/input.rs:935-939, then :958).
@@ -5474,128 +5186,47 @@ fn text_field(
         .debug_selector(move || id.into())
 }
 
-/// The "surface" line of a refined field whose surface the showcase does
-/// not draw, though `geometry::input_fill` applies.
-const NO_INPUT_SURFACE: &str = "none: the showcase draws the field's surface only where geometry::input and geometry::input_fill apply and input.field(NONE) states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and keeps upstream's edge colour";
+/// The "surface" line of a refined field `widgets::TextField` does not
+/// frame, though `geometry::input_fill` applies.
+const NO_INPUT_SURFACE: &str = "none: native_theme_gpui::widgets::TextField frames the field only with the widgets feature, where geometry::input applies and input.field states its fill, its stroke and its corners in a form gpui can take; the field takes geometry::input_fill's refinement over upstream's fill, after it (input/input.rs, Input::render), and keeps upstream's edge colour";
 
-/// The "surface" line of a text area whose surface the showcase does not
-/// draw under an installed 0.8.0 theme.
-const NO_TEXT_AREA_SURFACE: &str = "none: the showcase draws the text area's surface only where geometry::text_area applies and text_area.field(NONE) states its fill, its stroke and its corners in a form gpui can take; the text area keeps upstream's fill and edge colour";
+/// The "surface" line of a text area `widgets::TextField::area` does not
+/// frame under an installed 0.8.0 theme.
+const NO_TEXT_AREA_SURFACE: &str = "none: native_theme_gpui::widgets::TextField::area frames the text area only with the widgets feature, where geometry::text_area applies and text_area.field states its fill, its stroke and its corners in a form gpui can take; the text area keeps upstream's fill and edge colour";
 
-/// What a refined field built `disabled` or not takes of a 0.8.0 theme
-/// ([`RefinedField::of`]).
-#[derive(Debug)]
-pub(crate) struct RefinedField {
-    /// Whether `geometry::input` applies.
-    pub(crate) applied: bool,
-    /// `geometry::input_fill`'s refinement for the field's state, or the
-    /// home it lacks.
-    pub(crate) fill: native_theme_gpui::Mapped<StyleRefinement>,
-    /// What the field is drawn over, where both builders apply and
-    /// `input.field(NONE)` states its surface; `None` where the field is
-    /// drawn without one, taking `fill` itself where it applies.
-    pub(crate) ground: Option<FieldGround>,
+/// A field `widgets::TextField` draws: a single-line one, a number field
+/// included, or a text area.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FramedField {
+    Line,
+    Area,
 }
 
-impl RefinedField {
-    /// What a refined field built `disabled` or not takes of `r`.
-    pub(crate) fn of(r: &native_theme::ResolvedTheme, disabled: bool) -> Self {
-        let applied = native_theme_gpui::geometry::input(r).is_ok();
-        let fill = native_theme_gpui::geometry::input_fill(r, disabled);
-        let ground = match &fill {
-            Ok(fill) if applied => {
-                let rest = r.input.field(WidgetState::NONE);
-                if disabled {
-                    SurfaceLine::of(&rest)
-                        .map(|line| FieldGround::Faded(Box::new(fill.clone()), line))
-                } else {
-                    FieldSurface::of(&rest, &r.input.field(WidgetState::HOVER))
-                        .map(FieldGround::Surface)
-                }
-            }
-            _ => None,
-        };
-        Self {
-            applied,
-            fill,
-            ground,
+/// Whether `widgets::TextField` frames `field` under `r`: its geometry
+/// builder applies (`geometry::input`, `geometry::text_area`), and the
+/// field's own predicate holds (`widgets::TextField::frames`).
+#[cfg(feature = "widgets")]
+pub(crate) fn framed(r: &native_theme::ResolvedTheme, field: FramedField) -> bool {
+    match field {
+        FramedField::Line => {
+            native_theme_gpui::geometry::input(r).is_ok() && widgets::TextField::frames(r, false)
+        }
+        FramedField::Area => {
+            native_theme_gpui::geometry::text_area(r).is_ok() && widgets::TextField::frames(r, true)
         }
     }
 }
 
-/// What a refined field is drawn over: a disabled one, its
-/// `geometry::input_fill` inside the line of its part at rest
-/// ([`faded_surface`]); an enabled one, its surface ([`input_surface`]).
-#[derive(Debug)]
-pub(crate) enum FieldGround {
-    Faded(Box<gpui::StyleRefinement>, SurfaceLine),
-    Surface(FieldSurface),
+/// Without the `widgets` feature no field is framed by the connector.
+#[cfg(not(feature = "widgets"))]
+pub(crate) fn framed(_: &native_theme::ResolvedTheme, _: FramedField) -> bool {
+    false
 }
 
-/// The surface an enabled, refined field is drawn over ([`input_surface`]).
-#[derive(Debug)]
-pub(crate) struct FieldSurface {
-    /// The fill of the field's part at rest.
-    pub(crate) fill: Hsla,
-    /// The line of the field's part at rest.
-    pub(crate) line: SurfaceLine,
-    /// The edge colour under the pointer, `None` where the line has none.
-    pub(crate) hover: Option<Hsla>,
-}
-
-impl FieldSurface {
-    /// The surface of a field of the 0.8.0 model, `rest` its part at rest
-    /// and `hovered` its part under the pointer, where the theme states the
-    /// fill at rest as one colour and the line as [`SurfaceLine::of`] reads
-    /// it. Under the pointer the edge is the hovered part's where a rule
-    /// states it for the state, transparent where the rule states no
-    /// stroke; a soft option the theme leaves unstated keeps the edge it
-    /// would cover.
-    pub(crate) fn of(
-        rest: &native_theme::PartStyle,
-        hovered: &native_theme::PartStyle,
-    ) -> Option<Self> {
-        let line = SurfaceLine::of(rest)?;
-        Some(Self {
-            fill: drawn_fill(rest)?,
-            hover: native_theme_gpui::state_stroke_color_of(hovered).or(line.colour),
-            line,
-        })
-    }
-}
-
-/// The group an enabled field's surface takes its hover from.
-const INPUT_GROUP: &str = "input-surface";
-
-/// An enabled, refined `field` over `surface`: the fill of the field's part
-/// at rest framed by its line, and under the pointer by the hovered part's
-/// edge colour. The caller leaves the field without a fill or an edge
-/// colour of its own, in upstream's `transparent` token (theme/schema.rs).
-///
-/// `Input` is `Styled` only (input/input.rs:664) and its root's one state is
-/// `focused` (:925-932), so it has no hover edge of its own: the field is
-/// left without a fill or an edge colour (its caller's style lands after its
-/// own, :958) and an absolute box under it, the field's size, paints them.
-/// Focused, the field's own edge in `ring` shows over the surface's.
-fn input_surface(surface: &FieldSurface, field: impl IntoElement) -> Div {
-    let line = &surface.line;
-    let hover = surface.hover;
-    div()
-        .relative()
-        .group(INPUT_GROUP)
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(px(line.radius.max(0.0)))
-                .bg(surface.fill)
-                .border(px(line.width))
-                .when_some(line.colour, |edge, colour| edge.border_color(colour))
-                .when_some(hover, |edge, hover| {
-                    edge.group_hover(INPUT_GROUP, move |style| style.border_color(hover))
-                }),
-        )
-        .child(field)
+/// Whether the installed 0.8.0 theme's single-line fields are framed
+/// ([`framed`]).
+fn field_framed(cx: &App) -> bool {
+    resolved(cx).is_some_and(|r| framed(r, FramedField::Line))
 }
 
 /// The installed 0.8.0 theme where `native_theme_gpui::geometry::button` applies to it:
@@ -5642,8 +5273,7 @@ impl SurfaceLine {
 }
 
 /// A disabled control over its surface: the fill `fill` gives (a disabled
-/// field's `geometry::input_fill`, a disabled Button's
-/// `geometry::button_disabled`) inside `border`'s line, the line in
+/// Button's `geometry::button_disabled`) inside `border`'s line, the line in
 /// `border.colour`, and the whole faded by `fill`'s opacity. The caller
 /// leaves the control without a fill or an edge colour of its own, and
 /// unfaded.
@@ -5691,8 +5321,7 @@ fn faded_surface(
 /// `geometry::text_area`: it renders as an `Input` (input/textarea.rs:221),
 /// padded by the sides `text_area.field(NONE)` states, the multi-line
 /// field's own (docs/platform-facts.md §2.29); its `height` goes on after
-/// the builder, and under a 0.8.0 theme on the surface it is drawn over
-/// ([`surfaced_textarea`]).
+/// the builder ([`framed_textarea`]).
 pub(crate) fn textarea(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -5702,7 +5331,7 @@ pub(crate) fn textarea(
     height: Pixels,
 ) -> Stateful<Div> {
     let info = info::inputs::textarea(cx.theme(), text_area_taken(cx));
-    surfaced_textarea(ui, cx, id, state, width, Some(height), info)
+    framed_textarea(ui, cx, id, state, width, Some(height), info)
 }
 
 /// A `Textarea` over `state`, `width` wide and as tall as the rows `state`
@@ -5718,45 +5347,26 @@ pub(crate) fn rows_textarea(
     width: Pixels,
 ) -> Stateful<Div> {
     let info = info::inputs::rows_textarea(cx.theme(), text_area_taken(cx));
-    surfaced_textarea(ui, cx, id, state, width, None, info)
+    framed_textarea(ui, cx, id, state, width, None, info)
 }
 
 /// What a text area takes of the installed 0.8.0 theme: `geometry::text_area`
-/// where it applies, and the surface it is drawn over
-/// ([`text_area_surface`]), whose fill is the one it takes.
+/// where it applies, and the frame `widgets::TextField::area` draws where
+/// it frames the field ([`framed`]), whose fill is the one it takes.
 fn text_area_taken(cx: &App) -> info::inputs::FieldTaken {
-    let surface = text_area_surface(cx).is_some();
+    let framed = resolved(cx).is_some_and(|r| framed(r, FramedField::Area));
     info::inputs::FieldTaken {
         builder: resolved(cx).is_some_and(|r| native_theme_gpui::geometry::text_area(r).is_ok()),
-        fill: surface,
-        surface,
+        fill: framed,
+        framed,
     }
-}
-
-/// The surface a text area is drawn over under the installed 0.8.0 theme
-/// ([`input_surface`]): its own field's, `text_area.field(NONE)` and
-/// `text_area.field(HOVER)`, where `geometry::text_area` applies and the
-/// field at rest states its fill and its line.
-fn text_area_surface(cx: &App) -> Option<FieldSurface> {
-    resolved(cx).and_then(text_area_surface_of)
-}
-
-/// [`text_area_surface`] of `r`.
-pub(crate) fn text_area_surface_of(r: &native_theme::ResolvedTheme) -> Option<FieldSurface> {
-    native_theme_gpui::geometry::text_area(r).ok()?;
-    FieldSurface::of(
-        &r.text_area.field(WidgetState::NONE),
-        &r.text_area.field(WidgetState::HOVER),
-    )
 }
 
 /// A `Textarea` over `state`, `width` wide and `height` tall, or as tall as
 /// its rows where `height` is `None`, refined by `geometry::text_area`,
-/// reporting `textarea_info`. Under a 0.8.0 theme
-/// that states its surface ([`text_area_surface`]) it is drawn as an
-/// enabled text input is ([`input_surface`]), over its own field's surface,
-/// its own fill and edge colour left transparent.
-fn surfaced_textarea(
+/// reporting `textarea_info`. Under a 0.8.0 theme whose text area
+/// `widgets::TextField::area` frames ([`framed`]) it is drawn by it.
+fn framed_textarea(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: &'static str,
@@ -5765,15 +5375,20 @@ fn surfaced_textarea(
     height: Option<Pixels>,
     mut textarea_info: WidgetInfo,
 ) -> Stateful<Div> {
+    // `geometry::text_area` counts from the editor padding of a Textarea
+    // sized XSmall, as `widgets::TextField::area` sizes it.
+    let refined = resolved(cx).is_some_and(|r| native_theme_gpui::geometry::text_area(r).is_ok());
     let mut textarea = native_info(
-        Textarea::new(state).w(width),
+        Textarea::new(state)
+            .when(refined, |area| area.with_size(Size::XSmall))
+            .w(width),
         cx,
         native_theme_gpui::geometry::text_area,
         "text_area",
         &mut textarea_info,
     );
-    let surface = text_area_surface(cx);
-    if let (None, Some(r)) = (&surface, resolved(cx)) {
+    let framed = resolved(cx).filter(|r| framed(r, FramedField::Area));
+    if let (None, Some(r)) = (framed, resolved(cx)) {
         textarea_info = textarea_info
             .config("surface", NO_TEXT_AREA_SURFACE)
             .fill_read(
@@ -5792,12 +5407,12 @@ fn surfaced_textarea(
             style.min_size.height = None;
         }
     }
-    if let (Some(surface), Some(r)) = (surface, resolved(cx)) {
-        textarea_info = info::inputs::text_area_surface(textarea_info, r, surface.line.width);
-        let none = cx.theme().transparent;
-        return input_surface(&surface, textarea.bg(none).border_color(none))
+    #[cfg(feature = "widgets")]
+    if let Some(r) = framed {
+        textarea_info = info::inputs::framed_area(textarea_info, r);
+        return div()
             .w(width)
-            .when_some(height, |surface, height| surface.h(height))
+            .child(widgets::TextField::area(state, textarea))
             .info(ui, id, textarea_info)
             .debug_selector(move || id.into());
     }
@@ -5931,224 +5546,53 @@ pub(crate) fn input_groups(
         .debug_selector(move || id.into())
 }
 
-/// The chevrons a theme-drawn number field's step buttons show, of the
-/// chosen icon theme: ChevronUp on the increment, ChevronDown on the
-/// decrement.
-pub(crate) struct StepIcons {
-    pub up: SampleIcon,
-    pub down: SampleIcon,
-}
-
 /// A number field over `state`, `width` wide, which a screen reader names
-/// `label`: it draws no text of its own to be named by.
+/// `label`: it draws no text of its own to be named by. `bounded`: the
+/// state has a minimum it opens at, so its decrement is drawn disabled.
 ///
-/// Under a 0.8.0 theme that states what it reads ([`NumberFrame`]),
-/// gpui-component's `NumberInput` rebuilt over the unstyled spin button it
-/// composes (`gpui_base::NumberInput`, input/number_input.rs:125-216), with
-/// what the theme states for a text field where upstream sets literals no
-/// caller reaches: the frame is `input.field(NONE)`'s fill edged by its
-/// stroke and corners at `geometry::input`'s height, in
-/// `input.field(HOVER).stroke.color` under the pointer and
-/// `input.field(FOCUSED).stroke.color` while focused, upstream's `ring`
-/// where no rule states it ([`number_edge`]); the value is an
-/// `Input` padded by the sides `input.field(NONE)` states, in
-/// `input.text(NONE)`. Upstream's
-/// fills its frame with its `input_background` (:125-126) and pads its value
-/// by its Size (:173-180). The theme states no spin-box layout: the value
-/// starts at the field's padding and the step buttons stack at its right
-/// end (gpui-base's `controls_right`), as the desktops' spin boxes lay them
-/// out (Qt's QSpinBox, GTK's GtkSpinButton), where upstream's centres the
-/// value between − and + (:173-180); the buttons are upstream's otherwise
-/// (:128-171), each showing its chevron of `steps`, the chosen icon theme's
-/// at `geometry::icon_size_small` or, where a step is shorter, the step's
-/// height (`info::inputs::StepGlyph`), or none where that theme has none.
-/// Without such a theme, upstream's `NumberInput`, which draws its own
-/// Minus and Plus.
+/// Under a 0.8.0 theme whose single-line field `widgets::TextField` frames
+/// ([`framed`]), `widgets::TextField::number`: gpui-base's `NumberInput`,
+/// the spin button upstream composes, framed, lettered and ringed as a text
+/// field, its step buttons stacked at the trailing end
+/// (`controls_right`), as the desktops' spin boxes lay them out (Qt's
+/// QSpinBox, GTK's GtkSpinButton), lettered with `marks.arrow` in
+/// `input.step_arrow`'s colours. Otherwise upstream's `NumberInput`, which
+/// draws its own Minus and Plus.
 ///
 /// Either way a field with bounds disables its step button at the bound
-/// (gpui-base's `NumberInput`, `is_number_step_at_bound`); the showcase's two
-/// number samples state no bounds.
-#[allow(clippy::too_many_arguments)]
+/// (gpui-base's `NumberInput`, `is_number_step_at_bound`).
 pub(crate) fn number_input(
     ui: &Entity<InfoRegistry>,
     cx: &App,
-    window: &Window,
     id: &'static str,
     label: &'static str,
     state: &Entity<InputState>,
     width: Pixels,
-    steps: &StepIcons,
+    bounded: bool,
 ) -> Stateful<Div> {
-    let theme = resolved(cx);
-    let frame = theme.map(NumberFrame::of);
-    let (r, number) = match (theme, frame) {
-        (Some(r), Some(Ok(number))) => (r, number),
-        (_, frame) => {
-            let number_info = info::inputs::number_input(cx.theme(), frame.and_then(Result::err));
-            return NumberInput::new(state)
-                .accessibility_label(label)
-                .placeholder("Enter a number")
-                .with_size(Size::Medium)
-                .w(width)
-                .info(ui, id, number_info);
-        }
-    };
-    let NumberFrame {
-        field,
-        surface,
-        focus,
-        foreground,
-        glyph,
-    } = number;
-    let line = &surface.line;
-    let focused = gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window);
-    let mut number_info = info::inputs::native_number_input(
-        r,
-        cx.theme(),
-        focused,
-        &steps.up,
-        &steps.down,
-        glyph,
-        line.width,
-        line.radius,
-    )
-    .geometry("input");
-    if (steps.up.shown() || steps.down.shown()) && glyph.at_icon_size_small() {
-        number_info = number_info.geometry("icon_size_small");
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx).filter(|r| framed(r, FramedField::Line)) {
+        let number_info = info::inputs::framed_number(r, bounded).geometry("input");
+        return div()
+            .w(width)
+            .child(widgets::TextField::number(state).accessibility_label(label))
+            .info(ui, id, number_info)
+            .debug_selector(move || id.into());
     }
-    let edge = number_edge(focused, focus, line.colour, cx.theme().ring);
-    let hover = surface.hover;
-    // The frame: the field's height, radius and edge width, no padding --
-    // that is the value's, inside the buttons.
-    let mut frame = field.clone();
-    frame.padding = StyleRefinement::default().padding;
-    // The value: the field's padding and text, in the frame's height.
-    let mut value = field;
-    value.size = StyleRefinement::default().size;
-    value.min_size = StyleRefinement::default().min_size;
-    value.border_widths = StyleRefinement::default().border_widths;
-    value.corner_radii = StyleRefinement::default().corner_radii;
-    // Upstream's step buttons (input/number_input.rs:128-133, :152-171,
-    // :187-204): transparent, tinted with the frame's edge colour under the
-    // pointer and while pressed, a pixel tighter at the outer corners, as
-    // wide as upstream's at the field's Size (:162-166, `min_w_8`); stacked,
-    // each half the field's height, with its chevron of the chosen icon
-    // theme. Their colours are the homes upstream's tokens carry under a
-    // 0.8.0 theme: secondary_foreground is `button.label(NONE)`'s colour,
-    // input the field's edge colour.
-    let tint = line.colour;
-    let radius = px(line.radius.max(0.0) - line.width).max(px(0.));
-    // Each step's glyph at `icons.sizes.small`, or where a step is shorter,
-    // the step's height (`info::inputs::StepGlyph`, M9-177).
-    let side = Size::Size(px(glyph.side()));
-    let (up, down) = (
-        steps.up.glyph().map(|glyph| glyph.with_size(side)),
-        steps.down.glyph().map(|glyph| glyph.with_size(side)),
-    );
-    let step = move |button: gpui_base::Button, label: &'static str, icon: Option<Glyph>| {
-        button
-            .accessibility_label(label)
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_color(foreground)
-            .when_some(tint, |button, tint| {
-                button
-                    .hover(move |this| this.bg(tint.opacity(NUMBER_STEP_HOVER)))
-                    .active(move |this| this.bg(tint.opacity(NUMBER_STEP_ACTIVE)))
-            })
-            .min_w_8()
-            .debug_selector(move || format!("{id}-step-{label}"))
-            .children(icon)
-    };
-    let spin = gpui_base::NumberInput::new(state)
+    let unstated = resolved(cx).and_then(|r| {
+        native_theme_gpui::geometry::input(r)
+            .err()
+            .map(|unstated| unstated.home())
+    });
+    let number_info = info::inputs::number_input(cx.theme(), unstated, bounded);
+    NumberInput::new(state)
         .accessibility_label(label)
-        .size_full()
-        .controls_right()
-        .increment_button(move |b| step(b, "Increment", up).rounded_tr(radius))
-        .input(
-            Input::new(state)
-                .appearance(false)
-                .with_size(Size::Medium)
-                .h_full()
-                .gap_0()
-                .rounded_none()
-                .refine_style(&value),
-        )
-        .decrement_button(move |b| step(b, "Decrement", down).rounded_br(radius));
-    div()
-        .id("number-frame")
+        .placeholder("Enter a number")
+        .with_size(Size::Medium)
         .w(width)
-        .bg(surface.fill)
-        .refine_style(&frame)
-        .when_some(edge, |el, edge| el.border_color(edge))
-        .when_some(hover.filter(|_| !focused), |el, hover| {
-            el.hover(move |s| s.border_color(hover))
-        })
-        .child(spin)
         .info(ui, id, number_info)
         .debug_selector(move || id.into())
 }
-
-/// The edge colour of the number field's frame ([`number_input`]),
-/// `focused` or not: at rest `rest`, the line's, none where the stroke is
-/// stated as none; focused, `focus`, the `input.field(FOCUSED).stroke.color`
-/// a rule states, else `ring`, upstream's: gpui-component's `NumberInput`
-/// edges its frame in `input` at rest and in `ring` while focused
-/// (input/number_input.rs:138-142, :247-248), so the toolkit changes the
-/// edge colour between rest and focus, and where the theme states none for
-/// focus its own focused value stands (0.8.0 spec §10, rule 0).
-pub(crate) fn number_edge(
-    focused: bool,
-    focus: Option<Hsla>,
-    rest: Option<Hsla>,
-    ring: Hsla,
-) -> Option<Hsla> {
-    if focused { focus.or(Some(ring)) } else { rest }
-}
-
-/// What the number field the showcase draws ([`number_input`]) reads of the
-/// installed 0.8.0 theme.
-pub(crate) struct NumberFrame {
-    /// `geometry::input`'s refinement.
-    field: StyleRefinement,
-    /// The field's surface, `input.field(NONE)` and `input.field(HOVER)`.
-    surface: FieldSurface,
-    /// `input.field(FOCUSED).stroke.color`, where a rule states it;
-    /// transparent where it states no stroke.
-    pub(crate) focus: Option<Hsla>,
-    /// The step glyphs' colour, `button.label(NONE).color`.
-    foreground: Hsla,
-    /// The step glyphs' size.
-    glyph: info::inputs::StepGlyph,
-}
-
-impl NumberFrame {
-    /// What `r` states of the field, or the home it leaves without a value
-    /// gpui can take.
-    pub(crate) fn of(r: &native_theme::ResolvedTheme) -> Result<Self, &'static str> {
-        let field = native_theme_gpui::geometry::input(r).map_err(|unstated| unstated.home())?;
-        let surface = FieldSurface::of(
-            &r.input.field(WidgetState::NONE),
-            &r.input.field(WidgetState::HOVER),
-        )
-        .ok_or("input.field(NONE)'s fill, stroke or corners")?;
-        Ok(Self {
-            field,
-            surface,
-            focus: native_theme_gpui::state_stroke_color_of(&r.input.field(WidgetState::FOCUSED)),
-            foreground: native_theme_gpui::text_color_of(&r.button.label(WidgetState::NONE))
-                .ok_or("button.label(NONE).color")?,
-            glyph: info::inputs::StepGlyph::of(r)?,
-        })
-    }
-}
-
-/// The opacity of the frame's edge colour a step button of the number field
-/// is tinted with under the pointer and while pressed: upstream's
-/// (input/number_input.rs:143-144, `input.opacity(0.4)`, `(0.6)`).
-pub(crate) const NUMBER_STEP_HOVER: f32 = 0.4;
-pub(crate) const NUMBER_STEP_ACTIVE: f32 = 0.6;
 
 /// A `Checkbox` reading `label`, `checked` or not, refined by
 /// `geometry::checkbox`. A disabled one takes no `on_click`.
@@ -6966,7 +6410,8 @@ pub(crate) fn description_list(
         )
 }
 
-/// The striped, bordered `DataTable` over `state`, `height` tall, its header
+/// The bordered `DataTable` over `state`, striped where
+/// `support::data_table_stripes` says, `height` tall, its header
 /// row `native_theme_gpui::geometry::list_header_height` tall where the theme states one
 /// and its body rows' height otherwise. Its rows report themselves through
 /// the delegate, which builds them with `data_table_header` and
@@ -6989,6 +6434,7 @@ pub(crate) fn data_table(
         columns,
         resolved(cx).is_some(),
         matches!(header, Some(Ok(Some(_)))),
+        resolved(cx),
     );
     let size = info::native_value(
         cx,
@@ -7016,7 +6462,7 @@ pub(crate) fn data_table(
     let table = DataTable::new(state)
         .with_size(size.unwrap_or_default())
         .when_some(header, DataTable::header_row_height)
-        .stripe(true)
+        .stripe(crate::support::data_table_stripes(cx))
         .bordered(true);
     // The connector's scroll bars round the table, on the table's own
     // handles, in place of gpui-base's, which the table lays in a 16px box
@@ -7091,7 +6537,7 @@ pub(crate) fn data_table_header(
         .info(
             ui,
             DATA_TABLE_HEADER,
-            info::data::data_table_header(cx.theme(), columns),
+            info::data::data_table_header(cx.theme(), columns, resolved(cx)),
         )
         .debug_selector(|| DATA_TABLE_HEADER.into())
 }
@@ -7111,7 +6557,7 @@ pub(crate) fn data_table_row(
         .info(
             ui,
             SharedString::from(id.clone()),
-            info::data::data_table_row(cx.theme(), row, cells),
+            info::data::data_table_row(cx.theme(), row, cells, resolved(cx)),
         )
         .debug_selector(move || id)
 }
@@ -7702,8 +7148,81 @@ impl RowBox {
     }
 }
 
+#[cfg(feature = "widgets")]
+impl ListRow {
+    /// The row as `native_theme_gpui::widgets::ListRow` draws it under the
+    /// installed 0.8.0 theme, an odd row marked alternate where the theme
+    /// alternates rows (`ListRowLook::alternates`); `Err` with the row where
+    /// no theme is installed or `ListRowLook::of` does not map it, which then
+    /// is a `ListItem`.
+    fn native(self, cx: &App) -> Result<Stateful<Div>, Self> {
+        use native_theme_gpui::widgets::ListRowLook;
+        let at = if self.selected {
+            WidgetState::SELECTED
+        } else {
+            WidgetState::NONE
+        };
+        let alternates = value(cx, |r| {
+            ListRowLook::of(r, native_theme::ListQuery::new(at)).map(|look| look.alternates)
+        });
+        let (Some(r), Some(Ok(alternates))) = (resolved(cx), alternates) else {
+            return Err(self);
+        };
+        let alternate = alternates && !self.ix.is_multiple_of(2);
+        let id = format!("{}-{}", self.prefix, self.ix);
+        let state = ListRowState::of(self.selected, self.right_clicked);
+        let row_info = info::data::native_list_row(r, &self.label, state, alternate);
+        // The text in a box of its own extent, which the layout dump records
+        // where the row is one of the list's (`elements::list_row_text`).
+        let text = div().relative().child(self.label).children(
+            elements::list_row_text(self.prefix, self.ix)
+                .map(|listed| elements::record(&self.ui, listed)),
+        );
+        let label = h_flex().child(text);
+        #[cfg(test)]
+        let label = label.child(crate::elements::label_probe(&self.ui, id.clone()));
+        let mut row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
+            .alternate(alternate)
+            .selected(self.selected)
+            .secondary_selected(self.right_clicked)
+            .child(label);
+        // Rounded where it meets the frame, as `at_edges` says; the row's
+        // highlight takes the corners where it reaches them.
+        let [first, last] = self.edges;
+        if let Some(inner) = list_inner_radius(r) {
+            if first {
+                row = row.rounded_tl(inner).rounded_tr(inner);
+            }
+            if last {
+                row = row.rounded_bl(inner).rounded_br(inner);
+            }
+        }
+        Ok(div()
+            .flex()
+            .flex_col()
+            .child(row)
+            .info(&self.ui, SharedString::from(id.clone()), row_info)
+            .w_full()
+            .debug_selector(move || id))
+    }
+}
+
 impl RenderOnce for ListRow {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        #[cfg(feature = "widgets")]
+        let this = match self.native(cx) {
+            Ok(row) => return row,
+            Err(this) => this,
+        };
+        #[cfg(not(feature = "widgets"))]
+        let this = self;
+        this.into_list_item(cx)
+    }
+}
+
+impl ListRow {
+    /// The row as a `ListItem` refined by `geometry::list_item`.
+    fn into_list_item(self, cx: &App) -> Stateful<Div> {
         let id = format!("{}-{}", self.prefix, self.ix);
         let state = ListRowState::of(self.selected, self.right_clicked);
         let styled = applies(cx, native_theme_gpui::geometry::list_item);
