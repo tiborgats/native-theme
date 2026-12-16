@@ -990,8 +990,8 @@ pub struct TextStyle {
     /// metrics of the face it names are measured.
     ///
     /// Where a text field states the box its text stands in, the field's text
-    /// states the distance from that box's centre, the ascent less half the
-    /// box's height: see
+    /// and its placeholder each state their distance from that box's centre,
+    /// the text's the ascent less half the box's height: see
     /// [`InputWidget::text_box_height`](crate::widgets::InputWidget::text_box_height).
     ///
     /// [`TextProp::CentreBaseline`]: crate::TextProp::CentreBaseline

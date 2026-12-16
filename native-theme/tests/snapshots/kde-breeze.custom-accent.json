@@ -1107,7 +1107,8 @@
     },
     "placeholder": {
       "base": {
-        "color": "#a1a9b1"
+        "color": "#a1a9b1",
+        "centre_baseline": 5.046875
       },
       "rules": [
         {

@@ -1000,22 +1000,7 @@ fn a_field_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
     ];
     let rest = WidgetState::NONE;
     for (family, px, natural, text_box, rows) in MEASURED {
-        let font = OsFont::new(
-            Some(Arc::from(family)),
-            Some(FontSize::Px(px)),
-            None,
-            None,
-            None,
-        );
-        let font = if family == MONO_FAMILY {
-            font.with_line_metrics(MONO_FACE)
-        } else {
-            font
-        };
-        let theme = light_with(SystemOverrides {
-            ui_font: Some(font),
-            ..SystemOverrides::default()
-        });
+        let theme = with_ui_font(family, px);
         let at = format!("{family} {px}");
         let (field, text) = (theme.input.field(rest), theme.input.text(rest));
         let content = text.line_height + field.padding.top + field.padding.bottom + 2.0;
@@ -1037,6 +1022,102 @@ fn a_field_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
     Ok(())
 }
 
+/// kde-more.md K240 (`kde-measure/field-baseline/out_check_placeholder.txt`, 410 of 410 readings by
+/// this rule): the placeholder stands in the text's box, at its own `centre_baseline` from the
+/// box's centre. Each font: its size in px, then the height and the baseline's row at scales 1,
+/// 1.25 and 2, of a `QLineEdit` at its natural height and one more.
+#[test]
+fn a_placeholder_s_baseline_is_qt_s_at_every_measured_font_and_scale() -> TestResult {
+    type Row = (f32, [f32; 3]);
+    const MEASURED: [(&str, f32, [Row; 2]); 10] = [
+        (
+            FONT_FAMILY,
+            9.0,
+            [(28.0, [18.0, 22.0, 36.0]), (29.0, [18.0, 22.0, 36.0])],
+        ),
+        (
+            FONT_FAMILY,
+            11.0,
+            [(29.0, [19.0, 23.0, 38.0]), (30.0, [20.0, 25.0, 40.0])],
+        ),
+        (
+            FONT_FAMILY,
+            12.0,
+            [(31.0, [20.0, 25.0, 40.0]), (32.0, [21.0, 26.0, 42.0])],
+        ),
+        (
+            FONT_FAMILY,
+            13.0,
+            [(32.0, [21.0, 26.0, 42.0]), (33.0, [22.0, 28.0, 44.0])],
+        ),
+        (
+            FONT_FAMILY,
+            14.0,
+            [(33.0, [22.0, 27.0, 44.0]), (34.0, [23.0, 29.0, 46.0])],
+        ),
+        (
+            FONT_FAMILY,
+            15.0,
+            [(34.0, [23.0, 29.0, 46.0]), (35.0, [24.0, 30.0, 48.0])],
+        ),
+        (
+            FONT_FAMILY,
+            16.0,
+            [(36.0, [24.0, 30.0, 48.0]), (37.0, [25.0, 32.0, 50.0])],
+        ),
+        (
+            FONT_FAMILY,
+            18.0,
+            [(38.0, [26.0, 33.0, 53.0]), (39.0, [26.0, 33.0, 53.0])],
+        ),
+        (
+            FONT_FAMILY,
+            19.0,
+            [(40.0, [27.0, 34.0, 55.0]), (41.0, [28.0, 35.0, 57.0])],
+        ),
+        (
+            MONO_FAMILY,
+            13.0,
+            [(29.0, [19.0, 24.0, 38.0]), (30.0, [20.0, 25.0, 40.0])],
+        ),
+    ];
+    for (family, px, rows) in MEASURED {
+        let input = with_ui_font(family, px).input;
+        let text_box = input.text_box_height.ok_or("no box")?;
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            let placeholder = input.placeholder(state);
+            let offset = placeholder.centre_baseline.ok_or("no baseline offset")?;
+            for (height, baselines) in rows {
+                let top = ((height - text_box) / 2.0).ceil();
+                let baseline = top + text_box / 2.0 + offset;
+                let drawn = [1.0, 1.25, 2.0].map(|scale| (baseline * scale + 0.5).floor());
+                assert_eq!(drawn, baselines, "{family} {px} in {height}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The theme with this UI font, of the preset's own metrics where the family is one of its two.
+fn with_ui_font(family: &str, px: f32) -> ResolvedTheme {
+    let font = OsFont::new(
+        Some(Arc::from(family)),
+        Some(FontSize::Px(px)),
+        None,
+        None,
+        None,
+    );
+    let font = if family == MONO_FAMILY {
+        font.with_line_metrics(MONO_FACE)
+    } else {
+        font
+    };
+    light_with(SystemOverrides {
+        ui_font: Some(font),
+        ..SystemOverrides::default()
+    })
+}
+
 /// The text's box is a single-line field's under kde-breeze alone (K240):
 /// the multi-line field and the other presets state none.
 #[test]
@@ -1049,6 +1130,8 @@ fn only_the_single_line_field_states_its_text_s_box() {
         if *preset != Preset::KdeBreeze {
             let theme = Theme::preset(*preset).resolve(&ThemeContext::light());
             assert_eq!(theme.input.text_box_height, None, "{preset:?}");
+            let placeholder = theme.input.placeholder(WidgetState::NONE);
+            assert_eq!(placeholder.centre_baseline, None, "{preset:?}");
             assert_eq!(theme.text_area.text_box_height, None, "{preset:?}");
         }
     }

@@ -563,7 +563,9 @@ At a display scale s the same place is scaled before it is rounded: `floor(s x (
 A single-line field's text, a number field's and an editable combo box's follow another rule (K240): where
 `input.text_box_height` states F, the text stands in a box F high with its top at `T = ceil((H - F) / 2)`, a whole
 logical pixel, and the baseline is at `floor(s x (T + F / 2 + centre_baseline) + 0.5)`, with the field's own
-`centre_baseline`, which is counted from that box's centre. The label of a plain combo box keeps the rule above.
+`centre_baseline`, which is counted from that box's centre; the placeholder's
+baseline follows the same formula with the placeholder's own `centre_baseline`, (a - d) / 2. The label of a plain
+combo box keeps the rule above.
 
 Each citation that says `(uncited)` in `presets/kde.rs` and each shared default used in a widget's
 function gets its source (C7, checks 2 and 3).
@@ -690,7 +692,8 @@ in one colour is painted in the part's `color` at the part's `opacity`, in that 
 `rendering_mode` is `Grayscale`. An icon in its own colours is drawn from `icons::gray_icon` of its data under
 `Grayscale`, from its data as it is otherwise, at the same `opacity`. What the part does not state is the toolkit's own.
 `gray_icon` returns an error for an SVG whose grey it cannot promise (no `viewBox` and no absolute size, a filter on the
-root, a style sheet that could reach its group); a connector then greys the drawn pixels, which is exact.
+root, a style sheet that could reach its group or that selects the root's children as such); a connector
+then greys the drawn pixels, which is exact.
 kde-breeze states it for `DISABLED` on these six parts (K224).
 
 ## 4. Shadows (C11)

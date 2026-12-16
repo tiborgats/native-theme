@@ -70,9 +70,7 @@ pub fn gray(color: Color) -> Color {
 ///   behind a filter of those weights, so it stays an SVG of the same size
 ///   that any renderer with SVG filters draws at any scale. Drawn by `resvg`
 ///   an opaque pixel is the grey of the pixel it stands for, a translucent
-///   one within one 8-bit step of it as seen. An element that a style sheet
-///   selects as a child of the root (`svg > path`) is no longer one, and
-///   loses that rule.
+///   one within one 8-bit step of it as seen.
 ///
 /// # Errors
 ///
@@ -91,6 +89,10 @@ pub fn gray(color: Color) -> Color {
 /// - a rule of a style sheet in it could select the group: one with `*`, the
 ///   element `a`, or an attribute or a pseudo-class alone (`[x]`,
 ///   `:first-child`) anywhere in its selector;
+/// - a rule could select the root's children as such (`svg > path`, and
+///   `.c > path` where the root has a class or an id), which they are no
+///   longer inside the group;
+/// - a style sheet in it holds an entity reference other than `&gt;`;
 /// - it takes a style sheet from another file (`@import`,
 ///   `<?xml-stylesheet?>`).
 ///
@@ -220,22 +222,40 @@ fn check_sheet(sheet: &str, root_is_named: bool) -> Result<(), &'static str> {
         rest = comment.split_once("*/").map_or("", |(_, rest)| rest);
     }
     text.push_str(rest);
-    let text = text.replace("<![CDATA[", " ").replace("]]>", " ");
+    let text = text
+        .replace("<![CDATA[", " ")
+        .replace("]]>", " ")
+        .replace("&gt;", ">");
+    if text.contains('&') {
+        return Err("a style sheet holds an entity reference");
+    }
     if text.to_ascii_lowercase().contains("@import") {
         return Err(OTHER_SHEET);
     }
+    let may_be_the_root = |compound: &str| {
+        compound.starts_with("svg") || (root_is_named && compound.starts_with(['.', '#']))
+    };
     let mut selectors = Vec::new();
     for part in text.split_inclusive(['{', '}', ';']) {
         if let Some(selector) = part.strip_suffix('{') {
             selectors = compound_selectors(selector);
-            let at_rule = selector.trim_start().starts_with('@');
-            if !at_rule && !selectors.iter().all(|compound| spares_the_group(compound)) {
-                return Err("a style sheet's rule could select the filtered group");
+            if selector.trim_start().starts_with('@') {
+                continue;
+            }
+            // A nested rule may start with the combinator: its parent is not told.
+            let mut parent = None;
+            for compound in &selectors {
+                if compound == CHILD {
+                    if parent.is_none_or(may_be_the_root) {
+                        return Err("a style sheet's rule could select a child of the root");
+                    }
+                } else if !spares_the_group(compound) {
+                    return Err("a style sheet's rule could select the filtered group");
+                }
+                parent = Some(compound.as_str());
             }
         } else if states_filter(part.trim_end_matches(['}', ';']))
-            && selectors.iter().any(|compound| {
-                compound.starts_with("svg") || (root_is_named && compound.starts_with(['.', '#']))
-            })
+            && selectors.iter().any(|compound| may_be_the_root(compound))
         {
             return Err(ROOT_FILTER);
         }
@@ -243,8 +263,11 @@ fn check_sheet(sheet: &str, root_is_named: bool) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// The child combinator.
+const CHILD: &str = ">";
+
 /// The compound selectors of a rule's selectors, without what stands in their
-/// brackets.
+/// brackets, and each [`CHILD`] between them.
 fn compound_selectors(selectors: &str) -> Vec<String> {
     let mut depth = 0_usize;
     let mut outline = String::new();
@@ -259,7 +282,8 @@ fn compound_selectors(selectors: &str) -> Vec<String> {
         }
     }
     outline
-        .split(|c: char| c.is_ascii_whitespace() || matches!(c, ',' | '>' | '+' | '~'))
+        .replace(CHILD, " > ")
+        .split(|c: char| c.is_ascii_whitespace() || matches!(c, ',' | '+' | '~'))
         .filter(|compound| !compound.is_empty())
         .map(str::to_owned)
         .collect()
@@ -644,6 +668,37 @@ mod tests {
             ),
         ] {
             assert_eq!(refused(&format!("{view_box} {root}"), content), None);
+        }
+    }
+
+    /// `svg > path` selects no path inside the group: the icon would lose that
+    /// rule's colour in silence.
+    #[test]
+    fn a_rule_for_the_root_s_children_is_an_error() {
+        let view_box = "viewBox='0 0 512 512'";
+        let sheet = |rule: &str| format!("<style>{rule} {{ fill: red }}</style>");
+        for (root, rule) in [
+            ("", "svg > path"),
+            ("", "svg>path"),
+            ("", "g, svg &gt; .c"),
+            ("", "svg[x='>'] > g > path"),
+            ("", "> path"),
+            ("class='c'", ".c > path"),
+            ("id='r'", "#r > path"),
+        ] {
+            let error = refused(&format!("{view_box} {root}"), &sheet(rule)).expect(rule);
+            assert!(error.contains("child of the root"), "{rule}: {error}");
+        }
+        let error = refused(view_box, &sheet("svg &#62; path")).expect("a reference");
+        assert!(error.contains("entity reference"), "{error}");
+        for (root, rule) in [
+            ("", "svg path"),
+            ("", ".c > path"),
+            ("class='c'", "g > path"),
+            ("", "svg, g > path"),
+        ] {
+            let root = format!("{view_box} {root}");
+            assert_eq!(refused(&root, &sheet(rule)), None, "{rule}");
         }
     }
 

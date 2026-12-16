@@ -8225,7 +8225,13 @@ fn input(
             [TextProp::Color(c.view_disabled_foreground)],
         )
         .build();
-    let placeholder = RuleBuilder::new(TextStyle::default())
+    // `input.placeholder` baseline: kde-more.md K240 (measured): centred in the same box by its own
+    // unrounded height, the body's (a - d) / 2 from the box's centre
+    let placeholder = TextStyle {
+        centre_baseline: text_box.and(typography.body.centre_baseline),
+        ..TextStyle::default()
+    };
+    let placeholder = RuleBuilder::new(placeholder)
         .base([TextProp::Color(c.placeholder)])
         // `input.placeholder` and `text_area.placeholder` DISABLED: kde-more.md K223 (measured)
         .rule(

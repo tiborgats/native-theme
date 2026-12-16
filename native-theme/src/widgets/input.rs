@@ -36,6 +36,9 @@ pub struct InputWidget {
     /// takes no part in the field's height, which comes from the text's
     /// `line_height`.
     ///
+    /// The placeholder stands in the same box, its baseline by the
+    /// placeholder's own `centre_baseline`, which need not be the text's.
+    ///
     /// A number field and an editable combo box lay their text as this field
     /// does; a plain combo box's label is centred by its own
     /// `centre_baseline` alone. `None` where no source states such a box: the
