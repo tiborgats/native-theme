@@ -588,3 +588,242 @@ fn a_strip_that_grows_scrolls_back() -> TestResult {
     assert_eq!(first.x, bar.x, "the wide strip stays scrolled");
     Ok(())
 }
+
+/// The bar's own state in `window`: iced's container hands its content's
+/// tree on as its own.
+fn bar_state<'w>(window: &'w Window<'_>) -> Option<&'w State> {
+    state_of::<State>(&window.tree)
+}
+
+/// The strip's view in the window.
+fn view_of(window: &Window<'_>) -> Option<Rectangle> {
+    let (bar, _) = nodes(window);
+    let view = bar_state(window)?.view;
+    Some(Rectangle::new(
+        Point::new(bar.x + view.x, bar.y + view.y),
+        view.size(),
+    ))
+}
+
+fn solid(color: native_theme::Color) -> native_theme::Paint {
+    native_theme::Paint::solid(color)
+}
+
+/// An unselected tab under the pointer takes `tab.tab(HOVER)`, one the
+/// pointer holds pressed `tab.tab(PRESSED)`, under a theme whose rules for
+/// the two differ (kde-breeze, both patched).
+#[test]
+fn a_hovered_and_a_pressed_tab_take_their_rules() -> TestResult {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let red = native_theme::Color::rgb(0.9, 0.1, 0.1);
+    let blue = native_theme::Color::rgb(0.1, 0.1, 0.9);
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new()
+                .tab(
+                    TabRule::new()
+                        .states(WidgetState::HOVER)
+                        .tab(PartPatch::new().fill(solid(red))),
+                )
+                .tab(
+                    TabRule::new()
+                        .states(WidgetState::PRESSED)
+                        .tab(PartPatch::new().fill(solid(blue))),
+                ),
+        )
+        .resolve(&ThemeContext::light());
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.first().ok_or("no tab")?;
+    let inside = Point::new(tab.x + 4.0, tab.center_y());
+    let hovered = shot_at(&mut window, at(inside));
+    assert!(
+        near(
+            px(&window, &hovered, inside.x, inside.y),
+            crate::to_color(red),
+            2.0
+        ),
+        "hovered: {:?}",
+        px(&window, &hovered, inside.x, inside.y)
+    );
+    let _ = send(
+        &mut window,
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        at(inside),
+    );
+    let pressed = shot_at(&mut window, at(inside));
+    assert!(
+        near(
+            px(&window, &pressed, inside.x, inside.y),
+            crate::to_color(blue),
+            2.0
+        ),
+        "pressed: {:?}",
+        px(&window, &pressed, inside.x, inside.y)
+    );
+    Ok(())
+}
+
+/// Under kde-breeze, adwaita and windows-11 (whose tabs keep room for
+/// their flares), tabs of different widths in a strip too narrow for them
+/// show whole tabs alone, the selected one among them, from every
+/// selected tab.
+#[test]
+fn whole_tabs_of_different_widths_on_three_presets() -> TestResult {
+    let labels = ["A", "A much longer label", "Mid label", "B", "Another one"];
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
+        for selected in 0..labels.len() {
+            let (window, _) = bar_of(
+                &r,
+                labels.iter().map(|t| label(t)).collect(),
+                selected,
+                Length::Fixed(260.0),
+                None,
+            )?;
+            let (_, tabs) = nodes(&window);
+            let view = view_of(&window).ok_or("no view")?;
+            for (i, tab) in tabs.iter().enumerate() {
+                let whole =
+                    tab.x >= view.x - 0.01 && tab.x + tab.width <= view.x + view.width + 0.01;
+                let apart =
+                    tab.x + tab.width <= view.x + 0.01 || tab.x >= view.x + view.width - 0.01;
+                assert!(
+                    whole || apart,
+                    "{preset:?}, {selected} open: tab {i} {tab:?} cut by the view {view:?}"
+                );
+                if i == selected {
+                    assert!(whole, "{preset:?}: the open tab {i} out of the view");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A strip narrower than its open tab shows that tab, cut, not nothing.
+#[test]
+fn a_strip_narrower_than_its_tab_shows_it_cut() -> TestResult {
+    let r = kde();
+    let (window, _) = bar_of(
+        &r,
+        vec![label("A"), label("B")],
+        1,
+        Length::Fixed(50.0),
+        None,
+    )?;
+    let view = view_of(&window).ok_or("no view")?;
+    let (bar, tabs) = nodes(&window);
+    let open = *tabs.get(1).ok_or("no tab")?;
+    assert_eq!(view.width, bar.width, "the whole room");
+    assert!(open.intersection(&view).is_some(), "{open:?} {view:?}");
+    Ok(())
+}
+
+/// A theme whose tabs are wider moves the strip so the open tab stays
+/// whole: the bar rebuilt under it keeps no first tab it showed for the
+/// narrower ones.
+#[test]
+fn a_theme_with_wider_tabs_keeps_the_open_tab_whole() -> TestResult {
+    use native_theme::{PartPatch, TabRule, ThemePatch};
+    let r = kde();
+    let six = || (0..6).map(|_| label("A")).collect::<Vec<_>>();
+    let (mut window, _) = bar_of(&r, six(), 3, Length::Fixed(400.0), None)?;
+    let wide = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new()
+                .tab(TabRule::new().tab(PartPatch::new().min_size([Some(150.0), None]))),
+        )
+        .resolve(&ThemeContext::light());
+    let bar = TabBar::new(&wide, six(), 3, |_| ())?
+        .width(Length::Fixed(400.0))
+        .id(widget::Id::new(ID));
+    window.rebuild(framed(bar, None));
+    let (_, tabs) = nodes(&window);
+    let open = *tabs.get(3).ok_or("no tab 3")?;
+    let view = view_of(&window).ok_or("no view")?;
+    assert!(
+        open.x >= view.x - 0.01 && open.x + open.width <= view.x + view.width + 0.01,
+        "the open tab {open:?} in the view {view:?}"
+    );
+    Ok(())
+}
+
+/// From right to left the scrolled strip's view stands at the bar's right,
+/// the trailing element at its left, the first tab right-most, and a
+/// touchpad's stroke to the left scrolls back towards the first tab.
+#[test]
+fn a_scrolled_strip_from_right_to_left() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let labels = (0..6).map(|_| label("A")).collect();
+    let trailing: El<'static> = iced_widget::Space::new()
+        .width(Length::Fixed(30.0))
+        .height(Length::Fixed(20.0))
+        .into();
+    let (mut window, _) = bar_of(&rtl, labels, 4, Length::Fixed(200.0), Some(trailing))?;
+    let (bar, tabs) = nodes(&window);
+    let view = view_of(&window).ok_or("no view")?;
+    let end = *tabs.get(6).ok_or("no trailing element")?;
+    assert_eq!(end.x, bar.x, "the trailing element at the left");
+    assert_eq!(
+        view.x + view.width,
+        bar.x + bar.width,
+        "the view at the right"
+    );
+    let open = *tabs.get(4).ok_or("no tab 4")?;
+    assert!(open.x >= view.x && open.x + open.width <= view.x + view.width);
+    let start = bar_state(&window).ok_or("no state")?.start;
+    let handled = window.event(
+        Event::Mouse(mouse::Event::WheelScrolled {
+            delta: mouse::ScrollDelta::Pixels { x: -200.0, y: 0.0 },
+        }),
+        at(open.center()),
+    );
+    assert!(handled.captured);
+    let after = bar_state(&window).ok_or("no state")?.start;
+    assert_eq!(after.checked_add(1), Some(start), "back a tab");
+    Ok(())
+}
+
+/// From right to left kde-breeze's focus line still lies under the label,
+/// from its left edge to 1 past its right edge.
+#[test]
+fn the_focus_line_from_right_to_left() -> TestResult {
+    let rtl = native_theme::Theme::preset(Preset::KdeBreeze)
+        .resolve(&ThemeContext::light().with_direction(native_theme::Direction::Rtl));
+    let (mut window, _) = three(&rtl, 0)?;
+    focus_by_key(&mut window);
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.first().ok_or("no tab")?;
+    let label = Layout::new(&window.node)
+        .children()
+        .next()
+        .and_then(|bar| bar.children().next())
+        .and_then(|tab| tab.children().next())
+        .map(|label| label.bounds())
+        .ok_or("no label")?;
+    let blue = match &rtl
+        .tab
+        .tab(WidgetState::SELECTED | WidgetState::FOCUSED)
+        .focus
+    {
+        Some(f) => match &f.stroke {
+            Stroke::Uniform { color, .. } => crate::to_color(*color),
+            _ => return Err("no line colour".into()),
+        },
+        None => return Err("no focus indicator".into()),
+    };
+    let shot = window.shot(1.0);
+    let row = (label.y + label.height).ceil() + 2.0;
+    let left = label.x.floor();
+    let right = (label.x + label.width).ceil();
+    for x in [left, right] {
+        assert!(
+            near(px(&window, &shot, x, row), blue, 2.0),
+            "column {x} of {tab:?}"
+        );
+    }
+    assert!(!near(px(&window, &shot, left - 1.0, row), blue, 2.0));
+    Ok(())
+}

@@ -800,6 +800,9 @@ moves = [
   { row = "crate::widgets::Checkbox (on, hovered)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused by key)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key, focused by key)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key, focused)" },
   { row = "crate::widgets::Checkbox (on, pressed)" },
   { row = "crate::widgets::Checkbox (on, pressed, focused by key)" },
   { row = "crate::widgets::Checkbox (on, pressed, focused)" },
@@ -838,6 +841,9 @@ moves = [
   { row = "crate::widgets::Checkbox (on, hovered)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused by key)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key, focused by key)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key, focused)" },
   { row = "crate::widgets::Checkbox (on, pressed)" },
   { row = "crate::widgets::Checkbox (on, pressed, focused by key)" },
   { row = "crate::widgets::Checkbox (on, pressed, focused)" },
@@ -867,6 +873,9 @@ moves = [
   { row = "crate::widgets::Checkbox (on, hovered)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused by key)" },
   { row = "crate::widgets::Checkbox (on, hovered, focused)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key, focused by key)" },
+  { row = "crate::widgets::Checkbox (on, pressed by a key, focused)" },
   { row = "crate::widgets::Checkbox (on, pressed)" },
   { row = "crate::widgets::Checkbox (on, pressed, focused by key)" },
   { row = "crate::widgets::Checkbox (on, pressed, focused)" },
@@ -1155,6 +1164,7 @@ moves = [
 [homes."colors.accent.foreground"]
 leaves = ["defaults.accent_text_color"]
 moves = [
+  { row = "crate::switch (pressed by a key).foreground", statuses = ["true"] },
   { row = "extended.primary.base.text" },
   { row = "styles::aw::selection_list.text_color", statuses = ["Hovered"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::checkbox_status(Accent).icon_color", statuses = ["Active { is_checked: true }", "Hovered { is_checked: true }"] },
@@ -1310,6 +1320,7 @@ moves = [
 [homes."colors.view.background"]
 leaves = ["defaults.surface_color"]
 moves = [
+  { row = "crate::switch (pressed by a key).foreground", statuses = ["false"] },
   { row = "extended.background.weak.color" },
   { row = "styles::checkbox.background", statuses = ["Hovered { is_checked: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
   { row = "styles::checkbox.border", statuses = ["Disabled { is_checked: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
@@ -2154,6 +2165,9 @@ moves = [
   { row = "crate::widgets::Radio (on, hovered)" },
   { row = "crate::widgets::Radio (on, hovered, focused by key)" },
   { row = "crate::widgets::Radio (on, hovered, focused)" },
+  { row = "crate::widgets::Radio (on, pressed by a key)" },
+  { row = "crate::widgets::Radio (on, pressed by a key, focused by key)" },
+  { row = "crate::widgets::Radio (on, pressed by a key, focused)" },
   { row = "crate::widgets::Radio (on, pressed)" },
   { row = "crate::widgets::Radio (on, pressed, focused by key)" },
   { row = "crate::widgets::Radio (on, pressed, focused)" },
@@ -2170,6 +2184,9 @@ moves = [
   { row = "crate::widgets::Radio (on, hovered)" },
   { row = "crate::widgets::Radio (on, hovered, focused by key)" },
   { row = "crate::widgets::Radio (on, hovered, focused)" },
+  { row = "crate::widgets::Radio (on, pressed by a key)" },
+  { row = "crate::widgets::Radio (on, pressed by a key, focused by key)" },
+  { row = "crate::widgets::Radio (on, pressed by a key, focused)" },
   { row = "crate::widgets::Radio (on, pressed)" },
   { row = "crate::widgets::Radio (on, pressed, focused by key)" },
   { row = "crate::widgets::Radio (on, pressed, focused)" },
@@ -2189,6 +2206,9 @@ moves = [
   { row = "crate::widgets::Radio (on, hovered)" },
   { row = "crate::widgets::Radio (on, hovered, focused by key)" },
   { row = "crate::widgets::Radio (on, hovered, focused)" },
+  { row = "crate::widgets::Radio (on, pressed by a key)" },
+  { row = "crate::widgets::Radio (on, pressed by a key, focused by key)" },
+  { row = "crate::widgets::Radio (on, pressed by a key, focused)" },
   { row = "crate::widgets::Radio (on, pressed)" },
   { row = "crate::widgets::Radio (on, pressed, focused by key)" },
   { row = "crate::widgets::Radio (on, pressed, focused)" },
@@ -2909,6 +2929,7 @@ moves = [
 [homes."switch.thumb(CHECKED).stroke.color"]
 leaves = ["switch.thumb_border_color"]
 moves = [
+  { row = "crate::switch (pressed by a key).foreground_border_color", statuses = ["true"] },
   { row = "styles::toggler.foreground_border_color", statuses = ["Active { is_toggled: true }", "Disabled { is_toggled: true }", "Hovered { is_toggled: true }"] },
 ]
 
@@ -2926,17 +2947,20 @@ moves = [
 
 [homes."switch.thumb(HOVER).fill"]
 moves = [
+  { row = "crate::switch (pressed by a key).foreground", statuses = ["false", "true"] },
   { row = "styles::toggler.foreground", statuses = ["Hovered { is_toggled: false }", "Hovered { is_toggled: true }"] },
 ]
 
 [homes."switch.thumb(HOVER|CHECKED).fill"]
 moves = [
+  { row = "crate::switch (pressed by a key).foreground", statuses = ["true"] },
   { row = "styles::toggler.foreground", statuses = ["Hovered { is_toggled: true }"] },
 ]
 
 [homes."switch.thumb(NONE).fill"]
 leaves = ["switch.thumb_background", "switch.unchecked_thumb_background"]
 moves = [
+  { row = "crate::switch (pressed by a key).foreground", statuses = ["false"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::toggler.foreground", statuses = ["Active { is_toggled: false }"] },
   { row = "styles::toggler.foreground", statuses = ["Disabled { is_toggled: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
   { row = "styles::toggler.foreground", statuses = ["Hovered { is_toggled: false }"], except = ["adwaita/light", "adwaita/dark", "kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "windows-11/light", "windows-11/dark", "ios-13/light", "ios-13/dark"] },
@@ -2945,18 +2969,21 @@ moves = [
 [homes."switch.thumb(NONE).stroke.color"]
 leaves = ["switch.thumb_border_color"]
 moves = [
+  { row = "crate::switch (pressed by a key).foreground_border_color", statuses = ["false"] },
   { row = "styles::toggler.foreground_border_color", statuses = ["Active { is_toggled: false }", "Disabled { is_toggled: false }", "Hovered { is_toggled: false }"] },
 ]
 
 [homes."switch.track(CHECKED).fill"]
 leaves = ["switch.checked_background"]
 moves = [
+  { row = "crate::switch (pressed by a key).background", statuses = ["true"] },
   { row = "styles::toggler.background", statuses = ["Active { is_toggled: true }", "Disabled { is_toggled: true }", "Hovered { is_toggled: true }"] },
 ]
 
 [homes."switch.track(CHECKED).stroke.color"]
 leaves = ["switch.checked_track_border_color"]
 moves = [
+  { row = "crate::switch (pressed by a key).background_border_color", statuses = ["true"] },
   { row = "styles::toggler.background_border_color", statuses = ["Active { is_toggled: true }", "Disabled { is_toggled: true }", "Hovered { is_toggled: true }"] },
 ]
 
@@ -3008,6 +3035,7 @@ moves = [
 [homes."switch.track(NONE).stroke.color"]
 leaves = ["switch.unchecked_track_border_color"]
 moves = [
+  { row = "crate::switch (pressed by a key).background_border_color", statuses = ["false"] },
   { row = "styles::toggler.background_border_color", statuses = ["Active { is_toggled: false }", "Hovered { is_toggled: false }"] },
   { row = "styles::toggler.background_border_color", statuses = ["Disabled { is_toggled: false }"], except = ["kde-breeze/light", "kde-breeze/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark"] },
 ]
@@ -3033,8 +3061,6 @@ moves = [
   { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused)" },
   { row = "crate::widgets::TabBar (unselected, hovered)" },
-  { row = "crate::widgets::TabBar (unselected, hovered, focused by key)" },
-  { row = "crate::widgets::TabBar (unselected, hovered, focused)" },
   { row = "styles::aw::tab_bar.icon_color", statuses = ["Hovered"] },
   { row = "styles::aw::tab_bar.text_color", statuses = ["Hovered"] },
 ]
@@ -3070,8 +3096,6 @@ moves = [
   { row = "crate::widgets::TabBar (selected, hovered, focused by key)" },
   { row = "crate::widgets::TabBar (selected, hovered, focused)" },
   { row = "crate::widgets::TabBar (unselected, hovered)" },
-  { row = "crate::widgets::TabBar (unselected, hovered, focused by key)" },
-  { row = "crate::widgets::TabBar (unselected, hovered, focused)" },
   { row = "styles::aw::tab_bar.tab_label_background", statuses = ["Hovered"] },
 ]
 
@@ -3487,6 +3511,18 @@ homes = ["radio.dot(CHECKED).fill"]
 [rows."crate::selection_background"]
 homes = ["colors.selection.background"]
 
+[rows."crate::switch (pressed by a key).background"]
+homes = ["switch.track(CHECKED).fill"]
+
+[rows."crate::switch (pressed by a key).background_border_color"]
+homes = ["switch.track(CHECKED).stroke.color", "switch.track(NONE).stroke.color"]
+
+[rows."crate::switch (pressed by a key).foreground"]
+homes = ["colors.accent.foreground", "colors.view.background", "switch.thumb(HOVER).fill", "switch.thumb(HOVER|CHECKED).fill", "switch.thumb(NONE).fill"]
+
+[rows."crate::switch (pressed by a key).foreground_border_color"]
+homes = ["switch.thumb(CHECKED).stroke.color", "switch.thumb(NONE).stroke.color"]
+
 [rows."crate::switch (ring)"]
 homes = ["focus_ring.stroke.color"]
 
@@ -3823,6 +3859,15 @@ homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill"
 [rows."crate::widgets::Checkbox (on, hovered, focused)"]
 homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill", "checkbox.indicator(CHECKED).stroke.color", "checkbox.indicator(HOVER).fill", "checkbox.indicator(HOVER).stroke.color", "checkbox.indicator(HOVER|CHECKED).fill", "checkbox.indicator(HOVER|CHECKED).stroke.color"]
 
+[rows."crate::widgets::Checkbox (on, pressed by a key)"]
+homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill", "checkbox.indicator(CHECKED).stroke.color"]
+
+[rows."crate::widgets::Checkbox (on, pressed by a key, focused by key)"]
+homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill", "checkbox.indicator(CHECKED).stroke.color"]
+
+[rows."crate::widgets::Checkbox (on, pressed by a key, focused)"]
+homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill", "checkbox.indicator(CHECKED).stroke.color"]
+
 [rows."crate::widgets::Checkbox (on, pressed)"]
 homes = ["checkbox.checkmark(CHECKED).color", "checkbox.indicator(CHECKED).fill", "checkbox.indicator(CHECKED).stroke.color", "checkbox.indicator(HOVER).fill", "checkbox.indicator(HOVER).stroke.color", "checkbox.indicator(HOVER|CHECKED).fill", "checkbox.indicator(HOVER|CHECKED).stroke.color"]
 
@@ -3942,6 +3987,15 @@ homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indi
 
 [rows."crate::widgets::Radio (on, hovered, focused)"]
 homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indicator(CHECKED).stroke.color", "radio.indicator(HOVER).fill", "radio.indicator(HOVER).stroke.color", "radio.indicator(HOVER|CHECKED).fill", "radio.indicator(HOVER|CHECKED).stroke.color"]
+
+[rows."crate::widgets::Radio (on, pressed by a key)"]
+homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indicator(CHECKED).stroke.color"]
+
+[rows."crate::widgets::Radio (on, pressed by a key, focused by key)"]
+homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indicator(CHECKED).stroke.color"]
+
+[rows."crate::widgets::Radio (on, pressed by a key, focused)"]
+homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indicator(CHECKED).stroke.color"]
 
 [rows."crate::widgets::Radio (on, pressed)"]
 homes = ["radio.dot(CHECKED).fill", "radio.indicator(CHECKED).fill", "radio.indicator(CHECKED).stroke.color", "radio.indicator(HOVER).fill", "radio.indicator(HOVER).stroke.color", "radio.indicator(HOVER|CHECKED).fill", "radio.indicator(HOVER|CHECKED).stroke.color"]
@@ -4373,12 +4427,6 @@ homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTE
 homes = ["tab.label(SELECTED).color", "tab.tab(SELECTED).fill", "tab.tab(SELECTED).stroke.color"]
 
 [rows."crate::widgets::TabBar (unselected, hovered)"]
-homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
-
-[rows."crate::widgets::TabBar (unselected, hovered, focused by key)"]
-homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
-
-[rows."crate::widgets::TabBar (unselected, hovered, focused)"]
 homes = ["tab.label(HOVER).color", "tab.tab(HOVER).fill"]
 
 [rows."crate::widgets::TabBar (unselected, rest)"]

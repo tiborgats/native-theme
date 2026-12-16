@@ -562,6 +562,96 @@ fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
     Ok(())
 }
 
+/// While Space alone holds a check box or radio button, the pointer away,
+/// it is read `PRESSED` without `HOVER`: Breeze draws the hover pen only
+/// for `State_MouseOver`, a key's press sets `State_Sunken` alone (all-lanes
+/// item 8a). Under kde-breeze with a `HOVER` line in red, the indicator's
+/// edge shows no red while the key holds it, and red once the pointer is
+/// over it too.
+#[test]
+fn a_held_space_draws_no_hover_line_with_the_pointer_away() -> TestResult {
+    use native_theme::{CheckboxRule, PartPatch, RadioRule, Stroke, ThemePatch};
+    let red = native_theme::Color::new(0.9, 0.1, 0.2, 1.0);
+    let line = || PartPatch::new().stroke(Stroke::uniform(1.0, red));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new()
+                .checkbox(
+                    CheckboxRule::new()
+                        .states(WidgetState::HOVER)
+                        .indicator(line()),
+                )
+                .radio(
+                    RadioRule::new()
+                        .states(WidgetState::HOVER)
+                        .indicator(line()),
+                ),
+        )
+        .resolve(&ThemeContext::light());
+    let none = mouse::Cursor::Unavailable;
+    let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
+    for control in [Control::Checkbox, Control::Radio] {
+        let element: El<'static> = match control {
+            Control::Checkbox => framed(
+                Checkbox::new(&r, "Label", Checked::Off)?
+                    .on_toggle_maybe(Some(|_| ()))
+                    .id(ID),
+            ),
+            Control::Radio => framed(
+                Radio::new(&r, "Label", false)?
+                    .on_press_maybe(Some(()))
+                    .id(ID),
+            ),
+        };
+        let mut window = Window::new(element, SIZE)?;
+        let _ = window.event(key_press(key::Named::Tab, false), none);
+        window.focus(ID);
+        let b = indicator(&window).ok_or("no indicator")?;
+        let edge = (b.x as u32, b.center_y() as u32);
+        let over = mouse::Cursor::Available(b.center());
+        let edge_at = |window: &mut Window<'_>, cursor: mouse::Cursor| {
+            let _ = window.event(
+                Event::Window(window::Event::RedrawRequested(Instant::now())),
+                cursor,
+            );
+            let shot = window.shot(1.0);
+            window.pixel(&shot, 1.0, edge.0, edge.1)
+        };
+        let _ = window.event(key_press(key::Named::Space, false), away);
+        let held = edge_at(&mut window, away);
+        assert!(
+            !near(held, to_color(red)),
+            "{control:?}: held, the pointer away: {held:?}"
+        );
+        let _ = window.event(
+            Event::Mouse(mouse::Event::CursorMoved {
+                position: b.center(),
+            }),
+            over,
+        );
+        let hovered = edge_at(&mut window, over);
+        // The circle's edge pixel is the line in part: nearer the red than
+        // the held one, where the box's is the red.
+        let off_red = |pixel: Option<[u8; 3]>| {
+            let want = composite_over(to_color(red), Color::WHITE);
+            pixel.map_or(f32::INFINITY, |got| {
+                got.iter()
+                    .zip([want.r, want.g, want.b])
+                    .map(|(&got, want)| (f32::from(got) - want * 255.0).abs())
+                    .sum()
+            })
+        };
+        assert!(
+            off_red(hovered) < off_red(held),
+            "{control:?}: held, the pointer over it: {hovered:?}, away {held:?}"
+        );
+        if control == Control::Checkbox {
+            assert!(near(hovered, to_color(red)), "the box's edge: {hovered:?}");
+        }
+    }
+    Ok(())
+}
+
 /// `focus_next` reaches the check box, the radio button and the switch in
 /// order, and passes a disabled check box over.
 #[test]
@@ -701,6 +791,92 @@ fn switch_takes_focus_and_ring() -> TestResult {
     assert_eq!(
         count_in(&window, &shot, 0..SIZE.width as u32, ring.color),
         0
+    );
+    Ok(())
+}
+
+/// While Space holds a focused switch, the pointer away, its track shows
+/// `switch.track(PRESSED)`'s look from the first frame (a red fill patched
+/// on kde-breeze, whose own pressed track is its track at rest); the
+/// release toggles it once; Escape, or the focus leaving, while it is
+/// held lets it go untoggled (all-lanes items 8 and 8a).
+#[test]
+fn a_held_space_presses_the_switch() -> TestResult {
+    use native_theme::{PartPatch, SwitchRule, ThemePatch};
+    let red = native_theme::Color::new(0.9, 0.1, 0.2, 1.0);
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(
+            ThemePatch::new().switch(
+                SwitchRule::new()
+                    .states(WidgetState::PRESSED)
+                    .track(PartPatch::new().fill(native_theme::Paint::solid(red))),
+            ),
+        )
+        .resolve(&ThemeContext::light());
+    let look = crate::mapping::switch_look(&r);
+    let none = mouse::Cursor::Unavailable;
+    let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
+    let focused = || -> Result<Window<'static>, Box<dyn std::error::Error>> {
+        let mut window = Window::new(
+            framed(crate::switch::<(), iced::Renderer>(&r, false, Some(()))?),
+            SIZE,
+        )?;
+        let _ = window.event(key_press(key::Named::Tab, false), none);
+        window.operate_chained(focusable::focus_next());
+        Ok(window)
+    };
+    // A point of the track between the off thumb and the track's far end.
+    let red_at = |window: &mut Window<'_>| -> Result<bool, Box<dyn std::error::Error>> {
+        let b = bounds(window).ok_or("no switch")?;
+        let (track, thumb) =
+            crate::switch_parts(b, look.track_height, look.unchecked_thumb_diameter, false);
+        let free = Rectangle {
+            x: thumb.x + thumb.width,
+            width: track.x + track.width - (thumb.x + thumb.width),
+            ..track
+        };
+        let _ = window.event(
+            Event::Window(window::Event::RedrawRequested(Instant::now())),
+            away,
+        );
+        let shot = window.shot(1.0);
+        Ok(near(
+            window.pixel(&shot, 1.0, free.center_x() as u32, free.center_y() as u32),
+            to_color(red),
+        ))
+    };
+    let mut window = focused()?;
+    assert!(!red_at(&mut window)?, "at rest");
+    let held = window.event(key_press(key::Named::Space, false), away);
+    assert!(held.captured && held.published == 0);
+    assert!(red_at(&mut window)?, "held");
+    assert_eq!(
+        window.event(key_release(key::Named::Space), away).published,
+        1
+    );
+    assert!(!red_at(&mut window)?, "let go");
+
+    let mut window = focused()?;
+    let _ = window.event(key_press(key::Named::Space, false), away);
+    assert!(
+        window
+            .event(key_press(key::Named::Escape, false), away)
+            .captured
+    );
+    assert!(!red_at(&mut window)?, "Escape lets it go");
+    assert_eq!(
+        window.event(key_release(key::Named::Space), away).published,
+        0
+    );
+
+    let mut window = focused()?;
+    let _ = window.event(key_press(key::Named::Space, false), away);
+    let _ = window.event(Event::Window(window::Event::Unfocused), away);
+    let _ = window.event(Event::Window(window::Event::Focused), away);
+    assert_eq!(
+        window.event(key_release(key::Named::Space), away).published,
+        0,
+        "the focus leaving cancels"
     );
     Ok(())
 }

@@ -475,15 +475,22 @@ a hovered one; Tab stops at no title; a separator's room; each state of a row an
 its side bar ask the pointer before the selection, and take lengths, not least sizes.
 
 ```rust
-pub struct TabBar<'a, M, R>;   // new(r, labels: Vec<El<'a>>, selected: usize, on_select), on_close(), id()
-pub struct SideBar<'a, M, R>;  // the same, with icons and sections; width()
+pub struct TabBar<'a, M, R>;   // new(r, labels: Vec<El<'a>>, selected: usize, on_select), trailing(El), width(), id()
+pub struct SideBar<'a, M, R>;  // new(r, rows: impl IntoIterator<Item = impl Into<ListRow<'a, M, R>>>, selected, on_select), section(before_row, El), width(), id()
 ```
 
 - `TabBar` is the showcase's `tab_row` with `tab_indicator` and `tab_flares` inside: padding, least size, gap and corners from
-  `tab.*`, selected and hovered together. A focused bar rings its selected tab, inside the tab; the
-  arrow keys move the selection.
+  `tab.*`, selected and hovered together. The bar
+  is one Tab stop; the arrow keys move the selection, swapped from right to left. A focused bar shows `tab.tab`'s focus
+  indicator on its selected tab: an `Underline` as a line under the label (kde-breeze: 1 px, 2 below the label's line box),
+  a `Ring` inside the tab. More tabs than fit scroll sideways without a bar, whole tabs alone, the selected one kept in
+  view; `trailing` stays at the far end. The wheel over the strip chooses the tab before or after the selected one, a
+  whole line at a time, and a touchpad's sideways stroke scrolls the strip, as `QTabBar::wheelEvent` under Breeze. Tabs
+  do not close in 0.8.3: no row gives Breeze's close button.
 - `SideBar`: rows by I8's row painter, with `sidebar.item`, `.item_label` and `.item_icon` (U21: outline and translucent fill), the panel
-  by I1, so its line is one edge (S2). It is `sidebar.width` wide (K116: 300) where the theme states one and the application sets none.
+  by I1, so its line is one edge (S2). It is `sidebar.width` wide (K116: 300) where the theme states one and the application sets none. A row is a `ListRow`
+  (I11); its icon is laid by the side bar's `icon_inset`, `icon_text_gap` and `icon_room`. The panel draws no focus ring
+  (`Focus(None)`). Rows past the panel's end scroll in I7's area (K167).
 - Choosing a tab moves nothing (K57).
 
 *Tests:* a selected tab under the pointer keeps its look; a bar as tall as Breeze states; corners; the side bar's one line and width.

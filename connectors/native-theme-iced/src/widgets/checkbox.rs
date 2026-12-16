@@ -67,11 +67,15 @@ impl Control {
     }
 }
 
-/// The pointer's part of a query, by index: at rest, hovered, pressed.
-const POINTER: [WidgetState; 3] = [
+/// The pointer's part of a query, by index: at rest, hovered, pressed
+/// under the pointer, and pressed by a key with the pointer away (Breeze
+/// draws the hover line only for `State_MouseOver`; a key's press sets
+/// `State_Sunken` alone, all-lanes item 8a).
+const POINTER: [WidgetState; 4] = [
     WidgetState::NONE,
     WidgetState::HOVER,
     WidgetState::HOVER.union(WidgetState::PRESSED),
+    WidgetState::PRESSED,
 ];
 
 /// The focus's part of a query, by index: none, focused, focused by a key.
@@ -127,7 +131,7 @@ impl StateLook {
 pub(crate) struct ToggleLook {
     /// By the check's state (off, on and, for a check box, mixed), by the
     /// pointer's ([`POINTER`]) and by the focus's ([`FOCUSED`]).
-    pub(crate) states: Vec<[[StateLook; 3]; 3]>,
+    pub(crate) states: Vec<[[StateLook; 3]; 4]>,
     /// Disabled, by the check's state.
     pub(crate) disabled: Vec<StateLook>,
     /// The indicator's side.
@@ -230,7 +234,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
     let mut states = Vec::new();
     let mut disabled = Vec::new();
     let [unfocused, focused, by_key] = FOCUSED;
-    let [rest, hovered, pressed] = POINTER;
+    let [rest, hovered, pressed, key_pressed] = POINTER;
     for &check in control.checks() {
         let row = |pointer: WidgetState| -> Mapped<[StateLook; 3]> {
             Ok([
@@ -239,7 +243,7 @@ pub(crate) fn toggle_look(r: &ResolvedTheme, control: Control) -> Mapped<ToggleL
                 state(check | pointer | by_key)?,
             ])
         };
-        states.push([row(rest)?, row(hovered)?, row(pressed)?]);
+        states.push([row(rest)?, row(hovered)?, row(pressed)?, row(key_pressed)?]);
         disabled.push(state(check | WidgetState::DISABLED)?);
     }
     let (focused_part, _) = parts(r, control, WidgetState::FOCUSED);
@@ -512,10 +516,11 @@ impl<Message, Renderer> Toggle<'_, Message, Renderer> {
     }
 
     /// The pointer's state, an index of [`POINTER`]: pressed while Space or
-    /// Select holds the focused control down, wherever the pointer is.
+    /// Select holds the focused control down, hovered too only where the
+    /// pointer is over it.
     fn pointer(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> usize {
         if state.key_held {
-            2
+            if cursor.is_over(bounds) { 2 } else { 3 }
         } else if !cursor.is_over(bounds) {
             0
         } else if state.pressed {

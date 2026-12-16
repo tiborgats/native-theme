@@ -33,25 +33,25 @@ const FOCUS: [WidgetState; 3] = [
     WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE),
 ];
 
-/// How many states a tab is read in: unselected and selected, each in
-/// every pointer's and focus's state.
-pub(crate) const STATES: usize = 2 * POINTER.len() * FOCUS.len();
+/// How many states a tab is read in: unselected in every pointer's state,
+/// and selected in every pointer's and focus's state (the bar's focus
+/// shows on its selected tab alone).
+pub(crate) const STATES: usize = POINTER.len() + POINTER.len() * FOCUS.len();
 
 /// The states a tab is read in, in the order of [`TabBarLook::tabs`], each
 /// with its flags and a name for the contract's rows.
 pub(crate) fn tab_states() -> Vec<(WidgetState, String)> {
     let mut states = Vec::with_capacity(STATES);
-    for (selected, chosen) in [
-        (WidgetState::NONE, "unselected"),
-        (WidgetState::SELECTED, "selected"),
-    ] {
-        for (pointer, at) in POINTER.iter().zip(["rest", "hovered", "pressed"]) {
-            for (focus, held) in FOCUS.iter().zip(["", ", focused", ", focused by key"]) {
-                states.push((
-                    selected | *pointer | *focus,
-                    format!("{chosen}, {at}{held}"),
-                ));
-            }
+    let at = ["rest", "hovered", "pressed"];
+    for (pointer, at) in POINTER.iter().zip(at) {
+        states.push((*pointer, format!("unselected, {at}")));
+    }
+    for (pointer, at) in POINTER.iter().zip(at) {
+        for (focus, held) in FOCUS.iter().zip(["", ", focused", ", focused by key"]) {
+            states.push((
+                WidgetState::SELECTED | *pointer | *focus,
+                format!("selected, {at}{held}"),
+            ));
         }
     }
     states
@@ -59,13 +59,16 @@ pub(crate) fn tab_states() -> Vec<(WidgetState, String)> {
 
 /// The index in [`TabBarLook::tabs`] of a tab selected or not, in the
 /// pointer's state `pointer` and the focus's `focus`, each an index into
-/// its table.
+/// its table; an unselected tab has no focus's state.
 fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
-    usize::from(selected)
-        .checked_mul(POINTER.len())?
-        .checked_add(pointer)?
-        .checked_mul(FOCUS.len())?
-        .checked_add(focus)
+    if selected {
+        pointer
+            .checked_mul(FOCUS.len())?
+            .checked_add(focus)?
+            .checked_add(POINTER.len())
+    } else {
+        (focus == 0).then_some(pointer)
+    }
 }
 
 /// What a tab draws in one state: its part and its label's colour, where
@@ -279,7 +282,8 @@ fn strip_offset(widths: &[f32], gap: f32, room: f32, start: usize) -> f32 {
 /// the last tab that fits whole, `widths` laid `gap` apart after `room`, and
 /// on into the gap after it by no more than `room` (past the last tab,
 /// `room` itself), so no part of the next tab shows. A tab that does not
-/// fit whole is out of the view, not cut by its edge.
+/// fit whole is out of the view, not cut by its edge, but where not even
+/// tab `start` fits, the view is all of `available` and shows it cut.
 fn whole_tabs_width(
     widths: &[f32],
     gap: f32,
@@ -297,6 +301,10 @@ fn whole_tabs_width(
     for (n, (left, width)) in lefts.iter().zip(widths).enumerate().skip(start) {
         let right = left + width;
         if right - offset > available {
+            if n == start {
+                // Not even the first tab shown fits: it is shown cut.
+                return Some(available);
+            }
             break;
         }
         let tail = if Some(n) == widths.len().checked_sub(1) {
@@ -439,7 +447,8 @@ where
     }
 
     /// An element at the bar's far end, after the strip: the right end,
-    /// the left one from right to left.
+    /// the left one from right to left. It is laid out first, in the bar's
+    /// whole room: one whose width is `Fill` leaves the tabs none.
     #[must_use]
     pub fn trailing(mut self, trailing: impl Into<Element<'a, Message, Theme, Renderer>>) -> Self {
         self.trailing = Some(trailing.into());
@@ -476,7 +485,7 @@ where
 
 /// The bar's own state: its focus, the tab the pointer holds pressed, the
 /// first tab the strip shows, the last it can show first, and the
-/// selection and room it was last revealed for, the pixels a touchpad has
+/// selection, room and tab widths it was last revealed for, the pixels a touchpad has
 /// moved the strip by since the last tab it scrolled, the wheel's lines
 /// since the last step it took, the strip's view in the bar's coordinates,
 /// and what was shown at the last redraw.
@@ -485,7 +494,7 @@ struct State {
     pressed: Option<usize>,
     start: usize,
     last_start: usize,
-    revealed: Option<(usize, f32)>,
+    revealed: Option<(usize, f32, Vec<f32>)>,
     wheel: f32,
     lines: Vector,
     view: Rectangle,
@@ -733,10 +742,13 @@ where
         let available = (size.width - trailing_size.width).max(0.0);
         let mut start = 0;
         if let Some(state) = state_mut::<State>(tree) {
-            if self.selected < count && state.revealed != Some((self.selected, available)) {
+            let shown = state.revealed.as_ref().is_some_and(|(open, room, tabs)| {
+                *open == self.selected && *room == available && *tabs == widths
+            });
+            if self.selected < count && !shown {
                 state.start =
                     reveal_start(&widths, gap, room, available, self.selected, state.start);
-                state.revealed = Some((self.selected, available));
+                state.revealed = Some((self.selected, available, widths.clone()));
             }
             state.last_start = last_start(&widths, gap, room, available);
             state.start = state.start.min(state.last_start);

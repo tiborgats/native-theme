@@ -1090,7 +1090,10 @@ impl Reading {
                 look.as_ref().map(|look| look.rings),
             );
             for (c, check) in checks.iter().enumerate() {
-                for (p, pointer) in ["rest", "hovered", "pressed"].into_iter().enumerate() {
+                for (p, pointer) in ["rest", "hovered", "pressed", "pressed by a key"]
+                    .into_iter()
+                    .enumerate()
+                {
                     for (f, focus) in ["", ", focused", ", focused by key"]
                         .into_iter()
                         .enumerate()
@@ -1427,6 +1430,20 @@ impl Reading {
             "styles::toggler",
             styles::toggler(r),
             TOGGLER_STATUSES,
+            toggler_texts,
+        );
+        // The switch's track while a key holds it, the pointer away, off
+        // and on, over the window as `crate::switch` draws it.
+        x.style(
+            s,
+            "crate::switch (pressed by a key)",
+            r.colors
+                .window
+                .background
+                .map(crate::to_color)
+                .ok_or(crate::Unmapped("colors.window.background"))
+                .and_then(|window| crate::mapping::styles::toggler_pressed_over(r, window)),
+            &[false, true],
             toggler_texts,
         );
         x.style(
