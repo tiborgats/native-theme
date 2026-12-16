@@ -1105,13 +1105,20 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `Sidebar` and `SelectionList` styles (`styles::aw::selection_list`) have
   no border radius, and a `SelectionList` row's highlight is a square,
   unframed quad (`widgets::SideBar` and `widgets::List` draw their rows'
-  corners and lines); iced's own `table` has no style setter, so
-  `widgets::Table` draws the header, the grid and the stripes; `iced_aw`'s
+  corners and lines); iced's own `table` has no style setter: its
+  lines take the theme's grid colour from `table_theme` in a `themer` round
+  it, one line through the header and the rows, the header's fill and the
+  rows' height are those of the cells an application gives it, its ground
+  and frame those of a container round it, and it has no stripes and no
+  states, all of which `widgets::Table` draws; iced's
+  `markdown::view` draws a code block in a black box in every theme, with no
+  setter, and its text in the body's font: a `Viewer` of the application's
+  own draws it as the theme does (the showcase's, on the view's ground in
+  `typography.monospace`); `iced_aw`'s
   `TabBar` draws the selected tab under the pointer as an unselected one
   (its `Hovered` status), and a tab's border all round or not at all, so
   kde-breeze's selected tab has none there; `widgets::TabBar` draws both;
-  iced's menu
-  `Style` has one radius for both the popup and its highlighted row, and
+  iced's menu `Style` has one radius for both the popup and its highlighted row, and
   `iced_aw` draws a menu's highlight outline only under `DrawPath::Backdrop`;
   neither iced's nor `iced_aw`'s menu style has a shortcut, a disabled
   label, a separator or a bar title's colour: the rows of `widgets::menu`
@@ -1177,10 +1184,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   - has no days that can't be chosen: every day is a choice, so the theme's
     look of a refused day is not drawn;
   - has no month menu and no year field: its arrows step a month or a year
-    at a time.
+    at a time, so the theme's year field and its popup (`calendar.year_*`)
+    are not drawn.
 
   Nor does it draw a holiday's colour (`calendar.holiday`), bold weekday
-  names on their own row and line, today's look or a today button, the
+  names on their own row with the line under them, a name or a day where
+  Breeze centres it (in its cell less a pixel), today's look or a today button, the
   theme's cell size and highlight inset (`calendar.cell_min_height`,
   `cell_extra_width`, `highlight_margin`: each day is a pill), the month and
   year in `calendar.title`, the theme's arrow icons or week numbers, and it

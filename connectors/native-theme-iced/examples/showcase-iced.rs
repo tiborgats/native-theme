@@ -13071,7 +13071,9 @@ fn inspector_widget(state: &State) -> Element<'_, Message> {
                 "Hover any widget to see what the theme sets on it.",
                 r.sidebar.item_label(WidgetState::NONE).weight,
                 muted,
-            ),
+            )
+            // Prose, not a value's line: it wraps in the panel.
+            .wrapping(text::Wrapping::Word),
         )
         .into();
     };
@@ -19676,7 +19678,7 @@ fn view_range(state: &State) -> Element<'_, Message> {
                     Message::StepSliderChanged,
                     RANGE_DISABLED,
                 ),
-                text("Disabled").body(next).width(Length::Fixed(50.0)),
+                text("Disabled").body(next),
             ]
             .spacing(gap.widget)
             .align_y(iced::Center),
@@ -20762,13 +20764,28 @@ const ICED_TABLE_CELL_PAD: Padding = Padding {
 };
 
 /// The padding each cell of the Layout page's table holds on the installed
-/// 0.8.0 theme: the sides the list's row padding, `list.row(NONE).padding`,
+/// 0.8.0 theme: the sides a table's row padding, `list.row(Table).padding`,
 /// states, as the Basic table's cells hold them, and iced's own,
 /// [`ICED_TABLE_CELL_PAD`], on a side it leaves unstated. The table draws
 /// no `list.row` stroke round its cells, only iced's separators between
 /// them, so no line width lies inside the padding.
 fn layout_cell_padding(r: &native_theme::ResolvedTheme) -> Padding {
-    stated_sides(&r.list.row(WidgetState::NONE), ICED_TABLE_CELL_PAD)
+    stated_sides(
+        &r.list.row(native_theme::ListVariant::Table),
+        ICED_TABLE_CELL_PAD,
+    )
+}
+
+/// The Layout page's table's cells' height on the installed 0.8.0 theme,
+/// where it states a table's row height, `list.row(Table).min_size[1]`
+/// (kde-breeze: 30, kde-more.md K152): that less the separator under the
+/// cell, which the stated height includes, at least the cell text's line
+/// box ([`line_box`]) inside the padding `pad`. `None` where the theme
+/// states none: the cell is then its text's line box and padding.
+fn layout_row_height(r: &native_theme::ResolvedTheme, pad: Padding) -> Option<f32> {
+    let content = line_box(&r.typography, &r.list.item_label(WidgetState::NONE)) + pad.y();
+    let [_, least] = r.list.row(native_theme::ListVariant::Table).min_size;
+    least.map(|least| (least - r.separator.thickness).max(content))
 }
 
 /// The Layout page's table header cells' height on the installed 0.8.0
@@ -20819,10 +20836,24 @@ fn table_info(state: &State) -> String {
             .to_string(),
     };
     let pad_s = format!(
-        "top {}px, right {}px, bottom {}px, left {}px: list.row(NONE).padding's stated sides, \
+        "top {}px, right {}px, bottom {}px, left {}px: list.row(Table).padding's stated sides, \
          as the Basic table's cells; iced's own table padding (ICED_TABLE_CELL_PAD, \
          table.rs:140-141) on a side it leaves unstated",
         pad.top, pad.right, pad.bottom, pad.left
+    );
+    let row_height_s = layout_row_height(next, pad).map_or_else(
+        || {
+            "its text's line box (line_box) and the cell padding: \
+             list.row(Table).min_size[1] unstated"
+                .to_string()
+        },
+        |height| {
+            format!(
+                "{}: list.row(Table).min_size[1] less the separator under it, \
+                 at least its text's line box (line_box) and the cell padding",
+                px_text(height)
+            )
+        },
     );
     let header_s = themed_font_row(
         "list.header_label(NONE)",
@@ -20867,14 +20898,25 @@ fn table_info(state: &State) -> String {
     }
     paints.push(Paint::leaf(
         "separators",
-        "iced's background.strong, read live",
-        state
-            .current_theme
-            .extended_palette()
-            .background
-            .strong
-            .color,
+        "list.grid_color",
+        iced_colour(next.list.grid_color),
     ));
+    let frame = next.list.container(native_theme::ListVariant::Table);
+    match drawn_fill(&frame) {
+        Some(ground) => paints.push(Paint::leaf("ground", "list.container(Table).fill", ground)),
+        None => unthemed.push((
+            "ground",
+            "none, the page's shows: list.container(Table).fill unstated or not one colour"
+                .to_owned(),
+        )),
+    }
+    match native_theme_iced::stroke_color_of(&frame) {
+        Some(line) => paints.push(Paint::leaf("frame", "list.container(Table).stroke", line)),
+        None => unthemed.push((
+            "frame",
+            "none: list.container(Table).stroke unstated or none".to_owned(),
+        )),
+    }
     let mut not_themeable: Vec<(&str, &str)> = unthemed
         .iter()
         .map(|(role, why)| (*role, why.as_str()))
@@ -20883,14 +20925,16 @@ fn table_info(state: &State) -> String {
         (
             "Style",
             "iced_widget 0.14.2 gives Table a Catalog and a Style but no \
-             `.style(..)` or `.class(..)` setter (table.rs:149-196), so its \
-             separator colors stay table::default(theme), which reads \
-             palette.background.strong (table.rs:717-724)",
+             `.style(..)` or `.class(..)` setter (table.rs:149-196): its \
+             separators are table::default(theme)'s, \
+             palette.background.strong (table.rs:717-724), which \
+             native_theme_iced::table_theme sets to the grid's colour in a \
+             themer round the table",
         ),
         (
-            "separator.color",
-            "has no receiver here; the hex above is the one on screen, not \
-             the platform's separator colour",
+            "list.header_separator",
+            "has no receiver here: one separator_x runs through the header \
+             and the rows",
         ),
     ]);
     widget_tooltip(
@@ -20902,6 +20946,7 @@ fn table_info(state: &State) -> String {
             ("header", &header_s),
             ("header height", &header_height_s),
             ("cells", &cells_s),
+            ("cell height", &row_height_s),
             (
                 "rows",
                 "native_theme_iced::text_scale's four roles: typography.caption, \
@@ -21191,9 +21236,17 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let (header_label, item_label) = (&header_label, &item_label);
     let head_ink = native_theme_iced::text_color_of(header_label);
     let head_fill = drawn_fill(&next.list.header(WidgetState::NONE));
+    // A title stands where `list.header_align` has it, at the leading
+    // padding where unstated, as the Basic table's does.
+    let head_align = match next.list.header_align {
+        Some(native_theme::TitleAlign::Center) => iced::alignment::Horizontal::Center,
+        _ => iced::alignment::Horizontal::Left,
+    };
+    let row_height = layout_row_height(next, cell_pad);
     let header_cell = |title: &'static str, width: f32| -> Element<'_, Message> {
         container(TextLine::new(next, header_label, title).color_maybe(head_ink))
             .padding(cell_pad)
+            .align_x(head_align)
             .width(Length::Fixed(width))
             .height(header_height.map_or(Length::Shrink, Length::Fixed))
             .align_y(iced::Center)
@@ -21207,6 +21260,8 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     let body_cell = move |content: String| -> Element<'_, Message> {
         container(TextLine::new(next, item_label, content).color_maybe(item_ink))
             .padding(cell_pad)
+            .height(row_height.map_or(Length::Shrink, Length::Fixed))
+            .align_y(iced::Center)
             .into()
     };
     // The four columns' widths, each its text's and its cells' padding.
@@ -21242,14 +21297,48 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
     .padding_y(0.0)
     .separator_x(thickness)
     .separator_y(thickness)
-    .width(Fill);
+    // As wide as its columns: iced gives the first of a table's columns of
+    // stated widths what the table has over (`src/table.rs`, `Table::new`),
+    // which its header cell would leave bare.
+    .width(Length::Fixed(
+        role_w + size_w + weight_w + line_w + 3.0 * thickness,
+    ));
+    // The separators in `list.grid_color`: iced's table has no style setter.
+    let scale_table = iced::widget::themer(
+        Some(native_theme_iced::table_theme(next, &state.current_theme)),
+        scale_table,
+    );
+    // iced's table draws no ground and no frame of its own: the theme's, as
+    // the Basic table's, in a container round it.
+    let frame = next.list.container(native_theme::ListVariant::Table);
+    let ground = drawn_fill(&frame);
+    let edge = iced::Border {
+        color: native_theme_iced::stroke_color_of(&frame).unwrap_or(Color::TRANSPARENT),
+        width: native_theme_iced::stroke_width_of(&frame).unwrap_or_default(),
+        radius: native_theme_iced::radius_of(&frame)
+            .unwrap_or_default()
+            .into(),
+    };
+    let inset = stated_sides(&frame, Padding::ZERO);
+    let scale_table = container(probe(probes::LAYOUT_TABLE, Length::Shrink, scale_table))
+        .padding(Padding {
+            top: inset.top + edge.width,
+            right: inset.right + edge.width,
+            bottom: inset.bottom + edge.width,
+            left: inset.left + edge.width,
+        })
+        .style(move |_: &Theme| container::Style {
+            background: ground.map(iced::Background::Color),
+            border: edge,
+            ..container::Style::default()
+        });
 
     let table_demo = hoverable(
         UnlistedKey::Table,
         column![
             title("Table (columns and rows)"),
             text("The four typographic roles this theme resolves:").body(next),
-            probe(probes::LAYOUT_TABLE, Length::Fill, scale_table),
+            scale_table,
         ]
         .spacing(gap.widget)
         .into(),
@@ -21297,6 +21386,7 @@ let settings = markdown::Settings::with_text_size(size, style);
 /// of the text (`markdown.rs:1033-1054`), and iced's `heading` draws a
 /// heading's spans in that font (`:1273-1313`). So each of the two swaps in a
 /// font at its role's weight before handing the heading to iced's `heading`.
+/// Its code blocks stand on the view's ground.
 struct RoleHeadings {
     h1: iced::Font,
     h2: iced::Font,
@@ -21327,6 +21417,33 @@ impl<'a> markdown::Viewer<'a, Message> for RoleHeadings {
             ..settings
         };
         markdown::heading(settings, level, text, index, Self::on_link_click)
+    }
+
+    /// A code block's lines in the code font at its size on the view's own
+    /// ground, long ones wrapped: no theme states a surface for code, and
+    /// Breeze's rich text draws none (kde-more.md K192). iced's own
+    /// `code_block` fills a box in `container::dark`, black in every theme
+    /// and with no setter, and draws its spans in the text's font
+    /// (iced_widget 0.14.2 `src/markdown.rs`, `code_block`, `Span::view`).
+    fn code_block(
+        &self,
+        settings: markdown::Settings,
+        _language: Option<&'a str>,
+        _code: &'a str,
+        lines: &'a [markdown::Text],
+    ) -> Element<'a, Message> {
+        let style = markdown::Style {
+            font: settings.style.code_block_font,
+            ..settings.style
+        };
+        column(lines.iter().map(|line| {
+            rich_text(line.spans(style))
+                .on_link_click(Self::on_link_click)
+                .font(style.font)
+                .size(settings.code_size)
+                .into()
+        }))
+        .into()
     }
 }
 
@@ -21569,9 +21686,11 @@ fn markdown_info(state: &State) -> String {
                  :1364-1374)",
             ),
             (
-                "inline code chip",
-                "the model states no inline-code surface; its fill and its \
-                 foreground are iced's, as a pair",
+                "code surface",
+                "the model states none, so none is drawn round inline code or \
+                 a code block, where iced's own are black in every theme \
+                 (Style::from_palette, container::dark); the code is in the \
+                 text's colour",
             ),
             (
                 "font weight",
@@ -21606,9 +21725,15 @@ fn markdown_settings(
     let body_font = font(&typography.body, false, iced_style.font);
     let style = markdown::Style {
         font: body_font,
-        inline_code_highlight: iced_style.inline_code_highlight,
-        inline_code_padding: iced_style.inline_code_padding,
-        inline_code_color: iced_style.inline_code_color,
+        // No surface round a code span, as round a code block
+        // ([`RoleHeadings`]), in its text style's colour, else the text's.
+        inline_code_highlight: iced::advanced::text::Highlight {
+            background: Color::TRANSPARENT.into(),
+            border: iced::Border::default(),
+        },
+        inline_code_padding: Padding::ZERO,
+        inline_code_color: native_theme_iced::text_color_of(&typography.monospace)
+            .unwrap_or(theme.extended_palette().background.base.text),
         inline_code_font: font(&typography.monospace, true, iced_style.inline_code_font),
         code_block_font: font(&typography.monospace, true, iced_style.code_block_font),
         link_color: native_theme_iced::text_color_of(&r.link.label(WidgetState::NONE))
@@ -32166,7 +32291,8 @@ mod tests {
                 rescaled(&mut state, preset, false);
                 let next = state.shown();
                 let l = &next.list;
-                let [top, _, bottom, _] = native_theme_iced::padding_of(&l.row(WidgetState::NONE));
+                let row = l.row(native_theme::ListVariant::Table);
+                let [top, _, bottom, _] = native_theme_iced::padding_of(&row);
                 let pad_y = top.unwrap_or(ICED_TABLE_CELL_PAD.top)
                     + bottom.unwrap_or(ICED_TABLE_CELL_PAD.bottom);
                 let line = line_box(&next.typography, &l.header_label(WidgetState::NONE));
@@ -32333,6 +32459,178 @@ mod tests {
         }
     }
 
+    /// iced's own table on the Layout page under kde-breeze, light and dark:
+    /// its header is filled to the table's end, its rows are the theme's
+    /// table rows apart (kde-more.md K152: 30, the separator included) and
+    /// its lines are `list.grid_color`, none in iced's own
+    /// `background.strong`.
+    #[test]
+    fn the_layout_table_is_filled_ruled_and_spaced_by_the_theme() {
+        for dark in [false, true] {
+            let mut state = loaded("kde-breeze", dark);
+            state.side_panel_visible = false;
+            state.active_tab = Tab::Layout;
+            let (image, table, header, cell, scale) = layout_table_frame(&state);
+            let r = state.shown();
+            let at = |x: f32, y: f32| {
+                let [r, g, b, _] = image.get_pixel((x * scale) as u32, (y * scale) as u32).0;
+                [r, g, b]
+            };
+            let bytes = |color: Color| {
+                let [r, g, b, _] = color.into_rgba8();
+                [r, g, b]
+            };
+            let end = table.x + table.width;
+            let fill = drawn_fill(&r.list.header(WidgetState::NONE)).map(bytes);
+            assert!(fill.is_some(), "kde-breeze fills a header");
+            assert_eq!(
+                Some(at(end - 2.0, header.center_y())),
+                fill,
+                "dark {dark}: the header's end"
+            );
+            let [_, least] = r.list.row(native_theme::ListVariant::Table).min_size;
+            let row = least.unwrap_or_default();
+            assert!(row > cell.height, "kde-breeze states a table row's height");
+            let line = bytes(iced_colour(r.list.grid_color));
+            let rule = header.y + header.height + 0.5;
+            for k in 0..4_u8 {
+                let y = f32::from(k).mul_add(row, rule);
+                assert_eq!(at(end - 2.0, y), line, "dark {dark}: the rule {k} at {y}");
+            }
+            // The rows stand on the theme's ground, its frame round them.
+            let frame = r.list.container(native_theme::ListVariant::Table);
+            let ground = drawn_fill(&frame).map(bytes);
+            assert!(ground.is_some(), "kde-breeze fills a table's ground");
+            assert_eq!(
+                Some(at(end - 2.0, rule + row / 2.0)),
+                ground,
+                "dark {dark}: the first row's ground"
+            );
+            let pad = stated_sides(&frame, Padding::ZERO);
+            let width = native_theme_iced::stroke_width_of(&frame).unwrap_or_default();
+            assert!(width > 0.0, "kde-breeze frames a table");
+            let outline = native_theme_iced::stroke_color_of(&frame).map(bytes);
+            assert_eq!(
+                Some(at(end + pad.right + width / 2.0, rule + row / 2.0)),
+                outline,
+                "dark {dark}: the frame at the table's right"
+            );
+            let own = bytes(
+                state
+                    .current_theme
+                    .extended_palette()
+                    .background
+                    .strong
+                    .color,
+            );
+            assert!(
+                !pixels_in(&image, table, scale)
+                    .iter()
+                    .any(|pixel| pixel.starts_with(&own)),
+                "dark {dark}: a line in iced's own {own:?}"
+            );
+        }
+    }
+
+    /// The Markdown's code stands on the view's ground in the text's
+    /// colour (kde-more.md K192), a block's line in the code font: no pixel
+    /// of iced's black boxes, and the line as wide as the same text alone in
+    /// `typography.monospace`.
+    #[test]
+    fn markdown_code_has_no_box_and_its_font() -> Result<(), String> {
+        const CODE: &str = "let settings = markdown::Settings::with_text_size(size, style);";
+        for dark in [false, true] {
+            let mut state = loaded("kde-breeze", dark);
+            state.side_panel_visible = false;
+            state.active_tab = Tab::Graphics;
+            let mut page = None;
+            let size = Size::new(WINDOW_SIZE.0, 2000.0);
+            let (image, _, scale) = frame_after(&state, view(&state), size, |ui| {
+                page = Some(probe_bounds(ui, probes::GRAPHICS_MARKDOWN));
+            });
+            let page = page.ok_or("the Markdown is not laid out")?;
+            assert!(
+                !pixels_in(&image, page, scale)
+                    .iter()
+                    .any(|pixel| pixel.starts_with(&[0x11, 0x11, 0x11])),
+                "dark {dark}: iced's black box is drawn"
+            );
+            // The block's line is the last of the document, the card's content:
+            // the ink of the 8 rows above its last, from side to side.
+            let pad = card_padding(state.shown());
+            let inner = Rectangle {
+                x: page.x + pad.left,
+                y: page.y + pad.top,
+                width: page.width - pad.x(),
+                height: page.height - pad.y(),
+            };
+            let ground = *image.get_pixel(
+                (inner.x * scale) as u32,
+                ((inner.y + inner.height) * scale) as u32,
+            );
+            let (from, to) = (inner.x * scale, (inner.x + inner.width) * scale);
+            let image = &image;
+            let inked = |y: u32| {
+                (from as u32..to as u32).filter(move |&x| *image.get_pixel(x, y) != ground)
+            };
+            let (top, end) = (inner.y * scale, (inner.y + inner.height) * scale);
+            let last = (top as u32..end as u32)
+                .rev()
+                .find(|&y| inked(y).next().is_some())
+                .ok_or("no ink in the Markdown")?;
+            let ink = || (last.saturating_sub(8)..=last).flat_map(inked);
+            let (first, right) = (ink().min(), ink().max());
+            let drawn = right.zip(first).map(|(right, first)| right - first);
+            let typography = &state.shown().typography;
+            let alone: Element<'_, Message> =
+                text(CODE).text(&typography.monospace, typography).into();
+            let mut ui = Simulator::with_size(Settings::default(), size, alone);
+            let want = texts(&mut ui).first().map(|(_, bounds)| bounds.width);
+            let want = want.ok_or("the line alone is not laid out")?;
+            // Short of it by the side bearings of the letters at its ends,
+            // less than one letter's advance.
+            let advance = want / CODE.len() as f32;
+            assert!(
+                drawn.is_some_and(|drawn| (drawn as f32 / scale - want).abs() < advance),
+                "dark {dark}: the code line's ink is {drawn:?} wide, its text {want}"
+            );
+        }
+        Ok(())
+    }
+
+    /// The inspector's hint wraps in the side panel, where its one line is
+    /// wider than the panel, and the Range page's disabled slider's label
+    /// has the room its text takes.
+    #[test]
+    fn the_hint_and_the_disabled_label_have_their_room() {
+        let mut state = loaded("kde-breeze", false);
+        let r = state.shown().clone();
+        let hint = "Hover any widget to see what the theme sets on it.";
+        let bounds_of = |ui: &mut Simulator<'_, Message>, label: &str| {
+            texts(ui)
+                .into_iter()
+                .find(|(content, _)| content == label)
+                .map(|(_, bounds)| bounds)
+        };
+        let line = line_box(&r.typography, &r.sidebar.item_label(WidgetState::NONE));
+        let mut ui = interface(&state);
+        let found = bounds_of(&mut ui, hint);
+        drop(ui);
+        assert!(
+            found.is_some_and(|bounds| bounds.height > 1.5 * line),
+            "{found:?}: the hint is on one line of {line}"
+        );
+        state.active_tab = Tab::Range;
+        let mut ui = interface(&state);
+        let found = bounds_of(&mut ui, "Disabled").map(|bounds| bounds.width);
+        drop(ui);
+        let alone: Element<'_, Message> = text("Disabled").body(&r).into();
+        let mut ui = Simulator::with_size(Settings::default(), WINDOW_SIZE, alone);
+        let want = bounds_of(&mut ui, "Disabled").map(|bounds| bounds.width);
+        assert!(want.is_some(), "the label alone is not laid out");
+        assert_eq!(found, want, "the disabled slider's label");
+    }
+
     /// Addendum F row 1: on the pages other than Basic the controls of a row
     /// are `layout.widget_gap` apart ([`Gaps`]), none where it is unstated,
     /// as on the Basic page, where the showcase's own 12 px stood: under
@@ -32412,8 +32710,8 @@ mod tests {
         for (preset, dark) in every_preset_in_both_modes() {
             let mut state = loaded(preset, dark);
             state.active_tab = Tab::Layout;
-            let [top, right, bottom, left] =
-                native_theme_iced::padding_of(&state.shown().list.row(WidgetState::NONE));
+            let row = state.shown().list.row(native_theme::ListVariant::Table);
+            let [top, right, bottom, left] = native_theme_iced::padding_of(&row);
             let pad = Padding {
                 top: top.unwrap_or(ICED_TABLE_CELL_PAD.top),
                 right: right.unwrap_or(ICED_TABLE_CELL_PAD.right),
@@ -32434,7 +32732,21 @@ mod tests {
                 "{preset} (dark: {dark}): the first header cell is {}px wide, want {column}px",
                 header.width
             );
-            for label in ["text_scale role", "section_heading"] {
+            let mut labels = vec!["section_heading"];
+            let centred = Some(native_theme::TitleAlign::Center);
+            if state.shown().list.header_align == centred {
+                let title = at("text_scale role");
+                assert!(
+                    near(
+                        title.center_x() - table.x,
+                        pad.left + (column - pad.x()) / 2.0
+                    ),
+                    "{preset} (dark: {dark}): the title at {title:?} is not centred"
+                );
+            } else {
+                labels.push("text_scale role");
+            }
+            for label in labels {
                 let inset = at(label).x - table.x;
                 assert!(
                     near(inset, pad.left),
@@ -34344,11 +34656,14 @@ mod tests {
         if !near(header.height, 41.0) || !near(header.width, 160.0 + 18.0) {
             faults.push(format!("the first header cell is {header:?}"));
         }
-        for label in ["text_scale role", "section_heading"] {
-            match at(label) {
-                Some(cell) if near(cell.x - table.x, 11.0) => {}
-                other => faults.push(format!("{label:?} in the table {table:?}: {other:?}")),
-            }
+        // kde-breeze centres a table's titles in the cell inside its padding.
+        match at("text_scale role") {
+            Some(title) if near(title.center_x() - table.x, 11.0 + 160.0 / 2.0) => {}
+            other => faults.push(format!("the title in the table {table:?}: {other:?}")),
+        }
+        match at("section_heading") {
+            Some(cell) if near(cell.x - table.x, 11.0) => {}
+            other => faults.push(format!("the cell in the table {table:?}: {other:?}")),
         }
         let row = at("section_heading").map(|cell| cell.center_y());
         for value in ["23px", "31.0px"] {
@@ -34373,7 +34688,7 @@ mod tests {
             (
                 &table_rows,
                 "cell padding: top 3px, right 7px, bottom 5px, left 11px: \
-                 list.row(NONE).padding",
+                 list.row(Table).padding",
             ),
             (
                 &table_rows,
