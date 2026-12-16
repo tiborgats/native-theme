@@ -15,8 +15,8 @@ use crate::query::{
 };
 use crate::roles::StatusKind;
 use crate::style::{
-    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, PartStated,
-    TextDecoration,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FontWidth, IconStated,
+    PartStated, TextDecoration,
 };
 use crate::widgets::{ColorSwatch, MenuSection, ProgressStripes, SpinnerKind};
 
@@ -456,7 +456,6 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
         "cursor",
         "fades",
         "transition",
-        "focus",
         "ripple",
         "min_size",
         "max_size",
@@ -476,9 +475,105 @@ fn a_fade_of_a_property_no_reader_mixes_is_refused() -> TestResult {
         "transform",
         "padding_top",
         "margin_left",
+        "focus",
     ] {
         ThemePatch::from_toml(&fade(property))?;
     }
+    Ok(())
+}
+
+/// Spec §2.5, C8: an icon's fade of a property no reader mixes is refused, its mixed properties
+/// are read; a rule that requires a state may not state an icon's fades.
+#[test]
+fn an_icon_fade_is_checked_as_a_part_s() -> TestResult {
+    let fade = |states: &str, property: &str| {
+        format!(
+            "[[widgets.checkbox.rules]]\nstates = [{states}]\ncheckmark.fades = [{{ flags = \
+             [\"hover\"], unless = [], properties = [\"{property}\"], drawn = \"both\", \
+             transition = {{ duration_ms = 100, delay_ms = 0, timing = \"linear\" }} }}]"
+        )
+    };
+    for property in ["rendering_mode", "blend_mode", "weight", "fades"] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&fade("", property)))?,
+            "widgets.checkbox.rules[0].checkmark.fades[0].properties",
+            "{property}"
+        );
+    }
+    for property in ["size", "color", "opacity", "stroke_width"] {
+        ThemePatch::from_toml(&fade("", property))?;
+    }
+    assert_eq!(
+        invalid(ThemePatch::from_toml(&fade("\"hover\"", "color")))?,
+        "widgets.checkbox.rules[0].checkmark.fades"
+    );
+    Ok(())
+}
+
+/// Spec §2.5, C8: a fade's `layered` and `restarts` are optional, read where given and written
+/// only where true; an unknown key of a fade is still refused; an icon's fades round-trip.
+#[test]
+fn layered_and_restarts_are_read_and_written_only_where_true() -> TestResult {
+    let fades = |extra: &str| {
+        format!(
+            "[[widgets.checkbox.rules]]\nindicator.fades = [{{ flags = [\"hover\"], unless = [], \
+             properties = [\"fill\"], drawn = \"both\", transition = {{ duration_ms = 100, \
+             delay_ms = 0, timing = \"linear\" }}{extra} }}]\ncheckmark.fades = [{{ flags = \
+             [\"hover\"], unless = [\"disabled\"], properties = [\"color\"], drawn = \"both\", \
+             transition = {{ duration_ms = 100, delay_ms = 0, timing = {{ steps = 10 }} }} }}]"
+        )
+    };
+    let plain = ThemePatch::from_toml(&fades(""))?;
+    let both = ThemePatch::from_toml(&fades(", layered = true, restarts = true"))?;
+    let off = ThemePatch::from_toml(&fades(", layered = false, restarts = false"))?;
+    assert_eq!(off, plain);
+    assert_ne!(both, plain);
+    let resolved = |extra: &str| -> Result<_, Error> {
+        let theme = Theme::from_toml(&format!(
+            "name = \"x\"\nbase = \"kde-breeze\"\n{}",
+            fades(extra)
+        ))?
+        .resolve_current();
+        Ok((
+            theme.checkbox.indicator(WidgetState::NONE),
+            theme.checkbox.checkmark(WidgetState::NONE),
+        ))
+    };
+    let (indicator, checkmark) = resolved(", layered = true, restarts = true")?;
+    let fade = indicator
+        .stated_fades()
+        .and_then(<[_]>::first)
+        .ok_or("no fade")?;
+    assert!(fade.layered && fade.restarts);
+    let mark = checkmark
+        .stated_fades()
+        .and_then(<[_]>::first)
+        .ok_or("no icon fade")?;
+    assert_eq!(
+        (mark.properties, mark.unless, mark.transition.timing),
+        (IconStated::COLOR, WidgetState::DISABLED, Timing::Steps(10))
+    );
+    let (indicator, _) = resolved("")?;
+    let fade = indicator
+        .stated_fades()
+        .and_then(<[_]>::first)
+        .ok_or("no fade")?;
+    assert!(!fade.layered && !fade.restarts);
+    let written = toml::to_string(&plain)?;
+    assert!(
+        !written.contains("layered") && !written.contains("restarts"),
+        "{written}"
+    );
+    assert_eq!(ThemePatch::from_toml(&written)?, plain, "{written}");
+    let written = toml::to_string(&both)?;
+    assert!(
+        written.contains("layered = true") && written.contains("restarts = true"),
+        "{written}"
+    );
+    assert_eq!(ThemePatch::from_toml(&written)?, both, "{written}");
+    let json = serde_json::to_string(&both)?;
+    assert_eq!(serde_json::from_str::<ThemePatch>(&json)?, both, "{json}");
+    assert!(ThemePatch::from_toml(&fades(", stepped = true")).is_err());
     Ok(())
 }
 

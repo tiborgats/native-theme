@@ -465,7 +465,10 @@ fn stated_bits_follow_the_applied_properties() {
         )],
     );
     let i = icon.eval(&StyleQuery::<()>::default());
-    assert_eq!(i.stated, IconStated::ALL.difference(IconStated::BLEND_MODE));
+    assert_eq!(
+        i.stated,
+        IconStated::ALL.difference(IconStated::BLEND_MODE.union(IconStated::FADES))
+    );
     assert_eq!(i.size, 16.0);
     assert_eq!(i.stroke_width, Some(1.5));
 }
@@ -978,11 +981,18 @@ fn each_icon_prop_alone_states_exactly_its_property() {
                 ..d()
             },
         ),
+        (
+            IconProp::Fades(None),
+            IconStyle {
+                stated: IconStated::FADES,
+                ..d()
+            },
+        ),
     ];
-    // Seven variants, each once.
+    // Eight variants, each once.
     let variants: HashSet<_> = cases.iter().map(|(p, _)| discriminant(p)).collect();
-    assert_eq!(variants.len(), 7);
-    assert_eq!(cases.len(), 7);
+    assert_eq!(variants.len(), 8);
+    assert_eq!(cases.len(), 8);
     for (prop, expected) in cases {
         assert_eq!(applied(d(), prop.clone()), expected, "{prop:?}");
     }

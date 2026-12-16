@@ -37,8 +37,8 @@ use super::rules::{
     TextProp,
 };
 use super::style::{
-    FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStyle, PartStyle,
-    RippleSpec, TextDecoration, TextStated, TextStyle,
+    FlagFade, FocusIndicator, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle,
+    PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
 };
 use super::typography::Typography;
 use super::widgets::{
@@ -730,6 +730,10 @@ sparse! {
         stroke_width: opt Option<f32>,
         /// `blend_mode`.
         blend_mode: opt BlendMode,
+        /// `fades`, the icon's fades that follow state flags, read at the
+        /// icon's base: a rule that requires a state may not state them.
+        #[cfg_attr(feature = "serde", serde(with = "crate::serial::nullable"))]
+        fades: opt Option<Arc<[FlagFade<IconStated>]>>,
     }
 }
 
@@ -744,6 +748,7 @@ impl IconPatch {
             self.rendering_mode.map(IconProp::RenderingMode),
             self.stroke_width.map(IconProp::StrokeWidth),
             self.blend_mode.map(IconProp::BlendMode),
+            self.fades.clone().map(IconProp::Fades),
         ]
         .into_iter()
         .flatten()
@@ -764,6 +769,11 @@ impl IconPatch {
         if let Some(Some(width)) = &self.stroke_width {
             check::size(&at("stroke_width"), width)?;
         }
+        if let Some(Some(fades)) = &self.fades {
+            for (index, fade) in fades.iter().enumerate() {
+                check::fade(&format!("{path}.fades[{index}]"), fade)?;
+            }
+        }
         Ok(())
     }
 }
@@ -777,6 +787,10 @@ impl PartCheck for TextPatch {
 impl PartCheck for IconPatch {
     fn check_part(&self, path: &str, _padding: check::Side) -> Result<(), Error> {
         self.check(path)
+    }
+
+    fn base_only(&self) -> Option<&'static str> {
+        self.fades.is_some().then_some("fades")
     }
 }
 
@@ -1965,6 +1979,10 @@ impl Finite for IconProp {
             Self::Size(value) | Self::Opacity(value) => value.is_finite(),
             Self::Color(color) => color.all_finite(),
             Self::StrokeWidth(width) => width.all_finite(),
+            Self::Fades(fades) => fades
+                .iter()
+                .flat_map(|fades| fades.iter())
+                .all(|fade| fade.transition.all_finite()),
             Self::Weight(_) | Self::RenderingMode(_) | Self::BlendMode(_) => true,
         }
     }
@@ -2884,7 +2902,7 @@ pub(crate) mod check {
         GradientStop, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes, ShadowLayer,
         Stroke, TextDecoration, Timing, Transform, Transition,
     };
-    use crate::style::PartStated;
+    use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
 
     /// The check of one number, a side of [`edges`].
@@ -3238,34 +3256,65 @@ pub(crate) mod check {
         }
     }
 
-    /// The properties no reader can mix between two looks: a fade that
-    /// names one is refused.
-    const UNMIXED: PartStated = PartStated::CURSOR
-        .union(PartStated::FADES)
-        .union(PartStated::TRANSITION)
-        .union(PartStated::FOCUS)
-        .union(PartStated::RIPPLE)
-        .union(PartStated::MIN_SIZE)
-        .union(PartStated::MAX_SIZE);
+    /// The property bits of a fade: those no reader can mix between two
+    /// looks, which a fade may not name.
+    pub(super) trait FadeProperties: Copy {
+        /// The properties no reader can mix.
+        const UNMIXED: Self;
+        /// Their names, as the error says them.
+        const UNMIXED_NAMES: &'static str;
+        /// Whether no property is named.
+        fn none(self) -> bool;
+        /// Whether a property of `other` is named.
+        fn names_any(self, other: Self) -> bool;
+    }
+
+    impl FadeProperties for PartStated {
+        const UNMIXED: Self = PartStated::CURSOR
+            .union(PartStated::FADES)
+            .union(PartStated::TRANSITION)
+            .union(PartStated::RIPPLE)
+            .union(PartStated::MIN_SIZE)
+            .union(PartStated::MAX_SIZE);
+        const UNMIXED_NAMES: &'static str = "cursor, fades, transition, ripple, min_size and max_size are not mixed between two \
+             looks";
+        fn none(self) -> bool {
+            self.is_empty()
+        }
+        fn names_any(self, other: Self) -> bool {
+            self.intersects(other)
+        }
+    }
+
+    impl FadeProperties for IconStated {
+        const UNMIXED: Self = IconStated::RENDERING_MODE
+            .union(IconStated::BLEND_MODE)
+            .union(IconStated::WEIGHT)
+            .union(IconStated::FADES);
+        const UNMIXED_NAMES: &'static str =
+            "rendering_mode, blend_mode, weight and fades are not mixed between two looks";
+        fn none(self) -> bool {
+            self.is_empty()
+        }
+        fn names_any(self, other: Self) -> bool {
+            self.intersects(other)
+        }
+    }
 
     /// A fade that can come on (a flag outside `unless`), draws a property,
     /// names none that no reader can mix, and has a valid transition.
-    pub(super) fn fade(path: &str, fade: &FlagFade) -> Result<(), Error> {
+    pub(super) fn fade<P: FadeProperties>(path: &str, fade: &FlagFade<P>) -> Result<(), Error> {
         if fade.flags.difference(fade.unless).is_empty() {
             return Err(invalid(
                 &format!("{path}.flags"),
                 "no flag outside `unless`: the fade is never on",
             ));
         }
-        if fade.properties.is_empty() {
+        if fade.properties.none() {
             return Err(invalid(&format!("{path}.properties"), "no property"));
         }
-        if fade.properties.intersects(UNMIXED) {
-            return Err(invalid(
-                &format!("{path}.properties"),
-                "cursor, fades, transition, focus, ripple, min_size and max_size are not mixed \
-                 between two looks",
-            ));
+        if fade.properties.names_any(P::UNMIXED) {
+            return Err(invalid(&format!("{path}.properties"), P::UNMIXED_NAMES));
         }
         transition(&format!("{path}.transition"), &fade.transition)
     }

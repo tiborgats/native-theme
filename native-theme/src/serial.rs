@@ -822,6 +822,46 @@ impl<'de> Deserialize<'de> for PartStated {
     }
 }
 
+/// Each property bit of an icon and its name, in bit order: an icon patch's
+/// key.
+const ICON_PROPERTY_NAMES: [(IconStated, &str); 8] = [
+    (IconStated::SIZE, "size"),
+    (IconStated::COLOR, "color"),
+    (IconStated::OPACITY, "opacity"),
+    (IconStated::WEIGHT, "weight"),
+    (IconStated::RENDERING_MODE, "rendering_mode"),
+    (IconStated::STROKE_WIDTH, "stroke_width"),
+    (IconStated::BLEND_MODE, "blend_mode"),
+    (IconStated::FADES, "fades"),
+];
+
+/// The names of the properties set, in bit order (`["color"]`).
+impl Serialize for IconStated {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(
+            ICON_PROPERTY_NAMES
+                .iter()
+                .filter(|(bit, _)| self.contains(*bit))
+                .map(|(_, name)| *name),
+        )
+    }
+}
+
+impl<'de> Deserialize<'de> for IconStated {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let names = Vec::<String>::deserialize(d)?;
+        names
+            .iter()
+            .try_fold(IconStated::default(), |properties, name| {
+                ICON_PROPERTY_NAMES
+                    .iter()
+                    .find(|(_, known)| known == name)
+                    .map(|(bit, _)| properties | *bit)
+                    .ok_or_else(|| de::Error::custom(format_args!("unknown property `{name}`")))
+            })
+    }
+}
+
 /// One flag of an exclusive state group: its name, or the list of names
 /// where it holds several flags.
 struct StateFlag(WidgetState);
@@ -1174,6 +1214,9 @@ impl Serialize for IconStyle {
         }
         if has(IconStated::BLEND_MODE) {
             map.serialize_entry("blend_mode", &self.blend_mode)?;
+        }
+        if has(IconStated::FADES) {
+            map.serialize_entry("fades", &NoneOr(&self.fades))?;
         }
         map.end()
     }

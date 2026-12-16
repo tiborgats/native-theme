@@ -109,6 +109,9 @@ pub enum IconProp {
     StrokeWidth(Option<f32>),
     /// `blend_mode`.
     BlendMode(BlendMode),
+    /// `fades`, read at the icon's base: a rule that requires a state
+    /// states it for no reader.
+    Fades(Option<Arc<[FlagFade<IconStated>]>>),
 }
 
 /// Matches a widget's variant value `V` against a rule's matcher `M`.
@@ -545,7 +548,7 @@ impl BaseOnly for TextProp {
 
 impl BaseOnly for IconProp {
     fn base_only(&self) -> bool {
-        false
+        matches!(self, Self::Fades(_))
     }
 }
 
@@ -1002,6 +1005,10 @@ fn apply_icon(style: &mut IconStyle, prop: &IconProp, mark: StateMark) {
         IconProp::BlendMode(v) => {
             style.blend_mode = *v;
             IconStated::BLEND_MODE
+        }
+        IconProp::Fades(v) => {
+            style.fades = v.clone();
+            IconStated::FADES
         }
     };
     style.stated |= bits;

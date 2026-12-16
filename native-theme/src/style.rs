@@ -78,18 +78,28 @@ pub enum FocusKind {
     Fill,
     /// A line under the part.
     ///
+    /// The line lies under a box: it is `stroke.width` thick, its centre
+    /// line `offset` below the box's lower edge, and it reaches
+    /// `stroke.width / 2` beyond the box's left and right edges, in both
+    /// directions of writing. Each of its four edges is multiplied by the
+    /// scale and rounded to a whole device pixel, halves up; the rectangle
+    /// between them is filled, then clipped to the widget's box in device
+    /// pixels.
+    ///
     /// On `tab.tab` the line lies under the selected tab's label. The label's
     /// box is the label's advance by its line height, centred in the label's
     /// room (the tab inside its padding), each edge moved outward to a whole
-    /// logical pixel. The line is `stroke.width` high, its upper edge
-    /// `offset` below the box's lower edge, and runs from the box's left edge
-    /// to `stroke.width` past its right edge, in both directions of writing.
+    /// logical pixel.
     ///
     /// On an expander's header the line lies under the title the same way,
     /// the box the title's advance by its line height where the title stands
     /// in the header. The line is drawn only where it falls inside the
     /// expander's box: a collapsed expander, whose box ends at the header,
     /// may show none.
+    ///
+    /// On a check box's or a radio button's container the box is the label's
+    /// text box where the label stands; the line is drawn only inside the
+    /// container's box.
     Underline,
 }
 
@@ -154,32 +164,54 @@ impl RippleSpec {
 ///
 /// A part states its fades at its base, in [`PartStyle::fades`], read with
 /// no state flag; [`PartStyle::stated_fades`] tells whether the part is drawn
-/// by its fades.
+/// by its fades. An icon part states them the same way, in
+/// [`IconStyle::fades`], its properties [`IconStated`] bits.
 ///
 /// # How a part's fades are drawn
 ///
-/// A part whose [`PartStyle::stated_fades`] is `Some` is drawn this way, in
-/// place of a single transition to the target look (spec §2.5, R13):
+/// A part whose [`PartStyle::stated_fades`] (or
+/// [`IconStyle::stated_fades`]) is `Some` is drawn this way, in place of a
+/// single transition to the target look (spec §2.5, R13):
 ///
 /// - Each fade keeps a progress `o`: 1 where it [`is_on`](Self::is_on) when
 ///   the widget is first drawn, else 0; then towards 1 while on and towards
 ///   0 while off, over its [`transition`](Self::transition) (its delay
-///   first), turning round from where it stands. Under less motion than
-///   full it never runs.
-/// - The part is drawn in its look at the state now. For each property, the
-///   first fade of the list that names it in
-///   [`properties`](Self::properties) and [`runs`](Self::runs) replaces the
-///   value by `mix(A, B, curve(o))`, A and B the part queried at the two
-///   states [`ends`](Self::ends) gives for the state now.
+///   first), turning round from where it stands. A fade that
+///   [`restarts`](Self::restarts) does not turn round: turning on it starts
+///   again from 0, turning off from 1 ([`start`](Self::start)). Of the parts
+///   of one widget drawn from one part style (a header's sections, a bar's
+///   tabs) only the one whose restarting fade went off last is drawn going
+///   off: when another goes off, the earlier one's progress is 0 at once.
+///   Under less motion than full no fade runs.
+/// - The part is drawn in its look at the state now. For each property the
+///   drawn value is the weighted sum over the states [`fade_states`] gives:
+///   the first fade of the list that is not [`layered`](Self::layered),
+///   [`runs`](Self::runs) and names the property in
+///   [`properties`](Self::properties) gives `mix(look(A), look(B),
+///   curve(o))`, `(A, B)` the states [`ends`](Self::ends) gives for the
+///   state now; then each layered fade that runs and names it, in list
+///   order, replaces every look `look(X)` so read by `mix(look(A), look(B),
+///   curve(o))`, `(A, B) = ends(X)`. A connector selects no fade and forms
+///   no weight itself.
+/// - Mixed: a colour by the premultiplied colour mix, a number linearly; a
+///   line per side, its width a number and its colour a colour; an end with
+///   no line or no fill is the other end's at alpha 0, a line at the other
+///   end's width. What is neither (a line's alignment or dash, a gradient
+///   against a colour, lists of unequal length) is `look(S)`'s at once. The
+///   focus indicator of `look(X)` is the part's `focus` there where its
+///   trigger shows it at X; an end that shows none is the other end's with
+///   every colour's alpha times the weight; two different indicators are
+///   `look(S)`'s at once.
 /// - Every change no running fade covers is at once.
 /// - A transition whose timing the connector cannot map follows the rule of
 ///   a part's transition for an unmappable curve, fade by fade: no curve is
 ///   made up, the connector reports it, and one that reports by notes draws
 ///   that fade's changes at once.
 ///
-/// A connector calls [`is_on`](Self::is_on), [`runs`](Self::runs) and
-/// [`ends`](Self::ends) and derives no state of its own: they read
-/// `FOCUS_VISIBLE` as `FOCUSED` too, as rule evaluation does.
+/// A connector calls [`is_on`](Self::is_on), [`runs`](Self::runs),
+/// [`start`](Self::start), [`ends`](Self::ends) and [`fade_states`] and
+/// derives no state of its own: they read `FOCUS_VISIBLE` as `FOCUSED` too,
+/// as rule evaluation does.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -187,27 +219,46 @@ impl RippleSpec {
     derive(serde::Serialize, serde::Deserialize),
     serde(deny_unknown_fields)
 )]
-pub struct FlagFade {
+pub struct FlagFade<P = PartStated> {
     /// The fade is on while the state holds any of these flags …
     pub flags: WidgetState,
     /// … and none of these.
     pub unless: WidgetState,
     /// The properties it draws ([`PartStated::FILL`], [`PartStated::STROKE`],
-    /// …).
-    pub properties: PartStated,
+    /// …; an icon's [`IconStated::COLOR`], …).
+    pub properties: P,
     /// Which way it is drawn.
     pub drawn: FadeDrawn,
     /// The time, the delay and the curve of its progress.
     pub transition: Transition,
+    /// Whether it is layered: it does not compete for the first fade that
+    /// runs, and while it runs every look read for its properties is itself
+    /// mixed between the two states [`ends`](Self::ends) gives for that
+    /// look's state ([`fade_states`]). In a theme file optional, written
+    /// only where true.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "crate::serial::is_default")
+    )]
+    pub layered: bool,
+    /// Whether it restarts instead of turning round: turning on it starts
+    /// from 0, turning off from 1 ([`start`](Self::start)). In a theme file
+    /// optional, written only where true.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "crate::serial::is_default")
+    )]
+    pub restarts: bool,
 }
 
-impl FlagFade {
-    /// A fade of these fields.
+impl<P> FlagFade<P> {
+    /// A fade of these fields, neither [`layered`](Self::layered) nor
+    /// [`restarts`](Self::restarts).
     #[must_use]
-    pub fn new(
+    pub const fn new(
         flags: WidgetState,
         unless: WidgetState,
-        properties: PartStated,
+        properties: P,
         drawn: FadeDrawn,
         transition: Transition,
     ) -> Self {
@@ -217,6 +268,35 @@ impl FlagFade {
             properties,
             drawn,
             transition,
+            layered: false,
+            restarts: false,
+        }
+    }
+
+    /// This fade, [`layered`](Self::layered).
+    #[must_use]
+    pub const fn layered(mut self) -> Self {
+        self.layered = true;
+        self
+    }
+
+    /// This fade, [`restarts`](Self::restarts).
+    #[must_use]
+    pub const fn restarting(mut self) -> Self {
+        self.restarts = true;
+        self
+    }
+
+    /// The progress to go on from where [`is_on`](Self::is_on) has just
+    /// changed to `on`, the progress at `progress`: `progress` for a fade
+    /// that turns round; 0 turning on and 1 turning off for one that
+    /// [`restarts`](Self::restarts).
+    #[must_use]
+    pub fn start(&self, on: bool, progress: f32) -> f32 {
+        match (self.restarts, on) {
+            (false, _) => progress,
+            (true, true) => 0.0,
+            (true, false) => 1.0,
         }
     }
 
@@ -274,6 +354,63 @@ impl FlagFade {
             FadeDrawn::Entering => (without, now),
         }
     }
+}
+
+/// The states whose looks are summed, each by its weight, to draw `property`
+/// of a part with `fades` at `state` (spec §2.5, R13). `drawn[i]` is
+/// `Some(curve(o))` where fade `i` [`runs`](FlagFade::runs), else `None`; a
+/// missing entry reads as `None`.
+///
+/// The result starts as `[(S, 1)]`, S `state` taken with `FOCUSED` where it
+/// holds `FOCUS_VISIBLE`. The first fade that is not
+/// [`layered`](FlagFade::layered), is `Some(c)` and names `property` (shares
+/// a bit with it) replaces it by `[(A, 1 - c), (B, c)]`, `(A, B) =
+/// ends(S)`; then each layered fade that is `Some(c)` and names it, in list
+/// order, replaces every `(X, w)` by `(A, w * (1 - c))` and `(B, w * c)`,
+/// `(A, B) = ends(X)`. The weights sum to 1. The connector reads the
+/// property at each state through the part's query and sums by weight, a
+/// colour premultiplied, a number as it is.
+#[must_use]
+pub fn fade_states<P>(
+    fades: &[FlagFade<P>],
+    state: WidgetState,
+    property: P,
+    drawn: &[Option<f32>],
+) -> Vec<(WidgetState, f32)>
+where
+    P: Copy + Default + PartialEq + std::ops::BitAnd<Output = P>,
+{
+    let names = |fade: &FlagFade<P>| (fade.properties & property) != P::default();
+    let curve = |index: usize| drawn.get(index).copied().flatten();
+    let now = focus_implied(state);
+    let first = fades
+        .iter()
+        .enumerate()
+        .filter(|(_, fade)| !fade.layered && names(fade))
+        .find_map(|(index, fade)| curve(index).map(|c| (fade, c)));
+    let mut states = match first {
+        Some((fade, c)) => {
+            let (a, b) = fade.ends(now);
+            vec![(a, 1.0 - c), (b, c)]
+        }
+        None => vec![(now, 1.0)],
+    };
+    for (index, fade) in fades.iter().enumerate() {
+        if !fade.layered || !names(fade) {
+            continue;
+        }
+        let Some(c) = curve(index) else {
+            continue;
+        };
+        states = states
+            .into_iter()
+            .flat_map(|(x, w)| {
+                let (a, b) = fade.ends(x);
+                [(a, w * (1.0 - c)), (b, w * c)]
+            })
+            .collect();
+    }
+    states
 }
 
 /// `state` with `FOCUSED` where it holds `FOCUS_VISIBLE` (rule evaluation's
@@ -782,6 +919,11 @@ pub struct IconStyle {
     pub stroke_width: Option<f32>, // vector glyph stroke (e.g., checkmark)
     /// How the icon blends with what lies below.
     pub blend_mode: BlendMode,
+    /// The fades that follow state flags, in order, drawn as [`FlagFade`]
+    /// says, as a part's [`PartStyle::fades`] are: stated at the icon's base
+    /// and read with no state flag; `None` with the bit set states that
+    /// there are none. [`stated_fades`](Self::stated_fades) reads both.
+    pub fades: Option<Arc<[FlagFade<IconStated>]>>,
     /// Which properties the theme states.
     pub stated: IconStated, // e.g. `SIZE` clear where no source states the glyph's size (issue #4 `Z3`)
     /// Which properties got their value from a rule that requires a state
@@ -800,9 +942,23 @@ impl Default for IconStyle {
             rendering_mode: IconRenderingMode::Monochrome,
             stroke_width: None,
             blend_mode: BlendMode::Normal,
+            fades: None,
             stated: IconStated::default(),
             from_state: IconStated::default(),
         }
+    }
+}
+
+impl IconStyle {
+    /// The fades the icon is drawn by ([`FlagFade`]), as
+    /// [`PartStyle::stated_fades`] reads a part's: `Some` where the theme
+    /// states [`fades`](Self::fades), an empty list where it states none;
+    /// `None` where it states nothing.
+    #[must_use]
+    pub fn stated_fades(&self) -> Option<&[FlagFade<IconStated>]> {
+        self.stated
+            .contains(IconStated::FADES)
+            .then(|| self.fades.as_deref().unwrap_or_default())
     }
 }
 
@@ -825,8 +981,10 @@ impl IconStated {
     pub const STROKE_WIDTH: Self = Self(1 << 5);
     /// `blend_mode` is stated.
     pub const BLEND_MODE: Self = Self(1 << 6);
+    /// `fades` is stated.
+    pub const FADES: Self = Self(1 << 7);
     /// Every property.
-    pub const ALL: Self = Self((1 << 7) - 1);
+    pub const ALL: Self = Self(u8::MAX);
 }
 
 bit_set!(IconStated, u8);
@@ -906,7 +1064,23 @@ mod tests {
         assert_eq!(!TextStated::default(), TextStated::ALL);
         assert_eq!((!TextStated::BLEND_MODE).bits() >> 11, 0);
         assert_eq!(!IconStated::default(), IconStated::ALL);
-        assert_eq!((!IconStated::SIZE).bits() >> 7, 0);
+        assert_eq!(
+            !IconStated::SIZE,
+            IconStated::ALL.difference(IconStated::SIZE)
+        );
+        let all = [
+            IconStated::SIZE,
+            IconStated::COLOR,
+            IconStated::OPACITY,
+            IconStated::WEIGHT,
+            IconStated::RENDERING_MODE,
+            IconStated::STROKE_WIDTH,
+            IconStated::BLEND_MODE,
+            IconStated::FADES,
+        ]
+        .into_iter()
+        .fold(IconStated::default(), |acc, b| acc | b);
+        assert_eq!(all, IconStated::ALL);
     }
 
     #[test]
@@ -1052,6 +1226,100 @@ mod tests {
         instant.transition.duration_ms = 0;
         assert!(!instant.runs(true, 0.5));
         assert!(!instant.runs(false, 0.5));
+    }
+
+    /// A restarting fade goes on from 0 turning on and from 1 turning off; another from where it
+    /// stands.
+    #[test]
+    fn a_restarting_fade_starts_from_its_end() {
+        let turning = fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Both);
+        let restarting = turning.restarting();
+        assert!(restarting.restarts && !turning.restarts);
+        for progress in [0.0, 0.3, 1.0] {
+            assert_eq!(turning.start(true, progress), progress);
+            assert_eq!(turning.start(false, progress), progress);
+            assert_eq!(restarting.start(true, progress), 0.0);
+            assert_eq!(restarting.start(false, progress), 1.0);
+        }
+    }
+
+    /// `fade_states`: the state alone where no fade runs; the first running fade that is not
+    /// layered and names the property splits it between its ends; a layered one splits every
+    /// state so far; a missing `drawn` entry reads as not running; the weights sum to 1.
+    #[test]
+    fn fade_states_mix_the_first_fade_and_layer_the_layered_ones() {
+        let hover = FlagFade::new(
+            WidgetState::HOVER,
+            WidgetState::NONE,
+            PartStated::FILL | PartStated::STROKE,
+            FadeDrawn::Both,
+            fade_of(WidgetState::HOVER, WidgetState::NONE, FadeDrawn::Both).transition,
+        );
+        let focus = FlagFade {
+            flags: WidgetState::FOCUSED,
+            ..hover
+        };
+        let bar = FlagFade {
+            flags: WidgetState::HOVER_WITHIN,
+            properties: PartStated::FILL,
+            ..hover
+        }
+        .layered();
+        let fades = [hover, focus, bar];
+        let state = WidgetState::HOVER | WidgetState::HOVER_WITHIN | WidgetState::FOCUS_VISIBLE;
+        let focused = state | WidgetState::FOCUSED;
+        let tabbed = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+        assert_eq!(
+            fade_states(&fades, state, PartStated::FILL, &[]),
+            vec![(focused, 1.0)]
+        );
+        // The second fade runs where the first does not; the layered one is not.
+        assert_eq!(
+            fade_states(&fades, state, PartStated::STROKE, &[None, Some(0.25), None]),
+            vec![
+                (WidgetState::HOVER | WidgetState::HOVER_WITHIN, 0.75),
+                (focused, 0.25)
+            ]
+        );
+        // The layered fade names no stroke.
+        assert_eq!(
+            fade_states(
+                &fades,
+                state,
+                PartStated::STROKE,
+                &[Some(0.5), None, Some(0.5)]
+            ),
+            vec![(WidgetState::HOVER_WITHIN | tabbed, 0.5), (focused, 0.5)]
+        );
+        let fill = fade_states(
+            &fades,
+            state,
+            PartStated::FILL,
+            &[Some(0.3), None, Some(0.6)],
+        );
+        let expected = [
+            (tabbed, 0.7 * 0.4),
+            (WidgetState::HOVER_WITHIN | tabbed, 0.7 * 0.6),
+            (WidgetState::HOVER | tabbed, 0.3 * 0.4),
+            (focused, 0.3 * 0.6),
+        ];
+        assert_eq!(fill.len(), expected.len());
+        for ((state, weight), (want, want_weight)) in fill.iter().zip(expected) {
+            assert_eq!(*state, want);
+            assert!((weight - want_weight).abs() < 1e-6, "{state:?} {weight}");
+        }
+        let sum: f32 = fill.iter().map(|(_, weight)| weight).sum();
+        assert!((sum - 1.0).abs() < 1e-6);
+        // Only the layered fade runs: it splits the state itself.
+        assert_eq!(
+            fade_states(&fades, state, PartStated::FILL, &[None, None, Some(1.0)]),
+            vec![(WidgetState::HOVER | tabbed, 0.0), (focused, 1.0)]
+        );
+        // A property no fade names.
+        assert_eq!(
+            fade_states(&fades, state, PartStated::OPACITY, &[Some(0.5); 3]),
+            vec![(focused, 1.0)]
+        );
     }
 
     /// The stated bit decides whether a part is drawn by its fades: stated none is an empty list.
