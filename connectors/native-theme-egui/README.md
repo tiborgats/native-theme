@@ -629,7 +629,12 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `native-theme-egui-widgets` draw theirs; an inner layer of a part whose label
   egui draws with its fill (a button's body, a drop-down's field, an
   expander's header) is not drawn and is reported as a `Note::Unmapped`. A
-  shadow is drawn within the clip it is painted in.
+  shadow is drawn within the clip it is painted in. A shadow whose mesh would
+  take more than the cache holds (32 MiB; every kde-breeze shadow together
+  takes some 16 MB at two pixels per point) is not drawn: a theme's layers far
+  from their part, or a box far past any screen, would otherwise allocate
+  without bound. It is no note, as it depends on the box drawn, not on the
+  theme alone.
 - **Focus rings:** the plugin strokes the ring outward from the widget's edge
   grown by its offset, and a second ring inward where the theme states
   `inner_stroke`. For the global ring (`focus_ring`), a `Fill` or `Underline`

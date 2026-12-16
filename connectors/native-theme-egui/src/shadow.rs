@@ -15,12 +15,17 @@
 //! deviation is two physical pixels or more is drawn in rings round the part, [`RING_STEP`]
 //! standard deviations apart: the first ring the part's outline grown by half of epaint's soft
 //! edge, the last three standard deviations beyond the shadow's own box. Along a straight side,
-//! where the value no longer changes, the vertices thin out to the side's two ends. What a
+//! where the value no longer changes, the vertices thin out to the side's two ends; along an arc
+//! the layer that needs the most places gives them to all. A side's share of a pixel is read from
+//! the layer's edge profile, [`PROFILE_STEP`] standard deviations apart, linearly. What a
 //! rounded corner cuts off is read from a table of the corner, [`TABLE_STEP`] standard deviations
-//! apart, bilinearly. A layer with a smaller standard deviation, one without a blur among them, is
-//! drawn in cells: flat quads on whole physical pixels next to the part, as far as it reaches,
-//! each the formula's mean over its pixel, equal neighbours of a row joined; the rings begin
-//! beyond them.
+//! apart, bilinearly, and only near the corner; a corner whose table would not fit the cache is
+//! summed on the rows within the blur's reach of each place. A layer with a smaller standard
+//! deviation, one without a blur among them, is drawn in cells: flat quads on whole physical
+//! pixels next to the part, as far as it reaches, each the formula's mean over its pixel, equal
+//! neighbours of a row joined; the rings begin beyond them. Where the layers reach past the clip
+//! and the rings would have more vertices than the clip shows pixels of them, all of them are
+//! drawn in cells.
 //!
 //! A pixel whose centre lies less than half of epaint's soft edge from the part's outline is one
 //! cell holding the outer layers laid over each other, its alpha times `(1 − c) / (1 − c·O)`,
@@ -59,6 +64,10 @@ const RING_STEP: f64 = 0.09;
 /// (the 0.8.3 spec's E10, Settled, "Measure first").
 const TABLE_STEP: f64 = 0.045;
 
+/// How far apart a layer's edge profile holds its values, in standard deviations: a quarter of the
+/// corners' tables' step, as its error falls with the step's square.
+const PROFILE_STEP: f64 = TABLE_STEP / 4.0;
+
 /// The standard deviation, in physical pixels, below which a layer is drawn in cells, not rings:
 /// two, the least T2 measured the rings at (blur 4; the 0.8.3 spec's E10, Settled, Q1).
 const RINGS_FROM: f64 = 2.0;
@@ -68,9 +77,11 @@ const RINGS_FROM: f64 = 2.0;
 /// measured there within 1.44e-5 of the reference either side of it).
 const FINE: f64 = 0.025;
 
-/// The most the cache holds, in bytes (the iced connector's `shadow::CACHE_BOUND`, one bound in
-/// both connectors).
-const CACHE_BOUND: usize = 8 * 1024 * 1024;
+/// The most the cache holds, in bytes, besides what this pass and the last one used, and the most
+/// one mesh may take: every kde-breeze part's mesh under the boxes of the tests' `kde_parts` at
+/// 2 pixels per point took 16.4 MB together (measured 2026-12-16; K6's window frame 4.0 MB, the
+/// largest), kept twice, as computed and on its whole pixels.
+const CACHE_BOUND: usize = 32 * 1024 * 1024;
 
 /// The steps per pixel of the grid a box's edges are put on before they are keyed (the iced
 /// connector's `shadow::GRID`): an `f32` place times an `f32` scale carries noise of some 1e-4 of a
@@ -120,12 +131,8 @@ pub fn shadow_shape(
     under: Under,
 ) -> egui::Shape {
     match placed(rect, corners, layers, inset, under, Cuts::Tabulated) {
-        Some((mesh, delta)) => {
-            let mut shape = egui::Shape::Mesh(mesh);
-            shape.translate(delta);
-            shape
-        }
-        None => egui::Shape::Noop,
+        Some(mesh) if !mesh.is_empty() => egui::Shape::Mesh(mesh),
+        _ => egui::Shape::Noop,
     }
 }
 
@@ -153,14 +160,15 @@ pub fn corners_of(part: &PartStyle) -> Option<[f32; 4]> {
 /// How the rings read what a rounded corner cuts off.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cuts {
-    /// Summed on the corner's rows at each vertex.
+    /// Summed on the corner's rows near each vertex, the sides' shares in closed form.
     Direct,
-    /// Read from the corner's table.
+    /// Read from the corner's table where it fits the cache, the sides' shares from the layer's
+    /// profile.
     Tabulated,
 }
 
-/// The mesh of [`shadow_shape`] at its place between two physical pixels, from the cache, and
-/// the move that puts it on `rect`.
+/// The mesh of [`shadow_shape`] on `rect`, from the cache: computed once for its place between
+/// two physical pixels, and moved to its whole pixels.
 fn placed(
     rect: egui::Rect,
     corners: [f32; 4],
@@ -168,7 +176,7 @@ fn placed(
     inset: bool,
     under: Under,
     cuts: Cuts,
-) -> Option<(Arc<Mesh>, egui::Vec2)> {
+) -> Option<Arc<Mesh>> {
     let ppp = f64::from(under.pixels_per_point);
     if !(ppp.is_finite() && ppp > 0.0) {
         return None;
@@ -250,12 +258,22 @@ fn placed(
     if reached[0] >= wr || reached[2] <= wl || reached[1] >= wb || reached[3] <= wt {
         return None;
     }
-    let window = (reached[0] < wl || reached[1] < wt || reached[2] > wr || reached[3] > wb)
-        .then_some(window);
+    let plan = Plan::of(&part, &layers, (inset, feather, ppp), window);
+    // A mesh the cache cannot hold is not drawn: a hostile theme's layers far from their part
+    // or its corner as large as a box past any screen would otherwise allocate without bound.
+    if plan.bytes.is_nan() || plan.bytes > CACHE_BOUND as f64 {
+        return None;
+    }
+    // The clip enters the key only where the cells drawn, or the soft edge's pixels, reach past
+    // it: rings are drawn whole.
+    let drawn = part.grown_box(plan.width + 1.0 + feather);
+    let window =
+        (drawn[0] < wl || drawn[1] < wt || drawn[2] > wr || drawn[3] > wb).then_some(window);
     let mut key = vec![
         0,
         u64::from(inset),
         u64::from(cuts == Cuts::Tabulated),
+        u64::from(plan.ringed),
         feather.to_bits(),
         cover.to_bits(),
         ppp.to_bits(),
@@ -273,19 +291,37 @@ fn placed(
                 .map(f64::to_bits),
         );
     }
-    let built = Built {
-        part,
-        layers: &layers,
-        inset,
-        feather,
-        cover,
-        ppp,
-        cuts,
-        window,
-    };
-    let mesh = cached_mesh(key, || built.mesh())?;
-    let delta = egui::vec2((origin.0 / ppp) as f32, (origin.1 / ppp) as f32);
-    Some((mesh, delta))
+    // The mesh on its whole pixels: kept too, so that a part that does not move is drawn from
+    // the cache without a copy; one that moves copies the mesh computed once.
+    let mut at = key.clone();
+    if let Some(kind) = at.first_mut() {
+        *kind = 2;
+    }
+    at.extend([origin.0, origin.1].map(f64::to_bits));
+    if let Kept::Mesh(mesh) = cached(at, || {
+        let built = Built {
+            part,
+            layers: &layers,
+            inset,
+            feather,
+            cover,
+            ppp,
+            cuts,
+            window,
+            plan,
+        };
+        let mesh = match cached(key, || Kept::Mesh(Arc::new(built.mesh()))) {
+            Kept::Mesh(mesh) => mesh,
+            Kept::Table(_) => Arc::new(built.mesh()),
+        };
+        let mut moved = Mesh::clone(&mesh);
+        moved.translate(egui::vec2((origin.0 / ppp) as f32, (origin.1 / ppp) as f32));
+        Kept::Mesh(Arc::new(moved))
+    }) {
+        Some(mesh)
+    } else {
+        None
+    }
 }
 
 /// One shadow, in physical pixels, as the model's `ShadowLayer` states it.
@@ -349,13 +385,269 @@ struct Built<'a> {
     /// right, bottom]` in the part's pixels, where they do not hold all the layers reach: cells
     /// outside them are left out.
     window: Option<[f64; 4]>,
+    plan: Plan,
+}
+
+/// How a mesh is drawn: how far its cells reach, whether rings follow them, and the bytes it
+/// takes at most.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Plan {
+    /// How far past [`bound_of`] the cells reach, in physical pixels (inwards for inner layers).
+    width: f64,
+    /// Whether rings follow the cells.
+    ringed: bool,
+    /// The signed distance from the outline where the rings begin, where they follow the cells.
+    start: f64,
+    /// The bytes the mesh takes at most.
+    bytes: f64,
+}
+
+impl Plan {
+    /// The plan for `layers` round `part`, seen through `window` (the first and the last column
+    /// and row in the part's pixels): the layers drawn in rings as the rings, unless cells for all
+    /// of them within the window take fewer bytes, or a ring's vertex would be no finite point.
+    /// The rings begin where no pixel's centre beside a side lies ([`ring_start`]), the cells
+    /// reaching to them.
+    fn of(
+        part: &Shape,
+        layers: &[Layer],
+        (inset, feather, ppp): (bool, f64, f64),
+        window: [f64; 4],
+    ) -> Self {
+        let [wl, wt, wr, wb] = window;
+        let area = |[l, t, r, b]: [f64; 4]| {
+            (r.min(wr + 1.0) - l.max(wl)).max(0.0) * (b.min(wb + 1.0) - t.max(wt)).max(0.0)
+        };
+        // The pixels of `outer` not in `inner`, within the window, as four strips: a difference
+        // of two areas would lose them where the box is far larger than its border.
+        let border = |outer: [f64; 4], inner: [f64; 4]| {
+            let [ol, ot, or, ob] = outer;
+            let [il, it, ir, ib] = [
+                inner[0].max(ol),
+                inner[1].max(ot),
+                inner[2].min(or),
+                inner[3].min(ob),
+            ];
+            if il >= ir || it >= ib {
+                return area(outer);
+            }
+            area([ol, ot, or, it])
+                + area([ol, ib, or, ob])
+                + area([ol, it, il, ib])
+                + area([ir, it, or, ib])
+        };
+        let bound = bound_of(feather, inset);
+        // the pixels of the cells out to `width` past the bound, at most
+        let cells = |width: f64| {
+            if inset {
+                area(part.grown_box(0.0))
+            } else {
+                border(part.grown_box(bound + width + 1.0), part.grown_box(0.0))
+            }
+        };
+        let edge = if !inset && feather > 0.0 {
+            border(
+                part.grown_box(1.0 + feather),
+                part.grown_box(-1.0 - feather),
+            )
+        } else {
+            0.0
+        };
+        let celled = |all: bool| {
+            layers
+                .iter()
+                .filter(|layer| all || layer.sigma() < RINGS_FROM)
+                .map(|layer| (0.5 + REACH * layer.sigma() + layer.extent() + 1.0).ceil())
+                .fold(0.0_f64, f64::max)
+        };
+        let deepest = 0.5 * part.width().min(part.height());
+        let near = celled(false);
+        let start = ring_start(part, if inset { bound - near } else { bound + near }, inset);
+        let ringed =
+            layers.iter().any(|layer| layer.sigma() >= RINGS_FROM) && !(inset && -start >= deepest);
+        let cell_bytes = |pixels: f64| (pixels + edge) * CELL_BYTES as f64;
+        if !ringed {
+            return Self {
+                width: near,
+                ringed,
+                start,
+                bytes: cell_bytes(cells(near)),
+            };
+        }
+        let width = (start - bound).abs();
+        let rings = cell_bytes(cells(width))
+            + ring_vertices(part, layers, inset, start, ppp) * RING_BYTES as f64;
+        let all = celled(true);
+        let celled_all = cell_bytes(cells(all));
+        if rings <= celled_all {
+            Self {
+                width,
+                ringed,
+                start,
+                bytes: rings,
+            }
+        } else {
+            Self {
+                width: all,
+                ringed: false,
+                start,
+                bytes: celled_all,
+            }
+        }
+    }
+}
+
+/// Where rings drawn from `near` outwards (inwards for inner layers) begin: within a pixel of it,
+/// in the middle of the widest gap between the distances of the pixels' centres beside the four
+/// sides, which repeat by whole pixels. A centre on the first ring would be given to the ring or
+/// to the cells within it by the rasteriser's rule for an edge, drawn twice or not at all; here the
+/// nearest lies an eighth of a pixel from it at least.
+fn ring_start(part: &Shape, near: f64, inset: bool) -> f64 {
+    let mut phases = [
+        part.left - 0.5,
+        part.top - 0.5,
+        0.5 - part.right,
+        0.5 - part.bottom,
+    ]
+    .map(|phase| phase.rem_euclid(1.0));
+    phases.sort_by(f64::total_cmp);
+    let [first, .., last] = phases;
+    let mut widest = (1.0 + first - last, last);
+    for pair in phases.windows(2) {
+        if let [a, b] = *pair
+            && b - a > widest.0
+        {
+            widest = (b - a, a);
+        }
+    }
+    let middle = (widest.1 + 0.5 * widest.0).rem_euclid(1.0);
+    let start = near.floor() + middle;
+    if !start.is_finite() {
+        near
+    } else if inset {
+        if start > near { start - 1.0 } else { start }
+    } else if start < near {
+        start + 1.0
+    } else {
+        start
+    }
+}
+
+/// The bytes a ring's vertex takes at most: the vertex and the indices of its two triangles.
+const RING_BYTES: usize = size_of::<egui::epaint::Vertex>() + 6 * size_of::<u32>();
+
+/// The bytes a cell takes at most: a quad of its own.
+const CELL_BYTES: usize = 4 * size_of::<egui::epaint::Vertex>() + 6 * size_of::<u32>();
+
+/// The vertices of the rings from `from` round `part`, as [`Built::rings`] places them, at
+/// most; infinite where the farthest ring's box is no finite rectangle in points.
+fn ring_vertices(part: &Shape, layers: &[Layer], inset: bool, from: f64, ppp: f64) -> f64 {
+    let count = |length: f64, step: f64| (length / step).ceil().max(1.0);
+    let deepest = 0.5 * part.width().min(part.height());
+    let (mut rings, mut arcs, mut sides, mut farthest) = (0.0_f64, 0.0_f64, 0.0_f64, 0.0_f64);
+    let longest = part.radii.iter().fold(0.0_f64, |m, r| m.max(*r));
+    for layer in layers.iter().filter(|layer| layer.sigma() >= RINGS_FROM) {
+        let sigma = layer.sigma();
+        let step = RING_STEP * sigma;
+        let to = ring_end(layer, from, inset, deepest);
+        rings += count((to - from).abs(), step) + 1.0;
+        arcs = arcs.max(count((longest + to.abs()) * FRAC_PI_2, step) + 1.0);
+        let cast = layer.cast(part, inset);
+        sides += side_spans(part, &cast, sigma)
+            .into_iter()
+            .map(|(a, b, still)| along_count(a, b, still, step))
+            .sum::<f64>();
+        farthest = farthest.max(to.abs());
+    }
+    let finite = part
+        .grown_box(farthest)
+        .iter()
+        .all(|v| ((v / ppp) as f32).is_finite());
+    if finite {
+        rings * (4.0 * arcs + sides) + 1.0
+    } else {
+        f64::INFINITY
+    }
+}
+
+/// Where a layer's rings end, from the outline: three standard deviations beyond its own box,
+/// a step past `from` at least; for an inner layer inwards, as deep as the part's middle.
+fn ring_end(layer: &Layer, from: f64, inset: bool, deepest: f64) -> f64 {
+    let step = RING_STEP * layer.sigma();
+    let reach = RING_REACH * layer.sigma() + layer.extent();
+    if inset {
+        -(reach.min(deepest)).max(-from)
+    } else {
+        reach.max(from + step)
+    }
+}
+
+/// Each side of `part` (top, right, bottom, left) as its straight stretch from one arc to the
+/// next, in the order round the ring, and the stretch along it where a layer of `sigma` whose
+/// box is `cast` no longer changes: [`REACH`] standard deviations and half a pixel past the
+/// cast's corners.
+fn side_spans(part: &Shape, cast: &Shape, sigma: f64) -> [(f64, f64, (f64, f64)); 4] {
+    let flat = 0.5 + REACH * sigma;
+    let [p0, p1, p2, p3] = part.radii;
+    let [c0, c1, c2, c3] = cast.radii;
+    [
+        (
+            part.left + p0,
+            part.right - p1,
+            (cast.left + c0 + flat, cast.right - c1 - flat),
+        ),
+        (
+            part.top + p1,
+            part.bottom - p2,
+            (cast.top + c1 + flat, cast.bottom - c2 - flat),
+        ),
+        (
+            part.right - p2,
+            part.left + p3,
+            (cast.left + c3 + flat, cast.right - c2 - flat),
+        ),
+        (
+            part.bottom - p3,
+            part.top + p0,
+            (cast.top + c0 + flat, cast.bottom - c3 - flat),
+        ),
+    ]
+}
+
+/// How many coordinates [`along`] gives.
+fn along_count(a: f64, b: f64, still: (f64, f64), step: f64) -> f64 {
+    let count = |length: f64| (length / step).ceil().max(1.0);
+    let (lo, hi) = ordered(a, b);
+    if hi <= lo {
+        return 0.0;
+    }
+    let (s0, s1) = (still.0.max(lo), still.1.min(hi));
+    if s0 < s1 {
+        count(s0 - lo) + count(hi - s1)
+    } else {
+        count(hi - lo) - 1.0
+    }
+}
+
+/// The signed distance from the outline where the layers' own pixels begin ([`Built::bound`]).
+fn bound_of(feather: f64, inset: bool) -> f64 {
+    if feather <= 0.0 {
+        return 0.0;
+    }
+    if inset {
+        EDGE_SLACK - 0.5 * feather
+    } else {
+        0.5 * feather + EDGE_SLACK
+    }
 }
 
 impl Built<'_> {
     /// The mesh, every vertex and cell all layers laid over each other and rounded to bytes once,
-    /// as one image of the shadows is: the whole pixels next to the part that a layer drawn in
-    /// cells reaches, as cells; beyond them rings at the places each layer drawn in rings needs
-    /// (inside the part for inner layers); then the pixels the outline crosses.
+    /// as one image of the shadows is: the pixels next to the part that a layer drawn in cells
+    /// reaches and those before the rings' start, as cells, every layer where the plan has no
+    /// rings; beyond them rings at the
+    /// places each layer drawn in rings needs (inside the part for inner layers); then the pixels
+    /// the outline crosses. Its vectors hold no more than it has, so the cache counts its bytes.
     fn mesh(&self) -> Mesh {
         let mut mesh = Mesh::default();
         let fields: Vec<(Layer, Field)> = self
@@ -369,25 +661,19 @@ impl Built<'_> {
                 (*layer, Field::new(cast, layer.sigma(), cuts))
             })
             .collect();
-        let width = fields
-            .iter()
-            .filter(|(layer, _)| layer.sigma() < RINGS_FROM)
-            .map(|(layer, _)| (0.5 + REACH * layer.sigma() + layer.extent() + 1.0).ceil())
-            .fold(0.0_f64, f64::max);
         let bound = self.bound();
-        let deepest = 0.5 * self.part.width().min(self.part.height());
-        let ring_start = if self.inset {
-            bound - width
-        } else {
-            bound + width
-        };
-        let ringed = fields.iter().any(|(layer, _)| layer.sigma() >= RINGS_FROM)
-            && !(self.inset && -ring_start >= deepest);
+        let Plan {
+            width,
+            ringed,
+            start: ring_start,
+            ..
+        } = self.plan;
         if width > 0.0 || !ringed {
             let (lo, hi) = match (self.inset, ringed) {
                 (true, true) => (ring_start, bound),
                 (true, false) => (f64::NEG_INFINITY, bound),
-                (false, _) => (bound, ring_start),
+                (false, true) => (bound, ring_start),
+                (false, false) => (bound, bound + width),
             };
             self.cells(&mut mesh, &fields, lo, hi);
         }
@@ -397,6 +683,8 @@ impl Built<'_> {
         if !self.inset && self.feather > 0.0 {
             self.edge(&mut mesh, &fields);
         }
+        mesh.vertices.shrink_to_fit();
+        mesh.indices.shrink_to_fit();
         mesh
     }
 
@@ -442,14 +730,7 @@ impl Built<'_> {
     /// the edge's (an inner layer's own) and lies on no ring, whose edge a rasteriser gives to one
     /// side only.
     fn bound(&self) -> f64 {
-        if self.feather <= 0.0 {
-            return 0.0;
-        }
-        if self.inset {
-            EDGE_SLACK - self.edge_half()
-        } else {
-            self.edge_half() + EDGE_SLACK
-        }
+        bound_of(self.feather, self.inset)
     }
 
     /// Rings round the part from `from` outwards (inwards for inner layers), at the rings and the
@@ -462,38 +743,25 @@ impl Built<'_> {
             .iter()
             .filter(|(layer, _)| layer.sigma() >= RINGS_FROM)
             .map(|(layer, field)| {
-                let step = RING_STEP * layer.sigma();
-                let reach = RING_REACH * layer.sigma() + layer.extent();
-                let to = if self.inset {
-                    -(reach.min(deepest)).max(-from)
-                } else {
-                    reach.max(from + step)
-                };
-                (step, to, field)
+                let to = ring_end(layer, from, self.inset, deepest);
+                (RING_STEP * layer.sigma(), to, field)
             })
             .collect();
-        let farthest = ringed
-            .iter()
-            .fold(from.abs(), |m, (_, to, _)| m.max(to.abs()));
         let mut distances = Vec::new();
-        let mut each = Vec::new();
-        for (step, to, field) in &ringed {
+        for (step, to, _) in &ringed {
             let count = pieces((to - from).abs(), *step);
             distances
                 .extend((0..=count).map(|k| from + (to - from) * f64::from(k) / f64::from(count)));
-            each.push(Stations::new(
-                part,
-                &field.cast,
-                field.sigma,
-                *step,
-                farthest,
-            ));
         }
         distances.sort_by(f64::total_cmp);
         if self.inset {
             distances.reverse();
         }
         distances.dedup_by(|a, b| (*a - *b).abs() < SAME);
+        let each: Vec<Stations> = ringed
+            .iter()
+            .map(|(step, to, field)| Stations::new(part, &field.cast, field.sigma, *step, to.abs()))
+            .collect();
         let stations = Stations::merged(&each);
         // A mesh past `u32`'s indices is not drawn.
         let (Ok(first), Ok(per_ring), Ok(count)) = (
@@ -508,7 +776,30 @@ impl Built<'_> {
             let j = i.saturating_add(1);
             if j < per_ring { j } else { 0 }
         };
+        let turns: Vec<(f64, f64)> = stations
+            .iter()
+            .map(|station| match station {
+                Station::Arc(_, angle) => (angle.cos(), angle.sin()),
+                Station::Side(..) => (0.0, 0.0),
+            })
+            .collect();
+        // Outside the part a side station keeps its coordinate along the side on every ring
+        // (the arcs' centres stay): each field's share along it once.
+        let along: Vec<Vec<Option<f64>>> = fields
+            .iter()
+            .map(|(_, field)| {
+                stations
+                    .iter()
+                    .map(|station| match *station {
+                        Station::Side(0 | 2, s) if !self.inset => Some(field.share_x(s)),
+                        Station::Side(_, s) if !self.inset => Some(field.share_y(s)),
+                        _ => None,
+                    })
+                    .collect()
+            })
+            .collect();
         for &d in &distances {
+            let ring = part.ring(d);
             // Each side of the ring lies on one row or one column: each field's share once.
             let shares: Vec<[f64; 4]> = fields
                 .iter()
@@ -521,17 +812,18 @@ impl Built<'_> {
                     ]
                 })
                 .collect();
-            for station in stations.iter() {
-                let (x, y) = part.station(*station, d);
+            for (k, (station, turn)) in stations.iter().zip(&turns).enumerate() {
+                let (x, y) = part.station(*station, *turn, d, &ring);
                 let laid = self.laid(fields, |i, field| {
                     let Some([top, right, bottom, left]) = shares.get(i).copied() else {
                         return field.coverage(x, y);
                     };
+                    let kept = along.get(i).and_then(|a| a.get(k)).copied().flatten();
                     let (share_x, share_y) = match station {
-                        Station::Side(0, _) => (None, Some(top)),
-                        Station::Side(1, _) => (Some(right), None),
-                        Station::Side(2, _) => (None, Some(bottom)),
-                        Station::Side(_, _) => (Some(left), None),
+                        Station::Side(0, _) => (kept, Some(top)),
+                        Station::Side(1, _) => (Some(right), kept),
+                        Station::Side(2, _) => (kept, Some(bottom)),
+                        Station::Side(_, _) => (Some(left), kept),
                         Station::Arc(..) => (None, None),
                     };
                     field.coverage_given(x, y, share_x, share_y)
@@ -705,29 +997,8 @@ impl Stations {
     fn new(part: &Shape, cast: &Shape, sigma: f64, step: f64, farthest: f64) -> Self {
         let longest = part.radii.iter().fold(0.0_f64, |m, r| m.max(*r)) + farthest;
         let arc_steps = pieces(longest * FRAC_PI_2, step);
-        let flat = 0.5 + REACH * sigma;
-        let [p0, p1, p2, p3] = part.radii;
-        let [c0, c1, c2, c3] = cast.radii;
-        let sides = [
-            (
-                (part.left + p0, part.right - p1),
-                (cast.left + c0 + flat, cast.right - c1 - flat),
-            ),
-            (
-                (part.top + p1, part.bottom - p2),
-                (cast.top + c1 + flat, cast.bottom - c2 - flat),
-            ),
-            (
-                (part.right - p2, part.left + p3),
-                (cast.left + c3 + flat, cast.right - c2 - flat),
-            ),
-            (
-                (part.bottom - p3, part.top + p0),
-                (cast.top + c0 + flat, cast.bottom - c3 - flat),
-            ),
-        ];
         let mut stations = Vec::new();
-        for (n, ((a, b), still)) in sides.into_iter().enumerate() {
+        for (n, (a, b, still)) in side_spans(part, cast, sigma).into_iter().enumerate() {
             let start = match n {
                 0 => PI,
                 1 => 1.5 * PI,
@@ -747,17 +1018,25 @@ impl Stations {
         Self(stations)
     }
 
-    /// The places of all of `each`, in the order round the ring, each once.
+    /// The places of all of `each`, in the order round the ring, each once: along each arc the
+    /// even angles of the one that has the most there, which stand at least as close as every
+    /// other's, along each side all of theirs.
     fn merged(each: &[Stations]) -> Self {
         let mut stations = Vec::new();
         for n in 0..4 {
             let mut arcs = Vec::new();
             let mut sides = Vec::new();
-            for station in each.iter().flat_map(Stations::iter) {
-                match *station {
-                    Station::Arc(m, angle) if m == n => arcs.push(angle),
-                    Station::Side(m, s) if m == n => sides.push(s),
-                    _ => {}
+            for one in each {
+                let mut own = Vec::new();
+                for station in one.iter() {
+                    match *station {
+                        Station::Arc(m, angle) if m == n => own.push(angle),
+                        Station::Side(m, s) if m == n => sides.push(s),
+                        _ => {}
+                    }
+                }
+                if own.len() > arcs.len() {
+                    arcs = own;
                 }
             }
             arcs.sort_by(f64::total_cmp);
@@ -897,24 +1176,33 @@ impl Shape {
         dx.max(dy)
     }
 
-    /// Where `station` lies on the ring `d` from the outline (inside where negative): an arc's
-    /// radius grows by `d`, and where it would fall below 0 the arc's centre moves inwards
-    /// instead, so the ring is the outline moved by `d` along its normal.
-    fn station(&self, station: Station, d: f64) -> (f64, f64) {
-        let corners = self.corners();
-        let moved = |n: usize| {
-            corners.get(n).map(|c| {
-                let shift = (-d - c.radius).max(0.0);
-                (
-                    c.cx - c.side_x * shift,
-                    c.cy - c.side_y * shift,
-                    (c.radius + d).max(0.0),
-                )
-            })
-        };
+    /// The four arcs' centres and radii on the ring `d` from the outline (inside where
+    /// negative): an arc's radius grows by `d`, and where it would fall below 0 the arc's centre
+    /// moves inwards instead, so the ring is the outline moved by `d` along its normal.
+    fn ring(&self, d: f64) -> [(f64, f64, f64); 4] {
+        self.corners().map(|c| {
+            let shift = (-d - c.radius).max(0.0);
+            (
+                c.cx - c.side_x * shift,
+                c.cy - c.side_y * shift,
+                (c.radius + d).max(0.0),
+            )
+        })
+    }
+
+    /// Where `station` lies on the ring `d` from the outline whose arcs are `ring`
+    /// ([`Self::ring`]); `turn` is an arc station's angle's cosine and sine.
+    fn station(
+        &self,
+        station: Station,
+        turn: (f64, f64),
+        d: f64,
+        ring: &[(f64, f64, f64); 4],
+    ) -> (f64, f64) {
+        let moved = |n: usize| ring.get(n).copied();
         match station {
-            Station::Arc(n, angle) => moved(n).map_or((self.left, self.top), |(cx, cy, r)| {
-                (cx + r * angle.cos(), cy + r * angle.sin())
+            Station::Arc(n, _) => moved(n).map_or((self.left, self.top), |(cx, cy, r)| {
+                (cx + r * turn.0, cy + r * turn.1)
             }),
             Station::Side(n, s) => {
                 let (from, to) = match n {
@@ -1032,41 +1320,108 @@ impl Shape {
 struct Field {
     cast: Shape,
     sigma: f64,
-    corners: Vec<(Corner, Cut)>,
+    /// Each rounded corner, how its cut is read, and the box `[left, top, right, bottom]` beyond
+    /// which it cuts nothing: its square grown by the blur's reach.
+    corners: Vec<(Corner, Cut, [f64; 4])>,
+    /// The blurred edge's profile across a pixel, where the cuts are read from tables: a side's
+    /// share is then read from it too.
+    profile: Option<Profile>,
+    /// Whether a corner is summed near each place: a place beyond the blur's reach of the
+    /// outline is then known without it.
+    summed_near: bool,
+}
+
+/// The mean over a pixel centred `z` inside an edge of the Gaussian's share of the half-plane
+/// beyond the edge, `pixel_share(σ, z, 0, ∞)`, on places [`TABLE_STEP`] standard deviations
+/// apart from `−reach` to `reach`, read linearly between them: the same along every straight
+/// side of a layer, so a side's share of a pixel, `F(c − a) − F(c − b)` for the span from `a` to
+/// `b`, needs no Gaussian at a vertex.
+struct Profile {
+    from: f64,
+    /// The places per pixel: one over their step.
+    per: f64,
+    values: Vec<f64>,
+}
+
+impl Profile {
+    /// The profile of a blur of `sigma`.
+    fn new(sigma: f64) -> Self {
+        let reach = 0.5 + REACH * sigma;
+        let step = PROFILE_STEP * sigma;
+        let count = pieces(2.0 * reach, step);
+        let from = -reach;
+        let values = (0..=count)
+            .map(|i| pixel_share(sigma, from + step * f64::from(i), 0.0, f64::INFINITY))
+            .collect();
+        Self {
+            from,
+            per: step.recip(),
+            values,
+        }
+    }
+
+    /// The profile at `z`: 0 before its first place, 1 past its last.
+    fn at(&self, z: f64) -> f64 {
+        let f = (z - self.from) * self.per;
+        if f.is_nan() || f < 0.0 {
+            return 0.0;
+        }
+        let i = f.floor();
+        let t = f - i;
+        // `as` saturates a place far past the table.
+        let i = i as usize;
+        match (self.values.get(i), self.values.get(i.saturating_add(1))) {
+            (Some(a), Some(b)) => a + (b - a) * t,
+            (Some(a), None) => *a,
+            _ => 1.0,
+        }
+    }
+
+    /// The share of the pixel centred on `c` of the span from `a` to `b`.
+    fn share(&self, c: f64, a: f64, b: f64) -> f64 {
+        self.at(c - a) - self.at(c - b)
+    }
 }
 
 /// What a rounded corner cuts off a layer's blurred box.
 enum Cut {
     /// Summed between the pixel's own edges ([`Corner::fine_cut`]).
     Fine,
-    /// Summed on the corner's rows shared by all places.
-    Rows(Vec<Node>),
+    /// Summed on the rows within the blur's reach of the place ([`Corner::near_cut`]).
+    Near,
     /// Read from the corner's table.
     Table(Arc<Table>),
 }
 
 impl Field {
-    /// The field of a layer of `sigma` whose box is `cast`.
+    /// The field of a layer of `sigma` whose box is `cast`: a corner's cut read from its table
+    /// where the cuts are tabulated and the table fits the cache, else summed near each place.
     fn new(cast: Shape, sigma: f64, cuts: Cuts) -> Self {
-        let corners = cast
+        let corners: Vec<(Corner, Cut, [f64; 4])> = cast
             .corners()
             .into_iter()
             .filter(|corner| corner.radius > 0.0)
             .map(|corner| {
                 let cut = if sigma < FINE {
                     Cut::Fine
-                } else if cuts == Cuts::Tabulated {
+                } else if cuts == Cuts::Tabulated && Table::fits(corner.radius, sigma) {
                     Cut::Table(table(corner.radius, sigma))
                 } else {
-                    Cut::Rows(corner.nodes(sigma))
+                    Cut::Near
                 };
-                (corner, cut)
+                let reach = 0.5 + REACH * sigma;
+                let region = corner.region(reach);
+                (corner, cut, region)
             })
             .collect();
+        let profile = (cuts == Cuts::Tabulated && sigma >= FINE).then(|| Profile::new(sigma));
+        let summed_near = corners.iter().any(|(_, cut, _)| matches!(cut, Cut::Near));
         Self {
             cast,
             sigma,
             corners,
+            profile,
+            summed_near,
         }
     }
 
@@ -1078,12 +1433,21 @@ impl Field {
 
     /// The box's share of the pixel's column centred on `x`.
     fn share_x(&self, x: f64) -> f64 {
-        pixel_share(self.sigma, x, self.cast.left, self.cast.right)
+        self.share(x, self.cast.left, self.cast.right)
     }
 
     /// The box's share of the pixel's row centred on `y`.
     fn share_y(&self, y: f64) -> f64 {
-        pixel_share(self.sigma, y, self.cast.top, self.cast.bottom)
+        self.share(y, self.cast.top, self.cast.bottom)
+    }
+
+    /// The share of the pixel centred on `c` of the span from `a` to `b`: from the profile where
+    /// there is one.
+    fn share(&self, c: f64, a: f64, b: f64) -> f64 {
+        match &self.profile {
+            Some(profile) => profile.share(c, a, b),
+            None => pixel_share(self.sigma, c, a, b),
+        }
     }
 
     /// [`Field::coverage`], with the share of the pixel's column or row given where the caller
@@ -1093,16 +1457,30 @@ impl Field {
         if cast.is_empty() {
             return 0.0;
         }
+        if self.summed_near {
+            // Every point of the pixel lies farther than the blur's reach from the box's outline:
+            // the box, which is convex, holds at most Φ(−5) of the blur there, or leaves at most
+            // e^(−12.5) of it, whatever its corners.
+            let far = FRAC_1_SQRT_2 + REACH * sigma;
+            let d = cast.distance(x, y);
+            if d > far {
+                return 0.0;
+            }
+            if d < -far {
+                return 1.0;
+            }
+        }
         let whole =
             share_x.unwrap_or_else(|| self.share_x(x)) * share_y.unwrap_or_else(|| self.share_y(y));
         let cut: f64 = self
             .corners
             .iter()
-            .map(|(corner, cut)| {
+            .filter(|(_, _, [l, t, r, b])| x > *l && x < *r && y > *t && y < *b)
+            .map(|(corner, cut, _)| {
                 let (u, v) = corner.local(x, y);
                 match cut {
                     Cut::Fine => corner.fine_cut(sigma, u, v),
-                    Cut::Rows(nodes) => corner.rows_cut(sigma, nodes, u, v),
+                    Cut::Near => corner.near_cut(sigma, u, v),
                     Cut::Table(table) => table.at(u, v),
                 }
             })
@@ -1176,26 +1554,35 @@ impl Corner {
         u + reach > 0.0 && u - reach < r && v + reach > 0.0 && v - reach < r
     }
 
+    /// The box `[left, top, right, bottom]` of the corner's square grown by `reach`: a place
+    /// outside it is no nearer than `reach` to the square.
+    fn region(&self, reach: f64) -> [f64; 4] {
+        let ends = |c: f64, side: f64| {
+            let (a, b) = (c - side * reach, c + side * (self.radius + reach));
+            ordered(a, b)
+        };
+        let (left, right) = ends(self.cx, self.side_x);
+        let (top, bottom) = ends(self.cy, self.side_y);
+        [left, top, right, bottom]
+    }
+
     /// What the corner cuts off the pixel centred on `(u, v)` of a box blurred by `sigma`, summed
-    /// on `nodes`.
-    fn rows_cut(&self, sigma: f64, nodes: &[Node], u: f64, v: f64) -> f64 {
-        if !self.reaches(sigma, u, v) {
-            return 0.0;
-        }
-        nodes
-            .iter()
-            .map(|n| {
-                n.weight
-                    * vertical_density(sigma, v - n.v)
-                    * pixel_share(sigma, u, n.u, self.radius)
-            })
-            .sum()
+    /// on the rows within the blur's reach of the pixel, in pieces of half a standard deviation and
+    /// at least 1/16 of a pixel, as [`Self::nodes`] lays them: as many as that reach holds, however
+    /// large the radius.
+    fn near_cut(&self, sigma: f64, u: f64, v: f64) -> f64 {
+        self.summed_cut(sigma, u, v, false)
     }
 
     /// What the corner cuts off the pixel centred on `(u, v)` of a box blurred by `sigma`, summed
     /// between the integrand's bends: the pixel's own rows and the depths where the arc crosses
     /// its columns (the iced connector's `Corner::fine_cut`).
     fn fine_cut(&self, sigma: f64, u: f64, v: f64) -> f64 {
+        self.summed_cut(sigma, u, v, true)
+    }
+
+    /// The cut of [`Self::near_cut`], or with `fine` that of [`Self::fine_cut`].
+    fn summed_cut(&self, sigma: f64, u: f64, v: f64, fine: bool) -> f64 {
         let r = self.radius;
         if r <= 0.0 || !self.reaches(sigma, u, v) {
             return 0.0;
@@ -1207,16 +1594,23 @@ impl Corner {
         if from >= to {
             return 0.0;
         }
-        let mut breaks = vec![from, to, depth(v - 0.5), depth(v + 0.5)];
-        for column in [u - 0.5, u + 0.5] {
-            if column > 0.0 && column < r {
-                breaks.push(r - (r * r - column * column).sqrt());
+        let mut breaks = vec![from, to];
+        if fine {
+            breaks.extend([depth(v - 0.5), depth(v + 0.5)]);
+            for column in [u - 0.5, u + 0.5] {
+                if column > 0.0 && column < r {
+                    breaks.push(r - (r * r - column * column).sqrt());
+                }
             }
         }
         breaks.retain(|q| *q >= from && *q <= to);
         breaks.sort_by(f64::total_cmp);
         breaks.dedup();
-        let step = (sigma / 2.0).clamp(1.0 / 16.0, 0.5);
+        let step = if fine {
+            (sigma / 2.0).clamp(1.0 / 16.0, 0.5)
+        } else {
+            (sigma / 2.0).max(1.0 / 16.0)
+        };
         breaks
             .windows(2)
             .flat_map(|pair| match pair {
@@ -1241,12 +1635,21 @@ impl Corner {
 /// share it.
 struct Table {
     from: f64,
-    step: f64,
+    /// The places per pixel: one over their step.
+    per: f64,
     count: usize,
     values: Vec<f64>,
 }
 
 impl Table {
+    /// Whether the table of a corner of radius `r` under `sigma` takes no more than the cache
+    /// holds ([`CACHE_BOUND`]): its places grow with the square of the radius over the blur.
+    fn fits(r: f64, sigma: f64) -> bool {
+        let reach = 0.5 + REACH * sigma;
+        let count = ((r + 2.0 * reach) / (TABLE_STEP * sigma)).ceil() + 1.0;
+        count * count * (size_of::<f64>() as f64) <= CACHE_BOUND as f64
+    }
+
     /// The table of a corner of radius `r` under `sigma`: each node's vertical share once per
     /// row, its horizontal share once per column, the cut at each place their products summed.
     fn new(r: f64, sigma: f64) -> Self {
@@ -1283,7 +1686,7 @@ impl Table {
             .collect();
         Self {
             from,
-            step,
+            per: step.recip(),
             count,
             values,
         }
@@ -1291,7 +1694,7 @@ impl Table {
 
     /// The cut at `(u, v)`, bilinear between the four nearest places; 0 beyond the table.
     fn at(&self, u: f64, v: f64) -> f64 {
-        let (fu, fv) = ((u - self.from) / self.step, (v - self.from) / self.step);
+        let (fu, fv) = ((u - self.from) * self.per, (v - self.from) * self.per);
         let last = self.count.saturating_sub(1) as f64;
         if !(fu >= 0.0 && fv >= 0.0 && fu < last && fv < last) {
             return 0.0;
@@ -1429,57 +1832,84 @@ thread_local! {
     static CACHE: RefCell<Cache> = RefCell::new(Cache::default());
 }
 
-/// The mesh of `key`, from this thread's cache, computed by `make` and kept where it holds none;
-/// computed and not kept where the cache is in use already.
-fn cached_mesh(key: Vec<u64>, make: impl FnOnce() -> Mesh) -> Option<Arc<Mesh>> {
-    let make = || Kept::Mesh(Arc::new(make()));
-    match CACHE.with(|cache| match cache.try_borrow_mut() {
-        Ok(mut cache) => cache.get(key, make),
-        Err(_) => make(),
-    }) {
-        Kept::Mesh(mesh) => Some(mesh),
-        Kept::Table(_) => None,
+/// The result of `key`, from this thread's cache, computed by `make` and kept where it holds
+/// none. The cache is not held while `make` runs, so what `make` reads from it (a corner's
+/// table) is kept too.
+fn cached(key: Vec<u64>, make: impl FnOnce() -> Kept) -> Kept {
+    let kept = CACHE.with(|cache| {
+        cache
+            .try_borrow_mut()
+            .ok()
+            .and_then(|mut cache| cache.get(&key))
+    });
+    if let Some(kept) = kept {
+        return kept;
     }
+    let kept = make();
+    CACHE.with(|cache| {
+        if let Ok(mut cache) = cache.try_borrow_mut() {
+            cache.put(key, kept.clone());
+        }
+    });
+    kept
 }
 
 /// The table of a corner of radius `r` under `sigma`, from this thread's cache.
 fn table(r: f64, sigma: f64) -> Arc<Table> {
-    let make = || Kept::Table(Arc::new(Table::new(r, sigma)));
     let key = vec![1, r.to_bits(), sigma.to_bits()];
-    match CACHE.with(|cache| match cache.try_borrow_mut() {
-        Ok(mut cache) => cache.get(key, make),
-        Err(_) => make(),
-    }) {
+    match cached(key, || Kept::Table(Arc::new(Table::new(r, sigma)))) {
         Kept::Table(table) => table,
         Kept::Mesh(_) => Arc::new(Table::new(r, sigma)),
     }
 }
 
+/// A new pass begins: what was used in the pass before it stays kept through this one. The
+/// install plugin calls it as each pass begins.
+pub(crate) fn next_pass() {
+    CACHE.with(|cache| {
+        if let Ok(mut cache) = cache.try_borrow_mut() {
+            cache.pass = cache.pass.wrapping_add(1);
+        }
+    });
+}
+
 /// The meshes and tables computed so far, at most [`CACHE_BOUND`] bytes of them: the least
-/// recently used dropped first, never the one used last.
+/// recently used dropped first, but never the one used last nor, once the plugin counts passes,
+/// one used in this pass or the one before, so that every shadow of a pass is kept for the next.
 #[derive(Default)]
 struct Cache {
     entries: HashMap<Vec<u64>, Entry>,
     clock: u64,
+    /// The passes [`next_pass`] counted.
+    pass: u64,
 }
 
-/// One key's result, the bytes it takes and when it was last used.
+/// One key's result, the bytes it takes and when it was last used: at which use and in which
+/// pass.
 struct Entry {
     kept: Kept,
     bytes: usize,
     used: u64,
+    pass: u64,
 }
 
 impl Cache {
-    /// The result of `key`, computed by `make` where none is kept.
-    fn get(&mut self, key: Vec<u64>, make: impl FnOnce() -> Kept) -> Kept {
+    /// The result kept for `key`, marked as used now.
+    fn get(&mut self, key: &[u64]) -> Option<Kept> {
         self.clock = self.clock.wrapping_add(1);
-        let now = self.clock;
-        if let Some(entry) = self.entries.get_mut(&key) {
+        let (now, pass) = (self.clock, self.pass);
+        self.entries.get_mut(key).map(|entry| {
             entry.used = now;
-            return entry.kept.clone();
-        }
-        let kept = make();
+            entry.pass = pass;
+            entry.kept.clone()
+        })
+    }
+
+    /// `kept` kept for `key`; the least recently used dropped while the cache holds more than
+    /// its bound, of those it may drop.
+    fn put(&mut self, key: Vec<u64>, kept: Kept) {
+        self.clock = self.clock.wrapping_add(1);
+        let (now, pass) = (self.clock, self.pass);
         let bytes = kept
             .bytes()
             .saturating_add(key.len().saturating_mul(size_of::<u64>()))
@@ -1487,16 +1917,18 @@ impl Cache {
         self.entries.insert(
             key,
             Entry {
-                kept: kept.clone(),
+                kept,
                 bytes,
                 used: now,
+                pass,
             },
         );
         while self.bytes() > CACHE_BOUND {
+            let recent = |entry: &Entry| pass > 0 && entry.pass.saturating_add(1) >= pass;
             let oldest = self
                 .entries
                 .iter()
-                .filter(|(_, entry)| entry.used != now)
+                .filter(|(_, entry)| entry.used != now && !recent(entry))
                 .min_by_key(|(_, entry)| entry.used)
                 .map(|(key, _)| key.clone());
             match oldest {
@@ -1506,7 +1938,6 @@ impl Cache {
                 None => break,
             }
         }
-        kept
     }
 
     /// The bytes the kept results take.

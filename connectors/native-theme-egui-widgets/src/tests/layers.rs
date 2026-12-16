@@ -272,3 +272,57 @@ fn a_slider_handle_has_its_shade_but_not_pressed() -> TestResult {
     );
     Ok(())
 }
+
+/// kde-breeze whose button body and slider handle are `v` wide and tall, with corners of `v` and
+/// one black layer blurred by `blur`: a corner as large as the box, which a widget's clip shows a
+/// part of at most.
+fn hostile_layers(v: f32, blur: f32) -> NtTheme {
+    use native_theme_egui::native_theme::{
+        ButtonRule, Color, Corners, PartPatch, ShadowLayer, SliderRule, ThemePatch,
+    };
+    let layer = ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        blur,
+        spread: 0.0,
+        color: Color::new(0.0, 0.0, 0.0, 0.5),
+        inset: false,
+    };
+    let part = PartPatch::new()
+        .min_size([Some(v), Some(v)])
+        .corners(Corners::uniform(v))
+        .shadows(Some(std::sync::Arc::from([layer])));
+    let patch = ThemePatch::new()
+        .button(ButtonRule::new().body(part.clone()))
+        .slider(SliderRule::new().thumb(part));
+    NtTheme::preset(Preset::KdeBreeze).with_patch(patch)
+}
+
+/// A hostile theme's huge corner, blurred a little or as much as it is large, is drawn in finite
+/// time and space, as `a_hostile_theme_allocates_finite_space` asks of the lengths: the button and
+/// the slider, whose box is the corner's; every mesh drawn lies at finite points.
+#[test]
+fn a_huge_blurred_corner_is_cut_by_the_clip() {
+    for v in [1.0e4, 1.0e6, 1.0e30, f32::MAX] {
+        for blur in [4.0, v] {
+            let ctx = installed(&hostile_layers(v, blur));
+            for i in [1, 8] {
+                for time in [0.0, 0.5] {
+                    let (out, r) = response(&ctx, at(time), |ui| one_widget(ui, i));
+                    assert!(r.rect.is_finite(), "{v}, {blur}, widget {i}: {:?}", r.rect);
+                    for shape in flat(&out.shapes) {
+                        if let egui::Shape::Mesh(m) = shape
+                            && !m.is_empty()
+                        {
+                            let bounds = m.calc_bounds();
+                            assert!(
+                                bounds.is_finite(),
+                                "{v}, {blur}, widget {i}: a mesh at {bounds:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

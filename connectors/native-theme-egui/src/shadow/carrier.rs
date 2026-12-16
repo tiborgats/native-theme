@@ -325,6 +325,8 @@ pub(crate) fn draw_carried(
         (feather, o.round_rects_to_pixels)
     });
     let pixels_per_point = output.pixels_per_point;
+    // A shape's clip may be unbounded; nothing beyond the viewport is seen.
+    let screen = ctx.viewport_rect();
     for clipped in &mut output.shapes {
         let egui::Shape::Vec(pair) = &clipped.shape else {
             continue;
@@ -347,7 +349,7 @@ pub(crate) fn draw_carried(
             pixels_per_point,
             feather,
             cover: cover_of(frame),
-            clip: clipped.clip_rect,
+            clip: clipped.clip_rect.intersect(screen),
         };
         clipped.shape = egui::Shape::Vec(drawn(entry, carried, frame, (fade, rounded), under));
     }

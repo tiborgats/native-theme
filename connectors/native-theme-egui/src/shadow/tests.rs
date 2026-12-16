@@ -37,8 +37,7 @@ fn miss(part: &PartStyle, size: egui::Vec2, cuts: Cuts) -> Result<(f64, usize), 
     let rect = egui::Rect::from_min_size(egui::pos2(100.0, 100.0), size);
     emptied();
     let start = Instant::now();
-    let (mesh, _) =
-        placed(rect, corners, &layers, false, under, cuts).ok_or("no mesh for the part")?;
+    let mesh = placed(rect, corners, &layers, false, under, cuts).ok_or("no mesh for the part")?;
     let seconds = start.elapsed().as_secs_f64();
     Ok((seconds * 1000.0, mesh.vertices.len()))
 }
@@ -401,19 +400,151 @@ fn a_still_part_builds_its_mesh_once() -> Result<(), String> {
     };
     let rect = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(200.0, 30.0));
     emptied();
-    let mesh = |rect| {
-        placed(rect, corners, &layers, false, under, Cuts::Tabulated)
-            .map(|(mesh, _)| mesh)
-            .ok_or("no mesh")
-    };
+    let mesh =
+        |rect| placed(rect, corners, &layers, false, under, Cuts::Tabulated).ok_or("no mesh");
     let first = mesh(rect)?;
     let again = mesh(rect)?;
     // 4 points at 1.25 are 5 physical pixels.
     let moved = mesh(rect.translate(egui::vec2(4.0, 8.0)))?;
-    assert!(Arc::ptr_eq(&first, &again), "the second call computed anew");
     assert!(
-        Arc::ptr_eq(&first, &moved),
-        "a move by whole pixels computed anew"
+        Arc::ptr_eq(&first, &again),
+        "the second call copied or computed"
+    );
+    let mut shifted = Mesh::clone(&first);
+    shifted.translate(egui::vec2(4.0, 8.0));
+    assert_eq!(*moved, shifted, "a move by whole pixels draws another mesh");
+    assert_eq!(computed()?, 1, "a move by whole pixels computed anew");
+    Ok(())
+}
+
+/// What `read` reads from this thread's cache.
+fn in_cache<R>(read: impl FnOnce(&Cache) -> R) -> Result<R, String> {
+    CACHE.with(|cache| {
+        cache
+            .try_borrow()
+            .map(|cache| read(&cache))
+            .map_err(|e| e.to_string())
+    })
+}
+
+/// How many meshes the cache holds as computed, apart from their copies on whole pixels.
+fn computed() -> Result<usize, String> {
+    in_cache(|cache| {
+        cache
+            .entries
+            .iter()
+            .filter(|(key, entry)| key.first() == Some(&0) && matches!(entry.kept, Kept::Mesh(_)))
+            .count()
+    })
+}
+
+/// A corner's table is kept, and the four corners of one radius share it: kde-breeze's menu
+/// panel (K1) computes one table per layer.
+#[test]
+fn a_corners_table_is_kept() -> Result<(), String> {
+    let part = kde().menu.panel(WidgetState::NONE);
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    emptied();
+    let rect = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(200.0, 30.0));
+    let _ = shadow_shape(rect, corners, &layers, false, under_all(1.0));
+    let tables = in_cache(|cache| {
+        cache
+            .entries
+            .values()
+            .filter(|entry| matches!(entry.kept, Kept::Table(_)))
+            .count()
+    })?;
+    assert_eq!(tables, layers.len());
+    Ok(())
+}
+
+/// Everything seen at `ppp`, with epaint's soft edge of one pixel and an opaque part.
+fn under_all(ppp: f32) -> Under {
+    Under {
+        pixels_per_point: ppp,
+        feather: 1.0,
+        cover: 1.0,
+        clip: egui::Rect::EVERYTHING,
+    }
+}
+
+/// Two parts drawn in turn, pass after pass, each compute their mesh once, however large: the
+/// cache keeps what this pass and the last one used. kde-breeze's window frame (K6) and menu (K1).
+#[test]
+fn two_shadows_drawn_in_turn_compute_once_each() -> Result<(), String> {
+    let r = kde();
+    let parts = [
+        (
+            r.window.frame(WindowState::default()),
+            egui::vec2(800.0, 600.0),
+        ),
+        (r.menu.panel(WidgetState::NONE), egui::vec2(200.0, 30.0)),
+    ];
+    emptied();
+    for _ in 0..4 {
+        next_pass();
+        for (part, size) in &parts {
+            let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+            let corners = corners_of(part).ok_or("the part states no corners")?;
+            let rect = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), *size);
+            for ppp in [1.0, 2.0] {
+                let _ = shadow_shape(rect, corners, &layers, false, under_all(ppp));
+            }
+        }
+    }
+    assert_eq!(computed()?, 4, "a mesh was computed again");
+    Ok(())
+}
+
+/// Entries no pass has used for two passes are dropped once the cache would hold more than its
+/// bound: K6's frame at two pixels per point under boxes of ever new widths, one a pass, until
+/// more than the bound was computed; the cache holds the bound at most, fewer meshes than were
+/// drawn, and the last box's mesh still.
+#[test]
+fn an_entry_unused_for_two_passes_is_dropped() -> Result<(), String> {
+    let part = kde().window.frame(WindowState::default());
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let at =
+        |width: f32| egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(width, 600.0));
+    emptied();
+    let (mut put, mut drawn, mut last_mesh) = (0_usize, 0_usize, None);
+    let mut width = 800.0;
+    while put <= CACHE_BOUND && drawn < 100 {
+        next_pass();
+        let egui::Shape::Mesh(mesh) =
+            shadow_shape(at(width), corners, &layers, false, under_all(2.0))
+        else {
+            return Err(format!("no mesh under {width}"));
+        };
+        put += 2 * Kept::Mesh(mesh.clone()).bytes();
+        last_mesh = Some(mesh);
+        drawn += 1;
+        width += 1.0;
+    }
+    assert!(put > CACHE_BOUND, "{drawn} meshes took {put} bytes");
+    let held = in_cache(Cache::bytes)?;
+    assert!(held <= CACHE_BOUND, "{held} bytes held");
+    let meshes = in_cache(|cache| {
+        cache
+            .entries
+            .values()
+            .filter(|entry| matches!(entry.kept, Kept::Mesh(_)))
+            .count()
+    })?;
+    assert!(meshes < 2 * drawn, "nothing was dropped");
+    // the last two passes' meshes are kept
+    next_pass();
+    let last = at(width - 1.0);
+    let egui::Shape::Mesh(again) = shadow_shape(last, corners, &layers, false, under_all(2.0))
+    else {
+        return Err("no mesh under the last box".into());
+    };
+    let kept = last_mesh.ok_or("no mesh drawn")?;
+    assert!(
+        Arc::ptr_eq(&kept, &again),
+        "the last pass's mesh was dropped"
     );
     Ok(())
 }
@@ -575,10 +706,6 @@ fn the_sweep_is_printed() -> Result<(), String> {
     Ok(())
 }
 
-/// E10's first measure (the 0.8.3 spec's E10, Settled, "Measure first"): one cache miss of
-/// `shadow_shape` for K1's two layers (the menu's panel) under a box of 200 × 30 and K6's two
-/// (an active window's frame) under 800 × 600, each with the corners' cuts summed at each vertex
-/// and read from the corners' tables. Run in a release build:
 /// A box far larger than the clip draws only the cells the clip shows, each as the whole box's
 /// mesh draws it: kde-breeze's button line (K7, cells) under a box two million points wide, seen
 /// through a clip 200 by 100, against a box whose ends lie 100 points past the clip, drawn whole;
@@ -633,6 +760,10 @@ fn a_box_larger_than_its_clip_draws_only_what_the_clip_shows() -> Result<(), Str
     Ok(())
 }
 
+/// E10's first measure (the 0.8.3 spec's E10, Settled, "Measure first"): one cache miss of
+/// `shadow_shape` for K1's two layers (the menu's panel) under a box of 200 × 30 and K6's two
+/// (an active window's frame) under 800 × 600, each with the corners' cuts summed near each
+/// vertex and read from the corners' tables. Run in a release build:
 /// `cargo test --release -p native-theme-egui --lib shadow::tests::a_cache_miss_is_timed -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measure that prints; run in a release build with --ignored --nocapture"]
@@ -659,6 +790,107 @@ fn a_cache_miss_is_timed() -> Result<(), String> {
                 "E10 measure: {name} under {} x {}, cuts {cuts:?}: {ms:.2} ms, {vertices} vertices",
                 size.x, size.y
             );
+        }
+    }
+    Ok(())
+}
+
+/// The cache's bound as its doc measures it: every kde-breeze part's mesh at 1, 1.25 and 2
+/// pixels per point, kept twice, fits it.
+#[test]
+fn the_bound_holds_every_kde_mesh_twice() -> Result<(), String> {
+    for ppp in [1.0, 1.25, 2.0] {
+        let mut sum = 0_usize;
+        for (name, part, size) in kde_cases() {
+            let corners = round_of(name)
+                .or_else(|| corners_of(&part))
+                .ok_or("the part states no corners")?;
+            let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+            let rect = egui::Rect::from_min_size(egui::pos2(37.0, 41.0), size);
+            let shape = shadow_shape(rect, corners, &layers, false, under_all(ppp));
+            let egui::Shape::Mesh(mesh) = shape else {
+                return Err(format!("{name} at {ppp}: no mesh"));
+            };
+            sum += Kept::Mesh(mesh).bytes();
+        }
+        assert!(2 * sum <= CACHE_BOUND, "{sum} bytes at {ppp}");
+    }
+    Ok(())
+}
+
+/// A ringed layer that reaches past the clip, its part and its soft edge inside it, is drawn
+/// whole, and moved by whole pixels it is computed once: the clip enters no key there. K6's
+/// window frame, 50 points from the clip's right edge.
+#[test]
+fn a_ringed_layer_past_the_clip_is_whole_and_kept() -> Result<(), String> {
+    let part = kde().window.frame(WindowState::default());
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    let clip = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 800.0));
+    let under = Under {
+        clip,
+        ..under_all(1.0)
+    };
+    emptied();
+    for x in [650.0, 651.0, 652.0] {
+        let rect = egui::Rect::from_min_size(egui::pos2(x, 100.0), egui::vec2(300.0, 200.0));
+        let egui::Shape::Mesh(mesh) = shadow_shape(rect, corners, &layers, false, under) else {
+            return Err(format!("no mesh at {x}"));
+        };
+        let whole = shadow_shape(rect, corners, &layers, false, under_all(1.0));
+        assert_eq!(egui::Shape::Mesh(mesh.clone()), whole, "at {x}");
+        assert!(mesh.calc_bounds().max.x > clip.max.x, "at {x}");
+    }
+    assert_eq!(computed()?, 1, "a move by whole pixels computed anew");
+    Ok(())
+}
+
+/// A box a 64th of a pixel off the grid ([`EDGE_SLACK`]): every pixel outside it within one step
+/// of the formula, none inside drawn, for K7's cells and K1's rings at 1 and 2 pixels per point.
+#[test]
+fn a_box_a_64th_of_a_pixel_off_the_grid_needs_nothing_more() -> Result<(), String> {
+    use native_theme::ButtonVariant;
+    let r = kde();
+    let mut faults = Vec::new();
+    for (name, part, size) in [
+        (
+            "K7 button",
+            r.button.body(ButtonVariant::Standard),
+            egui::vec2(100.0, 30.0),
+        ),
+        (
+            "K1 menu",
+            r.menu.panel(WidgetState::NONE),
+            egui::vec2(200.0, 30.0),
+        ),
+    ] {
+        let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+        let corners = corners_of(&part).ok_or("the part states no corners")?;
+        for ppp in [1.0_f32, 2.0] {
+            let off = (EDGE_SLACK as f32) / ppp;
+            let rect = egui::Rect::from_min_size(egui::pos2(37.0 + off, 41.0 + off), size);
+            let m = layers_against_formula(&layers, corners, rect, ppp)?;
+            if m.worst > 1.0 || m.inside_drawn > 0 {
+                faults.push(format!("{name} at {ppp}: {m:?}"));
+            }
+        }
+    }
+    assert!(faults.is_empty(), "{faults:#?}");
+    Ok(())
+}
+
+/// Under a clip without bounds, a box past any screen with K1's layers takes no more than the
+/// cache holds: it is drawn within the bound or not at all.
+#[test]
+fn an_unbounded_clip_and_a_huge_box_stay_within_the_bound() -> Result<(), String> {
+    let part = kde().menu.panel(WidgetState::NONE);
+    let layers = part.shadows.clone().ok_or("the part states no shadows")?;
+    let corners = corners_of(&part).ok_or("the part states no corners")?;
+    for side in [1.0e5_f32, 1.0e9, f32::MAX / 4.0] {
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(side, side));
+        if let egui::Shape::Mesh(mesh) = shadow_shape(rect, corners, &layers, false, under_all(1.0))
+        {
+            assert!(Kept::Mesh(mesh).bytes() <= CACHE_BOUND, "{side}");
         }
     }
     Ok(())

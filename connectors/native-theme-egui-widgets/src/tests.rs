@@ -366,19 +366,36 @@ fn click(
 /// segmented control's segment and dividers, and the radio's dot, by a patch built in code,
 /// which `with_patch` applies unvalidated, a value that is not finite left out (so a resolve
 /// never emits `NaN`); the spinner's lengths are no part's, set on the resolved theme, where a
-/// value that is not finite stays.
+/// value that is not finite stays. The button's body and the slider's thumb get shadows of `v`:
+/// an offset of `v` under a blur of 4, a spread of `v`, and a blur of `v`.
 fn hostile(v: f32) -> NtTheme {
     use native_theme_egui::native_theme::{
-        Corners, PartPatch, RadioRule, SegmentedControlRule, SliderRule, SwitchRule, ThemePatch,
+        ButtonRule, Color, Corners, PartPatch, RadioRule, SegmentedControlRule, ShadowLayer,
+        SliderRule, SwitchRule, ThemePatch,
     };
+    let layer = |offset_y: f32, blur: f32, spread: f32| ShadowLayer {
+        offset_x: 0.0,
+        offset_y,
+        blur,
+        spread,
+        color: Color::new(0.0, 0.0, 0.0, 0.5),
+        inset: false,
+    };
+    let layers: std::sync::Arc<[ShadowLayer]> =
+        std::sync::Arc::from([layer(v, 4.0, 0.0), layer(0.0, 4.0, v), layer(0.0, v, 0.0)]);
     let size = PartPatch::new().min_size([Some(v), Some(v)]);
     let patch = ThemePatch::new()
+        .button(ButtonRule::new().body(PartPatch::new().shadows(Some(layers.clone()))))
         .switch(
             SwitchRule::new()
                 .track(size.clone().corners(Corners::uniform(v)))
                 .thumb(size.clone()),
         )
-        .slider(SliderRule::new().thumb(size.clone()).track(size.clone()))
+        .slider(
+            SliderRule::new()
+                .thumb(size.clone().shadows(Some(layers)))
+                .track(size.clone()),
+        )
         .segmented_control(
             SegmentedControlRule::new()
                 .segment(size.clone())
@@ -4570,6 +4587,8 @@ fn spliced(
         "tooltip.panel.fill" => fill(&mut r.tooltip.panel),
         "tooltip.panel.stroke.color" => stroke(&mut r.tooltip.panel),
         "tooltip.text.color" => text(&mut r.tooltip.text),
+        "calendar.holiday" => r.calendar.holiday = Some(colour),
+        "calendar.title.color" => text(&mut r.calendar.title),
         _ => return Err(format!("{home}: no splice for it")),
     }
     Ok(r)

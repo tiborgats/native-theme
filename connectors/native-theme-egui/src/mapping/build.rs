@@ -1871,14 +1871,18 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
 }
 
 /// A surface's frame reads from its part, each with its home: `<home>.fill`,
-/// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`.
+/// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`. A
+/// stroke stated per side is the frame's sided lines: the install plugin draws them on the five
+/// surfaces' frames (`shadow::carrier::Surface::lines_drawn`), and a popup's frame notes them
+/// where they are its own (`style::roles`, `popup_frame`).
 fn surface(part: &PartStyle, homes: [&'static str; 8], notes: &mut Vec<Note>) -> SurfaceSource {
-    surface_noting(part, homes, true, notes)
+    surface_noting(part, homes, (true, true), notes)
 }
 
 /// [`surface`] of a panel, whose stroke is its separator line ([`panel_edge`]): a line on the
 /// one side `facing` holds is drawn there, and a line on no side is none, so neither is a note of
-/// the panel's frame (`style::frames::panel_like` strokes none).
+/// the panel's frame (`style::frames::panel_like` strokes none); a line on other sides is noted,
+/// as no plugin draws a panel's sided lines.
 fn panel_surface(
     part: &PartStyle,
     homes: [&'static str; 8],
@@ -1886,20 +1890,21 @@ fn panel_surface(
     notes: &mut Vec<Note>,
 ) -> SurfaceSource {
     let noted = facing_line(part, facing).is_none() && !no_side_drawn(part);
-    surface_noting(part, homes, noted, notes)
+    surface_noting(part, homes, (noted, false), notes)
 }
 
-/// [`surface`], its stroke noted where egui cannot draw it only where `stroke_noted`.
+/// [`surface`], its stroke noted where egui cannot draw it only where `stroke_noted`, its sides
+/// drawn by the plugin only where `sides_drawn`.
 fn surface_noting(
     part: &PartStyle,
     homes: [&'static str; 8],
-    stroke_noted: bool,
+    (stroke_noted, sides_drawn): (bool, bool),
     notes: &mut Vec<Note>,
 ) -> SurfaceSource {
     let [fill_home, width, corners, top, right, bottom, left, shadows] = homes;
     meet_corners(part, corners, notes);
     // a stroke the install plugin draws side by side is no note (the 0.8.3 spec, E10)
-    let lines = crate::shadow::carrier::sided(part).then(|| {
+    let lines = (sides_drawn && crate::shadow::carrier::sided(part)).then(|| {
         let widths = crate::mapping::edge_strokes_of(part).map(|s| s.map(|s| s.width));
         (widths, width)
     });

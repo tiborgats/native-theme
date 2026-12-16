@@ -856,6 +856,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     /// than `Context::run_ui` gets no `on_begin_pass` (`egui/src/context.rs:811`), and its cap
     /// follows a zoom change one pass late.
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        crate::shadow::next_pass();
         let ctx = ui.ctx().clone();
         let Some(atlas) = ThemeAtlas::from_ctx(&ctx) else {
             return;
