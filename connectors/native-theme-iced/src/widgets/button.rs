@@ -213,6 +213,10 @@ pub(crate) struct ButtonLook {
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// Whether the button is a Tab stop and takes the focus at a press.
     pub(crate) takes_focus: bool,
+    /// Whether Space presses it as `QAbstractButton` does: held down from
+    /// the key's press and clicked at its release; else it acts at the
+    /// press, as `KCollapsibleGroupBox::keyPressEvent` toggles.
+    pub(crate) space_at_release: bool,
 }
 
 impl ButtonLook {
@@ -230,6 +234,7 @@ impl ButtonLook {
             icon_size: None,
             rings: (None, None),
             takes_focus: false,
+            space_at_release: false,
         }
     }
 
@@ -310,6 +315,7 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             ring(WidgetState::FOCUS_VISIBLE)?,
         ),
         takes_focus: !(kind == ButtonKind::Toolbar && r.toolbar.button_takes_focus == Some(false)),
+        space_at_release: true,
     })
 }
 
@@ -466,7 +472,10 @@ where
 /// `FOCUS_VISIBLE` where the theme states one, and the theme's focus ring
 /// (the part's own, else `focus_ring`), which shows for a focus that
 /// followed a click only where the theme's ring is not keyboard-only. Space
-/// and Enter press it once for each press of the key. A button without a
+/// holds it pressed, drawn so, and clicks it at the key's release, as
+/// `QAbstractButton` does; Escape, or the focus leaving, while it is held
+/// lets it go unclicked. Enter presses it once for each press of the key.
+/// A button without a
 /// message is disabled: no Tab stop, no focus. A toolbar's button is no Tab
 /// stop where `toolbar.button_takes_focus` is `Some(false)`.
 ///
@@ -775,6 +784,8 @@ struct ButtonWidget<'a, Message, Renderer> {
 /// redraw request, which iced's button keeps on the widget.
 struct State {
     pressed: bool,
+    /// Space went down while focused and is not yet released.
+    key_held: bool,
     focus: Focus,
     status: Option<Status>,
 }
@@ -789,6 +800,8 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
         if !self.enabled {
             Status::Disabled
+        } else if state.key_held {
+            Status::Pressed
         } else if cursor.is_over(bounds) {
             if state.pressed {
                 Status::Pressed
@@ -813,6 +826,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State {
             pressed: false,
+            key_held: false,
             focus: Focus {
                 field: false,
                 window: true,
@@ -905,6 +919,7 @@ where
                 if !focusable {
                     state.focus.unfocus();
                     state.pressed &= self.enabled;
+                    state.key_held = false;
                 }
                 before
             }
@@ -956,6 +971,37 @@ where
                 }
                 Event::Touch(touch::Event::FingerLost { .. }) => state.pressed = false,
                 Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Space),
+                    repeat,
+                    ..
+                }) if focusable && state.focus.field && self.look.space_at_release => {
+                    if !repeat && self.on_press.is_some() {
+                        state.key_held = true;
+                    }
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyReleased {
+                    key: keyboard::Key::Named(keyboard::key::Named::Space),
+                    ..
+                }) if state.key_held => {
+                    state.key_held = false;
+                    if state.focus.field
+                        && let Some(message) = &self.on_press
+                    {
+                        shell.publish(message.clone());
+                    }
+                    shell.capture_event();
+                }
+                // Escape while Space holds the button pressed lets it go
+                // without clicking it, as `QAbstractButton` does.
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                    ..
+                }) if state.key_held => {
+                    state.key_held = false;
+                    shell.capture_event();
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed {
                     key:
                         keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
                     repeat,
@@ -968,6 +1014,11 @@ where
                 }
                 _ => {}
             }
+        }
+        // A button Space holds pressed that loses the focus, or whose
+        // window loses it, is let go without being clicked.
+        if state.key_held && !(state.focus.field && state.focus.window) {
+            state.key_held = false;
         }
         let status = self.status(state, bounds, cursor);
         if let Event::Window(window::Event::RedrawRequested(_)) = event {

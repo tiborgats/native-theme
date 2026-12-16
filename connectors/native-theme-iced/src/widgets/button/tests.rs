@@ -446,8 +446,19 @@ fn key_press(named: key::Named, repeat: bool) -> Event {
     })
 }
 
+fn key_release(named: key::Named) -> Event {
+    Event::Keyboard(keyboard::Event::KeyReleased {
+        key: keyboard::Key::Named(named),
+        modified_key: keyboard::Key::Named(named),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+    })
+}
+
 /// Space and Enter press the focused button once for each press of the
-/// key: a repeat is passed over, and an unfocused button takes neither.
+/// key, Space at its release: a repeat is passed over, and an unfocused
+/// button takes neither.
 #[test]
 fn space_and_enter_press_once_for_each_press() -> TestResult {
     let r = kde();
@@ -456,25 +467,123 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
     assert_eq!(
         window
             .event(key_press(key::Named::Space, false), none)
-            .published,
+            .published
+            + window.event(key_release(key::Named::Space), none).published,
         0
     );
     window.focus(ID);
-    assert_eq!(
-        window
-            .event(key_press(key::Named::Space, false), none)
-            .published,
-        1
-    );
+    let space = window.event(key_press(key::Named::Space, false), none);
+    assert_eq!(space.published, 0, "Space clicks at its release");
+    assert!(space.captured);
     assert_eq!(
         window
             .event(key_press(key::Named::Space, true), none)
             .published,
         0
     );
+    assert_eq!(
+        window.event(key_release(key::Named::Space), none).published,
+        1
+    );
     let enter = window.event(key_press(key::Named::Enter, false), none);
     assert_eq!(enter.published, 1);
     assert!(enter.captured, "the press is the button's");
+    Ok(())
+}
+
+/// While Space is held on a focused push button, the pointer away, it
+/// shows its pressed fill from the first frame; the release clicks it
+/// once; Escape, or the focus leaving, while it is held lets it go
+/// unclicked (`QAbstractButton`, all-lanes item 8: Breeze draws the
+/// pressed fill from `State_Sunken`). The expander's header still toggles
+/// at the press, as `KCollapsibleGroupBox::keyPressEvent` does.
+#[test]
+fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let pixel_in = |status: Status| -> Result<[u8; 3], Box<dyn std::error::Error>> {
+        let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+        let b = into_status(&mut window, status).ok_or("no button")?;
+        let shot = window.shot(1.0);
+        Ok(window
+            .pixel(&shot, 1.0, (b.x + 4.0) as u32, b.center_y() as u32)
+            .ok_or("no pixel")?)
+    };
+    let [pr, pg, pb] = pixel_in(Status::Pressed)?;
+    let pressed = Color::from_rgb8(pr, pg, pb);
+    assert_ne!(pixel_in(Status::Active)?, [pr, pg, pb], "a pressed fill");
+    let focused = || -> Result<Window<'static>, Box<dyn std::error::Error>> {
+        let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+        let _ = window.event(key_press(key::Named::Tab, false), none);
+        window.focus(ID);
+        Ok(window)
+    };
+    let redraw = |window: &mut Window<'_>| {
+        let _ = window.event(
+            Event::Window(window::Event::RedrawRequested(Instant::now())),
+            none,
+        );
+    };
+
+    let mut window = focused()?;
+    let b = bounds(&window).ok_or("no button")?;
+    let inside = ((b.x + 4.0) as u32, b.center_y() as u32);
+    assert_eq!(
+        window
+            .event(key_press(key::Named::Space, false), none)
+            .published,
+        0
+    );
+    redraw(&mut window);
+    let shot = window.shot(1.0);
+    assert!(
+        near(window.pixel(&shot, 1.0, inside.0, inside.1), pressed),
+        "held: {:?}",
+        window.pixel(&shot, 1.0, inside.0, inside.1)
+    );
+    assert_eq!(
+        window.event(key_release(key::Named::Space), none).published,
+        1,
+        "one click at the release"
+    );
+    redraw(&mut window);
+    let shot = window.shot(1.0);
+    assert!(
+        !near(window.pixel(&shot, 1.0, inside.0, inside.1), pressed),
+        "let go"
+    );
+
+    let mut window = focused()?;
+    let _ = window.event(key_press(key::Named::Space, false), none);
+    let escape = window.event(key_press(key::Named::Escape, false), none);
+    assert!(escape.captured, "Escape taken while held");
+    assert_eq!(
+        window.event(key_release(key::Named::Space), none).published,
+        0,
+        "Escape cancels"
+    );
+
+    let mut window = focused()?;
+    let _ = window.event(key_press(key::Named::Space, false), none);
+    let _ = window.event(Event::Window(window::Event::Unfocused), none);
+    let _ = window.event(Event::Window(window::Event::Focused), none);
+    assert_eq!(
+        window.event(key_release(key::Named::Space), none).published,
+        0,
+        "the focus leaving cancels"
+    );
+
+    let mut window = focused()?;
+    let _ = window.event(
+        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        mouse::Cursor::Available(Point::new(1.0, 1.0)),
+    );
+    let _ = window.event(key_press(key::Named::Space, false), none);
+    assert_eq!(
+        window.event(key_release(key::Named::Space), none).published,
+        0,
+        "a press elsewhere took the focus"
+    );
     Ok(())
 }
 

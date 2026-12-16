@@ -216,8 +216,10 @@ let controls: Column<'_, Message> = column![
   while checked), pressed, focused and disabled; the mark is `marks.check`
   or `marks.mixed` in `checkbox.checkmark`'s size, stroke and colour, else
   iced's own check glyph. They take the keyboard focus (Tab and a press; a
-  click, Space and Select toggle once per press, at the key's release, and
-  Enter is left to the application; a click on a mixed box asks `true`),
+  click, Space and Select toggle once per press, at the key's release, the
+  control drawn pressed while the key is held and let go untoggled by Escape
+  or the focus leaving, and Enter is left to the application; a click on a
+  mixed box asks `true`),
   and draw the focus ring round the indicator where its part
   states one, else round the whole control.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
@@ -278,7 +280,9 @@ let controls: Column<'_, Message> = column![
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
 - `widgets::Button` (`ButtonKind`, `Icon`, `text_icon`) — a push, flat or
   tool button in its kind's `styles` function that takes the keyboard focus
-  (Tab and a press; Space and Enter press it once per key press; a tool
+  (Tab and a press; Space holds it pressed and clicks at the key's release,
+  Escape or the focus leaving cancels, as Qt's buttons; Enter presses it once
+  per key press; a tool
   button only where `toolbar.button_takes_focus` lets it), draws the theme's
   focused line and focus ring (`focus_ring.trigger`), its shadow in each
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the

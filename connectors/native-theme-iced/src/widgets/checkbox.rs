@@ -324,7 +324,9 @@ fn fade_needs_window(look: &ToggleLook) -> Mapped<()> {
 /// A left press anywhere on it gives it the focus and a press elsewhere
 /// takes it away; a click toggles it, and so do Space and Select while it
 /// holds the focus, once for each press of the key, at its release, as
-/// Qt's buttons; Enter is left to the application (a dialog's default
+/// Qt's buttons, the box drawn pressed while the key is held and let go
+/// untoggled by Escape or the focus leaving; Enter is left to the
+/// application (a dialog's default
 /// button): off and mixed ask
 /// `true`, on asks `false`. A check box with no message is disabled: no
 /// Tab stop, no focus. A disabled box is faded as one over the window
@@ -509,9 +511,12 @@ impl<Message, Renderer> Toggle<'_, Message, Renderer> {
         self.message.is_some()
     }
 
-    /// The pointer's state, an index of [`POINTER`].
+    /// The pointer's state, an index of [`POINTER`]: pressed while Space or
+    /// Select holds the focused control down, wherever the pointer is.
     fn pointer(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> usize {
-        if !cursor.is_over(bounds) {
+        if state.key_held {
+            2
+        } else if !cursor.is_over(bounds) {
             0
         } else if state.pressed {
             2
@@ -718,8 +723,22 @@ where
                     }
                     shell.capture_event();
                 }
+                // Escape while the key holds the control pressed lets it go
+                // without toggling it, as `QAbstractButton` does.
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                    ..
+                }) if state.key_held => {
+                    state.key_held = false;
+                    shell.capture_event();
+                }
                 _ => {}
             }
+        }
+        // A control the key holds pressed that loses the focus, or whose
+        // window loses it, is let go without being toggled.
+        if state.key_held && !(state.focus.field && state.focus.window) {
+            state.key_held = false;
         }
         let pointer = self.pointer(state, bounds, cursor);
         if let Event::Window(window::Event::RedrawRequested(_)) = event {

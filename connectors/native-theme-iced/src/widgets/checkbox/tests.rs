@@ -444,6 +444,124 @@ fn space_toggles_once() -> TestResult {
     Ok(())
 }
 
+/// While Space is held on a focused check box or radio button, the
+/// pointer away, the indicator shows its pressed look; the release acts
+/// once; Escape, or the focus leaving, while it is held lets it go without
+/// acting (`QAbstractButton`, all-lanes item 8: Breeze draws the pressed
+/// fill from the first frame and toggles at the release).
+#[test]
+fn a_held_space_presses_and_escape_or_focus_loss_cancels() -> TestResult {
+    let r = kde();
+    let none = mouse::Cursor::Unavailable;
+    let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
+    for control in [Control::Checkbox, Control::Radio] {
+        let element = || -> Mapped<El<'static>> {
+            Ok(match control {
+                Control::Checkbox => framed(
+                    Checkbox::new(&r, "Label", Checked::Off)?
+                        .on_toggle_maybe(Some(|_| ()))
+                        .id(ID),
+                ),
+                Control::Radio => framed(
+                    Radio::new(&r, "Label", false)?
+                        .on_press_maybe(Some(()))
+                        .id(ID),
+                ),
+            })
+        };
+        let (rest, held) = match control {
+            Control::Checkbox => (
+                r.checkbox.indicator(WidgetState::NONE),
+                r.checkbox.indicator(
+                    WidgetState::HOVER
+                        | WidgetState::PRESSED
+                        | WidgetState::FOCUSED
+                        | WidgetState::FOCUS_VISIBLE,
+                ),
+            ),
+            Control::Radio => (
+                r.radio.indicator(WidgetState::NONE),
+                r.radio.indicator(
+                    WidgetState::HOVER
+                        | WidgetState::PRESSED
+                        | WidgetState::FOCUSED
+                        | WidgetState::FOCUS_VISIBLE,
+                ),
+            ),
+        };
+        let rest = crate::fill_of(&rest, "indicator(NONE).fill")?.ok_or("no fill")?;
+        let held = crate::fill_of(&held, "indicator(PRESSED).fill")?.ok_or("no pressed fill")?;
+        assert_ne!(rest, held, "{control:?}: kde-breeze fills a pressed box");
+        let mut window = Window::new(element()?, SIZE)?;
+        let _ = window.event(key_press(key::Named::Tab, false), none);
+        window.focus(ID);
+        let b = indicator(&window).ok_or("no indicator")?;
+        let centre = (b.center_x() as u32, b.center_y() as u32);
+        let redraw = |window: &mut Window<'_>| {
+            let _ = window.event(
+                Event::Window(window::Event::RedrawRequested(Instant::now())),
+                away,
+            );
+        };
+
+        assert_eq!(
+            window
+                .event(key_press(key::Named::Space, false), away)
+                .published,
+            0
+        );
+        redraw(&mut window);
+        let shot = window.shot(1.0);
+        assert!(
+            near(window.pixel(&shot, 1.0, centre.0, centre.1), held),
+            "{control:?}: held, {:?}",
+            window.pixel(&shot, 1.0, centre.0, centre.1)
+        );
+        assert_eq!(
+            window.event(key_release(key::Named::Space), away).published,
+            1,
+            "{control:?}: one action at the release"
+        );
+        redraw(&mut window);
+        let shot = window.shot(1.0);
+        assert!(
+            !near(window.pixel(&shot, 1.0, centre.0, centre.1), held),
+            "{control:?}: let go"
+        );
+
+        let mut window = Window::new(element()?, SIZE)?;
+        let _ = window.event(key_press(key::Named::Tab, false), none);
+        window.focus(ID);
+        let _ = window.event(key_press(key::Named::Space, false), away);
+        let escape = window.event(key_press(key::Named::Escape, false), away);
+        assert!(escape.captured, "{control:?}: Escape taken while held");
+        redraw(&mut window);
+        let shot = window.shot(1.0);
+        assert!(
+            !near(window.pixel(&shot, 1.0, centre.0, centre.1), held),
+            "{control:?}: Escape lets it go"
+        );
+        assert_eq!(
+            window.event(key_release(key::Named::Space), away).published,
+            0,
+            "{control:?}: Escape cancels"
+        );
+
+        let mut window = Window::new(element()?, SIZE)?;
+        let _ = window.event(key_press(key::Named::Tab, false), none);
+        window.focus(ID);
+        let _ = window.event(key_press(key::Named::Space, false), away);
+        let _ = window.event(Event::Window(window::Event::Unfocused), away);
+        let _ = window.event(Event::Window(window::Event::Focused), away);
+        assert_eq!(
+            window.event(key_release(key::Named::Space), away).published,
+            0,
+            "{control:?}: the focus leaving cancels"
+        );
+    }
+    Ok(())
+}
+
 /// `focus_next` reaches the check box, the radio button and the switch in
 /// order, and passes a disabled check box over.
 #[test]
