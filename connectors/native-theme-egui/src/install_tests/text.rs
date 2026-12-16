@@ -1,8 +1,7 @@
 //! The 0.8.3 spec's E15: the caret's width, the font hinting and the lines under text an input
 //! method is composing.
 
-use egui::epaint::text::{HintingTarget, SmoothHinting};
-use egui::{FontData, FontDefinitions, FontFamily, Stroke, TextStyle};
+use egui::{FontDefinitions, FontFamily, Stroke, TextStyle};
 use native_theme::{
     Color, DecorationKind, FontHinting, FontStyle, Preset, ResolvedTheme, TextDecoration, Theme,
     ThemePatch, WidgetState,
@@ -111,63 +110,52 @@ fn hinting_none_turns_eguis_hinting_off() -> Res<()> {
                 scheme.default_style().visuals.text_options.font_hinting,
                 "the premise"
             );
-            let styles = atlas.scheme(scheme);
-            assert_eq!(
-                styles.base.visuals.text_options.font_hinting, on,
-                "{hinting:?}"
-            );
+            for active in [true, false] {
+                let styles = atlas.scheme_in(scheme, active);
+                let cells = styles.cells.iter().flatten();
+                for style in cells.chain([&styles.base]) {
+                    assert_eq!(
+                        style.visuals.text_options.font_hinting, on,
+                        "{hinting:?}, active window {active}"
+                    );
+                }
+            }
         }
     }
     Ok(())
 }
 
-/// `FontHinting::Slight` asks skrifa's light mode of every face the plan gave: the two chains'
-/// heads and the face of a text drawn in a family of its own; egui's own faces behind them, and
-/// every face under another value, keep egui's target.
+/// egui has one way to fit glyphs to the pixels: text in the plan's faces is the same, pixel by
+/// pixel, under every stated style but `FontHinting::None`, which draws it unfitted
+/// (`tests/text_trials.rs`, `e15_what_the_hinting_targets_draw`).
 #[test]
-fn slight_hinting_lightens_the_plans_faces() -> Res<()> {
-    let light = HintingTarget::Smooth(SmoothHinting {
-        light: true,
-        ..SmoothHinting::default()
-    });
-    let target = |data: &FontData| data.tweak.hinting_target;
-    let menu = ThemePatch::from_toml(
-        "[[widgets.menu.rules]]\nstates = []\nitem_label.family = \"Hack\"\n",
-    )?;
-    for (hinting, want) in [
-        (Some(FontHinting::Slight), light),
-        (Some(FontHinting::Medium), HintingTarget::default()),
-        (Some(FontHinting::Full), HintingTarget::default()),
-        (Some(FontHinting::None), HintingTarget::default()),
-        (None, HintingTarget::default()),
-    ] {
-        let themes = schemes(&Theme::preset(Preset::KdeBreeze).with_patch(menu.clone())).map(
-            |mut r: ResolvedTheme| {
-                r.typography.rendering.hinting = hinting;
-                r
-            },
-        );
-        let atlas = atlas(&themes, Some(plan(&themes[0])))?;
-        let defs = atlas.fonts().ok_or("the plan's definitions")?;
-        let chain = defs
-            .families
-            .get(&FontFamily::Proportional)
-            .ok_or("a Proportional chain")?;
-        let (head, rest) = chain.split_first().ok_or("a head")?;
-        let data = |name: &String| defs.font_data.get(name).ok_or("a face");
-        assert_eq!(target(data(head)?), want, "{hinting:?}");
-        assert!(!rest.is_empty(), "egui's own faces follow");
-        for name in rest {
-            assert_eq!(target(data(name)?), HintingTarget::default(), "{name}");
+fn every_hinting_but_none_draws_the_same_pixels() -> Res<()> {
+    let drawn = |hinting| -> Res<_> {
+        let themes = themes(Preset::KdeBreeze, |r| {
+            r.typography.rendering.hinting = hinting;
+        });
+        let ctx = egui::Context::default();
+        atlas(&themes, Some(plan(&themes[0])))?.install(&ctx);
+        for _ in 0..2 {
+            super::pass(&ctx, egui::RawInput::default(), |ui| {
+                for pt in [9.0, 10.0, 13.5] {
+                    let size = pt * 96.0 / 72.0;
+                    ui.label(egui::RichText::new("Hamburgefonstiv").size(size));
+                    ui.label(
+                        egui::RichText::new("Hamburgefonstiv")
+                            .size(size)
+                            .monospace(),
+                    );
+                }
+            });
         }
-        let (_, faces) = atlas
-            .names()
-            .chains()
-            .first()
-            .ok_or("the menu's own family")?;
-        let own = faces.first().ok_or("its face")?;
-        assert_eq!(target(&own.data), want, "{hinting:?}: the menu's face");
+        Ok(ctx.fonts(|fonts| fonts.image()))
+    };
+    let own = drawn(None)?;
+    for hinting in [FontHinting::Slight, FontHinting::Medium, FontHinting::Full] {
+        assert!(drawn(Some(hinting))? == own, "{hinting:?}");
     }
+    assert!(drawn(Some(FontHinting::None))? != own, "unfitted");
     Ok(())
 }
 

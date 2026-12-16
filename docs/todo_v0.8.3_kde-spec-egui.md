@@ -681,8 +681,10 @@ left; the other presets' control unchanged; the outline of each state of the swi
 *Ends:* backlog 31 and 2552 (egui's part), 1649; limits L97, L98 (caret width, hinting); exception 174 (egui's part).
 
 All settings. *Caret:* `visuals.text_cursor.stroke.width` from `caret.width` (K73: 1, egui's is 2).
-*Hinting:* `typography.rendering.hinting` of `FontHinting::None` writes `visuals.text_options.font_hinting` `false`; `Slight` sets `FontTweak::hinting_target` of our faces to `HintingTarget::Smooth` with
-`light`; `Medium` and `Full` keep egui's default target.
+*Hinting:* `typography.rendering.hinting` of `FontHinting::None` writes `visuals.text_options.font_hinting` `false`; `Slight`, `Medium` and
+`Full` keep egui's own, as egui has one style of hinting: a `FontTweak::hinting_target` with `light`, or without `preserve_linear_metrics`,
+draws every pixel of a word as the default target does (Hack and Ubuntu Light at 9, 10 and 13.5 pt, `e15_what_the_hinting_targets_draw` of
+the connector's `tests/text_trials.rs`), and the letters stand by their unfitted advances under each. A limits row says so.
 
 *Composed text* (K92 to K94), where `typography.composition_underline` is stated: under KDE one solid line in the text's own
 colour, as thick as the font's underline, rounded, at least 1 px. egui draws two solid lines of 2 px in its caret's colour, the one outside the active part at half strength
@@ -693,7 +695,7 @@ are all it has. egui's `TextEdit` marks no misspelled word, so `colors.spelling_
 
 *Not possible by a setting:* text without antialiasing, and colour-fringe (LCD) text. egui-wgpu blends a pixel with one alpha
 (`OneMinusSrcAlpha`), so three coverages cannot reach the screen. Both become `[toolkit]` entries after O5.
-*Tests:* the style's fields for each stated value; one face's tweak; the two strokes for a face of known thickness; nothing written where
+*Tests:* the style's fields for each stated value; the same pixels under each hinting but `None`; the two strokes for a face of known thickness; nothing written where
 nothing is stated. *Waits for:* no unit. **S**
 
 ## E16 — Motion and the dialog

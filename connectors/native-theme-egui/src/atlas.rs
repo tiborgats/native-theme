@@ -1109,11 +1109,8 @@ impl<'a> Builder<'a> {
                     .collect();
                 let built_from = [&light.typography.body, &light.typography.monospace]
                     .map(|text| crate::mapping::face_request(text).map(|f| f.key()));
-                // the light theme's, as `font_definitions` reads it: a setting of the system,
-                // one for both schemes
-                let hinting = light.typography.rendering.hinting;
                 let (names, name_notes) =
-                    crate::fonts::name_faces(&wanted, plan, &defs, &built_from, hinting);
+                    crate::fonts::name_faces(&wanted, plan, &defs, &built_from);
                 for note in name_notes {
                     crate::style::push_note(&mut notes, note);
                 }

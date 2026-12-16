@@ -112,7 +112,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 97, `source-void` 2, `widgets-crate` 1
 | `typography.monospace.size_px` | `defaults.mono_font.size` | DIRECT | `text_styles[Monospace].size` |  |
 | `typography.monospace.style` | `defaults.mono_font.style` | DERIVED | → T6(d) | probe `"italic"` |
 | `typography.monospace.weight` | `defaults.mono_font.weight` | DERIVED | → T6(d) | probe `700` |
-| `typography.rendering.hinting` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.font_hinting` | a home of the 0.8.0 model alone: None turns egui's hinting off; Slight asks skrifa's light mode of the faces the font plan gave, on their FontTweak (fonts::face_data); Medium and Full are egui's own (the 0.8.3 spec's E15); probe `"none"` |
+| `typography.rendering.hinting` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.font_hinting` | a home of the 0.8.0 model alone: None turns egui's hinting off; Slight, Medium and Full are egui's one way of it, as skrifa's light mode on a FontTweak changes no pixel (the 0.8.3 spec's E15); probe `"none"` |
 | `typography.title1.line_height` | `text_scale.dialog_title.line_height` | DERIVED | → T18(e) |  |
 | `typography.title1.size_px` | `text_scale.dialog_title.size` | DERIVED | → T18(e) |  |
 | `typography.title1.weight` | `text_scale.dialog_title.weight` | DERIVED | → T18(e) |  |

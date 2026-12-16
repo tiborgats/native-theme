@@ -12,10 +12,10 @@
 
 use std::sync::Arc;
 
-use egui::epaint::text::{HintingTarget, SmoothHinting, Tag, VariationCoords};
+use egui::epaint::text::{Tag, VariationCoords};
 use egui::{FontData, FontDefinitions, FontFamily};
+use native_theme::FontStyle;
 use native_theme::fonts::{FaceTraits, select_face};
-use native_theme::{FontHinting, FontStyle};
 
 use crate::Note;
 use crate::style::push_note;
@@ -376,15 +376,8 @@ impl FontFamilies {
 /// The `FontData` of `face` for a text asking for `weight`: its bytes, its index in a
 /// collection, and the weight's `wght` coordinate (spec §8.3); a face that cannot reach the
 /// weight, its own being another and it having no `wght` axis, is a
-/// [`Note::FontWeightAxisUnsupported`]. A `Slight` `hinting` (the 0.8.3 spec, E15) asks skrifa's
-/// light mode of it, which fits the stems vertically alone, as FreeType's does; every other keeps
-/// egui's own target.
-fn face_data(
-    face: &PlannedFace,
-    weight: u16,
-    hinting: Option<FontHinting>,
-    notes: &mut Vec<Note>,
-) -> FontData {
+/// [`Note::FontWeightAxisUnsupported`].
+fn face_data(face: &PlannedFace, weight: u16, notes: &mut Vec<Note>) -> FontData {
     let mut data = match &face.bytes {
         FontBytes::Static(bytes) => FontData::from_static(bytes),
         FontBytes::Shared(bytes) => FontData::from_blob(Arc::new(Arc::clone(bytes)), face.index),
@@ -400,12 +393,6 @@ fn face_data(
         );
     }
     data.tweak.coords = weight_coords(weight);
-    if hinting == Some(FontHinting::Slight) {
-        data.tweak.hinting_target = HintingTarget::Smooth(SmoothHinting {
-            light: true,
-            ..SmoothHinting::default()
-        });
-    }
     data
 }
 
@@ -437,14 +424,12 @@ fn content_name(data: &FontData) -> String {
 /// drawn the same; a weight the face cannot reach is noted); one with no face of its family in
 /// the plan keeps it too and is a
 /// [`Note::FontFamilyUnavailable`], as [`definitions_for`] reports the body's; an empty plan
-/// names nothing and notes nothing, as it asks for nothing (spec §4.9). `hinting` is the light
-/// theme's, as the chains' ([`face_data`]).
+/// names nothing and notes nothing, as it asks for nothing (spec §4.9).
 pub(crate) fn name_faces(
     wanted: &[(FaceKey, Chain)],
     plan: &FontPlan,
     defs: &FontDefinitions,
     base: &[Option<FaceKey>; 2],
-    hinting: Option<FontHinting>,
 ) -> (FontNames, Vec<Note>) {
     use egui::epaint::text::FontInsert;
     let mut names = FontNames::default();
@@ -485,7 +470,7 @@ pub(crate) fn name_faces(
         let Some(face) = select(&valid, &spec) else {
             continue;
         };
-        let head = face_data(face, key.weight, hinting, &mut notes);
+        let head = face_data(face, key.weight, &mut notes);
         // The face that heads the chain, with no `wght` axis to draw another weight with: the
         // text is drawn as the chain draws it, and a name would load the face twice.
         let heads_chain = built_from
@@ -631,10 +616,9 @@ fn select<'a>(faces: &[&'a PlannedFace], spec: &FaceRequest<'_>) -> Option<&'a P
 }
 
 /// [`crate::font_definitions`] for the faces `requests` asks for: a chain whose request
-/// is `None` keeps the base's. `hinting` is the theme's, for the plan's faces ([`face_data`]).
+/// is `None` keeps the base's.
 pub(crate) fn definitions_for(
     requests: &FaceRequests<'_>,
-    hinting: Option<FontHinting>,
     plan: &FontPlan,
 ) -> (FontDefinitions, Vec<Note>) {
     let mut defs = plan.base.clone().unwrap_or_default();
@@ -689,7 +673,7 @@ pub(crate) fn definitions_for(
         let Some(face) = select(&valid, spec) else {
             continue;
         };
-        let data = face_data(face, spec.weight, hinting, &mut notes);
+        let data = face_data(face, spec.weight, &mut notes);
         defs.font_data.insert(key.to_owned(), Arc::new(data));
         // Prepend without an index: the rest of the chain follows.
         let chain = defs.families.entry(family).or_default();

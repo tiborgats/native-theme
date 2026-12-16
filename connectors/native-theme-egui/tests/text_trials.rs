@@ -10,6 +10,7 @@ use std::sync::Arc;
 use native_theme_egui::egui::{
     self, Align, Color32, Context, FontData, FontDefinitions, FontFamily, FontId, FontTweak, Pos2,
     Rect, Shape, Stroke, TextFormat, Vec2,
+    epaint::text::{HintingTarget, SmoothHinting},
     epaint::{CircleShape, ClippedShape, Mesh, RectShape, TessellationOptions, Tessellator},
     text::{Galley, LayoutJob},
 };
@@ -320,6 +321,86 @@ fn o6_a_one_pixel_ring_s_coverage_per_feathering() {
             SIDE * SIDE
         );
         assert!(most > 1.0, "feathering {feathering:?} draws the area");
+    }
+}
+
+// ---- the hinting targets: E15 ---------------------------------------------------------------------
+
+/// The font's image after `WORD` at `size` in `face` fitted to `target`, and the word's width.
+fn hinted(face: &'static [u8], target: HintingTarget, size: f32) -> (egui::ColorImage, f32) {
+    let tweak = FontTweak {
+        hinting_target: target,
+        ..Default::default()
+    };
+    let ctx = context(face, tweak, 1.0);
+    let galley =
+        ctx.fonts_mut(|fonts| fonts.layout_job(job(WORD, size, 2.0 * size, Align::BOTTOM)));
+    (ctx.fonts(|fonts| fonts.image()), galley.rect.width())
+}
+
+/// `WORD`'s width at `size` where each letter stands as far from the next as its outline fitted
+/// by skrifa says, a whole pixel. `None` where a letter has no outline.
+fn fitted_width(face: &[u8], target: HintingTarget, size: f32) -> Option<f32> {
+    use skrifa::outline::{DrawSettings, HintingInstance, pen::NullPen};
+    let font = skrifa::FontRef::new(face).ok()?;
+    let (outlines, size) = (font.outline_glyphs(), skrifa::instance::Size::new(size));
+    let location = skrifa::instance::LocationRef::default();
+    let target = skrifa::outline::Target::from(target);
+    let fitting = HintingInstance::new(&outlines, size, location, target).ok()?;
+    WORD.chars()
+        .map(|c| {
+            let outline = outlines.get(font.charmap().map(c)?)?;
+            let drawn = outline.draw(DrawSettings::hinted(&fitting, false), &mut NullPen);
+            drawn.ok()?.advance_width
+        })
+        .sum()
+}
+
+const WORD: &str = "Hamburgefonstiv";
+
+#[test]
+fn e15_what_the_hinting_targets_draw() {
+    let smooth = |light, symmetric_rendering, preserve_linear_metrics| {
+        HintingTarget::Smooth(SmoothHinting {
+            light,
+            symmetric_rendering,
+            preserve_linear_metrics,
+        })
+    };
+    let mut targets = vec![("mono".to_owned(), HintingTarget::Mono)];
+    for light in [true, false] {
+        for symmetric in [true, false] {
+            for linear in [true, false] {
+                let name = format!("light {light}, symmetric {symmetric}, linear {linear}");
+                targets.push((name, smooth(light, symmetric, linear)));
+            }
+        }
+    }
+    for (name, face) in FACES {
+        for pt in [9.0, 10.0, 13.5] {
+            let size = pt * 96.0 / 72.0;
+            let (own, width) = hinted(face, HintingTarget::default(), size);
+            for (what, target) in &targets {
+                let (image, as_wide) = hinted(face, *target, size);
+                let off = own
+                    .pixels()
+                    .iter()
+                    .zip(image.pixels())
+                    .filter(|(a, b)| a != b)
+                    .count();
+                // skrifa's light mode, which `Slight` would ask for, and the linear metrics
+                // change nothing in a face of either kind, fitted by its own program or not.
+                if what.contains("symmetric true") {
+                    assert_eq!(off, 0, "{name} {pt} pt, {what}");
+                }
+                assert_eq!(as_wide, width, "letters stand by unfitted advances");
+                println!(
+                    "E15: {name} {pt} pt, {what}: {off} of the image's pixels are others than \
+                     egui's own; {as_wide} wide (egui {width}), fitted {:?}",
+                    fitted_width(face, *target, size)
+                );
+            }
+        }
     }
 }
 
