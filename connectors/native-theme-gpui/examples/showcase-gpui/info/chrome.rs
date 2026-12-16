@@ -2022,7 +2022,7 @@ pub(super) fn dialog_surface(
     )
     .not_themeable(
         "placement",
-        "anchored at its top a tenth of the viewport's height down, 16px lower for each dialog open beneath it, and moved up to gpui-component's lg spacing from the edge where it is too tall to fit there: upstream's default where the caller sets no Dialog::margin_top, and the showcase sets none (dialog/dialog.rs, Dialog::render, lines 709-722). Dialog::centered centres it instead (dialog/dialog.rs, Dialog::centered), but native-theme states no placement, so the showcase keeps the default; docs/todo.md plans the field under Dialog: the platform's vertical placement",
+        "anchored at its top a tenth of the viewport's height down, 16px lower for each dialog open beneath it, and moved up to gpui-component's lg spacing from the edge where it is too tall to fit there: upstream's default where the caller sets no Dialog::margin_top, and the showcase sets none (dialog/dialog.rs, Dialog::render, lines 709-722). Where the theme states dialog.placement, geometry::dialog_placement centres it in the window instead (dialog/dialog.rs, Dialog::centered)",
     )
     .not_themeable(
         "animation",

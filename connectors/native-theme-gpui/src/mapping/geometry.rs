@@ -392,7 +392,11 @@ builders! {
     /// dialog with before the refinement (`:839`, `:841`); the edge's width
     /// on every side, where upstream draws one (`:840`, `border_1`), 0 where
     /// the stroke is stated as none (0.8.0 spec §10, rule 2). The sizes are
-    /// `dialog.panel`'s, each where stated.
+    /// `dialog.panel`'s, each where stated. The shadow is `dialog.panel`'s
+    /// stated list, an empty one included; since 1.0.0 upstream sets its own
+    /// `dialog_shadow` before the refinement (gpui-component #4768,
+    /// `RenderOnce for Dialog`), so a stated list reaches the surface. Where
+    /// none is stated upstream's stays.
     ///
     /// `max_h` (`dialog.panel.max_size[1]`) does not reach upstream's
     /// `Dialog`: it clamps the dialog to what is left of the viewport *after*
@@ -420,6 +424,11 @@ builders! {
     /// states 32 top and 24 bottom, as GNOME does (docs/platform-facts.md
     /// §2.22), therefore also spaces the sections by 32 and the content by 24.
     dialog -> StyleRefinement;
+    /// For `Dialog::centered` (`src/dialog/dialog.rs`): `Some(true)` where
+    /// `dialog.placement` is `DialogPlacement::Centered`, centred both ways
+    /// in the window; `None` where the theme states no place, and the dialog
+    /// keeps upstream's, a tenth of the window down.
+    dialog_placement -> Option<bool>;
     /// For `Dialog::entrance` and `AlertDialog::entrance`
     /// (`src/dialog/dialog.rs:596`, `src/dialog/alert_dialog.rs:293`): the
     /// entrance closest to `dialog.entrance` that gpui-component draws, or

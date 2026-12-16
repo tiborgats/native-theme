@@ -223,6 +223,7 @@ fn failures(
             status_bar,
             dialog,
             dialog_entrance,
+            dialog_placement,
             input_group_button,
             dialog_footer,
             dialog_title,

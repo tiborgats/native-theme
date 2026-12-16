@@ -3296,6 +3296,24 @@ fn themed_entrance(cx: &App) -> Option<native_theme_gpui::Mapped<Option<DialogEn
     value(cx, native_theme_gpui::geometry::dialog_entrance)
 }
 
+/// Whether the theme centres its dialogs, as
+/// `native_theme_gpui::geometry::dialog_placement` gives it, recorded in
+/// `info` where it states a place; `false` where it states none, and the
+/// dialog keeps upstream's.
+fn placed(cx: &App, info: &mut WidgetInfo) -> bool {
+    match value(cx, native_theme_gpui::geometry::dialog_placement) {
+        Some(Ok(Some(centred))) => {
+            *info = std::mem::take(info).geometry("dialog_placement");
+            centred
+        }
+        Some(Err(unstated)) => {
+            *info = std::mem::take(info).unmapped("dialog_placement", unstated);
+            false
+        }
+        Some(Ok(None)) | None => false,
+    }
+}
+
 /// How the dialog enters where `entrance` is what [`themed_entrance`]
 /// reads: without motion where the theme states `DialogEntrance::None`,
 /// upstream's default where it states none gpui can take.
@@ -3353,6 +3371,11 @@ fn dialog_frame(
             dialog
         }
         Some(Ok(None)) | None => dialog,
+    };
+    let dialog = if placed(cx, info) {
+        dialog.centered()
+    } else {
+        dialog
     };
     match value(cx, native_theme_gpui::geometry::dialog_max_width) {
         Some(Ok(Some(width))) => {
@@ -10565,6 +10588,11 @@ pub(crate) fn alert_dialog(
             alert
         }
         Some(Ok(None)) | None => alert,
+    };
+    let alert = if placed(cx, &mut alert_info) {
+        alert.centered()
+    } else {
+        alert
     };
     // An AlertDialog has no `max_w` of its own; `Styled::max_w` lands on the
     // surface through the refinement (dialog/dialog.rs:848).

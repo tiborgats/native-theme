@@ -279,7 +279,7 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
   `list_header_height`, `group_box_content`, `accordion`, `accordion_title`,
   `accordion_hover`, `scrollbar_gutter`.
 - **Overlays & layout:** `dialog`, `dialog_max_width`, `dialog_entrance`,
-  `dialog_footer`, `dialog_title`, `dialog_description`, `popover`, `tooltip`,
+  `dialog_placement`, `dialog_footer`, `dialog_title`, `dialog_description`, `popover`, `tooltip`,
   `tooltip_content`, `menu_item`, `spinner_size`, `icon_size_*`, `widget_gap`,
   `container_margin`, `window_margin`, `section_gap`.
 
