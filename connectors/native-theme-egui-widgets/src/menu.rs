@@ -267,7 +267,8 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 /// before it is drawn (`Popup::is_id_open` for the id `Popup::default_response_id` gives the last
 /// pass's response) and lays the open look into the scope's `inactive`, `hovered` and `active`
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
-/// none. With no atlas installed it is egui's own `MenuButton`.
+/// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer. With
+/// no atlas installed it is egui's own `MenuButton`.
 #[must_use = "You should show this title with `BarTitle::show`"]
 pub struct BarTitle<'a> {
     atoms: egui::Atoms<'a>,
@@ -293,16 +294,26 @@ impl<'a> BarTitle<'a> {
         };
         let atoms = self.atoms;
         ui.scope(|ui| {
-            let id = ui.next_auto_id();
-            let open = ui.ctx().read_response(id).is_some_and(|last| {
-                egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&last))
+            let last = ui.ctx().read_response(ui.next_auto_id());
+            let open = last.as_ref().is_some_and(|last| {
+                egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
             });
+            let mut state = WidgetState::NONE;
+            if !ui.is_enabled() {
+                state |= WidgetState::DISABLED;
+                if last.is_some_and(|last| last.contains_pointer()) {
+                    state |= WidgetState::HOVER;
+                }
+            }
             if open {
-                let part = r.menu_bar.item(WidgetState::OPEN);
-                let label = reads::text_color_of(&r.menu_bar.item_label(WidgetState::OPEN));
-                let mut entry = ui.visuals().widgets.open;
-                lay(&mut entry, &part, label);
+                state |= WidgetState::OPEN;
+            }
+            if !state.is_empty() {
+                let part = r.menu_bar.item(state);
+                let label = reads::text_color_of(&r.menu_bar.item_label(state));
                 let w = &mut ui.visuals_mut().widgets;
+                let mut entry = if open { w.open } else { w.inactive };
+                lay(&mut entry, &part, label);
                 (w.inactive, w.hovered, w.active) = (entry, entry, entry);
             }
             MenuButton::new(atoms).ui(ui, add)
@@ -345,7 +356,8 @@ pub fn separator(ui: &mut egui::Ui) -> egui::Response {
 
 /// [`separator`] under the theme `r`.
 fn separator_in(ui: &mut egui::Ui, r: Option<&ResolvedTheme>) -> egui::Response {
-    let Some(line) = r.and_then(Line::of) else {
+    let enabled = ui.is_enabled();
+    let Some(line) = r.and_then(|r| Line::of(r, enabled)) else {
         return ui.separator();
     };
     let height = line.top + line.width + line.bottom;
@@ -388,13 +400,18 @@ struct Line {
 }
 
 impl Line {
-    /// `menu.separator(NONE)`'s line, where the theme states its fill and height; each side of
+    /// `menu.separator(NONE)`'s line, `(DISABLED)`'s in a menu disabled as a whole, not `enabled`,
+    /// where the theme states its fill and height; each side of
     /// its margin as stated, and a side it leaves unstated egui's own `Separator`'s for that
     /// side alone: above and below half of its room less half the line
     /// ([`EGUI_SEPARATOR_SPACING`], none where the line is wider), at the ends its line's reach
     /// past the room ([`EGUI_SEPARATOR_GROW`]).
-    fn of(r: &ResolvedTheme) -> Option<Self> {
-        let part = r.menu.separator(WidgetState::NONE);
+    fn of(r: &ResolvedTheme, enabled: bool) -> Option<Self> {
+        let part = r.menu.separator(if enabled {
+            WidgetState::NONE
+        } else {
+            WidgetState::DISABLED
+        });
         let mut unmapped = Vec::new();
         let color = reads::fill(&part, "menu.separator.fill", &mut unmapped)?;
         let [_, height] = part.min_size;
@@ -454,7 +471,8 @@ fn section_in(
     r: Option<&ResolvedTheme>,
     text: &str,
 ) -> egui::Response {
-    let line = r.and_then(Line::of);
+    let enabled = ui.is_enabled();
+    let line = r.and_then(|r| Line::of(r, enabled));
     let label = r.map(|r| &r.menu.section_label);
     let mut rich = egui::RichText::new(text);
     if let Some((atlas, label)) = atlas.zip(label) {

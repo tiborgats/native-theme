@@ -1782,7 +1782,8 @@ type DrawnPart = (
 /// list's and the table's frames (`list_frame`), their rows and
 /// highlights in each state the page draws them in (`RowLook::of`: the window focused or not,
 /// selected or not, and the list's hovered or not; the table's rows are never hovered), and the
-/// table's header, its hovered and pressed sections (`header_section_fill`) and its line.
+/// table's header, its hovered and pressed sections (`header_section_fill`) and its line; and
+/// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's.
 const DRAWN_FILLS: &[DrawnPart] = {
     use native_theme::ListVariant::{Plain, Table};
     use native_theme::WidgetState as S;
@@ -1792,12 +1793,30 @@ const DRAWN_FILLS: &[DrawnPart] = {
     const P: S = S::PRESSED;
     const SEL: S = S::SELECTED;
     const U: S = S::UNFOCUSED_VIEW;
+    const OFF: S = S::DISABLED;
     &[
         ("menu_bar.bar(NONE).fill", false, |r| {
             r.menu_bar.bar(S::NONE)
         }),
         ("tab.indicator(SELECTED).fill", false, |r| {
             r.tab.indicator(SEL)
+        }),
+        ("tab.bar(DISABLED).fill", false, |r| r.tab.bar(OFF)),
+        ("tab.tab(DISABLED).fill", false, |r| r.tab.tab(OFF)),
+        ("tab.tab(DISABLED|SELECTED).fill", false, |r| {
+            r.tab.tab(OFF | SEL)
+        }),
+        ("tab.indicator(DISABLED|SELECTED).fill", false, |r| {
+            r.tab.indicator(OFF | SEL)
+        }),
+        ("list.container(DISABLED).fill", false, |r| {
+            r.list.container(q(Plain, OFF))
+        }),
+        ("list.row(DISABLED).fill", false, |r| {
+            r.list.row(q(Plain, OFF))
+        }),
+        ("list.highlight(DISABLED|SELECTED).fill", true, |r| {
+            r.list.highlight(q(Plain, OFF | SEL))
         }),
         ("button.body(NONE).fill", false, |r| r.button.body(S::NONE)),
         ("button.body(CHECKED).fill", true, |r| {
@@ -2126,12 +2145,19 @@ pub(crate) fn disabled_tool_icon_color(r: &native_theme::ResolvedTheme) -> Optio
         .then(|| icon_colour(&icon))
 }
 
-/// The colour of `icon` at the opacity its theme states: kde-breeze's disabled icons are their
-/// grey at half of it.
+/// The colour of `icon`, its grey where its theme states `IconRenderingMode::Grayscale`, at the
+/// stated opacity: kde-breeze's disabled icons are their grey at half of it.
 pub(crate) fn icon_colour(icon: &native_theme::IconStyle) -> egui::Color32 {
-    let colour = native_theme_egui::to_color32(icon.color);
-    let stated = icon.stated.contains(native_theme::IconStated::OPACITY);
-    if stated && icon.opacity.is_finite() {
+    use native_theme::{IconRenderingMode, IconStated};
+    let states = |bit| icon.stated.contains(bit);
+    let greyed = states(IconStated::RENDERING_MODE)
+        && matches!(icon.rendering_mode, IconRenderingMode::Grayscale);
+    let colour = native_theme_egui::to_color32(if greyed {
+        native_theme::icons::gray(icon.color)
+    } else {
+        icon.color
+    });
+    if states(IconStated::OPACITY) && icon.opacity.is_finite() {
         colour.gamma_multiply(icon.opacity.clamp(0.0, 1.0))
     } else {
         colour
@@ -2327,7 +2353,9 @@ fn tab_fades(
     if selected {
         state |= S::SELECTED;
     }
-    if let Some(last) = ui.ctx().read_response(id) {
+    if !ui.is_enabled() {
+        state |= S::DISABLED;
+    } else if let Some(last) = ui.ctx().read_response(id) {
         if last.hovered() {
             state |= S::HOVER;
         }
@@ -2348,6 +2376,43 @@ fn tab_fades(
         r.tab.tab(S::NONE).stated_fades().unwrap_or_default(),
         state,
     ))
+}
+
+/// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
+/// colours and the selected one's outline the theme states for `tab.tab` and `tab.label` at
+/// `DISABLED`, with `hover` on the tab under the pointer; an unstated one the scope's.
+fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
+    use native_theme::WidgetState as S;
+    let off = S::DISABLED | hover;
+    let stated = value(ui, |r| {
+        [off, off | S::SELECTED].map(|state| {
+            let tab = r.tab.tab(state);
+            (
+                drawn_fill(&tab),
+                native_theme_egui::text_color_of(&r.tab.label(state)),
+                native_theme_egui::stroke_color_of(&tab),
+            )
+        })
+    });
+    let Some([idle, selected]) = stated else {
+        return;
+    };
+    let v = ui.visuals_mut();
+    if let Some(fill) = idle.0 {
+        v.widgets.inactive.weak_bg_fill = fill;
+    }
+    if let Some(color) = idle.1 {
+        v.widgets.inactive.fg_stroke.color = color;
+    }
+    if let Some(fill) = selected.0 {
+        v.selection.bg_fill = fill;
+    }
+    if let Some(color) = selected.1 {
+        v.selection.stroke.color = color;
+    }
+    if let Some(color) = selected.2 {
+        v.widgets.inactive.bg_stroke.color = color;
+    }
 }
 
 /// The fill of an unselected tab on its way between two states' ([`tab_fades`]), the states'
@@ -2448,7 +2513,7 @@ impl TabLook {
                      widgets of a row (item_spacing.x)",
                 ),
             },
-            line: r.and_then(indicator_line),
+            line: r.and_then(|r| indicator_line(r, true)),
             flare: r.and_then(outward_radius),
             label: tab_label,
             focus: r.map(focus_lines).unwrap_or_default(),
@@ -2457,11 +2522,15 @@ impl TabLook {
 }
 
 /// The selected tab's line on the 0.8.0 theme `r`: the selected tab's indicator,
-/// `tab.indicator(SELECTED)`, its `fill` the line's colour and its exact height (`min_size[1]`)
+/// `tab.indicator(SELECTED)`, with `DISABLED` in a bar that is not `enabled`, its `fill` the line's colour and its exact height (`min_size[1]`)
 /// its thickness, a positive one, along `tab.indicator_side` (0.8.0 spec §5, notes to the table),
 /// where the theme states all three; else no line, as egui's `Button` draws none.
-pub(crate) fn indicator_line(r: &native_theme::ResolvedTheme) -> Option<TabLine> {
-    let indicator = r.tab.indicator(native_theme::WidgetState::SELECTED);
+pub(crate) fn indicator_line(r: &native_theme::ResolvedTheme, enabled: bool) -> Option<TabLine> {
+    let mut state = native_theme::WidgetState::SELECTED;
+    if !enabled {
+        state |= native_theme::WidgetState::DISABLED;
+    }
+    let indicator = r.tab.indicator(state);
     let colour = drawn_fill(&indicator)?;
     let width = indicator.min_size[1].filter(|w| w.is_finite() && *w > 0.0)?;
     let side = r.tab.indicator_side?;
@@ -2768,10 +2837,23 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                 x: bar.margin.unwrap_or_default(),
                 ..egui::Vec2::ZERO
             };
+            let off = !ui.is_enabled();
+            let mut line = look.line;
             // The strip in `tab.bar(NONE).fill`, the tab scope's `panel_fill`.
-            let strip = egui::Frame::NONE
-                .fill(ui.visuals().panel_fill)
-                .inner_margin(padding);
+            let mut strip_fill = ui.visuals().panel_fill;
+            if off {
+                use native_theme::WidgetState as S;
+                let stated = value(ui, |r| {
+                    let bar = drawn_fill(&r.tab.bar(S::DISABLED));
+                    (bar, indicator_line(r, false))
+                });
+                if let Some((bar, indicator)) = stated {
+                    strip_fill = bar.unwrap_or(strip_fill);
+                    line = indicator;
+                }
+                lay_disabled_tabs(ui, S::NONE);
+            }
+            let strip = egui::Frame::NONE.fill(strip_fill).inner_margin(padding);
             let out = strip.show(ui, |ui| {
                 if bar.full_width {
                     ui.set_min_width(ui.available_width());
@@ -2804,6 +2886,15 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             })
                             .corner_radius(top);
                         let fades = tab_fades(ui, (ui.next_auto_id(), among), selected);
+                        let over = off
+                            && ui
+                                .ctx()
+                                .read_response(ui.next_auto_id())
+                                .is_some_and(|last| last.contains_pointer());
+                        let rest = over.then(|| ui.visuals().clone());
+                        if over {
+                            lay_disabled_tabs(ui, native_theme::WidgetState::HOVER);
+                        }
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {
                             if selected {
                                 return ui.add(button);
@@ -2828,11 +2919,14 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                             ui.visuals_mut().widgets = kept;
                             response
                         });
+                        if let Some(rest) = rest {
+                            *ui.visuals_mut() = rest;
+                        }
                         if let Some(fades) = &fades {
                             tab_focus_line(ui, look, label, selected, (&r, fades));
                         }
                         if selected {
-                            tab_indicator(ui, r.rect, top, look.line);
+                            tab_indicator(ui, r.rect, top, line);
                             selected_tab = Some(r.rect);
                             if bar.scroll {
                                 reveal_selected_tab(ui, bar.kind, index, r.rect, flare);
@@ -2849,7 +2943,7 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                         // `r` after the last tab, whose spacing has moved the cursor `gap` on.
                         ui.add_space(r - gap);
                         if let Some(rect) = selected_tab {
-                            let bottom_line = look.line.is_some_and(|line| !line.top);
+                            let bottom_line = line.is_some_and(|line| !line.top);
                             tab_flares(ui.painter(), rect, r, flare_paint, bottom_line);
                         }
                     }

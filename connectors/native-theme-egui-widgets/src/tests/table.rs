@@ -5,7 +5,9 @@ use super::*;
 use crate::reads;
 use crate::table::{Rows, Sort, Table};
 use egui_extras::Column;
-use native_theme_egui::native_theme::{ListKind, ListQuery, ListVariant, WidgetState as S};
+use native_theme_egui::native_theme::{
+    ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
+};
 
 /// A part of a table in `state`, of an `alternate` row or not.
 fn q(state: S, alternate: bool) -> ListQuery {
@@ -218,6 +220,72 @@ fn a_press_on_the_header_or_the_bar_focuses_the_view() -> TestResult {
     let _ = shown(pointer(bar.rect.center(), false));
     let _ = shown(idle());
     assert_eq!(focus(), rows.first().copied(), "the row keeps it");
+    Ok(())
+}
+
+/// A row clicked on its second cell has the focus with another table beside its own, shown before
+/// it or after.
+#[test]
+fn a_row_keeps_the_focus_beside_another_table() -> TestResult {
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let shown = |input: egui::RawInput| {
+        let mut both = [Drawn::default(), Drawn::default()];
+        let _ = pass(&ctx, input, |ui| {
+            for (i, drawn) in both.iter_mut().enumerate() {
+                ui.push_id(i, |ui| table(Table::new(ui), None, None, drawn));
+            }
+        });
+        both.map(|drawn| drawn.rows)
+    };
+    for _ in 0..3 {
+        let _ = shown(idle());
+    }
+    for which in 0..2 {
+        let [first, second] = shown(idle());
+        let row = [first, second][which].get(1).ok_or("a row")?.clone();
+        let cell = row.rect.right_center() - egui::vec2(10.0, 0.0);
+        let _ = shown(pointer(cell, true));
+        let _ = shown(pointer(cell, false));
+        let _ = shown(idle());
+        assert_eq!(ctx.memory(|m| m.focused()), Some(row.id), "table {which}");
+    }
+    Ok(())
+}
+
+/// A row in a dialog with a default button, clicked on its second cell, keeps the focus.
+#[test]
+fn a_row_in_a_dialog_keeps_the_focus() -> TestResult {
+    use crate::dialog::{Choice, Dialog, buttons};
+    let ctx = installed(&NtTheme::preset(Preset::KdeBreeze));
+    let shown = |secs: f64, events: Vec<egui::Event>| {
+        let mut drawn = Drawn::default();
+        let input = egui::RawInput {
+            time: Some(secs),
+            events,
+            focused: true,
+            ..at(secs)
+        };
+        let _ = pass(&ctx, input, |ui| {
+            let dialog = Dialog::new(egui::Id::unique("rows")).default_button(Choice::Accept);
+            let _ = dialog.show(
+                ui.ctx(),
+                |ui| table(Table::new(ui), None, None, &mut drawn),
+                |ui| {
+                    let _ = buttons(ui, "Yes", "No");
+                },
+            );
+        });
+        drawn.rows
+    };
+    for i in 0..6 {
+        let _ = shown(f64::from(i), vec![]);
+    }
+    let row = shown(6.0, vec![]).get(1).ok_or("a row")?.clone();
+    let cell = row.rect.right_center() - egui::vec2(10.0, 0.0);
+    let _ = shown(6.1, pointer(cell, true).events);
+    let _ = shown(6.2, pointer(cell, false).events);
+    let _ = shown(6.3, vec![]);
+    assert_eq!(ctx.memory(|m| m.focused()), Some(row.id));
     Ok(())
 }
 
@@ -525,6 +593,224 @@ fn every_row_state_has_its_highlight() -> TestResult {
     let (out, _) = drawn_at(&ctx, idle(), false, Some(2));
     let want = fill(S::SELECTED.union(S::UNFOCUSED_VIEW)).ok_or("an unfocused selection")?;
     assert_eq!(fills_on(&out, row), vec![want], "selected, view unfocused");
+    Ok(())
+}
+
+/// The colour `text` is painted in.
+fn lettered(out: &egui::FullOutput, text: &str) -> Result<egui::Color32, String> {
+    let t = painted_text(out, text)?;
+    Ok(t.override_text_color.unwrap_or(t.fallback_color))
+}
+
+/// Every part of a disabled table is drawn as the theme states it for `DISABLED` (kde-more.md
+/// K222): the frame, the header's fill, label and lines, the sort arrow, the grid's lines, the
+/// rows, the selected one's highlight and text, a row's under the pointer and the bar's handle.
+#[test]
+fn a_disabled_table_asks_every_part_disabled() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+        let ctx = installed(&theme);
+        ctx.set_theme(scheme);
+        let r = match scheme {
+            egui::Theme::Light => light(&theme),
+            egui::Theme::Dark => theme.resolve(&ThemeContext::dark()),
+        };
+        let off = S::DISABLED;
+        let fill = |part: &PartStyle| reads::fill_of(part, "test").ok().flatten();
+        let mut drawn = Drawn::default();
+        let mut pass_at = |events: Vec<egui::Event>| {
+            drawn = Drawn::default();
+            let input = egui::RawInput {
+                events,
+                focused: true,
+                ..Default::default()
+            };
+            let out = pass(&ctx, input, |ui| {
+                ui.disable();
+                let t = Table::new(ui).striped(true);
+                table(t, Some(Sort::Ascending), Some(2), &mut drawn);
+            });
+            (out, std::mem::take(&mut drawn))
+        };
+        for _ in 0..3 {
+            let _ = pass_at(vec![]);
+        }
+        let (out, d) = pass_at(vec![]);
+        let row = |n: usize| d.rows.get(n).map(|r| r.rect).ok_or("a row");
+        let name = d.titles.first().ok_or("a title")?.rect;
+        let all = rects(&out);
+        let has = |color: egui::Color32| all.iter().any(|s| s.fill == color);
+
+        let container = r.list.container(q(off, false));
+        let ground = fill(&container).ok_or("the view's fill")?;
+        assert!(has(ground), "{scheme:?}: the view {ground:?}");
+        assert_ne!(fill(&r.list.container(q(S::NONE, false))), Some(ground));
+        let header = fill(&r.list.header(q(off, false))).ok_or("the header's fill")?;
+        let drawn_header = fills_on(&out, name);
+        assert!(
+            drawn_header.contains(&header),
+            "{scheme:?}: {drawn_header:?}"
+        );
+        let label = reads::text_color_of(&r.list.header_label(q(off, false)));
+        assert_eq!(Some(lettered(&out, "Size")?), label, "{scheme:?}");
+        let between = fill(&r.list.header_separator(q(off, false))).ok_or("its line")?;
+        assert!(has(between), "{scheme:?}: the line between the titles");
+        let arrow = reads::icon(&r.list.sort_arrow(q(off, false))).ok_or("the arrow")?;
+        let meshes = flat(&out.shapes).into_iter().filter_map(|s| match s {
+            egui::Shape::Mesh(m) => Some(m),
+            _ => None,
+        });
+        let colours: Vec<_> = meshes
+            .flat_map(|m| m.vertices.iter().map(|v| v.color).collect::<Vec<_>>())
+            .collect();
+        assert!(colours.contains(&arrow), "{scheme:?}: {arrow:?}");
+
+        let grid = r.list.grid_color_disabled.ok_or("the disabled grid")?;
+        let grid = native_theme_egui::to_color32(grid);
+        let lines: Vec<egui::Color32> = flat(&out.shapes)
+            .into_iter()
+            .filter_map(|s| match s {
+                egui::Shape::LineSegment { stroke, .. } if stroke.color.a() > 0 => {
+                    Some(stroke.color)
+                }
+                _ => None,
+            })
+            .collect();
+        let under = between;
+        assert!(lines.contains(&grid), "{scheme:?}: no line in {grid:?}");
+        let other: Vec<_> = lines
+            .iter()
+            .filter(|c| **c != grid && **c != under)
+            .collect();
+        assert!(other.is_empty(), "{scheme:?}: {other:?}, want {grid:?}");
+
+        let stripe = fill(&r.list.row(q(off, true))).ok_or("the stripe")?;
+        assert_eq!(fills_on(&out, row(1)?), vec![stripe], "{scheme:?}");
+        let chosen = off | S::SELECTED | S::UNFOCUSED_VIEW;
+        let lit = fill(&r.list.highlight(q(chosen, false))).ok_or("the selected row")?;
+        assert_eq!(fills_on(&out, row(2)?), vec![lit], "{scheme:?}");
+        let text = reads::text_color_of(&r.list.item_label(q(chosen, false)));
+        assert_eq!(Some(lettered(&out, "row 2")?), text, "{scheme:?}");
+        let text = reads::text_color_of(&r.list.item_label(q(off, false)));
+        assert_eq!(Some(lettered(&out, "row 0")?), text, "{scheme:?}");
+
+        let over = row(0)?;
+        let _ = pass_at(vec![egui::Event::PointerMoved(over.center())]);
+        let (out, _) = pass_at(vec![]);
+        let hovered = fill(&r.list.highlight(q(off | S::HOVER, false))).ok_or("hovered")?;
+        assert_eq!(fills_on(&out, over), vec![hovered], "{scheme:?}");
+
+        let long = || {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(300.0, 300.0),
+                )),
+                events: vec![egui::Event::PointerGone],
+                ..idle()
+            };
+            pass(&ctx, input, |ui| {
+                ui.disable();
+                Table::new(ui).show(|builder, look| {
+                    let table = builder.column(Column::exact(80.0)).header(20.0, |_| ());
+                    table.body(|mut body| {
+                        let rows = look.body(&mut body);
+                        for _ in 0..40 {
+                            body.row(look.row_height(), |row| {
+                                let _ = rows.row(row, false, |row| {
+                                    row.col(|_| ());
+                                });
+                            });
+                        }
+                    });
+                });
+            })
+        };
+        // until the bar has come in
+        for _ in 0..60 {
+            let _ = long();
+        }
+        let thumb = |state| fill(&r.scrollbar.thumb(state));
+        let handle = thumb(off).ok_or("the handle")?;
+        assert_ne!(thumb(S::NONE), Some(handle));
+        let found = rects(&long()).iter().any(|s| s.fill == handle);
+        assert!(found, "{scheme:?}: the bar's handle {handle:?}");
+    }
+    Ok(())
+}
+
+/// A single disabled row of an enabled view asks its `list.row`, its label and its highlight with
+/// `DISABLED`, never `SELECTED` nor `PRESSED`; it reports no click and takes no focus, and the
+/// rows beside it are drawn as ever (kde-more.md K219).
+#[test]
+fn a_disabled_row_of_an_enabled_table() -> TestResult {
+    let theme = NtTheme::preset(Preset::KdeBreeze);
+    let r = light(&theme);
+    let ctx = installed(&theme);
+    let fill = |part: &PartStyle| reads::fill_of(part, "test").ok().flatten();
+    let pass_at = |input: egui::RawInput| {
+        let mut rows = Vec::new();
+        let out = pass(&ctx, input, |ui| {
+            Table::new(ui).striped(true).show(|builder, look| {
+                let builder = builder.sense(egui::Sense::click());
+                let builder = builder.column(Column::exact(80.0));
+                let table = builder.header(look.header_height(), |mut row| {
+                    let _ = look.title(&mut row, "Name", None);
+                });
+                table.body(|mut body| {
+                    let lay = look.body(&mut body);
+                    for i in 0..3 {
+                        body.row(look.row_height(), |row| {
+                            rows.push(if i == 1 {
+                                lay.disabled_row(row, |row| {
+                                    row.col(|ui| {
+                                        assert!(!ui.is_enabled());
+                                        ui.label("row 1");
+                                    });
+                                })
+                            } else {
+                                lay.row(row, false, |row| {
+                                    row.col(|ui| {
+                                        ui.label(format!("row {i}"));
+                                    });
+                                })
+                            });
+                        });
+                    }
+                });
+            });
+        });
+        (out, rows)
+    };
+    for _ in 0..3 {
+        let _ = pass_at(idle());
+    }
+    let (out, rows) = pass_at(idle());
+    let at = rows.get(1).ok_or("row 1")?.rect;
+    let stripe = fill(&r.list.row(q(S::DISABLED, true))).ok_or("the stripe")?;
+    assert_ne!(fill(&r.list.row(q(S::NONE, true))), Some(stripe));
+    assert_eq!(fills_on(&out, at), vec![stripe]);
+    let label = |state| reads::text_color_of(&r.list.item_label(q(state, false)));
+    assert_eq!(Some(lettered(&out, "row 1")?), label(S::DISABLED));
+    assert_eq!(Some(lettered(&out, "row 2")?), label(S::NONE));
+
+    let hovered = fill(&r.list.highlight(q(S::DISABLED | S::HOVER, true))).ok_or("hovered")?;
+    for (down, case) in [(None, "over"), (Some(true), "down"), (Some(false), "up")] {
+        let input = match down {
+            Some(down) => pointer(at.center(), down),
+            None => egui::RawInput {
+                events: vec![egui::Event::PointerMoved(at.center())],
+                focused: true,
+                ..Default::default()
+            },
+        };
+        let (_, rows) = pass_at(input);
+        let row = rows.get(1).ok_or("row 1")?;
+        assert!(!row.enabled() && !row.clicked(), "{case}");
+        let (out, _) = pass_at(idle());
+        assert_eq!(fills_on(&out, at), vec![stripe, hovered], "{case}");
+        assert_eq!(ctx.memory(|m| m.focused()), None, "{case}");
+    }
     Ok(())
 }
 

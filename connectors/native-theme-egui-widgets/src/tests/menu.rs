@@ -308,6 +308,44 @@ fn a_separator_leaves_the_menu_as_wide_as_its_items() {
     );
 }
 
+/// In a disabled bar a title is lettered and filled as `menu_bar.item(DISABLED)` states, the
+/// pointer on it or off, and in a disabled menu a separator is `menu.separator(DISABLED)`'s line.
+#[test]
+fn a_disabled_bar_and_menu_take_the_disabled_parts() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[[widgets.menu_bar.rules]]\nstates = [\"disabled\"]\nitem.fill = \"#00ffff\"\n\
+         item_label.color = \"#0000ff\"\n\
+         [[widgets.menu.rules]]\nstates = [\"disabled\"]\nseparator.fill = \"#ff00ff\"\n",
+    );
+    for enabled in [true, false] {
+        let ctx = installed(&theme);
+        let add = |ui: &mut egui::Ui| {
+            ui.add_enabled_ui(enabled, |ui| {
+                let _ = menu::separator(ui);
+                BarTitle::new("File").show(ui, |_| ()).0
+            })
+            .inner
+        };
+        let (_, title) = response(&ctx, at(0.0), add);
+        for input in [at(1.0), at_with(2.0, moved(title.rect.center()))] {
+            let _ = response(&ctx, input, add);
+            let (out, _) = response(&ctx, at(3.0), add);
+            let all = rects(&out);
+            let has = |color: egui::Color32| all.iter().any(|s| s.fill == color);
+            let text = painted_text(&out, "File")?;
+            let color = text.override_text_color.unwrap_or(text.fallback_color);
+            let blue = color == egui::Color32::BLUE;
+            assert_eq!(blue, !enabled, "enabled {enabled}: the title {color:?}");
+            let cyan = has(egui::Color32::from_rgb(0, 255, 255));
+            assert_eq!(cyan, !enabled, "enabled {enabled}: the title's fill");
+            let magenta = has(egui::Color32::from_rgb(255, 0, 255));
+            assert_eq!(magenta, !enabled, "enabled {enabled}: the separator");
+        }
+    }
+    Ok(())
+}
+
 /// A title is drawn open (`menu_bar.item(OPEN)`) in the pass its menu shows.
 #[test]
 fn a_title_is_open_in_the_pass_its_menu_shows() {

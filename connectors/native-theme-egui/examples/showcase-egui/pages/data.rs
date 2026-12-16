@@ -68,69 +68,13 @@ pub(crate) fn show(
         ui,
         "table::Table: striped, resizable columns, a selected row (Role::List)",
     );
-    let overrun = std::cell::Cell::new(0.0_f32);
-    demo::scoped_container(reg, ui, Role::List, normal, "Table", |ui, list, reg| {
-        // The first column is clipped, so its cells do not grow their rows ([`one_line_cells`]),
-        // and never narrower than its widest text, the title's included, so none of it is cut
-        // short.
-        let texts = widest_text(ui, ROWS.iter().map(|(theme, _)| *theme));
-        // the table's body a scroll area nested in the page's (`demo::nested_scroll_in`)
-        let table = |ui: &mut egui::Ui| {
-            ui.scope(|ui| {
-                one_line_cells(ui);
-                Table::new(ui).striped(true).show(|builder, look| {
-                    overrun.set(look.header_overrun());
-                    let theme_column = texts.max(look.title_width(TITLES[0], None));
-                    builder
-                        .id_salt("data/table")
-                        .resizable(true)
-                        .vscroll(false)
-                        .sense(egui::Sense::click())
-                        .cell_layout(centred_cells())
-                        .column(
-                            Column::auto()
-                                .resizable(true)
-                                .clip(true)
-                                .at_least(theme_column),
-                        )
-                        .column(Column::remainder().clip(true))
-                        .header(look.header_height(), |mut header| {
-                            for title in TITLES {
-                                let response = look.title(&mut header, title, None);
-                                list.record(reg, &response, "table header");
-                            }
-                        })
-                        .body(|mut body| {
-                            let rows = look.body(&mut body);
-                            body.rows(look.row_height(), ROWS.len(), |row| {
-                                let i = row.index();
-                                let Some(&(theme, platform)) = ROWS.get(i) else {
-                                    return;
-                                };
-                                let selected = state.table_selected == Some(i);
-                                let response = rows.row(row, selected, |row| {
-                                    for text in [theme, platform] {
-                                        row.col(|ui| {
-                                            list.add(reg, ui, "table cell", |ui| ui.label(text));
-                                        });
-                                    }
-                                });
-                                if response.clicked() {
-                                    state.table_selected = Some(i);
-                                }
-                            });
-                        });
-                })
-            })
-        };
-        demo::nested_scroll_in(ui, table, |inner| inner.response.rect).response
-    });
-    for (what, note) in TABLE_NOTES {
-        reg.note_last(what, note);
-    }
-    if overrun.get() > 0.0 {
-        reg.note_last(HEADER_SHORT_NOTE.0, HEADER_SHORT_NOTE.1);
-    }
+    table(reg, state, ui, true);
+    caption(
+        reg,
+        ui,
+        "table::Table disabled: every part asked with DISABLED (RoleVariant::Disabled)",
+    );
+    table(reg, state, ui, false);
 
     caption(
         reg,
@@ -190,6 +134,88 @@ pub(crate) fn show(
                     })
             })
     });
+}
+
+/// The page's table of [`ROWS`], the row `DemoState::table_selected` selected; not `enabled`, the
+/// same table in a disabled `Ui`.
+fn table(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui, enabled: bool) {
+    let (variant, kind, id, parts) = if enabled {
+        let parts = ("table header", "table cell");
+        (RoleVariant::Normal, "Table", "data/table", parts)
+    } else {
+        (
+            RoleVariant::Disabled,
+            "Table (disabled)",
+            "data/table-disabled",
+            ("table header (disabled)", "table cell (disabled)"),
+        )
+    };
+    let overrun = std::cell::Cell::new(0.0_f32);
+    demo::scoped_container(reg, ui, Role::List, variant, kind, |ui, list, reg| {
+        if !enabled {
+            ui.disable();
+        }
+        // The first column is clipped, so its cells do not grow their rows ([`one_line_cells`]),
+        // and never narrower than its widest text, the title's included, so none of it is cut
+        // short.
+        let texts = widest_text(ui, ROWS.iter().map(|(theme, _)| *theme));
+        // the table's body a scroll area nested in the page's (`demo::nested_scroll_in`)
+        let table = |ui: &mut egui::Ui| {
+            ui.scope(|ui| {
+                one_line_cells(ui);
+                Table::new(ui).striped(true).show(|builder, look| {
+                    overrun.set(look.header_overrun());
+                    let theme_column = texts.max(look.title_width(TITLES[0], None));
+                    builder
+                        .id_salt(id)
+                        .resizable(true)
+                        .vscroll(false)
+                        .sense(egui::Sense::click())
+                        .cell_layout(centred_cells())
+                        .column(
+                            Column::auto()
+                                .resizable(true)
+                                .clip(true)
+                                .at_least(theme_column),
+                        )
+                        .column(Column::remainder().clip(true))
+                        .header(look.header_height(), |mut header| {
+                            for title in TITLES {
+                                let response = look.title(&mut header, title, None);
+                                list.record(reg, &response, parts.0);
+                            }
+                        })
+                        .body(|mut body| {
+                            let rows = look.body(&mut body);
+                            body.rows(look.row_height(), ROWS.len(), |row| {
+                                let i = row.index();
+                                let Some(&(theme, platform)) = ROWS.get(i) else {
+                                    return;
+                                };
+                                let selected = state.table_selected == Some(i);
+                                let response = rows.row(row, selected, |row| {
+                                    for text in [theme, platform] {
+                                        row.col(|ui| {
+                                            list.add(reg, ui, parts.1, |ui| ui.label(text));
+                                        });
+                                    }
+                                });
+                                if response.clicked() {
+                                    state.table_selected = Some(i);
+                                }
+                            });
+                        });
+                })
+            })
+        };
+        demo::nested_scroll_in(ui, table, |inner| inner.response.rect).response
+    });
+    for (what, note) in TABLE_NOTES {
+        reg.note_last(what, note);
+    }
+    if overrun.get() > 0.0 {
+        reg.note_last(HEADER_SHORT_NOTE.0, HEADER_SHORT_NOTE.1);
+    }
 }
 
 /// The inner width of a column that cuts none of its body cells' `texts` short, in `ui`, the

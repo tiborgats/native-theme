@@ -673,6 +673,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   table's frame and rows, which
   `native-theme-egui-widgets` paints itself, have their fill end where the
   stroke's `StrokeAlign` says, under the line as stated.
+  Round the parts egui's own widgets draw the fill ends at the line's inner
+  edge, where Breeze fills on under it, so the partly covered pixels of a corner
+  differ under an opaque line. Measured against Breeze's, the largest difference
+  of a channel (of 255) and the pixels more than 2 off: a button 19 on 44
+  pixels, a slider's handle 35 on 73, a selected row 64 on 52, a pressed menu
+  item 56 on 52, a text field 5 on 28, a panel 7 on 18 on its window and 69 on
+  52 on a contrasting ground. Under a translucent line the composite is exact at
+  scale 1 and one tone where Breeze draws two at scale 2, about half those
+  differences (computed, not measured).
 - **Scroll bars:** from right to left a vertical scroll bar stays at the right
   (egui's `ScrollArea` has no side option); its line is drawn on the inner side.
   egui senses the pointer in the handle's strip alone, not in the rest of the
@@ -742,8 +751,7 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `native-theme-egui-widgets`' `table::Table` (feature `tables`) draws the
   rest from the theme: the frame and its four corners, the heights, the
   titles with their sections, lines and sort arrow, and every row state; that
-  crate's README lists what it still cannot draw, among them a column's resize
-  line, which crosses the header. The list below is a bare `TableBuilder`'s.
+  crate's README lists what it still cannot draw. The list below is a bare `TableBuilder`'s.
   - *Heights:* egui 0.38 takes inner heights. A row of the theme's height,
     `list.row(NONE).min_size[1]`, is that height less the top and bottom of
     `visuals.table.cell_margin`; a header's, `list_header_height`, is also less

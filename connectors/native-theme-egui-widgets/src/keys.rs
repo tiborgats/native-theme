@@ -62,6 +62,10 @@ impl Passed {
 /// takes it), unless it let it pass on ([`add`], [`passing_enter`]); a field of one line has
 /// given the focus up by then.
 pub(crate) fn take_enter(ctx: &egui::Context) -> bool {
+    // reading the focused widget's response at a click beside it takes its focus
+    if !ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+        return false;
+    }
     let now = Passed::now(ctx);
     let used = now
         .id

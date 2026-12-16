@@ -5423,7 +5423,8 @@ fn a_pill_list_frames_inside_is_a_pill() -> Result<(), String> {
             .clone()
             .with_patch(patch)
             .resolve(&ThemeContext::light());
-        crate::pages::basic::list_frame(Some(&patched), ListVariant::Plain)
+        let rest = native_theme::WidgetState::NONE;
+        crate::pages::basic::list_frame(Some(&patched), ListVariant::Plain, rest)
     };
     let pill = f32::from(u8::MAX);
     let (frame, inner) = frame_of(Corners::pill());
@@ -7398,7 +7399,8 @@ fn the_basic_selected_tab_takes_its_stated_corners() -> Result<(), String> {
             ..top
         };
         assert_eq!(found, [rounded], "{theme:?}");
-        let line = crate::demo::indicator_line(&r).ok_or("kde-breeze states the tab's line")?;
+        let line =
+            crate::demo::indicator_line(&r, true).ok_or("kde-breeze states the tab's line")?;
         if !line.top {
             return Err("kde-breeze's line is not on top: the test proves nothing".into());
         }
@@ -8106,7 +8108,9 @@ fn table_frame(harness: &Harness<'_, App>, kind: &str) -> Result<egui::Rect, Str
         .atlas
         .resolved(egui::Theme::Light)
         .ok_or("no 0.8.0 theme installed")?;
-    let (frame, _) = crate::pages::basic::list_frame(Some(r), native_theme::ListVariant::Table);
+    let rest = native_theme::WidgetState::NONE;
+    let table = native_theme::ListVariant::Table;
+    let (frame, _) = crate::pages::basic::list_frame(Some(r), table, rest);
     let record = harness
         .state()
         .registry
@@ -8214,8 +8218,9 @@ fn the_egui_extras_tables_are_painted_from_the_scopes_table_style() -> Result<()
             }
 
             // Where the model lays the table: its frame's inside, its header and its first rows.
+            let rest = native_theme::WidgetState::NONE;
             let (frame, inner_radius) =
-                crate::pages::basic::list_frame(Some(&r), ListVariant::Table);
+                crate::pages::basic::list_frame(Some(&r), ListVariant::Table, rest);
             let records = harness.state().registry.records();
             let framed = table_frame(&harness, container_kind).map_err(|e| format!("{at}: {e}"))?;
             // inside the frame's line and its padding (`table::Table`)
@@ -8647,7 +8652,8 @@ fn the_theme_maps_right_corners_are_the_frames_where_no_bar_is_shown() -> Result
     let style = scope_style(&harness, native_theme_egui::Role::List)?;
     let fill = style.visuals.table.header_fill;
     let bar = style.spacing.scroll.allocated_width();
-    let (frame, inner_radius) = crate::pages::basic::list_frame(Some(&r), ListVariant::Table);
+    let rest = native_theme::WidgetState::NONE;
+    let (frame, inner_radius) = crate::pages::basic::list_frame(Some(&r), ListVariant::Table, rest);
     // the table lies inside the frame's line and its padding (`table::Table`), its corners
     // rounded by the radius less both
     let [top, right, bottom, left] = native_theme_egui::padding_of(
@@ -17487,6 +17493,23 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
         None,
         "a colour stated at rest is taken for the disabled icon"
     );
+    // A grayscale icon is the grey of the stated colour, at the stated opacity.
+    let mut greyed = tahoe.clone();
+    let red = IconPatch::new()
+        .color(Color::from_srgb8(0xd4, 0x22, 0x35, 0xff))
+        .opacity(0.5)
+        .rendering_mode(native_theme::IconRenderingMode::Grayscale);
+    greyed.apply_patch(
+        &ThemePatch::new().toolbar(
+            ToolbarRule::new()
+                .states(WidgetState::DISABLED)
+                .button_icon(red),
+        ),
+    );
+    assert_eq!(
+        crate::demo::disabled_tool_icon_color(&greyed),
+        Some(grey(98).gamma_multiply(0.5))
+    );
     // The frame's fills and the icon's textures painted inside Save's place.
     let painted = |harness: &Harness<'_, App>| {
         let place = place_of(harness, ID);
@@ -18106,6 +18129,94 @@ fn scope_style_in(
     // The font atlas's upload, which no renderer takes here (`epaint/src/textures.rs:337`).
     out.textures_delta.clear();
     style.ok_or_else(|| format!("the {role:?} scope ran no pass"))
+}
+
+/// In a disabled `Ui` the Basic page's tab bar and list are drawn as kde-breeze states them for
+/// `DISABLED`: the strip, the selected tab's fill, line and label, the other's label; the list's
+/// frame, its selected row's highlight and its rows' text.
+#[test]
+fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
+    use native_theme::{ListVariant, WidgetState as S};
+    use native_theme_egui::{fill_of, text_color_of};
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+    let atlas = harness.state().atlas.clone();
+    let r = atlas
+        .resolved(egui::Theme::Light)
+        .ok_or("no 0.8.0 theme installed")?;
+    let ctx = harness.ctx.clone();
+    let mut reg = crate::demo::Registry::default();
+    let mut state = crate::pages::DemoState::default();
+    let input = || egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(1280.0, 2400.0),
+        )),
+        focused: true,
+        ..Default::default()
+    };
+    let mut shapes = Vec::new();
+    let chosen = harness.state().chosen_icons();
+    for _ in 0..3 {
+        std::mem::take(&mut reg);
+        let mut out = ctx.run_ui(input(), |ui| {
+            ui.disable();
+            crate::pages::basic::show(&mut reg, &mut state, &atlas, ui, &chosen);
+        });
+        out.textures_delta.clear();
+        shapes = out.shapes;
+    }
+    let place = |kind: &str| {
+        let found = reg.records().iter().find(|w| w.info.kind == kind);
+        found.map(|w| w.rect).ok_or(format!("no {kind}"))
+    };
+    let filled = |within: egui::Rect| -> Vec<egui::Color32> {
+        let mut fills = Vec::new();
+        for clipped in &shapes {
+            if let egui::Shape::Rect(s) = &clipped.shape
+                && within.expand(0.5).contains_rect(s.rect)
+            {
+                fills.push(s.fill);
+            }
+        }
+        fills
+    };
+    let lettered = |within: egui::Rect, text: &str| {
+        shapes.iter().find_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(t) if t.galley.text() == text && within.contains(t.pos) => {
+                Some(t.override_text_color.unwrap_or(t.fallback_color))
+            }
+            _ => None,
+        })
+    };
+    let fill = |part| fill_of(&part, "a part").ok().flatten();
+    let off = S::DISABLED;
+
+    let bar = place("TabBar · Basic")?;
+    let fills = filled(bar);
+    for (what, part) in [
+        ("the strip", r.tab.bar(off)),
+        ("the selected tab", r.tab.tab(off | S::SELECTED)),
+        ("its line", r.tab.indicator(off | S::SELECTED)),
+    ] {
+        let want = fill(part).ok_or(format!("{what}: no fill stated"))?;
+        assert!(fills.contains(&want), "{what}: {want:?} in {fills:?}");
+    }
+    let selected = text_color_of(&r.tab.label(off | S::SELECTED));
+    assert_eq!(lettered(bar, "One"), selected);
+    assert_eq!(lettered(bar, "Two"), text_color_of(&r.tab.label(off)));
+
+    let list = place("List")?;
+    let q = |state| crate::pages::basic::list_query(ListVariant::Plain, state);
+    let fills = filled(list);
+    let chosen = fill(r.list.highlight(q(off | S::SELECTED))).ok_or("the highlight")?;
+    assert!(fills.contains(&chosen), "{chosen:?} in {fills:?}");
+    let ground = fill(r.list.container(q(off))).ok_or("the list's fill")?;
+    assert!(fills.contains(&ground), "{ground:?} in {fills:?}");
+    for (text, chosen) in [("Item 1", S::NONE), ("Item 2", S::SELECTED)] {
+        let want = text_color_of(&r.list.item_label(q(off | chosen)));
+        assert_eq!(lettered(list, text), want, "{text}");
+    }
+    Ok(())
 }
 
 /// The chrome toolbar's tool buttons are outlined hovered and pressed in the «toolbar» scope's
@@ -19065,8 +19176,9 @@ fn a_containers_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), Str
 }
 
 /// The same for the other pages with a scroll area nested in the page's (ES-G3b item 2): the
-/// Basic page's list, the Data page's table, whose egui_extras body is a scroll area of its own
-/// though it scrolls neither way, and the Theme Map's table across its horizontal area
+/// Basic page's list, the Data page's two tables, whose egui_extras body is a scroll area of its
+/// own though it scrolls neither way (a row out of the page's view at the far end is not laid
+/// out, so it is no node to scroll to), and the Theme Map's table across its horizontal area
 /// (`demo::nested_scroll`, `demo::nested_scroll_in`). Under [`TEST_PRESET`] light, at a
 /// text-scaling factor of 2, each page's nested widgets are scrolled to from the page's far end;
 /// on the Basic and Data pages at least one lay out of the page's view before its scroll, so the
@@ -19078,7 +19190,16 @@ fn a_containers_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), Str
 fn a_nested_scroll_areas_widget_scrolled_to_ends_above_the_status_bar() -> Result<(), String> {
     for (page, kinds, out_of_view) in [
         (Page::Basic, &["List row"][..], true),
-        (Page::Data, &["table cell", "table header"][..], true),
+        (
+            Page::Data,
+            &[
+                "table cell",
+                "table header",
+                "table cell (disabled)",
+                "table header (disabled)",
+            ][..],
+            true,
+        ),
         (
             Page::ThemeMap,
             &["theme map cell", "theme map header"][..],

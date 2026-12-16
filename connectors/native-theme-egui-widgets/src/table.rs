@@ -10,6 +10,7 @@ pub use egui_extras;
 
 use std::cell::{Cell, RefCell};
 
+use egui::response::Flags;
 use egui_extras::{TableBody, TableBuilder, TableRow};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
 use native_theme_egui::egui;
@@ -43,7 +44,8 @@ pub enum Sort {
 /// [`ScrollBars`] does, and hands the caller a
 /// `TableBuilder` inside it with the [`Look`] its titles and rows are drawn by. egui_extras' own
 /// stripe, hover and selection fills are transparent there: [`Rows::row`] draws them under each
-/// row. The resize lines take `splitter.handle`'s colours. With no atlas installed, the builder
+/// row. The resize lines take `splitter.handle`'s colours. In a disabled `Ui` every part is asked
+/// with `DISABLED`, the grid's lines in `list.grid_color_disabled`. With no atlas installed, the builder
 /// is egui_extras' own in the calling `Ui` and the look egui's.
 #[must_use = "You should call `.show(..)`"]
 pub struct Table<'a> {
@@ -115,15 +117,18 @@ impl<'a> Table<'a> {
 }
 
 /// The widget with egui's focus, where the window is active and it lies in `rect` on `ui`'s layer,
-/// as the last pass laid it.
+/// as the last pass laid it. It keeps the focus: egui takes it from a widget whose response is read
+/// at a click beside it, and a row of another table clicked on its second cell has just asked for
+/// it on its first.
 fn focus_in(ui: &egui::Ui, rect: egui::Rect) -> Option<egui::Id> {
-    ui.memory(egui::Memory::focused)
-        .filter(|_| ui.input(|i| i.focused))
-        .filter(|id| {
-            ui.ctx().read_response(*id).is_some_and(|held| {
-                held.layer_id == ui.layer_id() && rect.contains(held.interact_rect.center())
-            })
-        })
+    let id = ui
+        .memory(egui::Memory::focused)
+        .filter(|_| ui.input(|i| i.focused))?;
+    let held = ui.ctx().read_response(id)?;
+    if ui.memory(egui::Memory::focused) != Some(id) {
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+    (held.layer_id == ui.layer_id() && rect.contains(held.interact_rect.center())).then_some(id)
 }
 
 /// Gives the view of the table `id` the focus where the pointer went down on its scroll bar or its
@@ -196,13 +201,11 @@ fn show_themed<R>(
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
         state = WidgetState::DISABLED;
-    } else {
-        if focused {
-            state = state.union(WidgetState::FOCUSED);
-        }
-        if before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
-            state = state.union(WidgetState::HOVER);
-        }
+    } else if focused {
+        state = state.union(WidgetState::FOCUSED);
+    }
+    if before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
+        state = state.union(WidgetState::HOVER);
     }
     let Some(r) = atlas.resolved(&ctx) else {
         let look = Look::egui(ui, striped);
@@ -233,6 +236,9 @@ fn show_themed<R>(
     let slot = layers::Slot::take(ui);
     let ground = ui.painter().add(egui::Shape::Noop);
     let shown = frame.show(ui, |ui| {
+        if !ui.is_enabled() {
+            disabled(ui.visuals_mut(), r);
+        }
         let own = ui.visuals().clone();
         let table = &mut ui.visuals_mut().table;
         table.outer_stroke = egui::Stroke::NONE;
@@ -374,6 +380,34 @@ fn show_themed<R>(
         ctx.request_repaint();
     }
     out
+}
+
+/// The colours of a disabled table in the scope's `visuals`, each where stated: the header's fill
+/// and the line under it in `list.header(DISABLED)`'s and `list.header_separator(DISABLED)`'s,
+/// the grid's lines, and that one where no separator is stated, in `list.grid_color_disabled`.
+fn disabled(visuals: &mut egui::Visuals, r: &ResolvedTheme) {
+    let q = query(WidgetState::DISABLED, false);
+    let grid = r.list.grid_color_disabled.map(reads::to_color32);
+    let header = reads::fill_of(&r.list.header(q), "list.header(NONE).fill");
+    let line = reads::fill_of(
+        &r.list.header_separator(q),
+        "list.header_separator(NONE).fill",
+    );
+    let table = &mut visuals.table;
+    if let Some(fill) = header.ok().flatten() {
+        table.header_fill = fill;
+    }
+    if let Some(color) = line.ok().flatten().or(grid) {
+        table.header_stroke.color = color;
+    }
+    if let Some(color) = grid.filter(|_| !table.column_stroke.is_empty()) {
+        let rows_too = table.row_stroke == table.column_stroke;
+        table.column_stroke.color = color;
+        if rows_too {
+            table.row_stroke = table.column_stroke;
+        }
+        table.resize_stroke = Some(table.column_stroke);
+    }
 }
 
 /// egui_extras' own builder in `ui`, striped where `striped` says so.
@@ -819,18 +853,20 @@ impl Look {
         self.header
             .set(Some(self.header.get().map_or(outer, |h| h.union(outer))));
         let mut state = WidgetState::NONE;
-        if !response.enabled() {
-            state = WidgetState::DISABLED;
+        let hovered = if response.enabled() {
+            response.hovered()
         } else {
-            if response.hovered() {
-                state = state.union(WidgetState::HOVER);
-            }
-            if response.is_pointer_button_down_on() {
-                state = state.union(WidgetState::PRESSED);
-            }
-            if self.selected_before {
-                state = state.union(WidgetState::SELECTED);
-            }
+            state = WidgetState::DISABLED;
+            response.contains_pointer()
+        };
+        if hovered {
+            state = state.union(WidgetState::HOVER);
+        }
+        if response.is_pointer_button_down_on() {
+            state = state.union(WidgetState::PRESSED);
+        }
+        if self.selected_before {
+            state = state.union(WidgetState::SELECTED);
         }
         let q = query(state, false);
         let part = r.list.header(q);
@@ -937,8 +973,8 @@ impl Look {
 
     /// The body's [`Rows`], called once, before the first row: gives the rows the scope's line
     /// between two columns and the cells the scope's hovered and active strokes back, and in a
-    /// view without the focus letters a selected row
-    /// in `list.item_label(SELECTED | UNFOCUSED_VIEW)`'s colour.
+    /// disabled view or one without the focus letters a selected row in `list.item_label`'s colour
+    /// of `SELECTED` with `DISABLED` and `UNFOCUSED_VIEW`.
     pub fn body<'l>(&'l self, body: &mut TableBody<'_>) -> Rows<'l> {
         let columns = body.widths().len();
         let ui = body.ui_mut();
@@ -946,12 +982,19 @@ impl Look {
         let widgets = &mut ui.visuals_mut().widgets;
         (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = self.caller;
         let r = self.themed.as_ref().and_then(Themed::theme);
-        if !self.focused
+        let mut view = WidgetState::NONE;
+        if !ui.is_enabled() {
+            view = view.union(WidgetState::DISABLED);
+        }
+        if !self.focused {
+            view = view.union(WidgetState::UNFOCUSED_VIEW);
+        }
+        if !view.is_empty()
             && let Some(r) = r
-            && let Some(colour) = reads::text_color_of(&r.list.item_label(query(
-                WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW),
-                false,
-            )))
+            && let Some(colour) = reads::text_color_of(
+                &r.list
+                    .item_label(query(WidgetState::SELECTED.union(view), false)),
+            )
         {
             ui.visuals_mut().selection.stroke.color = colour;
         }
@@ -1089,7 +1132,8 @@ impl Rows<'_> {
     /// (`table_stripe_fill`) on the body's second, fourth and following rows (an odd
     /// `TableRow::index`, as Qt's views alternate, with a header or without); then
     /// `list.highlight` of its state, `HOVER` under the pointer in a table that senses clicks,
-    /// `PRESSED`, `SELECTED` where `selected` and `UNFOCUSED_VIEW` in a view without the focus,
+    /// `PRESSED`, `SELECTED` where `selected`, `UNFOCUSED_VIEW` in a view without the focus and
+    /// `DISABLED` in a disabled one,
     /// with its margin, corners and line; where the theme states no highlight fill, egui's own
     /// hovered or selected row fill; the fills cut to the table's rectangle, as egui_extras cuts
     /// its own. A press on the row focuses it. A row given no cell gets one empty cell, as egui_extras answers for a row only
@@ -1098,8 +1142,50 @@ impl Rows<'_> {
     /// selection, on the first cell's node, the only one egui_extras lets it reach.
     pub fn row(
         &self,
+        row: TableRow<'_, '_>,
+        selected: bool,
+        add: impl FnOnce(&mut TableRow<'_, '_>),
+    ) -> egui::Response {
+        self.lay(row, selected, self.disabled, add)
+    }
+
+    /// A row that cannot be chosen in a view whose others can: [`Rows::row`] with its `list.row`
+    /// and `list.highlight` `DISABLED`, `HOVER` too under the pointer, never selected; what `add`
+    /// lays in its cells ([`DisabledRow::col`]) is disabled. Its response is not enabled and
+    /// reports no click, and a press on it gives the view no focus. The application's own arrow
+    /// keys have to pass over it.
+    pub fn disabled_row(
+        &self,
+        row: TableRow<'_, '_>,
+        add: impl FnOnce(&mut DisabledRow<'_, '_, '_>),
+    ) -> egui::Response {
+        let r = self.look.themed.as_ref().and_then(Themed::theme);
+        let text = r.and_then(|r| {
+            reads::text_color_of(&r.list.item_label(query(WidgetState::DISABLED, false)))
+        });
+        let mut response = self.lay(row, false, true, |row| add(&mut DisabledRow { row, text }));
+        for flag in [
+            Flags::ENABLED,
+            Flags::HOVERED,
+            Flags::CLICKED,
+            Flags::FAKE_PRIMARY_CLICKED,
+            Flags::LONG_TOUCHED,
+            Flags::DRAG_STARTED,
+            Flags::DRAGGED,
+            Flags::DRAG_STOPPED,
+            Flags::IS_POINTER_BUTTON_DOWN_ON,
+        ] {
+            response.flags.set(flag, false);
+        }
+        response
+    }
+
+    /// [`Rows::row`], of a disabled view or a `disabled` row of an enabled one.
+    fn lay(
+        &self,
         mut row: TableRow<'_, '_>,
         selected: bool,
+        disabled: bool,
         add: impl FnOnce(&mut TableRow<'_, '_>),
     ) -> egui::Response {
         let slot = self.painter.add(egui::Shape::Noop);
@@ -1118,24 +1204,30 @@ impl Rows<'_> {
         if selected {
             self.look.selected.set(true);
         }
-        speak_row(&response, selected, self.disabled);
+        speak_row(&response, selected, disabled);
         if self.look.themed.as_ref().and_then(Themed::theme).is_none() {
             return response;
         }
         // a press on a row gives its view the focus; egui takes it from a row's first cell again
         // on a click of another
-        if response.is_pointer_button_down_on() || response.clicked() {
+        let pressed = !disabled && response.is_pointer_button_down_on();
+        if pressed || !disabled && response.clicked() {
             response.request_focus();
         }
-        let hovered = response.sense.interactive() && response.contains_pointer();
+        // a disabled cell senses nothing, so egui finds none between two of them
+        let within = disabled
+            && response
+                .ctx
+                .rect_contains_pointer(response.layer_id, response.interact_rect);
+        let hovered = response.sense.interactive() && (response.contains_pointer() || within);
         let mut state = WidgetState::NONE;
-        if self.disabled {
+        if disabled {
             state = WidgetState::DISABLED;
         }
         if hovered {
             state = state.union(WidgetState::HOVER);
         }
-        if response.is_pointer_button_down_on() {
+        if pressed {
             state = state.union(WidgetState::PRESSED);
         }
         if selected {
@@ -1150,9 +1242,33 @@ impl Rows<'_> {
             query: query(state, striped),
             striped,
             selected,
-            hovered,
+            // egui's own fill under the pointer is an enabled row's
+            hovered: hovered && !disabled,
         });
         response
+    }
+}
+
+/// A row [`Rows::disabled_row`] lays the cells of.
+pub struct DisabledRow<'r, 'a, 'b> {
+    row: &'r mut TableRow<'a, 'b>,
+    /// `list.item_label(DISABLED)`'s colour, where stated.
+    text: Option<egui::Color32>,
+}
+
+impl DisabledRow<'_, '_, '_> {
+    /// The next cell, as `TableRow::col`, `add`'s widgets disabled and its text in
+    /// `list.item_label(DISABLED)`'s colour.
+    pub fn col(&mut self, add: impl FnOnce(&mut egui::Ui)) -> (egui::Rect, egui::Response) {
+        let text = self.text;
+        self.row.col(|ui| {
+            if let Some(text) = text {
+                let entry = &mut ui.visuals_mut().widgets.noninteractive;
+                entry.fg_stroke.color = text;
+            }
+            ui.disable();
+            add(ui);
+        })
     }
 }
 

@@ -203,6 +203,13 @@ the view the focus, unless `.focused(..)` leaves that to the application:
   Qt's views alternate, then `list.row` and `list.highlight` of the row's
   state (hovered, pressed, selected, and `UNFOCUSED_VIEW` in a view without
   the focus).
+- `Rows::disabled_row(row, |row| ..)` is a row that cannot be chosen among rows
+  that can: drawn in the theme's disabled look, its cells (`DisabledRow::col`)
+  disabled, its response reporting no click. An application that moves the
+  selection by the arrow keys has to pass over it.
+
+In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
+in `list.grid_color_disabled`.
 
 A stock egui_extras table counts its header as row 0 and so stripes the first
 body row; `TableRow::index` restarts with each `rows` call, so a body filled by
@@ -240,6 +247,8 @@ egui_extras' own `TableBuilder::striped`.
   model carries no fin geometry).
 - `table::Table` is left to right only: egui_extras 0.38's `StripLayout` lays
   its cells out left to right whatever the `Ui`'s layout.
+- A disabled row of a table that senses clicks is still a stop of the Tab key:
+  egui_extras gives the cells of all rows one `Sense`.
 - `CheckBox` and a `menu` row's box draw corners of any stated radius
   (kde-breeze's 4.5), where egui's own `Checkbox` rounds it to a whole point;
   epaint covers a corner's pixels by the distance of their centre from the edge
