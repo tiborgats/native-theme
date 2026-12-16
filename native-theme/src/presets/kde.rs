@@ -5979,14 +5979,15 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         // `AccessibilityPreferences::high_contrast`, which detect.rs `accessibility_from_context`
         // sets for every contrast but `Normal`, `Contrast::Increased` included; and
         // `isDefaultColorSchemeInUse`, the application has chosen no colour scheme of its own
-        // (`qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty), which the model cannot know: taken
-        // as met (limits.md, the holiday colour's second condition)
+        // (`qApp`'s `KDE_COLOR_SCHEME_PATH` unset or empty, which kcolorschememanager.cpp
+        // `activateSchemeInternal` sets where it replaces the palette): here a palette laid over
+        // the system's colours, not an accent alone (design run 15, Q5)
         calendar: calendar(
             c,
             &typography,
             &ui_face,
             units,
-            inputs.requested_contrast != Contrast::Normal,
+            inputs.requested_contrast != Contrast::Normal && palette.is_none(),
         ),
         custom_colors: BTreeMap::new(),
         custom_metrics: BTreeMap::new(),

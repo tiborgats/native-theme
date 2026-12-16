@@ -9362,6 +9362,15 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         let theme = Theme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::light().with_contrast(contrast));
         assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
+        // An application's own colours keep it, an accent alone does not (design run 15, Q5).
+        let own = Theme::preset(Preset::KdeBreeze)
+            .with_palette(distinct_palette())
+            .resolve(&ThemeContext::light().with_contrast(contrast));
+        assert_eq!(own.calendar.holiday, Some(dark_red), "{contrast:?}");
+        let accent = Theme::preset(Preset::KdeBreeze)
+            .with_accent(hex(0x00e9_6432))
+            .resolve(&ThemeContext::light().with_contrast(contrast));
+        assert_eq!(accent.calendar.holiday, None, "{contrast:?}");
     }
     let theme = light_with(SystemOverrides {
         ui_font: Some(OsFont::new(
